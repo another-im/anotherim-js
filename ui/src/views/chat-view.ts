@@ -177,6 +177,8 @@ export class AimChatView extends LitElement {
                       .startedAt=${this.call.startedAt}
                       .endedReason=${this.call.endedReason}
                       .warning=${this.call.warning}
+                      .encryption=${this.call.encryption}
+                      .trust=${this.call.trust}
                       @call-action=${(e: CustomEvent<{ action: string }>) => this.#callAction(e, e.detail.action)}
                       @dismiss-call=${(e: Event) => this.#callAction(e, 'dismiss')}
                   ></aim-call-card>`

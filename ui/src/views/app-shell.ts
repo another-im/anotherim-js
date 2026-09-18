@@ -214,6 +214,8 @@ export class AimAppShell extends LitElement {
             .startedAt=${c.startedAt}
             .endedReason=${c.endedReason}
             .warning=${c.warning}
+            .encryption=${c.encryption}
+            .trust=${c.trust}
             @call-action=${(e: CustomEvent<{ action: string }>) => this.store.callAction(c.sid, e.detail.action)}
             @dismiss-call=${() => this.store.callAction(c.sid, 'dismiss')}
         ></aim-call-card>`;

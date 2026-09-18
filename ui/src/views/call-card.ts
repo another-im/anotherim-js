@@ -51,6 +51,24 @@ export class AimCallCard extends LitElement {
 
             .name {
                 font-weight: 600;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            /* The verification badge: a lock once the peer's fingerprint was
+               opened with OMEMO, coloured by how far that device is trusted. */
+            .lock {
+                font-size: var(--font-size-small);
+                cursor: help;
+            }
+
+            .lock--unverified {
+                color: var(--warning);
+            }
+
+            .lock--untrusted {
+                color: var(--negative);
             }
 
             .status {
@@ -155,6 +173,10 @@ export class AimCallCard extends LitElement {
     @property({ type: Number }) startedAt = 0;
     /** Why it ended, for the summary line. */
     @property({ type: String }) endedReason = '';
+    /** `omemo` once the peer's DTLS fingerprint was opened with OMEMO, else `none`. */
+    @property({ type: String }) encryption: 'none' | 'omemo' = 'none';
+    /** The sealing device's trust word, for the badge's colour and title. */
+    @property({ type: String }) trust = '';
 
     @state() private tick = 0;
 
@@ -190,7 +212,7 @@ export class AimCallCard extends LitElement {
             <div class="card card--${this.callState}">
                 <aim-avatar style="--size:44px" .jid=${this.peer} .name=${name}></aim-avatar>
                 <div class="info">
-                    <div class="name">${name}</div>
+                    <div class="name">${name}${this.#lock()}</div>
                     <div class="status">${this.#status()}</div>
                     ${this.warning ? html`<div class="status warning">${this.warning}</div>` : nothing}
                 </div>
@@ -205,6 +227,23 @@ export class AimCallCard extends LitElement {
             <video autoplay playsinline .srcObject=${this.remoteStream}></video>
             <video class="self" autoplay playsinline muted ?hidden=${this.cameraOff} .srcObject=${this.localStream}></video>
         </div>`;
+    }
+
+    /**
+     * The badge. Nothing for a call whose fingerprint came in the clear: the
+     * media is encrypted regardless, so a lock there would promise what was
+     * not checked. With OMEMO, the lock says whether the device that sealed
+     * it is one the user has verified.
+     */
+    #lock() {
+        if (this.encryption !== 'omemo') return nothing;
+        const [cls, title] =
+            this.trust === 'trusted'
+                ? ['', 'Encrypted end to end; verified with a trusted OMEMO key']
+                : this.trust === 'undecided'
+                  ? ['lock--unverified', 'Encrypted end to end; the OMEMO key is not verified yet']
+                  : ['lock--untrusted', `Encrypted end to end; the OMEMO key is ${this.trust || 'of unknown trust'}`];
+        return html`<span class="lock ${cls}" title=${title} aria-label=${title}>\u{1f512}</span>`;
     }
 
     #status(): string {

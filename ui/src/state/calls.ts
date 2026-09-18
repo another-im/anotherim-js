@@ -27,6 +27,14 @@ import type { CallRow, IceServer } from '../protocol/model.js';
  * events ever arrive: libdatachannel does the media inside the process and
  * this module only keeps the cards up to date. Same class, one less half.
  *
+ * `<Encryption>` is the one event about the call's security, and it too
+ * needs nothing from this side: the backend seals the DTLS fingerprint with
+ * OMEMO on the way out and opens the peer's on the way in (the "OMEMO-verified
+ * DTLS" block in `calls.tcl`), and the SDP it hands `<MediaRemote>` already
+ * carries the opened value, which is what the browser verifies the handshake
+ * against. What arrives here is the verdict for the badge: which of the
+ * peer's devices sealed it, and how far that device is trusted.
+ *
  * Every operation on one call's peer connection is serialised through a
  * promise chain. The events arrive in order but the operations they ask for
  * are asynchronous, and `addIceCandidate` before `setRemoteDescription` has
@@ -54,6 +62,15 @@ export interface Call {
     endedReason: string;
     /** The last non-fatal thing the backend said about it. */
     warning: string;
+    /**
+     * `omemo` once the peer's DTLS fingerprint reached us sealed with OMEMO
+     * and was opened; `none` until then, and for a peer that sends it in the
+     * clear. The media is DTLS-SRTP either way; this says whether the server
+     * could have swapped the fingerprint.
+     */
+    encryption: 'none' | 'omemo';
+    /** The sealing device's trust word (`undecided`, `trusted`, ...); '' with `none`. */
+    trust: string;
     /** What the peer sends; null until the first track. */
     remoteStream: MediaStream | null;
     /** Our own camera, for the self-view; null for an audio call. */
@@ -164,6 +181,8 @@ export class Calls {
                 direction: incoming ? 'incoming' : 'outgoing',
                 state: seededState(row.state ?? '', incoming, row.peer_ringing),
                 video: Boolean(row.video_local || row.video_remote),
+                encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
+                trust: row.encryption === 'omemo' ? str(row.omemo_trust) : '',
             });
         }
     }
@@ -214,6 +233,13 @@ export class Calls {
                 return;
             case 'Warning':
                 this.#update(sid, (c) => ({ ...c, warning: str(args.reason) }));
+                return;
+            case 'Encryption':
+                this.#update(sid, (c) =>
+                    str(args.encryption) === 'omemo'
+                        ? { ...c, encryption: 'omemo', trust: str(args.trust) }
+                        : { ...c, encryption: 'none', trust: '' },
+                );
                 return;
             case 'MediaOpen':
                 this.#update(sid, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
@@ -412,6 +438,8 @@ function blank(sid: string, acc: string): Call {
         startedAt: 0,
         endedReason: '',
         warning: '',
+        encryption: 'none',
+        trust: '',
         remoteStream: null,
         localStream: null,
     };

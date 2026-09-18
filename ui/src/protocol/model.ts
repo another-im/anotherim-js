@@ -261,6 +261,10 @@ export interface CallRow {
     /** `proposed|ringing|proceeded|new|connecting|active`; nothing terminal is ever listed. */
     state?: string;
     direction?: 'incoming' | 'outgoing' | string;
+    /** `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO. */
+    encryption?: string;
+    /** The sealing device's trust (`undecided|trusted|...`) when `encryption` is `omemo`. */
+    omemo_trust?: string;
 }
 
 /**

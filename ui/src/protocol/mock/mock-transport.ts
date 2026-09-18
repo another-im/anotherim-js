@@ -361,7 +361,10 @@ export class MockTransport implements Transport {
                 const call = this.#calls.get(sid);
                 if (!call) return null;
                 const state = String(args.state ?? '');
-                if (state === 'connected') this.#emit('calls', 'Active', { acc, sid });
+                if (state === 'connected') {
+                    this.#verified(call);
+                    this.#emit('calls', 'Active', { acc, sid });
+                }
                 if (state === 'failed') {
                     this.#calls.delete(sid);
                     call.pc?.close();
@@ -463,6 +466,18 @@ export class MockTransport implements Transport {
     }
 
     /** We accepted: the far side's offer arrives, and the page has to answer it. */
+    /** The verdict a real backend gives once it has opened the peer's sealed fingerprint. */
+    #verified(call: MockCall) {
+        this.#emit('calls', 'Encryption', {
+            acc: call.acc,
+            sid: call.sid,
+            encryption: 'omemo',
+            device: 4242,
+            fingerprint: '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
+            trust: 'undecided',
+        });
+    }
+
     async #offerTo(call: MockCall): Promise<void> {
         if (!this.#calls.has(call.sid)) return;
         const { acc, sid } = call;
@@ -484,7 +499,10 @@ export class MockTransport implements Transport {
         const { acc, sid } = call;
         if (!hasWebRtc()) {
             // Nothing can connect here, so pretend the peer did.
-            this.#later(() => this.#emit('calls', 'Active', { acc, sid }), 300);
+            this.#later(() => {
+                this.#verified(call);
+                this.#emit('calls', 'Active', { acc, sid });
+            }, 300);
             return;
         }
         try {

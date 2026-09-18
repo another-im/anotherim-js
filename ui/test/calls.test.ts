@@ -514,6 +514,45 @@ describe('after a reload', () => {
             ['d', 'connecting', false],
         ]);
     });
+
+    it('seeds the verification verdict a live call already has', async () => {
+        const { eng, calls } = await engine();
+        eng.seed(ACC, [
+            { sid: 'v', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'omemo', omemo_trust: 'trusted' },
+            { sid: 'w', peer: 'q@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '' },
+        ]);
+        expect(Object.values(calls()).map((c) => [c.sid, c.encryption, c.trust])).toEqual([
+            ['v', 'omemo', 'trusted'],
+            ['w', 'none', ''],
+        ]);
+    });
+});
+
+describe('the verification verdict', () => {
+    it("starts as none and becomes omemo with the sealing device's trust on <Encryption>", async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]).toMatchObject({ encryption: 'none', trust: '' });
+        transport.emit('calls', 'Encryption', {
+            acc: ACC,
+            sid,
+            encryption: 'omemo',
+            device: 4242,
+            fingerprint: 'ab'.repeat(32),
+            trust: 'undecided',
+        });
+        expect(calls()[sid]).toMatchObject({ encryption: 'omemo', trust: 'undecided' });
+        // Nothing crosses back: the backend opened the fingerprint itself.
+        expect(transport.notifies('calls', 'localDescription')).toEqual([]);
+    });
+
+    it('survives the state changes that follow it', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'Encryption', { acc: ACC, sid, encryption: 'omemo', device: 1, fingerprint: '', trust: 'trusted' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'active', encryption: 'omemo', trust: 'trusted' });
+    });
 });
 
 describe('the store', () => {

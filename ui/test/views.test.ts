@@ -450,6 +450,8 @@ describe('calls in the chat view', () => {
         video: false,
         muted: false,
         cameraOff: false,
+        encryption: 'none',
+        trust: '',
         startedAt: 0,
         endedReason: '',
         warning: '',
@@ -550,5 +552,24 @@ describe('calls in the chat view', () => {
         await el.updateComplete;
         expect(text(el)).toContain('media path interrupted');
         expect(el.shadowRoot!.querySelector('.action--hangup')).not.toBeNull();
+    });
+
+    it('wears a lock only once the fingerprint was opened with OMEMO, coloured by trust', async () => {
+        const el = await mount(document.createElement('aim-call-card'));
+        el.peer = contact.jid;
+        el.callState = 'active';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.lock')).toBeNull();
+        el.encryption = 'omemo';
+        el.trust = 'undecided';
+        await el.updateComplete;
+        const lock = el.shadowRoot!.querySelector<HTMLElement>('.lock')!;
+        expect(lock.classList.contains('lock--unverified')).toBe(true);
+        expect(lock.title).toContain('not verified yet');
+        el.trust = 'trusted';
+        await el.updateComplete;
+        const verified = el.shadowRoot!.querySelector<HTMLElement>('.lock')!;
+        expect(verified.classList.contains('lock--unverified')).toBe(false);
+        expect(verified.title).toContain('trusted OMEMO key');
     });
 });

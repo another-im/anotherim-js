@@ -261,7 +261,11 @@ nothing else — its models, its plugins and its Strophe stack are not used:
 - **the call card.** `ui/src/views/call-card.ts` follows
   `src/plugins/jingle/templates/call.js` and its `CALL_STATES`: five states,
   the same actions per state, the same habit of letting an ended card linger
-  before it removes itself;
+  before it removes itself. What Converse's card does not have is the lock:
+  the backend seals the DTLS fingerprint with OMEMO and opens the peer's
+  (`calls.tcl`, "OMEMO-verified DTLS"), and `calls <Encryption>` tells the
+  card which of the peer's devices sealed it and how far that device is
+  trusted -- amber for a key not yet verified, plain for a trusted one;
 - **the WebRTC shape.** Converse's `rtp.js` owns an `RTCPeerConnection` and
   `sdp.js` converts Jingle to SDP and back. Here `jinglesdp.tcl` already does
   the conversion, so `ui/src/state/calls.ts` is the peer-connection half
