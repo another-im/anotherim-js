@@ -15,7 +15,7 @@ exactly this:
 
 - **The backend does not know what the UI is.** `anotherim-qt` links
   `libtacky.a`; `anotherim-gtk` spawns `tackyd-json`. Both speak the JSON
-  protocol in CLAUDE.md §4.5 (`["module","method",{args},token]`). A browser
+  protocol in PROJECT.md §4.5 (`["module","method",{args},token]`). A browser
   UI is the third host of that protocol, not a new protocol.
 - **`another-xmpp-session` is sans-io.** Its `net` feature (blocking TCP, rustls,
   tungstenite) is optional, and the Cargo.toml comment names wasm as the reason
@@ -26,7 +26,7 @@ exactly this:
 So **WebSocket support does not need to be added** to the protocol layer. In a
 browser the WebSocket object belongs to JavaScript; what is needed is a shim of
 roughly a hundred lines that passes received frames to `feed` and sends what
-`take_output` yields. The byte-level API that CLAUDE.md §7.3 rejects for the
+`take_output` yields. The byte-level API that PROJECT.md §7.3 rejects for the
 Tcl binding is the right one here, because there is no other way to reach a
 browser socket.
 
@@ -46,7 +46,7 @@ port, not a redesign, and it is the only genuinely uncertain part.
 ## Plan
 
 Dependency-ordered. Each stage has an exit test; nothing is "done" by
-inspection (CLAUDE.md, opening note).
+inspection (PROJECT.md, opening note).
 
 1. **Toolchain.** Not installed today: `emcc`, the Rust targets
    `wasm32-unknown-unknown` and `wasm32-unknown-emscripten`, `wasm-bindgen`.
@@ -76,7 +76,7 @@ inspection (CLAUDE.md, opening note).
    is synchronous and `Send + Sync`; IndexedDB is asynchronous. Approach:
    in-memory state written through to an IndexedDB journal, with the
    durability watermark advancing on the IndexedDB commit callback, so ack
-   gating (§5.1 of CLAUDE.md) keeps its meaning. Cover accounts, `submit` /
+   gating (§5.1 of PROJECT.md) keeps its meaning. Cover accounts, `submit` /
    `watermark`, `module_state`, roster, PEP and the history calls.
    **There is no SQLCipher in a browser.** At-rest encryption, if wanted,
    is WebCrypto with a passphrase-derived key, later.
@@ -114,7 +114,7 @@ inspection (CLAUDE.md, opening note).
    real OMEMO message to Conversations.
 
 7. **The UI.** TypeScript (framework to be chosen), speaking the 49 methods
-   `anotherim-qt` calls (the C++ side is the complete list, CLAUDE.md §4.5).
+   `anotherim-qt` calls (the C++ side is the complete list, PROJECT.md §4.5).
    Same rules: every token gets a reply, `acc` is the account key,
    `storage.status` is checked early.
 
@@ -132,7 +132,7 @@ inspection (CLAUDE.md, opening note).
 
 ## What does not change
 
-Everything in CLAUDE.md §2 and §10 stands. In particular Phase 2 for the
+Everything in PROJECT.md §2 and §10 stands. In particular Phase 2 for the
 desktop clients (Rust owns the connection, Tcl gets stanza trees) proceeds as
 designed; the wasm build shares the `axs` binding surface with it, which is
 one more reason to keep that surface free of bytes and XML text.
@@ -151,7 +151,7 @@ another-xmpp-web/    (sibling, Rust) web transport + IndexedDB storage backend
 
 **Tacky in the browser is the target** (user, 2026-09-17). The thin shape is
 the first milestone, not the destination; stage 5 will be attempted.
-Recorded in CLAUDE.md §10.16.
+Recorded in PROJECT.md §10.16.
 
 ## Stage 1 log
 
