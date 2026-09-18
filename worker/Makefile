@@ -5,7 +5,7 @@
 # `vwait forever`, but a browser thread cannot block. `make spike` answers that
 # question and `make test` proves the answer.
 #
-# Nothing here writes into another-tacky. Tcl's source is the tarball zippy
+# Nothing here writes into another-tacky. Tcl's source is the tarball another-zippy
 # already downloaded, extracted into build/ and built there.
 
 EMCC     ?= emcc
@@ -58,7 +58,7 @@ PEER_BIN := peer/target/debug/fakepeer
 # (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
 # nothing in it is a double ratchet). Four layers, bottom up:
 #
-#   libcrypto     OpenSSL, from the same tarball zippy fetched for the desktop
+#   libcrypto     OpenSSL, from the same tarball another-zippy fetched for the desktop
 #                 build, configured again for wasm. `no-asm` because there is
 #                 no wasm assembly to choose, `no-threads` because this build
 #                 has none, and `no-sock`/`no-dso`/`no-engine` because a page
@@ -314,8 +314,8 @@ $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js \
 	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
-# Tcl's own source, from the tarball zippy downloaded. Extracted rather than
-# used in place: that tree carries zippy's native .o files, and a second
+# Tcl's own source, from the tarball another-zippy downloaded. Extracted rather than
+# used in place: that tree carries another-zippy's native .o files, and a second
 # architecture's objects must not land beside them.
 $(TCL_SRC)/unix/configure: $(TCL_TAR)
 	@test -f "$(TCL_TAR)" || { \

@@ -92,7 +92,7 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 3 * HOUR,
             is_outgoing: false,
             nick: 'Pavel',
-            content: text('Did the archive relink after the zippy trim?'),
+            content: text('Did the archive relink after the another-zippy trim?'),
         }),
         msg({
             timestamp: NOW - 3 * HOUR + 90 * SECOND,
