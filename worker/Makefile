@@ -10,6 +10,7 @@
 
 EMCC     ?= emcc
 EMCONF   ?= emconfigure
+EMCMAKE  ?= emcmake
 EMMAKE   ?= emmake
 NODE     ?= node
 PYTHON   ?= python3
@@ -18,6 +19,7 @@ PORT     ?= 8099
 TACKY    ?= ../../another-tacky
 ATCL     ?= ../../another-tcl-libs
 FFI      ?= ../../another-xmpp-ffi
+OMEMO    ?= ../../another-omemo
 CARGO    ?= cargo
 TCL_TAR  := $(TACKY)/_build/deps/tcl9.0.3-src.tar.gz
 BUILD    := build
@@ -48,6 +50,40 @@ FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
 RUST_SRCS := $(shell find $(FFI)/src ../../another-xmpp-storage/src \
                           ../../another-xmpp-session/src -name '*.rs' 2>/dev/null)
 PEER_BIN := peer/target/debug/fakepeer
+
+# ---------------------------------------------------------------------------
+# OMEMO.
+#
+# The ratchet is the one extension that has to be compiled rather than replaced
+# (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
+# nothing in it is a double ratchet). Four layers, bottom up:
+#
+#   libcrypto     OpenSSL, from the same tarball zippy fetched for the desktop
+#                 build, configured again for wasm. `no-asm` because there is
+#                 no wasm assembly to choose, `no-threads` because this build
+#                 has none, and `no-sock`/`no-dso`/`no-engine` because a page
+#                 has no sockets to open and nothing to dlopen.
+#   libomemo-c    the ratchet itself (libsignal-protocol-c), which takes its
+#                 crypto through a provider interface and so needs no OpenSSL
+#                 of its own -- another-omemo supplies the provider.
+#   another-omemo eight .c files, compiled straight rather than through their
+#                 cmake tree: cmake's `find_package(OpenSSL)` would look for
+#                 the *host's* libcrypto and find it, which is the one failure
+#                 here that produces a binary rather than an error.
+#   aomemo.c      the Tcl extension, linked in beside axs and axst.
+SSL_TAR  := $(TACKY)/_build/openssl/openssl-3.6.4.tar.gz
+SSL_SRC  := $(BUILD)/openssl-3.6.4
+SSL_LIB  := $(SSL_SRC)/libcrypto.a
+LIBOMEMO_SRC := $(OMEMO)/third_party/libomemo-c
+LIBOMEMO_OBJ := $(BUILD)/libomemo
+LIBOMEMO_LIB := $(LIBOMEMO_OBJ)/src/libomemo-c.a
+PBC_SRC  := $(OMEMO)/third_party/protobuf-c-runtime
+OMEMO_OBJDIR := $(BUILD)/omemo
+OMEMO_SRCS := $(wildcard $(OMEMO)/src/*.c)
+OMEMO_OBJS := $(patsubst $(OMEMO)/src/%.c,$(OMEMO_OBJDIR)/%.o,$(OMEMO_SRCS)) \
+              $(OMEMO_OBJDIR)/protobuf-c.o
+OMEMO_INCLUDES := -I$(OMEMO)/include -I$(OMEMO)/src -I$(LIBOMEMO_SRC)/src \
+                  -I$(PBC_SRC) -I$(SSL_SRC)/include
 
 # Only the tcllib modules the Tcl tree actually requires. All of tcllib is
 # 56MB, which is not a download; these five are under 1.5MB.
@@ -80,11 +116,14 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 optional -- SQLite commits unwind the stack without it
 #   websocket.js  the JavaScript half of Emscripten's WebSocket API, which the
 #                 session driver in another-xmpp-session/src/browser binds
+#   idbfs.js      the IndexedDB-backed filesystem, which is what makes an
+#                 account survive a reload; FS and IDBFS are exported for the
+#                 worker to mount it with
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8 \
-           --js-library js/fsync.js -lwebsocket.js
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS \
+           --js-library js/fsync.js -lwebsocket.js -lidbfs.js
 # The Emscripten notifier is ours but not this client's: it is Tcl's C API with
 # nothing browser-client-specific in it, so it lives with the other Tcl C code
 # in another-tcl-libs and is compiled in from there (PROJECT.md 3).
@@ -98,10 +137,14 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
 EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/axst -I$(ATCL)/axs
-EXT_OBJS := $(BUILD)/axst.o $(BUILD)/axs.o
+EXT_OBJS := $(BUILD)/axst.o $(BUILD)/axs.o $(BUILD)/aomemo.o
+# Everything aomemo.o calls, in link order: its library, the ratchet under it,
+# the protobuf runtime the ratchet's wire format needs, and libcrypto under all
+# of them.
+OMEMO_LIBS := $(OMEMO_OBJS) $(LIBOMEMO_LIB) $(SSL_LIB)
 
 .PHONY: help all spike boot host rust peer test test-spike test-boot \
-        test-connect test-host serve clean distclean fs
+        test-omemo test-connect test-host serve clean distclean fs
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -119,7 +162,7 @@ boot: $(BUILD)/tclboot.mjs
 host: $(BUILD)/tacky.mjs
 
 ## test: every exit test under node
-test: test-spike test-boot test-connect test-host
+test: test-spike test-boot test-omemo test-connect test-host
 
 ## test-spike: the event-loop spike
 test-spike: $(BUILD)/spike.mjs
@@ -128,6 +171,10 @@ test-spike: $(BUILD)/spike.mjs
 ## test-boot: the script library, tcllib and Tacky's own packages
 test-boot: $(BUILD)/tclboot.mjs
 	$(NODE) test/boot.mjs
+
+## test-omemo: the ratchet -- OpenSSL, libomemo-c and another-omemo under wasm
+test-omemo: $(BUILD)/tclboot.mjs
+	$(NODE) test/omemo.mjs
 
 ## test-connect: a real XMPP session against the in-process peer
 test-connect: $(BUILD)/tclboot.mjs $(PEER_BIN)
@@ -180,6 +227,53 @@ $(FS)/.stamp: $(TCL_SRC)/unix/configure $(STAGED_SRCS)
 	cp $(EMBED_TCL) $(FS)/tcl/bin/
 	touch $@
 
+# OpenSSL, for wasm.
+#
+# `--cross-compile-prefix=` undoes what emconfigure does here: it exports
+# CROSS_COMPILE, and OpenSSL's Configure prepends that to CC, so the generated
+# Makefile calls `$(CROSS_COMPILE)/usr/share/emscripten/emcc` -- a path with
+# the prefix glued onto the front of an already absolute one, and a build that
+# fails on its first object with "not found".
+#
+# `build_generated` before `libcrypto.a`, and not only for tidiness: opensslv.h
+# and the rest are generated from templates, and every source includes one of
+# them, so a parallel build without it fails on all of them at once.
+$(SSL_LIB): $(SSL_TAR)
+	@test -f "$(SSL_TAR)" || { \
+	    echo "$(SSL_TAR) is missing. Fetch it with the backend's own build:"; \
+	    echo "    make -C $(TACKY) lib"; exit 1; }
+	mkdir -p $(BUILD)
+	rm -rf $(SSL_SRC)
+	tar -xzf $(SSL_TAR) -C $(BUILD)
+	cd $(SSL_SRC) && $(EMCONF) ./Configure linux-generic32 \
+	    no-asm no-shared no-threads no-dso no-engine no-afalgeng \
+	    no-tests no-ui-console no-sock no-legacy \
+	    -DOPENSSL_NO_SECURE_MEMORY --cross-compile-prefix=
+	cd $(SSL_SRC) && $(EMMAKE) $(MAKE) build_generated
+	cd $(SSL_SRC) && $(EMMAKE) $(MAKE) libcrypto.a
+
+# The ratchet. Its own cmake tree, which is portable as it stands -- the only
+# thing it is told is where the vendored protobuf-c headers are, the same thing
+# the root Makefile tells it for the desktop build.
+$(LIBOMEMO_LIB):
+	$(EMCMAKE) cmake -S $(LIBOMEMO_SRC) -B $(LIBOMEMO_OBJ) \
+	    -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+	    -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
+	    -DCMAKE_C_FLAGS="-O2 -fexceptions -I$(abspath $(PBC_SRC))"
+	cmake --build $(LIBOMEMO_OBJ) -j
+
+$(OMEMO_OBJDIR)/protobuf-c.o: $(PBC_SRC)/protobuf-c/protobuf-c.c
+	mkdir -p $(OMEMO_OBJDIR)
+	$(EMCC) $(EMFLAGS) -w -I$(PBC_SRC) -c $< -o $@
+
+$(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB)
+	mkdir -p $(OMEMO_OBJDIR)
+	$(EMCC) $(EMFLAGS) $(OMEMO_INCLUDES) -c $< -o $@
+
+$(BUILD)/aomemo.o: $(ATCL)/aomemo/aomemo.c $(ATCL)/another_tcl.h \
+                   $(OMEMO)/include/another_omemo.h $(TCL_LIB)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(OMEMO)/include -c $< -o $@
+
 $(BUILD)/axst.o: $(ATCL)/axst/axst.c $(ATCL)/axst/axst.h $(ATCL)/another_tcl.h \
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
@@ -207,16 +301,18 @@ $(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
 $(BUILD)/tacky.mjs: src/tacky.c $(NOTIFY_SRC) js/fsync.js \
-                    $(EXT_OBJS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
+                    $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(TCL_LIB) $(FFI_A) -o $@
+	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
+	    $(TCL_LIB) $(FFI_A) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js \
-                      $(EXT_OBJS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
+                      $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(TCL_LIB) $(FFI_A) -o $@
+	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
+	    $(TCL_LIB) $(FFI_A) -o $@
 
 # Tcl's own source, from the tarball zippy downloaded. Extracted rather than
 # used in place: that tree carries zippy's native .o files, and a second
@@ -257,7 +353,7 @@ clean:
 	rm -f $(BUILD)/tclboot.mjs $(BUILD)/tclboot.wasm $(BUILD)/tclboot.data
 	rm -f $(BUILD)/tacky.mjs $(BUILD)/tacky.wasm $(BUILD)/tacky.data
 	rm -f $(EXT_OBJS)
-	rm -rf $(FS)
+	rm -rf $(FS) $(OMEMO_OBJDIR)
 
 ## distclean: drop the whole build tree, Tcl included
 distclean:

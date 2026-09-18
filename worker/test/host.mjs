@@ -142,44 +142,48 @@ const six = await until((f) => f[0] === 'result' && f[1] === 6);
 check('two frames in one post are both delivered', five !== null && six !== null);
 
 /*
- * Enabling an account, which is where the client is actually built -- and the
- * one thing a stubbed build gets wrong in a way that looks like something
- * else. `taco_mam`'s constructor asks for eight random bytes to tag its
- * queries with, and that call lives in the `aomemo` extension because that is
- * where the crypto library already was. A stub that refused all of `aomemo`
- * refused those too, so no account could be enabled at all and the failure
- * arrived as an OMEMO stack trace from a client that had not begun to connect.
+ * Enabling an account, which is where the client is actually built.
  *
- * What is asserted is the shape of the degradation: the client comes up, says
- * what it is doing about the connection, and OMEMO is simply not there.
+ * This used to assert the shape of a *degradation*. `taco_mam`'s constructor
+ * asks for eight random bytes to tag its queries with, and that call lives in
+ * the `aomemo` extension because that is where the crypto library already was;
+ * a stub that refused all of `aomemo` refused those too, so no account could
+ * be enabled at all and the failure arrived as an OMEMO stack trace from a
+ * client that had not begun to connect.
+ *
+ * `aomemo` is compiled now (test/omemo.mjs runs the ratchet), so nothing here
+ * is degraded and the assertion means the plainer thing it says: a client is
+ * built, it reports what it is doing about the connection, and no module went
+ * missing on the way. The `aomemo` check stays because the failure it caught
+ * was never really about OMEMO -- it was about one module's constructor taking
+ * the whole client down, and the next extension to be stubbed or to fail its
+ * init will do it the same way.
  */
 send(['account', 'add', { acc: 'user@example.test', password: 'secret', enabled: '1' }, 10]);
 await until((f) => f[0] === 'result' && f[1] === 10);
-send(['account', 'enable', { acc: 'user@example.test' }, 11]);
-const enabled = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 11);
-
-check(
-    'a client is built without OMEMO rather than dying on it',
-    !JSON.stringify(enabled).includes('aomemo'),
-    JSON.stringify(enabled),
-);
+// A notify, not a request: `account.enable` answers no token, which is what
+// ui/src/protocol/api.ts documents and what the Qt client does too. An error
+// in it reaches bgerror, so `notes` is where a failure would show up.
+send(['account', 'enable', { acc: 'user@example.test' }]);
 
 /*
- * And it gets all the way to the transport before it stops -- on the one thing
- * that is genuinely still missing, said in those words.
+ * And it dials.
  *
  * `taco`'s connection module configures the session with a host and a port,
- * because every host before this one dialled TCP. The browser driver has a
- * WebSocket and nothing else, and `axs::configure` already takes a `-url` for
- * it; what does not exist yet is anywhere for an account to keep one. So this
- * is not a bug to fix here, it is the next piece of work, and the assertion
- * exists to say when it has been done.
+ * because every host before this one dialled TCP; a page cannot open a TCP
+ * socket, so the browser driver turns the domain into
+ * `wss://<domain>/xmpp-websocket` -- the conventional path, until an account
+ * can carry a URL of its own or XEP-0156 discovery can find one.
+ *
+ * example.test does not resolve, so what is asserted is the *attempt*: the
+ * client reaches the transport and reports a connection state. It then retries
+ * on the usual backoff, which is what it should do with a server it cannot
+ * reach.
  */
-check(
-    'and stops at the endpoint, which is the next piece of work',
-    String(enabled?.[2]).includes('can only connect over WebSocket'),
-    JSON.stringify(enabled?.[2]),
-);
+const dialing = await until((f) => f[0] === 'event' && f[1] === 'conn', 20_000);
+check('a client is built, and no module took it down on the way',
+    !notes.some((n) => n.includes('aomemo')), notes.filter((n) => n.includes('aomemo')).join(' | '));
+check('and it reaches the transport and dials', dialing !== null, JSON.stringify(dialing));
 
 /* A clean stop: the loop leaves `vwait`, having destroyed the backend. */
 globalThis.tackyStopRequested = true;

@@ -43,6 +43,7 @@
  */
 extern int Axst_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
+extern int Aomemo_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
@@ -50,6 +51,15 @@ static const struct {
 } EXTENSIONS[] = {
     { "axst", Axst_Init },
     { "axs", Axs_Init },
+    /*
+     * The ratchet. Compiled rather than stubbed, because a browser has an
+     * answer for WebRTC and for HTTP and none at all for a double ratchet --
+     * and because a client that cannot decrypt is a client half the network
+     * is invisible to. `package provide aomemo 0.1` from here is also what
+     * tells taco's omemo module it may advertise the feature and encrypt;
+     * the 0.0 the stand-in provided meant the opposite.
+     */
+    { "aomemo", Aomemo_Init },
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */
@@ -94,6 +104,33 @@ EM_JS(int, tacky_take_stop, (void), {
 /* Hand one framed message to the page. */
 EM_JS(void, tacky_post, (const char *text), {
     globalThis.tackyOutbox(UTF8ToString(text));
+});
+
+/*
+ * Write the filesystem back to IndexedDB, and wait for it.
+ *
+ * `EM_ASYNC_JS` rather than a callback, and that is the whole point: Asyncify
+ * unwinds the C stack for the duration, so the interpreter is *stopped* while
+ * IndexedDB works and resumes when it is done. That is what makes the snapshot
+ * safe to take -- this is called from a Tcl timer, so no SQLite operation is
+ * part-way through, and none can start until it returns. IDBFS copies whole
+ * files, so a snapshot taken mid-transaction could pair a database with the
+ * wrong write-ahead log.
+ *
+ * Returns 0, or 1 if IndexedDB refused. A private window, or a browser with
+ * site data blocked, is a refusal rather than a crash: the session keeps
+ * working, in memory, for as long as the tab is open.
+ */
+EM_ASYNC_JS(int, tacky_syncfs, (void), {
+    if (!globalThis.tackyPersistent) {
+        return 0;
+    }
+    return await new Promise((resolve) => {
+        FS.syncfs(false, (err) => {
+            if (err) console.error('anotherim: could not persist the store:', err);
+            resolve(err ? 1 : 0);
+        });
+    });
 });
 
 /* Out-of-band notes: boot progress, and anything fatal. */
@@ -149,6 +186,26 @@ EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
     frame[(size_t)headerLen + (size_t)len] = '\0';
     tacky_post(frame);
     Tcl_Free(frame);
+    return TCL_OK;
+}
+
+/*
+ * `tacky_sync`, for the persistence loop below.
+ *
+ * Errors are reported, not raised: a browser that will not store anything is a
+ * degraded session rather than a broken one, and a `bgerror` every few seconds
+ * would bury everything else.
+ */
+static int
+SyncCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
+{
+    (void)clientData;
+    (void)objv;
+    if (objc != 1) {
+        Tcl_WrongNumArgs(ip, 1, objv, "");
+        return TCL_ERROR;
+    }
+    Tcl_SetObjResult(ip, Tcl_NewBooleanObj(tacky_syncfs() == 0));
     return TCL_OK;
 }
 
@@ -383,6 +440,7 @@ tacky_boot(void)
      * emits for every account it already knows about.
      */
     Tcl_CreateObjCommand(interp, "tacky_native_emit", EmitCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "tacky_sync", SyncCmd, NULL, NULL);
 
     if (Tcl_EvalFile(interp, EMBED_SCRIPT) != TCL_OK) {
         report("FAIL %s: %s", EMBED_SCRIPT,
@@ -421,6 +479,31 @@ tacky_start(const char *args)
     Tcl_DecrRefCount(script);
     if (code != TCL_OK) {
         report("FAIL tackyd_embed_init: %s",
+            Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    /*
+     * The persistence loop.
+     *
+     * Here rather than in `bin/tackyd-embed.tcl`, which this build uses
+     * unchanged: writing the filesystem back to IndexedDB is a browser's
+     * problem and no other host has it. On Tcl's own timer, so it runs between
+     * events with nothing in flight.
+     *
+     * Every few seconds rather than after every write: IDBFS copies whole
+     * files, so a sync costs the size of the store and not the size of the
+     * change, and one per message would be absurd. The cost of the interval is
+     * that a tab closed within it loses those seconds; the alternative -- an
+     * `fd_sync` that synced -- is the trap in PROJECT.md §9, and would be one
+     * IndexedDB transaction per SQLite commit.
+     */
+    if (Tcl_Eval(interp,
+            "proc tacky_persist_loop {} {\n"
+            "    catch {tacky_sync}\n"
+            "    after 5000 tacky_persist_loop\n"
+            "}\n"
+            "after 5000 tacky_persist_loop") != TCL_OK) {
+        report("FAIL persistence loop: %s",
             Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }

@@ -66,18 +66,70 @@ self.addEventListener('message', (ev) => {
     }
 });
 
+/*
+ * Give the backend somewhere durable to keep its store.
+ *
+ * Emscripten's default filesystem is memory, so without this an account lasts
+ * until the tab is reloaded. IDBFS is the same POSIX filesystem backed by
+ * IndexedDB: SQLite goes on using ordinary file calls, and what makes it
+ * persist is copying the tree in and out at deliberate moments -- in here at
+ * boot, and out again on a timer the interpreter drives (see
+ * `tacky_persist_loop` in src/tacky.c).
+ *
+ * Returns whether the mount is real. It may not be: a private window or a
+ * browser with site data blocked refuses IndexedDB, and node -- where the
+ * tests run -- has none at all. Both fall back to a session that works for as
+ * long as it is open, which is what `-transient` gives us.
+ */
+const STORE = '/store';
+async function mountStore(Module) {
+    if (typeof indexedDB === 'undefined' || !Module.IDBFS) {
+        return false;
+    }
+    try {
+        Module.FS.mkdir(STORE);
+        Module.FS.mount(Module.IDBFS, {}, STORE);
+        // `true` is the direction that *reads*: IndexedDB into the filesystem.
+        // It has to finish before the backend opens anything under it.
+        await new Promise((resolve, reject) => {
+            Module.FS.syncfs(true, (err) => (err ? reject(err) : resolve()));
+        });
+        for (const dir of ['config', 'data', 'cache']) {
+            try {
+                Module.FS.mkdir(`${STORE}/${dir}`);
+            } catch {
+                // Already there, from a previous visit. That is the point.
+            }
+        }
+        return true;
+    } catch (err) {
+        console.warn('anotherim: no durable store, this session is memory only:', err);
+        return false;
+    }
+}
+
 async function main() {
     const Module = await createTacky();
+    const persistent = await mountStore(Module);
+    // Read by the `tacky_syncfs` in src/tacky.c, so that the timer does no
+    // work when there is nothing behind the filesystem.
+    globalThis.tackyPersistent = persistent;
+
     if (Module.ccall('tacky_boot', 'number', [], []) !== 0) {
         return; // tackyReport has already said what went wrong
     }
 
     /*
-     * Transient: the store never touches a file, so a reload starts empty.
-     * A browser's durable answer is an IDBFS mount and an explicit
-     * `FS.syncfs`, which is its own piece of work -- see PROJECT.md.
+     * `-transient 0` and directories under the mount, so accounts.db and the
+     * per-account stores are files that survive a reload. Without a mount
+     * there is nothing to survive onto, and transient is the honest answer:
+     * taco then keeps an ephemeral store rather than writing to a filesystem
+     * that evaporates.
      */
-    if (Module.ccall('tacky_start', 'number', ['string'], ['-transient 1']) !== 0) {
+    const args = persistent
+        ? `-transient 0 -config-dir ${STORE}/config -data-dir ${STORE}/data -cache-dir ${STORE}/cache`
+        : '-transient 1';
+    if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }
 

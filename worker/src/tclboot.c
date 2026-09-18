@@ -35,6 +35,7 @@
  */
 extern int Axst_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
+extern int Aomemo_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
@@ -42,6 +43,15 @@ static const struct {
 } EXTENSIONS[] = {
     { "axst", Axst_Init },
     { "axs", Axs_Init },
+    /*
+     * The ratchet. Compiled rather than stubbed, because a browser has an
+     * answer for WebRTC and for HTTP and none at all for a double ratchet --
+     * and because a client that cannot decrypt is a client half the network
+     * is invisible to. `package provide aomemo 0.1` from here is also what
+     * tells taco's omemo module it may advertise the feature and encrypt;
+     * the 0.0 the stand-in provided meant the opposite.
+     */
+    { "aomemo", Aomemo_Init },
 };
 
 static Tcl_Interp *interp = NULL;
