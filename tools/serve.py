@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""A static server for dist/web, for looking at the thing.
+
+Python's own `http.server` would almost do, and the "almost" is the reason this
+exists: it has no MIME type for `.wasm`, so the 10MB module arrives as
+`application/octet-stream` and `WebAssembly.instantiateStreaming` refuses it.
+Emscripten catches that and falls back to downloading the whole thing into an
+ArrayBuffer first, so the page still works -- slower, with a console warning
+that looks like a bug in the build. Naming the type costs three lines.
+
+The rest is what a demo server owes you: no caching, so a rebuild is one
+reload rather than a puzzle, and a log line per request.
+
+Not a deployment. It is single-threaded, it serves the tree as it finds it, and
+it binds the loopback interface only.
+
+    tools/serve.py [directory] [port]
+"""
+import functools
+import http.server
+import mimetypes
+import os
+import socketserver
+import sys
+
+mimetypes.add_type("application/wasm", ".wasm")
+# Emscripten's preloaded filesystem. Its type does not matter to the browser --
+# the loader fetches it as an ArrayBuffer -- but octet-stream is the honest
+# answer and saves the guessing.
+mimetypes.add_type("application/octet-stream", ".data")
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # A browser that cached tacky.wasm across a rebuild is the single most
+        # confusing thing that can happen here: the page looks fine and the
+        # backend is last week's.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    # Single-page app: the UI has no routes yet, but a 404 on a reload is a
+    # trap worth closing before it is one.
+    def send_head(self):
+        path = self.translate_path(self.path)
+        if not os.path.exists(path) and "." not in os.path.basename(path):
+            self.path = "/"
+        return super().send_head()
+
+
+class Server(socketserver.TCPServer):
+    # Without this, restarting inside the kernel's TIME_WAIT window fails with
+    # "address already in use", which for a demo server is pure friction.
+    allow_reuse_address = True
+
+
+def main(argv):
+    root = argv[1] if len(argv) > 1 else "dist/web"
+    port = int(argv[2]) if len(argv) > 2 else 8000  # 0 = any free one
+    if not os.path.isdir(root):
+        sys.exit(f"{root} is not there yet -- `make web` builds it")
+    handler = functools.partial(Handler, directory=root)
+    with Server(("127.0.0.1", port), handler) as httpd:
+        # The port actually bound, which is not the one asked for when that was
+        # 0 -- tools/smoke-web.mjs asks for 0 so that two runs cannot collide,
+        # and reads the answer back off this line.
+        #
+        # Flushed, because it is also the readiness signal and python buffers
+        # stdout whenever it is a pipe rather than a terminal.
+        bound = httpd.server_address[1]
+        print(f"serving {root} at http://localhost:{bound}/  (ctrl-c to stop)", flush=True)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print()
+
+
+if __name__ == "__main__":
+    main(sys.argv)

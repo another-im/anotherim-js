@@ -1,0 +1,25 @@
+# The in-process XMPP peer, as a process the node test can spawn.
+#
+# PROJECT.md 8: interoperability is verified against another-xmpp-session's own
+# `FakePeer` on loopback, never against an installed server. That peer already
+# speaks RFC 7395 over a WebSocket with real SCRAM, bind, XEP-0198 and resume,
+# so the browser driver can be tested against exactly the same peer the desktop
+# runner is -- which is the point. This crate is only the thin wrapper that
+# makes it reachable from a test written in JavaScript: it prints the URL and
+# waits.
+#
+# Its own [workspace] table so cargo does not adopt the repository above it.
+[package]
+name = "fakepeer-cli"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+another-xmpp-session = { path = "../../../another-xmpp-session" }
+
+[[bin]]
+name = "fakepeer"
+path = "src/main.rs"

@@ -1,0 +1,461 @@
+/*
+ * tacky.c - the browser backend host.
+ *
+ * One more place Tacky's JSON protocol is spoken from, beside the Qt client's
+ * linked `libtacky.a`, the GTK client's `tackyd-json` child process and the
+ * Tauri shell. Here the backend is Tcl 9 compiled to wasm, running in a Web
+ * Worker, and the "pipe" to the client is `postMessage`.
+ *
+ * Nothing new is invented on the Tcl side. `another-tacky/bin/tackyd-embed.tcl`
+ * is sourced verbatim -- it is already the entry point for a host that carries
+ * whole JSON messages across a native callback rather than over stdio, which is
+ * exactly this situation. So the Tcl half of the browser backend is a file this
+ * repository does not own and does not patch, and everything specific to a
+ * browser is here:
+ *
+ *   JS -> Tcl   the page posts lenpipe frames; they are queued on the JS side,
+ *               drained by the pump (see tclemnotify.c for why it must be
+ *               pulled and not pushed), reassembled here, and each complete
+ *               message is handed to `tackyd_dispatch` from a Tcl event.
+ *   Tcl -> JS   `tacky_native_emit` is a C command; it frames its argument and
+ *               hands it to JavaScript, which posts it to the page.
+ *
+ * The framing lives in C rather than in either script because C is where the
+ * pipe is: the JS side stays a conduit that never parses anything, and the Tcl
+ * side keeps the embed entry point's shape, which is one message in, one
+ * message out.
+ */
+
+#include <emscripten.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <tcl.h>
+
+#include "tclemnotify.h"
+
+/*
+ * The extensions this build has, linked in rather than loaded -- see
+ * tclboot.c, which says why at length. `axs` is the XMPP session, whose
+ * browser driver is woken by the page's WebSocket callbacks; `axst` is
+ * storage, which under Emscripten is the same SQLite the desktop uses.
+ */
+extern int Axst_Init(Tcl_Interp *);
+extern int Axs_Init(Tcl_Interp *);
+
+static const struct {
+    const char *name;
+    int (*init)(Tcl_Interp *);
+} EXTENSIONS[] = {
+    { "axst", Axst_Init },
+    { "axs", Axs_Init },
+};
+
+/* The embed entry point, staged into the interpreter's filesystem. */
+#define EMBED_SCRIPT "/tcl/bin/tackyd-embed.tcl"
+
+static Tcl_Interp *interp = NULL;
+
+/* -- the JavaScript side ------------------------------------------------- */
+
+/*
+ * One queued inbound chunk, or NULL when the queue is empty.
+ *
+ * Whatever the page posts is pushed onto `tackyInbox` by the worker glue and
+ * collected from here, because JavaScript cannot call into the interpreter
+ * while it is waiting (tclemnotify.c). A chunk is *not* assumed to be a whole
+ * frame: the reassembly below makes no demands on how the page chose to split
+ * its writes.
+ *
+ * `stringToNewUTF8` mallocs on the wasm heap; the caller frees.
+ */
+EM_JS(char *, tacky_take_chunk, (void), {
+    const q = globalThis.tackyInbox;
+    if (!q || q.length === 0) {
+        return 0;
+    }
+    return stringToNewUTF8(q.shift());
+});
+
+/*
+ * Has the page asked us to stop? Pulled, and cleared, for the same reason the
+ * frames are: a `ccall` made while `vwait` is suspended does not run, so an
+ * exported `tacky_stop` would look like it worked and do nothing.
+ */
+EM_JS(int, tacky_take_stop, (void), {
+    if (!globalThis.tackyStopRequested) {
+        return 0;
+    }
+    globalThis.tackyStopRequested = false;
+    return 1;
+});
+
+/* Hand one framed message to the page. */
+EM_JS(void, tacky_post, (const char *text), {
+    globalThis.tackyOutbox(UTF8ToString(text));
+});
+
+/* Out-of-band notes: boot progress, and anything fatal. */
+EM_JS(void, tacky_report, (const char *text), {
+    const s = UTF8ToString(text);
+    if (typeof globalThis.tackyReport === 'function') {
+        globalThis.tackyReport(s);
+    } else {
+        console.log(s);
+    }
+});
+
+static void
+report(const char *fmt, ...)
+{
+    char buf[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    tacky_report(buf);
+}
+
+/* -- Tcl -> the page ----------------------------------------------------- */
+
+/*
+ * `tacky_native_emit {json}`, the sink bin/tackyd-embed.tcl installs.
+ *
+ * The length is in bytes of UTF-8, not characters, which is the one thing
+ * about lenpipe that is easy to get wrong -- the Tcl and TypeScript readers
+ * both count bytes, and a body with one non-ASCII character in it is where a
+ * character count starts silently truncating.
+ */
+static int
+EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
+{
+    Tcl_Size len;
+    const char *json;
+    char header[24];
+    int headerLen;
+    char *frame;
+
+    (void)clientData;
+    if (objc != 2) {
+        Tcl_WrongNumArgs(ip, 1, objv, "json");
+        return TCL_ERROR;
+    }
+    json = Tcl_GetStringFromObj(objv[1], &len);
+    headerLen = snprintf(header, sizeof(header), "%" TCL_SIZE_MODIFIER "d\n", len);
+    frame = (char *)Tcl_Alloc((size_t)headerLen + (size_t)len + 1);
+    memcpy(frame, header, (size_t)headerLen);
+    memcpy(frame + headerLen, json, (size_t)len);
+    frame[(size_t)headerLen + (size_t)len] = '\0';
+    tacky_post(frame);
+    Tcl_Free(frame);
+    return TCL_OK;
+}
+
+/* -- the page -> Tcl ----------------------------------------------------- */
+
+/*
+ * One reassembled message, delivered as a Tcl event.
+ *
+ * It has to be an event rather than a call: `Tcl_DoOneEvent` in blocking mode
+ * does not return until it has processed something, and the pump runs from
+ * inside it. Dispatching straight from the pump would re-enter the interpreter
+ * from the notifier -- and `tackyd_dispatch` can reach `vwait`, so that is not
+ * a theoretical objection. The spike in src/spike.c found the same thing from
+ * the other direction and left a note saying the real worker would do this.
+ */
+typedef struct {
+    Tcl_Event header;
+    char *json;    /* Tcl_Alloc'd; NULL for a stop */
+    Tcl_Size len;  /* its length, so the payload is never measured by strlen */
+} DispatchEvent;
+
+/* What the worker asks for when the page is going away; see tacky_take_stop. */
+static const char STOP_SCRIPT[] =
+    "catch {taco destroy}\n"
+    "set ::forever stopped";
+
+static int
+DispatchProc(Tcl_Event *evPtr, int flags)
+{
+    DispatchEvent *ev = (DispatchEvent *)evPtr;
+    Tcl_Obj *objv[2];
+
+    if (!(flags & TCL_ALL_EVENTS)) {
+        return 0; /* not now; Tcl will offer it again */
+    }
+    if (ev->json == NULL) {
+        if (Tcl_Eval(interp, STOP_SCRIPT) != TCL_OK) {
+            Tcl_BackgroundException(interp, TCL_ERROR);
+        }
+        return 1;
+    }
+    objv[0] = Tcl_NewStringObj("tackyd_dispatch", -1);
+    objv[1] = Tcl_NewStringObj(ev->json, ev->len);
+    Tcl_IncrRefCount(objv[0]);
+    Tcl_IncrRefCount(objv[1]);
+    /*
+     * A request that throws must not kill the worker. tackyd_dispatch already
+     * answers a token before it can throw, so anything arriving here is either
+     * a malformed frame or a genuine bug; either way it belongs in bgerror,
+     * which lib/tackyd routed to jlog, and the next frame still gets served.
+     */
+    if (Tcl_EvalObjv(interp, 2, objv, TCL_EVAL_GLOBAL) != TCL_OK) {
+        Tcl_BackgroundException(interp, TCL_ERROR);
+    }
+    Tcl_DecrRefCount(objv[0]);
+    Tcl_DecrRefCount(objv[1]);
+    Tcl_Free(ev->json);
+    return 1; /* done with it; Tcl frees the event */
+}
+
+/* `json` NULL queues the stop instead of a request. */
+static void
+queueDispatch(const char *json, size_t len)
+{
+    DispatchEvent *ev = (DispatchEvent *)Tcl_Alloc(sizeof(*ev));
+
+    ev->header.proc = DispatchProc;
+    ev->header.nextPtr = NULL;
+    ev->len = (Tcl_Size)len;
+    if (json == NULL) {
+        ev->json = NULL;
+    } else {
+        ev->json = Tcl_Alloc(len + 1);
+        memcpy(ev->json, json, len);
+        ev->json[len] = '\0';
+    }
+    Tcl_QueueEvent(&ev->header, TCL_QUEUE_TAIL);
+}
+
+/*
+ * The inbound frame reader.
+ *
+ *     <decimal-byte-length>\n<utf8-json>
+ *
+ * Bytes, held as bytes: the length header counts UTF-8 bytes, so a reader that
+ * worked in characters would cut a multi-byte one in half. Nothing here looks
+ * inside the payload, so no decoding is needed -- Tcl reads the bytes back as
+ * UTF-8 when the event runs.
+ */
+static char *inbuf = NULL;
+static size_t inlen = 0, incap = 0;
+static int inbufBroken = 0;
+
+static void
+inbufAppend(const char *bytes, size_t len)
+{
+    if (inlen + len > incap) {
+        size_t want = incap ? incap : 4096;
+        while (want < inlen + len) {
+            want *= 2;
+        }
+        inbuf = (char *)Tcl_Realloc(inbuf, want);
+        incap = want;
+    }
+    memcpy(inbuf + inlen, bytes, len);
+    inlen += len;
+}
+
+/*
+ * Pull every complete frame out of the buffer.
+ *
+ * A bad length header is not recoverable: the stream's own framing is what has
+ * been lost, so there is no later point to resynchronise at. Say so once and
+ * stop reading, rather than resyncing on the next plausible-looking newline and
+ * dispatching whatever that turns out to be.
+ */
+static void
+inbufDrain(void)
+{
+    size_t start = 0;
+
+    while (!inbufBroken) {
+        char *nl = (char *)memchr(inbuf + start, '\n', inlen - start);
+        size_t headerLen, want, bodyAt;
+        char *end;
+
+        if (nl == NULL) {
+            break;
+        }
+        headerLen = (size_t)(nl - (inbuf + start));
+        if (headerLen == 0 || headerLen > 18) {
+            inbufBroken = 1;
+            break;
+        }
+        /*
+         * Digits and nothing else. `strtoul` would otherwise accept a sign and
+         * leading space, and "-1\n" becomes an enormous unsigned length that
+         * is never satisfied -- a reader waiting for ever on a frame that will
+         * not come, which is harder to recognise than a refusal.
+         */
+        for (size_t i = 0; i < headerLen; i++) {
+            char c = inbuf[start + i];
+            if (c < '0' || c > '9') {
+                inbufBroken = 1;
+                break;
+            }
+        }
+        if (inbufBroken) {
+            break;
+        }
+        want = (size_t)strtoul(inbuf + start, &end, 10);
+        if (end != nl) {
+            inbufBroken = 1;
+            break;
+        }
+        bodyAt = start + headerLen + 1;
+        if (inlen - bodyAt < want) {
+            break; /* the rest is still on its way */
+        }
+        queueDispatch(inbuf + bodyAt, want);
+        start = bodyAt + want;
+    }
+    if (inbufBroken) {
+        report("FAIL lenpipe framing lost; the worker is deaf from here");
+        inlen = 0;
+        return;
+    }
+    memmove(inbuf, inbuf + start, inlen - start);
+    inlen -= start;
+}
+
+/*
+ * Drain JavaScript's queue into ours. Runs on the interpreter's own stack,
+ * from the notifier, between waits -- the only place it can safely run.
+ */
+static void
+Pump(void *clientData)
+{
+    char *chunk;
+
+    (void)clientData;
+    while ((chunk = tacky_take_chunk()) != NULL) {
+        inbufAppend(chunk, strlen(chunk));
+        free(chunk);
+    }
+    if (inlen > 0) {
+        inbufDrain();
+    }
+    if (tacky_take_stop()) {
+        queueDispatch(NULL, 0);
+    }
+}
+
+/* -- the three entry points the worker calls ----------------------------- */
+
+/*
+ * Bring the interpreter up as far as the embed script: everything except
+ * `taco` itself, which tacky_start creates once the page has said how.
+ */
+EMSCRIPTEN_KEEPALIVE
+int
+tacky_boot(void)
+{
+    TclEm_InstallNotifier();
+    setenv("TCL_LIBRARY", "/tcl/library", 1);
+
+    Tcl_FindExecutable("/anotherim");
+    interp = Tcl_CreateInterp();
+    if (interp == NULL) {
+        report("FAIL no interpreter");
+        return 1;
+    }
+    if (Tcl_Init(interp) != TCL_OK) {
+        report("FAIL Tcl_Init: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    if (Tcl_Eval(interp, "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm") != TCL_OK) {
+        report("FAIL auto_path: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    for (size_t i = 0; i < sizeof EXTENSIONS / sizeof EXTENSIONS[0]; i++) {
+        if (EXTENSIONS[i].init(interp) != TCL_OK) {
+            report("FAIL %s: %s", EXTENSIONS[i].name,
+                Tcl_GetString(Tcl_GetObjResult(interp)));
+            return 1;
+        }
+    }
+
+    /*
+     * Before the embed script, which installs it as the emit sink: the sink
+     * has to exist by the time `taco_type` is created, because the constructor
+     * emits for every account it already knows about.
+     */
+    Tcl_CreateObjCommand(interp, "tacky_native_emit", EmitCmd, NULL, NULL);
+
+    if (Tcl_EvalFile(interp, EMBED_SCRIPT) != TCL_OK) {
+        report("FAIL %s: %s", EMBED_SCRIPT,
+            Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    TclEm_SetPump(Pump, NULL);
+    report("ok boot %s", Tcl_GetString(Tcl_GetVar2Ex(
+        interp, "tcl_patchLevel", NULL, TCL_GLOBAL_ONLY)));
+    return 0;
+}
+
+/*
+ * Create the backend. `args` is a Tcl list of taco_type options, e.g.
+ * `-transient 1`, which is what a browser gets until the page has chosen a
+ * directory to persist into.
+ *
+ * Events can start arriving during this call -- the constructor emits
+ * `account <Added>` for everything it finds -- so the page must be listening
+ * before it asks for this.
+ */
+EMSCRIPTEN_KEEPALIVE
+int
+tacky_start(const char *args)
+{
+    Tcl_Obj *script;
+    int code;
+
+    if (interp == NULL) {
+        report("FAIL tacky_start before tacky_boot");
+        return 1;
+    }
+    script = Tcl_ObjPrintf("tackyd_embed_init %s", args);
+    Tcl_IncrRefCount(script);
+    code = Tcl_EvalObjEx(interp, script, TCL_EVAL_GLOBAL);
+    Tcl_DecrRefCount(script);
+    if (code != TCL_OK) {
+        report("FAIL tackyd_embed_init: %s",
+            Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    report("ok started");
+    return 0;
+}
+
+/*
+ * The main loop, and the whole reason src/tclemnotify.c exists: this is
+ * `tackyd_main`'s `vwait forever` in a thread that is not allowed to block.
+ * Asyncify unwinds the C stack inside it, so JavaScript keeps running and the
+ * call must be made with `{async: true}`.
+ *
+ * It returns only when something writes ::forever: the page asking to stop, or
+ * a fatal error on the Tcl side.
+ */
+EMSCRIPTEN_KEEPALIVE
+int
+tacky_run(void)
+{
+    if (interp == NULL) {
+        report("FAIL tacky_run before tacky_boot");
+        return 1;
+    }
+    report("ok running");
+    if (Tcl_Eval(interp, "vwait ::forever") != TCL_OK) {
+        report("FAIL vwait: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+    report("ok stopped");
+    return 0;
+}
+
+int
+main(void)
+{
+    return 0;
+}

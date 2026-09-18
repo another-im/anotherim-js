@@ -1,0 +1,210 @@
+/*
+ * Load dist/web in a real browser and check that the backend answers.
+ *
+ * Everything else about the worker is already tested without one:
+ * worker/test/host.mjs drives the wasm host over the same three globals a
+ * worker installs, and ui/test/worker-transport.test.ts drives the page's half
+ * against a stand-in. What neither can reach is the forty lines in between --
+ * `ui/public/tacky/tacky-worker.js`, module-worker loading, and whether the
+ * Emscripten output finds its `.wasm` and `.data` where the build put them.
+ * Those only exist in a browser, so this uses one.
+ *
+ * The assertion is deliberately about the finished page rather than about
+ * anything internal: if the shell has rendered, `Backend.start()` resolved
+ * (the worker said `ready`), and `Store.begin()` completed -- which is two
+ * request/response round trips, `storage.status` and `account.list`, through
+ * postMessage, lenpipe, the pulled queue and Tcl's event loop and back.
+ *
+ * Chromium over the DevTools protocol, with no automation library: one
+ * WebSocket and three commands is less to keep working than a dependency.
+ */
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const root = process.argv[2] ?? 'dist/web';
+const chrome = process.env.CHROME ?? 'chromium';
+
+let failures = 0;
+const check = (name, ok, detail = '') => {
+    console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` -- ${detail}` : ''}`);
+    if (!ok) failures++;
+};
+
+const children = [];
+const profile = await mkdtemp(join(tmpdir(), 'anotherim-smoke-'));
+async function cleanup() {
+    for (const c of children) c.kill('SIGKILL');
+    await rm(profile, { recursive: true, force: true });
+}
+
+/** Wait for a line on a stream, or give up. */
+function waitForLine(stream, re, ms) {
+    return new Promise((resolve, reject) => {
+        let buf = '';
+        const timer = setTimeout(() => reject(new Error(`no match for ${re} in ${ms}ms:\n${buf}`)), ms);
+        stream.setEncoding('utf8');
+        stream.on('data', (chunk) => {
+            buf += chunk;
+            const m = buf.match(re);
+            if (m) {
+                clearTimeout(timer);
+                resolve(m);
+            }
+        });
+    });
+}
+
+try {
+    // Port 0: the server picks a free one and says which on its first line, so
+    // two runs of this cannot collide. One did, and the loser failed with a
+    // bind error that looked nothing like the thing under test.
+    const server = spawn('python3', ['tools/serve.py', root, '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    children.push(server);
+    const [, port] = await waitForLine(server.stdout, /serving .* at http:\/\/localhost:(\d+)\//, 10_000);
+
+    /*
+     * `--remote-debugging-port=0` makes chromium pick a free one and announce
+     * it on stderr, which is the only way to run two of these at once without
+     * inventing a lock.
+     */
+    const browser = spawn(chrome, [
+        '--headless=new',
+        '--disable-gpu',
+        '--no-sandbox',
+        '--remote-debugging-port=0',
+        `--user-data-dir=${profile}`,
+        'about:blank',
+    ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    children.push(browser);
+    const [, wsUrl] = await waitForLine(browser.stderr, /DevTools listening on (ws:\S+)/, 30_000);
+
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+        ws.addEventListener('open', resolve, { once: true });
+        ws.addEventListener('error', () => reject(new Error('could not attach to the browser')), { once: true });
+    });
+
+    let nextId = 0;
+    const pending = new Map();
+    const events = [];
+    ws.addEventListener('message', (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.id === undefined) {
+            for (const e of events.splice(0)) e(msg);
+            return;
+        }
+        const waiter = pending.get(msg.id);
+        if (!waiter) return;
+        pending.delete(msg.id);
+        if (msg.error) waiter.reject(new Error(msg.error.message));
+        else waiter.resolve(msg.result);
+    });
+    const send = (method, params = {}, sessionId) =>
+        new Promise((resolve, reject) => {
+            const id = ++nextId;
+            // Bounded, because a command the browser simply never answers is a
+            // real outcome here and must fail the run rather than stall it.
+            const timer = setTimeout(() => {
+                pending.delete(id);
+                reject(new Error(`${method} did not answer`));
+            }, 30_000);
+            pending.set(id, {
+                resolve: (v) => { clearTimeout(timer); resolve(v); },
+                reject: (e) => { clearTimeout(timer); reject(e); },
+            });
+            ws.send(JSON.stringify({ id, method, params, sessionId }));
+        });
+    /* Resolve once an event named `method` has been seen. */
+    const waitFor = (method, ms) =>
+        new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(`${method} never fired`)), ms);
+            const watch = (msg) => {
+                if (msg.method === method) {
+                    clearTimeout(timer);
+                    resolve(msg);
+                } else {
+                    events.push(watch);
+                }
+            };
+            events.push(watch);
+        });
+
+    /*
+     * Attached to a blank page and navigated afterwards, rather than opening
+     * the URL outright: evaluating in a context that is still being replaced
+     * fails with "Execution context was destroyed", and waiting for the load
+     * event is the only reliable way to know the context is the page's own.
+     */
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    await send('Page.enable', {}, sessionId);
+    /*
+     * The page's own requests, recorded. It is how the backend is identified
+     * below: attaching to the worker target and asking it where it came from
+     * looked tidier and hangs -- a module worker's session answers no
+     * `Runtime.evaluate` until it is auto-attached, which is a lot of protocol
+     * for a question the network log already answers.
+     */
+    const requested = [];
+    events.push(function watch(msg) {
+        if (msg.method === 'Network.requestWillBeSent') requested.push(msg.params.request.url);
+        events.push(watch);
+    });
+    await send('Network.enable', {}, sessionId);
+    const loaded = waitFor('Page.loadEventFired', 60_000);
+    await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
+    await loaded;
+
+    /*
+     * Poll from inside the page rather than sleeping out here: the wasm is
+     * 10MB to fetch and compile before the backend has even started, and a
+     * fixed wait long enough for a cold cache is a long wait every time.
+     *
+     * The state waited for is the storage gate *clearing*. The shell renders
+     * immediately, showing "Opening your message store" until `storage.status`
+     * answers -- so "something rendered" is true before the backend has said a
+     * word, and an earlier version of this check passed on exactly that.
+     */
+    const { result } = await send('Runtime.evaluate', {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `(async () => {
+            const deadline = Date.now() + 180000;
+            let last = '';
+            for (;;) {
+                const body = document.body.textContent ?? '';
+                if (body.includes('failed to start')) return { state: 'failed', body };
+                const root = document.querySelector('aim-app-shell')?.shadowRoot;
+                last = root?.textContent ?? '';
+                if (root && !root.querySelector('.gate')) {
+                    return { state: 'ready', body: last };
+                }
+                if (Date.now() > deadline) return { state: 'timeout', body: last || body };
+                await new Promise((r) => setTimeout(r, 250));
+            }
+        })()`,
+    }, sessionId);
+
+    const outcome = result.value;
+    check('the backend answers the page', outcome.state === 'ready',
+        `${outcome.state}: ${String(outcome.body).replace(/\s+/g, ' ').trim().slice(0, 200)}`);
+
+    /*
+     * And it is the wasm backend answering. A page that silently fell back to
+     * the in-page mock would clear the gate just as well, which is the one way
+     * the check above can pass while proving nothing.
+     */
+    const worker = requested.filter((u) => u.includes('/tacky/'));
+    check('and it is the wasm one, in a worker',
+        worker.some((u) => u.endsWith('/tacky/tacky-worker.js')),
+        worker.join(' ') || requested.join(' '));
+} catch (err) {
+    check('the smoke run completed', false, err instanceof Error ? err.message : String(err));
+} finally {
+    await cleanup();
+}
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
+process.exit(failures ? 1 : 0);
