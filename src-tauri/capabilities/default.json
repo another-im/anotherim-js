@@ -1,0 +1,7 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "default",
+    "description": "What the webview is allowed to ask of the shell. The UI needs exactly two things: to call this app's own commands (tacky_send, tacky_ready), which need no permission because they are the app's and not a plugin's, and to listen for the backend's frames, which is core:event and does.",
+    "windows": ["main"],
+    "permissions": ["core:event:default", "core:window:default", "core:app:default", "core:webview:default"]
+}

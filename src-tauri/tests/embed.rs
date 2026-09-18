@@ -1,0 +1,143 @@
+//! Boots a real Tcl interpreter out of `libtacky.a` and speaks the protocol to
+//! it. Nothing is mocked: if the archive, the link line or the threading
+//! contract is wrong, this fails.
+
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use anotherim_tacky::Tacky;
+
+/// Collect frames until `want` says one of them is the answer, or time out.
+fn wait_for(rx: &mpsc::Receiver<String>, secs: u64, want: impl Fn(&str) -> bool) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    let mut seen = Vec::new();
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(frame) => {
+                let hit = want(&frame);
+                seen.push(frame);
+                if hit {
+                    return seen;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    seen
+}
+
+fn boot() -> (Tacky, mpsc::Receiver<String>) {
+    let (tx, rx) = mpsc::channel();
+    // `--transient 1` is what `bin/tackyd-json.tcl` is run with in a checkout:
+    // no store is written to disk, so the test leaves nothing behind.
+    let tacky = Tacky::new(&["--transient", "1"], move |frame| {
+        // The sink runs on the backend thread; a channel is the whole point.
+        let _ = tx.send(frame.to_owned());
+    })
+    .expect("tacky_create");
+    (tacky, rx)
+}
+
+#[test]
+fn answers_a_request_with_a_result_frame() {
+    let (tacky, rx) = boot();
+    assert!(tacky.send(r#"["account","list",{},1]"#));
+    let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#) || f.starts_with(r#"["error",1"#));
+    let reply = seen
+        .iter()
+        .find(|f| f.starts_with(r#"["result",1"#) || f.starts_with(r#"["error",1"#))
+        .unwrap_or_else(|| panic!("no reply to token 1; frames seen: {seen:#?}"));
+    // A fresh transient backend has no accounts, so the list is empty.
+    assert_eq!(reply, r#"["result",1,[]]"#, "frames seen: {seen:#?}");
+}
+
+#[test]
+fn answers_every_token_even_for_a_method_it_does_not_have() {
+    // PROJECT.md §4.5: an unanswered token hangs the host forever with nothing
+    // logged. This is the test that the rule holds from the Rust side.
+    let (tacky, rx) = boot();
+    assert!(tacky.send(r#"["account","list",{},1]"#));
+    wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#));
+
+    assert!(tacky.send(r#"["nosuchmodule","nosuchmethod",{},7]"#));
+    let seen = wait_for(&rx, 15, |f| f.contains(r#"",7,"#) || f.starts_with(r#"["error",7"#));
+    assert!(
+        seen.iter().any(|f| f.starts_with(r#"["error",7"#) || f.starts_with(r#"["result",7"#)),
+        "token 7 went unanswered; frames seen: {seen:#?}"
+    );
+}
+
+#[test]
+fn a_notify_gets_no_reply_and_the_backend_stays_up() {
+    let (tacky, rx) = boot();
+    assert!(tacky.send(r#"["account","list",{},1]"#));
+    wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#));
+
+    // No token, so nothing may come back for it.
+    assert!(tacky.send(r#"["setting","set",{"key":"probe","value":"x"}]"#));
+    // The interpreter is still answering afterwards, which is the real check.
+    assert!(tacky.send(r#"["account","list",{},2]"#));
+    let seen = wait_for(&rx, 15, |f| f.starts_with(r#"["result",2"#));
+    assert!(
+        seen.iter().any(|f| f.starts_with(r#"["result",2"#)),
+        "backend stopped answering after a notify; frames seen: {seen:#?}"
+    );
+}
+
+#[test]
+fn refuses_a_frame_holding_a_nul() {
+    let (tacky, _rx) = boot();
+    assert!(!tacky.send("[\"a\",\"b\",{},\0 1]"));
+}
+
+#[test]
+fn a_panicking_sink_does_not_unwind_into_c() {
+    let (tx, rx) = mpsc::channel();
+    let tacky = Tacky::new(&["--transient", "1"], move |frame| {
+        let _ = tx.send(frame.to_owned());
+        panic!("the host's own bug");
+    })
+    .expect("tacky_create");
+    assert!(tacky.send(r#"["account","list",{},1]"#));
+    // The frame still arrived, and the process is still here to assert it.
+    let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#));
+    assert!(!seen.is_empty(), "no frame reached a panicking sink");
+    drop(tacky);
+}
+
+/// The UI blocks its whole window on `storage.status` before it asks for
+/// anything else, so the shape of that reply is load-bearing.
+///
+/// It is a **bare JSON string**, not an object: `storage.tcl`'s `status`
+/// returns the state directly and the `tackyd-json` schema table gives it no
+/// shape. The web client got this wrong first time round -- it read a `.state`
+/// property, which is `undefined` on a string, so the gate opened on a store
+/// that might still have been locked. Hence this test rather than a comment.
+#[test]
+fn storage_status_is_a_bare_string() {
+    let (tacky, rx) = boot();
+    assert!(tacky.send(r#"["storage","status",{},1]"#));
+    let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",1"#) || f.starts_with(r#"["error",1"#));
+    let reply = seen
+        .iter()
+        .find(|f| f.starts_with(r#"["result",1"#))
+        .unwrap_or_else(|| panic!("storage.status did not answer; frames seen: {seen:#?}"));
+
+    let payload = reply
+        .strip_prefix(r#"["result",1,"#)
+        .and_then(|r| r.strip_suffix(']'))
+        .expect("result frame shape");
+    assert!(
+        payload.starts_with('"') && payload.ends_with('"'),
+        "expected a bare string, got {payload}"
+    );
+
+    // And it is one of the states the gate knows. `storage.tcl` returns
+    // plaintext / unlocked / locked / pending-encrypt / pending-decrypt.
+    let state = payload.trim_matches('"');
+    assert!(
+        ["plaintext", "unlocked", "locked", "pending-encrypt", "pending-decrypt"].contains(&state),
+        "unknown storage state {state:?} -- the web client's gate would not recognise it"
+    );
+}

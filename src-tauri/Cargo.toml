@@ -1,0 +1,45 @@
+# Its own workspace, deliberately: this crate sits inside the another-im
+# superproject's directory tree but is not a member of its cargo workspace,
+# because it is the desktop shell rather than one of the three library crates.
+# An empty [workspace] table is what stops cargo from hunting upwards and
+# refusing with "file found in workspace root but not in members".
+[workspace]
+
+[package]
+name = "anotherim-tauri"
+description = "The Tauri desktop shell for anotherim-js: the fourth host of Tacky's JSON protocol"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "anotherim_tacky"
+path = "src/lib.rs"
+
+[[bin]]
+name = "anotherim"
+path = "src/main.rs"
+# The binary needs a webview; the library and its tests do not. Building it
+# without the `desktop` feature would produce an app with no window, so it is
+# left out of a default build.
+required-features = ["desktop"]
+
+[features]
+default = []
+## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
+## on Debian) and its own dependencies; without it this crate is just the
+## libtacky binding, which is what the tests exercise.
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+tauri = { version = "2", optional = true, features = [] }
+tauri-plugin-single-instance = { version = "2", optional = true }
+serde = { version = "1", optional = true, features = ["derive"] }
+serde_json = { version = "1", optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }
+
+[profile.release]
+debug = 1

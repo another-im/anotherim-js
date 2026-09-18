@@ -1,0 +1,155 @@
+//! The Tauri desktop shell.
+//!
+//! It is a *pipe*, not a client: the window holds the same UI a browser loads
+//! from `ui/`, and this process links `libtacky.a` and moves JSON frames
+//! between the two. Nothing here knows what a roster or a message is, which is
+//! the whole point -- Tacky's ~230 methods of business logic stay where they
+//! are (PROJECT.md §1).
+//!
+//! ```text
+//!  webview (ui/)  --invoke("tacky_send", frame)-->  this process
+//!                 <--emit("tacky://frame") -------
+//!                                                  |
+//!                                   tacky_send / tacky_emit (embed/tacky.h)
+//!                                                  v
+//!                                              libtacky.a
+//! ```
+
+// A release build must not also open a console window on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::sync::{Mutex, OnceLock};
+
+use anotherim_tacky::Tacky;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// The event every backend frame arrives on in the webview.
+const FRAME_EVENT: &str = "tacky://frame";
+
+/// Print every frame in both directions when `$ANOTHERIM_TRACE` is set.
+///
+/// The webview's own console is inside the window and awkward to read while
+/// the backend is being brought up; this puts both halves of the conversation
+/// on the terminal, in order, which is how the protocol is actually debugged.
+fn tracing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
+}
+
+/// The running backend, once the app has one.
+struct Backend(Mutex<Option<Tacky>>);
+
+/// Set once, so the emit callback -- which fires on the backend thread, and
+/// can fire before `Tacky::new` has even returned -- has somewhere to put a
+/// frame without borrowing anything from the app's setup closure.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Queue one frame for the backend.
+///
+/// Returns an error string rather than panicking, because the only ways this
+/// fails are a frame holding a NUL and a backend that never started, and both
+/// belong in the UI's console rather than in a crash.
+#[tauri::command]
+fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> {
+    let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+    let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
+    if tracing() {
+        eprintln!("-> {frame}");
+    }
+    if tacky.send(&frame) {
+        Ok(())
+    } else {
+        Err("frame holds a NUL byte".to_owned())
+    }
+}
+
+/// Answer once the backend exists.
+///
+/// The webview calls this before sending anything. It says nothing about
+/// whether the *interpreter* has finished booting -- `tacky_create` returns as
+/// soon as requests can be queued, and queued requests are processed in order
+/// once it is up, so there is nothing to wait for beyond this.
+#[tauri::command]
+fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
+    let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+    Ok(guard.is_some())
+}
+
+/// What taco is constructed with.
+///
+/// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
+/// defaults to **1**, which puts every store in a temporary directory that
+/// vanishes with the process -- so a desktop app started without it looks like
+/// it works and then forgets the account, the roster and every message. The Qt
+/// client passes the same pair for the same reason (`AppController.cpp`).
+///
+/// No `-config-dir` either, also following the Qt client: with none, taco uses
+/// tacky's own store under `~/.config/tacky`, so the two desktop clients see
+/// one set of accounts instead of quietly keeping separate ones.
+///
+/// Anything on our own command line is appended, so `--debug-level`,
+/// `--debug-file`, `--config-dir` and friends reach taco the way they reach
+/// `tackyd-json`. They come last deliberately: snit applies options in order,
+/// so `anotherim --transient 1` still gets a throwaway session.
+fn backend_args() -> Vec<String> {
+    let mut args = vec!["-transient".to_owned(), "0".to_owned()];
+    args.extend(std::env::args().skip(1));
+    args
+}
+
+fn main() {
+    tauri::Builder::default()
+        // One window, however many times the app is launched.
+        //
+        // Two reasons, and the second is the serious one. A second window is
+        // never what was wanted from a chat client -- but more than that, two
+        // instances sharing `~/.config/tacky` would connect as the *same* full
+        // JID, because taco keeps a stable per-account resource (`tacky.<hex>`)
+        // in that store. The server then kicks one session, the loser
+        // reconnects, and the two clients knock each other off the server
+        // indefinitely: `stream error: conflict`, then `undefined-condition`.
+        // Focusing the window that already exists is what stops that.
+        //
+        // Running deliberately alongside another client is still possible, and
+        // wants its own store rather than its own window:
+        //     anotherim --config-dir ~/.config/anotherim-js \
+        //               --data-dir ~/.local/share/anotherim-js \
+        //               --cache-dir ~/.cache/anotherim-js
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .manage(Backend(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready])
+        .setup(|app| {
+            // Publish the handle before starting the backend: the emit callback
+            // may fire during `tacky_create`, and a frame that arrives before
+            // the handle is set would otherwise be dropped.
+            let _ = APP.set(app.handle().clone());
+
+            let args = backend_args();
+            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+            let tacky = Tacky::new(&argv, |frame| {
+                if tracing() {
+                    eprintln!("<- {frame}");
+                }
+                // On the backend thread. `Emitter::emit` is Send and queues,
+                // so it honours the header's "do not block, do not re-enter".
+                if let Some(app) = APP.get() {
+                    if let Err(err) = app.emit(FRAME_EVENT, frame) {
+                        eprintln!("anotherim: could not deliver a backend frame: {err}");
+                    }
+                }
+            })?;
+
+            let state = app.state::<Backend>();
+            let mut guard = state.0.lock().expect("backend lock");
+            *guard = Some(tacky);
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("anotherim: the Tauri app failed to start");
+}
