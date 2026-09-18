@@ -1,8 +1,19 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { ChatEntry, ConnState, Message, RosterItem, StorageStatus } from '../protocol/model.js';
-import { storageGating } from '../protocol/model.js';
+import type {
+    ChatEntry,
+    ConnState,
+    MediaEngine,
+    Message,
+    RosterItem,
+    StorageStatus,
+    Transfer,
+} from '../protocol/model.js';
+import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
+import { Attachments } from './attachments.js';
+import { Calls, type Call } from './calls.js';
+import { uploadAndSend, type PendingUpload } from './uploads.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -18,6 +29,26 @@ export interface AppState {
     openChat: string;
     /** History of the open chat only; switching chats re-reads it. */
     messages: Message[];
+    /**
+     * What has happened to each attachment, keyed by the url the message
+     * quotes -- the `aesgcm://` one for an encrypted share, since that is what
+     * the row carries and what identifies it.
+     */
+    transfers: Record<string, Transfer>;
+    /**
+     * Files going up right now, which have no message row yet: the page does
+     * the upload, so there is nothing for the backend to have told us about
+     * until it finishes. Drawn under the history, in the open chat only.
+     */
+    uploads: PendingUpload[];
+    /** Every call the backend has told us about, keyed by sid, across accounts. */
+    calls: Record<string, Call>;
+    /**
+     * Where a call's media happens. `remote` means this page holds the peer
+     * connection and may offer video; `native` means the backend does, audio
+     * only. Empty until asked.
+     */
+    mediaEngine: MediaEngine | '';
     /**
      * True while the store is not usable -- the web StorageGate. Set from
      * `storage.status`, and cleared only by a state that does not gate.
@@ -43,7 +74,11 @@ export class Store {
     readonly api: TackyApi;
 
     #backend: Backend;
+    #attachments: Attachments;
+    #calls: Calls;
     #listeners = new Set<Listener>();
+    #uploadAborts = new Map<string, AbortController>();
+    #uploadSeq = 0;
     #state: AppState = {
         accounts: [],
         activeAccount: '',
@@ -53,6 +88,10 @@ export class Store {
         roster: [],
         openChat: '',
         messages: [],
+        transfers: {},
+        uploads: [],
+        calls: {},
+        mediaEngine: '',
         storageBlocked: true,
         storageStatus: '',
         fatal: '',
@@ -61,6 +100,15 @@ export class Store {
     constructor(backend: Backend) {
         this.#backend = backend;
         this.api = new TackyApi(backend);
+        this.#attachments = new Attachments(this.api, (url, t) =>
+            this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
+        );
+        this.#attachments.useContactTest((jid) =>
+            this.#state.roster.some(
+                (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
+            ),
+        );
+        this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
     }
 
     get state(): AppState {
@@ -97,12 +145,19 @@ export class Store {
 
     async openChat(jid: string): Promise<void> {
         const acc = this.#state.activeAccount;
+        if (jid !== this.#state.openChat) {
+            // The pictures of the chat being left go; the bytes behind them
+            // stay in the browser's cache, so coming back costs no request.
+            this.#attachments.release();
+            this.#patch({ transfers: {} });
+        }
         this.#patch({ openChat: jid, messages: [] });
         if (!acc || !jid) return;
         const messages = await this.api.messageHistory(acc, jid, { limit: 100 });
         // A second click while the first read was in flight wins.
         if (this.#state.openChat !== jid) return;
         this.#patch({ messages });
+        for (const m of messages) this.#fetchInline(m);
         const chat = this.#state.chats.find((c) => c.jid === jid);
         const last = messages.at(-1);
         if (chat && chat.unread > 0 && last) this.api.messageMarkOwnRead(acc, jid, last.timestamp);
@@ -114,9 +169,175 @@ export class Store {
         this.api.messageSend(activeAccount, openChat, body);
     }
 
+    /**
+     * Send files, which in a browser means uploading them ourselves.
+     *
+     * Each gets a row of its own straight away (`uploads`), because the
+     * backend has nothing to tell us about it until the bytes are up: that is
+     * the cost of the page owning the HTTP, and drawing our own row is the
+     * whole of paying it. The row disappears as the real message arrives.
+     */
+    sendFile(files: Iterable<File>): void {
+        const { activeAccount, openChat } = this.#state;
+        if (!activeAccount || !openChat) return;
+        for (const file of files) this.#startUpload(activeAccount, openChat, file);
+    }
+
+    /** Give up on one that is still going up, or clear one that failed. */
+    cancelUpload(id: string): void {
+        this.#uploadAborts.get(id)?.abort();
+        this.#uploadAborts.delete(id);
+        this.#dropUpload(id);
+    }
+
+    /**
+     * Fetch an attachment the reader asked for. Never gated: the policy and
+     * the size cap exist for the ones we decided to fetch on their behalf.
+     */
+    loadAttachment(url: string, mime = ''): void {
+        this.#attachments.want(url, { mime });
+    }
+
+    /** The full-size image behind an attachment, for opening or saving. */
+    openAttachment(url: string, mime = ''): Promise<string> {
+        return this.#attachments.full(url, mime);
+    }
+
+    // -- calls ---------------------------------------------------------
+
+    /** Ring the open chat's contact. Video only where the page owns the media. */
+    startCall(jid: string, video = false): void {
+        const acc = this.#state.activeAccount;
+        if (!acc || !jid) return;
+        const withVideo = video && this.#state.mediaEngine === 'remote';
+        detach(this.#calls.start(acc, jid, withVideo), 'calls.start');
+    }
+
+    /** One of the card's buttons: accept, reject, hangup, mute, camera, dismiss. */
+    callAction(sid: string, action: string): void {
+        const call = this.#state.calls[sid];
+        if (!call) return;
+        switch (action) {
+            case 'accept':
+                this.#calls.accept(sid);
+                return;
+            case 'reject':
+                this.#calls.reject(sid);
+                return;
+            case 'hangup':
+                this.#calls.hangup(sid);
+                return;
+            case 'mute':
+                this.#calls.setMuted(sid, !call.muted);
+                return;
+            case 'camera':
+                this.#calls.setCameraOff(sid, !call.cameraOff);
+                return;
+            case 'dismiss':
+                this.#calls.dismiss(sid);
+                return;
+            default:
+                return;
+        }
+    }
+
+    #startUpload(acc: string, chat: string, file: File): void {
+        const id = `up-${++this.#uploadSeq}`;
+        const abort = new AbortController();
+        this.#uploadAborts.set(id, abort);
+        const pending: PendingUpload = {
+            id,
+            chat,
+            name: file.name,
+            size: file.size,
+            mime: file.type,
+            // An image shows itself while it uploads; the object URL is the
+            // page's own copy and costs no request.
+            preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+            url: '',
+            loaded: 0,
+            total: file.size,
+            error: '',
+        };
+        this.#patch({ uploads: [...this.#state.uploads, pending] });
+
+        uploadAndSend(this.api, acc, chat, file, {
+            signal: abort.signal,
+            onProgress: ({ loaded, total }) =>
+                this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
+        })
+            .then((url) => {
+                /*
+                 * Held, not dropped. `sendFile` is a notify, so the real row
+                 * comes back a round trip later; dropping here leaves a gap
+                 * with nothing in the chat where the file was. The `<New>`
+                 * quoting this url is what ends it, and the timer is only
+                 * there so a lost event cannot strand the row for ever.
+                 */
+                this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
+                setTimeout(() => this.#dropUpload(id), 10_000);
+            })
+            .catch((err: unknown) => {
+                if (err instanceof Error && err.name === 'AbortError') {
+                    this.#dropUpload(id);
+                    return;
+                }
+                // Kept on screen rather than dropped: the file is still in the
+                // page and the reader is the only one who can decide to retry
+                // it, so the row stays until they dismiss it.
+                this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+            })
+            .finally(() => this.#uploadAborts.delete(id));
+    }
+
+    /** Retire the page's own row for a file, now that the real one is here. */
+    #uploadLanded(m: Message): void {
+        const urls = new Set(messageAttachments(m).map((a) => a.url));
+        for (const u of this.#state.uploads) {
+            if (u.url && urls.has(u.url)) this.#dropUpload(u.id);
+        }
+    }
+
+    #patchUpload(id: string, fn: (u: PendingUpload) => PendingUpload): void {
+        const uploads = this.#state.uploads.map((u) => (u.id === id ? fn(u) : u));
+        this.#patch({ uploads });
+    }
+
+    #dropUpload(id: string): void {
+        const going = this.#state.uploads.find((u) => u.id === id);
+        if (!going) return;
+        if (going.preview) URL.revokeObjectURL(going.preview);
+        this.#patch({ uploads: this.#state.uploads.filter((u) => u.id !== id) });
+    }
+
+    /**
+     * Start the downloads a rendered message implies.
+     *
+     * Images only, and `auto` for anything not our own: our own sends quote a
+     * public URL we just put there, so there is nothing to be careful about.
+     * `ChatModel::fetchThumbs` draws the same line. Asked for unconditionally,
+     * because `Attachments` joins a fetch in flight and answers a finished one
+     * from memory -- a second record of what we have already asked for would
+     * only be a staler copy of that one.
+     */
+    #fetchInline(m: Message): void {
+        for (const a of messageAttachments(m)) {
+            if (a.type !== 'image' || !a.url) continue;
+            this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
+        }
+    }
+
     selectAccount(acc: string): void {
         if (acc === this.#state.activeAccount) return;
-        this.#patch({ activeAccount: acc, chats: [], roster: [], openChat: '', messages: [] });
+        this.#attachments.release();
+        this.#patch({
+            activeAccount: acc,
+            chats: [],
+            roster: [],
+            openChat: '',
+            messages: [],
+            transfers: {},
+        });
         detach(this.#reseed(acc), 'reseed');
     }
 
@@ -148,6 +369,10 @@ export class Store {
             this.#backend.on('storage', name, () => detach(this.#recheckStorage(), 'storage.status'));
         }
 
+        // Every `calls <...>`: the state ones and, with a remote engine, the
+        // four media ones. One handler, because the engine is one thing.
+        this.#backend.on('calls', null, (args, _module, name) => this.#calls.handle(name, args));
+
         this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
 
@@ -166,6 +391,8 @@ export class Store {
             const m = args.message as unknown as Message | undefined;
             if (!m) return;
             this.#patch({ messages: insert(this.#state.messages, m) });
+            this.#fetchInline(m);
+            this.#uploadLanded(m);
         });
 
         /*
@@ -248,6 +475,14 @@ export class Store {
     }
 
     async #loadAccounts(): Promise<void> {
+        // Before anything is drawn, so no image is fetched under a policy
+        // looser than the one the reader chose.
+        await this.#attachments.loadPolicy();
+        if (!this.#state.mediaEngine) {
+            // A backend without the method is an old one, which is native.
+            const mediaEngine = await this.api.audioEngine().catch(() => 'native' as const);
+            this.#patch({ mediaEngine });
+        }
         const accounts = await this.api.accountList();
         const activeAccount = this.#state.activeAccount || accounts[0] || '';
         this.#patch({ accounts, activeAccount });
@@ -263,6 +498,8 @@ export class Store {
         ]);
         if (acc !== this.#state.activeAccount) return;
         this.#patch({ chats: [...chats].sort((a, b) => b.last_activity - a.last_activity), roster });
+        // Calls that outlived a reload of the page, as `CallsModel` re-seeds.
+        this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
         if (this.#state.openChat) await this.openChat(this.#state.openChat);
     }
 

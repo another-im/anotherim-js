@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Message } from '../protocol/model.js';
+import type { Attachment, Message, Transfer } from '../protocol/model.js';
 import { messageAttachments, messageBody } from '../protocol/model.js';
+import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 
@@ -126,6 +127,65 @@ export class AimMessageRow extends LitElement {
             .attachment a {
                 color: var(--accent-deep);
             }
+
+            .attachment .grow {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            /*
+             * Sized so the bubble does not jump when the picture arrives: a
+             * placeholder of the same width is drawn while it is on its way.
+             */
+            .shot {
+                display: block;
+                margin-top: 4px;
+                border-radius: var(--radius-control);
+                width: min(320px, 100%);
+                max-height: 320px;
+                /* contain, not cover: a XEP-0264 thumbnail stands for the
+                   whole picture, and cropping it would show a different image
+                   than the one that eventually lands in its place. */
+                object-fit: contain;
+                object-position: left center;
+                background: var(--field);
+                cursor: zoom-in;
+            }
+
+            .shot--waiting {
+                width: 220px;
+                height: 140px;
+                background: var(--field);
+                border-radius: var(--radius-control);
+                margin-top: 4px;
+                display: grid;
+                place-items: center;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                gap: 4px;
+                text-align: center;
+                padding: 8px;
+            }
+
+            .shot--sending {
+                opacity: 0.55;
+            }
+
+            progress {
+                width: 100%;
+                height: 4px;
+                margin-top: 4px;
+                display: block;
+            }
+
+            .link {
+                color: var(--accent-deep);
+                text-decoration: underline;
+                font-size: var(--font-size-small);
+            }
         `,
     ];
 
@@ -134,7 +194,21 @@ export class AimMessageRow extends LitElement {
     /** True in a groupchat, where the sender's nickname is worth a line. */
     @property({ type: Boolean }) showNick = false;
 
+    /** What has happened to each attachment, keyed by the url the row quotes. */
+    @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+
+    /**
+     * A file on its way up, drawn instead of a message.
+     *
+     * The page does its own uploading, so between the reader choosing a file
+     * and the backend storing a row there is nothing in the history to draw --
+     * and that gap is the whole upload. This is what fills it, in the same
+     * bubble so that the message replacing it does not move anything.
+     */
+    @property({ attribute: false }) upload: PendingUpload | null = null;
+
     override render() {
+        if (this.upload) return this.#uploading(this.upload);
         const m = this.message;
         // An element in the DOM before its row has been handed over draws
         // nothing rather than throwing: lit renders once on connection, and a
@@ -150,13 +224,7 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted
                     ? html`<div class="body retracted">This message was retracted.</div>`
                     : html`<div class="body">${lines(messageBody(m))}</div>`}
-                ${messageAttachments(m).map(
-                    (a) => html`<div class="attachment">
-                        <span aria-hidden="true">${a.type === 'image' ? '\u{1f5bc}' : '\u{1f4ce}'}</span>
-                        <a href=${a.url} target="_blank" rel="noreferrer">${a.name || a.url}</a>
-                        <span class="dim">${size(a.size)}</span>
-                    </div>`,
-                )}
+                ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
                 <div class="meta">
                     ${m.encryption === 'omemo' ? html`<span title="Encrypted with OMEMO">\u{1f512}</span>` : nothing}
@@ -166,6 +234,144 @@ export class AimMessageRow extends LitElement {
                 </div>
             </div>
         </div>`;
+    }
+
+    /**
+     * One attachment, drawn from what the page has of it rather than from the
+     * url it was given.
+     *
+     * The url is deliberately *not* put in an `<img src>` or an `<a href>`. An
+     * encrypted share is an `aesgcm://` address no browser can follow, and a
+     * plain one fetched by the markup would bypass the autofetch policy
+     * entirely -- the policy exists because a fetch is an outbound request to
+     * a host the sender chose, and putting the address in the DOM is the same
+     * request with nobody deciding to make it. So every byte here comes
+     * through `state/attachments.ts`, and what is bound is an object URL.
+     */
+    #attachment(a: Attachment) {
+        const t = this.transfers[a.url];
+        if (a.type === 'image') return this.#picture(a, t);
+        return html`<div class="attachment">
+            <span aria-hidden="true">\u{1f4ce}</span>
+            <span class="grow">${a.name || a.url}</span>
+            <span class="dim">${size(a.size)}</span>
+            ${t?.state === 'done'
+                ? html`<a class="link" href=${t.src} download=${a.name || 'file'}>Save</a>`
+                : t?.state === 'active'
+                  ? html`<span class="dim">${percent(t)}</span>`
+                  : html`<button class="link" @click=${() => this.#load(a)}>
+                        ${t?.state === 'failed' ? 'Retry' : 'Download'}
+                    </button>`}
+        </div>`;
+    }
+
+    /**
+     * A picture, in whichever of the three forms we have of it.
+     *
+     * The order matters. The fetched copy wins when there is one; otherwise
+     * the XEP-0264 thumbnail the *message itself* carried is drawn, which is
+     * the whole reason that envelope is worth having -- there is a picture
+     * before any request exists, so an image from someone outside the roster
+     * is not a grey box, and nothing has told the sender's host we are here.
+     * Only with neither is there a placeholder.
+     *
+     * The box is reserved from whichever size we know, so the bubble does not
+     * jump when a later, larger copy lands in it.
+     */
+    #picture(a: Attachment, t: Transfer | undefined) {
+        const ratio = aspect(t?.width || a.thumb_width, t?.height || a.thumb_height);
+        const shown = t?.state === 'done' ? t.src : a.thumb;
+        if (shown) {
+            return html`<img
+                class="shot"
+                src=${shown}
+                alt=${a.name || 'Attached image'}
+                style=${ratio}
+                decoding="async"
+                loading="lazy"
+                title=${t?.state === 'done' ? 'Open' : a.name || 'Attached image'}
+                @click=${() => this.#open(a, t)}
+            />
+            ${t?.state === 'active'
+                ? html`<progress .value=${t.loaded} .max=${t.total || 1}></progress>`
+                : nothing}`;
+        }
+        if (t?.state === 'active') {
+            return html`<div class="shot--waiting" style=${ratio}>
+                <span>${a.name || 'Image'}</span>
+                <progress .value=${t.loaded} .max=${t.total || 1}></progress>
+            </div>`;
+        }
+        // `idle` and `failed` read the same to a reader: nothing is here yet
+        // and a tap will get it. Only the words differ.
+        return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#load(a)}>
+            <span aria-hidden="true">\u{1f5bc}</span>
+            <span>${t?.state === 'failed' ? (t.error || 'Could not fetch it') : a.name || 'Image'}</span>
+            <span class="dim">${size(a.size)}</span>
+            <span class="link">${t?.state === 'failed' ? 'Try again' : 'Tap to load'}</span>
+        </button>`;
+    }
+
+    /**
+     * A tap on a picture.
+     *
+     * Not `window.open(t.src)`: that url is the *scaled* copy a row holds, and
+     * opening it would quietly show a 320-pixel version of the photograph
+     * someone asked to see. The shell re-derives the original instead, from
+     * bytes already in the cache.
+     */
+    #open(a: Attachment, t: Transfer | undefined) {
+        if (t?.state !== 'done') {
+            this.#load(a);
+            return;
+        }
+        this.dispatchEvent(
+            new CustomEvent('open-attachment', {
+                detail: { url: a.url, mime: a.mime },
+                bubbles: true,
+                composed: true,
+            }),
+        );
+    }
+
+    /** A pending upload, in the bubble the real message will take over. */
+    #uploading(u: PendingUpload) {
+        return html`<div class="row row--own">
+            <div class="bubble">
+                ${u.preview
+                    ? html`<img class="shot shot--sending" src=${u.preview} alt=${u.name} />`
+                    : html`<div class="attachment">
+                          <span aria-hidden="true">\u{1f4ce}</span>
+                          <span class="grow">${u.name}</span>
+                          <span class="dim">${size(u.size)}</span>
+                      </div>`}
+                ${u.error
+                    ? html`<div class="body failed">${u.error}</div>`
+                    : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                <div class="meta">
+                    <span>${u.error ? 'Not sent' : `Uploading ${percent(u)}`}</span>
+                    <button class="link" @click=${() => this.#cancelUpload(u)}>
+                        ${u.error ? 'Dismiss' : 'Cancel'}
+                    </button>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    #load(a: Attachment) {
+        this.dispatchEvent(
+            new CustomEvent('load-attachment', {
+                detail: { url: a.url, mime: a.mime },
+                bubbles: true,
+                composed: true,
+            }),
+        );
+    }
+
+    #cancelUpload(u: PendingUpload) {
+        this.dispatchEvent(
+            new CustomEvent('cancel-upload', { detail: { id: u.id }, bubbles: true, composed: true }),
+        );
     }
 
     #reactions() {
@@ -229,6 +435,22 @@ function lines(body: string) {
                 ? html`${i ? html`<br />` : nothing}<span class="quote">${line}</span>`
                 : html`${i ? html`<br />` : nothing}${line}`,
         );
+}
+
+/**
+ * An `aspect-ratio` for the box a picture will fill, or nothing when no size
+ * is known. It is what stops the bubble jumping: a row that reserves the
+ * right shape before the image arrives never reflows around it.
+ */
+function aspect(width: number, height: number): string {
+    if (!width || !height) return '';
+    return `aspect-ratio: ${width} / ${height}`;
+}
+
+/** How far along, for a bar that has no total yet to sit beside. */
+function percent(t: { loaded: number; total: number }): string {
+    if (!t.total) return '';
+    return `${Math.min(100, Math.round((t.loaded / t.total) * 100))}%`;
 }
 
 function size(bytes: number): string {

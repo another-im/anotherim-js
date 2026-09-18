@@ -87,6 +87,15 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// tacky's own store under `~/.config/tacky`, so the two desktop clients see
 /// one set of accounts instead of quietly keeping separate ones.
 ///
+/// No `-media` either, so it stays `native`: `libtacky.a` links libdatachannel
+/// and rtc-ma, so the backend does a call's media itself, exactly as it does
+/// for the Qt client, and the page only draws the card. The alternative --
+/// `-media remote`, the page owning an `RTCPeerConnection` as the browser
+/// build does -- needs a webview with WebRTC, and WebKitGTK's is compiled out
+/// of Debian's build (2.52: `getUserMedia` present, `RTCPeerConnection`
+/// undefined) and would need gst-plugins-bad in the AppImage besides.
+/// `anotherim -media remote` is there to try it on a webview that has it.
+///
 /// Anything on our own command line is appended, so `--debug-level`,
 /// `--debug-file`, `--config-dir` and friends reach taco the way they reach
 /// `tackyd-json`. They come last deliberately: snit applies options in order,

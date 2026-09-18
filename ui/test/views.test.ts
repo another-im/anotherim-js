@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import type { ChatEntry, DataForm, Message } from '../src/protocol/model.js';
-import { HISTORY, CHATS } from '../src/protocol/mock/fixtures.js';
+import type { Attachment, ChatEntry, DataForm, Message } from '../src/protocol/model.js';
+import type { Call } from '../src/state/calls.js';
+import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
 import { duration } from '../src/views/call-card.js';
 import { shortJid, stamp } from '../src/views/format.js';
+import '../src/views/call-card.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
 import '../src/views/message-row.js';
@@ -240,23 +242,131 @@ describe('<aim-message-row>', () => {
         expect(el.shadowRoot!.querySelector('.failed')?.getAttribute('title')).toBe('no route');
     });
 
-    it('draws reactions and attachments', async () => {
+    const withImage = (url = 'https://x/y.jpg', over: Partial<Attachment> = {}) => ({
+        ...base,
+        reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } },
+        content: {
+            type: 'media',
+            caption: 'a duck',
+            attachments: [
+                attachment({ url, type: 'image', name: 'y.jpg', size: 2048, mime: 'image/jpeg', ...over }),
+            ],
+        },
+    });
+
+    /*
+     * An image with nothing fetched shows a placeholder, and no <img src>.
+     * Binding the url would be a request to a host the *sender* chose, made by
+     * the markup with nobody having decided to make it -- which is the whole
+     * of what the autofetch policy is for.
+     */
+    it('draws reactions, and an unfetched image as a placeholder', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = {
-            ...base,
-            reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } },
-            content: {
-                type: 'media',
-                caption: 'a duck',
-                attachments: [
-                    { url: 'https://x/y.jpg', path: '', type: 'image', name: 'y.jpg', size: 2048, mime: 'image/jpeg' },
-                ],
-            },
-        };
+        el.message = withImage();
         await el.updateComplete;
         expect(text(el)).toContain('\u{1f44d} 2');
         expect(text(el)).toContain('y.jpg');
         expect(text(el)).toContain('2.0 kB');
+        expect(text(el)).toContain('Tap to load');
+        expect(el.shadowRoot!.querySelector('img')).toBeNull();
+    });
+
+    it('asks for an attachment when the placeholder is tapped', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage();
+        await el.updateComplete;
+        const asked: Array<{ url: string; mime: string }> = [];
+        el.addEventListener('load-attachment', (e) => asked.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.shot--waiting')!.click();
+        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+    });
+
+    /* What is bound is the object URL the page made, never the wire url. */
+    it('draws a fetched image from its object url', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('aesgcm://x/y.jpg#ff');
+        el.transfers = {
+            'aesgcm://x/y.jpg#ff': {
+                state: 'done', loaded: 9, total: 9, src: 'blob:fake',
+                width: 640, height: 480, error: '',
+            },
+        };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('img')?.getAttribute('src')).toBe('blob:fake');
+    });
+
+    /*
+     * The whole reason SIMS is worth an envelope: a picture the message itself
+     * carried is drawn before anything is fetched, so an image from outside
+     * the roster is not a grey box and nothing has told the sender's host we
+     * are here.
+     */
+    it('draws the thumbnail the message carried, with no transfer at all', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/y.jpg', {
+            thumb: 'data:image/webp;base64,UklGRg==',
+            thumb_width: 160,
+            thumb_height: 90,
+        });
+        await el.updateComplete;
+        const img = el.shadowRoot!.querySelector('img')!;
+        expect(img.getAttribute('src')).toBe('data:image/webp;base64,UklGRg==');
+        // And the box is the right shape before the real one lands.
+        expect(img.getAttribute('style')).toContain('aspect-ratio: 160 / 90');
+        expect(text(el)).not.toContain('Tap to load');
+    });
+
+    it('tapping the carried thumbnail asks for the full picture', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/y.jpg', { thumb: 'data:image/webp;base64,UklGRg==' });
+        await el.updateComplete;
+        const asked: Array<{ url: string }> = [];
+        el.addEventListener('load-attachment', (e) => asked.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector('img')!.click();
+        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+    });
+
+    /*
+     * The row's own url is a scaled copy, so opening it would quietly show a
+     * 320-pixel version of the photograph. The shell re-derives the original.
+     */
+    it('asks the shell to open a fetched picture rather than its scaled copy', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/y.jpg');
+        el.transfers = {
+            'https://x/y.jpg': {
+                state: 'done', loaded: 9, total: 9, src: 'blob:scaled',
+                width: 640, height: 480, error: '',
+            },
+        };
+        await el.updateComplete;
+        const opened: Array<{ url: string }> = [];
+        el.addEventListener('open-attachment', (e) => opened.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector('img')!.click();
+        expect(opened).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+    });
+
+    it('draws a file on its way up, with a way to give up on it', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.upload = {
+            id: 'up-1',
+            chat: 'a@b',
+            name: 'notes.pdf',
+            size: 4096,
+            mime: 'application/pdf',
+            preview: '',
+            url: '',
+            loaded: 1024,
+            total: 4096,
+            error: '',
+        };
+        await el.updateComplete;
+        expect(text(el)).toContain('notes.pdf');
+        expect(text(el)).toContain('Uploading 25%');
+        const cancelled: Array<{ id: string }> = [];
+        el.addEventListener('cancel-upload', (e) => cancelled.push((e as CustomEvent).detail));
+        [...el.shadowRoot!.querySelectorAll('button')].at(-1)!.click();
+        expect(cancelled).toEqual([{ id: 'up-1' }]);
     });
 
     it('shows a nickname only in a groupchat', async () => {
@@ -324,5 +434,121 @@ describe('formatting', () => {
         expect(duration(0)).toBe('0:00');
         expect(duration(65_000)).toBe('1:05');
         expect(duration(3_725_000)).toBe('1:02:05');
+    });
+});
+
+describe('calls in the chat view', () => {
+    const contact: ChatEntry = CHATS.find((c) => !c.groupchat)!;
+    const room: ChatEntry = CHATS.find((c) => c.groupchat)!;
+
+    const call = (over: Partial<Call> = {}): Call => ({
+        sid: 'tk-1',
+        acc: 'ann@another.im',
+        peer: contact.jid,
+        direction: 'incoming',
+        state: 'ringing',
+        video: false,
+        muted: false,
+        cameraOff: false,
+        startedAt: 0,
+        endedReason: '',
+        warning: '',
+        remoteStream: null,
+        localStream: null,
+        ...over,
+    });
+
+    it('offers a call to a contact, and a video call only where the page owns the media', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = contact;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
+        el.videoCalls = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
+    });
+
+    it('has no one to ring in a room', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = room;
+        el.videoCalls = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
+    });
+
+    it('a tap on the call button names the contact and whether video was asked', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = contact;
+        el.videoCalls = true;
+        await el.updateComplete;
+        const asked: Array<{ jid: string; video: boolean }> = [];
+        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Video call"]')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.click();
+        expect(asked).toEqual([
+            { jid: contact.jid, video: true },
+            { jid: contact.jid, video: false },
+        ]);
+    });
+
+    it('draws the call under the header, and its buttons are disabled meanwhile', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = contact;
+        el.call = call();
+        await el.updateComplete;
+        const card = el.shadowRoot!.querySelector('aim-call-card')!;
+        expect(card).not.toBeNull();
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.disabled).toBe(true);
+        await card.updateComplete;
+        expect(text(card)).toContain('Incoming call');
+    });
+
+    it('routes a card action out with the sid', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = contact;
+        el.call = call();
+        await el.updateComplete;
+        const card = el.shadowRoot!.querySelector('aim-call-card')!;
+        await card.updateComplete;
+        const got: Array<{ sid: string; action: string }> = [];
+        el.addEventListener('call-action', (e) => got.push((e as CustomEvent<{ sid: string; action: string }>).detail));
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.action--accept')!.click();
+        expect(got).toEqual([{ sid: 'tk-1', action: 'accept' }]);
+    });
+
+    it('an active video call gets a stage with the peer and the self-view', async () => {
+        const el = await mount(document.createElement('aim-call-card'));
+        el.peer = contact.jid;
+        el.callState = 'active';
+        el.video = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('.stage video')).toHaveLength(2);
+        expect(el.shadowRoot!.querySelector('audio')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.action--camera')).not.toBeNull();
+        el.cameraOff = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector<HTMLVideoElement>('.self')!.hidden).toBe(true);
+    });
+
+    it('an audio call plays through a hidden audio element and offers no camera', async () => {
+        const el = await mount(document.createElement('aim-call-card'));
+        el.peer = contact.jid;
+        el.callState = 'active';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.stage')).toBeNull();
+        expect(el.shadowRoot!.querySelector('audio')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.action--camera')).toBeNull();
+    });
+
+    it('shows a warning under the status without changing the state', async () => {
+        const el = await mount(document.createElement('aim-call-card'));
+        el.peer = contact.jid;
+        el.callState = 'active';
+        el.warning = 'media path interrupted';
+        await el.updateComplete;
+        expect(text(el)).toContain('media path interrupted');
+        expect(el.shadowRoot!.querySelector('.action--hangup')).not.toBeNull();
     });
 });

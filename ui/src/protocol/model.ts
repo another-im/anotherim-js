@@ -92,6 +92,74 @@ export interface Attachment {
     name: string;
     size: number;
     mime: string;
+    /**
+     * A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`.
+     *
+     * The reason SIMS is worth an envelope: this draws with no HTTP request at
+     * all, so an image from outside the roster is a picture rather than a grey
+     * box, and rendering a message tells the sender's chosen host nothing.
+     * The backend resolves the `cid:` against the stanza's own XEP-0231
+     * `<data/>` and will not fetch a remote one, so this is always inline.
+     */
+    thumb: string;
+    /** The **thumbnail's** size, as XEP-0264 defines those attributes. */
+    thumb_width: number;
+    thumb_height: number;
+}
+
+/**
+ * `message/uploadSlot` -- a XEP-0363 slot, and whether to encrypt into it.
+ *
+ * The two answers come together on purpose. Only the backend knows a chat's
+ * OMEMO mode, and a client that asked for the slot and the mode separately
+ * could have the chat switched under it between the two and put the file on
+ * the server in the clear.
+ */
+export interface UploadSlot {
+    put_url: string;
+    get_url: string;
+    /** Flat `name, value, name, value`: the backend's `list` type is strings. */
+    headers: string[];
+    /** The server's advertised cap, or 0 when it advertised none. */
+    max_file_size: number;
+    encrypt: boolean;
+}
+
+/** A slot's headers as `fetch` and `XMLHttpRequest` want them. */
+export function slotHeaders(slot: UploadSlot): Record<string, string> {
+    const out: Record<string, string> = {};
+    const list = slot.headers ?? [];
+    for (let i = 0; i + 1 < list.length; i += 2) out[list[i] as string] = list[i + 1] as string;
+    return out;
+}
+
+/**
+ * What is happening to one attachment, in either direction.
+ *
+ * The vocabulary is taco's `file <Update>` (see `modules/file.tcl`), because
+ * it is the right one and because the desktop clients draw from it: `idle` is
+ * the neutral end -- held back by the autofetch policy, over its size cap, or
+ * cancelled -- and reads the same to a view as a transfer that never ran,
+ * which is exactly what it is.
+ */
+export interface Transfer {
+    state: 'active' | 'done' | 'failed' | 'idle';
+    loaded: number;
+    /** 0 until the other end says how big it is. */
+    total: number;
+    /** An object URL for the bytes, once they are in hand. */
+    src: string;
+    /**
+     * The image's natural size, when it was one and we decoded it.
+     *
+     * `src` is a *scaled* copy (see `protocol/thumbs.ts`), so these are the
+     * only record of how big the picture really is -- and they are what lets a
+     * row reserve the right box rather than reflow when the image lands.
+     */
+    width: number;
+    height: number;
+    /** Only ever set on `failed`. */
+    error: string;
 }
 
 /** `chat_entry` -- one row of the chat list. */
@@ -182,14 +250,32 @@ export interface AudioDevice {
     default: boolean;
 }
 
-/** `call_row` */
+/** `call_row` -- one live call, as `calls list` reports it after a restart. */
 export interface CallRow {
     peer_ringing: boolean;
+    video_local: boolean;
+    video_remote: boolean;
     sid?: string;
-    jid?: string;
+    /** Bare, as the events report it. */
+    peer?: string;
+    /** `proposed|ringing|proceeded|new|connecting|active`; nothing terminal is ever listed. */
     state?: string;
-    direction?: string;
+    direction?: 'incoming' | 'outgoing' | string;
 }
+
+/**
+ * One STUN/TURN server from XEP-0215, already in `RTCIceServer` shape: the
+ * backend takes the credentials out of the URL because a browser refuses
+ * userinfo in a TURN url. Empty strings mean none.
+ */
+export interface IceServer {
+    urls: string;
+    username: string;
+    credential: string;
+}
+
+/** Which side of the pipe holds a call's peer connection (`audio engine`). */
+export type MediaEngine = 'native' | 'remote';
 
 /**
  * `form` / `form_field` -- an XEP-0004 data form as the backend flattens it.

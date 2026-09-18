@@ -1,7 +1,7 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, DataForm, Message, StorageStatus } from '../model.js';
+import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
-import { ACCOUNT, CHATS, HISTORY, ROSTER } from './fixtures.js';
+import { ACCOUNT, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -29,6 +29,8 @@ export class MockTransport implements Transport {
     #enabled = new Set<string>([ACCOUNT]);
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
+    #calls = new Map<string, MockCall>();
+    #callSeq = 0;
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
@@ -55,7 +57,10 @@ export class MockTransport implements Transport {
             this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connecting' });
         });
         this.#later(() => this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connected' }), 400);
-        if (this.#autoScript) this.#later(() => this.#incoming(), 6000);
+        if (this.#autoScript) {
+            this.#later(() => this.#incoming(), 6000);
+            this.#later(() => this.#incomingCall(), 20000);
+        }
     }
 
     send(frame: OutboundFrame): void {
@@ -66,6 +71,8 @@ export class MockTransport implements Transport {
     async stop(): Promise<void> {
         for (const t of this.#timers) clearTimeout(t);
         this.#timers.clear();
+        for (const c of this.#calls.values()) c.pc?.close();
+        this.#calls.clear();
         this.#onFrame = null;
     }
 
@@ -152,7 +159,47 @@ export class MockTransport implements Transport {
             case 'message.history':
                 return (this.#history[jid] ?? []) as unknown as JsonValue;
             case 'message.send':
-                this.#outgoing(jid, String(args.body ?? ''));
+                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') });
+                return null;
+
+            /*
+             * A slot, and whether to encrypt into it -- the browser's own
+             * upload path (see `state/uploads.ts`).
+             *
+             * What this mock cannot stand in for is the PUT: it is a backend
+             * stand-in, and the upload host is not the backend. `make dev`
+             * answers `/mock-upload/` from the Vite server for exactly that
+             * reason; against anything else an attach here fails where a real
+             * one would, which is at the network.
+             */
+            case 'message.uploadSlot': {
+                const name = String(args.name ?? 'file');
+                return {
+                    put_url: `/mock-upload/${encodeURIComponent(name)}`,
+                    // Absolute, because an attachment url is fetched by the
+                    // same rule a wire one is and a bare path is not one.
+                    get_url: `${origin()}/mock-upload/${encodeURIComponent(name)}`,
+                    headers: ['Authorization', 'Bearer mock'],
+                    max_file_size: 10 * 1024 * 1024,
+                    encrypt: this.#omemo.get(jid) ?? false,
+                } as unknown as JsonValue;
+            }
+            case 'message.sendFile':
+                // The thumbnail comes back on the row exactly as the backend
+                // returns it: `attachment_dict` builds a `data:` URI and a
+                // client renders that, never the `cid:` it arrived as.
+                this.#outgoing(
+                    jid,
+                    share({
+                        url: String(args.url ?? ''),
+                        name: String(args.name ?? 'file'),
+                        size: Number(args.size ?? 0),
+                        mime: String(args.mime ?? ''),
+                        thumb: String(args.thumb ?? ''),
+                        thumb_width: Number(args['thumb-width'] ?? 0),
+                        thumb_height: Number(args['thumb-height'] ?? 0),
+                    }),
+                );
                 return null;
             case 'message.markOwnRead': {
                 const chat = this.#chats.find((c) => c.jid === jid);
@@ -251,6 +298,88 @@ export class MockTransport implements Transport {
                     capture: [{ id: 'default', name: 'Default microphone', default: true }],
                     playback: [{ id: 'default', name: 'Default output', default: true }],
                 } as unknown as JsonValue;
+            case 'audio.engine':
+                // What the worker build answers: the page holds the peer
+                // connection. Where there is none to hold, say native, so the
+                // UI offers what would work.
+                return hasWebRtc() ? 'remote' : 'native';
+
+            /*
+             * Calls. The signalling half is scripted -- propose, ringing,
+             * proceed, in the real order and vocabulary -- and the media half
+             * is a second `RTCPeerConnection` in this same page that answers
+             * the first one's offer and echoes its tracks back. So `make dev`
+             * has a call that really connects, over loopback, in which you
+             * hear yourself: the honest most a backend stand-in can do, and
+             * enough to exercise every line of `state/calls.ts`.
+             */
+            case 'calls.list':
+                return [] as JsonValue;
+            case 'calls.start': {
+                const sid = `tk-mock-${++this.#callSeq}`;
+                const to = String(args.to ?? '');
+                const video = args.video === 1 || args.video === '1' || args.video === true;
+                this.#calls.set(sid, { sid, acc, peer: to, video, pc: null });
+                this.#emit('calls', 'Outgoing', { acc, sid, to });
+                this.#later(() => this.#emit('calls', 'Ringing', { acc, sid }), 700);
+                this.#later(() => {
+                    if (!this.#calls.has(sid)) return;
+                    this.#emit('calls', 'MediaOpen', { acc, sid, role: 'offer', video, ice_servers: [] });
+                }, 1600);
+                return sid;
+            }
+            case 'calls.accept': {
+                const call = this.#calls.get(String(args.sid ?? ''));
+                if (call) this.#later(() => this.#offerTo(call), 300);
+                return null;
+            }
+            case 'calls.reject':
+            case 'calls.hangup': {
+                const sid = String(args.sid ?? '');
+                const call = this.#calls.get(sid);
+                if (!call) return null;
+                this.#calls.delete(sid);
+                if (call.pc) {
+                    call.pc.close();
+                    this.#emit('calls', 'MediaClose', { acc, sid });
+                }
+                this.#emit('calls', 'Ended', { acc, sid });
+                return null;
+            }
+            case 'calls.localDescription': {
+                const call = this.#calls.get(String(args.sid ?? ''));
+                if (call) void this.#applyDescription(call, String(args.type ?? ''), String(args.sdp ?? ''));
+                return null;
+            }
+            case 'calls.localCandidate': {
+                const call = this.#calls.get(String(args.sid ?? ''));
+                void call?.pc?.addIceCandidate({ candidate: String(args.candidate ?? ''), sdpMid: String(args.mid ?? '') }).catch(() => undefined);
+                return null;
+            }
+            case 'calls.mediaState': {
+                const sid = String(args.sid ?? '');
+                const call = this.#calls.get(sid);
+                if (!call) return null;
+                const state = String(args.state ?? '');
+                if (state === 'connected') this.#emit('calls', 'Active', { acc, sid });
+                if (state === 'failed') {
+                    this.#calls.delete(sid);
+                    call.pc?.close();
+                    this.#emit('calls', 'Failed', { acc, sid, reason: 'media path failed (ICE/DTLS)' });
+                    this.#emit('calls', 'MediaClose', { acc, sid });
+                }
+                return null;
+            }
+            case 'calls.mediaFailed': {
+                const sid = String(args.sid ?? '');
+                const call = this.#calls.get(sid);
+                if (!call) return null;
+                this.#calls.delete(sid);
+                call.pc?.close();
+                this.#emit('calls', 'Failed', { acc, sid, reason: String(args.reason ?? 'media failed') });
+                this.#emit('calls', 'MediaClose', { acc, sid });
+                return null;
+            }
 
             default:
                 return UNIMPLEMENTED;
@@ -260,8 +389,8 @@ export class MockTransport implements Transport {
     // -- the moving parts ----------------------------------------------
 
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
-    #outgoing(jid: string, body: string): void {
-        const timestamp = Date.now();
+    #outgoing(jid: string, content: MessageContent): void {
+        const timestamp = nowUs();
         const row: Message = {
             timestamp,
             is_outgoing: true,
@@ -271,7 +400,7 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             server_status: 'pending',
-            content: { type: 'text', body },
+            content,
         };
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, timestamp, 0);
@@ -299,7 +428,7 @@ export class MockTransport implements Transport {
     /** One scripted inbound message, so the unread path is exercised on its own. */
     #incoming(): void {
         const jid = 'pavel@another.im';
-        const timestamp = Date.now();
+        const timestamp = nowUs();
         const row: Message = {
             timestamp,
             is_outgoing: false,
@@ -310,19 +439,92 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             encryption: 'omemo',
-            content: {
-                type: 'text',
-                body: 'The storage crate, mostly -- rusqlite is unconditional.',
-                caption: '',
-                formatting: [],
-                matches: [],
-                attachments: [],
-            },
+            // A `text` content and nothing else: `messagestore` sends the
+            // keys its shape has, so a mock that filled in an empty
+            // `attachments` would be answering a question the real backend
+            // leaves unanswered -- which is how `content.attachments.map`
+            // came to throw in a browser and nowhere else.
+            content: { type: 'text', body: 'The storage crate, mostly -- rusqlite is unconditional.' },
         };
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, timestamp, 1);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
         this.#emit('notify', 'Notify', { acc: ACCOUNT, jid, timestamp, nick: 'Pavel', unread: 1, mention: false });
+    }
+
+    // -- the loopback peer ---------------------------------------------
+
+    /** Someone rings us: the card has to be answered or declined. */
+    #incomingCall(): void {
+        const sid = `tk-mock-${++this.#callSeq}`;
+        const peer = 'pavel@another.im';
+        this.#calls.set(sid, { sid, acc: ACCOUNT, peer, video: false, pc: null });
+        this.#emit('calls', 'Incoming', { acc: ACCOUNT, sid, from: peer, video: false });
+    }
+
+    /** We accepted: the far side's offer arrives, and the page has to answer it. */
+    async #offerTo(call: MockCall): Promise<void> {
+        if (!this.#calls.has(call.sid)) return;
+        const { acc, sid } = call;
+        this.#emit('calls', 'MediaOpen', { acc, sid, role: 'answer', video: call.video, ice_servers: [] });
+        if (!hasWebRtc()) {
+            // No media in this runtime; the call stays where it is.
+            return;
+        }
+        const pc = this.#loopbackPc(call);
+        pc.addTransceiver('audio', { direction: 'sendrecv' });
+        if (call.video) pc.addTransceiver('video', { direction: 'sendrecv' });
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        this.#emit('calls', 'MediaRemote', { acc, sid, type: 'offer', sdp: pc.localDescription?.sdp ?? '' });
+    }
+
+    /** The page's description: answer an offer, or take an answer. */
+    async #applyDescription(call: MockCall, type: string, sdp: string): Promise<void> {
+        const { acc, sid } = call;
+        if (!hasWebRtc()) {
+            // Nothing can connect here, so pretend the peer did.
+            this.#later(() => this.#emit('calls', 'Active', { acc, sid }), 300);
+            return;
+        }
+        try {
+            const pc = call.pc ?? this.#loopbackPc(call);
+            await pc.setRemoteDescription({ type: type as RTCSdpType, sdp });
+            if (type !== 'offer') return;
+            // Echo: whatever arrives on a transceiver goes back out on it.
+            for (const t of pc.getTransceivers()) {
+                t.direction = 'sendrecv';
+                if (t.receiver.track) void t.sender.replaceTrack(t.receiver.track);
+            }
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            this.#emit('calls', 'MediaRemote', { acc, sid, type: 'answer', sdp: pc.localDescription?.sdp ?? '' });
+        } catch (err) {
+            console.warn('mock backend: loopback peer failed', err);
+            this.#calls.delete(sid);
+            this.#emit('calls', 'Failed', { acc, sid, reason: 'loopback peer failed' });
+            this.#emit('calls', 'MediaClose', { acc, sid });
+        }
+    }
+
+    #loopbackPc(call: MockCall): RTCPeerConnection {
+        const pc = new RTCPeerConnection();
+        call.pc = pc;
+        pc.onicecandidate = (e) => {
+            if (!e.candidate?.candidate) return;
+            this.#emit('calls', 'MediaCandidate', {
+                acc: call.acc,
+                sid: call.sid,
+                mid: e.candidate.sdpMid ?? '',
+                candidate: e.candidate.candidate,
+            });
+        };
+        pc.ontrack = (e) => {
+            // A track arriving after the answer went out is sent back too.
+            const t = pc.getTransceivers().find((x) => x.receiver === e.receiver);
+            if (t) void t.sender.replaceTrack(e.track);
+        };
+        return pc;
     }
 
     #touch(jid: string, at: number, unread: number): void {
@@ -368,6 +570,24 @@ export class MockTransport implements Transport {
 }
 
 const UNIMPLEMENTED = Symbol('unimplemented');
+
+/** One scripted call and, once media is up, the peer that answers it. */
+interface MockCall {
+    sid: string;
+    acc: string;
+    peer: string;
+    video: boolean;
+    pc: RTCPeerConnection | null;
+}
+
+function hasWebRtc(): boolean {
+    return typeof RTCPeerConnection !== 'undefined';
+}
+
+/** The page's own origin, or a plausible one when there is no page. */
+function origin(): string {
+    return typeof location === 'undefined' ? 'http://localhost' : location.origin;
+}
 
 function caps(all = false) {
     return {

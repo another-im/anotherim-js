@@ -3,14 +3,17 @@ import type {
     AccountInfo,
     AudioDevice,
     Bookmark,
+    CallRow,
     ChatEntry,
     DataForm,
     GotoResult,
+    MediaEngine,
     Message,
     Occupant,
     OmemoTrust,
     RosterItem,
     StorageStatus,
+    UploadSlot,
 } from './model.js';
 
 /**
@@ -141,6 +144,66 @@ export class TackyApi {
      */
     messageCancel(acc: string, tag: string): void {
         this.backend.notify('message', 'cancel', { acc, tag });
+    }
+
+    /**
+     * A XEP-0363 slot for a file this client will upload itself.
+     *
+     * The browser is the HTTP client here: it holds a `File`, not a path, and
+     * has an upload stack better than any the backend could carry into a page.
+     * So the backend does the half that is XMPP -- discovering the component
+     * and asking it for a slot -- and answers with where to PUT, what headers
+     * to send, and whether the bytes must be AES-GCM'd on the way (XEP-0454).
+     *
+     * `size` is the **plaintext** size. The backend adds the GCM tag's 16
+     * bytes itself when it is going to say `encrypt`, because the slot has to
+     * be asked for the number of bytes that will actually arrive.
+     */
+    messageUploadSlot(acc: string, jid: string, file: { name: string; size: number; mime?: string }): Promise<UploadSlot> {
+        return this.backend.request<UploadSlot>('message', 'uploadSlot', {
+            acc,
+            chat: jid,
+            name: file.name,
+            size: file.size,
+            mime: file.mime ?? '',
+        });
+    }
+
+    /**
+     * Send a share whose bytes are already on a server.
+     *
+     * The other half of `messageUploadSlot`, and the same `message sendFile`
+     * the desktop clients call with a local `path`: everything after the
+     * upload -- the stored row, the OOB stanza or the OMEMO body, and every
+     * status that follows -- is the backend's and is not reimplemented here.
+     *
+     * A notify: the row arrives as `message <New>`.
+     */
+    messageSendFile(
+        acc: string,
+        jid: string,
+        share: {
+            url: string;
+            name?: string;
+            size?: number;
+            mime?: string;
+            /** A `data:` URI; the backend re-checks it and emits XEP-0231. */
+            thumb?: string;
+            thumbWidth?: number;
+            thumbHeight?: number;
+        },
+    ): void {
+        this.backend.notify('message', 'sendFile', {
+            acc,
+            chat: jid,
+            url: share.url,
+            name: share.name ?? '',
+            size: share.size ?? '',
+            mime: share.mime ?? '',
+            thumb: share.thumb ?? '',
+            'thumb-width': share.thumbWidth ?? 0,
+            'thumb-height': share.thumbHeight ?? 0,
+        });
     }
 
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
@@ -296,6 +359,67 @@ export class TackyApi {
 
     audioSetVolume(volume: number): void {
         this.backend.notify('audio', 'setVolume', { volume });
+    }
+
+    /**
+     * `native` when the backend does a call's media itself (the desktop shell,
+     * where libdatachannel and rtc-ma are linked in), `remote` when it hands
+     * the peer connection to this page (the browser). Decides whether the
+     * `calls <Media*>` events below will ever arrive, and whether video can be
+     * offered: the native engine has no camera path.
+     */
+    audioEngine(): Promise<MediaEngine> {
+        return this.backend.request<MediaEngine>('audio', 'engine', {});
+    }
+
+    // -- calls ---------------------------------------------------------
+
+    /** Ring a contact; the reply is the call's sid, and `calls <Outgoing>` precedes it. */
+    callsStart(acc: string, to: string, video = false): Promise<string> {
+        return this.backend.request<string>('calls', 'start', { acc, to, video: video ? 1 : 0 });
+    }
+
+    callsAccept(acc: string, sid: string): void {
+        this.backend.notify('calls', 'accept', { acc, sid });
+    }
+
+    callsReject(acc: string, sid: string, reason = 'decline'): void {
+        this.backend.notify('calls', 'reject', { acc, sid, reason });
+    }
+
+    callsHangup(acc: string, sid: string, reason = 'success'): void {
+        this.backend.notify('calls', 'hangup', { acc, sid, reason });
+    }
+
+    /** Every call in flight for an account: what a page that reloaded has to ask. */
+    callsList(acc: string): Promise<CallRow[]> {
+        return this.backend.request<CallRow[]>('calls', 'list', { acc });
+    }
+
+    /*
+     * The remote media engine's four reports, in reply to the backend's
+     * `calls <MediaOpen>`/`<MediaRemote>`/`<MediaCandidate>`/`<MediaClose>`.
+     * All notifies: the backend turns them into Jingle and has nothing to
+     * answer. The strings are the peer connection's own -- an SDP as
+     * `RTCSessionDescription.sdp` gives it, a candidate as
+     * `RTCIceCandidate.candidate` gives it, a state as `connectionState`.
+     */
+
+    callsLocalDescription(acc: string, sid: string, sdp: string, type: 'offer' | 'answer'): void {
+        this.backend.notify('calls', 'localDescription', { acc, sid, sdp, type });
+    }
+
+    callsLocalCandidate(acc: string, sid: string, candidate: string, mid: string): void {
+        this.backend.notify('calls', 'localCandidate', { acc, sid, candidate, mid });
+    }
+
+    callsMediaState(acc: string, sid: string, state: RTCPeerConnectionState): void {
+        this.backend.notify('calls', 'mediaState', { acc, sid, state });
+    }
+
+    /** The page could not do its half; the backend ends the session properly. */
+    callsMediaFailed(acc: string, sid: string, reason: string): void {
+        this.backend.notify('calls', 'mediaFailed', { acc, sid, reason });
     }
 
     // -- connection ----------------------------------------------------

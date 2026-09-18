@@ -13,10 +13,13 @@ import './avatar.js';
  *
  * What is **not** taken from Converse is the signalling. Converse builds Jingle
  * stanzas and converts SDP in `sdp.js`; here `jinglesdp.tcl` in the backend
- * already does that, and the browser's job is only the `RTCPeerConnection`
- * (plan stage 6: `rtc`/`rtcma` become a JS shim exposing the commands
- * `calls.tcl` already calls). So this card reports what the user pressed and
- * plays the stream it is handed -- it owns no peer connection.
+ * already does that, and the browser's job is only the `RTCPeerConnection`,
+ * which `state/calls.ts` owns. So this card reports what the user pressed and
+ * plays the streams it is handed -- it owns no peer connection.
+ *
+ * A video call gets a stage above the row: the peer large, ourselves small in
+ * a corner, both `<video>` elements fed by `srcObject`. The self-view is muted
+ * so the microphone is not played back into the room.
  */
 export type CallState = 'calling' | 'ringing' | 'connecting' | 'active' | 'ended' | 'failed';
 
@@ -93,6 +96,45 @@ export class AimCallCard extends LitElement {
             audio {
                 display: none;
             }
+
+            .stage {
+                position: relative;
+                margin: 0 0 10px;
+                border-radius: var(--radius-control);
+                overflow: hidden;
+                background: #000;
+                aspect-ratio: 16 / 9;
+                max-height: 45vh;
+            }
+
+            .stage video {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+            }
+
+            .stage .self {
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                width: 25%;
+                min-width: 96px;
+                height: auto;
+                aspect-ratio: 4 / 3;
+                border-radius: 6px;
+                object-fit: cover;
+                box-shadow: var(--shadow-raised);
+                background: #222;
+            }
+
+            .stage .self[hidden] {
+                display: none;
+            }
+
+            .warning {
+                color: var(--warning);
+            }
         `,
     ];
 
@@ -100,8 +142,15 @@ export class AimCallCard extends LitElement {
     @property({ type: String }) callState: CallState = 'ringing';
     @property({ type: String }) direction: 'incoming' | 'outgoing' = 'incoming';
     @property({ type: Boolean }) muted = false;
-    /** Set once the shim hands over a remote `MediaStream`. */
+    /** A video call: draw the stage, offer the camera button. */
+    @property({ type: Boolean }) video = false;
+    @property({ type: Boolean }) cameraOff = false;
+    /** Set once the engine hands over a remote `MediaStream`. */
     @property({ attribute: false }) remoteStream: MediaStream | null = null;
+    /** Our own camera, for the self-view. */
+    @property({ attribute: false }) localStream: MediaStream | null = null;
+    /** The last non-fatal thing the backend said, shown under the status. */
+    @property({ type: String }) warning = '';
     /** Milliseconds since the epoch; only read while `active`. */
     @property({ type: Number }) startedAt = 0;
     /** Why it ended, for the summary line. */
@@ -136,14 +185,25 @@ export class AimCallCard extends LitElement {
 
     override render() {
         const name = shortJid(this.peer);
-        return html`<div class="card card--${this.callState}">
-            <aim-avatar style="--size:44px" .jid=${this.peer} .name=${name}></aim-avatar>
-            <div class="info">
-                <div class="name">${name}</div>
-                <div class="status">${this.#status()}</div>
-            </div>
-            <div class="actions">${this.#actions()}</div>
-            <audio autoplay .srcObject=${this.remoteStream}></audio>
+        const stage = this.video && (this.callState === 'active' || this.callState === 'connecting');
+        return html`${stage ? this.#stage() : nothing}
+            <div class="card card--${this.callState}">
+                <aim-avatar style="--size:44px" .jid=${this.peer} .name=${name}></aim-avatar>
+                <div class="info">
+                    <div class="name">${name}</div>
+                    <div class="status">${this.#status()}</div>
+                    ${this.warning ? html`<div class="status warning">${this.warning}</div>` : nothing}
+                </div>
+                <div class="actions">${this.#actions()}</div>
+                ${stage ? nothing : html`<audio autoplay .srcObject=${this.remoteStream}></audio>`}
+            </div>`;
+    }
+
+    /** The peer, and ourselves in the corner. `playsinline` keeps iOS from going full-screen. */
+    #stage() {
+        return html`<div class="stage">
+            <video autoplay playsinline .srcObject=${this.remoteStream}></video>
+            <video class="self" autoplay playsinline muted ?hidden=${this.cameraOff} .srcObject=${this.localStream}></video>
         </div>`;
     }
 
@@ -177,7 +237,15 @@ export class AimCallCard extends LitElement {
                 this.muted ? 'Unmute' : 'Mute',
                 this.muted,
             );
-            return html`${mute}${hangup}`;
+            const camera = this.video
+                ? this.#button(
+                      'camera',
+                      this.cameraOff ? '\u{1f4f7}' : '\u{1f4f9}',
+                      this.cameraOff ? 'Turn the camera on' : 'Turn the camera off',
+                      this.cameraOff,
+                  )
+                : nothing;
+            return html`${mute}${camera}${hangup}`;
         }
         if (this.callState === 'ended' || this.callState === 'failed') return nothing;
         return hangup;

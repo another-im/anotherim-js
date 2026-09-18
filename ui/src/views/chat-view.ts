@@ -1,9 +1,12 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
-import type { ChatEntry, Message } from '../protocol/model.js';
+import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
+import type { Call } from '../state/calls.js';
+import type { PendingUpload } from '../state/uploads.js';
 import { asDate, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
+import './call-card.js';
 import './composer.js';
 import './message-row.js';
 
@@ -107,6 +110,18 @@ export class AimChatView extends LitElement {
 
     @property({ attribute: false }) messages: Message[] = [];
 
+    /** What has happened to each attachment, keyed by its url. */
+    @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+
+    /** Files going up in this chat, drawn after the history they will join. */
+    @property({ attribute: false }) uploads: PendingUpload[] = [];
+
+    /** The call with this chat's contact, if there is one; drawn under the header. */
+    @property({ attribute: false }) call: Call | null = null;
+
+    /** Whether a video call may be offered: only where the page owns the media. */
+    @property({ type: Boolean }) videoCalls = false;
+
     @query('.scroll') private scroller?: HTMLElement;
 
     /** Whether the reader was at the bottom when this update began. */
@@ -144,20 +159,42 @@ export class AimChatView extends LitElement {
                     <div class="name">${name}</div>
                     <div class="subject">${this.chat.jid}</div>
                 </span>
+                ${this.#callButtons()}
                 <button class="icon" title="Conversation details" @click=${this.#details}>
                     <span aria-hidden="true">ℹ</span><span class="sr-only">Details</span>
                 </button>
             </header>
+            ${this.call
+                ? html`<aim-call-card
+                      .peer=${this.call.peer}
+                      .callState=${this.call.state}
+                      .direction=${this.call.direction}
+                      ?muted=${this.call.muted}
+                      ?video=${this.call.video}
+                      ?cameraOff=${this.call.cameraOff}
+                      .remoteStream=${this.call.remoteStream}
+                      .localStream=${this.call.localStream}
+                      .startedAt=${this.call.startedAt}
+                      .endedReason=${this.call.endedReason}
+                      .warning=${this.call.warning}
+                      @call-action=${(e: CustomEvent<{ action: string }>) => this.#callAction(e, e.detail.action)}
+                      @dismiss-call=${(e: Event) => this.#callAction(e, 'dismiss')}
+                  ></aim-call-card>`
+                : nothing}
             <div class="scroll">${this.#body()}</div>
             <aim-composer
                 .placeholder=${`Message ${name}`}
                 @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
+                @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
             ></aim-composer>
         `;
     }
 
     #body() {
-        if (!this.messages.length) return html`<p class="blank">No messages here yet.</p>`;
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
+        if (!this.messages.length && !uploading.length) {
+            return html`<p class="blank">No messages here yet.</p>`;
+        }
         const out = [];
         let lastDay = '';
         for (const m of this.messages) {
@@ -167,8 +204,17 @@ export class AimChatView extends LitElement {
                 out.push(html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
             }
             out.push(
-                html`<aim-message-row .message=${m} ?showNick=${this.chat?.groupchat ?? false}></aim-message-row>`,
+                html`<aim-message-row
+                    .message=${m}
+                    .transfers=${this.transfers}
+                    ?showNick=${this.chat?.groupchat ?? false}
+                ></aim-message-row>`,
             );
+        }
+        // Last, and always: an upload has no timestamp to sort by yet, and it
+        // is by definition the newest thing in the chat.
+        for (const u of uploading) {
+            out.push(html`<aim-message-row .upload=${u}></aim-message-row>`);
         }
         return out;
     }
@@ -177,8 +223,54 @@ export class AimChatView extends LitElement {
         this.dispatchEvent(new CustomEvent('send-message', { detail: { body }, bubbles: true, composed: true }));
     }
 
+    #attach(files: File[]) {
+        this.dispatchEvent(new CustomEvent('send-file', { detail: { files }, bubbles: true, composed: true }));
+    }
+
     #details() {
         this.dispatchEvent(new CustomEvent('show-details', { bubbles: true, composed: true }));
+    }
+
+    /**
+     * Call buttons, for a contact only: a room has no one to ring. Disabled
+     * while a call with this contact is up, since the backend would refuse a
+     * second one anyway. Video only where the engine can do it.
+     */
+    #callButtons() {
+        if (!this.chat || this.chat.groupchat) return nothing;
+        const busy = this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
+        return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
+                <span aria-hidden="true">\u260e</span><span class="sr-only">Call</span>
+            </button>
+            ${this.videoCalls
+                ? html`<button class="icon" title="Video call" ?disabled=${busy} @click=${() => this.#startCall(true)}>
+                      <span aria-hidden="true">\u{1f4f9}</span><span class="sr-only">Video call</span>
+                  </button>`
+                : nothing}`;
+    }
+
+    #startCall(video: boolean) {
+        if (!this.chat) return;
+        this.dispatchEvent(
+            new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
+        );
+    }
+
+    /**
+     * The card's event again, with the sid on it. The card's own is stopped
+     * first: it is composed, so it would otherwise reach the shell as well and
+     * be taken for a second press.
+     */
+    #callAction(e: Event, action: string) {
+        e.stopPropagation();
+        if (!this.call) return;
+        this.dispatchEvent(
+            new CustomEvent('call-action', {
+                detail: { sid: this.call.sid, action },
+                bubbles: true,
+                composed: true,
+            }),
+        );
     }
 }
 

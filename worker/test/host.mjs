@@ -74,7 +74,7 @@ check('the interpreter and the embed script came up', call('tacky_boot') === 0, 
  * a placeholder rather than a decision: persistence is an IDBFS mount and an
  * explicit FS.syncfs, and until that exists a reload is a fresh account list.
  */
-check('the backend started', call('tacky_start', ['string'], ['-transient 1']) === 0, notes.at(-1));
+check('the backend started', call('tacky_start', ['string'], ['-transient 1 -media remote']) === 0, notes.at(-1));
 
 // Asyncify: this unwinds the C stack and returns a promise that settles when
 // the loop ends. Deliberately not awaited -- the loop is the point.
@@ -90,6 +90,16 @@ send(['account', 'list', {}, 1]);
 const empty = await until((f) => f[0] === 'result' && f[1] === 1);
 check('a request gets its token back', empty !== null, JSON.stringify(empty));
 check('and the answer is an empty account list', JSON.stringify(empty?.[2]) === '[]', JSON.stringify(empty));
+
+/*
+ * `-media remote` took: a call's peer connection is the page's here, and
+ * `audio engine` is how the page learns it. This is also the one place the
+ * calls module is exercised at all in this build -- the answer proves taco
+ * accepted the option and that the audio component is up to report it.
+ */
+send(['audio', 'engine', {}, 7]);
+const engine = await until((f) => f[0] === 'result' && f[1] === 7);
+check('the media engine is the remote one', engine?.[2] === 'remote', JSON.stringify(engine));
 
 /*
  * A request that changes something, and the broadcast it causes. The event is

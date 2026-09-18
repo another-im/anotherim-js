@@ -3,8 +3,10 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import type { DataForm } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
+import type { Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
+import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
 
@@ -47,6 +49,22 @@ export class AimAppShell extends LitElement {
                 font-size: var(--font-size-small);
                 text-align: center;
                 z-index: 5;
+            }
+
+            /*
+             * A call with someone whose chat is not open, so it is still seen
+             * -- an incoming one above all, since ringing is the one state a
+             * reader cannot wait out. Over the panes, under the error banner.
+             */
+            .elsewhere {
+                position: absolute;
+                top: 0;
+                left: 0;
+                right: 0;
+                z-index: 4;
+                display: grid;
+                gap: 1px;
+                box-shadow: var(--shadow-sheet);
             }
 
             .gate {
@@ -129,8 +147,14 @@ export class AimAppShell extends LitElement {
 
         const error = s.connError[s.activeAccount];
         const chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        const calls = Object.values(s.calls).filter((c) => c.acc === s.activeAccount);
+        const here = calls.find((c) => c.peer === s.openChat) ?? null;
+        const elsewhere = calls.filter((c) => c !== here);
         return html`
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
+            ${elsewhere.length
+                ? html`<div class="elsewhere">${elsewhere.map((c) => this.#elsewhereCard(c))}</div>`
+                : nothing}
             <aim-account-rail
                 .accounts=${s.accounts}
                 .active=${s.activeAccount}
@@ -147,7 +171,21 @@ export class AimAppShell extends LitElement {
                 <aim-chat-view
                     .chat=${chat}
                     .messages=${s.messages}
+                    .transfers=${this.snapshot.transfers}
+                    .uploads=${this.snapshot.uploads}
+                    .call=${here}
+                    ?videoCalls=${s.mediaEngine === 'remote'}
+                    @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
+                        this.store.startCall(e.detail.jid, e.detail.video)}
+                    @call-action=${(e: CustomEvent<{ sid: string; action: string }>) =>
+                        this.store.callAction(e.detail.sid, e.detail.action)}
                     @send-message=${(e: CustomEvent<{ body: string }>) => this.store.send(e.detail.body)}
+                    @send-file=${(e: CustomEvent<{ files: File[] }>) => this.store.sendFile(e.detail.files)}
+                    @load-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
+                        this.store.loadAttachment(e.detail.url, e.detail.mime)}
+                    @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
+                    @open-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
+                        this.#openAttachment(e.detail.url, e.detail.mime)}
                 ></aim-chat-view>
             </div>
             ${this.sheet === 'account'
@@ -160,6 +198,25 @@ export class AimAppShell extends LitElement {
                   ></aim-add-account>`
                 : nothing}
         `;
+    }
+
+    /** A call's card outside its chat; the same card, routed the same way. */
+    #elsewhereCard(c: Call) {
+        return html`<aim-call-card
+            .peer=${c.peer}
+            .callState=${c.state}
+            .direction=${c.direction}
+            ?muted=${c.muted}
+            ?video=${c.video}
+            ?cameraOff=${c.cameraOff}
+            .remoteStream=${c.remoteStream}
+            .localStream=${c.localStream}
+            .startedAt=${c.startedAt}
+            .endedReason=${c.endedReason}
+            .warning=${c.warning}
+            @call-action=${(e: CustomEvent<{ action: string }>) => this.store.callAction(c.sid, e.detail.action)}
+            @dismiss-call=${() => this.store.callAction(c.sid, 'dismiss')}
+        ></aim-call-card>`;
     }
 
     /** What the gate says, and -- for a locked store -- how to get past it. */
@@ -211,6 +268,30 @@ export class AimAppShell extends LitElement {
         // Both are notifies, so there is nothing to await: the outcome shows
         // up as a connection state on the rail or an error in the banner.
         this.#closeSheet();
+    }
+
+    /**
+     * Show an attachment at full size.
+     *
+     * The tab is opened *now*, empty, and navigated once the image is ready.
+     * That order is not a style choice: a `window.open` made after an `await`
+     * is no longer inside the click that caused it, and every browser blocks
+     * it as a popup. The image is usually a decode away -- its bytes are
+     * already cached -- but "usually" is not "synchronously".
+     */
+    #openAttachment(url: string, mime: string) {
+        const tab = window.open('', '_blank');
+        // Otherwise the page we navigate to keeps a handle on this one.
+        if (tab) tab.opener = null;
+        this.store
+            .openAttachment(url, mime)
+            .then((src) => {
+                if (tab) tab.location.href = src;
+            })
+            .catch((err: unknown) => {
+                tab?.close();
+                console.error('anotherim: could not open the attachment', err);
+            });
     }
 
     async #askForm(host: string) {

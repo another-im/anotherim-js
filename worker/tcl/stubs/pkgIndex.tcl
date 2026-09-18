@@ -10,11 +10,25 @@
 # *this* build, not of the backend. When each is implemented it simply stops
 # being staged (see the worker Makefile's fs rule) and nothing else changes.
 #
-# Neither of the two left is a port. The decision of 2026-09-18 is that a
-# browser uses what a browser has: `acurl` becomes a binding over `fetch`, and
-# the a/v extensions -- `rtc`, `rtcma`, `rtcmv`, already stubbed by
-# another-tacky/lib/stubs -- become bindings over the browser's own WebRTC
-# rather than libdatachannel under emcc.
+# Neither of the two left is a port, and `acurl` is now not a binding either.
+# The decision of 2026-09-18 is that a browser uses what a browser has, and
+# that was first read as "reimplement acurl over fetch" -- which is a libcurl
+# shape (tokens, progress prefixes, result dicts) drawn around an API that has
+# none of it, staged through a filesystem a browser does not have, to move
+# bytes the page was already holding.
+#
+# So the seam moved instead. `message uploadSlot` and `file slot` answer the
+# half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the page
+# does the PUT, the GET, the XEP-0454 crypto and the caching with its own HTTP
+# and its own WebCrypto (anotherim-js/ui/src/protocol/{http,media}.ts). Nothing
+# in taco's file module runs in a browser except `slot`, which touches no
+# extension at all, and this stand-in is what it goes on requiring at load.
+#
+# The a/v extensions -- `rtc`, `rtcma`, `rtcmv`, already stubbed by
+# another-tacky/lib/stubs -- went the way acurl did: the worker starts taco
+# with `-media remote`, calls.tcl then hands the SDP to the page instead of
+# to libdatachannel, and the upstream stubs stay in place with nothing
+# reaching them (PROJECT.md 10.36).
 #
 # `aomemo` was the third, and was always the odd one out: it is the ratchet,
 # and nothing in a browser replaces it. It is now compiled -- OpenSSL,

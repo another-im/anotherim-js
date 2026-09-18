@@ -1,0 +1,122 @@
+import type { TackyApi } from '../protocol/api.js';
+import { httpPut, type Progress } from '../protocol/http.js';
+import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
+import { slotHeaders } from '../protocol/model.js';
+import { wireThumbnail } from '../protocol/thumbs.js';
+
+/**
+ * One file on its way out, while the page is the thing carrying it.
+ *
+ * It exists only until `message sendFile` is called: from that moment the
+ * backend has a row for it and the chat shows the real message. Before that
+ * there is nothing in the history to attach progress to, so the view draws
+ * these instead -- which is also what keeps a send feeling immediate, since
+ * the upload is now the slow part and it happens before the message exists.
+ */
+export interface PendingUpload {
+    /** Ours, not the backend's: this file has no timestamp yet. */
+    id: string;
+    /**
+     * The public url, once the bytes are up.
+     *
+     * What lets the real message row take over from this one without a gap:
+     * the `message <New>` that replaces it is the one whose attachment quotes
+     * this url, and until that arrives there is still nothing else to draw.
+     */
+    url: string;
+    chat: string;
+    name: string;
+    size: number;
+    mime: string;
+    /** An object URL for an image, so the bubble shows the picture at once. */
+    preview: string;
+    loaded: number;
+    total: number;
+    /** Set when it failed; the row then offers to dismiss it. */
+    error: string;
+}
+
+export interface UploadHooks {
+    onProgress?: (p: Progress) => void;
+    signal?: AbortSignal;
+}
+
+/**
+ * Ask for a slot, encrypt if the chat says so, PUT, and hand the URL back to
+ * the backend to send.
+ *
+ * The division of labour is the whole design (see `messageUploadSlot`): every
+ * step that is XMPP belongs to taco and every step that is HTTP or crypto
+ * belongs here, because a browser has both and the backend would have to
+ * carry an implementation of each into a wasm heap to do it instead.
+ *
+ * Nothing about the *message* is decided here. What kind of stanza a share is,
+ * whether its URL rides in an OOB element or inside an OMEMO body, what the
+ * stored row looks like and every status after it are the backend's, exactly
+ * as they are for a desktop client that passed a path.
+ *
+ * @returns the url the message will quote, which is how the caller recognises
+ *   the row that replaces its own.
+ */
+export async function uploadAndSend(
+    api: TackyApi,
+    acc: string,
+    chat: string,
+    file: File,
+    hooks: UploadHooks = {},
+): Promise<string> {
+    const mime = file.type || 'application/octet-stream';
+    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
+
+    /*
+     * The XEP-0264 thumbnail, and only when the share is going out in the
+     * clear. For an encrypted one the backend emits no SIMS at all, because
+     * every part of that envelope would sit outside the encryption -- and a
+     * thumbnail in the clear is a preview of the picture the reader asked us
+     * to encrypt. Not made at all here, rather than made and dropped there.
+     */
+    const thumb = !slot.encrypt && mime.startsWith('image/') ? await wireThumbnail(file) : null;
+
+    let body: XMLHttpRequestBodyInit = file;
+    let secret: MediaSecret | null = null;
+    if (slot.encrypt) {
+        const encrypted = await encryptMedia(await file.arrayBuffer());
+        body = encrypted.bytes;
+        secret = encrypted;
+    }
+
+    await httpPut(slot.put_url, body, {
+        // The slot's own headers first: a server that asked for an
+        // Authorization must get the one it named, and the content type is
+        // ours to state either way.
+        headers: {
+            ...slotHeaders(slot),
+            // XEP-0454: what goes up is opaque, and saying so keeps a server
+            // from trying to serve ciphertext as an image.
+            'Content-Type': slot.encrypt ? 'application/octet-stream' : mime,
+        },
+        onProgress: hooks.onProgress,
+        signal: hooks.signal,
+    });
+
+    /*
+     * The fragment carrying the key never leaves this page except inside the
+     * OMEMO body the backend is about to build, because a fragment is not sent
+     * to a server -- which is what makes an `aesgcm://` URL safe to treat as
+     * an address at all.
+     *
+     * `size` stays the plaintext size: it is what the reader is told the file
+     * is, and the 16 bytes of GCM tag are not part of the file.
+     */
+    const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
+    api.messageSendFile(acc, chat, {
+        url,
+        name: file.name,
+        size: file.size,
+        mime,
+        thumb: thumb?.dataUrl,
+        thumbWidth: thumb?.width,
+        thumbHeight: thumb?.height,
+    });
+    return url;
+}

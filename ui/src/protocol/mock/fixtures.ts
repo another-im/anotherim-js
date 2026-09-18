@@ -42,6 +42,39 @@ function media(caption: string, attachments: Attachment[]): MessageContent {
     return { type: 'media', caption, attachments };
 }
 
+/** Microseconds, which is the only unit any timestamp here is in. */
+export function nowUs(): number {
+    return Date.now() * US;
+}
+
+/**
+ * One attachment with every key the backend fills in.
+ *
+ * Spelled out rather than left partial: `messagestore` merges defaults over
+ * every attachment it returns, so a row always carries all of these, and a
+ * fixture that omitted some would let a view bind to a field the real backend
+ * always sends.
+ */
+export function attachment(over: Partial<Attachment> & Pick<Attachment, 'url'>): Attachment {
+    return {
+        path: '',
+        type: 'file',
+        name: '',
+        size: 0,
+        mime: '',
+        thumb: '',
+        thumb_width: 0,
+        thumb_height: 0,
+        ...over,
+    };
+}
+
+/** A `media` content for a share, built the way `ShareAttachment` builds one. */
+export function share(over: Partial<Attachment> & Pick<Attachment, 'url'>): MessageContent {
+    const mime = over.mime ?? '';
+    return media('', [attachment({ type: mime.startsWith('image/') ? 'image' : 'file', ...over })]);
+}
+
 function msg(over: Partial<Message> & Pick<Message, 'timestamp' | 'is_outgoing' | 'content'>): Message {
     return {
         edited: false,
@@ -105,14 +138,13 @@ export const HISTORY: Record<string, Message[]> = {
             is_outgoing: false,
             nick: 'Mira',
             content: media('Photo from the pond', [
-                {
+                attachment({
                     url: 'https://example.org/upload/pond.jpg',
-                    path: '',
                     type: 'image',
                     name: 'pond.jpg',
                     size: 184_320,
                     mime: 'image/jpeg',
-                },
+                }),
             ]),
         }),
         msg({

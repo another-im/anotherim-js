@@ -7,6 +7,7 @@ import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import './views/app-shell.js';
+import { traceSink, traceTopics } from './trace.js';
 
 /**
  * Boot.
@@ -80,10 +81,37 @@ async function main(): Promise<void> {
      */
     const asked = new URLSearchParams(location.search).get('log');
     if (asked) store.api.logSetLevel(asked);
+
+    /*
+     * The page's own traces (`trace.ts`), which the backend's log cannot cover:
+     * attachments, uploads and the transport all run here.
+     *
+     * Pointed at `logWrite` so a line leaves by the same stderr as the
+     * backend's, which is the only way to read one out of the desktop shell --
+     * a release webview with no devtools and no query string to carry
+     * `?trace=`. That is also why the level is asked for rather than assumed:
+     * started as `anotherim --debug-level 3`, nothing in the page knows the
+     * backend is verbose unless it enquires, and turning both halves up with
+     * one flag is the whole point.
+     */
+    traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    const traceAsked = new URLSearchParams(location.search).get('trace');
+    if (traceAsked !== null) {
+        traceTopics(traceAsked);
+    } else {
+        try {
+            if (/^(debug|verbose)$/.test(await store.api.logGetLevel())) traceTopics('all');
+        } catch {
+            // An old backend without `getlevel` is not a reason to fail to
+            // start; it only means tracing waits to be asked for by name.
+        }
+    }
+
     Object.defineProperty(globalThis, 'anotherim', {
         value: {
             log: (level: string, obj?: string) => store.api.logSetLevel(level, obj),
             level: (obj?: string) => store.api.logGetLevel(obj),
+            trace: (spec: string) => traceTopics(spec),
             store,
             backend,
         },

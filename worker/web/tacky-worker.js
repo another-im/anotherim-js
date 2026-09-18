@@ -126,9 +126,17 @@ async function main() {
      * taco then keeps an ephemeral store rather than writing to a filesystem
      * that evaporates.
      */
-    const args = persistent
+    const dirs = persistent
         ? `-transient 0 -config-dir ${STORE}/config -data-dir ${STORE}/data -cache-dir ${STORE}/cache`
         : '-transient 1';
+    /*
+     * `-media remote`: a call's peer connection is the page's, not this
+     * heap's. The backend keeps the signalling and sends the SDP across as
+     * `calls <MediaOpen>`/`<MediaRemote>`/`<MediaCandidate>`; without this the
+     * calls module would reach for libdatachannel, which is a refusing stub
+     * here, and fail the call at the first `::rtc::pc::new`.
+     */
+    const args = `${dirs} -media remote`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

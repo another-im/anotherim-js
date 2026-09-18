@@ -1,0 +1,615 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { TackyApi } from '../src/protocol/api.js';
+import type { InboundFrame, OutboundFrame } from '../src/protocol/frames.js';
+import type { Transport } from '../src/protocol/transport.js';
+import type { Transfer, UploadSlot } from '../src/protocol/model.js';
+import { aesgcmUrl, encryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { Attachments } from '../src/state/attachments.js';
+import { uploadAndSend } from '../src/state/uploads.js';
+
+/**
+ * The page's half of a file transfer, which since the design of 2026-09-18 is
+ * all of the HTTP and all of the media crypto: the backend answers `uploadSlot`
+ * and is handed a finished url, and everything between those two is here.
+ *
+ * No server. The one thing these tests must not do is prove the browser can
+ * reach a host -- interop is settled by the wire format (`media.test.ts` pins
+ * that against taco's own vectors), and what is left to check is the shape of
+ * what we send, which a recording stand-in shows better than a socket would.
+ */
+
+// -- a stand-in for XMLHttpRequest ----------------------------------------
+
+interface Call {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body: unknown;
+}
+
+const calls: Call[] = [];
+/** What the next request does. Replaced per test. */
+let answer: (x: FakeXhr) => void = (x) => x.finish(201);
+
+class FakeXhr {
+    static readonly DONE = 4;
+    status = 0;
+    statusText = '';
+    response: ArrayBuffer | null = null;
+    responseType = '';
+    timeout = 0;
+    upload = new EventTarget();
+
+    #target = new EventTarget();
+    #call: Call = { method: '', url: '', headers: {}, body: null };
+    #aborted = false;
+
+    open(method: string, url: string) {
+        this.#call = { method, url, headers: {}, body: null };
+    }
+
+    setRequestHeader(name: string, value: string) {
+        this.#call.headers[name] = value;
+    }
+
+    addEventListener(...args: Parameters<EventTarget['addEventListener']>) {
+        this.#target.addEventListener(...args);
+    }
+
+    removeEventListener(...args: Parameters<EventTarget['removeEventListener']>) {
+        this.#target.removeEventListener(...args);
+    }
+
+    send(body: unknown) {
+        this.#call.body = body;
+        calls.push(this.#call);
+        // Asynchronous, like the real one: a caller that only works because
+        // the answer came back inside `send` would break in a browser.
+        queueMicrotask(() => {
+            if (!this.#aborted) answer(this);
+        });
+    }
+
+    abort() {
+        this.#aborted = true;
+        this.#target.dispatchEvent(new Event('abort'));
+    }
+
+    /**
+     * Report progress on whichever side of the transfer is moving. Node has
+     * no `ProgressEvent`, and the three fields read off one are all that is
+     * needed to stand in for it.
+     */
+    progress(loaded: number, total: number, up = false) {
+        const e = Object.assign(new Event('progress'), { loaded, total, lengthComputable: total > 0 });
+        (up ? this.upload : this.#target).dispatchEvent(e);
+    }
+
+    finish(status: number, body?: ArrayBuffer) {
+        if (this.#aborted) return;
+        this.status = status;
+        this.response = body ?? null;
+        this.#target.dispatchEvent(new Event('load'));
+    }
+
+    fail() {
+        this.#target.dispatchEvent(new Event('error'));
+    }
+}
+
+// -- a stand-in for the backend -------------------------------------------
+
+const SLOT: UploadSlot = {
+    put_url: 'https://up.example/PUT/pic.png',
+    get_url: 'https://dl.example/GET/pic.png',
+    headers: ['Authorization', 'Bearer xyz'],
+    max_file_size: 5_242_880,
+    encrypt: false,
+};
+
+class StubTransport implements Transport {
+    sent: OutboundFrame[] = [];
+    slot: UploadSlot = SLOT;
+    settings: Record<string, string> = {};
+    /** `module.method` -> the error it answers with instead of a result. */
+    errors: Record<string, string> = {};
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+
+    async start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+    }
+
+    async stop() {
+        this.#onFrame = null;
+    }
+
+    send(frame: OutboundFrame) {
+        this.sent.push(frame);
+        const [module, method, , token] = frame as [string, string, unknown, number | undefined];
+        if (token === undefined) return;
+        const key = `${module}.${method}`;
+        const why = this.errors[key];
+        if (why !== undefined) {
+            queueMicrotask(() => this.#onFrame?.(['error', token, why]));
+            return;
+        }
+        const result =
+            key === 'message.uploadSlot'
+                ? this.slot
+                : key === 'setting.get'
+                  ? (this.settings[String((frame[2] as Record<string, unknown>).key)] ?? '')
+                  : null;
+        queueMicrotask(() => this.#onFrame?.(['result', token, result as never]));
+    }
+
+    /** Every notify of one method, args only. */
+    notifies(module: string, method: string): Array<Record<string, unknown>> {
+        return this.sent
+            .filter((f) => f[0] === module && f[1] === method && f[3] === undefined)
+            .map((f) => f[2] as Record<string, unknown>);
+    }
+}
+
+const file = (name: string, type: string, body = 'hello there') =>
+    new File([body], name, { type });
+
+let saved: typeof globalThis.XMLHttpRequest;
+
+beforeEach(() => {
+    calls.length = 0;
+    answer = (x) => x.finish(201);
+    saved = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = FakeXhr as unknown as typeof globalThis.XMLHttpRequest;
+});
+
+afterEach(() => {
+    globalThis.XMLHttpRequest = saved;
+});
+
+async function apiOn(transport: StubTransport): Promise<TackyApi> {
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    return new TackyApi(backend);
+}
+
+describe('uploading a file', () => {
+    it('asks for a slot, PUTs to it, and hands the url back to be sent', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+
+        // The slot request carries the plaintext size: the backend adds the
+        // GCM tag itself, since only it knows whether there will be one.
+        expect(transport.sent[0]).toEqual([
+            'message',
+            'uploadSlot',
+            { acc: 'me@h', chat: 'bob@h', name: 'pic.png', size: 11, mime: 'image/png' },
+            1,
+        ]);
+
+        expect(calls).toHaveLength(1);
+        expect(calls[0]!.method).toBe('PUT');
+        expect(calls[0]!.url).toBe(SLOT.put_url);
+        // The slot's own headers go out as given; a server that asked for an
+        // Authorization gets the one it named.
+        expect(calls[0]!.headers).toEqual({ Authorization: 'Bearer xyz', 'Content-Type': 'image/png' });
+
+        // No thumbnail: node has no `createImageBitmap`, and the keys go out
+        // empty rather than absent, which is what the backend's option
+        // defaults expect.
+        expect(transport.notifies('message', 'sendFile')).toEqual([
+            {
+                acc: 'me@h',
+                chat: 'bob@h',
+                url: SLOT.get_url,
+                name: 'pic.png',
+                size: 11,
+                mime: 'image/png',
+                thumb: '',
+                'thumb-width': 0,
+                'thumb-height': 0,
+            },
+        ]);
+    });
+
+    /*
+     * The XEP-0264 thumbnail, made here and carried by the stanza, so the
+     * recipient draws the picture before any request exists. The two browser
+     * APIs it needs do not exist in node, so they are stood in for -- what is
+     * under test is that a thumbnail reaches `sendFile`, not that a browser
+     * can scale an image.
+     */
+    describe('with an image decoder', () => {
+        let savedBitmap: unknown;
+        let savedCanvas: unknown;
+
+        beforeEach(() => {
+            savedBitmap = (globalThis as Record<string, unknown>)['createImageBitmap'];
+            savedCanvas = (globalThis as Record<string, unknown>)['OffscreenCanvas'];
+            (globalThis as Record<string, unknown>)['createImageBitmap'] = async () => ({
+                width: 1600,
+                height: 900,
+                close() {},
+            });
+            (globalThis as Record<string, unknown>)['OffscreenCanvas'] = class {
+                constructor(
+                    readonly width: number,
+                    readonly height: number,
+                ) {}
+                getContext() {
+                    return { drawImage() {} };
+                }
+                async convertToBlob() {
+                    return new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' });
+                }
+            };
+        });
+
+        afterEach(() => {
+            (globalThis as Record<string, unknown>)['createImageBitmap'] = savedBitmap;
+            (globalThis as Record<string, unknown>)['OffscreenCanvas'] = savedCanvas;
+        });
+
+        it('sends a thumbnail with a plaintext image share', async () => {
+            const transport = new StubTransport();
+            const api = await apiOn(transport);
+            await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+            const [sent] = transport.notifies('message', 'sendFile');
+            expect(sent!['thumb']).toBe('data:image/webp;base64,UklGRg==');
+            // 1600x900 fitted to a 160px long side, and XEP-0264's attributes
+            // are the *thumbnail's* size, not the original's.
+            expect(sent!['thumb-width']).toBe(160);
+            expect(sent!['thumb-height']).toBe(90);
+        });
+
+        /*
+         * The rule that must not be got wrong. SIMS sits outside the
+         * encryption, so a thumbnail on an encrypted share would be a
+         * cleartext preview of the picture the reader asked us to encrypt.
+         * The backend drops the whole envelope for one; this does not make it
+         * in the first place.
+         */
+        it('sends no thumbnail with an encrypted share', async () => {
+            const transport = new StubTransport();
+            transport.slot = { ...SLOT, encrypt: true };
+            const api = await apiOn(transport);
+            await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+            const [sent] = transport.notifies('message', 'sendFile');
+            expect(sent!['thumb']).toBe('');
+        });
+
+        it('sends no thumbnail for something that is not an image', async () => {
+            const transport = new StubTransport();
+            const api = await apiOn(transport);
+            await uploadAndSend(api, 'me@h', 'bob@h', file('notes.pdf', 'application/pdf'));
+            expect(transport.notifies('message', 'sendFile')[0]!['thumb']).toBe('');
+        });
+    });
+
+    /*
+     * The one thing that must never go wrong: an OMEMO chat's file reaching
+     * the server readable. The decision is the backend's (`encrypt`), and what
+     * is checked here is that it is obeyed -- the bytes on the wire are not the
+     * file, the type says nothing about it, and the url carries the key.
+     */
+    it('encrypts when the backend says the chat is encrypted', async () => {
+        const transport = new StubTransport();
+        transport.slot = { ...SLOT, encrypt: true };
+        const api = await apiOn(transport);
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+
+        const put = calls[0]!;
+        expect(put.headers['Content-Type']).toBe('application/octet-stream');
+        const ciphertext = new Uint8Array(put.body as ArrayBuffer);
+        expect(ciphertext).not.toEqual(new TextEncoder().encode('hello there'));
+        expect(ciphertext.byteLength).toBe(11 + 16);
+
+        const [sent] = transport.notifies('message', 'sendFile');
+        const url = String(sent!.url);
+        expect(url.startsWith('aesgcm://dl.example/GET/pic.png#')).toBe(true);
+        // The row still says how big the file is, not how big its ciphertext is.
+        expect(sent!.size).toBe(11);
+
+        // And the fragment really is the key: the recipient's path, run here.
+        const secret = parseAesgcmUrl(url)!;
+        const back = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: secret.iv },
+            await crypto.subtle.importKey('raw', secret.key, 'AES-GCM', false, ['decrypt']),
+            put.body as ArrayBuffer,
+        );
+        expect(new TextDecoder().decode(back)).toBe('hello there');
+    });
+
+    it('reports upload progress', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        answer = (x) => {
+            x.progress(5, 11, true);
+            x.progress(11, 11, true);
+            x.finish(201);
+        };
+        const seen: number[] = [];
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'), {
+            onProgress: ({ loaded }) => seen.push(loaded),
+        });
+        expect(seen).toEqual([5, 11]);
+    });
+
+    it('does not send a message for an upload that failed', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        answer = (x) => x.finish(507);
+        await expect(uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'))).rejects.toThrow('507');
+        expect(transport.notifies('message', 'sendFile')).toEqual([]);
+    });
+
+    /* A slot the backend refused -- no upload component, or over its cap. */
+    it('never PUTs when there is no slot', async () => {
+        const transport = new StubTransport();
+        transport.errors['message.uploadSlot'] = 'no upload service advertised by server';
+        const api = await apiOn(transport);
+        await expect(uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'))).rejects.toThrow(
+            'no upload service',
+        );
+        expect(calls).toEqual([]);
+        expect(transport.notifies('message', 'sendFile')).toEqual([]);
+    });
+});
+
+describe('fetching an attachment', () => {
+    /*
+     * Object URLs, recorded rather than made. Node's are tied to its own Blob
+     * implementation and revoking one it did not issue throws; what these
+     * tests are about is which bytes ended up behind the url, so the map is
+     * the useful thing to keep.
+     */
+    const blobs = new Map<string, Blob>();
+    let savedCreate: typeof URL.createObjectURL;
+    let savedRevoke: typeof URL.revokeObjectURL;
+    let seq = 0;
+
+    beforeEach(() => {
+        blobs.clear();
+        savedCreate = URL.createObjectURL;
+        savedRevoke = URL.revokeObjectURL;
+        URL.createObjectURL = (b: Blob) => {
+            const u = `blob:${++seq}`;
+            blobs.set(u, b);
+            return u;
+        };
+        URL.revokeObjectURL = () => {};
+    });
+
+    afterEach(() => {
+        URL.createObjectURL = savedCreate;
+        URL.revokeObjectURL = savedRevoke;
+    });
+
+    /** Run an `Attachments` until the url it was given settles. */
+    async function fetched(
+        build: (a: Attachments) => void,
+        url: string,
+        opts: { auto?: boolean; from?: string; mime?: string } = {},
+    ): Promise<Transfer> {
+        let last: Transfer = { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' };
+        const attachments = new Attachments(await apiOn(new StubTransport()), (_u, t) => {
+            last = t;
+        });
+        build(attachments);
+        attachments.want(url, opts);
+        for (let i = 0; i < 200 && last.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        return last;
+    }
+
+    const body = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+
+    it('fetches what the reader asked for, whatever the policy says', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const t = await fetched(() => {}, 'https://h/x.png', { mime: 'image/png' });
+        expect(t.state).toBe('done');
+        expect(calls[0]!.url).toBe('https://h/x.png');
+        expect(await blobs.get(t.src)!.text()).toBe('a picture');
+    });
+
+    /*
+     * The default policy. A fetch is an outbound request to a host the sender
+     * chose, so under `everyone` a stranger's message reports our address the
+     * moment it arrives -- which is why a message from outside the roster
+     * waits for a tap, and why it ends `idle` rather than `failed`: nothing
+     * went wrong, and a tap still works.
+     */
+    it('holds back an automatic fetch from someone not on the roster', async () => {
+        const t = await fetched((a) => a.useContactTest(() => false), 'https://h/x.png', {
+            auto: true,
+            from: 'stranger@h/phone',
+        });
+        expect(t.state).toBe('idle');
+        expect(calls).toEqual([]);
+    });
+
+    it('fetches automatically from a contact', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const t = await fetched((a) => a.useContactTest((jid) => jid === 'friend@h'), 'https://h/x.png', {
+            auto: true,
+            from: 'friend@h/phone',
+        });
+        expect(t.state).toBe('done');
+    });
+
+    it('takes the policy from the backend', async () => {
+        const transport = new StubTransport();
+        transport.settings['attachment_autofetch'] = 'never';
+        const attachments = new Attachments(await apiOn(transport), () => {});
+        await attachments.loadPolicy();
+        attachments.want('https://h/x.png', { auto: true, from: 'friend@h' });
+        expect(attachments.get('https://h/x.png')?.state).toBe('idle');
+        expect(calls).toEqual([]);
+    });
+
+    /*
+     * Checked against `loaded` as well as against the Content-Length, because
+     * a cap that trusted the header alone is walked past by a server that
+     * understates it -- which is the only way past it that matters.
+     */
+    it('abandons an automatic fetch that turns out to be too big', async () => {
+        const transport = new StubTransport();
+        transport.settings['attachment_autofetch'] = 'everyone';
+        transport.settings['attachment_autofetch_max'] = '10';
+        answer = (x) => {
+            x.progress(64, 0);
+            x.finish(200, body('much too long to be allowed through'));
+        };
+        let last: Transfer | undefined;
+        const attachments = new Attachments(await apiOn(transport), (_u, t) => {
+            last = t;
+        });
+        await attachments.loadPolicy();
+        attachments.want('https://h/big.png', { auto: true, from: 'friend@h' });
+        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        expect(last?.state).toBe('idle');
+    });
+
+    /* The reader's own tap is never capped: they saw the size and chose. */
+    it('does not cap a fetch the reader asked for', async () => {
+        const transport = new StubTransport();
+        transport.settings['attachment_autofetch_max'] = '10';
+        answer = (x) => {
+            x.progress(64, 64);
+            x.finish(200, body('much too long to be allowed through'));
+        };
+        let last: Transfer | undefined;
+        const attachments = new Attachments(await apiOn(transport), (_u, t) => {
+            last = t;
+        });
+        await attachments.loadPolicy();
+        attachments.want('https://h/big.png', {});
+        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        expect(last?.state).toBe('done');
+    });
+
+    /*
+     * The receiving half of `encrypts when the backend says so`: the fetch
+     * goes to the https:// form (a browser cannot follow aesgcm://), and what
+     * comes back is decrypted before anything sees it.
+     */
+    it('fetches an encrypted share by its https url and decrypts it', async () => {
+        const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+        answer = (x) => x.finish(200, enc.bytes);
+        const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
+        const t = await fetched(() => {}, url, { mime: 'image/png' });
+        expect(calls[0]!.url).toBe('https://dl.example/GET/pic.png');
+        expect(t.state).toBe('done');
+        expect(await blobs.get(t.src)!.text()).toBe('a secret picture');
+    });
+
+    /*
+     * The counterpart of the row holding a scaled copy: the original is still
+     * one decode away, and getting it costs no request because the bytes are
+     * in the cache the first fetch filled -- or, with no cache, one fetch.
+     */
+    it('re-derives the full image on demand, decrypting it again', async () => {
+        const enc = await encryptMedia(new TextEncoder().encode('the whole picture'));
+        answer = (x) => x.finish(200, enc.bytes);
+        const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+        const src = await attachments.full(aesgcmUrl('https://dl.example/GET/pic.png', enc), 'image/png');
+        expect(calls[0]!.url).toBe('https://dl.example/GET/pic.png');
+        expect(await blobs.get(src)!.text()).toBe('the whole picture');
+    });
+
+    it('reports a fetch that failed, with room to try again', async () => {
+        answer = (x) => x.finish(404);
+        const t = await fetched(() => {}, 'https://h/gone.png');
+        expect(t.state).toBe('failed');
+        expect(t.error).toContain('404');
+    });
+
+    /* `is_remote_attachment_url`'s rule: a bare path, file:// and data: are
+     * not things we go and get. Nothing is recorded for one, either -- there
+     * is no transfer to report the state of. */
+    it('leaves a url it could never fetch alone', async () => {
+        const attachments = new Attachments(await apiOn(new StubTransport()), () => {
+            throw new Error('nothing should have been reported');
+        });
+        for (const url of ['/etc/passwd', 'file:///etc/passwd', 'data:text/plain,hi', '']) {
+            attachments.want(url);
+            expect(attachments.get(url)).toBeUndefined();
+        }
+        expect(calls).toEqual([]);
+    });
+});
+
+/*
+ * The whole page half at once, against the mock backend: the reader drops a
+ * file on a chat and a message appears. What is stubbed is the upload host and
+ * nothing else -- the mock answers `uploadSlot` and `sendFile` the way taco
+ * does, and `Store` runs unmodified.
+ */
+describe('attaching a file to a chat', () => {
+    it('shows a row of its own while it uploads, then hands over to the real one', async () => {
+        const created: string[] = [];
+        const savedCreate = URL.createObjectURL;
+        URL.createObjectURL = () => {
+            const u = `blob:up-${created.length}`;
+            created.push(u);
+            return u;
+        };
+        const savedRevoke = URL.revokeObjectURL;
+        URL.revokeObjectURL = () => {};
+        try {
+            const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            await store.begin();
+            await store.openChat('pavel@another.im');
+
+            // The PUT is held until the test lets it finish, so the pending
+            // row can be seen rather than inferred.
+            let finish = () => {};
+            answer = (x) => {
+                x.progress(2, 4, true);
+                finish = () => x.finish(201);
+            };
+
+            store.sendFile([file('duck.png', 'image/png', 'quack')]);
+            // The row exists from the moment the file is chosen; waiting for
+            // the first progress waits for the slot round trip as well.
+            expect(store.state.uploads.length).toBe(1);
+            await settle(() => (store.state.uploads[0]?.loaded ?? 0) > 0);
+            const [pending] = store.state.uploads;
+            expect(pending!.name).toBe('duck.png');
+            expect(pending!.chat).toBe('pavel@another.im');
+            // An image draws itself while it goes up, from the page's own copy.
+            expect(pending!.preview).toBe('blob:up-0');
+            expect(pending!.loaded).toBe(2);
+
+            finish();
+            await settle(() => store.state.uploads.length === 0);
+
+            const row = store.state.messages.at(-1)!;
+            expect(row.is_outgoing).toBe(true);
+            const [attachment] = row.content?.attachments ?? [];
+            expect(attachment?.name).toBe('duck.png');
+            expect(attachment?.type).toBe('image');
+            // The row quotes the public url, and holds no local path: there
+            // was never a file on any filesystem to point at.
+            expect(attachment?.url).toContain('/mock-upload/duck.png');
+            expect(attachment?.path).toBe('');
+            await backend.stop();
+        } finally {
+            URL.createObjectURL = savedCreate;
+            URL.revokeObjectURL = savedRevoke;
+        }
+    });
+});
+
+/** Spin until a condition holds, or give up rather than hang the run. */
+async function settle(done: () => boolean, ms = 3000): Promise<void> {
+    const deadline = Date.now() + ms;
+    while (!done()) {
+        if (Date.now() > deadline) throw new Error('it never settled');
+        await new Promise((r) => setTimeout(r, 5));
+    }
+}

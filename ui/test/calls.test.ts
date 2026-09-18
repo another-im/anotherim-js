@@ -1,0 +1,517 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { TackyApi } from '../src/protocol/api.js';
+import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { Transport } from '../src/protocol/transport.js';
+import { Calls, type Call } from '../src/state/calls.js';
+import { Store } from '../src/state/store.js';
+
+/*
+ * The page's half of a call, without a browser: a fake `RTCPeerConnection`
+ * that records what is done to it and a fake `getUserMedia`, driven by the
+ * events the backend sends and checked against the notifies it gets back.
+ * The contract under test is the one `calls.tcl`'s "Media engine" block
+ * states, so a change on either side that breaks it shows up here or in
+ * `test_calls_remote.tcl` -- the two suites are the two ends of one seam.
+ */
+
+// -- fakes -------------------------------------------------------------------
+
+class FakeTrack {
+    enabled = true;
+    stopped = false;
+    constructor(readonly kind: 'audio' | 'video') {}
+    stop() {
+        this.stopped = true;
+    }
+}
+
+class FakeMediaStream {
+    tracks: FakeTrack[] = [];
+    getTracks() {
+        return this.tracks;
+    }
+    getAudioTracks() {
+        return this.tracks.filter((t) => t.kind === 'audio');
+    }
+    getVideoTracks() {
+        return this.tracks.filter((t) => t.kind === 'video');
+    }
+    addTrack(t: FakeTrack) {
+        this.tracks.push(t);
+    }
+}
+
+class FakePeerConnection {
+    static made: FakePeerConnection[] = [];
+    /** Every method called, in order, with its first argument. */
+    log: Array<[string, unknown]> = [];
+    localDescription: RTCSessionDescriptionInit | null = null;
+    connectionState: RTCPeerConnectionState = 'new';
+    onicecandidate: ((e: { candidate: { candidate: string; sdpMid: string | null } | null }) => void) | null = null;
+    onconnectionstatechange: (() => void) | null = null;
+    ontrack: ((e: { track: FakeTrack }) => void) | null = null;
+    /** Set to make `setRemoteDescription` throw. */
+    rejectRemote = '';
+    closed = false;
+
+    constructor(readonly config: RTCConfiguration) {
+        FakePeerConnection.made.push(this);
+    }
+    addTrack(track: FakeTrack, stream: FakeMediaStream) {
+        this.log.push(['addTrack', { track, stream }]);
+    }
+    async createOffer() {
+        this.log.push(['createOffer', undefined]);
+        return { type: 'offer' as const, sdp: 'v=0\r\no=offer\r\n' };
+    }
+    async createAnswer() {
+        this.log.push(['createAnswer', undefined]);
+        return { type: 'answer' as const, sdp: 'v=0\r\no=answer\r\n' };
+    }
+    async setLocalDescription(d: RTCSessionDescriptionInit) {
+        this.log.push(['setLocalDescription', d.type]);
+        this.localDescription = d;
+    }
+    async setRemoteDescription(d: RTCSessionDescriptionInit) {
+        this.log.push(['setRemoteDescription', d]);
+        if (this.rejectRemote) throw new Error(this.rejectRemote);
+    }
+    async addIceCandidate(c: RTCIceCandidateInit) {
+        this.log.push(['addIceCandidate', c]);
+    }
+    close() {
+        this.closed = true;
+        this.log.push(['close', undefined]);
+    }
+    /** The browser reporting a state. */
+    state(s: RTCPeerConnectionState) {
+        this.connectionState = s;
+        this.onconnectionstatechange?.();
+    }
+    calls(name: string) {
+        return this.log.filter(([n]) => n === name).map(([, a]) => a);
+    }
+}
+
+/** Records every frame and answers the tokened ones. */
+class StubTransport implements Transport {
+    sent: OutboundFrame[] = [];
+    engine = 'remote';
+    rows: JsonValue = [];
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+    #sid = 0;
+
+    async start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+    }
+    async stop() {
+        this.#onFrame = null;
+    }
+    send(frame: OutboundFrame) {
+        this.sent.push(frame);
+        const [module, method, args, token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
+        if (token === undefined) return;
+        let result: JsonValue = null;
+        switch (`${module}.${method}`) {
+            case 'calls.start': {
+                const sid = `tk-${++this.#sid}`;
+                // The event precedes the reply, as it does in the backend.
+                this.emit('calls', 'Outgoing', { acc: args.acc, sid, to: args.to });
+                result = sid;
+                break;
+            }
+            case 'audio.engine':
+                result = this.engine;
+                break;
+            case 'calls.list':
+                result = this.rows;
+                break;
+            case 'account.list':
+                result = ['ann@example.test'];
+                break;
+            case 'storage.status':
+                result = 'plaintext';
+                break;
+            case 'setting.get':
+                result = '';
+                break;
+            case 'chatlist.get':
+            case 'roster.get':
+                result = [];
+                break;
+            default:
+                result = null;
+        }
+        queueMicrotask(() => this.#onFrame?.(['result', token, result]));
+    }
+    emit(module: string, name: string, args: Record<string, JsonValue>) {
+        this.#onFrame?.(['event', module, name, args]);
+    }
+    notifies(module: string, method: string): Array<Record<string, unknown>> {
+        return this.sent
+            .filter((f) => f[0] === module && f[1] === method && f[3] === undefined)
+            .map((f) => f[2] as Record<string, unknown>);
+    }
+}
+
+// -- harness -----------------------------------------------------------------
+
+let media: FakeMediaStream;
+let denyMedia = '';
+
+function userMedia(constraints: MediaStreamConstraints): Promise<MediaStream> {
+    if (denyMedia) return Promise.reject(new Error(denyMedia));
+    media = new FakeMediaStream();
+    media.addTrack(new FakeTrack('audio'));
+    if (constraints.video) media.addTrack(new FakeTrack('video'));
+    return Promise.resolve(media as unknown as MediaStream);
+}
+
+async function engine() {
+    const transport = new StubTransport();
+    const backend = new Backend(transport, { timeoutMs: 1000 });
+    await backend.start();
+    const api = new TackyApi(backend);
+    let calls: Record<string, Call> = {};
+    const eng = new Calls(api, (c) => (calls = c), {
+        peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+        userMedia,
+    });
+    backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+    return { transport, api, eng, calls: () => calls, backend };
+}
+
+/** Let the engine's promise chain run down. */
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+    FakePeerConnection.made = [];
+    denyMedia = '';
+    vi.stubGlobal('MediaStream', FakeMediaStream);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+const ACC = 'ann@example.test';
+const OFFER_SDP = 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\n';
+
+describe('an outgoing call', () => {
+    it('is a card from <Outgoing>, and rings on <Ringing>', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]).toMatchObject({ peer: 'pavel@example.test', direction: 'outgoing', state: 'calling' });
+        expect(transport.sent[0]).toEqual(['calls', 'start', { acc: ACC, to: 'pavel@example.test', video: 0 }, 1]);
+        transport.emit('calls', 'Ringing', { acc: ACC, sid });
+        expect(calls()[sid]?.state).toBe('ringing');
+    });
+
+    it('opens a peer connection on <MediaOpen> and sends back an offer', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', {
+            acc: ACC,
+            sid,
+            role: 'offer',
+            video: false,
+            ice_servers: [
+                { urls: 'stun:stun.example.test:3478', username: '', credential: '' },
+                { urls: 'turn:turn.example.test:3478?transport=udp', username: 'u', credential: 'p/ss=' },
+            ],
+        });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        // Credentials only where there are some: a stun entry with empty
+        // strings would be rejected by the browser.
+        expect(pc.config.iceServers).toEqual([
+            { urls: 'stun:stun.example.test:3478' },
+            { urls: 'turn:turn.example.test:3478?transport=udp', username: 'u', credential: 'p/ss=' },
+        ]);
+        expect(pc.calls('addTrack')).toHaveLength(1);
+        expect(pc.log.map(([n]) => n)).toEqual(['addTrack', 'createOffer', 'setLocalDescription']);
+        expect(transport.notifies('calls', 'localDescription')).toEqual([
+            { acc: ACC, sid, sdp: 'v=0\r\no=offer\r\n', type: 'offer' },
+        ]);
+        expect(calls()[sid]).toMatchObject({ state: 'connecting', video: false, localStream: null });
+    });
+
+    it('trickles each candidate under its mid, and never the end marker', async () => {
+        const { transport, eng } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        pc.onicecandidate?.({ candidate: { candidate: 'candidate:1 1 udp 1 192.0.2.1 5000 typ host', sdpMid: '0' } });
+        pc.onicecandidate?.({ candidate: null });
+        expect(transport.notifies('calls', 'localCandidate')).toEqual([
+            { acc: ACC, sid, candidate: 'candidate:1 1 udp 1 192.0.2.1 5000 typ host', mid: '0' },
+        ]);
+    });
+
+    it('applies the answer without answering it', async () => {
+        const { transport, eng } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid, type: 'answer', sdp: OFFER_SDP });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        expect(pc.calls('setRemoteDescription')).toEqual([{ type: 'answer', sdp: OFFER_SDP }]);
+        expect(transport.notifies('calls', 'localDescription').map((n) => n.type)).toEqual(['offer']);
+    });
+
+    it('reports the connection state, and <Active> starts the clock', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        FakePeerConnection.made[0]!.state('connecting');
+        FakePeerConnection.made[0]!.state('connected');
+        expect(transport.notifies('calls', 'mediaState').map((n) => n.state)).toEqual(['connecting', 'connected']);
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[sid]?.state).toBe('active');
+        expect(calls()[sid]?.startedAt).toBeGreaterThan(0);
+    });
+
+    it('carries video when asked, and shows the camera as the self-view', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test', true);
+        expect(transport.sent[0]?.[2]).toMatchObject({ video: 1 });
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: true, ice_servers: [] });
+        await settle();
+        expect(FakePeerConnection.made[0]!.calls('addTrack')).toHaveLength(2);
+        expect(calls()[sid]?.localStream).toBe(media as unknown as MediaStream);
+        expect(calls()[sid]?.video).toBe(true);
+    });
+});
+
+describe('an incoming call', () => {
+    async function ringing() {
+        const h = await engine();
+        h.transport.emit('calls', 'Incoming', { acc: ACC, sid: 'tk-in', from: 'pavel@example.test', video: true });
+        return h;
+    }
+
+    it('rings with the video flag the propose carried', async () => {
+        const { calls } = await ringing();
+        expect(calls()['tk-in']).toMatchObject({ direction: 'incoming', state: 'ringing', video: true });
+    });
+
+    it('accept tells the backend and moves to connecting', async () => {
+        const { transport, eng, calls } = await ringing();
+        eng.accept('tk-in');
+        expect(transport.notifies('calls', 'accept')).toEqual([{ acc: ACC, sid: 'tk-in' }]);
+        expect(calls()['tk-in']?.state).toBe('connecting');
+    });
+
+    it('reject tells the backend, and <Ended> ends the card', async () => {
+        const { transport, eng, calls } = await ringing();
+        eng.reject('tk-in');
+        expect(transport.notifies('calls', 'reject')).toEqual([{ acc: ACC, sid: 'tk-in', reason: 'decline' }]);
+        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-in' });
+        expect(calls()['tk-in']?.state).toBe('ended');
+    });
+
+    it('answers the offer in order: devices, remote offer, candidates, answer', async () => {
+        const { transport } = await ringing();
+        // The three arrive in one burst, as the backend drains its buffer.
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'tk-in', role: 'answer', video: true, ice_servers: [] });
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'tk-in', type: 'offer', sdp: OFFER_SDP });
+        transport.emit('calls', 'MediaCandidate', { acc: ACC, sid: 'tk-in', mid: '0', candidate: 'candidate:7 1 udp 1 192.0.2.7 7777 typ host' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        expect(pc.log.map(([n]) => n)).toEqual([
+            'addTrack',
+            'addTrack',
+            'setRemoteDescription',
+            'createAnswer',
+            'setLocalDescription',
+            'addIceCandidate',
+        ]);
+        expect(pc.calls('addIceCandidate')).toEqual([
+            { candidate: 'candidate:7 1 udp 1 192.0.2.7 7777 typ host', sdpMid: '0' },
+        ]);
+        expect(transport.notifies('calls', 'localDescription')).toEqual([
+            { acc: ACC, sid: 'tk-in', sdp: 'v=0\r\no=answer\r\n', type: 'answer' },
+        ]);
+    });
+
+    it('hands the remote stream to the card as tracks arrive', async () => {
+        const { transport, calls } = await ringing();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'tk-in', role: 'answer', video: true, ice_servers: [] });
+        await settle();
+        FakePeerConnection.made[0]!.ontrack?.({ track: new FakeTrack('audio') });
+        const stream = calls()['tk-in']?.remoteStream as unknown as FakeMediaStream;
+        expect(stream.getTracks()).toHaveLength(1);
+    });
+});
+
+describe('when the page cannot do its half', () => {
+    it('a refused microphone is reported as mediaFailed, and no offer goes out', async () => {
+        const { transport, eng } = await engine();
+        denyMedia = 'Permission denied';
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+            { acc: ACC, sid, reason: 'microphone unavailable: Permission denied' },
+        ]);
+        expect(transport.notifies('calls', 'localDescription')).toEqual([]);
+    });
+
+    it('names the camera when video was asked for', async () => {
+        const { transport, eng } = await engine();
+        denyMedia = 'NotFoundError';
+        const sid = await eng.start(ACC, 'pavel@example.test', true);
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: true, ice_servers: [] });
+        await settle();
+        expect(transport.notifies('calls', 'mediaFailed')[0]?.reason).toBe('camera or microphone unavailable: NotFoundError');
+    });
+
+    it('an offer the browser rejects is reported, not swallowed', async () => {
+        const { transport } = await engine();
+        transport.emit('calls', 'Incoming', { acc: ACC, sid: 'tk-in', from: 'pavel@example.test', video: false });
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'tk-in', role: 'answer', video: false, ice_servers: [] });
+        await settle();
+        FakePeerConnection.made[0]!.rejectRemote = 'Failed to parse SessionDescription';
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'tk-in', type: 'offer', sdp: 'garbage' });
+        await settle();
+        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+            { acc: ACC, sid: 'tk-in', reason: 'remote offer rejected: Failed to parse SessionDescription' },
+        ]);
+    });
+
+    it('<Failed> ends the card with the reason and closes the peer connection', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        transport.emit('calls', 'Failed', { acc: ACC, sid, reason: 'media path failed (ICE/DTLS)' });
+        transport.emit('calls', 'MediaClose', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'failed', endedReason: 'media path failed (ICE/DTLS)' });
+        expect(FakePeerConnection.made[0]!.closed).toBe(true);
+    });
+});
+
+describe('closing', () => {
+    it('<MediaClose> stops the devices, closes the pc, and stops reporting', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        transport.emit('calls', 'MediaClose', { acc: ACC, sid });
+        expect(pc.closed).toBe(true);
+        expect(media.getTracks().every((t) => t.stopped)).toBe(true);
+        expect(calls()[sid]?.remoteStream).toBeNull();
+        // A state change from a closing browser pc is not news for a dead call.
+        pc.state('closed');
+        expect(transport.notifies('calls', 'mediaState')).toEqual([]);
+    });
+
+    it('hangup asks the backend; <Ended> after it ends the card, dismiss removes it', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        expect(transport.notifies('calls', 'hangup')).toEqual([{ acc: ACC, sid, reason: 'success' }]);
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        expect(calls()[sid]?.state).toBe('ended');
+        eng.dismiss(sid);
+        expect(calls()[sid]).toBeUndefined();
+    });
+
+    it('a hangup while the permission prompt is up stops the devices it then gets', async () => {
+        const { transport, eng } = await engine();
+        let grant!: (s: MediaStream) => void;
+        const slow = new Promise<MediaStream>((r) => (grant = r));
+        const late = new FakeMediaStream();
+        late.addTrack(new FakeTrack('audio'));
+        const h = new Calls(eng['api' as never] as never, () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia: () => slow,
+        });
+        h.handle('Outgoing', { acc: ACC, sid: 'tk-slow', to: 'p@x' });
+        h.handle('MediaOpen', { acc: ACC, sid: 'tk-slow', role: 'offer', video: false, ice_servers: [] });
+        h.handle('MediaClose', { acc: ACC, sid: 'tk-slow' });
+        grant(late as unknown as MediaStream);
+        await settle();
+        expect(late.tracks[0]!.stopped).toBe(true);
+        expect(FakePeerConnection.made.at(-1)!.calls('addTrack')).toEqual([]);
+        void transport;
+    });
+
+    it('mute and camera are the tracks, not the backend', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test', true);
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: true, ice_servers: [] });
+        await settle();
+        const before = transport.sent.length;
+        eng.setMuted(sid, true);
+        eng.setCameraOff(sid, true);
+        expect(media.getAudioTracks()[0]!.enabled).toBe(false);
+        expect(media.getVideoTracks()[0]!.enabled).toBe(false);
+        expect(calls()[sid]).toMatchObject({ muted: true, cameraOff: true });
+        eng.setMuted(sid, false);
+        expect(media.getAudioTracks()[0]!.enabled).toBe(true);
+        expect(transport.sent.length).toBe(before);
+    });
+});
+
+describe('after a reload', () => {
+    it('seeds cards from calls.list in the backend vocabulary', async () => {
+        const { eng, calls } = await engine();
+        eng.seed(ACC, [
+            { sid: 'a', peer: 'p@x', direction: 'outgoing', state: 'proposed', peer_ringing: true, video_local: false, video_remote: false },
+            { sid: 'b', peer: 'q@x', direction: 'incoming', state: 'ringing', peer_ringing: false, video_local: true, video_remote: true },
+            { sid: 'c', peer: 'r@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false },
+            { sid: 'd', peer: 's@x', direction: 'outgoing', state: 'proceeded', peer_ringing: false, video_local: false, video_remote: false },
+        ]);
+        expect(Object.values(calls()).map((c) => [c.sid, c.state, c.video])).toEqual([
+            ['a', 'ringing', false],
+            ['b', 'ringing', true],
+            ['c', 'active', false],
+            ['d', 'connecting', false],
+        ]);
+    });
+});
+
+describe('the store', () => {
+    it('learns the engine, and offers video only with a remote one', async () => {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        expect(store.state.mediaEngine).toBe('remote');
+        store.startCall('pavel@example.test', true);
+        await settle();
+        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
+    });
+
+    it('with a native engine a video call is placed as audio', async () => {
+        const transport = new StubTransport();
+        transport.engine = 'native';
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        expect(store.state.mediaEngine).toBe('native');
+        store.startCall('pavel@example.test', true);
+        await settle();
+        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 0 });
+    });
+
+    it('routes the card actions and keeps the calls in its state', async () => {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        transport.emit('calls', 'Incoming', { acc: 'ann@example.test', sid: 'tk-in', from: 'p@x', video: false });
+        expect(store.state.calls['tk-in']?.state).toBe('ringing');
+        store.callAction('tk-in', 'accept');
+        expect(transport.notifies('calls', 'accept')).toEqual([{ acc: 'ann@example.test', sid: 'tk-in' }]);
+        transport.emit('calls', 'Ended', { acc: 'ann@example.test', sid: 'tk-in' });
+        store.callAction('tk-in', 'dismiss');
+        expect(store.state.calls['tk-in']).toBeUndefined();
+    });
+});

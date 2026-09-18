@@ -16,7 +16,7 @@ in-page   libtacky.a   Tcl 9 under Emscripten
 
 | | Status |
 |---|---|
-| The UI | **runs.** 72 tests, type-clean, builds to 89 kB (24 kB gzipped) |
+| The UI | **runs.** 154 tests, type-clean; files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page, including for methods it does not have |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Browser backend (wasm) | **spiked, and it works.** Tcl 9.0.3 runs under Emscripten in a Web Worker without blocking it; `make test-worker`. Tacky on top of it is next |
@@ -137,25 +137,42 @@ unhelpful "Operation was cancelled" instead of an app.
 
 For UI work, `make dev` in a browser against the mock is faster than either.
 
-### It shares a store with anotherim-qt, so do not run both
+### It shares a store with anotherim-qt, and only one may hold it
 
 The shell starts taco with `-transient 0` and **no** `-config-dir`, which is
 exactly what `anotherim-qt` does: both use tacky's own store under
 `~/.config/tacky`, so an account added in one is there in the other.
 
-That also means **they must not run at the same time.** taco keeps a stable
-per-account resource (`tacky.<hex>`) in that store, so two clients sharing it
-connect as the same full JID; the server kicks one session, the loser
-reconnects, and they knock each other off indefinitely —
+They cannot run against it at the same time, and since 2026-09-18 they no
+longer can by accident: taco takes an exclusive lock on the profile directory
+when it opens one, so the second client refuses to start and says who holds it.
+
+```
+~/.config/tacky is already open by anotherim-qt (pid 4711).
+This profile is shared, including the XMPP resource, so two would knock each
+other offline. Close the other one, or start this with a profile of its own:
+-config-dir DIR.
+```
+
+The collision it prevents is not self-correcting, which is why it is refused
+rather than recovered from. taco keeps a stable per-account resource
+(`tacky.<hex>`) in that store, so two clients sharing it connect as the same
+full JID and the server kicks one session —
 
 ```
 another.im:5222: stream error: conflict
 another.im:5222: stream error: undefined-condition
 ```
 
+— and taco's answer to `<conflict/>` is to mint a fresh resource and persist
+it, *into the same shared store*, where the rival reads it. The two can never
+diverge, so they knock each other off indefinitely. The lock is a `flock(2)`
+held for the life of the taco instance (`another-tcl-libs/axst/axst.c`), so the
+kernel releases it however the holder dies; there is no stale lock to clear.
+
 Launching the app twice cannot happen (a second launch focuses the first
-window and exits). Running it beside the Qt client can, and wants its own
-store rather than its own window:
+window and exits). Running it beside the Qt client is the deliberate case, and
+wants its own store:
 
 ```sh
 ./src-tauri/target/debug/anotherim \
@@ -167,6 +184,29 @@ store rather than its own window:
 Anything on the command line is appended to taco's own options, so every flag
 `tackyd-json` takes — `--debug-level`, `--debug-file`, `--transient 1` for a
 throwaway session — works here too.
+
+### The webview reaches `https:` for media, and nothing else new
+
+`src-tauri/tauri.conf.json`'s `connect-src` lists `https:`, which it did not
+until 2026-09-18. Attachments are fetched by the *page*, with
+`XMLHttpRequest` (`ui/src/protocol/http.ts`), from whichever host the sender's
+upload service happens to be -- discovered per account at runtime, so it cannot
+be narrowed to a hostname here.
+
+Without it every remote image, voice note and file silently failed to arrive in
+the desktop shell, and nowhere obvious said why: a CSP-blocked request looks
+exactly like an unreachable host, `status: 0` with no response line, and a
+release webview has no devtools to show the violation. `img-src` already
+allowed `https:`, so a plain `<img>` loaded while the fetch that feeds the
+cache and the decryption did not -- which is what made it look like nothing was
+happening rather than something failing.
+
+Only `connect-src` changed, and only by `https:`. The XMPP connection itself is
+not affected either way: it belongs to the backend, not the webview.
+
+`--debug-level debug` traces this end to end (see *Running it*); a blocked
+request shows as `GET: transport error ... status=0`, a working one as
+`GET: answered ... status=200`.
 
 ## Layout
 
@@ -181,9 +221,14 @@ ui/                     the client, and the only place any UI lives
     lenpipe.ts          <len>\n<json> framing, as tackyd-json writes it
     mock/               an in-page backend, so the UI can be built and tested
   src/state/store.ts    the one place events become view state
+  src/state/calls.ts    the page's half of a call: the RTCPeerConnection,
+                        fed SDP by the backend (stage 6)
+  src/state/uploads.ts  the page's half of a file transfer (stage 6)
+  src/state/attachments.ts  fetching, decrypting and caching what arrives
   src/views/            lit components
   src/styles/theme.css  the nine palettes, transcribed from Theme.qml
-  test/                 69 tests: protocol, framing, components, a full boot
+  test/                 154 tests: protocol, framing, components, a full boot,
+                        and both page-side seams against a stub backend
 src-tauri/              the desktop shell
   src/lib.rs            a safe binding over embed/tacky.h
   src/main.rs           two commands and one event; no business logic
@@ -217,10 +262,10 @@ nothing else — its models, its plugins and its Strophe stack are not used:
   `src/plugins/jingle/templates/call.js` and its `CALL_STATES`: five states,
   the same actions per state, the same habit of letting an ended card linger
   before it removes itself;
-- **the WebRTC shape**, for later. Converse's `rtp.js` owns an
-  `RTCPeerConnection` and `sdp.js` converts Jingle to SDP and back. Here
-  `jinglesdp.tcl` already does the conversion, so only the peer-connection half
-  is wanted, as the `rtc`/`rtcma` shim of plan stage 6.
+- **the WebRTC shape.** Converse's `rtp.js` owns an `RTCPeerConnection` and
+  `sdp.js` converts Jingle to SDP and back. Here `jinglesdp.tcl` already does
+  the conversion, so `ui/src/state/calls.ts` is the peer-connection half
+  alone, fed SDP by the backend (plan stage 6).
 
 The **type-to-control mapping** in the form renderer is *not* Converse's. It is
 `anotherim-qt/DataForm.qml`'s, because that is what our backend's `form_field`
@@ -261,12 +306,39 @@ inspection.
    works** (above): Tcl 9.0.3 runs in a Worker, `vwait forever` included, and a
    message from the page ends it. What is left is not research — it is Tcl's
    script library, taco's own scripts, and stage 6's extensions.
-6. **Extensions for wasm.** `axst` and `axs` are built and driven; the rest are
-   refusing stubs in `worker/tcl/stubs`. `aomemo` is heavy but mechanical and
-   is the only one that must really be compiled; `acurl` becomes `fetch`;
-   `rtc`/`rtcma` become a shim over `RTCPeerConnection`, with signalling left
-   in `jinglesdp.tcl`; `tclwuffs` compiles as is or becomes
-   `createImageBitmap`.
+6. **Extensions for wasm.** `axst`, `axs` and `aomemo` are built and driven;
+   `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are
+   now unreachable from a browser rather than pending.
+
+   `aomemo` was the one that had to be compiled, because nothing in a browser
+   is a double ratchet. `acurl` is not being replaced at all: rather than draw
+   a libcurl shape around `fetch`, **the seam moved** (2026-09-18). The backend
+   answers the half of a file transfer that is XMPP -- `message uploadSlot`,
+   which is disco plus the XEP-0363 IQ, plus the one thing only it knows,
+   whether the chat wants the bytes encrypted -- and the page does the PUT, the
+   GET, the XEP-0454 AES-GCM and the caching with `XMLHttpRequest`,
+   `crypto.subtle` and the Cache API. `message sendFile` then takes the
+   finished URL, and every part of *sending a message* stays where it was.
+   Nothing of the file crosses into the wasm heap.
+
+   `rtc`/`rtcma` went the same way (2026-09-18): not a shim, a **media
+   engine** switch in `calls.tcl`. Started with `-media remote`, as the worker
+   starts it, the backend keeps every line of the signalling -- XEP-0353,
+   Jingle, `jinglesdp.tcl`, XEP-0215 -- and sends the SDP across the pipe as
+   `calls <MediaOpen>`/`<MediaRemote>`/`<MediaCandidate>`/`<MediaClose>`;
+   `ui/src/state/calls.ts` holds the `RTCPeerConnection` and answers with
+   `localDescription`, `localCandidate`, `mediaState`, `mediaFailed`. Audio
+   and video both, and video *only* here: `rtcmv` has no source, so the native
+   engine -- which the desktop shell keeps, since `libtacky.a` links it and
+   Debian's WebKitGTK has no `RTCPeerConnection` -- is audio only (PROJECT.md
+   §10.36). `make dev` has a loopback peer in the mock, so a call there really
+   connects and you hear yourself. `tclwuffs` is thumbnails, and the browser makes
+   its own with `createImageBitmap` and an `OffscreenCanvas` -- the ones that
+   matter, though, are not derived at all: the client speaks **XEP-0385
+   (SIMS)** with **XEP-0264** thumbnails carried as **XEP-0231** Bits of
+   Binary, so a picture draws before any HTTP request exists. An encrypted
+   share sends none, because SIMS sits outside the encryption (PROJECT.md
+   §10.35).
 9. **The host.** **Done 2026-09-18.** `worker/src/tacky.c` boots the
    interpreter, sources `another-tacky/bin/tackyd-embed.tcl` verbatim, and
    carries lenpipe frames to the page over `postMessage`; `ui/public/tacky/`
