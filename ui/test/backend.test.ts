@@ -1,0 +1,170 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Backend, BackendError } from '../src/protocol/backend.js';
+import { parseInbound } from '../src/protocol/frames.js';
+import type { InboundFrame, OutboundFrame } from '../src/protocol/frames.js';
+import type { Transport } from '../src/protocol/transport.js';
+
+/** A transport under the test's control: nothing is answered unless it says so. */
+class FakeTransport implements Transport {
+    sent: OutboundFrame[] = [];
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+
+    async start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+    }
+
+    send(frame: OutboundFrame) {
+        this.sent.push(frame);
+    }
+
+    async stop() {
+        this.#onFrame = null;
+    }
+
+    /** Play a frame back at the Backend, as a real backend would. */
+    deliver(frame: InboundFrame) {
+        this.#onFrame?.(frame);
+    }
+
+    /** The token of the nth request sent. */
+    token(n = 0): number {
+        return this.sent[n]?.[3] as number;
+    }
+}
+
+async function started() {
+    const transport = new FakeTransport();
+    const backend = new Backend(transport, { timeoutMs: 0 });
+    await backend.start();
+    return { transport, backend };
+}
+
+describe('Backend', () => {
+    it('sends a request as [module, method, args, token] and resolves its reply', async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('account', 'list', {});
+        expect(transport.sent[0]?.slice(0, 3)).toEqual(['account', 'list', {}]);
+        transport.deliver(['result', transport.token(), ['a@b']]);
+        await expect(promise).resolves.toEqual(['a@b']);
+    });
+
+    it('sends a notify with no token, so nothing is ever awaited', async () => {
+        const { transport, backend } = await started();
+        backend.notify('account', 'enable', { acc: 'a@b' });
+        expect(transport.sent[0]).toEqual(['account', 'enable', { acc: 'a@b' }]);
+        expect(transport.sent[0]).toHaveLength(3);
+    });
+
+    it('gives every request a distinct token', async () => {
+        const { transport, backend } = await started();
+        void backend.request('a', 'x');
+        void backend.request('b', 'y');
+        expect(transport.token(0)).not.toBe(transport.token(1));
+    });
+
+    it('rejects with a BackendError naming the module and method', async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('muc', 'join', {});
+        transport.deliver(['error', transport.token(), 'not implemented']);
+        await expect(promise).rejects.toBeInstanceOf(BackendError);
+        await expect(promise).rejects.toThrow('muc.join: not implemented');
+    });
+
+    it('routes replies that arrive out of order to the right caller', async () => {
+        const { transport, backend } = await started();
+        const first = backend.request('a', 'x');
+        const second = backend.request('b', 'y');
+        transport.deliver(['result', transport.token(1), 'second']);
+        transport.deliver(['result', transport.token(0), 'first']);
+        await expect(first).resolves.toBe('first');
+        await expect(second).resolves.toBe('second');
+    });
+
+    it('drops a duplicate reply instead of resolving twice', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { transport, backend } = await started();
+        const promise = backend.request('a', 'x');
+        transport.deliver(['result', transport.token(), 1]);
+        transport.deliver(['result', transport.token(), 2]);
+        await expect(promise).resolves.toBe(1);
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it('times out a request the backend never answers, rather than hanging', async () => {
+        vi.useFakeTimers();
+        const transport = new FakeTransport();
+        const backend = new Backend(transport, { timeoutMs: 100 });
+        await backend.start();
+        const promise = backend.request('storage', 'status');
+        vi.advanceTimersByTime(101);
+        await expect(promise).rejects.toThrow(/must answer every token/);
+        vi.useRealTimers();
+    });
+
+    it('fans an event out to matching subscribers only', async () => {
+        const { transport, backend } = await started();
+        const all: string[] = [];
+        const conn: string[] = [];
+        const states: string[] = [];
+        backend.on(null, null, (_a, m, n) => all.push(`${m}/${n}`));
+        backend.on('conn', null, (_a, m, n) => conn.push(`${m}/${n}`));
+        backend.on('conn', 'State', (a) => states.push(String(a.state)));
+        transport.deliver(['event', 'conn', 'State', { state: 'connected' }]);
+        transport.deliver(['event', 'message', 'New', {}]);
+        expect(all).toEqual(['conn/State', 'message/New']);
+        expect(conn).toEqual(['conn/State']);
+        expect(states).toEqual(['connected']);
+    });
+
+    it('keeps delivering after one subscriber throws', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { transport, backend } = await started();
+        const seen: string[] = [];
+        backend.on(null, null, () => {
+            throw new Error('boom');
+        });
+        backend.on(null, null, () => seen.push('ok'));
+        transport.deliver(['event', 'conn', 'State', {}]);
+        expect(seen).toEqual(['ok']);
+        expect(error).toHaveBeenCalled();
+        error.mockRestore();
+    });
+
+    it('unsubscribes', async () => {
+        const { transport, backend } = await started();
+        const seen: string[] = [];
+        const off = backend.on('conn', 'State', () => seen.push('x'));
+        off();
+        transport.deliver(['event', 'conn', 'State', {}]);
+        expect(seen).toEqual([]);
+    });
+
+    it('rejects everything still pending when it stops', async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('a', 'x');
+        expect(backend.pendingCount).toBe(1);
+        await backend.stop();
+        await expect(promise).rejects.toThrow(/stopped before it replied/);
+        expect(transport.sent).toHaveLength(1);
+    });
+});
+
+describe('parseInbound', () => {
+    it('accepts the three frame shapes', () => {
+        expect(parseInbound('["result",1,{"a":2}]')).toEqual(['result', 1, { a: 2 }]);
+        expect(parseInbound('["error",1,"why"]')).toEqual(['error', 1, 'why']);
+        expect(parseInbound('["event","conn","State",{}]')).toEqual(['event', 'conn', 'State', {}]);
+    });
+
+    it.each([
+        ['not an array', '{"a":1}'],
+        ['unknown kind', '["hello",1,2]'],
+        ['short result', '["result",1]'],
+        ['non-numeric token', '["result","x",1]'],
+        ['non-string error message', '["error",1,7]'],
+        ['short event', '["event","conn","State"]'],
+    ])('refuses %s', (_name, text) => {
+        expect(() => parseInbound(text)).toThrow(TypeError);
+    });
+});

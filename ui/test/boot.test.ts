@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import { AimAppShell } from '../src/views/app-shell.js';
+
+/**
+ * The whole client, booted the way `main.ts` boots it: a backend over the mock
+ * transport, a store, and the shell. Nothing here reaches past the protocol,
+ * so this is the test that would notice the app failing to start.
+ */
+async function boot() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    const store = new Store(backend);
+    const shell = new AimAppShell();
+    shell.store = store;
+    document.body.replaceChildren(shell);
+    await shell.updateComplete;
+    await backend.start();
+    await store.begin();
+    await shell.updateComplete;
+    return { backend, store, shell };
+}
+
+/** The shadow root of a child element, once it has rendered. */
+async function child<K extends keyof HTMLElementTagNameMap>(
+    shell: AimAppShell,
+    tag: K,
+): Promise<ShadowRoot> {
+    const el = shell.shadowRoot!.querySelector(tag)!;
+    await (el as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    return el.shadowRoot!;
+}
+
+describe('boot', () => {
+    it('holds the UI behind the storage gate until storage.status answers', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const shell = new AimAppShell();
+        shell.store = new Store(backend);
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        expect(shell.shadowRoot!.textContent).toContain('Opening your message store');
+        expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
+        await backend.stop();
+    });
+
+    it('draws the rail, the list and the empty chat pane once it is up', async () => {
+        const { shell, backend } = await boot();
+        expect(shell.shadowRoot!.querySelector('aim-account-rail')).toBeTruthy();
+        expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+
+        const rail = await child(shell, 'aim-account-rail');
+        expect(rail.querySelectorAll('.slot')).toHaveLength(1);
+        expect(rail.querySelector('.slot')?.getAttribute('title')).toContain(ACCOUNT);
+
+        const list = await child(shell, 'aim-chat-list');
+        expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
+
+        const view = await child(shell, 'aim-chat-view');
+        expect(view.textContent).toContain('Pick a conversation');
+        await backend.stop();
+    });
+
+    it('opens a chat when its row is clicked, and draws its history', async () => {
+        const { shell, store, backend } = await boot();
+        const list = await child(shell, 'aim-chat-list');
+        list.querySelector<HTMLButtonElement>('li button')!.click();
+        await new Promise((r) => setTimeout(r, 20));
+        await shell.updateComplete;
+
+        expect(store.state.openChat).toBe('pavel@another.im');
+        const view = await child(shell, 'aim-chat-view');
+        expect(view.querySelectorAll('aim-message-row').length).toBeGreaterThan(0);
+        // Phone layout keys off this attribute, so the shell must set it.
+        expect(shell.dataset.pane).toBe('chat');
+        await backend.stop();
+    });
+
+    it('turns the account rail dot green when the session connects', async () => {
+        const { shell, backend } = await boot();
+        await new Promise((r) => setTimeout(r, 600));
+        await shell.updateComplete;
+        const rail = await child(shell, 'aim-account-rail');
+        expect(rail.querySelector('.dot--connected')).toBeTruthy();
+        await backend.stop();
+    });
+
+    it('opens the add-account sheet and signs in through notifies', async () => {
+        const { shell, backend } = await boot();
+        const sent: string[] = [];
+        backend.on('account', 'Added', (a) => sent.push(`added:${String(a.acc)}`));
+        backend.on('account', 'Enabled', (a) => sent.push(`enabled:${String(a.acc)}`));
+
+        const rail = await child(shell, 'aim-account-rail');
+        rail.querySelector<HTMLButtonElement>('.add')!.click();
+        await shell.updateComplete;
+
+        const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
+        await sheet.updateComplete;
+        const root = sheet.shadowRoot!;
+        const jid = root.querySelector<HTMLInputElement>('#jid')!;
+        jid.value = 'new@example.org';
+        jid.dispatchEvent(new Event('input'));
+        const pw = root.querySelector<HTMLInputElement>('#pw')!;
+        pw.value = 'hunter2';
+        pw.dispatchEvent(new Event('input'));
+        await sheet.updateComplete;
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 20));
+        await shell.updateComplete;
+
+        expect(sent).toEqual(['added:new@example.org', 'enabled:new@example.org']);
+        // The sheet closes at once, because neither call has a reply to wait for.
+        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        await backend.stop();
+    });
+
+    it('fetches a registration form and renders every control in it', async () => {
+        const { shell, backend } = await boot();
+        const rail = await child(shell, 'aim-account-rail');
+        rail.querySelector<HTMLButtonElement>('.add')!.click();
+        await shell.updateComplete;
+
+        const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
+        await sheet.updateComplete;
+        sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.tab')[1]!.click();
+        await sheet.updateComplete;
+
+        const host = sheet.shadowRoot!.querySelector<HTMLInputElement>('#host')!;
+        host.value = 'another.im';
+        host.dispatchEvent(new Event('input'));
+        await sheet.updateComplete;
+        sheet.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 30));
+        await sheet.updateComplete;
+
+        const form = sheet.shadowRoot!.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        const root = form.shadowRoot!;
+        expect(root.querySelector('.prose')).toBeTruthy();
+        expect(root.querySelector<HTMLInputElement>('#f-password')?.type).toBe('password');
+        expect(root.querySelector('select#f-locale')).toBeTruthy();
+        expect(root.querySelector('select#f-interests')?.hasAttribute('multiple')).toBe(true);
+        expect(root.querySelector('textarea#f-bio')).toBeTruthy();
+        expect(root.querySelector<HTMLInputElement>('#f-tos')?.type).toBe('checkbox');
+        await backend.stop();
+    });
+
+    it('sends what is typed in the composer and shows it in the thread', async () => {
+        const { shell, store, backend } = await boot();
+        await store.openChat('pavel@another.im');
+        await shell.updateComplete;
+        const view = await child(shell, 'aim-chat-view');
+        const before = view.querySelectorAll('aim-message-row').length;
+
+        const composer = view.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        const area = composer.shadowRoot!.querySelector('textarea')!;
+        area.value = 'typed in the browser';
+        area.dispatchEvent(new Event('input'));
+        await composer.updateComplete;
+        composer.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        await new Promise((r) => setTimeout(r, 50));
+        await shell.updateComplete;
+        const after = await child(shell, 'aim-chat-view');
+        expect(after.querySelectorAll('aim-message-row')).toHaveLength(before + 1);
+        expect(store.state.messages.at(-1)!.content.body).toBe('typed in the browser');
+        await backend.stop();
+    });
+});
+
+describe('the storage gate', () => {
+    it('holds the UI while the store is locked, and offers to unlock it', async () => {
+        const transport = new MockTransport({ autoScript: false, storageStatus: 'locked' });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await shell.updateComplete;
+
+        expect(store.state.storageBlocked).toBe(true);
+        expect(shell.shadowRoot!.textContent).toContain('locked');
+        expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
+        // Nothing but `storage` is installed while the gate is up, so the UI
+        // must not have asked for anything else.
+        expect(store.state.accounts).toEqual([]);
+
+        const bad = shell.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
+        bad.value = 'wrong';
+        shell.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 30));
+        await shell.updateComplete;
+        expect(shell.shadowRoot!.textContent).toContain('incorrect passphrase');
+        expect(store.state.storageBlocked).toBe(true);
+
+        const good = shell.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
+        good.value = 'hunter2';
+        shell.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        await shell.updateComplete;
+
+        expect(store.state.storageBlocked).toBe(false);
+        expect(store.state.accounts).toEqual([ACCOUNT]);
+        expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+        await backend.stop();
+    });
+
+    it('holds the UI while a migration is pending, with no unlock box', async () => {
+        const backend = new Backend(
+            new MockTransport({ autoScript: false, storageStatus: 'pending-decrypt' }),
+            { timeoutMs: 2000 },
+        );
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await shell.updateComplete;
+
+        expect(store.state.storageBlocked).toBe(true);
+        expect(shell.shadowRoot!.textContent).toContain('migration');
+        expect(shell.shadowRoot!.querySelector('#pass')).toBeFalsy();
+        await backend.stop();
+    });
+
+    it('lets the UI straight through a plaintext store', async () => {
+        const { store, backend } = await boot();
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(store.state.storageBlocked).toBe(false);
+        await backend.stop();
+    });
+});

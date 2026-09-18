@@ -1,0 +1,337 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { DataForm, FormField } from '../protocol/model.js';
+import { sharedStyles } from './shared-styles.js';
+
+/**
+ * An XEP-0004 data form: one control per field, picked by the field's type.
+ *
+ * Two sources, deliberately:
+ *
+ * - the **control set and its markup** follow Converse's `src/templates/form_*.js`
+ *   -- a label, a description as small print, the required flag on the control
+ *   itself, a fieldset per checkbox, and the XEP-0221 media field drawn as an
+ *   image above its answer box;
+ * - the **type-to-control mapping** is the Qt client's `DataForm.qml`, because
+ *   that is what our backend's `form_field` rows mean:
+ *
+ *       fixed        -> the server's prose, no control
+ *       boolean      -> a tick, which carries its own label
+ *       text-multi   -> a block, one value per line
+ *       list-single  -> a choice
+ *       list-multi   -> ticks
+ *       text-private -> a password line
+ *       anything     -> a line
+ *
+ * An unknown type is a line rather than an error: a form is the server's
+ * questions, and refusing to draw one we do not recognise would lock the user
+ * out of a server we could otherwise register with.
+ *
+ * The component holds the answers and reports them; it never sends anything.
+ * `submit` carries `{values: Record<string, string[]>}`, which is what the
+ * backend's form methods take.
+ */
+@customElement('aim-data-form')
+export class AimDataForm extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: block;
+            }
+
+            .field {
+                margin-bottom: 14px;
+            }
+
+            label.top {
+                display: block;
+                margin-bottom: 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .req {
+                color: var(--negative);
+                margin-left: 2px;
+            }
+
+            .desc {
+                display: block;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+                font-weight: normal;
+            }
+
+            .prose {
+                margin: 0 0 14px;
+                color: var(--text-primary);
+            }
+
+            input[type='text'],
+            input[type='password'],
+            input[type='email'],
+            select,
+            textarea {
+                width: 100%;
+                padding: 9px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            input:focus-visible,
+            select:focus-visible,
+            textarea:focus-visible {
+                border-color: var(--accent);
+            }
+
+            textarea {
+                min-height: 5em;
+                resize: vertical;
+            }
+
+            .tick {
+                display: flex;
+                gap: 8px;
+                align-items: flex-start;
+            }
+
+            .tick input {
+                margin-top: 3px;
+            }
+
+            .media {
+                display: block;
+                max-width: 100%;
+                margin-bottom: 6px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+            }
+
+            .actions {
+                display: flex;
+                gap: 8px;
+                justify-content: flex-end;
+                margin-top: 18px;
+            }
+
+            .title {
+                margin: 0 0 4px;
+                font-size: var(--font-size-large);
+            }
+
+            .instructions {
+                margin: 0 0 16px;
+                color: var(--text-dim);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) form: DataForm | null = null;
+
+    /** Text on the confirming button; the caller names what it does. */
+    @property({ type: String }) submitLabel = 'Submit';
+
+    @property({ type: Boolean }) busy = false;
+
+    /** `cid` -> data URL, filled by the caller from `register.media`. */
+    @property({ attribute: false }) media: Record<string, string> = {};
+
+    /** Answers, keyed by the field's `var`, always as a list as XEP-0004 has them. */
+    @state() private values: Record<string, string[]> = {};
+
+    override willUpdate(changed: Map<string, unknown>) {
+        if (changed.has('form')) this.values = seed(this.form);
+    }
+
+    /** The current answers. Exposed so a caller can validate before submitting. */
+    get answers(): Record<string, string[]> {
+        return { ...this.values };
+    }
+
+    override render() {
+        if (!this.form) return nothing;
+        return html`
+            <form @submit=${this.#onSubmit} novalidate>
+                ${this.form.title ? html`<h2 class="title">${this.form.title}</h2>` : nothing}
+                ${this.form.instructions ? html`<p class="instructions">${this.form.instructions}</p>` : nothing}
+                ${this.form.fields.map((f) => this.#field(f))}
+                <div class="actions">
+                    <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>Cancel</button>
+                    <button type="submit" class="btn" ?disabled=${this.busy}>${this.submitLabel}</button>
+                </div>
+            </form>
+        `;
+    }
+
+    #field(f: FormField) {
+        switch (control(f.type)) {
+            case 'prose':
+                return html`<p class="prose">${f.value.join('\n')}</p>`;
+            case 'tick':
+                return html`<fieldset class="field tick">
+                    <input
+                        type="checkbox"
+                        id=${id(f)}
+                        .checked=${truthy(f.name ? this.values[f.name] : f.value)}
+                        ?required=${f.required}
+                        @change=${(e: Event) =>
+                            this.#set(f, (e.target as HTMLInputElement).checked ? ['1'] : ['0'])}
+                    />
+                    <label for=${id(f)}>${f.label}${this.#desc(f)}</label>
+                </fieldset>`;
+            case 'block':
+                return html`<div class="field">
+                    ${this.#label(f)}
+                    <textarea
+                        id=${id(f)}
+                        ?required=${f.required}
+                        .value=${(f.name ? (this.values[f.name] ?? []) : f.value).join('\n')}
+                        @input=${(e: Event) =>
+                            this.#set(
+                                f,
+                                (e.target as HTMLTextAreaElement).value.split('\n').filter((s) => s.trim() !== ''),
+                            )}
+                    ></textarea>
+                </div>`;
+            case 'choice':
+            case 'ticks': {
+                const multi = control(f.type) === 'ticks';
+                const picked = new Set(f.name ? (this.values[f.name] ?? []) : f.value);
+                return html`<div class="field">
+                    ${this.#label(f)}
+                    <select
+                        id=${id(f)}
+                        ?multiple=${multi}
+                        ?required=${f.required}
+                        @change=${(e: Event) => this.#set(f, selected(e.target as HTMLSelectElement))}
+                    >
+                        ${f.options.map(
+                            (o) => html`<option value=${o.value} ?selected=${picked.has(o.value)}>${o.label}</option>`,
+                        )}
+                    </select>
+                </div>`;
+            }
+            default: {
+                const media = f.media ? this.media[f.media.cid] : undefined;
+                return html`<div class="field">
+                    ${this.#label(f)}
+                    ${media ? html`<img class="media" src=${media} alt=${f.label || 'CAPTCHA'} />` : nothing}
+                    <input
+                        type=${inputType(f.type)}
+                        id=${id(f)}
+                        name=${f.name ?? ''}
+                        autocomplete=${autocomplete(f)}
+                        ?required=${f.required}
+                        .value=${(f.name ? (this.values[f.name] ?? []) : f.value)[0] ?? ''}
+                        @input=${(e: Event) => this.#set(f, [(e.target as HTMLInputElement).value])}
+                    />
+                </div>`;
+            }
+        }
+    }
+
+    #label(f: FormField) {
+        if (!f.label) return nothing;
+        return html`<label class="top" for=${id(f)}
+            >${f.label}${f.required ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(f)}</label
+        >`;
+    }
+
+    #desc(f: FormField) {
+        return f.desc ? html`<small class="desc">${f.desc}</small>` : nothing;
+    }
+
+    #set(f: FormField, value: string[]) {
+        if (!f.name) return;
+        this.values = { ...this.values, [f.name]: value };
+    }
+
+    #onSubmit(e: Event) {
+        e.preventDefault();
+        const missing = (this.form?.fields ?? []).filter((f) => f.required && !answered(f, this.values));
+        if (missing.length) {
+            this.dispatchEvent(new CustomEvent('incomplete', { detail: { fields: missing }, bubbles: true }));
+            return;
+        }
+        this.dispatchEvent(new CustomEvent('submit-form', { detail: { values: this.answers }, bubbles: true }));
+    }
+
+    #onCancel() {
+        this.dispatchEvent(new CustomEvent('cancel-form', { bubbles: true }));
+    }
+}
+
+/** Which control answers this field. Mirrors `DataForm.qml`'s switch. */
+export function control(type: string): 'prose' | 'tick' | 'block' | 'choice' | 'ticks' | 'line' {
+    switch (type) {
+        case 'fixed':
+            return 'prose';
+        case 'boolean':
+            return 'tick';
+        case 'text-multi':
+            return 'block';
+        case 'list-single':
+            return 'choice';
+        case 'list-multi':
+            return 'ticks';
+        default:
+            return 'line';
+    }
+}
+
+function inputType(type: string): string {
+    if (type === 'text-private') return 'password';
+    if (type === 'jid-single') return 'email';
+    return 'text';
+}
+
+/**
+ * Tell the password manager what a field is. A registration form's password
+ * is a new one, not the saved one, which is the difference between a helpful
+ * autofill and one that silently fills the wrong value.
+ */
+function autocomplete(f: FormField): string {
+    if (f.type === 'text-private') return 'new-password';
+    if (f.name === 'username') return 'username';
+    if (f.type === 'jid-single') return 'email';
+    return 'off';
+}
+
+function id(f: FormField): string {
+    return `f-${f.name ?? f.label.replace(/\W+/g, '-')}`;
+}
+
+function selected(select: HTMLSelectElement): string[] {
+    return [...select.selectedOptions].map((o) => o.value || o.text);
+}
+
+function truthy(value: string[] | undefined): boolean {
+    const v = value?.[0];
+    return v === '1' || v === 'true';
+}
+
+function answered(f: FormField, values: Record<string, string[]>): boolean {
+    if (!f.name) return true;
+    const v = values[f.name] ?? [];
+    if (f.type === 'boolean') return truthy(v);
+    return v.some((s) => s.trim() !== '');
+}
+
+/** Start from whatever the server pre-filled, so a round trip loses nothing. */
+function seed(form: DataForm | null): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const f of form?.fields ?? []) {
+        if (f.name) out[f.name] = [...f.value];
+    }
+    return out;
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-data-form': AimDataForm;
+    }
+}

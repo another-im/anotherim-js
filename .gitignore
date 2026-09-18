@@ -1,0 +1,21 @@
+# Build output
+ui/dist/
+ui/node_modules/
+src-tauri/gen/
+# The wasm build tree: an extracted copy of Tcl's source plus its objects.
+worker/build/
+# The web target's output. `make web` assembles dist/web from ui/ and
+# worker/build/; the worker's own JavaScript is source and lives in worker/web.
+dist/
+
+# Cargo output, wherever an invocation happens to leave it -- the Tauri shell,
+# the fake peer the connection test dials, and a stray one from running cargo
+# in a directory that has no manifest of its own.
+target/
+# The containerised bundle build keeps a tree of its own: that one is the
+# image's toolchain, this one is the host's, and the two must never mix.
+src-tauri/target-container/
+
+# Editor and OS noise
+*.swp
+.DS_Store

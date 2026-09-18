@@ -1,0 +1,243 @@
+/*
+ * The palettes, transcribed from `anotherim-qt/Theme.qml` -- the same nine
+ * names, the same twenty tokens, the same hex values, so the web client is
+ * recognisably the same application as the Qt one and a palette added there
+ * can be added here by copying one block.
+ *
+ * `conversations` is the light default and `midnight` the dark one, which is
+ * what `Theme.qml` calls `systemLight` and `systemDark`. `data-theme` on
+ * <html> selects; `main.ts` sets it from `prefers-color-scheme` until the user
+ * picks one by hand, again as the Qt client does.
+ *
+ * Do not add a token to one palette only: every view reads all twenty.
+ */
+
+
+[data-theme='duck'] {
+    --background: #f7f1e6;
+    --background2: #efe6d2;
+    --surface: #ffffff;
+    --rail: #ebe0c8;
+    --field: #f2ead9;
+    --hairline: #e7ddc8;
+    --bubble-in: #ffffff;
+    --bubble-out: #ffe6b0;
+    --text-primary: #33302a;
+    --text-dim: #a89a80;
+    --accent: #f5a623;
+    --accent2: #ffca66;
+    --accent-deep: #e07b00;
+    --positive: #0f9d76;
+    --quote: #2f8f68;
+    --negative: #d9534f;
+    --warning: #e0a325;
+    --text-on-accent: #5a3a00;
+    --selection: #f5c14e;
+    --menu-hover: #f7edd6;
+}
+
+[data-theme='mallard'] {
+    --background: #eef3f1;
+    --background2: #e2ebe7;
+    --surface: #ffffff;
+    --rail: #dde8e3;
+    --field: #eaf1ee;
+    --hairline: #d9e4df;
+    --bubble-in: #ffffff;
+    --bubble-out: #d5ece2;
+    --text-primary: #2b332f;
+    --text-dim: #93a49c;
+    --accent: #14a087;
+    --accent2: #4cc4ad;
+    --accent-deep: #0d7d69;
+    --positive: #e0a325;
+    --quote: #0f8a6e;
+    --negative: #d9534f;
+    --warning: #e0a325;
+    --text-on-accent: #ffffff;
+    --selection: #7fd0be;
+    --menu-hover: #e6f2ee;
+}
+
+[data-theme='ocean'] {
+    --background: #eef2f7;
+    --background2: #e2e9f2;
+    --surface: #ffffff;
+    --rail: #dde6f0;
+    --field: #e9eef5;
+    --hairline: #d7e0ec;
+    --bubble-in: #ffffff;
+    --bubble-out: #d7e6fb;
+    --text-primary: #29323d;
+    --text-dim: #93a1b3;
+    --accent: #3b82c4;
+    --accent2: #6aa6dd;
+    --accent-deep: #2c6aa6;
+    --positive: #2fae8f;
+    --quote: #2c8a66;
+    --negative: #d9534f;
+    --warning: #dda01f;
+    --text-on-accent: #ffffff;
+    --selection: #a9cdf2;
+    --menu-hover: #e8f0f9;
+}
+
+[data-theme='rose'] {
+    --background: #faf1f2;
+    --background2: #f3e3e6;
+    --surface: #ffffff;
+    --rail: #f0dde1;
+    --field: #f6e9eb;
+    --hairline: #ecd8dc;
+    --bubble-in: #ffffff;
+    --bubble-out: #fbdfe6;
+    --text-primary: #3a2f33;
+    --text-dim: #b39aa1;
+    --accent: #d96a8f;
+    --accent2: #e892ac;
+    --accent-deep: #c14f77;
+    --positive: #4fae8a;
+    --quote: #3c8f6c;
+    --negative: #d1495b;
+    --warning: #d99a2b;
+    --text-on-accent: #ffffff;
+    --selection: #f3b9cb;
+    --menu-hover: #f7e6ea;
+}
+
+[data-theme='sage'] {
+    --background: #f1f3ee;
+    --background2: #e6ebe0;
+    --surface: #ffffff;
+    --rail: #e2e8da;
+    --field: #edf0e8;
+    --hairline: #dde3d5;
+    --bubble-in: #ffffff;
+    --bubble-out: #e2ecd6;
+    --text-primary: #333630;
+    --text-dim: #9aa392;
+    --accent: #7a9a5f;
+    --accent2: #9cb884;
+    --accent-deep: #5f7d47;
+    --positive: #4f9e7a;
+    --quote: #3d8759;
+    --negative: #c25450;
+    --warning: #d3a02c;
+    --text-on-accent: #ffffff;
+    --selection: #c3d6ac;
+    --menu-hover: #eaefe2;
+}
+
+[data-theme='wechat'] {
+    --background: #ededed;
+    --background2: #e6e6e6;
+    --surface: #f7f7f7;
+    --rail: #e0e0e0;
+    --field: #ffffff;
+    --hairline: #d9d9d9;
+    --bubble-in: #ffffff;
+    --bubble-out: #95ec69;
+    --text-primary: #191919;
+    --text-dim: #8f8f8f;
+    --accent: #07c160;
+    --accent2: #33d17a;
+    --accent-deep: #06a850;
+    --positive: #06a850;
+    --quote: #1e8a4c;
+    --negative: #fa5151;
+    --warning: #fa9d3b;
+    --text-on-accent: #ffffff;
+    --selection: #bdefa2;
+    --menu-hover: #e6e6e6;
+}
+
+[data-theme='conversations'] {
+    --background: #eceff1;
+    --background2: #e2e7ea;
+    --surface: #ffffff;
+    --rail: #dde3e7;
+    --field: #eceff1;
+    --hairline: #dbe0e3;
+    --bubble-in: #ffffff;
+    --bubble-out: #dcedc8;
+    --text-primary: #263238;
+    --text-dim: #90a4ae;
+    --accent: #43a047;
+    --accent2: #66bb6a;
+    --accent-deep: #2e7d32;
+    --positive: #43a047;
+    --quote: #2e7d32;
+    --negative: #e53935;
+    --warning: #fb8c00;
+    --text-on-accent: #ffffff;
+    --selection: #c5e1a5;
+    --menu-hover: #eef4e8;
+}
+
+[data-theme='midnight'] {
+    --background: #0e1621;
+    --background2: #0b111a;
+    --surface: #17212b;
+    --rail: #0a121b;
+    --field: #242f3d;
+    --hairline: #0a0f16;
+    --bubble-in: #1e2b38;
+    --bubble-out: #2b5278;
+    --text-primary: #e9eef2;
+    --text-dim: #8fa5b0;
+    --accent: #5eb5f7;
+    --accent2: #7cc4fb;
+    --accent-deep: #2b7de9;
+    --positive: #4fc3f7;
+    --quote: #6fcf97;
+    --negative: #e5533d;
+    --warning: #e0a325;
+    --text-on-accent: #ffffff;
+    --selection: #3d6a99;
+    --menu-hover: #22303c;
+}
+
+[data-theme='plum'] {
+    --background: #1c1322;
+    --background2: #150e1a;
+    --surface: #271a30;
+    --rail: #150e1a;
+    --field: #33243d;
+    --hairline: #100a15;
+    --bubble-in: #33243d;
+    --bubble-out: #6c3f7a;
+    --text-primary: #f0e9f4;
+    --text-dim: #b39ec4;
+    --accent: #ff7a59;
+    --accent2: #ff9e86;
+    --accent-deep: #e85c3a;
+    --positive: #ff9e86;
+    --quote: #86d6a4;
+    --negative: #ff6b6b;
+    --warning: #ffb454;
+    --text-on-accent: #2a0f04;
+    --selection: #7a4d8f;
+    --menu-hover: #33243d;
+}
+
+/* Sizes and shapes, which no palette changes. */
+:root {
+    --gutter: 16px;
+    --radius-bubble: 12px;
+    --radius-control: 8px;
+    --rail-width: 64px;
+    --list-width: 320px;
+    --avatar: 40px;
+    --hairline-width: 1px;
+
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
+    --font-size: 14px;
+    --font-size-small: 12px;
+    --font-size-tiny: 11px;
+    --font-size-large: 16px;
+    --line-height: 1.45;
+
+    --shadow-raised: 0 1px 3px rgb(0 0 0 / 18%);
+    --shadow-sheet: 0 8px 32px rgb(0 0 0 / 28%);
+}

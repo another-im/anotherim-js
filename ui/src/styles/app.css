@@ -1,0 +1,30 @@
+/* The page around the app. Every other rule lives in a component. */
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: var(--background);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: var(--font-size);
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    overflow: hidden;
+}
+
+/* Before the shell's first render there is nothing to look at, so say so
+   rather than showing a white page. */
+body:empty::after {
+    content: 'Loading another.im\2026';
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--text-dim);
+}
+
+::selection {
+    background: var(--selection);
+}

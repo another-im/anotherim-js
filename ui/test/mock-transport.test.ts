@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { TackyApi } from '../src/protocol/api.js';
+import { Store } from '../src/state/store.js';
+
+async function boot() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    return backend;
+}
+
+describe('MockTransport', () => {
+    it('answers every token, including one for a method it does not have', async () => {
+        const backend = await boot();
+        await expect(backend.request('nonesuch', 'method')).rejects.toThrow(/unimplemented method nonesuch.method/);
+        await backend.stop();
+    });
+
+    it('never replies synchronously inside send', async () => {
+        const backend = await boot();
+        let settled = false;
+        // Stopping below rejects it, which is the point: it had not settled.
+        const inflight = backend.request('account', 'list').then(
+            () => (settled = true),
+            () => undefined,
+        );
+        expect(settled).toBe(false);
+        await backend.stop();
+        await inflight;
+    });
+
+    it('serves the account, the chat list and a history', async () => {
+        const backend = await boot();
+        const api = new TackyApi(backend);
+        await expect(api.accountList()).resolves.toEqual([ACCOUNT]);
+        const chats = await api.chatList(ACCOUNT);
+        expect(chats.map((c) => c.jid)).toContain('pavel@another.im');
+        // Newest first, which is the order the list draws without sorting.
+        expect(chats[0]!.last_activity).toBeGreaterThanOrEqual(chats[1]!.last_activity);
+        const history = await api.messageHistory(ACCOUNT, 'pavel@another.im');
+        expect(history.length).toBeGreaterThan(0);
+        expect(history.at(-1)!.timestamp).toBeGreaterThan(history[0]!.timestamp);
+        await backend.stop();
+    });
+
+    it('takes an outgoing message through pending -> sent -> delivered', async () => {
+        const backend = await boot();
+        const statuses: string[] = [];
+        backend.on('message', 'Status', (a) => statuses.push(String(a.server_status)));
+        const seen: unknown[] = [];
+        backend.on('message', 'New', (a) => seen.push(a.message));
+        new TackyApi(backend).messageSend(ACCOUNT, 'pavel@another.im', 'hello');
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(seen).toHaveLength(1);
+        expect(statuses).toEqual(['sent', 'delivered']);
+        await backend.stop();
+    });
+
+    it('serves a registration form with one field of every control', async () => {
+        const backend = await boot();
+        const form = await new TackyApi(backend).registerForm('another.im');
+        const types = form.fields.map((f) => f.type);
+        expect(types).toEqual(
+            expect.arrayContaining(['fixed', 'text-single', 'text-private', 'list-single', 'list-multi', 'text-multi', 'boolean']),
+        );
+        await backend.stop();
+    });
+});
+
+describe('Store against the mock', () => {
+    it('clears the storage gate, loads the account and opens a chat', async () => {
+        const backend = await boot();
+        const store = new Store(backend);
+        await store.begin();
+        expect(store.state.storageBlocked).toBe(false);
+        expect(store.state.accounts).toEqual([ACCOUNT]);
+        expect(store.state.activeAccount).toBe(ACCOUNT);
+        expect(store.state.chats.length).toBeGreaterThan(0);
+
+        await store.openChat('pavel@another.im');
+        expect(store.state.openChat).toBe('pavel@another.im');
+        expect(store.state.messages.length).toBeGreaterThan(0);
+        await backend.stop();
+    });
+
+    it('shows a message once even when the event and a re-read both report it', async () => {
+        const backend = await boot();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        const before = store.state.messages.length;
+
+        store.send('raced');
+        await new Promise((r) => setTimeout(r, 50));
+        // `conn <State> connected` re-reads the history, which now holds the
+        // row the `message <New>` event already delivered.
+        await new Promise((r) => setTimeout(r, 700));
+        expect(store.state.messages.length).toBe(before + 1);
+        expect(store.state.messages.filter((m) => m.content.body === 'raced')).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it('appends an incoming message only for the chat that is open', async () => {
+        const backend = await boot();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        const before = store.state.messages.length;
+
+        store.send('a reply');
+        await new Promise((r) => setTimeout(r, 50));
+        expect(store.state.messages.length).toBe(before + 1);
+
+        // The same event for a different chat must not touch the open one.
+        await store.openChat('mira@example.org');
+        const other = store.state.messages.length;
+        store.send('second');
+        await new Promise((r) => setTimeout(r, 50));
+        expect(store.state.messages.length).toBe(other + 1);
+        await backend.stop();
+    });
+
+    it('follows the delivery status onto the message it belongs to', async () => {
+        const backend = await boot();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        store.send('status please');
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(store.state.messages.at(-1)!.server_status).toBe('delivered');
+        await backend.stop();
+    });
+
+    it('records a connection state per account', async () => {
+        const backend = await boot();
+        const store = new Store(backend);
+        await store.begin();
+        await new Promise((r) => setTimeout(r, 600));
+        expect(store.state.connState[ACCOUNT]).toBe('connected');
+        await backend.stop();
+    });
+});

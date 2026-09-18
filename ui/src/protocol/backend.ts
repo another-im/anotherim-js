@@ -1,0 +1,168 @@
+import type { Args, EventFrame, InboundFrame, JsonValue } from './frames.js';
+import { isError, isEvent, isResult } from './frames.js';
+import type { Transport } from './transport.js';
+
+/** A broadcast handler. `module` and `name` are the frame's, unbracketed. */
+export type EventHandler = (args: Record<string, JsonValue>, module: string, name: string) => void;
+
+/** What a request rejects with, so a caller can tell the module apart. */
+export class BackendError extends Error {
+    constructor(
+        readonly module: string,
+        readonly method: string,
+        message: string,
+    ) {
+        super(`${module}.${method}: ${message}`);
+        this.name = 'BackendError';
+    }
+}
+
+interface Pending {
+    module: string;
+    method: string;
+    resolve: (value: JsonValue) => void;
+    reject: (reason: Error) => void;
+    timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+/**
+ * The client half of the JSON protocol: turns `request()` into a token and a
+ * promise, routes `result`/`error` back to it, and fans `event` frames out to
+ * subscribers.
+ *
+ * **Every request token must get a reply** (PROJECT.md §4.5). The backend is
+ * required to answer even a method it does not implement, but a browser tab is
+ * not a Qt process and must not hang on a backend that breaks that rule, so a
+ * request also carries a timeout. A timeout is a bug in the backend and says
+ * so, rather than being retried quietly.
+ */
+export class Backend {
+    /** Milliseconds a request waits before it is declared unanswered. */
+    static readonly DEFAULT_TIMEOUT_MS = 30_000;
+
+    #transport: Transport;
+    #pending = new Map<number, Pending>();
+    #handlers = new Set<{ module: string | null; name: string | null; fn: EventHandler }>();
+    #nextToken = 1;
+    #started = false;
+    #timeoutMs: number;
+
+    constructor(transport: Transport, options: { timeoutMs?: number } = {}) {
+        this.#transport = transport;
+        this.#timeoutMs = options.timeoutMs ?? Backend.DEFAULT_TIMEOUT_MS;
+    }
+
+    async start(): Promise<void> {
+        if (this.#started) return;
+        this.#started = true;
+        await this.#transport.start((frame) => this.#onFrame(frame));
+    }
+
+    async stop(): Promise<void> {
+        if (!this.#started) return;
+        this.#started = false;
+        await this.#transport.stop();
+        for (const [token, p] of this.#pending) {
+            if (p.timer !== undefined) clearTimeout(p.timer);
+            p.reject(new BackendError(p.module, p.method, 'backend stopped before it replied'));
+            this.#pending.delete(token);
+        }
+    }
+
+    /**
+     * Send a request and wait for its one reply.
+     *
+     * @param args the argument object; the backend prefixes each key with `-`.
+     *   The account key is **`acc`**, never `jid` (PROJECT.md §4.5).
+     */
+    request<T = JsonValue>(module: string, method: string, args: Args = {}): Promise<T> {
+        if (!this.#started) {
+            return Promise.reject(new BackendError(module, method, 'backend not started'));
+        }
+        const token = this.#nextToken++;
+        return new Promise<T>((resolve, reject) => {
+            const timer =
+                this.#timeoutMs > 0
+                    ? setTimeout(() => {
+                          this.#pending.delete(token);
+                          reject(
+                              new BackendError(
+                                  module,
+                                  method,
+                                  `no reply in ${this.#timeoutMs}ms -- the backend must answer every token`,
+                              ),
+                          );
+                      }, this.#timeoutMs)
+                    : undefined;
+            this.#pending.set(token, {
+                module,
+                method,
+                resolve: resolve as (value: JsonValue) => void,
+                reject,
+                timer,
+            });
+            this.#transport.send([module, method, args, token]);
+        });
+    }
+
+    /** Send a notify: no token, and therefore no reply and no error path. */
+    notify(module: string, method: string, args: Args = {}): void {
+        if (!this.#started) throw new BackendError(module, method, 'backend not started');
+        this.#transport.send([module, method, args]);
+    }
+
+    /**
+     * Subscribe to broadcasts. Pass `module` alone to take all of its events,
+     * or neither to take every event (which is how the debug tap works).
+     *
+     * @returns an unsubscribe function.
+     */
+    on(module: string | null, name: string | null, fn: EventHandler): () => void {
+        const entry = { module, name, fn };
+        this.#handlers.add(entry);
+        return () => this.#handlers.delete(entry);
+    }
+
+    /** How many requests are still waiting. Used by the tests and the debug pane. */
+    get pendingCount(): number {
+        return this.#pending.size;
+    }
+
+    #onFrame(frame: InboundFrame): void {
+        if (isEvent(frame)) {
+            this.#dispatchEvent(frame);
+            return;
+        }
+        if (!isResult(frame) && !isError(frame)) return;
+        const token = frame[1];
+        const pending = this.#pending.get(token);
+        if (!pending) {
+            // A reply to a token we never sent, or a second reply to one we
+            // did. Either is a backend bug; drop it rather than guess.
+            console.warn('anotherim: reply for unknown token', token, frame);
+            return;
+        }
+        this.#pending.delete(token);
+        if (pending.timer !== undefined) clearTimeout(pending.timer);
+        if (isError(frame)) {
+            pending.reject(new BackendError(pending.module, pending.method, frame[2]));
+        } else {
+            pending.resolve(frame[2]);
+        }
+    }
+
+    #dispatchEvent(frame: EventFrame): void {
+        const [, module, name, args] = frame;
+        for (const h of [...this.#handlers]) {
+            if (h.module !== null && h.module !== module) continue;
+            if (h.name !== null && h.name !== name) continue;
+            try {
+                h.fn(args, module, name);
+            } catch (err) {
+                // One bad subscriber must not stop the others, exactly as a
+                // Tcl handler error goes to bgerror and delivery carries on.
+                console.error('anotherim: event handler threw', module, name, err);
+            }
+        }
+    }
+}
