@@ -239,7 +239,30 @@ export class Calls {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(sid);
-        const pc = this.#deps.peerConnection({ iceServers });
+        // The constructor itself can refuse. Firefox throws NS_ERROR_UNEXPECTED
+        // when WebRTC is switched off (media.peerconnection.enabled, or an
+        // extension that does the same), and either browser can object to an
+        // ICE server entry. The second is worth one more try without the
+        // servers -- a call on host candidates alone still connects on a LAN
+        // -- and the first has to reach the backend as mediaFailed, so the
+        // Jingle session is terminated and the peer is told, rather than
+        // leaving a card at "connecting" and an exception in the console.
+        let pc: RTCPeerConnection;
+        try {
+            pc = this.#deps.peerConnection({ iceServers });
+        } catch (first) {
+            if (iceServers.length === 0) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(first)}`);
+                return;
+            }
+            try {
+                pc = this.#deps.peerConnection({ iceServers: [] });
+                console.warn('anotherim: ICE servers refused, calling without them', message(first), iceServers);
+            } catch (second) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
+                return;
+            }
+        }
         const remote = new MediaStream();
         const peer: Peer = { pc, remote, local: null, queue: Promise.resolve(), closed: false };
         this.#peers.set(sid, peer);

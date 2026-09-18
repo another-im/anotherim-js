@@ -159,6 +159,10 @@ class StubTransport implements Transport {
 
 let media: FakeMediaStream;
 let denyMedia = '';
+/** Set to make the peer-connection constructor throw, every time... */
+let refusePc = '';
+/** ...or only when the configuration names ICE servers. */
+let refuseServers = '';
 
 function userMedia(constraints: MediaStreamConstraints): Promise<MediaStream> {
     if (denyMedia) return Promise.reject(new Error(denyMedia));
@@ -175,7 +179,11 @@ async function engine() {
     const api = new TackyApi(backend);
     let calls: Record<string, Call> = {};
     const eng = new Calls(api, (c) => (calls = c), {
-        peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+        peerConnection: (cfg) => {
+            if (refusePc) throw new Error(refusePc);
+            if (refuseServers && (cfg.iceServers?.length ?? 0) > 0) throw new Error(refuseServers);
+            return new FakePeerConnection(cfg) as unknown as RTCPeerConnection;
+        },
         userMedia,
     });
     backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
@@ -188,6 +196,8 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
     FakePeerConnection.made = [];
     denyMedia = '';
+    refusePc = '';
+    refuseServers = '';
     vi.stubGlobal('MediaStream', FakeMediaStream);
 });
 
@@ -356,6 +366,38 @@ describe('when the page cannot do its half', () => {
             { acc: ACC, sid, reason: 'microphone unavailable: Permission denied' },
         ]);
         expect(transport.notifies('calls', 'localDescription')).toEqual([]);
+    });
+
+    it('a browser that refuses to make a peer connection is reported, and nothing throws', async () => {
+        const { transport, eng, calls } = await engine();
+        refusePc = 'NS_ERROR_UNEXPECTED';
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+            { acc: ACC, sid, reason: 'peer connection unavailable: NS_ERROR_UNEXPECTED' },
+        ]);
+        expect(FakePeerConnection.made).toEqual([]);
+        // The card waits for the backend's <Failed>, as every other failure does.
+        expect(calls()[sid]?.state).toBe('connecting');
+    });
+
+    it('an ICE server the browser objects to is dropped, and the call goes on without it', async () => {
+        const { transport, eng } = await engine();
+        refuseServers = 'InvalidAccessError';
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', {
+            acc: ACC, sid, role: 'offer', video: false,
+            ice_servers: [{ urls: 'turn:turn.example.test:3478', username: 'u', credential: 'c' }],
+        });
+        await settle();
+        expect(transport.notifies('calls', 'mediaFailed')).toEqual([]);
+        expect(FakePeerConnection.made).toHaveLength(1);
+        expect(FakePeerConnection.made[0]!.config.iceServers).toEqual([]);
+        expect(transport.notifies('calls', 'localDescription')).toHaveLength(1);
+        expect(warn).toHaveBeenCalledOnce();
+        warn.mockRestore();
     });
 
     it('names the camera when video was asked for', async () => {
