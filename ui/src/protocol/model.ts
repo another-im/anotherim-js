@@ -50,12 +50,16 @@ export interface Message {
  * came to throw on every plain text message -- each row's own render died, so
  * the day separators around them were all that reached the page.
  *
- * Read the display text with {@link messageBody} and the list with
- * {@link messageAttachments} rather than reaching in.
+ * A `call` content is the third shape: a call that ended, with the keys
+ * {@link CallLog} names and no body at all.
+ *
+ * Read the display text with {@link messageBody}, the list with
+ * {@link messageAttachments} and the call with {@link messageCall} rather
+ * than reaching in.
  */
 export interface MessageContent {
-    /** `text` or `media`. */
-    type: string;
+    /** `text`, `media`, or `call` for a call that ended (see {@link messageCall}). */
+    type: 'text' | 'media' | 'call';
     /** `text` only. */
     body?: string;
     /** `media` only. */
@@ -66,16 +70,77 @@ export interface MessageContent {
     matches?: Array<{ offset: number; length: number }>;
     /** `media` only. */
     attachments?: Attachment[];
+    /** `call` only: how it ended. */
+    state?: CallLogState;
+    /** `call` only. The row's `is_outgoing` is false either way; this is the truth. */
+    direction?: CallLogDirection;
+    /** `call` only: **milliseconds** connected, 0 unless `state` is `ended`. */
+    duration_ms?: number;
+    /** `call` only. */
+    video?: boolean;
+    /** `call` only: the Jingle sid. */
+    sid?: string;
+    /** `call` only: the backend's reason text, often empty. */
+    reason?: string;
+}
+
+/**
+ * How a logged call ended.
+ *
+ * | `ended`        | connected, then someone hung up; the only state with a duration |
+ * | `missed`       | incoming, and nobody here answered |
+ * | `unanswered`   | ours, and the peer never picked up |
+ * | `declined`     | incoming: we declined it; outgoing: the peer did |
+ * | `failed`       | media or negotiation broke |
+ * | `other_device` | another device of this account took it, or ended it |
+ */
+export type CallLogState = 'ended' | 'missed' | 'declined' | 'unanswered' | 'failed' | 'other_device';
+
+export type CallLogDirection = 'in' | 'out';
+
+/**
+ * A call that ended, as its history row records it.
+ *
+ * The backend writes a finished call into the chat like any message: a
+ * `message <New>` and a row in every later `message/history` page, with
+ * `content.type` of `call`. Its `body` is empty, its `timestamp` is when the
+ * call ended, and its `is_outgoing` is false whichever way the call went --
+ * `direction` here is the one to read. Nothing ever edits, reacts to or
+ * retracts one.
+ */
+export interface CallLog {
+    state: CallLogState;
+    direction: CallLogDirection;
+    /** Milliseconds connected; 0 unless `state` is `ended`. */
+    duration_ms: number;
+    video: boolean;
+    sid: string;
+    reason: string;
+}
+
+/** The call a row logs, or null for every other kind of message. */
+export function messageCall(m: Message): CallLog | null {
+    const c = m.content;
+    if (!c || c.type !== 'call' || m.retracted) return null;
+    return {
+        state: c.state ?? 'ended',
+        direction: c.direction === 'out' ? 'out' : 'in',
+        duration_ms: c.duration_ms ?? 0,
+        video: c.video ?? false,
+        sid: c.sid ?? '',
+        reason: c.reason ?? '',
+    };
 }
 
 /**
  * The text a bubble shows: a `text` content's body, a `media` one's caption,
- * and nothing at all for a tombstone. The same rule as `ChatModel::bodyOf`.
+ * and nothing at all for a tombstone or a call. The same rule as
+ * `ChatModel::bodyOf`.
  */
 export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
-    if (!c) return '';
+    if (!c || c.type === 'call') return '';
     return (c.type === 'media' ? c.caption : c.body) ?? '';
 }
 

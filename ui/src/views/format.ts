@@ -58,3 +58,30 @@ export function hueOf(key: string): number {
 export function initial(name: string): string {
     return [...(name || '?')][0]?.toUpperCase() ?? '?';
 }
+
+/** `m:ss`, or `h:mm:ss` past an hour -- Converse's `formatDuration`. The ticking counter on a live call. */
+export function duration(ms: number): string {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const s = total % 60;
+    const m = Math.floor(total / 60) % 60;
+    const h = Math.floor(total / 3600);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/**
+ * How long a call that is over lasted, in words: `12 s`, `3 min 12 s`,
+ * `1 h 05 min`. Past an hour the seconds are dropped -- nobody reading a
+ * history row wants them -- and the unit below the largest one is padded so a
+ * column of these lines up. The clock form above is for a counter that ticks.
+ */
+export function callLength(ms: number): string {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const s = total % 60;
+    const m = Math.floor(total / 60) % 60;
+    const h = Math.floor(total / 3600);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    if (h) return `${h} h ${pad(m)} min`;
+    if (m) return `${m} min ${pad(s)} s`;
+    return `${s} s`;
+}

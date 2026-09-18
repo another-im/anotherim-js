@@ -42,6 +42,15 @@ function media(caption: string, attachments: Attachment[]): MessageContent {
     return { type: 'media', caption, attachments };
 }
 
+/**
+ * The third shape: a call that ended, which the backend logs into the chat as
+ * a message of its own. Every key is spelled out because the backend sends
+ * all of them, and there is no `body` because a call has nothing to say.
+ */
+function call(over: Partial<MessageContent> & Pick<MessageContent, 'state' | 'direction'>): MessageContent {
+    return { type: 'call', duration_ms: 0, video: false, sid: `call-${over.state}`, reason: '', ...over };
+}
+
 /** Microseconds, which is the only unit any timestamp here is in. */
 export function nowUs(): number {
     return Date.now() * US;
@@ -108,6 +117,21 @@ export const HISTORY: Record<string, Message[]> = {
             nick: 'Pavel',
             content: text('Good. I still owe you a browser client.'),
             reactions: { '\u{1f44d}': { reactors: ['ann@another.im'], mine: true } },
+        }),
+        /*
+         * Two calls, logged the way the backend logs them: `is_outgoing`
+         * false on both -- the content's `direction` is the truth of which
+         * way it went -- no body, and a stamp of when the call *ended*.
+         */
+        msg({
+            timestamp: NOW - 90 * MINUTE,
+            is_outgoing: false,
+            content: call({ state: 'ended', direction: 'out', duration_ms: 125_000 }),
+        }),
+        msg({
+            timestamp: NOW - 50 * MINUTE,
+            is_outgoing: false,
+            content: call({ state: 'missed', direction: 'in', video: true }),
         }),
         msg({
             timestamp: NOW - 40 * MINUTE,

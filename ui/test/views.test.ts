@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import type { Attachment, ChatEntry, DataForm, Message } from '../src/protocol/model.js';
+import type {
+    Attachment,
+    CallLogDirection,
+    CallLogState,
+    ChatEntry,
+    DataForm,
+    Message,
+    MessageContent,
+} from '../src/protocol/model.js';
 import type { Call } from '../src/state/calls.js';
 import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
-import { duration } from '../src/views/call-card.js';
-import { shortJid, stamp } from '../src/views/format.js';
+import { callLength, duration, shortJid, stamp } from '../src/views/format.js';
 import '../src/views/call-card.js';
+import { callLogText } from '../src/views/call-log-row.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
 import '../src/views/message-row.js';
@@ -242,7 +250,7 @@ describe('<aim-message-row>', () => {
         expect(el.shadowRoot!.querySelector('.failed')?.getAttribute('title')).toBe('no route');
     });
 
-    const withImage = (url = 'https://x/y.jpg', over: Partial<Attachment> = {}) => ({
+    const withImage = (url = 'https://x/y.jpg', over: Partial<Attachment> = {}): Message => ({
         ...base,
         reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } },
         content: {
@@ -395,8 +403,25 @@ describe('<aim-chat-view>', () => {
         el.chat = chat;
         el.messages = HISTORY[chat.jid]!;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelectorAll('aim-message-row')).toHaveLength(HISTORY[chat.jid]!.length);
+        const rows = el.shadowRoot!.querySelectorAll('aim-message-row, aim-call-log-row');
+        expect(rows).toHaveLength(HISTORY[chat.jid]!.length);
         expect(el.shadowRoot!.querySelectorAll('.daybreak').length).toBeGreaterThan(0);
+    });
+
+    it('draws a call that ended as a call row rather than a bubble', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = chat;
+        el.messages = HISTORY[chat.jid]!;
+        await el.updateComplete;
+        const calls = HISTORY[chat.jid]!.filter((m) => m.content?.type === 'call');
+        expect(calls.length).toBeGreaterThan(0);
+        expect(el.shadowRoot!.querySelectorAll('aim-call-log-row')).toHaveLength(calls.length);
+        expect(el.shadowRoot!.querySelectorAll('aim-message-row')).toHaveLength(
+            HISTORY[chat.jid]!.length - calls.length,
+        );
+        const row = el.shadowRoot!.querySelector('aim-call-log-row')!;
+        expect(row.jid).toBe(chat.jid);
+        expect(row.message).toBe(calls[0]);
     });
 
     it('reports what was typed into the composer', async () => {
@@ -434,6 +459,102 @@ describe('formatting', () => {
         expect(duration(0)).toBe('0:00');
         expect(duration(65_000)).toBe('1:05');
         expect(duration(3_725_000)).toBe('1:02:05');
+    });
+
+    it('says in words how long a finished call lasted', () => {
+        expect(callLength(0)).toBe('0 s');
+        expect(callLength(12_000)).toBe('12 s');
+        expect(callLength(125_000)).toBe('2 min 05 s');
+        expect(callLength(192_000)).toBe('3 min 12 s');
+        expect(callLength(3_900_000)).toBe('1 h 05 min');
+    });
+});
+
+describe('<aim-call-log-row>', () => {
+    const logged = (over: Partial<MessageContent>): Message => ({
+        timestamp: Date.UTC(2026, 8, 18, 9, 0, 0) * 1000,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: {
+            type: 'call',
+            state: 'ended',
+            direction: 'in',
+            duration_ms: 0,
+            video: false,
+            sid: 'c1',
+            reason: '',
+            ...over,
+        },
+    });
+
+    it('names an outgoing call that connected, with how long it lasted', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'ended', direction: 'out', duration_ms: 125_000 });
+        await el.updateComplete;
+        expect(text(el)).toContain('Outgoing call · 2 min 05 s');
+        expect(el.shadowRoot!.querySelector('.row--missed')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.glyph')?.textContent).toBe('☎');
+    });
+
+    it('names a missed call, and marks it as the one worth noticing', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'missed', direction: 'in' });
+        await el.updateComplete;
+        expect(text(el)).toContain('Missed call');
+        expect(el.shadowRoot!.querySelector('.row--missed')).not.toBeNull();
+    });
+
+    it('has a line for every way a call can end', () => {
+        const line = (state: CallLogState, direction: CallLogDirection) =>
+            callLogText({ state, direction, duration_ms: 65_000, video: false, sid: '', reason: '' });
+        expect(line('ended', 'in')).toBe('Incoming call · 1 min 05 s');
+        expect(line('unanswered', 'out')).toBe('No answer');
+        expect(line('declined', 'in')).toBe('Call declined');
+        expect(line('declined', 'out')).toBe('Call declined by contact');
+        expect(line('failed', 'out')).toBe('Call failed');
+        expect(line('other_device', 'in')).toBe('Answered on another device');
+    });
+
+    it('stamps the row with the time the call ended, and builds no bubble', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'ended', direction: 'in', duration_ms: 1000 });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.when')?.textContent).toMatch(/\d/);
+        expect(el.shadowRoot!.querySelector('.bubble')).toBeNull();
+    });
+
+    it('rings back with the header buttons own start-call, video if the call was', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'missed', direction: 'in', video: true });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.again')).toBeNull();
+        el.jid = 'pavel@another.im';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.glyph')?.textContent).toBe('\u{1f4f9}');
+        const asked: Array<{ jid: string; video: boolean }> = [];
+        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.again')!.click();
+        expect(asked).toEqual([{ jid: 'pavel@another.im', video: true }]);
+    });
+
+    it('will not ring while a call with this contact is already up', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'ended', direction: 'out', duration_ms: 5000 });
+        el.jid = 'pavel@another.im';
+        el.busy = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.again')!.disabled).toBe(true);
+    });
+
+    it('draws nothing at all for a message that is not a call', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = HISTORY['pavel@another.im']![0]!;
+        await el.updateComplete;
+        expect(text(el)).toBe('');
     });
 });
 

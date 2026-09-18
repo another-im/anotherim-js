@@ -7,6 +7,7 @@ import { asDate, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './call-card.js';
+import './call-log-row.js';
 import './composer.js';
 import './message-row.js';
 
@@ -205,6 +206,20 @@ export class AimChatView extends LitElement {
                 lastDay = day;
                 out.push(html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
             }
+            // A call that ended is an event in the conversation, not a thing
+            // one side said: it gets a centred line like the day heading
+            // above, not a bubble, and none of a bubble's trimmings. No jid
+            // in a room, where there is nobody to ring back.
+            if (m.content?.type === 'call') {
+                out.push(
+                    html`<aim-call-log-row
+                        .message=${m}
+                        .jid=${this.chat?.groupchat ? '' : (this.chat?.jid ?? '')}
+                        ?busy=${this.#busy()}
+                    ></aim-call-log-row>`,
+                );
+                continue;
+            }
             out.push(
                 html`<aim-message-row
                     .message=${m}
@@ -240,7 +255,7 @@ export class AimChatView extends LitElement {
      */
     #callButtons() {
         if (!this.chat || this.chat.groupchat) return nothing;
-        const busy = this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
+        const busy = this.#busy();
         return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
                 <span aria-hidden="true">\u260e</span><span class="sr-only">Call</span>
             </button>
@@ -249,6 +264,11 @@ export class AimChatView extends LitElement {
                       <span aria-hidden="true">\u{1f4f9}</span><span class="sr-only">Video call</span>
                   </button>`
                 : nothing}`;
+    }
+
+    /** Whether a call with this contact is up, so that offering another would be refused. */
+    #busy(): boolean {
+        return this.call !== null && this.call.state !== 'ended' && this.call.state !== 'failed';
     }
 
     #startCall(video: boolean) {
