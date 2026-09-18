@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { messageBody } from '../src/protocol/model.js';
 import { TackyApi } from '../src/protocol/api.js';
 import { Store } from '../src/state/store.js';
 
@@ -45,16 +46,20 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
-    it('takes an outgoing message through pending -> sent -> delivered', async () => {
+    it('takes an outgoing message through pending -> confirmed -> delivered', async () => {
         const backend = await boot();
-        const statuses: string[] = [];
-        backend.on('message', 'Status', (a) => statuses.push(String(a.server_status)));
+        // Two different events, as the backend sends them: the server's own
+        // acknowledgement is `<Confirmed>` with an empty `server_status`, and
+        // the peer's receipt is `<Status>` with a `remote_status`.
+        const steps: string[] = [];
+        backend.on('message', 'Confirmed', (a) => steps.push(`confirmed:${String(a.server_status)}`));
+        backend.on('message', 'Status', (a) => steps.push(`status:${String(a.remote_status)}`));
         const seen: unknown[] = [];
         backend.on('message', 'New', (a) => seen.push(a.message));
         new TackyApi(backend).messageSend(ACCOUNT, 'pavel@another.im', 'hello');
         await new Promise((r) => setTimeout(r, 1500));
         expect(seen).toHaveLength(1);
-        expect(statuses).toEqual(['sent', 'delivered']);
+        expect(steps).toEqual(['confirmed:', 'status:delivered']);
         await backend.stop();
     });
 
@@ -98,7 +103,7 @@ describe('Store against the mock', () => {
         // row the `message <New>` event already delivered.
         await new Promise((r) => setTimeout(r, 700));
         expect(store.state.messages.length).toBe(before + 1);
-        expect(store.state.messages.filter((m) => m.content.body === 'raced')).toHaveLength(1);
+        expect(store.state.messages.filter((m) => messageBody(m) === 'raced')).toHaveLength(1);
         await backend.stop();
     });
 
@@ -128,8 +133,15 @@ describe('Store against the mock', () => {
         await store.begin();
         await store.openChat('pavel@another.im');
         store.send('status please');
+        // `send` is a notify; the row arrives on `message <New>`.
+        await new Promise((r) => setTimeout(r, 100));
+        expect(store.state.messages.at(-1)!.server_status).toBe('pending');
         await new Promise((r) => setTimeout(r, 1500));
-        expect(store.state.messages.at(-1)!.server_status).toBe('delivered');
+        const done = store.state.messages.at(-1)!;
+        // Confirmed empties `server_status` -- the store must keep that empty
+        // string rather than falling back to the `pending` it replaces.
+        expect(done.server_status).toBe('');
+        expect(done.remote_status).toBe('delivered');
         await backend.stop();
     });
 

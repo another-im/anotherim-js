@@ -10,7 +10,14 @@
 
 /** `message` -- one row of the chat history. */
 export interface Message {
-    /** Milliseconds; also the row's key within a chat. */
+    /**
+     * **Microseconds**, and also the row's key within a chat.
+     *
+     * Tacky counts time in microseconds everywhere -- `clock microseconds` is
+     * what stamps a row -- so every one of these is 1000x what `Date` wants.
+     * `views/format.ts` is where that conversion lives; see `Stamp.qml`, which
+     * says the same thing on the Qt side.
+     */
     timestamp: number;
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: number;
@@ -20,7 +27,8 @@ export interface Message {
     retracted: boolean;
     reply_to_ts: number;
     reactions: Record<string, { reactors: string[]; mine: boolean }>;
-    content: MessageContent;
+    /** Absent on a retracted row, which is a tombstone with no payload. */
+    content?: MessageContent;
     /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
     remote_status?: string;
@@ -31,13 +39,50 @@ export interface Message {
     own_id?: string;
 }
 
+/**
+ * The payload, as a tagged union rather than a record with everything in it.
+ *
+ * `messagestore` builds one of two shapes and sends only the keys that shape
+ * has: a `text` content carries `body` and no `attachments`, a `media` one
+ * carries `attachments` and a `caption` (which may be "" for a bare share) and
+ * no `body`, and `formatting` appears only when the message actually had
+ * spans. Declaring them all required was how `content.attachments.map(...)`
+ * came to throw on every plain text message -- each row's own render died, so
+ * the day separators around them were all that reached the page.
+ *
+ * Read the display text with {@link messageBody} and the list with
+ * {@link messageAttachments} rather than reaching in.
+ */
 export interface MessageContent {
+    /** `text` or `media`. */
     type: string;
-    body: string;
-    caption: string;
-    formatting: Array<{ type: string; offset: number; length: number }>;
-    matches: Array<{ offset: number; length: number }>;
-    attachments: Attachment[];
+    /** `text` only. */
+    body?: string;
+    /** `media` only. */
+    caption?: string;
+    /** Only when the message carried them. */
+    formatting?: Array<{ type: string; offset: number; length: number }>;
+    /** Only on a search hit. */
+    matches?: Array<{ offset: number; length: number }>;
+    /** `media` only. */
+    attachments?: Attachment[];
+}
+
+/**
+ * The text a bubble shows: a `text` content's body, a `media` one's caption,
+ * and nothing at all for a tombstone. The same rule as `ChatModel::bodyOf`.
+ */
+export function messageBody(m: Message): string {
+    if (m.retracted) return '';
+    const c = m.content;
+    if (!c) return '';
+    return (c.type === 'media' ? c.caption : c.body) ?? '';
+}
+
+/** A message's attachments, which most messages do not have. */
+export function messageAttachments(m: Message): Attachment[] {
+    if (m.retracted) return [];
+    return m.content?.attachments ?? [];
 }
 
 export interface Attachment {

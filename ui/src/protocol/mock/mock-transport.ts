@@ -94,7 +94,14 @@ export class MockTransport implements Transport {
 
     #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED {
         const acc = String(args.acc ?? ACCOUNT);
-        const jid = String(args.jid ?? '');
+        // `message.*` keys the conversation as `chat`, everything else as
+        // `jid`, and this mock insists on the same one the real backend does.
+        // Accepting either would be the friendlier choice and the wrong one:
+        // the whole point of a mock the tests run against is that a call which
+        // passes here passes there, and `taco`'s message module answers a `jid`
+        // with `key "-chat" not known in dictionary` from somewhere deep
+        // inside itself, long after the request was accepted.
+        const jid = String((module === 'message' ? args.chat : args.jid) ?? '');
         switch (`${module}.${method}`) {
             case 'account.list':
                 return [ACCOUNT];
@@ -174,7 +181,7 @@ export class MockTransport implements Transport {
                 const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
                 if (row) {
                     row.retracted = true;
-                    row.content = { ...row.content, body: '' };
+                    row.content = undefined; // a tombstone carries no payload
                     this.#emit('message', 'Retracted', { acc, jid, timestamp: row.timestamp });
                 }
                 return null;
@@ -264,18 +271,28 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             server_status: 'pending',
-            content: { type: 'text', body, caption: '', formatting: [], matches: [], attachments: [] },
+            content: { type: 'text', body },
         };
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, timestamp, 0);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
+        // The real progression, in the real vocabulary: the server confirming
+        // it is a `<Confirmed>` carrying an *empty* `server_status` -- there is
+        // no value meaning "sent" -- and what happens after that is the peer's
+        // word, on `remote_status`, under `<Status>`.
         this.#later(() => {
-            row.server_status = 'sent';
-            this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp, server_status: 'sent' });
+            row.server_status = '';
+            this.#emit('message', 'Confirmed', {
+                acc: ACCOUNT,
+                jid,
+                timestamp,
+                newtimestamp: timestamp,
+                server_status: '',
+            });
         }, 350);
         this.#later(() => {
-            row.server_status = 'delivered';
-            this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp, server_status: 'delivered' });
+            row.remote_status = 'delivered';
+            this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp, remote_status: 'delivered' });
         }, 1200);
     }
 

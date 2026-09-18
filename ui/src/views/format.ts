@@ -4,9 +4,23 @@ const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-di
 const day = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
+/**
+ * Tacky counts time in microseconds; `Date` counts in milliseconds.
+ *
+ * Every timestamp crossing the protocol is the former, so this is the one
+ * place the client divides -- `Stamp.qml` says the same on the Qt side. The
+ * failure it prevents is quiet rather than loud: a microsecond stamp read as
+ * milliseconds is a date tens of thousands of years out, and since a day
+ * separator prints no year, the only symptom is a list of plausible dates in
+ * an order that makes no sense.
+ */
+export function asDate(ts: number): Date {
+    return new Date(ts / 1000);
+}
+
 /** `09:14` -- what a bubble's corner shows. */
 export function clock(ts: number): string {
-    return time.format(ts);
+    return time.format(asDate(ts));
 }
 
 /**
@@ -15,10 +29,11 @@ export function clock(ts: number): string {
  */
 export function stamp(ts: number, now = Date.now()): string {
     if (!ts) return '';
-    const age = now - ts;
-    if (age < 86_400_000 && new Date(ts).getDate() === new Date(now).getDate()) return time.format(ts);
-    if (age < 7 * 86_400_000) return day.format(ts);
-    return date.format(ts);
+    const then = asDate(ts);
+    const age = now - then.getTime();
+    if (age < 86_400_000 && then.getDate() === new Date(now).getDate()) return time.format(then);
+    if (age < 7 * 86_400_000) return day.format(then);
+    return date.format(then);
 }
 
 /** The part of a JID a human reads: the node, or the domain for a service. */

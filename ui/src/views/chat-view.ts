@@ -1,7 +1,7 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { shortJid } from './format.js';
+import { asDate, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './composer.js';
@@ -161,7 +161,7 @@ export class AimChatView extends LitElement {
         const out = [];
         let lastDay = '';
         for (const m of this.messages) {
-            const day = new Date(m.timestamp).toDateString();
+            const day = asDate(m.timestamp).toDateString();
             if (day !== lastDay) {
                 lastDay = day;
                 out.push(html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
@@ -185,12 +185,13 @@ export class AimChatView extends LitElement {
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 function dayLabel(ts: number): string {
-    const then = new Date(ts).toDateString();
+    const d = asDate(ts);
+    const then = d.toDateString();
     const now = new Date();
     if (then === now.toDateString()) return 'Today';
     now.setDate(now.getDate() - 1);
     if (then === now.toDateString()) return 'Yesterday';
-    return dayFormat.format(ts);
+    return dayFormat.format(d);
 }
 
 declare global {

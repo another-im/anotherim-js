@@ -60,6 +60,37 @@ async function main(): Promise<void> {
     document.body.replaceChildren(shell);
 
     await backend.start();
+
+    /*
+     * Verbose output, because "it is doing nothing" and "it is doing something
+     * that fails quietly" look identical from here.
+     *
+     * `?log=debug` turns the backend's own log up before anything connects, so
+     * the session negotiation and every stanza in and out land in the page's
+     * console -- Emscripten forwards the worker's stderr there. The levels are
+     * `verbose`, `debug`, `info`, `warning` (the default), `error`, `fatal` and
+     * `none`.
+     *
+     * `window.anotherim` is the same switch from the console, for a tab that is
+     * already open and already misbehaving:
+     *
+     *     anotherim.log('debug')                 // everything
+     *     anotherim.log('debug', 'taco.client')  // one subtree
+     *     anotherim.log('warning')               // back to quiet
+     */
+    const asked = new URLSearchParams(location.search).get('log');
+    if (asked) store.api.logSetLevel(asked);
+    Object.defineProperty(globalThis, 'anotherim', {
+        value: {
+            log: (level: string, obj?: string) => store.api.logSetLevel(level, obj),
+            level: (obj?: string) => store.api.logGetLevel(obj),
+            store,
+            backend,
+        },
+        writable: true,
+        configurable: true,
+    });
+
     await store.begin();
 }
 

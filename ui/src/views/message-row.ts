@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Message } from '../protocol/model.js';
+import { messageAttachments, messageBody } from '../protocol/model.js';
 import { clock, hueOf } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 
@@ -148,8 +149,8 @@ export class AimMessageRow extends LitElement {
                 ${m.reply_to_ts ? html`<div class="reply">in reply to ${clock(m.reply_to_ts)}</div>` : nothing}
                 ${m.retracted
                     ? html`<div class="body retracted">This message was retracted.</div>`
-                    : html`<div class="body">${lines(m.content.body)}</div>`}
-                ${m.content.attachments.map(
+                    : html`<div class="body">${lines(messageBody(m))}</div>`}
+                ${messageAttachments(m).map(
                     (a) => html`<div class="attachment">
                         <span aria-hidden="true">${a.type === 'image' ? '\u{1f5bc}' : '\u{1f4ce}'}</span>
                         <a href=${a.url} target="_blank" rel="noreferrer">${a.name || a.url}</a>
@@ -182,21 +183,40 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The delivery tick. `remote_status` is the peer's receipt or display
-     * marker and outranks the server's, because it is the later fact.
+     * The delivery tick, by the same rule as the Qt client's `fmtStatus`.
+     *
+     * `server_status` answers one question -- does the server have this exact
+     * message? -- and the vocabulary is the four values `message.tcl` lists:
+     *
+     * | `""`        | the server has it: incoming, MAM, carbon, or a confirmed send |
+     * | `pending`   | ours, sent, not yet confirmed |
+     * | `uploading` | ours, attachment PUT in flight |
+     * | `failed`    | ours, did not reach the server |
+     *
+     * So the **empty** string is the success case, and anything else that is
+     * not `failed` is still in flight. Reading it the other way round -- as a
+     * list of good values with everything else meaning "sending" -- put a
+     * "Sending" ellipsis under every confirmed message and every carbon, for
+     * ever, because none of them ever carries a value at all.
+     *
+     * `remote_status` is the peer's own receipt (`delivered`) or display
+     * marker (`read`) and outranks the server's, being the later fact. Those
+     * two are its only values; there is no `received`.
      */
     #status() {
         const m = this.message;
         if (!m) return nothing;
-        if (m.server_status === 'failed') {
+        const server = m.server_status ?? '';
+        const remote = m.remote_status ?? '';
+        if (server === 'failed') {
             return html`<span class="failed" title=${m.fail_reason ?? 'Not sent'}>!</span>`;
         }
-        if (m.remote_status === 'read') return html`<span class="tick--read" title="Read">✓✓</span>`;
-        if (m.remote_status === 'received') return html`<span title="Delivered">✓✓</span>`;
-        if (m.server_status === 'delivered' || m.server_status === 'sent') {
-            return html`<span title="Sent">✓</span>`;
+        if (server !== '') {
+            return html`<span title=${server === 'uploading' ? 'Uploading' : 'Sending'}>···</span>`;
         }
-        return html`<span title="Sending">···</span>`;
+        if (remote === 'read') return html`<span class="tick--read" title="Read">✓✓</span>`;
+        if (remote === 'delivered') return html`<span title="Delivered">✓✓</span>`;
+        return html`<span title="Sent">✓</span>`;
     }
 }
 

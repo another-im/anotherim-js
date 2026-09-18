@@ -1,4 +1,4 @@
-import type { ChatEntry, Message, RosterItem } from '../model.js';
+import type { Attachment, ChatEntry, Message, MessageContent, RosterItem } from '../model.js';
 
 /**
  * A small, fixed world for the mock backend. Everything here is invented; the
@@ -15,11 +15,31 @@ export const ROSTER: RosterItem[] = [
     { jid: 'reed@example.net', name: 'Reed', subscription: 'from', ask: 'subscribe', approved: false, groups: [] },
 ];
 
-const HOUR = 3_600_000;
-const NOW = Date.UTC(2026, 8, 18, 9, 0, 0);
+/*
+ * Microseconds, like the real backend. A mock that counted in milliseconds
+ * would be a mock every date in the client renders correctly against and the
+ * server does not.
+ */
+const US = 1000;
+const SECOND = 1000 * US;
+const MINUTE = 60 * SECOND;
+const HOUR = 3_600_000 * US;
+const NOW = Date.UTC(2026, 8, 18, 9, 0, 0) * US;
 
-function content(body: string, extra: Partial<Message['content']> = {}): Message['content'] {
-    return { type: 'text', body, caption: '', formatting: [], matches: [], attachments: [], ...extra };
+/*
+ * The two content shapes, built separately, because that is how
+ * `messagestore` builds them: a text row has a `body` and no `attachments`
+ * key at all, a media row has `attachments` and a `caption` and no `body`.
+ * Filling in the absent half with empty values is what let a client that
+ * assumed they were always there pass every test here and then fail on the
+ * first real message it was handed.
+ */
+function text(body: string, extra: Partial<MessageContent> = {}): MessageContent {
+    return { type: 'text', body, ...extra };
+}
+
+function media(caption: string, attachments: Attachment[]): MessageContent {
+    return { type: 'media', caption, attachments };
 }
 
 function msg(over: Partial<Message> & Pick<Message, 'timestamp' | 'is_outgoing' | 'content'>): Message {
@@ -39,44 +59,44 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 3 * HOUR,
             is_outgoing: false,
             nick: 'Pavel',
-            content: content('Did the archive relink after the zippy trim?'),
+            content: text('Did the archive relink after the zippy trim?'),
         }),
         msg({
-            timestamp: NOW - 3 * HOUR + 90_000,
+            timestamp: NOW - 3 * HOUR + 90 * SECOND,
             is_outgoing: true,
-            server_status: 'delivered',
+            server_status: '',
             remote_status: 'read',
             encryption: 'omemo',
-            content: content('It did, once I deleted the old one. Five megabytes smaller.'),
+            content: text('It did, once I deleted the old one. Five megabytes smaller.'),
         }),
         msg({
             timestamp: NOW - 2 * HOUR,
             is_outgoing: false,
             nick: 'Pavel',
-            content: content('Good. I still owe you a browser client.'),
+            content: text('Good. I still owe you a browser client.'),
             reactions: { '\u{1f44d}': { reactors: ['ann@another.im'], mine: true } },
         }),
         msg({
-            timestamp: NOW - 40 * 60_000,
+            timestamp: NOW - 40 * MINUTE,
             is_outgoing: true,
-            server_status: 'delivered',
+            server_status: '',
             edited: true,
-            edited_ts: NOW - 39 * 60_000,
-            content: content('Starting on it now -- the UI first, since the Rust side is gated upstream.'),
+            edited_ts: NOW - 39 * MINUTE,
+            content: text('Starting on it now -- the UI first, since the Rust side is gated upstream.'),
         }),
         msg({
-            timestamp: NOW - 30 * 60_000,
+            timestamp: NOW - 30 * MINUTE,
             is_outgoing: false,
             nick: 'Pavel',
             retracted: true,
-            content: content(''),
+            content: text(''),
         }),
         msg({
-            timestamp: NOW - 12 * 60_000,
+            timestamp: NOW - 12 * MINUTE,
             is_outgoing: false,
             nick: 'Pavel',
-            reply_to_ts: NOW - 40 * 60_000,
-            content: content('Which part is gated?'),
+            reply_to_ts: NOW - 40 * MINUTE,
+            content: text('Which part is gated?'),
         }),
     ],
     'mira@example.org': [
@@ -84,24 +104,22 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 26 * HOUR,
             is_outgoing: false,
             nick: 'Mira',
-            content: content('Photo from the pond', {
-                attachments: [
-                    {
-                        url: 'https://example.org/upload/pond.jpg',
-                        path: '',
-                        type: 'image',
-                        name: 'pond.jpg',
-                        size: 184_320,
-                        mime: 'image/jpeg',
-                    },
-                ],
-            }),
+            content: media('Photo from the pond', [
+                {
+                    url: 'https://example.org/upload/pond.jpg',
+                    path: '',
+                    type: 'image',
+                    name: 'pond.jpg',
+                    size: 184_320,
+                    mime: 'image/jpeg',
+                },
+            ]),
         }),
         msg({
             timestamp: NOW - 25 * HOUR,
             is_outgoing: true,
-            server_status: 'sent',
-            content: content('Lovely. Is that the mallard?'),
+            server_status: '',
+            content: text('Lovely. Is that the mallard?'),
         }),
     ],
     'tacky@conference.another.im': [
@@ -109,19 +127,19 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 5 * HOUR,
             is_outgoing: false,
             nick: 'reed',
-            content: content('Anyone got Tcl 9 running under Emscripten yet?'),
+            content: text('Anyone got Tcl 9 running under Emscripten yet?'),
         }),
         msg({
             timestamp: NOW - 4 * HOUR,
             is_outgoing: false,
             nick: 'mira',
-            content: content('The notifier is the whole problem. A browser thread cannot block.'),
+            content: text('The notifier is the whole problem. A browser thread cannot block.'),
         }),
         msg({
-            timestamp: NOW - 20 * 60_000,
+            timestamp: NOW - 20 * MINUTE,
             is_outgoing: false,
             nick: 'pavel',
-            content: content('ann is spiking it. Asyncify is the fallback.'),
+            content: text('ann is spiking it. Asyncify is the fallback.'),
         }),
     ],
 };
@@ -132,7 +150,7 @@ export const CHATS: ChatEntry[] = [
         name: 'Pavel',
         groupchat: false,
         autojoin: false,
-        last_activity: NOW - 12 * 60_000,
+        last_activity: NOW - 12 * MINUTE,
         unread: 1,
         unread_mentions: 0,
         approved: true,
@@ -143,7 +161,7 @@ export const CHATS: ChatEntry[] = [
         name: 'tacky',
         groupchat: true,
         autojoin: true,
-        last_activity: NOW - 20 * 60_000,
+        last_activity: NOW - 20 * MINUTE,
         unread: 3,
         unread_mentions: 1,
         approved: true,

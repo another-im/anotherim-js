@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
+import { messageBody } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
@@ -167,7 +168,7 @@ describe('boot', () => {
         await shell.updateComplete;
         const after = await child(shell, 'aim-chat-view');
         expect(after.querySelectorAll('aim-message-row')).toHaveLength(before + 1);
-        expect(store.state.messages.at(-1)!.content.body).toBe('typed in the browser');
+        expect(messageBody(store.state.messages.at(-1)!)).toBe('typed in the browser');
         await backend.stop();
     });
 });

@@ -99,7 +99,7 @@ export class Store {
         const acc = this.#state.activeAccount;
         this.#patch({ openChat: jid, messages: [] });
         if (!acc || !jid) return;
-        const messages = await this.api.messageHistory(acc, jid, { count: 100 });
+        const messages = await this.api.messageHistory(acc, jid, { limit: 100 });
         // A second click while the first read was in flight wins.
         if (this.#state.openChat !== jid) return;
         this.#patch({ messages });
@@ -168,13 +168,45 @@ export class Store {
             this.#patch({ messages: insert(this.#state.messages, m) });
         });
 
+        /*
+         * A field the event carries wins, **including when it is empty**.
+         *
+         * `server_status: ""` is not "no news": it is the whole of the good
+         * news, the server confirming it has the message, and `fail_reason: ""`
+         * is a failure being taken back. A `|| previous` fallback treats both
+         * as absent and keeps the old value, which left every message the
+         * backend had confirmed sitting on `pending` for ever.
+         */
+        const merge = (m: Message, args: Record<string, JsonValue | undefined>): Message => ({
+            ...m,
+            server_status: 'server_status' in args ? str(args.server_status) : m.server_status,
+            remote_status: 'remote_status' in args ? str(args.remote_status) : m.remote_status,
+            fail_reason: 'fail_reason' in args ? str(args.fail_reason) : m.fail_reason,
+        });
+
         this.#backend.on('message', 'Status', (args) => {
+            this.#patchMessage(num(args.timestamp), (m) => merge(m, args));
+        });
+
+        /*
+         * The server acknowledged a pending send.
+         *
+         * A separate event from `<Status>` because it can do something no other
+         * one does: when the server stored the message under a different
+         * stamp, `newtimestamp` is that stamp and the row has to be rekeyed to
+         * it -- the key is the timestamp, so anything later about this message
+         * arrives under the new one and would miss a row still filed under the
+         * old. `ChatModel::applyConfirmed` is the same handler on the Qt side.
+         *
+         * Not handling it at all was why an outgoing message never stopped
+         * saying "Sending": this is the only event that ends that state.
+         */
+        this.#backend.on('message', 'Confirmed', (args) => {
             const ts = num(args.timestamp);
+            const moved = num(args.newtimestamp);
             this.#patchMessage(ts, (m) => ({
-                ...m,
-                server_status: str(args.server_status) || m.server_status,
-                remote_status: str(args.remote_status) || m.remote_status,
-                fail_reason: str(args.fail_reason) || m.fail_reason,
+                ...merge(m, args),
+                timestamp: moved && moved !== ts ? moved : m.timestamp,
             }));
         });
 
@@ -184,10 +216,12 @@ export class Store {
         });
 
         this.#backend.on('message', 'Retracted', (args) => {
+            // A retracted row is a tombstone: the backend drops its `content`
+            // rather than blanking the body, so this does too.
             this.#patchMessage(num(args.timestamp), (m) => ({
                 ...m,
                 retracted: true,
-                content: { ...m.content, body: '' },
+                content: undefined,
             }));
         });
 

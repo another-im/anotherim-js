@@ -85,46 +85,66 @@ export class TackyApi {
         return this.backend.request<ChatEntry[]>('chatlist', 'get', { acc });
     }
 
+    /*
+     * Everything under `message` keys the conversation as **`chat`**, not
+     * `jid`. The account is `acc` and the conversation is `chat`, and the two
+     * are not interchangeable vocabulary: `taco`'s message module reads
+     * `-chat` and nothing else, so a `jid` here is not a wrong-looking request
+     * but an absent key -- `key "-chat" not known in dictionary`, thrown from
+     * inside the backend, after the request was accepted. The JID is still the
+     * argument this class takes; only the wire name differs, and this is the
+     * file that knows the difference.
+     */
+
     /** One window of a chat's history, newest last. */
-    messageHistory(acc: string, jid: string, opts: { before?: number; count?: number } = {}): Promise<Message[]> {
-        return this.backend.request<Message[]>('message', 'history', { acc, jid, ...opts });
+    messageHistory(
+        acc: string,
+        jid: string,
+        opts: { before?: number; after?: number; limit?: number } = {},
+    ): Promise<Message[]> {
+        return this.backend.request<Message[]>('message', 'history', { acc, chat: jid, ...opts });
     }
 
-    messageGoto(acc: string, jid: string, timestamp: number): Promise<GotoResult> {
-        return this.backend.request<GotoResult>('message', 'goto', { acc, jid, timestamp });
+    /** Jump to a point in time. `date` is the backend's name for it. */
+    messageGoto(acc: string, jid: string, date: number): Promise<GotoResult> {
+        return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date });
     }
 
     /** A notify: delivery is reported later as `message <Status>`. */
     messageSend(acc: string, jid: string, body: string): void {
-        this.backend.notify('message', 'send', { acc, jid, body });
+        this.backend.notify('message', 'send', { acc, chat: jid, body });
     }
 
     messageEdit(acc: string, jid: string, timestamp: number, body: string): void {
-        this.backend.notify('message', 'edit', { acc, jid, timestamp, body });
+        this.backend.notify('message', 'edit', { acc, chat: jid, timestamp, body });
     }
 
     messageRetract(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'retract', { acc, jid, timestamp });
+        this.backend.notify('message', 'retract', { acc, chat: jid, timestamp });
     }
 
     messageReact(acc: string, jid: string, timestamp: number, emoji: string): void {
-        this.backend.notify('message', 'react', { acc, jid, timestamp, emoji });
+        this.backend.notify('message', 'react', { acc, chat: jid, timestamp, emoji });
     }
 
     messageReactClear(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'reactClear', { acc, jid, timestamp });
+        this.backend.notify('message', 'reactClear', { acc, chat: jid, timestamp });
     }
 
     messageResend(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'resend', { acc, jid, timestamp });
+        this.backend.notify('message', 'resend', { acc, chat: jid, timestamp });
     }
 
-    messageCancel(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'cancel', { acc, jid, timestamp });
+    /**
+     * Drop a pending `history`/`goto`/`search` callback, by the `tag` the
+     * request carried. Not a way to unsend a message -- that is `retract`.
+     */
+    messageCancel(acc: string, tag: string): void {
+        this.backend.notify('message', 'cancel', { acc, tag });
     }
 
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'markOwnRead', { acc, jid, timestamp });
+        this.backend.notify('message', 'markOwnRead', { acc, chat: jid, timestamp });
     }
 
     // -- roster, presence, nicknames -----------------------------------
@@ -208,7 +228,7 @@ export class TackyApi {
     }
 
     omemoTrust(acc: string, jid: string, device: number, trust: string): void {
-        this.backend.notify('omemo', 'trust', { acc, jid, device, trust });
+        this.backend.notify('omemo', 'trust', { acc, jid, device, state: trust });
     }
 
     omemoPrepareChat(acc: string, jid: string): void {
@@ -217,12 +237,41 @@ export class TackyApi {
 
     // -- avatars -------------------------------------------------------
 
-    avatarData(acc: string, jid: string): Promise<string> {
-        return this.backend.request<string>('avatar', 'data', { acc, jid });
+    /**
+     * The published bytes, base64, addressed by the `hash` an `avatar <Update>`
+     * carried -- content-addressed, not by JID, and the backend never resizes.
+     */
+    avatarData(acc: string, hash: string): Promise<string> {
+        return this.backend.request<string>('avatar', 'data', { acc, hash });
     }
 
     avatarRefresh(acc: string, jid: string): void {
         this.backend.notify('avatar', 'refresh', { acc, jid });
+    }
+
+    // -- logging -------------------------------------------------------
+
+    /*
+     * The backend's own log, which is where the answer to "what is it doing?"
+     * lives. Records go to stderr, and in the worker build Emscripten forwards
+     * stderr to the page's console, so raising the level is the whole of
+     * turning verbose output on. `debug` adds `stanza in` / `stanza out` for
+     * every stanza in both directions.
+     */
+
+    /** `verbose`, `debug`, `info`, `warning` (the default), `error`, `fatal`, `none`. */
+    logSetLevel(level: string, obj?: string): void {
+        this.backend.notify('log', 'setlevel', obj ? { level, obj } : { level });
+    }
+
+    /** The threshold in force, for the whole log or for one object's subtree. */
+    logGetLevel(obj?: string): Promise<string> {
+        return this.backend.request<string>('log', 'getlevel', obj ? { obj } : {});
+    }
+
+    /** Put a line of the frontend's own into the backend's log. */
+    logWrite(level: string, text: string, obj = 'frontend'): void {
+        this.backend.notify('log', 'write', { level, text, obj });
     }
 
     // -- settings ------------------------------------------------------

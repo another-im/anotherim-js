@@ -179,16 +179,58 @@ describe('<aim-message-row>', () => {
 
     it('says a message was retracted instead of drawing an empty bubble', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = { ...base, retracted: true, content: { ...base.content, body: '' } };
+        // A tombstone as the backend sends one: retracted, and no content.
+        el.message = { ...base, retracted: true, content: undefined };
         await el.updateComplete;
         expect(text(el)).toContain('retracted');
     });
 
     it('ranks the peer receipt above the server status', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = { ...base, is_outgoing: true, server_status: 'sent', remote_status: 'read' };
+        // '' is the server having it; 'read' is the peer's later word on it.
+        el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'read' };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.tick--read')).toBeTruthy();
+    });
+
+    // The four values in message.tcl's header, and nothing else. '' is the
+    // success case -- every carbon and every archived row carries it, and
+    // reading it as "not one of the good ones" put a Sending ellipsis under
+    // the entire history.
+    it('reads an empty server status as sent, not as sending', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = { ...base, is_outgoing: true, server_status: '', remote_status: '' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('[title="Sent"]')).toBeTruthy();
+        expect(el.shadowRoot!.querySelector('[title="Sending"]')).toBeFalsy();
+    });
+
+    it('reads a missing server status the same way', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = { ...base, is_outgoing: true, server_status: undefined };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('[title="Sent"]')).toBeTruthy();
+    });
+
+    it('shows a message still in flight as sending', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = { ...base, is_outgoing: true, server_status: 'pending' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('[title="Sending"]')).toBeTruthy();
+    });
+
+    it('names an upload in flight as uploading', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = { ...base, is_outgoing: true, server_status: 'uploading' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('[title="Uploading"]')).toBeTruthy();
+    });
+
+    it('draws the peer receipt for the only value it has', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'delivered' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('[title="Delivered"]')).toBeTruthy();
     });
 
     it('marks a failed send', async () => {
@@ -204,7 +246,8 @@ describe('<aim-message-row>', () => {
             ...base,
             reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } },
             content: {
-                ...base.content,
+                type: 'media',
+                caption: 'a duck',
                 attachments: [
                     { url: 'https://x/y.jpg', path: '', type: 'image', name: 'y.jpg', size: 2048, mime: 'image/jpeg' },
                 ],
