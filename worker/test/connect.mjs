@@ -25,7 +25,10 @@ const check = (name, ok, detail = '') => {
 
 // ---- the peer ----------------------------------------------------------
 
-const peer = spawn(new URL('../peer/target/debug/fakepeer', import.meta.url).pathname, {
+// Where the Makefile built it: its own target/ here, or $CARGO_TARGET_DIR's
+// when the caller keeps every build tree out of the checkout.
+const peerBin = process.env.FAKEPEER ?? new URL('../peer/target/debug/fakepeer', import.meta.url).pathname;
+const peer = spawn(peerBin, {
     stdio: ['pipe', 'pipe', 'inherit'],
 });
 const lines = createInterface({ input: peer.stdout });

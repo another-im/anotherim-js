@@ -13,6 +13,9 @@ EMCONF   ?= emconfigure
 EMCMAKE  ?= emcmake
 EMMAKE   ?= emmake
 NODE     ?= node
+# The connection suite needs a global WebSocket, which node turned on by
+# default in 22; 20 (Debian stable's) has it behind a flag, since 20.10.
+NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.split(".")[0] < 22 ? "--experimental-websocket" : "")')
 PYTHON   ?= python3
 PORT     ?= 8099
 
@@ -21,12 +24,18 @@ ATCL     ?= ../../another-tcl-libs
 FFI      ?= ../../another-xmpp-ffi
 OMEMO    ?= ../../another-omemo
 CARGO    ?= cargo
-TCL_TAR  := $(TACKY)/_build/deps/tcl9.0.3-src.tar.gz
+# Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
+# which is under another-tacky/_build when the backend was built in-tree and
+# somewhere the caller names (the container's build-linux/deps) when it was
+# not. OpenSSL is fetched below if nothing has put it there.
+DEPS     ?= $(TACKY)/_build/deps
+SSL_DIR  ?= $(TACKY)/_build/openssl
+TCL_TAR  := $(DEPS)/tcl9.0.3-src.tar.gz
 BUILD    := build
 TCL_SRC  := $(BUILD)/tcl9.0.3
 TCL_OBJ  := $(BUILD)/tclwasm
 TCL_LIB  := $(TCL_OBJ)/libtcl9.0.a
-TCLLIB   := $(TACKY)/_build/deps/tcllib-2.0/modules
+TCLLIB   := $(DEPS)/tcllib-2.0/modules
 
 # The filesystem the interpreter sees, assembled here and preloaded into MEMFS.
 FS       := $(BUILD)/fs
@@ -44,12 +53,26 @@ FS       := $(BUILD)/fs
 # SQLite, which does compile under emcc and does run -- file-backed, WAL and
 # all. That is the whole reason the browser gets the real storage layer rather
 # than a second implementation of it.
+#
+# The wasm archive may come from a Rust other than the host's: a distribution
+# rustc has no wasm32-unknown-emscripten std, so the containerised build hands
+# over a rustup toolchain as WASM_CARGO (and its rustc as WASM_RUSTC, since a
+# proxy off PATH would otherwise run the distribution's) with a target tree of
+# its own, WASM_TARGET_DIR, so the two compilers never invalidate one cargo
+# directory. Only this archive is built that way: the peer and the Tauri
+# shell's embed test are host binaries and must come from the same Rust as
+# libtacky.a, or two standard libraries meet in one link. Everything lands
+# where cargo puts it -- under $CARGO_TARGET_DIR when the caller set one, else
+# in the workspace's and the peer's own target/.
 RUST_TGT := wasm32-unknown-emscripten
-RUST_OUT := ../../target/$(RUST_TGT)/debug
+WASM_CARGO      ?= $(CARGO)
+WASM_RUSTC      ?=
+WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),../../target)
+RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
 RUST_SRCS := $(shell find $(FFI)/src ../../another-xmpp-storage/src \
                           ../../another-xmpp-session/src -name '*.rs' 2>/dev/null)
-PEER_BIN := peer/target/debug/fakepeer
+PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fakepeer
 
 # ---------------------------------------------------------------------------
 # OMEMO.
@@ -71,8 +94,11 @@ PEER_BIN := peer/target/debug/fakepeer
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
 #   aomemo.c      the Tcl extension, linked in beside axs and axst.
-SSL_TAR  := $(TACKY)/_build/openssl/openssl-3.6.4.tar.gz
-SSL_SRC  := $(BUILD)/openssl-3.6.4
+SSL_VER  := 3.6.4
+SSL_TAR  := $(SSL_DIR)/openssl-$(SSL_VER).tar.gz
+SSL_URL  := https://github.com/openssl/openssl/releases/download/openssl-$(SSL_VER)/openssl-$(SSL_VER).tar.gz
+SSL_SHA256 := 9bffaa1ad1e07b354c21bd3324ec02fa15579f45a7d0494b3e74bc449b7333ef
+SSL_SRC  := $(BUILD)/openssl-$(SSL_VER)
 SSL_LIB  := $(SSL_SRC)/libcrypto.a
 LIBOMEMO_SRC := $(OMEMO)/third_party/libomemo-c
 LIBOMEMO_OBJ := $(BUILD)/libomemo
@@ -114,6 +140,8 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #   ASYNCIFY      hands the thread back to JavaScript inside `vwait`
 #   js/fsync.js   makes fsync synchronous again; see that file, it is not
 #                 optional -- SQLite commits unwind the stack without it
+#   js/pthread_stub.js  pthread_kill for Emscripten 3.1, which has no stub of
+#                 its own in a threadless build; Tcl's select notifier names it
 #   websocket.js  the JavaScript half of Emscripten's WebSocket API, which the
 #                 session driver in another-xmpp-session/src/browser binds
 #   idbfs.js      the IndexedDB-backed filesystem, which is what makes an
@@ -123,7 +151,8 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS \
-           --js-library js/fsync.js -lwebsocket.js -lidbfs.js
+           --js-library js/fsync.js --js-library js/pthread_stub.js \
+           -lwebsocket.js -lidbfs.js
 # The Emscripten notifier is ours but not this client's: it is Tcl's C API with
 # nothing browser-client-specific in it, so it lives with the other Tcl C code
 # in another-tcl-libs and is compiled in from there (PROJECT.md 3).
@@ -166,23 +195,23 @@ test: test-spike test-boot test-omemo test-connect test-host
 
 ## test-spike: the event-loop spike
 test-spike: $(BUILD)/spike.mjs
-	$(NODE) test/spike.mjs
+	$(NODE) $(NODE_FLAGS) test/spike.mjs
 
 ## test-boot: the script library, tcllib and Tacky's own packages
 test-boot: $(BUILD)/tclboot.mjs
-	$(NODE) test/boot.mjs
+	$(NODE) $(NODE_FLAGS) test/boot.mjs
 
 ## test-omemo: the ratchet -- OpenSSL, libomemo-c and another-omemo under wasm
 test-omemo: $(BUILD)/tclboot.mjs
-	$(NODE) test/omemo.mjs
+	$(NODE) $(NODE_FLAGS) test/omemo.mjs
 
 ## test-connect: a real XMPP session against the in-process peer
 test-connect: $(BUILD)/tclboot.mjs $(PEER_BIN)
-	$(NODE) test/connect.mjs
+	FAKEPEER=$(abspath $(PEER_BIN)) $(NODE) $(NODE_FLAGS) test/connect.mjs
 
 ## test-host: the JSON protocol over the worker's own pipe
 test-host: $(BUILD)/tacky.mjs
-	$(NODE) test/host.mjs
+	$(NODE) $(NODE_FLAGS) test/host.mjs
 
 ## peer: the fake XMPP server the connection test dials (a host binary)
 peer: $(PEER_BIN)
@@ -198,7 +227,7 @@ serve: $(BUILD)/spike.mjs
 	@echo "open http://localhost:$(PORT)/web/"
 	@$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1
 
-$(BUILD)/spike.mjs: src/spike.c $(NOTIFY_SRC) js/fsync.js $(TCL_LIB)
+$(BUILD)/spike.mjs: src/spike.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createSpike $(INCLUDES) \
 	    src/spike.c $(NOTIFY)/tclemnotify.c $(TCL_LIB) -o $@
 
@@ -238,10 +267,16 @@ $(FS)/.stamp: $(TCL_SRC)/unix/configure $(STAGED_SRCS)
 # `build_generated` before `libcrypto.a`, and not only for tidiness: opensslv.h
 # and the rest are generated from templates, and every source includes one of
 # them, so a parallel build without it fails on all of them at once.
+# The tarball is the desktop build's when it left one, and fetched -- pinned by
+# checksum, as another-zippy pins its own -- when nothing did: the backend's
+# native build takes OpenSSL from the distribution now and downloads no source.
+$(SSL_TAR):
+	mkdir -p $(dir $@)
+	curl -sSLf -o $@.part $(SSL_URL)
+	echo "$(SSL_SHA256)  $@.part" | sha256sum -c -
+	mv $@.part $@
+
 $(SSL_LIB): $(SSL_TAR)
-	@test -f "$(SSL_TAR)" || { \
-	    echo "$(SSL_TAR) is missing. Fetch it with the backend's own build:"; \
-	    echo "    make -C $(TACKY) lib"; exit 1; }
 	mkdir -p $(BUILD)
 	rm -rf $(SSL_SRC)
 	tar -xzf $(SSL_TAR) -C $(BUILD)
@@ -293,21 +328,23 @@ rust: $(FFI_A)
 # there is no thread boundary for a panic to stop at, and a half-unwound
 # interpreter is worse than a dead one.
 $(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml
-	cd $(FFI) && RUSTFLAGS="-C panic=abort" $(CARGO) rustc --target $(RUST_TGT) \
+	cd $(FFI) && CARGO_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)) \
+	    $(if $(WASM_RUSTC),RUSTC=$(WASM_RUSTC)) RUSTFLAGS="-C panic=abort" \
+	    $(WASM_CARGO) rustc --target $(RUST_TGT) \
 	    --no-default-features --features browser --crate-type staticlib
 
 # The same ingredients as tclboot, a different entry point: that one exposes a
 # bare interpreter for the tests to poke at, this one boots the backend and
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
-$(BUILD)/tacky.mjs: src/tacky.c $(NOTIFY_SRC) js/fsync.js \
+$(BUILD)/tacky.mjs: src/tacky.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
                     $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
-$(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js \
+$(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
                       $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
@@ -320,7 +357,8 @@ $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js \
 $(TCL_SRC)/unix/configure: $(TCL_TAR)
 	@test -f "$(TCL_TAR)" || { \
 	    echo "$(TCL_TAR) is missing. Fetch it with the backend's own build:"; \
-	    echo "    make -C $(TACKY) lib"; exit 1; }
+	    echo "    make -C $(TACKY) lib"; \
+	    echo "or name another-zippy's DEPSDIR: make DEPS=<dir>"; exit 1; }
 	mkdir -p $(BUILD)
 	tar -xzf $(TCL_TAR) -C $(BUILD)
 	touch $@

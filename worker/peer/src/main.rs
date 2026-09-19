@@ -49,6 +49,10 @@ fn main() {
                 PeerEvent::AckRequested(h) => format!("ack-requested {h}"),
                 PeerEvent::Compressed => "compressed".to_owned(),
                 PeerEvent::TlsEstablished => "tls".to_owned(),
+                // The client's stream footer: it left politely (a hibernated
+                // session is one that dropped the socket instead). `closed`
+                // follows either way.
+                PeerEvent::FooterReceived => "footer".to_owned(),
                 PeerEvent::Closed => "closed".to_owned(),
             };
             println!("{line}");
