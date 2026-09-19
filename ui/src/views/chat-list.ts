@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { messagePreview, type ChatEntry } from '../protocol/model.js';
 import { shortJid, stamp } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
@@ -11,7 +11,10 @@ import './avatar.js';
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
  * whole row whenever anything about it changes, so the list is re-sorted on
- * arrival rather than recomputed from messages.
+ * arrival rather than recomputed from messages. That includes an edit,
+ * retraction or delivery mark on the newest message, which the row carries
+ * whole as `last_message` and previews under the name; a chat with no history
+ * shows its JID there instead.
  */
 @customElement('aim-chat-list')
 export class AimChatList extends LitElement {
@@ -157,12 +160,13 @@ export class AimChatList extends LitElement {
 
     #row(c: ChatEntry) {
         const name = c.name || shortJid(c.jid);
+        const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button @click=${() => this.#open(c.jid)}>
                 <aim-avatar .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="preview">${c.last_message || c.jid}</span>
+                    <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">
                     <span class="when">${stamp(c.last_activity)}</span>

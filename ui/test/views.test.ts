@@ -149,6 +149,24 @@ describe('<aim-chat-list>', () => {
         expect(el.shadowRoot!.querySelector('.badge--mention')).toBeTruthy();
     });
 
+    it('previews each chat\'s newest message under its name, and the JID with no history', async () => {
+        const el = await mount(document.createElement('aim-chat-list'));
+        el.chats = [
+            {
+                ...CHATS[0]!,
+                last_message: {
+                    ...CHATS[0]!.last_message!,
+                    is_outgoing: true,
+                    content: { type: 'text', body: 'see you' },
+                },
+            },
+            { ...CHATS[2]!, last_message: undefined },
+        ];
+        await el.updateComplete;
+        const previews = [...el.shadowRoot!.querySelectorAll('.preview')].map((p) => p.textContent?.trim());
+        expect(previews).toEqual(['You: see you', 'mira@example.org']);
+    });
+
     it('filters by name and by JID', async () => {
         const el = await mount(document.createElement('aim-chat-list'));
         el.chats = CHATS;

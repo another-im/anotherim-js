@@ -200,6 +200,14 @@ export const HISTORY: Record<string, Message[]> = {
     ],
 };
 
+/**
+ * A chat's newest message, as the real `chatlist` carries it: whole, and the
+ * one `last_activity` is the stamp of. Undefined for a chat with no history.
+ */
+function tail(jid: string): Message | undefined {
+    return [...(HISTORY[jid] ?? [])].sort((a, b) => a.timestamp - b.timestamp).at(-1);
+}
+
 export const CHATS: ChatEntry[] = [
     {
         jid: 'pavel@another.im',
@@ -207,6 +215,7 @@ export const CHATS: ChatEntry[] = [
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 12 * MINUTE,
+        last_message: tail('pavel@another.im'),
         unread: 1,
         unread_mentions: 0,
         approved: true,
@@ -218,6 +227,7 @@ export const CHATS: ChatEntry[] = [
         groupchat: true,
         autojoin: true,
         last_activity: NOW - 20 * MINUTE,
+        last_message: tail('tacky@conference.another.im'),
         unread: 3,
         unread_mentions: 1,
         approved: true,
@@ -229,6 +239,7 @@ export const CHATS: ChatEntry[] = [
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 25 * HOUR,
+        last_message: tail('mira@example.org'),
         unread: 0,
         unread_mentions: 0,
         approved: true,

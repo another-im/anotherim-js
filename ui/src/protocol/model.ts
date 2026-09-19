@@ -35,6 +35,8 @@ export interface Message {
     fail_reason?: string;
     encryption?: string;
     jid?: string;
+    /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
+    from_jid?: string;
     nick?: string;
     own_id?: string;
 }
@@ -150,6 +152,65 @@ export function messageAttachments(m: Message): Attachment[] {
     return m.content?.attachments ?? [];
 }
 
+/**
+ * One line for a chat-list row: who said the newest message, then what.
+ *
+ * Own messages are prefixed "You:", a room-mate's with their nick; a 1:1
+ * peer gets none, since the row is already named after them. A tombstone
+ * reads as deleted, a caption-less attachment as what it is, a logged call
+ * as how it went. Whitespace collapses and anything past `limit` is cut
+ * with an ellipsis. The same rule as tacky's `message_preview` and the Qt
+ * client's `ChatListModel::previewOf`: the backend ships the message whole
+ * (`chat_entry.last_message`) and the words are the frontend's.
+ */
+export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
+    const call = messageCall(m);
+    let text: string;
+    if (m.retracted) text = 'Message deleted';
+    else if (call) text = callPreview(call);
+    else {
+        text = messageBody(m);
+        if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    if ([...text].length > limit) text = [...text].slice(0, limit - 1).join('') + '\u2026';
+    // A call is not said by anyone; the row's name already says who with.
+    let who = '';
+    if (!call) {
+        if (m.is_outgoing) who = 'You';
+        else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
+    }
+    return who && text ? `${who}: ${text}` : text;
+}
+
+/** A caption-less attachment list: "Photo", the file's name, or a count. */
+export function attachmentPreview(attachments: Attachment[]): string {
+    if (attachments.length === 0) return '';
+    if (attachments.length > 1) return `${attachments.length} attachments`;
+    const att = attachments[0]!;
+    if (att.type === 'image') return 'Photo';
+    return att.name || 'File';
+}
+
+/** How a logged call went, in the words `<aim-call-log-row>` uses, short. */
+function callPreview(call: CallLog): string {
+    const glyph = call.video ? '\u{1f4f9}' : '\u260e';
+    switch (call.state) {
+        case 'missed':
+            return `${glyph} Missed call`;
+        case 'unanswered':
+            return `${glyph} No answer`;
+        case 'declined':
+            return `${glyph} ${call.direction === 'out' ? 'Call declined by contact' : 'Call declined'}`;
+        case 'failed':
+            return `${glyph} Call failed`;
+        case 'other_device':
+            return `${glyph} Answered on another device`;
+        default:
+            return `${glyph} ${call.direction === 'out' ? 'Outgoing call' : 'Incoming call'}`;
+    }
+}
+
 export interface Attachment {
     url: string;
     path: string;
@@ -238,8 +299,12 @@ export interface ChatEntry {
     unread_mentions: number;
     approved: boolean;
     groups: string[];
-    /** Untyped in the table, so a string. */
-    last_message?: string;
+    /**
+     * The chat's newest message, whole, in the shape `message/history`
+     * returns; absent when the chat has no history. What the row previews
+     * from (see {@link messagePreview}) without a history call per row.
+     */
+    last_message?: Message;
     acc?: string;
 }
 

@@ -230,6 +230,13 @@ export class MockTransport implements Transport {
                     row.retracted = true;
                     row.content = undefined; // a tombstone carries no payload
                     this.#emit('message', 'Retracted', { acc, jid, timestamp: row.timestamp });
+                    // The real backend re-emits the chat's row when its
+                    // newest message changes, and only then.
+                    const chat = this.#chats.find((c) => c.jid === jid);
+                    if (chat?.last_message?.timestamp === row.timestamp) {
+                        chat.last_message = row;
+                        this.#emit('chatlist', 'Item', { acc, item: chat as unknown as JsonValue });
+                    }
                 }
                 return null;
             }
@@ -406,7 +413,7 @@ export class MockTransport implements Transport {
             content,
         };
         (this.#history[jid] ??= []).push(row);
-        this.#touch(jid, timestamp, 0);
+        this.#touch(jid, row, 0);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
         // The real progression, in the real vocabulary: the server confirming
         // it is a `<Confirmed>` carrying an *empty* `server_status` -- there is
@@ -450,7 +457,7 @@ export class MockTransport implements Transport {
             content: { type: 'text', body: 'The storage crate, mostly -- rusqlite is unconditional.' },
         };
         (this.#history[jid] ??= []).push(row);
-        this.#touch(jid, timestamp, 1);
+        this.#touch(jid, row, 1);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
         this.#emit('notify', 'Notify', { acc: ACCOUNT, jid, timestamp, nick: 'Pavel', unread: 1, mention: false });
     }
@@ -545,7 +552,8 @@ export class MockTransport implements Transport {
         return pc;
     }
 
-    #touch(jid: string, at: number, unread: number): void {
+    /** A new newest message: the chat's row carries it, as the real `chatlist <Item>` does. */
+    #touch(jid: string, tail: Message, unread: number): void {
         let chat = this.#chats.find((c) => c.jid === jid);
         if (!chat) {
             chat = {
@@ -553,7 +561,7 @@ export class MockTransport implements Transport {
                 name: jid.split('@')[0] ?? jid,
                 groupchat: false,
                 autojoin: false,
-                last_activity: at,
+                last_activity: tail.timestamp,
                 unread: 0,
                 unread_mentions: 0,
                 approved: true,
@@ -561,7 +569,8 @@ export class MockTransport implements Transport {
             };
             this.#chats.push(chat);
         }
-        chat.last_activity = at;
+        chat.last_activity = tail.timestamp;
+        chat.last_message = tail;
         chat.unread += unread;
         this.#emit('chatlist', 'Item', { acc: ACCOUNT, item: chat as unknown as JsonValue });
     }
