@@ -27,9 +27,10 @@ CARGO    ?= cargo
 # Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
 # somewhere the caller names (the container's build-linux/deps) when it was
-# not. OpenSSL is fetched below if nothing has put it there.
+# not; LIBRESSL_DIR is build.mk's LIBRESSL_BUILD, and the tarball is fetched
+# below if nothing has put it there.
 DEPS     ?= $(TACKY)/_build/deps
-SSL_DIR  ?= $(TACKY)/_build/openssl
+LIBRESSL_DIR ?= $(TACKY)/_build/libressl
 TCL_TAR  := $(DEPS)/tcl9.0.3-src.tar.gz
 BUILD    := build
 TCL_SRC  := $(BUILD)/tcl9.0.3
@@ -81,11 +82,10 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 # (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
 # nothing in it is a double ratchet). Four layers, bottom up:
 #
-#   libcrypto     OpenSSL, from the same tarball another-zippy fetched for the desktop
-#                 build, configured again for wasm. `no-asm` because there is
-#                 no wasm assembly to choose, `no-threads` because this build
-#                 has none, and `no-sock`/`no-dso`/`no-engine` because a page
-#                 has no sockets to open and nothing to dlopen.
+#   libcrypto     LibreSSL, the tree's crypto library (PROJECT.md 10.41), from
+#                 the tarball build.mk pins, configured again for wasm through
+#                 its cmake tree: only the crypto target, no apps, no tests,
+#                 no assembly (there is no wasm assembly to choose).
 #   libomemo-c    the ratchet itself (libsignal-protocol-c), which takes its
 #                 crypto through a provider interface and so needs no OpenSSL
 #                 of its own -- another-omemo supplies the provider.
@@ -94,12 +94,14 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
 #   aomemo.c      the Tcl extension, linked in beside axs and axst.
-SSL_VER  := 3.6.4
-SSL_TAR  := $(SSL_DIR)/openssl-$(SSL_VER).tar.gz
-SSL_URL  := https://github.com/openssl/openssl/releases/download/openssl-$(SSL_VER)/openssl-$(SSL_VER).tar.gz
-SSL_SHA256 := 9bffaa1ad1e07b354c21bd3324ec02fa15579f45a7d0494b3e74bc449b7333ef
-SSL_SRC  := $(BUILD)/openssl-$(SSL_VER)
-SSL_LIB  := $(SSL_SRC)/libcrypto.a
+# The version and checksum are build.mk's; keep them in step.
+SSL_VER  := 4.3.2
+SSL_TAR  := $(LIBRESSL_DIR)/libressl-$(SSL_VER).tar.gz
+SSL_URL  := https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-$(SSL_VER).tar.gz
+SSL_SHA256 := edf01aee24c65d69e6a9efcb9d44bcda682ff9d4f3bbbd95e794e1dfa90847b5
+SSL_SRC  := $(BUILD)/libressl-$(SSL_VER)
+SSL_OBJ  := $(BUILD)/libressl
+SSL_LIB  := $(SSL_OBJ)/crypto/libcrypto.a
 LIBOMEMO_SRC := $(OMEMO)/third_party/libomemo-c
 LIBOMEMO_OBJ := $(BUILD)/libomemo
 LIBOMEMO_LIB := $(LIBOMEMO_OBJ)/src/libomemo-c.a
@@ -256,20 +258,13 @@ $(FS)/.stamp: $(TCL_SRC)/unix/configure $(STAGED_SRCS)
 	cp $(EMBED_TCL) $(FS)/tcl/bin/
 	touch $@
 
-# OpenSSL, for wasm.
+# LibreSSL's libcrypto, for wasm.
 #
-# `--cross-compile-prefix=` undoes what emconfigure does here: it exports
-# CROSS_COMPILE, and OpenSSL's Configure prepends that to CC, so the generated
-# Makefile calls `$(CROSS_COMPILE)/usr/share/emscripten/emcc` -- a path with
-# the prefix glued onto the front of an already absolute one, and a build that
-# fails on its first object with "not found".
-#
-# `build_generated` before `libcrypto.a`, and not only for tidiness: opensslv.h
-# and the rest are generated from templates, and every source includes one of
-# them, so a parallel build without it fails on all of them at once.
-# The tarball is the desktop build's when it left one, and fetched -- pinned by
-# checksum, as another-zippy pins its own -- when nothing did: the backend's
-# native build takes OpenSSL from the distribution now and downloads no source.
+# Its cmake tree knows Emscripten (it turns assembly off and skips what a page
+# has no use for), so this is the same configure as the desktop build's minus
+# apps and tests, and only the `crypto` target is built: aomemo needs no TLS.
+# The tarball is the desktop build's when it left one (build.mk's
+# LIBRESSL_BUILD), and fetched -- pinned by checksum -- when nothing did.
 $(SSL_TAR):
 	mkdir -p $(dir $@)
 	curl -sSLf -o $@.part $(SSL_URL)
@@ -278,14 +273,13 @@ $(SSL_TAR):
 
 $(SSL_LIB): $(SSL_TAR)
 	mkdir -p $(BUILD)
-	rm -rf $(SSL_SRC)
+	rm -rf $(SSL_SRC) $(SSL_OBJ)
 	tar -xzf $(SSL_TAR) -C $(BUILD)
-	cd $(SSL_SRC) && $(EMCONF) ./Configure linux-generic32 \
-	    no-asm no-shared no-threads no-dso no-engine no-afalgeng \
-	    no-tests no-ui-console no-sock no-legacy \
-	    -DOPENSSL_NO_SECURE_MEMORY --cross-compile-prefix=
-	cd $(SSL_SRC) && $(EMMAKE) $(MAKE) build_generated
-	cd $(SSL_SRC) && $(EMMAKE) $(MAKE) libcrypto.a
+	$(EMCMAKE) cmake -S $(SSL_SRC) -B $(SSL_OBJ) \
+	    -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+	    -DBUILD_SHARED_LIBS=OFF -DLIBRESSL_APPS=OFF -DLIBRESSL_TESTS=OFF \
+	    -DENABLE_ASM=OFF -DCMAKE_C_FLAGS="-O2 -fexceptions"
+	cmake --build $(SSL_OBJ) --target crypto -j
 
 # The ratchet. Its own cmake tree, which is portable as it stands -- the only
 # thing it is told is where the vendored protobuf-c headers are, the same thing
