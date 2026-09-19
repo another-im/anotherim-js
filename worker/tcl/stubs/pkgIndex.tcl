@@ -36,15 +36,23 @@
 # so it is no longer staged here. That is the whole of what retiring a stub
 # takes; nothing else in this file or in Tacky changed.
 #
-# Every command in the two that remain refuses. A stub that returned a
-# plausible value would turn a missing feature into corrupt state somewhere
-# downstream (PROJECT.md 2.4) -- an OMEMO stub that "encrypted" by returning
-# the plaintext is the example that writes itself, and the reason that one had
-# to become real rather than better.
+# `axcrypto` (2026-09-19) is a third kind of entry: not pending a port like
+# the two above, but permanent. It decrypts fpushEncrypted, which only ever
+# arrives via APNs/FCM waking a native process (ROADMAP-another-tacky.md #13)
+# -- there is no browser-side event to decrypt it for, so there is nothing to
+# port. It is here for the same load-order reason as the other two: taco_push
+# is one more module `lib/taco/taco.tcl` sources unconditionally.
+#
+# Every command in every stub here refuses. A stub that returned a plausible
+# value would turn a missing feature into corrupt state somewhere downstream
+# (PROJECT.md 2.4) -- an OMEMO stub that "encrypted" by returning the
+# plaintext is the example that writes itself, and the reason that one had to
+# become real rather than better.
 set dir [file dirname [info script]]
 foreach {pkg file} {
     acurl    acurl.tcl
     tclwuffs tclwuffs.tcl
+    axcrypto axcrypto.tcl
 } {
     package ifneeded $pkg 0.0 [list source [file join $dir $file]]
 }

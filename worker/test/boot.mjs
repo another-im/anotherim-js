@@ -127,8 +127,14 @@ check(
  * `aomemo`, `acurl` and `tclwuffs` are stubbed (tcl/stubs), so they no longer
  * appear here; the a/v extensions were already stubbed upstream. `acurl` and
  * the a/v three are not ports at all -- a browser has fetch and it has WebRTC.
+ *
+ * `axcrypto` is not a port at all either: it decrypts fpushEncrypted, and
+ * that only ever arrives out-of-band of a live session, via APNs/FCM waking a
+ * native process (ROADMAP-another-tacky.md #13) -- a browser has neither. Web
+ * Push, if this client ever gets it, is a different protocol with its own
+ * encryption (RFC 8291), not fpush's.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'axst', 'axs', 'acurl', 'Thread'];
+const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'axst', 'axs', 'acurl', 'axcrypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'axstore', 'taco']) {
