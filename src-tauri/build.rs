@@ -35,8 +35,21 @@ fn main() {
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
     // -- the Qt client gets that from its own link driver and a Rust binary
     // does not, which is why stdc++ is named here.
-    for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
-        println!("cargo:rustc-link-lib=dylib={lib}");
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "macos" {
+        for lib in ["z", "m", "pthread", "c++"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
+        // CoreFoundation for Tcl's CFRunLoop notifier, Security for the
+        // system trust store rustls reads, SystemConfiguration for the
+        // proxy settings libcurl asks macOS about.
+        for fw in ["CoreFoundation", "Security", "SystemConfiguration"] {
+            println!("cargo:rustc-link-lib=framework={fw}");
+        }
+    } else {
+        for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
     }
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
