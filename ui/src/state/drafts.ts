@@ -1,0 +1,174 @@
+import type { Message } from '../protocol/model.js';
+import { messageAttachments, messageBody } from '../protocol/model.js';
+import type { Store } from './store.js';
+
+/**
+ * What the composer holds for each chat: the half-written text, the message
+ * being answered or edited, and the files queued to go with it -- the Qt
+ * client's `ChatSession`, kept per chat so that leaving one and coming back
+ * finds it as it was (`porting-from-qt.md` M).
+ *
+ * A reply and an edit are exclusive, as there. Editing stashes the draft it
+ * displaces and gives it back when the edit is sent or cancelled; a second
+ * edit straight after the first keeps the first stash, which is still the
+ * reader's own words rather than the message being left.
+ */
+
+export interface ReplyTarget {
+    ts: number;
+    /** One line of what is being answered: its text, else its file's name. */
+    body: string;
+    outgoing: boolean;
+    /** Who wrote it, as the row names them (`from_jid`). */
+    author: string;
+}
+
+/** A file picked but not sent yet: the tray over the field (`ChatSession::attach`). */
+export interface QueuedFile {
+    id: string;
+    file: File;
+    name: string;
+    size: number;
+    mime: string;
+    /** An object URL for an image, so the tray shows the picture. */
+    preview: string;
+}
+
+export interface Draft {
+    text: string;
+    reply: ReplyTarget | null;
+    /** The stamp of the own message being edited, or 0. */
+    editing: number;
+    tray: QueuedFile[];
+}
+
+const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [] };
+
+type Listener = () => void;
+
+export class Drafts {
+    #store: Store;
+    #drafts = new Map<string, Draft>();
+    /** The draft an edit displaced, per chat; absent when no edit is up. */
+    #stash = new Map<string, string>();
+    #listeners = new Set<Listener>();
+    #seq = 0;
+
+    constructor(store: Store) {
+        this.#store = store;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    get(acc: string, jid: string): Draft {
+        return this.#drafts.get(key(acc, jid)) ?? EMPTY;
+    }
+
+    setText(acc: string, jid: string, text: string): void {
+        if (this.get(acc, jid).text === text) return;
+        this.#put(acc, jid, { text });
+    }
+
+    /** Answer a message: the banner goes up, the draft stays. */
+    replyTo(acc: string, jid: string, m: Message): void {
+        this.cancelEdit(acc, jid);
+        this.#put(acc, jid, {
+            reply: { ts: m.timestamp, body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
+        });
+    }
+
+    cancelReply(acc: string, jid: string): void {
+        if (this.get(acc, jid).reply) this.#put(acc, jid, { reply: null });
+    }
+
+    /** Put an own message's words in the field; sending sends an edit. */
+    edit(acc: string, jid: string, m: Message): void {
+        const k = key(acc, jid);
+        const d = this.get(acc, jid);
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, text: messageBody(m) });
+    }
+
+    cancelEdit(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        if (!this.get(acc, jid).editing) return;
+        const back = this.#stash.get(k) ?? '';
+        this.#stash.delete(k);
+        this.#put(acc, jid, { editing: 0, text: back });
+    }
+
+    /** Queue files for the next send, in the order they were picked. */
+    attach(acc: string, jid: string, files: Iterable<File>): void {
+        const add: QueuedFile[] = [];
+        for (const file of files) {
+            add.push({
+                id: `q-${++this.#seq}`,
+                file,
+                name: file.name,
+                size: file.size,
+                mime: file.type,
+                preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+            });
+        }
+        if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
+    }
+
+    unattach(acc: string, jid: string, id: string): void {
+        const tray = this.get(acc, jid).tray;
+        const gone = tray.find((f) => f.id === id);
+        if (!gone) return;
+        if (gone.preview) URL.revokeObjectURL(gone.preview);
+        this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
+    }
+
+    /** Whether Send would do anything: words, or files in the tray. */
+    canSend(acc: string, jid: string): boolean {
+        const d = this.get(acc, jid);
+        return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0;
+    }
+
+    /**
+     * Send the open chat's draft, as `ChatSession::sendDraft`: an edit goes
+     * out as an edit; otherwise one message per queued file, in order --
+     * tacky attaches one file to a message -- then the words, carrying the
+     * reply. The banner goes either way: left up, it would thread the next
+     * message instead.
+     */
+    send(acc: string, jid: string): void {
+        const d = this.get(acc, jid);
+        const body = d.text.trim();
+        if (d.editing) {
+            if (!body) return;
+            this.#store.api.messageEdit(acc, jid, d.editing, body);
+            // The field gets back what the edit displaced.
+            this.cancelEdit(acc, jid);
+            return;
+        }
+        if (!body && !d.tray.length) return;
+        if (d.tray.length) {
+            this.#store.sendFile(d.tray.map((f) => f.file));
+            for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
+        }
+        if (body) this.#store.send(body, d.reply?.ts ?? 0);
+        this.#put(acc, jid, { text: '', tray: [], reply: null });
+    }
+
+    #put(acc: string, jid: string, part: Partial<Draft>): void {
+        this.#drafts.set(key(acc, jid), { ...this.get(acc, jid), ...part });
+        for (const fn of [...this.#listeners]) fn();
+    }
+}
+
+/** What a message reads as in a banner or on the clipboard: its words, else its file. */
+export function label(m: Message): string {
+    const body = messageBody(m);
+    if (body) return body;
+    return messageAttachments(m)[0]?.name ?? '';
+}
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${jid}`;
+}
