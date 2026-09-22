@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from 'vitest';
+import { AccountSettings } from '../src/state/account-settings.js';
+import { AccountsState, stateText } from '../src/state/accounts.js';
+import { Store } from '../src/state/store.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'me@another.im';
+
+async function setup() {
+    const { transport, backend } = await fakeBackend();
+    return { transport, store: new Store(backend) };
+}
+
+describe('AccountSettings', () => {
+    async function loaded(row: Record<string, string> = {}, nick = 'Me') {
+        const { transport, store } = await setup();
+        const s = new AccountSettings(store, ACC);
+        expect(transport.calls('account', 'get')[0]![0]).toEqual({ acc: ACC });
+        // Our own nick: the subject is the account itself.
+        expect(transport.calls('nick', 'get')[0]![0]).toEqual({ acc: ACC, jid: ACC });
+        transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'old', ...row });
+        transport.answer('nick', 'get', nick);
+        await flush();
+        return { transport, store, s };
+    }
+
+    it('reads the password, the WebSocket URL (missing is TCP) and the nick', async () => {
+        const { s } = await loaded();
+        expect([s.password, s.websocketUrl, s.nick]).toEqual(['old', '', 'Me']);
+    });
+
+    it('writes only what changed: the URL trimmed with account set, the password with account add', async () => {
+        const { transport, s } = await loaded({ websocket_url: 'wss://a/ws' });
+        const saved = vi.fn();
+        s.onSaved(saved);
+        s.save('new', 'Me', '  wss://b/ws ');
+        expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([{ acc: ACC, websocket_url: 'wss://b/ws' }]);
+        expect(transport.calls('account', 'add').map(([a]) => a)).toEqual([{ acc: ACC, password: 'new' }]);
+        // Both notifies: no token, and the save is done at once.
+        expect(transport.calls('account', 'add')[0]![1]).toBeUndefined();
+        expect(transport.calls('nick', 'set')).toHaveLength(0);
+        expect(s.status).toBe('Saved');
+        expect(saved).toHaveBeenCalledOnce();
+
+        // "" is the way back to TCP; an unchanged password is not re-sent.
+        s.save('new', 'Me', '');
+        expect(transport.calls('account', 'set').at(-1)![0]).toEqual({ acc: ACC, websocket_url: '' });
+        expect(transport.calls('account', 'add')).toHaveLength(1);
+    });
+
+    it('waits on nick set, a request, before calling the save done', async () => {
+        const { transport, s } = await loaded();
+        const saved = vi.fn();
+        s.onSaved(saved);
+        s.save('old', 'Duck');
+        const [args, token] = transport.calls('nick', 'set')[0]!;
+        expect(args).toEqual({ acc: ACC, nick: 'Duck' });
+        expect(token).toBeTypeOf('number');
+        expect([s.saving, s.status]).toEqual([true, 'Saving']);
+        expect(saved).not.toHaveBeenCalled();
+        transport.answer('nick', 'set', null);
+        await flush();
+        expect([s.saving, s.status, s.statusError]).toEqual([false, 'Saved', false]);
+        expect(saved).toHaveBeenCalledOnce();
+    });
+
+    it('reports a refused nick as the error it was, and stays open', async () => {
+        const { transport, s } = await loaded();
+        const saved = vi.fn();
+        s.onSaved(saved);
+        s.save('old', 'Duck');
+        transport.fail('nick', 'set', 'forbidden');
+        await flush();
+        expect([s.saving, s.status, s.statusError]).toEqual([false, 'forbidden', true]);
+        expect(saved).not.toHaveBeenCalled();
+    });
+
+    it('re-reads the nick on its own nick <Changed>, and when the account connects', async () => {
+        const { transport, s, store } = await loaded();
+        // `begin` is what wires the connected hooks.
+        void store.begin();
+        transport.event('nick', 'Changed', { acc: ACC, jid: 'someone@else' });
+        expect(transport.calls('nick', 'get')).toHaveLength(1);
+        transport.event('nick', 'Changed', { acc: ACC, jid: ACC });
+        expect(transport.calls('nick', 'get')).toHaveLength(2);
+        transport.answer('nick', 'get', 'Renamed');
+        await flush();
+        expect(s.nick).toBe('Renamed');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('nick', 'get')).toHaveLength(3);
+    });
+
+    it('publishes a picture as a request, narrates <Progress>, and says nothing on success', async () => {
+        const { transport, s } = await loaded();
+        s.publishAvatar({ data: 'iVBORw0K', width: 128, height: 128 });
+        expect(transport.calls('avatar', 'publish')[0]![0]).toEqual({
+            acc: ACC,
+            data: 'iVBORw0K',
+            type: 'image/png',
+            width: 128,
+            height: 128,
+        });
+        expect([s.avatarBusy, s.avatarStatus]).toEqual([true, 'Publishing']);
+        transport.event('avatar', 'Progress', { acc: ACC, message: 'Uploading avatar data...' });
+        expect(s.avatarStatus).toBe('Uploading avatar data...');
+        // Another account's progress is not ours.
+        transport.event('avatar', 'Progress', { acc: 'other@x', message: 'nope' });
+        expect(s.avatarStatus).toBe('Uploading avatar data...');
+        transport.answer('avatar', 'publish', '');
+        await flush();
+        expect([s.avatarBusy, s.avatarStatus, s.avatarError]).toEqual([false, '', false]);
+    });
+
+    it('shows a rejected publish and a failed removal as errors', async () => {
+        const { transport, s } = await loaded();
+        s.publishAvatar({ data: 'x', width: 128, height: 128 });
+        transport.fail('avatar', 'publish', 'item-not-found');
+        await flush();
+        expect([s.avatarStatus, s.avatarError]).toEqual(['item-not-found', true]);
+        s.clearAvatar();
+        expect(transport.calls('avatar', 'disable')[0]![0]).toEqual({ acc: ACC });
+        expect(s.avatarStatus).toBe('Removing');
+        transport.answer('avatar', 'disable', '');
+        await flush();
+        expect(s.avatarStatus).toBe('');
+    });
+});
+
+describe('AccountsState', () => {
+    it('asks for the enabled ones with the integer 1, and pulls State and ConnError for each', async () => {
+        const { transport, store } = await setup();
+        const a = new AccountsState(store);
+        const lists = transport.calls('account', 'list').map(([args]) => args);
+        expect(lists).toEqual([{ enabled: 1 }, {}]);
+        expect(a.label(ACC)).toBe('checking…');
+        transport.deliver(['result', transport.calls('account', 'list')[1]![1]!, [ACC, 'off@x']]);
+        await flush();
+        expect(transport.calls('conn', 'pull').map(([args]) => args)).toEqual([
+            { acc: ACC, event: 'State' },
+            { acc: ACC, event: 'ConnError' },
+            { acc: 'off@x', event: 'State' },
+            { acc: 'off@x', event: 'ConnError' },
+        ]);
+        transport.deliver(['result', transport.calls('account', 'list')[0]![1]!, [ACC]]);
+        await flush();
+        // Enabled but no state yet is still a guess; disabled is known.
+        expect(a.label(ACC)).toBe('checking…');
+        expect(a.label('off@x')).toBe('disabled');
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        expect(a.label(ACC)).toBe('connecting…');
+        transport.event('conn', 'AuthError', { acc: ACC });
+        expect(a.label(ACC)).toBe('sign-in failed');
+        transport.event('conn', 'ConnError', { acc: ACC });
+        expect(a.label(ACC)).toBe('connection failed');
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        expect(a.label(ACC)).toBe('reconnecting…');
+    });
+
+    it('follows <Enabled>/<Disabled>, and enables, disables and removes as notifies', async () => {
+        const { transport, store } = await setup();
+        const a = new AccountsState(store);
+        transport.answer('account', 'list', []);
+        transport.deliver(['result', transport.calls('account', 'list')[0]![1]!, []]);
+        await flush();
+        transport.event('account', 'Enabled', { acc: ACC });
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect([a.enabled(ACC), a.label(ACC)]).toEqual([true, 'connected']);
+        transport.event('account', 'Disabled', { acc: ACC });
+        expect(a.label(ACC)).toBe('disabled');
+        a.enable(ACC);
+        a.disable(ACC);
+        a.remove(ACC);
+        expect(transport.sent.slice(-3)).toEqual([
+            ['account', 'enable', { acc: ACC }],
+            ['account', 'disable', { acc: ACC }],
+            ['account', 'remove', { acc: ACC }],
+        ]);
+    });
+
+    it('has words for every state AccountRail.qml names', () => {
+        expect(stateText('', true, true)).toBe('offline');
+        expect(stateText('disconnected', true, true)).toBe('offline');
+        expect(stateText('authenticating', true, true)).toBe('authenticating…');
+        expect(stateText('binding', true, true)).toBe('binding…');
+        expect(stateText('connected', false, true)).toBe('disabled');
+        expect(stateText('connected', true, false)).toBe('checking…');
+    });
+});

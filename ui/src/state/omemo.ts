@@ -1,0 +1,197 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { OmemoTrust } from '../protocol/model.js';
+import type { Store } from './store.js';
+import { Observable } from './observable.js';
+
+/** One device as the trust list shows it. */
+export interface OmemoDevice {
+    device: number;
+    /** `trusted`, `untrusted`, `undecided` or `compromised`. */
+    trust: string;
+    fingerprint: string;
+    active: boolean;
+}
+
+/** The three verdicts a person can give; `compromised` is the backend's alone. */
+export type TrustChoice = 'trusted' | 'undecided' | 'untrusted';
+
+const CHOICES: readonly string[] = ['trusted', 'undecided', 'untrusted'];
+
+/** Whether a row's trust can be changed from here (`OmemoDevicesModel::Device::settable`). */
+export function settable(d: OmemoDevice): boolean {
+    return d.trust !== 'compromised';
+}
+
+/**
+ * One subject's OMEMO devices and what we make of each: the web twin of
+ * `OmemoDevicesModel`. The subject is a contact, or the account itself --
+ * then this device is left out of the list, and its own fingerprint and id
+ * are read so the page can show it on its own.
+ *
+ * Trust writes are notifies, one per device, and each comes back as a whole
+ * `omemo <TrustList>`, so the rows converge as those land rather than being
+ * patched here. Blind trust is per account and optimistic: the switch follows
+ * the click and `<BlindTrust>` confirms it.
+ *
+ * Everything is asked again when the account connects: the OMEMO store is
+ * built with the session, so what was asked before came back empty.
+ */
+export class OmemoDevices extends Observable {
+    readonly acc: string;
+    readonly jid: string;
+
+    #store: Store;
+    #all: OmemoDevice[] = [];
+    #rows: OmemoDevice[] = [];
+    #blindTrust = false;
+    #ownFingerprint = '';
+    #ownDevice = 0;
+    /** Bumped by every refresh, so a reply to an older one is dropped. */
+    #epoch = 0;
+
+    constructor(store: Store, acc: string, jid: string) {
+        super();
+        this.#store = store;
+        this.acc = acc;
+        this.jid = jid;
+        store.backend.on('omemo', 'TrustList', (args) => {
+            if (args.acc !== acc || args.jid !== jid) return;
+            this.#applyList(args.trustList);
+        });
+        store.backend.on('omemo', 'BlindTrust', (args) => {
+            if (args.acc !== acc) return;
+            this.#applyBlind(truthy(args.value));
+        });
+        store.onConnected((a) => {
+            if (a === acc) this.refresh();
+        });
+        this.refresh();
+    }
+
+    /** The account's own devices, rather than a contact's. */
+    get isOwn(): boolean {
+        return this.jid !== '' && this.jid === this.acc;
+    }
+
+    /** The rows to draw; for the account itself, without this device. */
+    get rows(): readonly OmemoDevice[] {
+        return this.#rows;
+    }
+
+    get blindTrust(): boolean {
+        return this.#blindTrust;
+    }
+
+    /** This device's key, hex; "" before the account first connected. Own subject only. */
+    get ownFingerprint(): string {
+        return this.#ownFingerprint;
+    }
+
+    get ownDevice(): number {
+        return this.#ownDevice;
+    }
+
+    /** How many rows a "Set all" would change; it is offered from two. */
+    get settableCount(): number {
+        return this.#rows.filter(settable).length;
+    }
+
+    /** The trust every changeable row shares, or "" when they differ. */
+    get commonTrust(): string {
+        let shared = '';
+        for (const d of this.#rows) {
+            if (!settable(d)) continue;
+            if (!shared) shared = d.trust;
+            else if (shared !== d.trust) return '';
+        }
+        return shared;
+    }
+
+    refresh(): void {
+        const epoch = ++this.#epoch;
+        const { acc, jid } = this;
+        // Whatever is on screen belongs to the session that just went.
+        this.#all = [];
+        this.#rows = [];
+        this.#ownFingerprint = '';
+        this.#ownDevice = 0;
+        this.changed();
+        if (!acc || !jid) return;
+        const api = this.#store.api;
+        const current = () => epoch === this.#epoch;
+        // A read that failed leaves the last rows that did arrive, which is
+        // better than an empty list reading as "this peer has no keys".
+        const quiet = () => undefined;
+        api.omemoTrustList(acc, jid).then((rows) => {
+            if (current()) this.#applyList(rows as unknown as JsonValue);
+        }, quiet);
+        api.omemoBlindTrust(acc).then((on) => {
+            if (current()) this.#applyBlind(truthy(on as unknown as JsonValue));
+        }, quiet);
+        if (!this.isOwn) return;
+        api.omemoOwnFingerprint(acc).then((fp) => {
+            if (!current()) return;
+            this.#ownFingerprint = typeof fp === 'string' ? fp : '';
+            this.changed();
+        }, quiet);
+        api.omemoDeviceId(acc).then((id) => {
+            if (!current()) return;
+            this.#ownDevice = Number(id) || 0;
+            // The list may have come first and still hold our own row.
+            this.#rows = this.#visible(this.#all);
+            this.changed();
+        }, quiet);
+    }
+
+    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. */
+    setTrust(device: number, state: TrustChoice): void {
+        if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
+        this.#store.api.omemoTrust(this.acc, this.jid, device, state);
+    }
+
+    /** One `trust` per changeable row not already there, as `setAllTrust` does. */
+    setAllTrust(state: TrustChoice): void {
+        for (const d of this.#rows) {
+            if (settable(d) && d.trust !== state) this.setTrust(d.device, state);
+        }
+    }
+
+    setBlindTrust(on: boolean): void {
+        if (this.#blindTrust === on) return;
+        this.#blindTrust = on;
+        this.changed();
+        if (this.acc) this.#store.api.omemoSetBlindTrust(this.acc, on);
+    }
+
+    #applyList(raw: JsonValue | undefined): void {
+        const list = Array.isArray(raw) ? (raw as unknown as OmemoTrust[]) : [];
+        this.#all = list.map((m) => ({
+            device: Number(m.device) || 0,
+            trust: String(m.trust ?? ''),
+            fingerprint: String(m.fingerprint ?? ''),
+            active: truthy(m.active as unknown as JsonValue),
+        }));
+        this.#rows = this.#visible(this.#all);
+        this.changed();
+    }
+
+    #applyBlind(on: boolean): void {
+        if (this.#blindTrust === on) return;
+        this.#blindTrust = on;
+        this.changed();
+    }
+
+    #visible(all: OmemoDevice[]): OmemoDevice[] {
+        if (!this.isOwn || !this.#ownDevice) return all;
+        return all.filter((d) => d.device !== this.#ownDevice);
+    }
+}
+
+/** The shared controller for one (account, subject) pair. */
+export function omemoDevices(store: Store, acc: string, jid: string): OmemoDevices {
+    return store.feature(`omemo:${acc}\n${jid}`, (s) => new OmemoDevices(s, acc, jid));
+}
+
+function truthy(v: JsonValue | undefined): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}

@@ -73,6 +73,32 @@ export interface AppState {
 
 type Listener = (state: AppState) => void;
 
+const openHooks = new Set<(store: Store) => void>();
+
+/**
+ * Run `fn` each time a store opens for business -- the storage gate has
+ * cleared, so every module is installed and `setting` answers. The Qt
+ * client's `AppController::applyStoredPreferences`: the app lock, the log
+ * switches and the preferences are stored rather than announced, so whoever
+ * holds them asks here. Registered at import time by a feature module, which
+ * has no store yet; a store already open runs it at once.
+ */
+export function onStoreOpen(fn: (store: Store) => void): () => void {
+    openHooks.add(fn);
+    for (const store of openStores) runOpenHook(fn, store);
+    return () => openHooks.delete(fn);
+}
+
+const openStores = new Set<Store>();
+
+function runOpenHook(fn: (store: Store) => void, store: Store): void {
+    try {
+        fn(store);
+    } catch (err) {
+        console.error('anotherim: a store-open hook threw', err);
+    }
+}
+
 /**
  * The single place backend events turn into view state.
  *
@@ -141,6 +167,8 @@ export class Store {
             ),
         );
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
+        // The autofetch policy follows Preferences as it is changed.
+        this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
         this.history = new ChatHistory(backend, this.api, {
             onMessages: (messages) => this.#patch({ messages }),
@@ -207,7 +235,17 @@ export class Store {
             this.#patch({ fatal: `storage.status did not answer: ${message(err)}` });
             return;
         }
+        this.#opened();
         await this.#loadAccounts();
+    }
+
+    /**
+     * Ask `storage status` again: after an unlock, a migration, or a request
+     * for one from Preferences (`StorageController::refresh`). Opens the app
+     * when the answer stops gating.
+     */
+    recheckStorage(): Promise<void> {
+        return this.#recheckStorage();
     }
 
     // -- commands the views call ---------------------------------------
@@ -488,7 +526,7 @@ export class Store {
             transfers: {},
         });
         this.history.close();
-        detach(this.#reseed(acc), 'reseed');
+        if (acc) detach(this.#reseed(acc), 'reseed');
     }
 
     // -- event wiring --------------------------------------------------
@@ -521,8 +559,10 @@ export class Store {
         }
 
         // The gate comes down on the backend's own say-so: `storage` is the one
-        // module installed while it is up, so nothing else could tell us.
-        for (const name of ['Unlocked', 'Status', 'Encrypted', 'Decrypted'] as const) {
+        // module installed while it is up, so nothing else could tell us. The
+        // two events `StorageController` re-asks on; a decrypt emits neither,
+        // which is why an action's reply is followed by a re-read too.
+        for (const name of ['Unlocked', 'MigrationComplete'] as const) {
             this.#backend.on('storage', name, () => detach(this.#recheckStorage(), 'storage.status'));
         }
 
@@ -579,8 +619,23 @@ export class Store {
         const status = await this.api.storageStatus();
         const gating = storageGating(status);
         const opening = this.#state.storageBlocked && !gating;
-        this.#patch({ storageStatus: status, storageBlocked: gating });
-        if (opening) await this.#loadAccounts();
+        /*
+         * Once open, never shut again. A `pending-encrypt` reached from a
+         * running app is a request for the next start, and honouring it here
+         * would put the gate up over a live session with every account
+         * connected -- `StorageController::gateActive` disarms on the first
+         * status that does not gate, for the same reason.
+         */
+        this.#patch({ storageStatus: status, storageBlocked: this.#state.storageBlocked && gating });
+        if (opening) {
+            this.#opened();
+            await this.#loadAccounts();
+        }
+    }
+
+    #opened(): void {
+        openStores.add(this);
+        for (const fn of [...openHooks]) runOpenHook(fn, this);
     }
 
     async #loadAccounts(): Promise<void> {
@@ -593,7 +648,14 @@ export class Store {
             this.#patch({ mediaEngine });
         }
         const accounts = await this.api.accountList();
-        const activeAccount = this.#state.activeAccount || accounts[0] || '';
+        const was = this.#state.activeAccount;
+        // A removed account is not one to keep showing.
+        if (was && !accounts.includes(was)) {
+            this.#patch({ accounts });
+            this.selectAccount(accounts[0] ?? '');
+            return;
+        }
+        const activeAccount = was || accounts[0] || '';
         this.#patch({ accounts, activeAccount });
         if (activeAccount) await this.#reseed(activeAccount);
     }

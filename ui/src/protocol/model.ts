@@ -487,7 +487,12 @@ export interface DataForm {
 }
 
 export interface FormField {
-    /** `var` on the wire; the answer is keyed by it. */
+    /**
+     * The field's name, which the answer is keyed by. `var` is what tacky's
+     * `form` dict calls it and what the wire carries; `name` is the older
+     * spelling this client's fixtures used. Read it through `fieldVar`.
+     */
+    var?: string;
     name?: string;
     /** XEP-0004 field type: `fixed`, `boolean`, `text-multi`, `list-single`, `list-multi`, `text-private`, `jid-single`, ... */
     type: string;
@@ -499,6 +504,11 @@ export interface FormField {
     options: Array<{ label: string; value: string }>;
     /** XEP-0221 media, which in practice is a registration CAPTCHA. */
     media?: { cid: string; type: string };
+}
+
+/** A field's name, whichever key carried it. */
+export function fieldVar(f: FormField): string {
+    return f.var ?? f.name ?? '';
 }
 
 /** `goto_result` -- a history window centred on one message. */

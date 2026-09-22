@@ -42,7 +42,8 @@ describe('boot', () => {
         shell.store = new Store(backend);
         document.body.replaceChildren(shell);
         await shell.updateComplete;
-        expect(shell.shadowRoot!.textContent).toContain('Opening your message store');
+        const gate = await child(shell, 'aim-storage-gate');
+        expect(gate.textContent).toContain('Opening your message store');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         await backend.stop();
     });
@@ -84,7 +85,8 @@ describe('boot', () => {
         await new Promise((r) => setTimeout(r, 600));
         await shell.updateComplete;
         const rail = await child(shell, 'aim-account-rail');
-        expect(rail.querySelector('.dot--connected')).toBeTruthy();
+        expect(rail.querySelector('.dot--good')).toBeTruthy();
+        expect(rail.querySelector('.slot')?.getAttribute('title')).toContain('connected');
         await backend.stop();
     });
 
@@ -118,8 +120,10 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it('fetches a registration form and renders every control in it', async () => {
-        const { shell, backend } = await boot();
+    it('signs up through register connect, form and submit, then signs the new account in', async () => {
+        const { shell, backend, store } = await boot();
+        const frames: string[] = [];
+        backend.on('register', null, (_a, _m, name) => frames.push(name));
         const rail = await child(shell, 'aim-account-rail');
         rail.querySelector<HTMLButtonElement>('.add')!.click();
         await shell.updateComplete;
@@ -134,7 +138,10 @@ describe('boot', () => {
         host.dispatchEvent(new Event('input'));
         await sheet.updateComplete;
         sheet.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 30));
+        await sheet.updateComplete;
+        expect(sheet.shadowRoot!.textContent).toContain('Asking another.im what it needs');
+        // The mock's server answers `connect` with <Form> a moment later.
+        await new Promise((r) => setTimeout(r, 400));
         await sheet.updateComplete;
 
         const form = sheet.shadowRoot!.querySelector('aim-data-form')!;
@@ -146,6 +153,31 @@ describe('boot', () => {
         expect(root.querySelector('select#f-interests')?.hasAttribute('multiple')).toBe(true);
         expect(root.querySelector('textarea#f-bio')).toBeTruthy();
         expect(root.querySelector<HTMLInputElement>('#f-tos')?.type).toBe('checkbox');
+        // The hidden FORM_TYPE is not drawn, and the CAPTCHA has its picture.
+        expect(root.querySelector('#f-FORM_TYPE')).toBeFalsy();
+        expect(root.querySelector<HTMLImageElement>('img.media')?.src).toMatch(/^data:image\/png;base64,/);
+
+        const type = (sel: string, value: string) => {
+            const el = root.querySelector<HTMLInputElement>(sel)!;
+            el.value = value;
+            el.dispatchEvent(new Event('input'));
+        };
+        type('#f-username', 'newduck');
+        type('#f-password', 'pond-pw');
+        type('#f-ocr', 'quack');
+        const tos = root.querySelector<HTMLInputElement>('#f-tos')!;
+        tos.checked = true;
+        tos.dispatchEvent(new Event('change'));
+        await form.updateComplete;
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 450));
+        await shell.updateComplete;
+
+        expect(frames).toEqual(['Form', 'MediaReady', 'Success']);
+        // Added and signed in with the form's own answers, and the sheet gone.
+        expect(store.state.accounts).toContain('newduck@another.im');
+        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        expect((await store.api.accountGet('newduck@another.im')).password).toBe('pond-pw');
         await backend.stop();
     });
 
@@ -186,25 +218,32 @@ describe('the storage gate', () => {
         await shell.updateComplete;
 
         expect(store.state.storageBlocked).toBe(true);
-        expect(shell.shadowRoot!.textContent).toContain('locked');
+        const gate = await child(shell, 'aim-storage-gate');
+        expect(gate.textContent).toContain('locked');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         // Nothing but `storage` is installed while the gate is up, so the UI
         // must not have asked for anything else.
         expect(store.state.accounts).toEqual([]);
+        // A locked store cannot be walked past: there is no Cancel.
+        expect(gate.querySelector('.cancel')).toBeFalsy();
 
-        const bad = shell.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
-        bad.value = 'wrong';
-        shell.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 30));
-        await shell.updateComplete;
-        expect(shell.shadowRoot!.textContent).toContain('incorrect passphrase');
+        const enter = async (passphrase: string) => {
+            const el = shell.shadowRoot!.querySelector('aim-storage-gate')!;
+            const input = el.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
+            input.value = passphrase;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+            el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await new Promise((r) => setTimeout(r, 50));
+            await el.updateComplete;
+            await shell.updateComplete;
+            return el;
+        };
+        const refused = await enter('wrong');
+        expect(refused.shadowRoot!.textContent).toContain('incorrect passphrase');
         expect(store.state.storageBlocked).toBe(true);
 
-        const good = shell.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
-        good.value = 'hunter2';
-        shell.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 50));
-        await shell.updateComplete;
+        await enter('hunter2');
 
         expect(store.state.storageBlocked).toBe(false);
         expect(store.state.accounts).toEqual([ACCOUNT]);
@@ -212,7 +251,7 @@ describe('the storage gate', () => {
         await backend.stop();
     });
 
-    it('holds the UI while a migration is pending, with no unlock box', async () => {
+    it('answers a pending decrypt with a confirmation only, and opens once it has run', async () => {
         const backend = new Backend(
             new MockTransport({ autoScript: false, storageStatus: 'pending-decrypt' }),
             { timeoutMs: 2000 },
@@ -226,8 +265,67 @@ describe('the storage gate', () => {
         await shell.updateComplete;
 
         expect(store.state.storageBlocked).toBe(true);
-        expect(shell.shadowRoot!.textContent).toContain('migration');
-        expect(shell.shadowRoot!.querySelector('#pass')).toBeFalsy();
+        const gate = await child(shell, 'aim-storage-gate');
+        expect(gate.textContent).toContain('Remove encryption');
+        expect(gate.querySelector('#pass')).toBeFalsy();
+        expect(gate.querySelector('.cancel')).toBeTruthy();
+
+        gate.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        await shell.updateComplete;
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(store.state.storageBlocked).toBe(false);
+        expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+        await backend.stop();
+    });
+
+    it('sets a passphrase for a pending encrypt, warning there is no recovery', async () => {
+        const backend = new Backend(
+            new MockTransport({ autoScript: false, storageStatus: 'pending-encrypt' }),
+            { timeoutMs: 2000 },
+        );
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await shell.updateComplete;
+
+        const el = shell.shadowRoot!.querySelector('aim-storage-gate')!;
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent).toContain('no way to recover');
+        const go = el.shadowRoot!.querySelector<HTMLButtonElement>('.go')!;
+        expect(go.disabled).toBe(true);
+        const input = el.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
+        input.value = 'long enough';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        await shell.updateComplete;
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(store.state.storageBlocked).toBe(false);
+        await backend.stop();
+    });
+
+    it('cancels a pending migration from the gate, leaving the store as it was', async () => {
+        const backend = new Backend(
+            new MockTransport({ autoScript: false, storageStatus: 'pending-encrypt' }),
+            { timeoutMs: 2000 },
+        );
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await shell.updateComplete;
+        const gate = await child(shell, 'aim-storage-gate');
+        gate.querySelector<HTMLButtonElement>('.cancel')!.click();
+        await new Promise((r) => setTimeout(r, 50));
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(store.state.storageBlocked).toBe(false);
         await backend.stop();
     });
 

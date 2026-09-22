@@ -1,11 +1,14 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import type { DataForm } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 import { noticeFor, type Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
+import './app-lock.js';
+import './backend-notice.js';
+import './pane-divider.js';
+import './storage-gate.js';
 import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
@@ -80,29 +83,6 @@ export class AimAppShell extends LitElement {
                 text-align: center;
             }
 
-            .gate form {
-                display: grid;
-                gap: 10px;
-                justify-items: center;
-                max-width: 320px;
-            }
-
-            .gate input {
-                width: 100%;
-                padding: 9px 10px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-                background: var(--field);
-                color: var(--text-primary);
-                font: inherit;
-            }
-
-            .why {
-                margin: 0;
-                color: var(--negative);
-                font-size: var(--font-size-small);
-            }
-
             /* One pane at phone width: the list, or the chat once one is open. */
             @media (max-width: 720px) {
                 aim-chat-list {
@@ -110,7 +90,8 @@ export class AimAppShell extends LitElement {
                 }
 
                 :host([data-pane='chat']) aim-chat-list,
-                :host(:not([data-pane='chat'])) aim-chat-view {
+                :host(:not([data-pane='chat'])) aim-chat-view,
+                aim-pane-divider {
                     display: none;
                 }
             }
@@ -121,7 +102,6 @@ export class AimAppShell extends LitElement {
 
     @state() private snapshot!: AppState;
     @state() private sheet: 'none' | 'account' = 'none';
-    @state() private registerForm: DataForm | null = null;
     @state() private sheetError = '';
 
     #unsubscribe: (() => void) | undefined;
@@ -153,7 +133,9 @@ export class AimAppShell extends LitElement {
         // the Qt client: while the store is locked or a migration is pending,
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
-        if (s.storageBlocked) return this.#gate(s.storageStatus);
+        if (s.storageBlocked) {
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
+        }
 
         const error = s.connError[s.activeAccount];
         const chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
@@ -166,6 +148,7 @@ export class AimAppShell extends LitElement {
                 ? html`<div class="elsewhere">${elsewhere.map((c) => this.#elsewhereCard(c))}</div>`
                 : nothing}
             <aim-account-rail
+                .store=${this.store}
                 .accounts=${s.accounts}
                 .active=${s.activeAccount}
                 .connState=${s.connState}
@@ -173,8 +156,11 @@ export class AimAppShell extends LitElement {
                 @add-account=${() => this.#openSheet()}
                 @open-settings=${(e: CustomEvent<{ x: number; y: number }>) =>
                     openMenu(this.store, 'app', {}, e.detail)}
-                @account-menu=${(e: CustomEvent<{ acc: string; x: number; y: number }>) =>
-                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, { title: e.detail.acc })}
+                @account-menu=${(e: CustomEvent<{ acc: string; label?: string; x: number; y: number }>) =>
+                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, {
+                        title: e.detail.acc,
+                        subtitle: e.detail.label,
+                    })}
             ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list
@@ -185,6 +171,7 @@ export class AimAppShell extends LitElement {
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
+                <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view
                     .store=${this.store}
                     .acc=${s.activeAccount}
@@ -214,16 +201,17 @@ export class AimAppShell extends LitElement {
             </div>
             ${this.sheet === 'account'
                 ? html`<aim-add-account
-                      .registerForm=${this.registerForm}
+                      .store=${this.store}
                       .error=${this.sheetError}
                       @sign-in=${(e: CustomEvent<{ acc: string; password: string; websocketUrl: string }>) =>
                           this.#signIn(e.detail)}
-                      @ask-register-form=${(e: CustomEvent<{ host: string }>) => void this.#askForm(e.detail.host)}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
             <aim-overlays .store=${this.store}></aim-overlays>
             <aim-call-host .store=${this.store}></aim-call-host>
+            <aim-backend-notice .store=${this.store}></aim-backend-notice>
+            <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
     }
 
@@ -256,42 +244,8 @@ export class AimAppShell extends LitElement {
         ></aim-call-card>`;
     }
 
-    /** What the gate says, and -- for a locked store -- how to get past it. */
-    #gate(status: string) {
-        if (status === 'locked') {
-            return html`<div class="gate">
-                <form @submit=${this.#unlock}>
-                    <p>Your message store is locked.</p>
-                    <label class="sr-only" for="pass">Passphrase</label>
-                    <input id="pass" type="password" autocomplete="current-password" placeholder="Passphrase" />
-                    <button class="btn" type="submit">Unlock</button>
-                    ${this.sheetError ? html`<p class="why">${this.sheetError}</p>` : nothing}
-                </form>
-            </div>`;
-        }
-        if (status === 'pending-encrypt' || status === 'pending-decrypt') {
-            return html`<div class="gate"><p>Finishing a storage migration\u2026</p></div>`;
-        }
-        return html`<div class="gate"><p>Opening your message store\u2026</p></div>`;
-    }
-
-    async #unlock(e: Event) {
-        e.preventDefault();
-        const input = (e.target as HTMLFormElement).querySelector('input');
-        if (!input) return;
-        this.sheetError = '';
-        try {
-            await this.store.api.storageUnlock(input.value);
-        } catch (err) {
-            // The backend distinguishes "not locked" from "incorrect
-            // passphrase"; both belong on the gate, not in the console.
-            this.sheetError = err instanceof Error ? err.message : String(err);
-        }
-    }
-
     #openSheet() {
         this.sheet = 'account';
-        this.registerForm = null;
         this.sheetError = '';
     }
 
@@ -328,15 +282,6 @@ export class AimAppShell extends LitElement {
                 tab?.close();
                 console.error('anotherim: could not open the attachment', err);
             });
-    }
-
-    async #askForm(host: string) {
-        this.sheetError = '';
-        try {
-            this.registerForm = await this.store.api.registerForm(host);
-        } catch (err) {
-            this.sheetError = err instanceof Error ? err.message : String(err);
-        }
     }
 }
 

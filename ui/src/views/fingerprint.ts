@@ -1,0 +1,149 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import type { Ui } from '../state/ui.js';
+import { sharedStyles } from './shared-styles.js';
+
+/** A key in the 8-hex-character groups fingerprints are compared in. */
+export function fingerprintGroups(hex: string): string[] {
+    const clean = (hex || '').replace(/\s+/g, '');
+    const out: string[] = [];
+    for (let i = 0; i < clean.length; i += 8) out.push(clean.slice(i, i + 8));
+    return out;
+}
+
+/**
+ * How many columns the groups get: the fewest rows the width allows, then
+ * evened out across them, since a stub last row makes two keys harder to
+ * compare line by line (`Fingerprint.qml`'s `columnsFor`).
+ */
+export function columnsFor(available: number, groupWidth: number, gap: number, count: number): number {
+    if (count <= 0 || groupWidth <= 0) return 1;
+    const fits = Math.max(1, Math.floor((available + gap) / (groupWidth + gap)));
+    const rows = Math.ceil(count / Math.min(fits, count));
+    return Math.ceil(count / rows);
+}
+
+const GAP = 10;
+
+/**
+ * An OMEMO key, its caption, and click-to-copy: `Fingerprint.qml`. The groups
+ * sit in equal columns across the width, so a key reads down as well as
+ * across -- which is how two of them get compared. The column count follows
+ * the width (`columnsFor`), measured as the element is resized.
+ *
+ * The copy goes through `ui.copy` when a `ui` is given (it says "Copied"
+ * the way `CopiedNotice.qml` does); either way a `copy-fingerprint` event
+ * carries the spaced text, for a host that shows its own notice.
+ */
+@customElement('aim-fingerprint')
+export class AimFingerprint extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: block;
+            }
+
+            button {
+                display: block;
+                width: 100%;
+                text-align: left;
+                padding: 4px 0;
+                border-radius: var(--radius-control);
+            }
+
+            button:hover .groups {
+                color: var(--accent-deep);
+            }
+
+            .groups {
+                display: grid;
+                grid-template-columns: repeat(var(--columns, 4), 1fr);
+                column-gap: 10px;
+                row-gap: 2px;
+                font-family: var(--font-mono);
+                font-size: var(--font-size);
+                color: var(--text-primary);
+            }
+
+            .groups span {
+                display: block;
+                justify-self: start;
+                white-space: nowrap;
+            }
+
+            .caption {
+                display: flex;
+                gap: 8px;
+                margin-top: 2px;
+                font-size: var(--font-size-tiny);
+                color: var(--text-dim);
+            }
+
+            .caption strong {
+                font-weight: 600;
+            }
+        `,
+    ];
+
+    /** The key, hex, with or without spaces. */
+    @property({ type: String }) value = '';
+
+    /** A note beside the caption: "this device", "(inactive)". */
+    @property({ type: String }) note = '';
+
+    @property({ attribute: false }) ui: Ui | null = null;
+
+    #resize: ResizeObserver | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        if (typeof ResizeObserver === 'function') {
+            this.#resize = new ResizeObserver(() => this.#layout());
+            this.#resize.observe(this);
+        }
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#resize?.disconnect();
+    }
+
+    override updated() {
+        this.#layout();
+    }
+
+    #layout() {
+        const count = fingerprintGroups(this.value).length;
+        const span = this.renderRoot.querySelector<HTMLElement>('.groups span');
+        // A group's own width, as the QML measures "00000000" in its font.
+        const group = span?.getBoundingClientRect().width || 0;
+        const cols = columnsFor(this.clientWidth, group, GAP, count);
+        this.style.setProperty('--columns', String(cols));
+    }
+
+    override render() {
+        const groups = fingerprintGroups(this.value);
+        if (!groups.length) return nothing;
+        return html`<button type="button" title="Copy the fingerprint" @click=${this.#copy}>
+            <span class="groups">${groups.map((g) => html`<span>${g}</span>`)}</span>
+            <span class="caption"
+                ><strong>OMEMO fingerprint</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
+            >
+        </button>`;
+    }
+
+    #copy() {
+        const spaced = fingerprintGroups(this.value).join(' ');
+        this.dispatchEvent(
+            new CustomEvent('copy-fingerprint', { detail: { text: spaced }, bubbles: true, composed: true }),
+        );
+        void this.ui?.copy(spaced, 'Fingerprint copied');
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-fingerprint': AimFingerprint;
+    }
+}

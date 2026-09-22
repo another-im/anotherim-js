@@ -161,8 +161,11 @@ export class AimSheet extends LitElement {
     }
 
     override updated() {
-        // The scrim is the host; a click that reached it missed the card.
-        this.onclick = this.sticky ? null : () => this.#close();
+        // The scrim is the host, and only a click that started on it missed
+        // the card. Asked of the path rather than left to the card's
+        // stopPropagation: a click on slotted content reaches the host by
+        // the light tree too, where the card is not on the way.
+        this.onclick = this.sticky ? null : (e) => e.composedPath()[0] === this && this.#close();
     }
 
     #slotChange(e: Event) {

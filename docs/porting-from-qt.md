@@ -18,6 +18,8 @@ written side by side:
 |---|---|---|
 | controller | `store.feature(key, make)` | holds the feature's own backend state; made on first use |
 | re-read rule | `store.onConnected(fn)` | ask again when an account reaches `connected` (`BackendBinding.h`) |
+| store-open hook | `onStoreOpen(fn)` from `state/store.ts` | read what is stored rather than announced once the storage gate clears (`AppController::applyStoredPreferences`) |
+| change feed | `Observable` in `state/observable.ts` | a controller's `subscribe`, and `errorText` for a reply's error in the backend's words |
 | settings | `store.settings` | tacky's `setting` table, cached, with `<Changed>` |
 | sheets | `registerSheet(kind, render)` in `views/sheets/registry.ts`; `store.ui.open(kind, props)` | a page over the panes: `<aim-sheet heading=...>` with `slot="actions"` |
 | menus | `contribute(menu, order, fn)` in `views/menus.ts` | entries on `app`, `account`, `chat-row`, `chat-header`, `message` |
@@ -50,7 +52,7 @@ Timestamps are microseconds. `forward_date` is in seconds.
 
 The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks again on `conn State {acc, state:"connected"}`.
 
-**JS API calls whose arguments differed from Qt's** (fixed with the foundation, except `register`, which the accounts work redoes as a whole):
+**JS API calls whose arguments differed from Qt's** (all fixed now; `register` with the accounts work, A4):
 
 | JS today | Qt sends |
 |---|---|
@@ -84,6 +86,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - Nick: `nick set {acc, nick}` as a request; the save counts as done when it replies.
   - Events: `nick Changed {acc, jid}` → re-issue `nick get` when `jid == acc`. Also re-read on `conn State connected`.
 - **JS:** missing. The rail's "Settings" button emits `open-settings`, which nothing handles. `accountGet`, `nickGet` and `accountSet` exist in the API but are unused.
+- **Status:** done. `views/account-settings.ts` (sheet `account-settings`, props `{acc}`) over `state/account-settings.ts`; opened from the rail's account menu. Save writes only what changed and closes the sheet once `nick set` replies, as the Qt page closes on `saved()`. The OMEMO part is `<aim-trust-list own>` (F1).
 
 ### A2. Avatar publish and remove — size S–M
 - **Qt behaviour:** pick an image, crop it square, scale to 128×128, encode as PNG, publish. Progress text comes from the backend. Remove unpublishes. No success message: the new picture arriving via `avatar <Update>` is the confirmation.
@@ -94,6 +97,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - While a publish is out: `avatar Progress {acc, message}` → status text.
   - The error reply text is shown as the error.
 - **JS:** missing. A canvas can do the square crop to 128 and `toDataURL('image/png')`.
+- **Status:** done. `encodeAvatar` in `state/account-settings.ts` centre-crops on a canvas to 128x128 PNG (`createImageBitmap` honours EXIF orientation); publish/disable are requests, `avatar <Progress>` is the status line, and Remove is offered only while `avatars.hashFor(acc, acc)` is set.
 
 ### A3. App settings (Preferences) page — size M
 - **Qt behaviour:** one global page:
@@ -119,6 +123,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `state/attachments.ts` reads the two autofetch keys, but nothing lets the user change them.
   - The log level can be set only from a URL parameter or the console (`main.ts`).
   - No preferences view, no `setting Changed` listener, and none of the other keys.
+- **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18).
 
 ### A4. Registration (in-band sign-up) — size M
 - **Qt behaviour:** enter a server → "Asking X what it needs…" → a data form, with CAPTCHA images when present → Register → on success the account is added and signed in with the form's username and password.
@@ -133,6 +138,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   7. On Success: the JID is `username` (or `username@host` when it has no `@`), then `account add {acc, password}` + `account enable {acc}`.
   - Hidden fields are not shown but stay in the form. Retry resends `register connect` with the same token.
 - **JS:** partial and wrong. `add-account.ts` asks `register form {host}` (Qt's C++ never calls `form` without a token, and never skips `connect`) and draws `<aim-data-form>`. Submit does nothing, there is no `connect`, `MediaReady`, `Success` or `Error` handling, and `registerMedia(host, cid)` has the wrong arguments.
+- **Status:** done. `state/registration.ts` runs the whole token flow (`anotherim_js-<random>-<n>` tokens); `add-account.ts` draws it, and a WebSocket URL under Advanced goes out as `register connect {url}` (tacky's `-url`, the browser's only way in) and is kept by the new account. `<aim-data-form>` now reads a field's name from `var` (what the wire carries; `name` still works) and never draws `hidden` fields.
 
 ### A5. Storage gate and encryption lifecycle — size M
 - **Qt behaviour:**
@@ -153,6 +159,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - After any action reply, re-ask `status`. Error text goes to `error`.
   - Events: `storage MigrateProgress {done, total}`; `storage Unlocked` and `storage MigrationComplete` → re-ask status.
 - **JS:** partial. `app-shell.ts` handles **locked → unlock** only. For `pending-encrypt` and `pending-decrypt` it shows "Finishing a storage migration…" and never calls `encrypt` or `decrypt`, so the page would sit on that screen and never open. No progress bar and no Cancel. `store.ts` listens for `Unlocked`, `Status`, `Encrypted`, `Decrypted`; Qt listens for `MigrateProgress`, `Unlocked`, `MigrationComplete`. There is no Preferences UI for requesting encryption.
+- **Status:** done. The gate is `views/storage-gate.ts`; actions, busy, error and progress are `state/storage.ts`; the status stays in the store, which now listens for `Unlocked`/`MigrationComplete`, re-reads after every action, and never shuts again once open (a `pending-*` requested from Preferences is for the next start). The progress bar is drawn, not a `<progress>`, which WebKitGTK paints with the GTK theme. `?storage=locked|pending-encrypt|pending-decrypt` starts the dev mock behind the gate.
 
 ### A6. PIN app lock — size M (client-side logic)
 - **Qt behaviour:**
@@ -168,6 +175,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Record format: `pbkdf2-sha256$<iterations>$<b64 salt(16)>$<b64 key(32)>`, 100 000 iterations. Compare in constant time. WebCrypto PBKDF2 can produce this.
   - Clearing the PIN writes `app_lock_pin=""` and `app_lock_biometrics="0"`, and resets failures and retry.
 - **JS:** missing.
+- **Status:** done, no biometrics. `state/app-lock.ts` (record format, trivial-PIN rules, backoff, relock arithmetic -- the PBKDF2 vectors in `test/app-lock.test.ts` were computed independently); `views/app-lock.ts` holds `<aim-app-lock>` (over everything, and a blank cover until the five keys have answered) and the `pin-setup` sheet (props `{mode: create|change|remove}`); `views/pin-pad.ts` the pad. "Time away" is `document.visibilityState`. WebCrypto exists only in a secure context, so over plain http the Preferences card says a PIN cannot be set rather than failing.
 
 ### A7. SSO sign-in (Estonian edition only) — size M
 - **Qt behaviour:** "Sign in with Estonian ID" opens the system browser to the broker.
@@ -199,11 +207,13 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - `conn ConnError {acc}` → state `conn-error`
     - `conn Disconnected` (used by `ChatModel`) → offline
 - **JS:** partial. Selecting an account, adding one and the connection dot exist. No enable/disable/remove menu, no enabled state, and `Enabled`/`Disabled` are not handled.
+- **Status:** done except the badge on the list header (`AccountBadge.qml`; the list header is `chat-list.ts`'s). `state/accounts.ts` holds enabled-ness (`account list {enabled:1}`), `auth-error`/`conn-error` as states, "checking" until known, and pulls `State` and `ConnError` on attach. The words are in the badge's tooltip and the menu's subtitle, since the rail is too narrow for them; clicking the account already shown opens its menu, the touch way in.
 
 ### A9. Backend notices and global errors — size S
 - **Qt behaviour:** a banner when the backend cannot start or is reconnecting. Events on module `error` (`{message}`) are shown as a backend error.
 - **Qt files:** `BackendNotice.qml`, `backend/AppController.cpp` (`onEvent`).
 - **JS:** partial. `error MethodError` goes to `console.error` only.
+- **Status:** done for `error` events: `state/notices.ts` + `views/backend-notice.ts`, six seconds or a tap. The "backend cannot start" case is the shell's existing `fatal` screen; "reconnecting to the backend" has no browser equivalent (the worker does not come back on its own).
 
 ---
 
@@ -598,6 +608,7 @@ Join, leave, force join, rename, remove.
   - `omemo setBlindTrust {acc, value:0|1}` — notify
   - Events: `omemo TrustList {acc, jid, trustList}`, `omemo BlindTrust {acc, value}`; re-read on connected.
 - **JS:** missing. `omemoTrustList` and `omemoTrust` exist but are unused; `blindTrust`, `own_fingerprint` and `device_id` are absent.
+- **Status:** done. `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`, with `<aim-trust-picker>` inside; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui>` (8-hex groups in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
 
 ### F2. Per-chat encryption switch — size S
 - **Qt behaviour:** a padlock in the composer, 1:1 only. It is drawn only once the state is known. Tap toggles; long-press or right-click opens a menu with "OMEMO keys…" (the contact page). When encryption is on, keys are fetched in advance once per chat per session.
@@ -717,11 +728,13 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 - **Qt behaviour:** nine palettes (duck, mallard, ocean, rose, sage, wechat, conversations, midnight, plum) plus "system" (light → conversations, dark → midnight). Picking one by hand stops following the system. Ctrl+T cycles palettes in every window. The pick is not saved: "starts on the system setting each time".
 - **Qt files:** `Theme.qml`, `AppSettingsPage.qml` (`ThemeChip`), `AppWindow.qml`, `CallWindow.qml`.
 - **JS:** partial. The palettes are in `styles/theme.css` and `main.ts` follows the system or `localStorage['anotherim.theme']`, but there is no picker and no Ctrl+T.
+- **Status:** done. `state/theme.ts` (palettes in `Theme.qml` order, system follow, `cyclePalette`); chips in Preferences, drawn in their own palettes; Ctrl+T in `views/preferences.ts`. Deviates on purpose: the pick is kept in localStorage, since a reload is not a restart.
 
 ### K2. Resizable list/chat divider — size S
 - **Qt behaviour:** a draggable divider; list width limited to 220 px–50% of the window; single-pane stacked navigation below 720 px.
 - **Qt files:** `AppShell.qml`.
 - **JS:** partial. JS switches panes on narrow screens (`data-pane`) but has no divider.
+- **Status:** done. `views/pane-divider.ts` sets `--list-width` on the shell (220px to half the window, arrow keys too), remembered in localStorage; hidden at phone width.
 
 ---
 

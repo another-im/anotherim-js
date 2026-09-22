@@ -236,5 +236,4 @@ mockHandler('roster.acceptInvite', (args, ctx) => {
     return jid;
 });
 
-/** This device's own key, for the contact page's side of the comparison. */
-mockHandler('omemo.own_fingerprint', () => '05c0ffee00112233445566778899aabbccddeeff00112233445566778899aabbcc');
+// This device's own key comes from mock/omemo.ts, which owns the OMEMO methods.

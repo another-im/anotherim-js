@@ -105,8 +105,14 @@ describe('menus', () => {
             throw new Error('a broken contributor must not take the menu with it');
         });
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label)).toEqual(['First', 'Second']);
-        expect(menuItems('account', { acc: 'b@x' }, store).map((i) => i.label)).toEqual(['Second']);
+        // The feature modules contribute to this menu too (order 100 on), so
+        // only the head of it is this test's.
+        const ours = (acc: string) =>
+            menuItems('account', { acc }, store)
+                .map((i) => i.label)
+                .filter((l) => l === 'First' || l === 'Second');
+        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label).slice(0, 2)).toEqual(['First', 'Second']);
+        expect(ours('b@x')).toEqual(['Second']);
         spy.mockRestore();
     });
 });
@@ -156,6 +162,23 @@ describe('<aim-overlays>', () => {
         // The close button inside the frame fires `close`, which pops it.
         sheet.shadowRoot!.querySelector<HTMLButtonElement>('.x')!.click();
         await el.updateComplete;
+        expect(store.ui.state.sheets).toHaveLength(0);
+        el.remove();
+    });
+
+    it('keeps a sheet open for a click on its own content', async () => {
+        registerSheet('test-content', () => html`<aim-sheet heading="Content">
+                <button class="inside">Press</button>
+            </aim-sheet>`);
+        const { store, el } = await mounted();
+        store.ui.open('test-content');
+        await el.updateComplete;
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        sheet.querySelector<HTMLButtonElement>('.inside')!.click();
+        expect(store.ui.state.sheets).toHaveLength(1);
+        // The scrim is the host itself.
+        sheet.click();
         expect(store.ui.state.sheets).toHaveLength(0);
         el.remove();
     });

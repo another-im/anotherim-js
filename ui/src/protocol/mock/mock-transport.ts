@@ -1,5 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
+import type { ChatEntry, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
@@ -28,7 +28,9 @@ export class MockTransport implements Transport {
     #chats: ChatEntry[] = structuredClone(CHATS);
     #history: Record<string, Message[]> = structuredClone(HISTORY);
     #timers = new Set<ReturnType<typeof setTimeout>>();
+    #accounts = new Set<string>([ACCOUNT]);
     #enabled = new Set<string>([ACCOUNT]);
+    #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
@@ -46,10 +48,10 @@ export class MockTransport implements Transport {
         this.#storageStatus = options.storageStatus ?? 'plaintext';
     }
 
-    /** Move the store's state and tell the UI, as an unlock or a migration would. */
+    /** Move the store's state and tell the UI, as a finished migration would. */
     setStorageStatus(status: StorageStatus): void {
         this.#storageStatus = status;
-        this.#emit('storage', 'Status', { status });
+        this.#emit('storage', 'MigrationComplete', {});
     }
 
     async start(onFrame: (frame: InboundFrame) => void): Promise<void> {
@@ -144,17 +146,29 @@ export class MockTransport implements Transport {
         const jid = String((module === 'message' ? args.chat : args.jid) ?? '');
         switch (`${module}.${method}`) {
             case 'account.list':
-                return [ACCOUNT];
+                // `{enabled: 1}` lists the enabled ones, as `account.tcl` filters.
+                if ('enabled' in args) {
+                    const on = Number(args.enabled) === 1;
+                    return [...this.#accounts].filter((a) => this.#enabled.has(a) === on);
+                }
+                return [...this.#accounts];
+            case 'account.remove':
+                this.#accounts.delete(acc);
+                this.#enabled.delete(acc);
+                this.#emit('account', 'Removed', { acc });
+                return null;
             case 'account.get':
                 return {
                     acc,
                     jid: acc,
                     enabled: this.#enabled.has(acc),
                     resource: 'web',
+                    password: this.#passwords.get(acc) ?? '',
                     websocket_url: this.#websocketUrls.get(acc) ?? '',
                 };
             case 'account.add':
-                this.#enabled.add(acc);
+                this.#accounts.add(acc);
+                if ('password' in args) this.#passwords.set(acc, String(args.password ?? ''));
                 this.#storeAccountFields(acc, args);
                 this.#emit('account', 'Added', { acc });
                 return null;
@@ -177,13 +191,44 @@ export class MockTransport implements Transport {
                 // A bare string, as `storage.tcl` returns it: `plaintext`,
                 // `unlocked`, `locked`, `pending-encrypt`, `pending-decrypt`.
                 return this.#storageStatus;
-            case 'storage.cancelPending':
-                return null;
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
                 if (String(args.passphrase ?? '') !== 'hunter2') throw new Error('incorrect passphrase');
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});
+                return null;
+
+            /*
+             * The migration lifecycle, in `storage.tcl`'s words and order: a
+             * request writes the marker (`pending-*`) for the next start, the
+             * gate answers it with `encrypt`/`decrypt`, and `cancelPending`
+             * drops it. The real migration reports per staged file; three
+             * steps are enough to move the bar.
+             */
+            case 'storage.requestEncrypt':
+                if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
+                this.#storageStatus = 'pending-encrypt';
+                return null;
+            case 'storage.requestDecrypt':
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                this.#storageStatus = 'pending-decrypt';
+                return null;
+            case 'storage.cancelPending':
+                if (this.#storageStatus === 'pending-encrypt') this.#storageStatus = 'plaintext';
+                else if (this.#storageStatus === 'pending-decrypt') this.#storageStatus = 'unlocked';
+                else throw new Error('nothing is pending');
+                return null;
+            case 'storage.encrypt':
+                if (this.#storageStatus !== 'pending-encrypt') throw new Error('storage is not plaintext');
+                if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
+                for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#storageStatus = 'unlocked';
+                this.#emit('storage', 'Unlocked', {});
+                return null;
+            case 'storage.decrypt':
+                if (this.#storageStatus !== 'pending-decrypt') throw new Error('storage is not unlocked');
+                for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#storageStatus = 'plaintext';
                 return null;
 
             case 'chatlist.get':
@@ -281,7 +326,8 @@ export class MockTransport implements Transport {
             case 'avatar.data':
                 return Object.values(AVATARS).find((a) => a.hash === args.hash)?.data ?? '';
             case 'nick.get':
-                return jid.split('@')[0] ?? jid;
+                // What `nick set` stored (mock/accounts.ts), else the node.
+                return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? jid.split('@')[0] ?? jid;
             case 'setting.get':
                 return this.#settings.get(String(args.key ?? '')) ?? '';
             case 'setting.set':
@@ -297,26 +343,8 @@ export class MockTransport implements Transport {
             }
             case 'omemo.isEnabled':
                 return this.#omemo.get(jid) ?? false;
-            case 'omemo.trustList':
-                return [
-                    {
-                        device: 1837462,
-                        active: true,
-                        trust: 'trusted',
-                        fingerprint: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f',
-                    },
-                    {
-                        device: 993311,
-                        active: true,
-                        trust: 'undecided',
-                        fingerprint: '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211',
-                    },
-                ] as unknown as JsonValue;
             case 'omemo.prepareChat':
                 return null;
-
-            case 'register.form':
-                return REGISTER_FORM as unknown as JsonValue;
 
             case 'conn.pull':
                 if (args.event === 'ConnError') return null;
@@ -642,40 +670,3 @@ function origin(): string {
     return typeof location === 'undefined' ? 'http://localhost' : location.origin;
 }
 
-/** A registration form with one field of every type the renderer handles. */
-const REGISTER_FORM: DataForm = {
-    title: 'Register an account',
-    instructions: 'Choose a name and a password. The pond is small; be kind.',
-    fields: [
-        { type: 'fixed', label: '', required: false, value: ['This server is run by volunteers.'], options: [] },
-        { name: 'username', type: 'text-single', label: 'Username', required: true, value: [], options: [] },
-        { name: 'password', type: 'text-private', label: 'Password', required: true, value: [], options: [] },
-        { name: 'email', type: 'text-single', label: 'Email', desc: 'Only for password resets.', required: false, value: [], options: [] },
-        {
-            name: 'locale',
-            type: 'list-single',
-            label: 'Language',
-            required: false,
-            value: ['en'],
-            options: [
-                { label: 'English', value: 'en' },
-                { label: 'Eesti', value: 'et' },
-                { label: 'Русский', value: 'ru' },
-            ],
-        },
-        {
-            name: 'interests',
-            type: 'list-multi',
-            label: 'Interests',
-            required: false,
-            value: ['ducks'],
-            options: [
-                { label: 'Ducks', value: 'ducks' },
-                { label: 'Tcl', value: 'tcl' },
-                { label: 'Rust', value: 'rust' },
-            ],
-        },
-        { name: 'bio', type: 'text-multi', label: 'About you', required: false, value: [], options: [] },
-        { name: 'tos', type: 'boolean', label: 'I accept the terms', required: true, value: ['0'], options: [] },
-    ],
-};

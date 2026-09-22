@@ -1,0 +1,167 @@
+import type { Store } from './store.js';
+import { Observable } from './observable.js';
+
+/**
+ * What the rail says about each account: enabled or not, and what its
+ * session is doing -- the half of `AccountsModel` the store's account list
+ * does not carry.
+ *
+ * Enabled-ness needs its own query (`account list {enabled:1}`), since the
+ * plain list is bare JIDs, and a connection state only ever arrives as an
+ * event, so on attach every account is asked to repeat its last `State` and
+ * `ConnError` (`conn pull`). Until both have answered a row is "checking",
+ * not "offline": the list comes back before what those accounts are doing,
+ * and "offline" would be a guess in between.
+ *
+ * `conn <AuthError>` and `<ConnError>` are states of their own here, as they
+ * are in `AccountsModel::setConnState`: one red dot cannot say whether the
+ * server is unreachable or the password was rejected.
+ */
+export class AccountsState extends Observable {
+    #store: Store;
+    #enabled = new Set<string>();
+    #enabledKnown = false;
+    #conn = new Map<string, string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const { backend } = store;
+        backend.on('account', 'Enabled', (a) => this.#setEnabled(String(a.acc ?? ''), true));
+        backend.on('account', 'Disabled', (a) => this.#setEnabled(String(a.acc ?? ''), false));
+        backend.on('account', 'Added', (a) => this.#pull(String(a.acc ?? '')));
+        backend.on('account', 'Removed', (a) => {
+            const acc = String(a.acc ?? '');
+            this.#enabled.delete(acc);
+            this.#conn.delete(acc);
+            this.changed();
+        });
+        backend.on('conn', 'State', (a) => this.#setConn(String(a.acc ?? ''), String(a.state ?? '')));
+        backend.on('conn', 'AuthError', (a) => this.#setConn(String(a.acc ?? ''), 'auth-error'));
+        backend.on('conn', 'ConnError', (a) => this.#setConn(String(a.acc ?? ''), 'conn-error'));
+        this.refresh();
+    }
+
+    /** Re-read the enabled set and ask every account for its state again. */
+    refresh(): void {
+        this.#enabledKnown = false;
+        const { api } = this.#store;
+        api.accountListEnabled().then(
+            (jids) => {
+                this.#enabled = new Set(jids);
+                this.#enabledKnown = true;
+                this.changed();
+            },
+            () => undefined,
+        );
+        api.accountList().then(
+            (jids) => {
+                for (const acc of jids) this.#pull(acc);
+            },
+            () => undefined,
+        );
+    }
+
+    enabled(acc: string): boolean {
+        return this.#enabled.has(acc);
+    }
+
+    /** The raw state: `conn <State>`'s word, or `auth-error`/`conn-error`; "" when none came. */
+    connState(acc: string): string {
+        return this.#conn.get(acc) ?? '';
+    }
+
+    /** Whether there is anything to say yet (`Account::statusKnown`). */
+    known(acc: string): boolean {
+        return this.#enabledKnown && (!this.#enabled.has(acc) || this.#conn.has(acc));
+    }
+
+    /** The state in words, as `AccountRail.qml`'s `stateText` has it. */
+    label(acc: string): string {
+        return stateText(this.connState(acc), this.enabled(acc), this.known(acc));
+    }
+
+    enable(acc: string): void {
+        this.#store.api.accountEnable(acc);
+    }
+
+    disable(acc: string): void {
+        this.#store.api.accountDisable(acc);
+    }
+
+    /** Drops the account and its local cache; the rail follows `account <Removed>`. */
+    remove(acc: string): void {
+        this.#store.api.accountRemove(acc);
+    }
+
+    #pull(acc: string): void {
+        if (!acc) return;
+        this.#store.api.connPull(acc, 'State');
+        this.#store.api.connPull(acc, 'ConnError');
+    }
+
+    #setEnabled(acc: string, on: boolean): void {
+        if (!acc) return;
+        if (on) this.#enabled.add(acc);
+        else this.#enabled.delete(acc);
+        this.changed();
+    }
+
+    #setConn(acc: string, state: string): void {
+        if (!acc || this.#conn.get(acc) === state) return;
+        this.#conn.set(acc, state);
+        this.changed();
+    }
+}
+
+/** The one rail state per store. */
+export function accountsState(store: Store): AccountsState {
+    return store.feature('accounts', (s) => new AccountsState(s));
+}
+
+/**
+ * The words beside a badge. Spelled out for every state tacky reports, rather
+ * than left to the fallback, which would put a protocol word on screen.
+ */
+export function stateText(state: string, enabled: boolean, known: boolean): string {
+    if (!known) return 'checking…';
+    if (!enabled) return 'disabled';
+    switch (state) {
+        case 'connected':
+            return 'connected';
+        case 'auth-error':
+            return 'sign-in failed';
+        case 'conn-error':
+            return 'connection failed';
+        case 'waiting':
+            return 'reconnecting…';
+        case 'disconnected':
+        case '':
+            return 'offline';
+        case 'connecting':
+            return 'connecting…';
+        case 'authenticating':
+            return 'authenticating…';
+        case 'binding':
+            return 'binding…';
+        default:
+            return state;
+    }
+}
+
+/** The dot's colour class for a state: good, busy, bad or idle. */
+export function stateTone(state: string, enabled: boolean, known: boolean): 'good' | 'busy' | 'bad' | 'idle' {
+    if (!known || !enabled) return 'idle';
+    switch (state) {
+        case 'connected':
+            return 'good';
+        case 'auth-error':
+        case 'conn-error':
+            return 'bad';
+        case 'disconnected':
+        case '':
+            return 'idle';
+        default:
+            return 'busy';
+    }
+}

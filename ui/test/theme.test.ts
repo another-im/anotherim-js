@@ -91,11 +91,16 @@ describe('theme', () => {
     });
 
     it('has a light default and a dark one, as Theme.qml picks them', () => {
-        // `main.ts` chooses between exactly these two from prefers-color-scheme.
+        // `state/theme.ts` chooses between exactly these two from prefers-color-scheme.
         expect(palettes().has('conversations')).toBe(true);
         expect(palettes().has('midnight')).toBe(true);
-        const main = readFileSync(join(root, 'main.ts'), 'utf8');
-        expect(main).toContain("'midnight'");
-        expect(main).toContain("'conversations'");
+        const theme = readFileSync(join(root, 'state', 'theme.ts'), 'utf8');
+        expect(theme).toContain("SYSTEM_DARK: Palette = 'midnight'");
+        expect(theme).toContain("SYSTEM_LIGHT: Palette = 'conversations'");
+    });
+
+    it('cycles through exactly the palettes the stylesheet has, in Theme.qml order', async () => {
+        const { PALETTES } = await import('../src/state/theme.js');
+        expect([...PALETTES]).toEqual([...palettes().keys()]);
     });
 });

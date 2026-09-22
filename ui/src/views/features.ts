@@ -7,6 +7,9 @@
  * neighbouring lines; the resolution is always to keep both.
  */
 import './common-actions.js';
+import './account-settings.js';
+import './app-lock.js';
+import './preferences.js';
 import './chat-actions.js';
 import './contacts.js';
 import './rooms.js';

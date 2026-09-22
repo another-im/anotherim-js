@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { DataForm } from '../protocol/model.js';
+import type { Store } from '../state/store.js';
+import { Registration } from '../state/registration.js';
+import type { AimDataForm } from './data-form.js';
 import { sharedStyles } from './shared-styles.js';
 import './data-form.js';
 
@@ -19,8 +21,13 @@ import './data-form.js';
  * this sheet closes on submit and says nothing about the outcome, rather than
  * inventing a spinner that nothing would ever stop.
  *
- * The register half reuses `<aim-data-form>`, since a registration form is the
- * same wire type as a MUC configuration form.
+ * The register half is `RegisterAccountSheet.qml` over a `Registration`
+ * (`state/registration.ts`): name a server -- and, in a browser, the
+ * WebSocket URL to reach it by -- then answer whatever it asks in an
+ * `<aim-data-form>`, CAPTCHA pictures included. On success the account is
+ * added and signed in with the form's own username and password, through the
+ * same `sign-in` event the other half fires. The session is cancelled
+ * whenever this sheet goes away, since tacky holds a connection open for it.
  */
 @customElement('aim-add-account')
 export class AimAddAccount extends LitElement {
@@ -119,8 +126,8 @@ export class AimAddAccount extends LitElement {
         `,
     ];
 
-    /** Set by the shell once `register.form` has answered. */
-    @property({ attribute: false }) registerForm: DataForm | null = null;
+    /** The store, for the sign-up; without one the Register tab has nothing to talk to. */
+    @property({ attribute: false }) store: Store | null = null;
 
     @property({ type: String }) error = '';
 
@@ -131,6 +138,50 @@ export class AimAddAccount extends LitElement {
     /** The advanced section is folded until asked for: most accounts need nothing there. */
     @state() private advanced = false;
     @state() private host = '';
+    @state() private registerUrl = '';
+    @state() private registerAdvanced = false;
+    @state() private formProblem = '';
+    @state() private rev = 0;
+
+    #reg: Registration | null = null;
+    #signedUp = false;
+    #off: (() => void) | undefined;
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        // Covers Cancel, Esc and the sheet closing on success alike.
+        this.#off?.();
+        this.#off = undefined;
+        this.#reg?.dispose();
+        this.#reg = null;
+    }
+
+    /** The sign-up, made the first time the Register tab needs one. */
+    get #registration(): Registration | null {
+        if (!this.#reg && this.store) {
+            const reg = new Registration(this.store);
+            this.#reg = reg;
+            this.#off = reg.subscribe(() => this.#changed(reg));
+        }
+        return this.#reg;
+    }
+
+    #changed(reg: Registration) {
+        this.rev++;
+        if (reg.state !== 'registered' || this.#signedUp) return;
+        const acc = reg.registeredJid;
+        // The password went in as an answer, so it is read back out of the
+        // form rather than kept beside it.
+        if (!acc) return;
+        this.#signedUp = true;
+        this.dispatchEvent(
+            new CustomEvent('sign-in', {
+                detail: { acc, password: reg.registeredPassword, websocketUrl: reg.url },
+                bubbles: true,
+                composed: true,
+            }),
+        );
+    }
 
     override render() {
         return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
@@ -213,28 +264,92 @@ export class AimAddAccount extends LitElement {
     }
 
     #register() {
-        if (!this.registerForm) {
-            return html`<form @submit=${this.#onAskServer}>
+        const reg = this.#registration;
+        if (!reg) return html`<p class="hint">Registration needs the backend.</p>`;
+        const busy = reg.busy;
+        return html`<form class="register-server" @submit=${this.#onAskServer}>
                 <label for="host">Server</label>
                 <input
                     id="host"
                     type="text"
+                    inputmode="url"
+                    autocomplete="off"
                     placeholder="example.org"
                     required
+                    ?disabled=${busy}
                     .value=${this.host}
                     @input=${(e: Event) => (this.host = (e.target as HTMLInputElement).value)}
                 />
-                <div class="actions">
-                    <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
-                    <button type="submit" class="btn" ?disabled=${!this.host.trim()}>Ask the server</button>
-                </div>
-            </form>`;
+                <button
+                    type="button"
+                    class="disclosure"
+                    id="register-advanced"
+                    aria-expanded=${this.registerAdvanced ? 'true' : 'false'}
+                    @click=${() => (this.registerAdvanced = !this.registerAdvanced)}
+                >
+                    ${this.registerAdvanced ? 'Hide advanced' : 'Advanced'}
+                </button>
+                ${this.registerAdvanced
+                    ? html`<label for="register-ws">WebSocket URL</label>
+                          <input
+                              id="register-ws"
+                              type="url"
+                              inputmode="url"
+                              autocomplete="off"
+                              placeholder="wss://example.org/xmpp-websocket"
+                              ?disabled=${busy}
+                              .value=${this.registerUrl}
+                              @input=${(e: Event) => (this.registerUrl = (e.target as HTMLInputElement).value)}
+                          />
+                          <p class="hint">The account keeps it. Leave empty to connect to the server directly.</p>`
+                    : nothing}
+                ${reg.form
+                    ? nothing
+                    : html`<p class="hint status">${this.#blurb(reg)}</p>
+                          <div class="actions">
+                              <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
+                              <button type="submit" class="btn" ?disabled=${busy || !this.host.trim()}>Continue</button>
+                          </div>`}
+            </form>
+            ${reg.error ? html`<p class="error register-error" role="alert">${reg.error}</p>` : nothing}
+            ${reg.form
+                ? html`${reg.state === 'registered'
+                          ? html`<p class="hint status">${this.#blurb(reg)}</p>`
+                          : nothing}
+                      ${this.formProblem ? html`<p class="error">${this.formProblem}</p>` : nothing}
+                      <aim-data-form
+                          .form=${reg.form}
+                          .media=${reg.media}
+                          ?busy=${busy}
+                          submitLabel=${reg.state === 'submitting' ? 'Creating\u2026' : 'Create account'}
+                          @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => {
+                              this.formProblem = '';
+                              reg.submit(e.detail.values);
+                          }}
+                          @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
+                              (this.formProblem = `Still to answer: ${e.detail.fields
+                                  .map((f) => f.label || 'a required field')
+                                  .join(', ')}.`)}
+                          @cancel-form=${this.#cancel}
+                      ></aim-data-form>
+                      <button
+                          type="button"
+                          class="disclosure refresh"
+                          ?disabled=${busy}
+                          @click=${() => reg.retry(this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.answers)}
+                      >
+                          Refresh form
+                      </button>`
+                : nothing}`;
+    }
+
+    #blurb(reg: Registration): string {
+        if (reg.state === 'connecting') return `Asking ${reg.host} what it needs\u2026`;
+        if (reg.state === 'registered' && !reg.registeredJid) {
+            return 'The account was created, but the server never asked for a username, so it could not be added here.';
         }
-        return html`<aim-data-form
-            .form=${this.registerForm}
-            submitLabel="Register"
-            @cancel-form=${this.#cancel}
-        ></aim-data-form>`;
+        if (reg.state === 'registered') return `Created ${reg.registeredJid}. Signing in\u2026`;
+        return 'Name a server to sign up with. Not every server hands out accounts.';
     }
 
     #onSignIn(e: Event) {
@@ -250,13 +365,8 @@ export class AimAddAccount extends LitElement {
 
     #onAskServer(e: Event) {
         e.preventDefault();
-        this.dispatchEvent(
-            new CustomEvent('ask-register-form', {
-                detail: { host: this.host.trim() },
-                bubbles: true,
-                composed: true,
-            }),
-        );
+        const host = this.host.trim();
+        if (host) this.#registration?.start(host, this.registerUrl);
     }
 
     #cancel() {

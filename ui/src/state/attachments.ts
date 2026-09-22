@@ -65,9 +65,24 @@ export class Attachments {
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
         ]);
-        if (mode) this.#autofetch = mode;
-        const n = Number(max);
-        if (Number.isFinite(n) && n > 0) this.#maxBytes = n;
+        this.applySetting(AUTOFETCH, mode);
+        this.applySetting(AUTOFETCH_MAX, max);
+    }
+
+    /**
+     * Follow a changed setting, from Preferences or from another frontend on
+     * the same profile (`setting <Changed>`), so the next row drawn is
+     * fetched under the policy the reader just chose. "" is a key never
+     * written, which leaves the default in force (`AppSettings::applyValue`).
+     */
+    applySetting(key: string, value: string): void {
+        if (key === AUTOFETCH) {
+            this.#autofetch = value || AUTOFETCH_DEFAULT;
+        } else if (key === AUTOFETCH_MAX) {
+            const n = Number(value);
+            // `0` is a real value here: no cap at all.
+            this.#maxBytes = value !== '' && Number.isFinite(n) && n >= 0 ? n : AUTOFETCH_MAX_DEFAULT;
+        }
     }
 
     /** How the `contacts` policy decides; the store knows the roster. */

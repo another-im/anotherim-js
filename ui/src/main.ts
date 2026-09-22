@@ -11,6 +11,7 @@ import { useAvatars } from './views/avatar.js';
 import { Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { traceSink, traceTopics } from './trace.js';
+import { applyTheme, watchSystemTheme } from './state/theme.js';
 
 /**
  * Boot.
@@ -39,23 +40,18 @@ function pickTransport(): Transport {
             // its own names and stays a sibling; see that file.
             return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
         default:
-            return new MockTransport();
+            // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
+            // starts the mock behind the storage gate, to work on it.
+            return new MockTransport({
+                storageStatus: new URLSearchParams(location.search).get('storage') ?? undefined,
+            });
     }
 }
 
-/**
- * Follow the system's light/dark preference, as `Theme.qml` does with
- * `systemLight`/`systemDark`, until a palette is picked by hand.
- */
-function applyTheme(): void {
-    const stored = localStorage.getItem('anotherim.theme');
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.dataset.theme = stored ?? (dark ? 'midnight' : 'conversations');
-}
-
 async function main(): Promise<void> {
+    // The system's light or dark palette until one is picked (`state/theme.ts`).
     applyTheme();
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+    watchSystemTheme();
 
     const backend = new Backend(pickTransport());
     const store = new Store(backend);

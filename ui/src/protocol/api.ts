@@ -43,6 +43,15 @@ export class TackyApi {
         return this.backend.request<string[]>('account', 'list', {});
     }
 
+    /**
+     * The enabled ones only. `enabled` must be the integer 1, not JSON true:
+     * the filter is `WHERE enabled=$v` on an INTEGER column, and a `true`
+     * compares as 0 and hands back the disabled accounts (`AccountsModel`).
+     */
+    accountListEnabled(): Promise<string[]> {
+        return this.backend.request<string[]>('account', 'list', { enabled: 1 });
+    }
+
     accountGet(acc: string): Promise<AccountInfo> {
         return this.backend.request<AccountInfo>('account', 'get', { acc });
     }
@@ -100,8 +109,35 @@ export class TackyApi {
         return this.backend.request('storage', 'unlock', { passphrase });
     }
 
-    storageCancelPending(): void {
-        this.backend.notify('storage', 'cancelPending', {});
+    /*
+     * The migration controls. All requests, as `StorageController::act` sends
+     * them, so an error comes back to the gate or the Preferences card rather
+     * than vanishing; after any of them, the caller asks `status` again.
+     */
+
+    /** Answer `pending-encrypt`: encrypt now, with this passphrase. */
+    storageEncrypt(passphrase: string): Promise<unknown> {
+        return this.backend.request('storage', 'encrypt', { passphrase });
+    }
+
+    /** Answer `pending-decrypt`: write the store back out as plaintext. */
+    storageDecrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'decrypt', {});
+    }
+
+    /** Ask for encryption at the next start. */
+    storageRequestEncrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'requestEncrypt', {});
+    }
+
+    /** Ask for decryption at the next start. */
+    storageRequestDecrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'requestDecrypt', {});
+    }
+
+    /** Drop a pending migration; the store stays as it is. */
+    storageCancelPending(): Promise<unknown> {
+        return this.backend.request('storage', 'cancelPending', {});
     }
 
     // -- chats and history ---------------------------------------------
@@ -375,14 +411,51 @@ export class TackyApi {
 
     // -- registration --------------------------------------------------
 
-    /** The server's registration questions, as one XEP-0004 form. */
-    registerForm(host: string): Promise<DataForm> {
-        return this.backend.request<DataForm>('register', 'form', { host });
+    /*
+     * XEP-0077 in-band sign-up, as `RegistrationController` drives it. Every
+     * call names the sign-up by a `token` the client picks, and the answers
+     * are events carrying it: `register <Form>`, `<MediaReady>`, `<Success>`,
+     * `<Error>`. There is no `form` without a `connect` first -- the session
+     * the token names is made by `connect`.
+     */
+
+    /**
+     * Open a registration session with a server. A notify: the outcome is a
+     * `<Form>` or an `<Error>`. `url` is an RFC 7395 endpoint to dial instead
+     * of the host's TCP port (the browser's only way in); `host` stays the
+     * domain the form is asked of. Sending it again with the same token
+     * replaces the session, which is what a retry is.
+     */
+    registerConnect(token: string, host: string, opts: { port?: number; url?: string } = {}): void {
+        this.backend.notify('register', 'connect', {
+            token,
+            host,
+            ...(opts.port ? { port: opts.port } : {}),
+            ...(opts.url ? { url: opts.url } : {}),
+        });
     }
 
-    /** A CAPTCHA image, base64 in a string, keyed by the field's `cid`. */
-    registerMedia(host: string, cid: string): Promise<string> {
-        return this.backend.request<string>('register', 'media', { host, cid });
+    /** The server's questions, once `<Form>` has said they are here. */
+    registerForm(token: string): Promise<DataForm> {
+        return this.backend.request<DataForm>('register', 'form', { token });
+    }
+
+    /** A CAPTCHA's bytes, base64, once `<MediaReady>` has named the field. */
+    registerMedia(token: string, fieldVar: string): Promise<string> {
+        return this.backend.request<string>('register', 'media', { token, var: fieldVar });
+    }
+
+    /**
+     * Send the answers: a string per field, a list for a `*-multi` one. A
+     * notify; the verdict is `<Success>` or `<Error>`.
+     */
+    registerSubmit(token: string, values: Record<string, string | string[]>): void {
+        this.backend.notify('register', 'submit', { token, values });
+    }
+
+    /** Let go of the session and the connection tacky holds for it. */
+    registerCancel(token: string): void {
+        this.backend.notify('register', 'cancel', { token });
     }
 
     // -- OMEMO ---------------------------------------------------------
@@ -449,6 +522,28 @@ export class TackyApi {
         this.backend.notify('avatar', 'refresh', { acc, jid });
     }
 
+    /**
+     * Publish this account's own picture (XEP-0084). `data` is base64 -- the
+     * transport is JSON, so tacky declares the argument base64 and decodes it
+     * before publishing. A request; an empty reply is success, and the new
+     * picture arrives as an ordinary `avatar <Update>`. `avatar <Progress>`
+     * narrates it meanwhile.
+     */
+    avatarPublish(acc: string, png: { data: string; width: number; height: number }): Promise<unknown> {
+        return this.backend.request('avatar', 'publish', {
+            acc,
+            data: png.data,
+            type: 'image/png',
+            width: png.width,
+            height: png.height,
+        });
+    }
+
+    /** Withdraw the published picture. A request, like `publish`. */
+    avatarDisable(acc: string): Promise<unknown> {
+        return this.backend.request('avatar', 'disable', { acc });
+    }
+
     // -- logging -------------------------------------------------------
 
     /*
@@ -469,6 +564,26 @@ export class TackyApi {
         return this.backend.request<string>('log', 'getlevel', obj ? { obj } : {});
     }
 
+    /** Start or stop writing the log to a file in the backend's cache dir. */
+    logSetEnabled(enabled: boolean): void {
+        this.backend.notify('log', 'setenabled', { enabled });
+    }
+
+    /** The file the log goes to, or "" when it goes to stderr only. */
+    logGetFile(): Promise<string> {
+        return this.backend.request<string>('log', 'getfile', {});
+    }
+
+    /** The native (WebRTC) loggers: `debug` or `none`. */
+    logSetNativeLevel(level: 'debug' | 'none'): void {
+        this.backend.notify('log', 'setnativelevel', { level });
+    }
+
+    /** What the native loggers are set to; an error means there are none here. */
+    logGetNativeLevel(): Promise<string> {
+        return this.backend.request<string>('log', 'getnativelevel', {});
+    }
+
     /** Put a line of the frontend's own into the backend's log. */
     logWrite(level: string, text: string, obj = 'frontend'): void {
         this.backend.notify('log', 'write', { level, text, obj });
@@ -482,6 +597,17 @@ export class TackyApi {
 
     settingSet(key: string, value: string): void {
         this.backend.notify('setting', 'set', { key, value });
+    }
+
+    // -- media ---------------------------------------------------------
+
+    /**
+     * The media backend actually running (`rtc`, `webrtc`), which only the
+     * backend knows and only after it has tried to open one -- what the
+     * `media_backend` setting resolved to.
+     */
+    mediaBackend(): Promise<string> {
+        return this.backend.request<string>('media', 'backend', {});
     }
 
     // -- audio (calls) -------------------------------------------------
