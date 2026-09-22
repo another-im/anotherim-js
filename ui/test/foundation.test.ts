@@ -105,8 +105,14 @@ describe('menus', () => {
             throw new Error('a broken contributor must not take the menu with it');
         });
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label)).toEqual(['First', 'Second']);
-        expect(menuItems('account', { acc: 'b@x' }, store).map((i) => i.label)).toEqual(['Second']);
+        // The feature modules contribute to this menu too (order 100 on), so
+        // only the head of it is this test's.
+        const ours = (acc: string) =>
+            menuItems('account', { acc }, store)
+                .map((i) => i.label)
+                .filter((l) => l === 'First' || l === 'Second');
+        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label).slice(0, 2)).toEqual(['First', 'Second']);
+        expect(ours('b@x')).toEqual(['Second']);
         spy.mockRestore();
     });
 });

@@ -85,7 +85,8 @@ describe('boot', () => {
         await new Promise((r) => setTimeout(r, 600));
         await shell.updateComplete;
         const rail = await child(shell, 'aim-account-rail');
-        expect(rail.querySelector('.dot--connected')).toBeTruthy();
+        expect(rail.querySelector('.dot--good')).toBeTruthy();
+        expect(rail.querySelector('.slot')?.getAttribute('title')).toContain('connected');
         await backend.stop();
     });
 

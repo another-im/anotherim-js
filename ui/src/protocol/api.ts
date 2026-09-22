@@ -41,6 +41,15 @@ export class TackyApi {
         return this.backend.request<string[]>('account', 'list', {});
     }
 
+    /**
+     * The enabled ones only. `enabled` must be the integer 1, not JSON true:
+     * the filter is `WHERE enabled=$v` on an INTEGER column, and a `true`
+     * compares as 0 and hands back the disabled accounts (`AccountsModel`).
+     */
+    accountListEnabled(): Promise<string[]> {
+        return this.backend.request<string[]>('account', 'list', { enabled: 1 });
+    }
+
     accountGet(acc: string): Promise<AccountInfo> {
         return this.backend.request<AccountInfo>('account', 'get', { acc });
     }
@@ -433,6 +442,28 @@ export class TackyApi {
 
     avatarRefresh(acc: string, jid: string): void {
         this.backend.notify('avatar', 'refresh', { acc, jid });
+    }
+
+    /**
+     * Publish this account's own picture (XEP-0084). `data` is base64 -- the
+     * transport is JSON, so tacky declares the argument base64 and decodes it
+     * before publishing. A request; an empty reply is success, and the new
+     * picture arrives as an ordinary `avatar <Update>`. `avatar <Progress>`
+     * narrates it meanwhile.
+     */
+    avatarPublish(acc: string, png: { data: string; width: number; height: number }): Promise<unknown> {
+        return this.backend.request('avatar', 'publish', {
+            acc,
+            data: png.data,
+            type: 'image/png',
+            width: png.width,
+            height: png.height,
+        });
+    }
+
+    /** Withdraw the published picture. A request, like `publish`. */
+    avatarDisable(acc: string): Promise<unknown> {
+        return this.backend.request('avatar', 'disable', { acc });
     }
 
     // -- logging -------------------------------------------------------

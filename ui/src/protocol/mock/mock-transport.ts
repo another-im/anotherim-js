@@ -351,7 +351,8 @@ export class MockTransport implements Transport {
             case 'avatar.data':
                 return Object.values(AVATARS).find((a) => a.hash === args.hash)?.data ?? '';
             case 'nick.get':
-                return jid.split('@')[0] ?? jid;
+                // What `nick set` stored (mock/accounts.ts), else the node.
+                return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? jid.split('@')[0] ?? jid;
             case 'setting.get':
                 return this.#settings.get(String(args.key ?? '')) ?? '';
             case 'setting.set':

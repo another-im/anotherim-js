@@ -432,7 +432,7 @@ export class Store {
             messages: [],
             transfers: {},
         });
-        detach(this.#reseed(acc), 'reseed');
+        if (acc) detach(this.#reseed(acc), 'reseed');
     }
 
     // -- event wiring --------------------------------------------------
@@ -602,7 +602,14 @@ export class Store {
             this.#patch({ mediaEngine });
         }
         const accounts = await this.api.accountList();
-        const activeAccount = this.#state.activeAccount || accounts[0] || '';
+        const was = this.#state.activeAccount;
+        // A removed account is not one to keep showing.
+        if (was && !accounts.includes(was)) {
+            this.#patch({ accounts });
+            this.selectAccount(accounts[0] ?? '');
+            return;
+        }
+        const activeAccount = was || accounts[0] || '';
         this.#patch({ accounts, activeAccount });
         if (activeAccount) await this.#reseed(activeAccount);
     }

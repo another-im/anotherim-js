@@ -63,6 +63,16 @@ export class Avatars {
     }
 
     /**
+     * The hash on record for a JID, "" for none -- whether there is a picture
+     * at all, which the account page asks before offering to remove one. The
+     * hash is the truth rather than the loaded bytes, so the answer does not
+     * blink while they are fetched (`AccountSettingsPage.qml`'s `hasAvatar`).
+     */
+    hashFor(acc: string, jid: string): string {
+        return this.#hash.get(key(acc, jid)) ?? '';
+    }
+
+    /**
      * Ask the server again, ignoring the cached hash -- the way out when a
      * contact changed their picture and we never heard. The answer is an
      * ordinary <Update>.

@@ -143,6 +143,7 @@ export class AimAppShell extends LitElement {
                 ? html`<div class="elsewhere">${elsewhere.map((c) => this.#elsewhereCard(c))}</div>`
                 : nothing}
             <aim-account-rail
+                .store=${this.store}
                 .accounts=${s.accounts}
                 .active=${s.activeAccount}
                 .connState=${s.connState}
@@ -150,8 +151,11 @@ export class AimAppShell extends LitElement {
                 @add-account=${() => this.#openSheet()}
                 @open-settings=${(e: CustomEvent<{ x: number; y: number }>) =>
                     openMenu(this.store, 'app', {}, e.detail)}
-                @account-menu=${(e: CustomEvent<{ acc: string; x: number; y: number }>) =>
-                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, { title: e.detail.acc })}
+                @account-menu=${(e: CustomEvent<{ acc: string; label?: string; x: number; y: number }>) =>
+                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, {
+                        title: e.detail.acc,
+                        subtitle: e.detail.label,
+                    })}
             ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list

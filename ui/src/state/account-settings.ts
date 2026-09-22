@@ -1,0 +1,280 @@
+import type { Store } from './store.js';
+import { Observable, errorText } from './observable.js';
+
+/**
+ * The editable side of one account -- its stored password, its WebSocket
+ * endpoint and its published nickname -- plus its own picture: the web twin
+ * of `AccountSettings.cpp`, shared by every sheet that edits this account.
+ *
+ * Saving writes only what changed. The password goes out as `account add`,
+ * which updates an account that already exists; the URL as `account set`,
+ * trimmed, with "" meaning TCP. Both are notifies and neither reconnects:
+ * the running session keeps what it had until the next connect. The nick is
+ * a request, and the one write worth waiting on, so the save is done when it
+ * replies.
+ *
+ * The picture is not part of the save. Publishing is a server round trip
+ * with its own progress (`avatar <Progress>`), so it happens the moment a
+ * picture is picked, and success says nothing: the new picture arriving as
+ * `avatar <Update>` is the confirmation.
+ */
+export class AccountSettings extends Observable {
+    readonly acc: string;
+
+    #store: Store;
+    #password = '';
+    #websocketUrl = '';
+    #nick = '';
+    #status = '';
+    #statusError = false;
+    #saving = false;
+    #avatarStatus = '';
+    #avatarError = false;
+    #avatarBusy = false;
+    #savedFns = new Set<() => void>();
+
+    constructor(store: Store, acc: string) {
+        super();
+        this.#store = store;
+        this.acc = acc;
+        const { backend } = store;
+        // tacky narrates a publish in two steps, which is the only progress
+        // there is to show while the upload is out.
+        backend.on('avatar', 'Progress', (args) => {
+            if (this.#avatarBusy && args.acc === acc) this.#setAvatarStatus(String(args.message ?? ''), false);
+        });
+        // <Changed> carries the JID, not the nick; the cache holds the new value.
+        backend.on('nick', 'Changed', (args) => {
+            if (args.acc === acc && args.jid === acc) this.#readNick();
+        });
+        // The nick is server state, so a fresh session may carry another one.
+        store.onConnected((a) => {
+            if (a === acc) this.#readNick();
+        });
+        this.refresh();
+    }
+
+    get password(): string {
+        return this.#password;
+    }
+
+    /** The stored `websocket_url`, or "" when the account dials TCP. */
+    get websocketUrl(): string {
+        return this.#websocketUrl;
+    }
+
+    get nick(): string {
+        return this.#nick;
+    }
+
+    /** The last save's outcome, for the line under the form ("Saving", "Saved", or why not). */
+    get status(): string {
+        return this.#status;
+    }
+
+    get statusError(): boolean {
+        return this.#statusError;
+    }
+
+    /** A `nick set` is out. */
+    get saving(): boolean {
+        return this.#saving;
+    }
+
+    get avatarStatus(): string {
+        return this.#avatarStatus;
+    }
+
+    get avatarError(): boolean {
+        return this.#avatarError;
+    }
+
+    /** A publish or a removal is out; nothing else can be done to the picture meanwhile. */
+    get avatarBusy(): boolean {
+        return this.#avatarBusy;
+    }
+
+    /** Run `fn` when a save has gone through -- which is when the Qt page closes. */
+    onSaved(fn: () => void): () => void {
+        this.#savedFns.add(fn);
+        return () => this.#savedFns.delete(fn);
+    }
+
+    /** (Re)read the stored credential and the cached nickname. */
+    refresh(): void {
+        // A failed read (no such account yet) leaves the fields alone rather
+        // than blanking what the reader typed; only a write is reported.
+        this.#store.api.accountGet(this.acc).then(
+            (row) => {
+                // An older backend's row has no `websocket_url`, which reads
+                // as "" -- TCP, which is what such a backend dials.
+                this.#websocketUrl = String(row.websocket_url ?? '');
+                this.#password = String(row.password ?? '');
+                this.changed();
+            },
+            () => undefined,
+        );
+        this.#readNick();
+    }
+
+    /** Write whatever differs from what was loaded. */
+    save(password: string, nick: string, websocketUrl: string = this.#websocketUrl): void {
+        const { api } = this.#store;
+        let wrote = false;
+        const url = websocketUrl.trim();
+        if (url !== this.#websocketUrl) {
+            api.accountSet(this.acc, { websocket_url: url });
+            this.#websocketUrl = url;
+            wrote = true;
+        }
+        if (password !== this.#password) {
+            api.accountAdd({ acc: this.acc, password });
+            this.#password = password;
+            wrote = true;
+        }
+        if (nick !== this.#nick) {
+            this.#saving = true;
+            this.#setStatus('Saving', false);
+            api.nickSet(this.acc, nick).then(
+                () => {
+                    this.#saving = false;
+                    this.#setStatus('Saved', false);
+                    this.#saved();
+                },
+                (err: unknown) => {
+                    this.#saving = false;
+                    this.#setStatus(errorText(err), true);
+                },
+            );
+            return;
+        }
+        this.#setStatus(wrote ? 'Saved' : '', false);
+        this.#saved();
+    }
+
+    /** Publish a picture `encodeAvatar` made. */
+    publishAvatar(png: { data: string; width: number; height: number }): void {
+        if (this.#avatarBusy) return;
+        this.#avatarBusy = true;
+        this.#setAvatarStatus('Publishing', false);
+        this.#store.api.avatarPublish(this.acc, png).then(
+            () => this.#finishAvatar(''),
+            (err: unknown) => this.#finishAvatar(errorText(err) || 'Could not publish the picture'),
+        );
+    }
+
+    /**
+     * Report a picture that could not be read. Synchronous, as `setAvatar`'s
+     * decode failure is: nothing was sent, so there is no round trip to wait.
+     */
+    avatarUnreadable(why: string): void {
+        this.#setAvatarStatus(why || 'Could not read that picture', true);
+    }
+
+    clearAvatar(): void {
+        if (this.#avatarBusy) return;
+        this.#avatarBusy = true;
+        this.#setAvatarStatus('Removing', false);
+        this.#store.api.avatarDisable(this.acc).then(
+            () => this.#finishAvatar(''),
+            (err: unknown) => this.#finishAvatar(errorText(err) || 'Could not remove the picture'),
+        );
+    }
+
+    #readNick(): void {
+        // Our own nick, so the subject is the account itself.
+        this.#store.api.nickGet(this.acc, this.acc).then(
+            (nick) => {
+                const next = typeof nick === 'string' ? nick : '';
+                if (next === this.#nick) return;
+                this.#nick = next;
+                this.changed();
+            },
+            () => undefined,
+        );
+    }
+
+    #finishAvatar(error: string): void {
+        this.#avatarBusy = false;
+        // Success says nothing: the picture itself is the confirmation.
+        this.#setAvatarStatus(error, error !== '');
+    }
+
+    #setStatus(text: string, error: boolean): void {
+        this.#status = text;
+        this.#statusError = error;
+        this.changed();
+    }
+
+    #setAvatarStatus(text: string, error: boolean): void {
+        this.#avatarStatus = text;
+        this.#avatarError = error;
+        this.changed();
+    }
+
+    #saved(): void {
+        for (const fn of [...this.#savedFns]) fn();
+    }
+}
+
+/** The shared controller for one account. */
+export function accountSettings(store: Store, acc: string): AccountSettings {
+    return store.feature(`account-settings:${acc}`, (s) => new AccountSettings(s, acc));
+}
+
+/** The edge of a published avatar, as `QImageAvatarEncoder::kEdge`. */
+export const AVATAR_EDGE = 128;
+
+/**
+ * Centre-crop to a square, scale to 128x128 and encode as PNG: what
+ * `QImageAvatarEncoder` does, on a canvas. Rejects with a reason fit for the
+ * status line when the file is not a picture the browser can decode.
+ *
+ * `createImageBitmap` honours EXIF orientation where it is supported
+ * (`imageOrientation: 'from-image'`, the default), so a phone photo does not
+ * publish sideways -- the job `setAutoTransform(true)` does in Qt.
+ */
+export async function encodeAvatar(file: Blob): Promise<{ data: string; width: number; height: number }> {
+    let source: ImageBitmap | HTMLImageElement;
+    try {
+        source = await decode(file);
+    } catch {
+        throw new Error('Unsupported image format');
+    }
+    const w = source.width;
+    const h = source.height;
+    if (!w || !h) throw new Error('Unsupported image format');
+    const side = Math.min(w, h);
+    const canvas = document.createElement('canvas');
+    canvas.width = AVATAR_EDGE;
+    canvas.height = AVATAR_EDGE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not encode the picture');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // Crop first, so scaling never stretches the face.
+    ctx.drawImage(source, (w - side) / 2, (h - side) / 2, side, side, 0, 0, AVATAR_EDGE, AVATAR_EDGE);
+    if ('close' in source) source.close();
+    const url = canvas.toDataURL('image/png');
+    const data = url.slice(url.indexOf(',') + 1);
+    if (!url.startsWith('data:image/png') || !data) throw new Error('Could not encode the picture');
+    return { data, width: AVATAR_EDGE, height: AVATAR_EDGE };
+}
+
+/**
+ * `createImageBitmap` where there is one, else an <img> -- WebKitGTK 2.4x
+ * has the first for blobs, but an embedding that lacks it still has the
+ * second.
+ */
+async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
+    if (typeof createImageBitmap === 'function') return createImageBitmap(file);
+    const url = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}

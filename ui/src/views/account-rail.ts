@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import type { ConnState } from '../protocol/model.js';
+import type { Store } from '../state/store.js';
+import { accountsState, stateText, stateTone, type AccountsState } from '../state/accounts.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -11,8 +13,12 @@ import './avatar.js';
  * per account with its connection state as a dot, and a button to add another.
  *
  * The dot is the only place `conn <State>` is visible, so it must never be
- * stale: the state comes from the store, which re-reads on every `conn State`
- * frame, and `conn.pull` is what a user's "why am I offline" click asks.
+ * stale. With a `store` the rail follows `AccountsState` (`state/accounts.ts`):
+ * enabled or not, sign-in and connection failures as states of their own,
+ * and "checking" until the backend has said. The words go in the badge's
+ * tooltip and the account menu's subtitle; the rail is too narrow for
+ * `AccountRail.qml`'s label beside the badge. Without a store it falls back
+ * to the bare `connState` map.
  */
 @customElement('aim-account-rail')
 export class AimAccountRail extends LitElement {
@@ -59,17 +65,20 @@ export class AimAccountRail extends LitElement {
                 background: var(--text-dim);
             }
 
-            .dot--connected {
+            .dot--good {
                 background: var(--positive);
             }
 
-            .dot--connecting,
-            .dot--waiting {
+            .dot--busy {
                 background: var(--warning);
             }
 
-            .dot--disconnected {
+            .dot--bad {
                 background: var(--negative);
+            }
+
+            .slot.disabled aim-avatar {
+                opacity: 0.45;
             }
 
             .add {
@@ -99,6 +108,50 @@ export class AimAccountRail extends LitElement {
 
     @property({ attribute: false }) connState: Record<string, ConnState> = {};
 
+    @property({ attribute: false }) store: Store | null = null;
+
+    @state() private rev = 0;
+
+    #accounts: AccountsState | null = null;
+    #off: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#listen();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = undefined;
+    }
+
+    override willUpdate(changed: Map<string, unknown>) {
+        if (changed.has('store')) this.#listen();
+    }
+
+    #listen() {
+        this.#off?.();
+        this.#off = undefined;
+        this.#accounts = this.store ? accountsState(this.store) : null;
+        this.#off = this.#accounts?.subscribe(() => this.rev++);
+    }
+
+    /** The words and the dot's tone for one account. */
+    #status(acc: string): { label: string; tone: string; enabled: boolean } {
+        const a = this.#accounts;
+        if (!a) {
+            const state = this.connState[acc] ?? '';
+            return { label: stateText(state, true, true), tone: stateTone(state, true, true), enabled: true };
+        }
+        const [state, enabled, known] = [a.connState(acc), a.enabled(acc), a.known(acc)];
+        return {
+            label: stateText(state, enabled, known),
+            tone: stateTone(state, enabled, known),
+            enabled: enabled || !known,
+        };
+    }
+
     override render() {
         return html`
             ${this.accounts.map((acc) => this.#badge(acc))}
@@ -113,27 +166,36 @@ export class AimAccountRail extends LitElement {
     }
 
     #badge(acc: string) {
-        const state = this.connState[acc] ?? 'disconnected';
+        const { label, tone, enabled } = this.#status(acc);
         return html`<button
-            class="slot"
+            class="slot ${enabled ? '' : 'disabled'}"
             aria-current=${acc === this.active ? 'true' : 'false'}
-            title=${`${acc} — ${state}`}
-            @click=${() => this.#select(acc)}
+            title=${`${acc} \u2014 ${label}`}
+            @click=${(e: MouseEvent) => {
+                // The badge already showing is the way to its menu without a
+                // right button: AccountRail.qml's "Account actions".
+                if (acc === this.active) {
+                    const r = (e.currentTarget as Element).getBoundingClientRect();
+                    this.#menu(acc, label, r.right + 4, r.top);
+                } else {
+                    this.#select(acc);
+                }
+            }}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();
-                this.dispatchEvent(
-                    new CustomEvent('account-menu', {
-                        detail: { acc, x: e.clientX, y: e.clientY },
-                        bubbles: true,
-                        composed: true,
-                    }),
-                );
+                this.#menu(acc, label, e.clientX, e.clientY);
             }}
         >
             <aim-avatar style="--size:34px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
-            <span class="dot dot--${state}"></span>
+            <span class="dot dot--${tone}"></span>
             ${nothing}
         </button>`;
+    }
+
+    #menu(acc: string, label: string, x: number, y: number) {
+        this.dispatchEvent(
+            new CustomEvent('account-menu', { detail: { acc, label, x, y }, bubbles: true, composed: true }),
+        );
     }
 
     #select(acc: string) {
