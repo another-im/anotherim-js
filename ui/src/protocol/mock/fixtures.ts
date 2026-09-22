@@ -212,6 +212,8 @@ export const CHATS: ChatEntry[] = [
     {
         jid: 'pavel@another.im',
         name: 'Pavel',
+        source: 'roster',
+        subscription: 'both',
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 12 * MINUTE,
@@ -224,6 +226,8 @@ export const CHATS: ChatEntry[] = [
     {
         jid: 'tacky@conference.another.im',
         name: 'tacky',
+        source: 'bookmarks',
+        room_state: 'joined',
         groupchat: true,
         autojoin: true,
         last_activity: NOW - 20 * MINUTE,
@@ -236,6 +240,8 @@ export const CHATS: ChatEntry[] = [
     {
         jid: 'mira@example.org',
         name: 'Mira',
+        source: 'roster',
+        subscription: 'both',
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 25 * HOUR,

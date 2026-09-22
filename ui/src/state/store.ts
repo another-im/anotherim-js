@@ -261,6 +261,15 @@ export class Store {
         return this.#attachments.full(url, mime);
     }
 
+    /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */
+    async refreshChats(): Promise<void> {
+        const acc = this.#state.activeAccount;
+        if (!acc) return;
+        const chats = await this.api.chatList(acc);
+        if (acc !== this.#state.activeAccount) return;
+        this.#patch({ chats: [...chats].sort((a, b) => b.last_activity - a.last_activity) });
+    }
+
     // -- calls ---------------------------------------------------------
 
     /** Ring the open chat's contact. Video only where the page owns the media. */
@@ -449,6 +458,20 @@ export class Store {
             chats.push(item);
             chats.sort((a, b) => b.last_activity - a.last_activity);
             this.#patch({ chats });
+        });
+
+        // The other two of `chatlist`'s three events (`ChatListModel::handleEvent`):
+        // a row gone -- a contact removed, a bookmark dropped -- and "start
+        // over", which is answered by asking for the whole list again.
+        this.#backend.on('chatlist', 'Remove', (args) => {
+            if (str(args.acc) !== this.#state.activeAccount) return;
+            const jid = str(args.jid);
+            if (this.#state.chats.some((c) => c.jid === jid)) {
+                this.#patch({ chats: this.#state.chats.filter((c) => c.jid !== jid) });
+            }
+        });
+        this.#backend.on('chatlist', 'Changed', (args) => {
+            if (str(args.acc) === this.#state.activeAccount) detach(this.refreshChats(), 'chatlist.get');
         });
 
         this.#backend.on('message', 'New', (args) => {

@@ -1,0 +1,126 @@
+import type { MenuItem } from '../state/ui.js';
+import type { Store } from '../state/store.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { chatActions, roomOf } from '../state/chat-actions.js';
+import { contribute } from './menus.js';
+
+/*
+ * The chat list's verbs: the row menu (`ChatRowMenu.qml`), the list's
+ * overflow entries (`ConversationsPage.qml`) and the chat header's way to a
+ * contact's or a room's page. The tail of the row menu -- Refresh avatar,
+ * Copy address -- is common-actions.ts's; "Open in new window" has no
+ * meaning in a page, so it is not offered.
+ *
+ * A room gets the bookmark verbs, anything else the contact verbs, and
+ * `groupchat` picks between them, exactly as the Tk list's pair of menus do.
+ */
+
+contribute('chat-row', 100, ({ chat }, store) => [
+    { label: 'Open chat', icon: 'openInNew', run: () => void store.openChat(chat.jid) },
+    // A room's calls are its occupants', not the room's.
+    !chat.groupchat && { label: 'Start call', icon: 'call', run: () => store.startCall(chat.jid) },
+]);
+
+contribute('chat-row', 200, ({ acc, chat }, store) => {
+    if (!chat.groupchat) return [];
+    const actions = chatActions(store);
+    return [
+        {
+            // The Tk list's "Join" tick: membership, not attendance. Ticked,
+            // it leaves the room and forgets it; unticked, it joins and
+            // remembers.
+            label: 'Join',
+            icon: chat.autojoin ? 'check' : undefined,
+            separator: true,
+            run: () => (chat.autojoin ? actions.leaveRoom(acc, chat.jid) : actions.joinRoom(acc, chat.jid)),
+        },
+        { label: 'Force join request', run: () => actions.forceJoin(acc, chat.jid) },
+    ];
+});
+
+contribute('chat-row', 300, ({ acc, chat }, store) => {
+    const actions = chatActions(store);
+    const title = chat.name || roomOf(chat.jid);
+    const items: MenuItem[] = [];
+    // Only a chat in neither the roster nor the bookmarks: the rest are
+    // already somewhere this would put them.
+    if (!chat.groupchat && chat.source === 'free') {
+        items.push({ label: 'Add to contacts', icon: 'personAdd', run: () => actions.addContact(acc, chat.jid) });
+    }
+    if (chat.groupchat || chat.source === 'roster') {
+        items.push({
+            label: chat.groupchat ? 'Edit name…' : 'Rename…',
+            icon: 'edit',
+            run: () => void rename(store, acc, chat, title),
+        });
+        items.push({
+            label: chat.groupchat ? 'Remove bookmark…' : 'Remove…',
+            danger: true,
+            run: () => void remove(store, acc, chat),
+        });
+    }
+    if (items[0]) items[0].separator = true;
+    return items;
+});
+
+/** An empty answer is the Tk dialogs' "cancelled", and an unchanged name is not worth a write. */
+async function rename(store: Store, acc: string, chat: ChatEntry, current: string): Promise<void> {
+    const room = chat.groupchat;
+    const jid = roomOf(chat.jid);
+    const name = await store.ui.prompt({
+        title: room ? 'Edit bookmark' : 'Rename contact',
+        text: room ? `Bookmark name for ${jid}:` : `New name for ${jid}:`,
+        label: 'Name',
+        value: current,
+        confirm: 'Save',
+    });
+    const text = name?.trim() ?? '';
+    if (!text || text === current) return;
+    const actions = chatActions(store);
+    if (room) actions.renameBookmark(acc, chat.jid, text);
+    else actions.renameContact(acc, chat.jid, text);
+}
+
+async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void> {
+    const room = chat.groupchat;
+    const jid = roomOf(chat.jid);
+    const ok = await store.ui.confirm({
+        title: room ? 'Remove bookmark' : 'Remove contact',
+        text: room ? `Remove the bookmark for ${jid}?` : `Remove ${jid} from your contacts?`,
+        confirm: 'Remove',
+        danger: true,
+    });
+    if (!ok) return;
+    const actions = chatActions(store);
+    if (room) actions.removeBookmark(acc, chat.jid);
+    else actions.removeContact(acc, chat.jid);
+}
+
+/*
+ * The list's overflow entries. The Tk list's "Sort by" submenu is flattened
+ * into two entries with a tick, as the Qt client has it, and Refresh is a
+ * re-ask, not a repaint.
+ */
+contribute('app', 300, (_ctx, store) => {
+    const actions = chatActions(store);
+    const acc = store.state.activeAccount;
+    return [
+        {
+            label: 'Sort by activity',
+            icon: actions.sort === 'activity' ? 'check' : undefined,
+            separator: true,
+            run: () => actions.setSort('activity'),
+        },
+        {
+            label: 'Sort by name',
+            icon: actions.sort === 'name' ? 'check' : undefined,
+            run: () => actions.setSort('name'),
+        },
+        {
+            label: 'Refresh',
+            icon: 'refresh',
+            disabled: !acc,
+            run: () => void actions.reload(acc).catch(() => store.ui.toast('Could not refresh the list')),
+        },
+    ];
+});

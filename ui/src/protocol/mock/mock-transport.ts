@@ -2,7 +2,7 @@ import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js'
 import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
-import { findMockHandler, type MockContext } from './handlers.js';
+import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 
 /**
@@ -61,7 +61,10 @@ export class MockTransport implements Transport {
             this.#emit('account', 'Enabled', { acc: ACCOUNT });
             this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connecting' });
         });
-        this.#later(() => this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connected' }), 400);
+        this.#later(() => {
+            this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connected' });
+            for (const fn of mockStartups()) fn(this.#context('', { acc: ACCOUNT }));
+        }, 400);
         if (this.#autoScript) {
             this.#later(() => this.#incoming(), 6000);
             this.#later(() => this.#incomingCall(), 20000);
