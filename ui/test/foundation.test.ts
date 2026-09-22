@@ -160,6 +160,23 @@ describe('<aim-overlays>', () => {
         el.remove();
     });
 
+    it('keeps a sheet open for a click on its own content', async () => {
+        registerSheet('test-content', () => html`<aim-sheet heading="Content">
+                <button class="inside">Press</button>
+            </aim-sheet>`);
+        const { store, el } = await mounted();
+        store.ui.open('test-content');
+        await el.updateComplete;
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        sheet.querySelector<HTMLButtonElement>('.inside')!.click();
+        expect(store.ui.state.sheets).toHaveLength(1);
+        // The scrim is the host itself.
+        sheet.click();
+        expect(store.ui.state.sheets).toHaveLength(0);
+        el.remove();
+    });
+
     it('runs a menu item and closes the menu', async () => {
         const { store, el } = await mounted();
         const run = vi.fn();
