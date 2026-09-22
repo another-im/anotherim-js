@@ -4,6 +4,7 @@ import type { CallLog, Message } from '../protocol/model.js';
 import { messageCall } from '../protocol/model.js';
 import { callLength, clock } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 
 /**
  * A call that ended, as a line in the history rather than a bubble.
@@ -86,7 +87,7 @@ export class AimCallLogRow extends LitElement {
         // The same rule as the bubble: a row not yet handed its message draws
         // nothing rather than throwing, since a crash here takes the list.
         if (!m || !call) return nothing;
-        const glyph = call.video ? '\u{1f4f9}' : '☎';
+        const glyph = icon(call.video ? 'videoCam' : 'call', 18);
         return html`<div class="row ${call.state === 'missed' ? 'row--missed' : ''}">
             <span class="glyph" aria-hidden="true">${glyph}</span>
             <span class="what" title=${call.reason || nothing}>${callLogText(call)}</span>

@@ -1,6 +1,7 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
@@ -131,7 +132,7 @@ export class AimComposer extends LitElement {
             <label class="sr-only" for="draft">Message</label>
             <input type="file" multiple @change=${this.#onPicked} />
             <button class="attach" type="button" ?disabled=${this.disabled} title="Attach a file" @click=${this.#pick}>
-                <span aria-hidden="true">\u{1f4ce}</span><span class="sr-only">Attach a file</span>
+                ${icon('attachFile')}<span class="sr-only">Attach a file</span>
             </button>
             <textarea
                 id="draft"
@@ -144,7 +145,7 @@ export class AimComposer extends LitElement {
                 @paste=${this.#onPaste}
             ></textarea>
             <button class="send" type="submit" ?disabled=${this.disabled || !this.draft.trim()} title="Send">
-                <span aria-hidden="true">➤</span><span class="sr-only">Send</span>
+                ${icon('send')}<span class="sr-only">Send</span>
             </button>
         </form>`;
     }

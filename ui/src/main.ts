@@ -7,6 +7,7 @@ import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import './views/app-shell.js';
+import { useAvatars } from './views/avatar.js';
 import { traceSink, traceTopics } from './trace.js';
 
 /**
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
 
     const backend = new Backend(pickTransport());
     const store = new Store(backend);
+    useAvatars(store.avatars);
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);

@@ -5,6 +5,7 @@ import type { Call } from '../state/calls.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { asDate, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
@@ -109,6 +110,9 @@ export class AimChatView extends LitElement {
 
     @property({ attribute: false }) chat: ChatEntry | null = null;
 
+    /** The account the chat belongs to. */
+    @property({ type: String }) acc = '';
+
     @property({ attribute: false }) messages: Message[] = [];
 
     /** What has happened to each attachment, keyed by its url. */
@@ -155,18 +159,19 @@ export class AimChatView extends LitElement {
         const name = this.chat.name || shortJid(this.chat.jid);
         return html`
             <header>
-                <aim-avatar .jid=${this.chat.jid} .name=${name} ?room=${this.chat.groupchat}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${this.chat.jid} .name=${name} ?room=${this.chat.groupchat}></aim-avatar>
                 <span class="who">
                     <div class="name">${name}</div>
                     <div class="subject">${this.chat.jid}</div>
                 </span>
                 ${this.#callButtons()}
                 <button class="icon" title="Conversation details" @click=${this.#details}>
-                    <span aria-hidden="true">ℹ</span><span class="sr-only">Details</span>
+                    ${icon('moreHoriz')}<span class="sr-only">Details</span>
                 </button>
             </header>
             ${this.call
                 ? html`<aim-call-card
+                      .acc=${this.acc}
                       .peer=${this.call.peer}
                       .callState=${this.call.state}
                       .direction=${this.call.direction}
@@ -257,11 +262,11 @@ export class AimChatView extends LitElement {
         if (!this.chat || this.chat.groupchat) return nothing;
         const busy = this.#busy();
         return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
-                <span aria-hidden="true">\u260e</span><span class="sr-only">Call</span>
+                ${icon('call')}<span class="sr-only">Call</span>
             </button>
             ${this.videoCalls
                 ? html`<button class="icon" title="Video call" ?disabled=${busy} @click=${() => this.#startCall(true)}>
-                      <span aria-hidden="true">\u{1f4f9}</span><span class="sr-only">Video call</span>
+                      ${icon('videoCam')}<span class="sr-only">Video call</span>
                   </button>`
                 : nothing}`;
     }

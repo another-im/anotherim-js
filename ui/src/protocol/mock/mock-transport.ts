@@ -1,7 +1,7 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
-import { ACCOUNT, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
+import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -275,6 +275,16 @@ export class MockTransport implements Transport {
                     { nick: 'reed', role: 'visitor', affiliation: 'none', caps: caps() },
                 ] as unknown as JsonValue;
 
+            case 'avatar.visible':
+            case 'avatar.refresh': {
+                // tacky answers a mark from its cache with an <Update>, and so
+                // does this; a JID with no picture gets no event at all.
+                const av = AVATARS[jid];
+                if (av) this.#later(() => this.#emit('avatar', 'Update', { acc, jid, hash: av.hash }), 30);
+                return null;
+            }
+            case 'avatar.data':
+                return Object.values(AVATARS).find((a) => a.hash === args.hash)?.data ?? '';
             case 'nick.get':
                 return jid.split('@')[0] ?? jid;
             case 'setting.get':

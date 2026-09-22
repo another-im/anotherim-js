@@ -12,6 +12,7 @@ import type {
 import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
 import { Attachments } from './attachments.js';
+import { Avatars } from './avatars.js';
 import { Calls, type Call } from './calls.js';
 import { uploadAndSend, type PendingUpload } from './uploads.js';
 
@@ -72,6 +73,8 @@ type Listener = (state: AppState) => void;
  */
 export class Store {
     readonly api: TackyApi;
+    /** Pictures by (account, JID); see `avatars.ts`. */
+    readonly avatars: Avatars;
 
     #backend: Backend;
     #attachments: Attachments;
@@ -100,6 +103,7 @@ export class Store {
     constructor(backend: Backend) {
         this.#backend = backend;
         this.api = new TackyApi(backend);
+        this.avatars = new Avatars(backend, this.api);
         this.#attachments = new Attachments(this.api, (url, t) =>
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
         );

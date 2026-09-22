@@ -72,9 +72,13 @@ export class AimChatList extends LitElement {
                 background: var(--selection);
             }
 
+            /* Spans, so they sit inside a <button>; a block of their own is
+               what lets the ellipsis below apply at all. */
             .who {
                 flex: 1;
                 min-width: 0;
+                display: flex;
+                flex-direction: column;
             }
 
             .name {
@@ -134,6 +138,9 @@ export class AimChatList extends LitElement {
 
     @property({ type: String }) selected = '';
 
+    /** The account the rows belong to, for their pictures. */
+    @property({ type: String }) acc = '';
+
     @state() private filter = '';
 
     override render() {
@@ -163,7 +170,7 @@ export class AimChatList extends LitElement {
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button @click=${() => this.#open(c.jid)}>
-                <aim-avatar .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
                     <span class="preview">${preview || c.jid}</span>

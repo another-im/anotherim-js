@@ -328,6 +328,15 @@ export class TackyApi {
         return this.backend.request<string>('avatar', 'data', { acc, hash });
     }
 
+    /**
+     * Keep this JID's avatar current and push its hash as an `avatar
+     * <Update>` -- including one tacky already held, so it doubles as the
+     * first read. See `state/avatars.ts`.
+     */
+    avatarVisible(acc: string, jid: string): void {
+        this.backend.notify('avatar', 'visible', { acc, jid });
+    }
+
     avatarRefresh(acc: string, jid: string): void {
         this.backend.notify('avatar', 'refresh', { acc, jid });
     }

@@ -5,6 +5,7 @@ import { messageAttachments, messageBody } from '../protocol/model.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 
 /**
  * One message. Bubble layout follows the Qt client's `ChatBubble.qml`: own
@@ -252,7 +253,7 @@ export class AimMessageRow extends LitElement {
         const t = this.transfers[a.url];
         if (a.type === 'image') return this.#picture(a, t);
         return html`<div class="attachment">
-            <span aria-hidden="true">\u{1f4ce}</span>
+            ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
             <span class="dim">${size(a.size)}</span>
             ${t?.state === 'done'
@@ -305,7 +306,7 @@ export class AimMessageRow extends LitElement {
         // `idle` and `failed` read the same to a reader: nothing is here yet
         // and a tap will get it. Only the words differ.
         return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#load(a)}>
-            <span aria-hidden="true">\u{1f5bc}</span>
+            ${icon('image', 18)}
             <span>${t?.state === 'failed' ? (t.error || 'Could not fetch it') : a.name || 'Image'}</span>
             <span class="dim">${size(a.size)}</span>
             <span class="link">${t?.state === 'failed' ? 'Try again' : 'Tap to load'}</span>
@@ -341,7 +342,7 @@ export class AimMessageRow extends LitElement {
                 ${u.preview
                     ? html`<img class="shot shot--sending" src=${u.preview} alt=${u.name} />`
                     : html`<div class="attachment">
-                          <span aria-hidden="true">\u{1f4ce}</span>
+                          ${icon('attachFile', 18)}
                           <span class="grow">${u.name}</span>
                           <span class="dim">${size(u.size)}</span>
                       </div>`}

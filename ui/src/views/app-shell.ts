@@ -164,11 +164,13 @@ export class AimAppShell extends LitElement {
             ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list
+                    .acc=${s.activeAccount}
                     .chats=${s.chats}
                     .selected=${s.openChat}
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
                 ></aim-chat-list>
                 <aim-chat-view
+                    .acc=${s.activeAccount}
                     .chat=${chat}
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
@@ -204,6 +206,7 @@ export class AimAppShell extends LitElement {
     /** A call's card outside its chat; the same card, routed the same way. */
     #elsewhereCard(c: Call) {
         return html`<aim-call-card
+            .acc=${c.acc}
             .peer=${c.peer}
             .callState=${c.state}
             .direction=${c.direction}

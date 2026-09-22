@@ -30,7 +30,7 @@ WEBPORT  ?= 8000
 TACKY ?= ../another-tacky
 
 .PHONY: help ui-install dev build check test test-ui test-embed test-worker \
-        worker worker-host worker-serve web web-serve web-smoke web-clean \
+        worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean \
         app app-release bundle bundle-appimage bundle-windows clean distclean
 
 help:
@@ -100,6 +100,10 @@ web-serve: web
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
 	CHROME=$(CHROME) $(NODE) tools/smoke-web.mjs $(WEBDIST)
+
+## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout
+webkit-smoke: build
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) ui/dist
 
 ## web-clean: drop dist/web
 web-clean:

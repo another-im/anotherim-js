@@ -2,6 +2,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import type { IconName } from './icons.js';
 import './avatar.js';
 
 /**
@@ -156,6 +158,7 @@ export class AimCallCard extends LitElement {
         `,
     ];
 
+    @property({ type: String }) acc = '';
     @property({ type: String }) peer = '';
     @property({ type: String }) callState: CallState = 'ringing';
     @property({ type: String }) direction: 'incoming' | 'outgoing' = 'incoming';
@@ -210,7 +213,7 @@ export class AimCallCard extends LitElement {
         const stage = this.video && (this.callState === 'active' || this.callState === 'connecting');
         return html`${stage ? this.#stage() : nothing}
             <div class="card card--${this.callState}">
-                <aim-avatar style="--size:44px" .jid=${this.peer} .name=${name}></aim-avatar>
+                <aim-avatar style="--size:44px" .acc=${this.acc} .jid=${this.peer} .name=${name}></aim-avatar>
                 <div class="info">
                     <div class="name">${name}${this.#lock()}</div>
                     <div class="status">${this.#status()}</div>
@@ -265,21 +268,21 @@ export class AimCallCard extends LitElement {
     }
 
     #actions() {
-        const hangup = this.#button('hangup', '✕', 'Hang up');
+        const hangup = this.#button('hangup', 'callEnd', 'Hang up');
         if (this.callState === 'ringing' && this.direction === 'incoming') {
-            return html`${this.#button('accept', '☎', 'Accept')}${this.#button('reject', '✕', 'Decline')}`;
+            return html`${this.#button('accept', 'call', 'Accept')}${this.#button('reject', 'callEnd', 'Decline')}`;
         }
         if (this.callState === 'active') {
             const mute = this.#button(
                 'mute',
-                this.muted ? '\u{1f507}' : '\u{1f3a4}',
+                this.muted ? 'micOff' : 'mic',
                 this.muted ? 'Unmute' : 'Mute',
                 this.muted,
             );
             const camera = this.video
                 ? this.#button(
                       'camera',
-                      this.cameraOff ? '\u{1f4f7}' : '\u{1f4f9}',
+                      this.cameraOff ? 'videoCamOff' : 'videoCam',
                       this.cameraOff ? 'Turn the camera on' : 'Turn the camera off',
                       this.cameraOff,
                   )
@@ -290,14 +293,14 @@ export class AimCallCard extends LitElement {
         return hangup;
     }
 
-    #button(action: string, glyph: string, title: string, on = false) {
+    #button(action: string, glyph: IconName, title: string, on = false) {
         return html`<button
             class="action action--${action} ${on ? 'action--muted' : ''}"
             title=${title}
             @click=${() =>
                 this.dispatchEvent(new CustomEvent('call-action', { detail: { action }, bubbles: true, composed: true }))}
         >
-            <span aria-hidden="true">${glyph}</span><span class="sr-only">${title}</span>
+            ${icon(glyph)}<span class="sr-only">${title}</span>
         </button>`;
     }
 }

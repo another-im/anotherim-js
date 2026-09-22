@@ -72,6 +72,12 @@ export const sharedStyles = css`
         outline-offset: 2px;
     }
 
+    /* See icon.ts. Block, so a line box does not add descender space under it. */
+    svg.icon {
+        display: block;
+        flex: 0 0 auto;
+    }
+
     .sr-only {
         position: absolute;
         width: 1px;

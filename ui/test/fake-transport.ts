@@ -1,0 +1,63 @@
+import { Backend } from '../src/protocol/backend.js';
+import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { Transport } from '../src/protocol/transport.js';
+
+/**
+ * A transport under the test's control: nothing is answered unless the test
+ * says so, and everything sent is kept to be asserted on. Shared by the
+ * state tests; `backend.test.ts` keeps its own, older copy.
+ */
+export class FakeTransport implements Transport {
+    sent: OutboundFrame[] = [];
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+
+    async start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+    }
+
+    send(frame: OutboundFrame) {
+        this.sent.push(frame);
+    }
+
+    async stop() {
+        this.#onFrame = null;
+    }
+
+    deliver(frame: InboundFrame) {
+        this.#onFrame?.(frame);
+    }
+
+    event(module: string, name: string, args: Record<string, JsonValue>) {
+        this.deliver(['event', module, name, args]);
+    }
+
+    /** Frames sent for `module.method`, as [args, token]. */
+    calls(module: string, method: string): Array<[Args, number | undefined]> {
+        return this.sent
+            .filter((f) => f[0] === module && f[1] === method)
+            .map((f) => [f[2] as Args, f[3] as number | undefined]);
+    }
+
+    /** Answer the newest request for `module.method`. */
+    answer(module: string, method: string, value: JsonValue) {
+        const c = this.calls(module, method).at(-1);
+        if (!c || c[1] === undefined) throw new Error(`no ${module}.${method} request to answer`);
+        this.deliver(['result', c[1], value]);
+    }
+
+    fail(module: string, method: string, why: string) {
+        const c = this.calls(module, method).at(-1);
+        if (!c || c[1] === undefined) throw new Error(`no ${module}.${method} request to fail`);
+        this.deliver(['error', c[1], why]);
+    }
+}
+
+export async function fakeBackend() {
+    const transport = new FakeTransport();
+    const backend = new Backend(transport, { timeoutMs: 0 });
+    await backend.start();
+    return { transport, backend };
+}
+
+/** Let queued promise callbacks run. */
+export const flush = () => new Promise((r) => setTimeout(r, 0));

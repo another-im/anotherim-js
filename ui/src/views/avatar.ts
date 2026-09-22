@@ -1,12 +1,46 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { hueOf, initial } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+
+/** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
+export interface AvatarSource {
+    src(acc: string, jid: string): string;
+    subscribe(fn: () => void): () => void;
+}
+
+let source: AvatarSource | null = null;
+let unsubscribe: (() => void) | undefined;
+
+/**
+ * Point every avatar at the store's pictures. Module-level rather than passed
+ * down, because an avatar is drawn in a dozen places and each would otherwise
+ * thread the same object through three components to reach it.
+ */
+export function useAvatars(s: AvatarSource | null): void {
+    unsubscribe?.();
+    source = s;
+    // One subscription for all of them: a change repaints every live avatar,
+    // which is cheap -- each is a lookup in a map and at most an attribute.
+    unsubscribe = s?.subscribe(() => {
+        for (const el of live) el.requestUpdate();
+    });
+    for (const el of live) el.requestUpdate();
+}
+
+const live = new Set<AimAvatar>();
 
 /**
  * A contact's picture, or a coloured initial when there is none. The real
  * image arrives later as a data URL from `avatar.data`, so the fallback is
  * what is drawn first and the swap must not move anything.
+ *
+ * With `acc` set it finds its own picture through `useAvatars`; `src` wins
+ * when given, for a picture that is not a contact's (a sheet's preview).
+ *
+ * The picture is drawn over a neutral surface with a hairline ring once it
+ * has loaded, as `Avatar.qml` does: many avatars are transparent PNGs meant
+ * to sit on white, and the coloured initial showing through would be wrong.
  */
 @customElement('aim-avatar')
 export class AimAvatar extends LitElement {
@@ -38,10 +72,19 @@ export class AimAvatar extends LitElement {
                 border-radius: 25%;
             }
 
+            .shape--picture {
+                background: var(--surface);
+                box-shadow: inset 0 0 0 var(--hairline-width) var(--hairline);
+            }
+
+            /* Block and absolutely sized: WebKit gives an inline <img> in a
+               grid cell a baseline gap, and object-fit needs a box to fill. */
             img {
+                display: block;
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
+                border-radius: inherit;
             }
         `,
     ];
@@ -52,20 +95,34 @@ export class AimAvatar extends LitElement {
     /** The display name the initial comes from. */
     @property({ type: String }) name = '';
 
-    /** A data URL, once one has been fetched. */
+    /** The account the JID is a contact of; enables the lookup. */
+    @property({ type: String }) acc = '';
+
+    /** A URL to draw instead of looking one up. */
     @property({ type: String }) src = '';
 
     @property({ type: Boolean }) room = false;
 
+    override connectedCallback() {
+        super.connectedCallback();
+        live.add(this);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        live.delete(this);
+    }
+
     override render() {
         const label = this.name || this.jid;
+        const src = this.src || (this.acc && source ? source.src(this.acc, this.jid) : '');
         return html`<div
-            class="shape ${this.room ? 'shape--room' : ''}"
+            class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"
             style="--hue:${hueOf(this.jid || label)}"
             role="img"
             aria-label=${label}
         >
-            ${this.src ? html`<img src=${this.src} alt="" />` : this.src === '' ? initial(label) : nothing}
+            ${src ? html`<img src=${src} alt="" decoding="async" />` : initial(label)}
         </div>`;
     }
 }

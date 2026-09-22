@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { ConnState } from '../protocol/model.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 import './avatar.js';
 
 /**
@@ -102,11 +103,11 @@ export class AimAccountRail extends LitElement {
         return html`
             ${this.accounts.map((acc) => this.#badge(acc))}
             <button class="add" title="Add an account" @click=${this.#add}>
-                <span aria-hidden="true">+</span><span class="sr-only">Add an account</span>
+                ${icon('add', 22)}<span class="sr-only">Add an account</span>
             </button>
             <span class="spacer"></span>
             <button class="add" title="Settings" @click=${this.#settings}>
-                <span aria-hidden="true">⚙</span><span class="sr-only">Settings</span>
+                ${icon('moreHoriz', 22)}<span class="sr-only">Settings</span>
             </button>
         `;
     }
@@ -119,7 +120,7 @@ export class AimAccountRail extends LitElement {
             title=${`${acc} — ${state}`}
             @click=${() => this.#select(acc)}
         >
-            <aim-avatar style="--size:34px" .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
+            <aim-avatar style="--size:34px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
             <span class="dot dot--${state}"></span>
             ${nothing}
         </button>`;

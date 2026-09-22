@@ -516,7 +516,7 @@ describe('<aim-call-log-row>', () => {
         await el.updateComplete;
         expect(text(el)).toContain('Outgoing call · 2 min 05 s');
         expect(el.shadowRoot!.querySelector('.row--missed')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.glyph')?.textContent).toBe('☎');
+        expect(el.shadowRoot!.querySelector('.glyph svg')?.getAttribute('data-icon')).toBe('call');
     });
 
     it('names a missed call, and marks it as the one worth noticing', async () => {
@@ -553,7 +553,7 @@ describe('<aim-call-log-row>', () => {
         expect(el.shadowRoot!.querySelector('.again')).toBeNull();
         el.jid = 'pavel@another.im';
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.glyph')?.textContent).toBe('\u{1f4f9}');
+        expect(el.shadowRoot!.querySelector('.glyph svg')?.getAttribute('data-icon')).toBe('videoCam');
         const asked: Array<{ jid: string; video: boolean }> = [];
         el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.again')!.click();
