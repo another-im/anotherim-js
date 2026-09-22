@@ -3,3 +3,4 @@
  * One line per feature.
  */
 import './accounts.js';
+import './omemo.js';

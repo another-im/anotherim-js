@@ -1,0 +1,196 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { OmemoDevices, omemoDevices } from '../src/state/omemo.js';
+import { Store } from '../src/state/store.js';
+import { fingerprintGroups } from '../src/views/fingerprint.js';
+import '../src/views/trust-list.js';
+import type { AimTrustList } from '../src/views/trust-list.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'me@another.im';
+const PEER = 'pavel@another.im';
+const FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
+
+const ROWS = [
+    { device: 4242, active: true, trust: 'trusted', fingerprint: FP },
+    { device: 11, active: true, trust: 'undecided', fingerprint: FP },
+    { device: 12, active: false, trust: 'trusted', fingerprint: FP },
+    { device: 13, active: true, trust: 'compromised', fingerprint: FP },
+];
+
+async function setup() {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    // `begin` wires the connected hooks the controller re-reads on.
+    void store.begin();
+    return { transport, store };
+}
+
+describe('OmemoDevices', () => {
+    it('reads a contact\'s list and the account\'s blind trust, and nothing about this device', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        expect(transport.calls('omemo', 'trustList')[0]![0]).toEqual({ acc: ACC, jid: PEER });
+        expect(transport.calls('omemo', 'blindTrust')[0]![0]).toEqual({ acc: ACC });
+        expect(transport.calls('omemo', 'own_fingerprint')).toHaveLength(0);
+        expect(transport.calls('omemo', 'device_id')).toHaveLength(0);
+        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'blindTrust', true);
+        await flush();
+        expect(d.rows.map((r) => r.device)).toEqual([4242, 11, 12, 13]);
+        expect(d.blindTrust).toBe(true);
+        // The compromised one is not changeable, and the rest disagree.
+        expect(d.settableCount).toBe(3);
+        expect(d.commonTrust).toBe('');
+    });
+
+    it('for the account itself, reads this device and leaves it out of the list', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, ACC);
+        transport.answer('omemo', 'trustList', ROWS);
+        await flush();
+        // The list came first and still holds our own row.
+        expect(d.rows).toHaveLength(4);
+        transport.answer('omemo', 'own_fingerprint', FP);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        expect(d.ownFingerprint).toBe(FP);
+        expect(d.rows.map((r) => r.device)).toEqual([11, 12, 13]);
+    });
+
+    it('sets trust per device as notifies, and "Set all" skips the ones already there', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        transport.answer('omemo', 'trustList', ROWS);
+        await flush();
+        d.setTrust(11, 'untrusted');
+        expect(transport.calls('omemo', 'trust')[0]).toEqual([
+            { acc: ACC, jid: PEER, device: 11, state: 'untrusted' },
+            undefined,
+        ]);
+        d.setAllTrust('trusted');
+        expect(transport.calls('omemo', 'trust').slice(1).map(([a]) => a.device)).toEqual([11]);
+    });
+
+    it('takes a whole new list from <TrustList>, for this subject only', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: 'other@x', trustList: ROWS });
+        expect(d.rows).toHaveLength(0);
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: PEER, trustList: [ROWS[1]!] });
+        expect(d.rows.map((r) => r.trust)).toEqual(['undecided']);
+    });
+
+    it('flips blind trust optimistically with value 1/0, and follows <BlindTrust>', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, ACC);
+        d.setBlindTrust(true);
+        expect(d.blindTrust).toBe(true);
+        expect(transport.calls('omemo', 'setBlindTrust')[0]).toEqual([{ acc: ACC, value: 1 }, undefined]);
+        transport.event('omemo', 'BlindTrust', { acc: ACC, value: false });
+        expect(d.blindTrust).toBe(false);
+        transport.event('omemo', 'BlindTrust', { acc: 'other@x', value: true });
+        expect(d.blindTrust).toBe(false);
+    });
+
+    it('asks everything again when the account connects', async () => {
+        const { transport, store } = await setup();
+        omemoDevices(store, ACC, ACC);
+        transport.event('conn', 'State', { acc: 'other@x', state: 'connected' });
+        expect(transport.calls('omemo', 'trustList')).toHaveLength(1);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('omemo', 'trustList')).toHaveLength(2);
+        expect(transport.calls('omemo', 'device_id')).toHaveLength(2);
+        // One controller per pair, however many views ask.
+        expect(omemoDevices(store, ACC, ACC)).toBe(omemoDevices(store, ACC, ACC));
+    });
+});
+
+describe('fingerprints', () => {
+    it('are shown in 8-hex groups, whatever spacing they came with', () => {
+        expect(fingerprintGroups('05a1b2c3 d4e5f607\n18293a4b')).toEqual(['05a1b2c3', 'd4e5f607', '18293a4b']);
+        expect(fingerprintGroups(FP)).toHaveLength(8);
+    });
+});
+
+describe('<aim-trust-list>', () => {
+    async function mounted(jid: string, own: boolean) {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-trust-list') as AimTrustList;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = jid;
+        el.own = own;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { transport, store, el };
+    }
+
+    it('draws a picker per device, "Compromised" for a pinned one, and "Set all" from two', async () => {
+        const { transport, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trustList', ROWS);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelectorAll('.device')).toHaveLength(4);
+        expect(root.querySelectorAll('.device aim-trust-picker')).toHaveLength(3);
+        expect(root.querySelector('.compromised')?.textContent).toContain('Compromised - key changed');
+        expect(root.querySelector('.set-all-picker')).toBeTruthy();
+        expect(root.querySelector('.own')).toBeFalsy();
+        // "(inactive)" beside a device that has gone quiet.
+        const fps = [...root.querySelectorAll('aim-fingerprint')];
+        expect(fps.map((f) => (f as HTMLElement & { note: string }).note)).toEqual(['', '', '(inactive)', '']);
+        el.remove();
+    });
+
+    it('sends the pick for its device', async () => {
+        const { transport, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trustList', ROWS);
+        await flush();
+        await el.updateComplete;
+        const picker = el.shadowRoot!.querySelectorAll('.device aim-trust-picker')[1]!;
+        await (picker as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+        picker.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="untrusted"]')!.click();
+        expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({
+            acc: ACC,
+            jid: PEER,
+            device: 11,
+            state: 'untrusted',
+        });
+        el.remove();
+    });
+
+    it('for the account itself, shows this device apart with the blind-trust switch', async () => {
+        const { transport, el } = await mounted(ACC, true);
+        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'blindTrust', false);
+        transport.answer('omemo', 'own_fingerprint', FP);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const mine = root.querySelector<HTMLElement & { note: string }>('.own aim-fingerprint')!;
+        expect(mine.note).toBe('this device');
+        expect(root.querySelectorAll('.device')).toHaveLength(3);
+        const box = root.querySelector<HTMLInputElement>('.blind-trust')!;
+        expect(box.checked).toBe(false);
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+        expect(transport.calls('omemo', 'setBlindTrust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
+        el.remove();
+    });
+
+    it('copies a fingerprint with spaces, as Fingerprint.qml does', async () => {
+        const { transport, el, store } = await mounted(PEER, false);
+        transport.answer('omemo', 'trustList', [ROWS[1]!]);
+        await flush();
+        await el.updateComplete;
+        const copied: string[] = [];
+        store.ui.copy = async (text: string) => void copied.push(text);
+        const fp = el.shadowRoot!.querySelector('aim-fingerprint')!;
+        await (fp as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+        fp.shadowRoot!.querySelector('button')!.click();
+        expect(copied).toEqual([fingerprintGroups(FP).join(' ')]);
+        el.remove();
+    });
+});

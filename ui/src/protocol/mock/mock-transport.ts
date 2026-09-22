@@ -367,21 +367,6 @@ export class MockTransport implements Transport {
             }
             case 'omemo.isEnabled':
                 return this.#omemo.get(jid) ?? false;
-            case 'omemo.trustList':
-                return [
-                    {
-                        device: 1837462,
-                        active: true,
-                        trust: 'trusted',
-                        fingerprint: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f',
-                    },
-                    {
-                        device: 993311,
-                        active: true,
-                        trust: 'undecided',
-                        fingerprint: '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211',
-                    },
-                ] as unknown as JsonValue;
             case 'omemo.prepareChat':
                 return null;
 
