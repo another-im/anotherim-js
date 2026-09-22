@@ -8,6 +8,7 @@ import { openMenu } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './requests-card.js';
+import './message-hits.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -239,6 +240,14 @@ export class AimChatList extends LitElement {
                     : this.store && this.filter
                       ? nothing
                       : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+                ${this.store
+                    ? html`<aim-message-hits
+                          .store=${this.store}
+                          .acc=${this.acc}
+                          .query=${this.filter}
+                          .chatMatches=${rows.length}
+                      ></aim-message-hits>`
+                    : nothing}
             </div>
         `;
     }

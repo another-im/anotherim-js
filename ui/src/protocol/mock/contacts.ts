@@ -160,3 +160,53 @@ mockHandler('vcard.fetch', (args) => {
 mockHandler('roster.approve', () => null);
 
 mockHandler('roster.deny', () => null);
+
+/*
+ * The account-wide message search, over the mock's history: newest first,
+ * case-insensitive, with `content.matches` in code points as messagestore
+ * reports them, and the (timestamp, chat) cursor paging walks back from.
+ */
+mockHandler('message.search', (args, ctx) => {
+    const query = String(args.query ?? '').toLowerCase();
+    const limit = Number(args.limit ?? 30) || 30;
+    const before = Number(args.before ?? 0);
+    const beforeChat = String(args.before_chat_jid ?? '');
+    const chatOnly = args.chat ? String(args.chat) : '';
+    const hits: Array<Record<string, unknown>> = [];
+    for (const [chat, rows] of Object.entries(ctx.history)) {
+        if (chatOnly && chat !== chatOnly) continue;
+        for (const m of rows) {
+            if (m.retracted || !m.content) continue;
+            const body = (m.content.type === 'media' ? m.content.caption : m.content.body) ?? '';
+            const cps = [...body.toLowerCase()];
+            const q = [...query];
+            const matches: Array<{ offset: number; length: number }> = [];
+            for (let i = 0; q.length && i + q.length <= cps.length; i++) {
+                if (q.every((c, j) => cps[i + j] === c)) matches.push({ offset: i, length: q.length });
+            }
+            if (!matches.length) continue;
+            hits.push({ ...m, chat_jid: chat, content: { ...m.content, matches } });
+        }
+    }
+    const key = (h: Record<string, unknown>) => [Number(h.timestamp), String(h.chat_jid)] as const;
+    hits.sort((a, b) => key(b)[0] - key(a)[0] || (key(b)[1] < key(a)[1] ? -1 : 1));
+    const after = before
+        ? hits.filter((h) => {
+              const [ts, chat] = key(h);
+              return ts < before || (ts === before && chat < beforeChat);
+          })
+        : hits;
+    const page = after.slice(0, limit);
+    const last = page.at(-1);
+    return {
+        messages: page as unknown as JsonValue,
+        complete: after.length <= limit,
+        last: last ? Number(last.timestamp) : 0,
+        last_chat_jid: last ? String(last.chat_jid) : '',
+        last_id: '',
+        error: false,
+        unsupported: false,
+    };
+});
+
+mockHandler('message.cancel', () => null);
