@@ -25,11 +25,47 @@ WORKER := worker
 WEBDIST  := dist/web
 WEBPORT  ?= 8000
 
+# Which product: `plain` (a Jabber ID and a password) or `eesti` (that, plus
+# the state sign-in through the SSO broker, the Eesti welcome screen, the
+# profile screen and the contacts-first gate) -- anotherim-qt's
+# ANOTHER_QT_ESTONIAN, as one variable for every target that builds the UI or
+# bundles the app. docs/eesti-edition.md has the rest.
+#
+#     make build EDITION=eesti       make web EDITION=eesti
+#     make bundle EDITION=eesti      make bundle-macos EDITION=eesti
+#
+# The UI reads it as VITE_EDITION; SSO_BROKER_URL, SSO_CLIENT_ID and
+# SSO_WEBSOCKET_URL, when set, are passed on the same way (VITE_SSO_*). The
+# desktop product is the base Tauri config with src-tauri/tauri.eesti.conf.json
+# merged over it: its own name, identifier, binary and D-Bus service, so the
+# two install side by side.
+EDITION ?= plain
+ifeq ($(filter $(EDITION),plain eesti),)
+$(error EDITION must be plain or eesti, not "$(EDITION)")
+endif
+UIENV := VITE_EDITION=$(EDITION)
+ifneq ($(SSO_BROKER_URL),)
+UIENV += VITE_SSO_BROKER_URL=$(SSO_BROKER_URL)
+endif
+ifneq ($(SSO_CLIENT_ID),)
+UIENV += VITE_SSO_CLIENT_ID=$(SSO_CLIENT_ID)
+endif
+ifneq ($(SSO_WEBSOCKET_URL),)
+UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
+endif
+ifeq ($(EDITION),eesti)
+TAURI_OVERLAY := tauri.eesti.conf.json
+# `tauri build --config` for the bundles; TAURI_CONFIG for `cargo run`, which
+# tauri-build reads the same way when it generates the app's context.
+TAURI_CONFIG_ARG := --config $(TAURI_OVERLAY)
+TAURI_CONFIG_ENV := TAURI_CONFIG="$$(cat $(TAURI)/$(TAURI_OVERLAY))"
+endif
+
 # another-tacky, for libtacky.a. Beside this checkout by default, as both other
 # clients resolve it (PROJECT.md §10.20); $TACKY_ROOT overrides.
 TACKY ?= ../another-tacky
 
-.PHONY: help ui-install dev build check test test-ui test-embed test-worker \
+.PHONY: help ui-install dev build check test test-ui test-shell test-embed test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean \
         app app-release bundle bundle-appimage bundle-windows bundle-macos clean distclean
 
@@ -42,22 +78,31 @@ ui-install:
 
 ## dev: vite dev server against the in-page mock backend
 dev:
-	cd $(UI) && $(NPM) run dev
+	cd $(UI) && $(UIENV) $(NPM) run dev
 
 ## build: type-check and build the UI into ui/dist
 build:
-	cd $(UI) && $(NPM) run build
+	cd $(UI) && $(UIENV) $(NPM) run build
 
 ## check: tsc --noEmit over the UI
 check:
 	cd $(UI) && $(NPM) run check
 
 ## test: every test — the UI's, the Tauri shell's, and the wasm spike's
-test: test-ui test-embed test-worker
+test: test-ui test-shell test-embed test-worker
 
 ## test-ui: the UI's own tests (protocol, framing, components, a full boot)
 test-ui:
 	cd $(UI) && $(NPM) test
+
+## test-shell: the shell's plain-std modules (the SSO loopback), no libtacky needed
+# rustc rather than `cargo test --lib`: every test binary of the crate links
+# libtacky.a, and the shell's own logic should not wait on the backend archive
+# (or on its Rust std matching this toolchain's) to be tested.
+test-shell:
+	mkdir -p $(TAURI)/target
+	rustc --edition 2024 --test $(TAURI)/src/loopback.rs -o $(TAURI)/target/loopback-test
+	$(TAURI)/target/loopback-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it
 test-embed: $(TACKY)/dist/libtacky.a
@@ -84,7 +129,7 @@ worker-serve:
 
 ## web: build everything a static server needs, into dist/web
 web: worker-host
-	cd $(UI) && VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
+	cd $(UI) && $(UIENV) VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
 	mkdir -p $(WEBDIST)/tacky
 	cp $(WORKER)/web/tacky-worker.js $(WORKER)/build/tacky.mjs \
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
@@ -103,7 +148,7 @@ web-smoke: web
 
 ## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout
 webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) ui/dist
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) --edition $(EDITION) ui/dist
 
 ## web-clean: drop dist/web
 web-clean:
@@ -111,15 +156,15 @@ web-clean:
 
 ## app: build the UI, then run the desktop window (debug)
 app: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop
+	$(TAURI_CONFIG_ENV) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop
 
 ## app-release: the same, optimised
 app-release: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop --release
+	$(TAURI_CONFIG_ENV) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
 bundle: build
-	cd $(TAURI) && $(CARGO) tauri build
+	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG)
 
 # ---------------------------------------------------------------------------
 # Containerised builds, in the workspace's own pinned images (../docker). They
@@ -159,7 +204,7 @@ bundle-windows:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features desktop --bundles nsis
+	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG) --features desktop --bundles nsis
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
 # something to cross-compile around. What is here is what that build needs and
@@ -194,7 +239,7 @@ bundle-macos:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features desktop --target $(MACOS_TARGET) --bundles app,dmg
+	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG) --features desktop --target $(MACOS_TARGET) --bundles app,dmg
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.

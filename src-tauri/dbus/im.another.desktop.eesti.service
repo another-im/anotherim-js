@@ -1,0 +1,6 @@
+# The Estonian edition's copy of im.another.desktop.service: its own bus name
+# (the identifier in tauri.eesti.conf.json) and its own binary, so the two
+# products install side by side and a push wakes the one it was meant for.
+[D-BUS Service]
+Name=im.another.desktop.eesti
+Exec=/usr/bin/anotherim-eesti --unifiedpush

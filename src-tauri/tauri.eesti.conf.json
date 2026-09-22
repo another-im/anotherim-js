@@ -1,0 +1,28 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "another.im eesti",
+    "identifier": "im.another.desktop.eesti",
+    "mainBinaryName": "anotherim-eesti",
+    "app": {
+        "windows": [
+            {
+                "title": "another.im eesti",
+                "width": 1100,
+                "height": 720,
+                "minWidth": 360,
+                "minHeight": 480,
+                "label": "main"
+            }
+        ]
+    },
+    "bundle": {
+        "linux": {
+            "deb": {
+                "files": {
+                    "/usr/share/dbus-1/services/im.another.desktop.service": null,
+                    "/usr/share/dbus-1/services/im.another.desktop.eesti.service": "dbus/im.another.desktop.eesti.service"
+                }
+            }
+        }
+    }
+}
