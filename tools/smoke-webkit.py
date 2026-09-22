@@ -123,6 +123,8 @@ PROBE = r"""
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
+CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
+CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
@@ -142,6 +144,27 @@ SCREENS = [
         "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
+    ]),
+    ('incoming call', 1100, 720, [
+        "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 1 })",
+        ('the dialog is up, over everything', f"{CALLHOST}.querySelectorAll('.dialog').length === 1"),
+        ('it names a video call', f"{CALLHOST}.querySelector('.dialog .lead').textContent.includes('video call')"),
+        ('and has the focus, so Esc declines', f"{CALLHOST}.activeElement === {CALLHOST}.querySelector('.dialog')"),
+        ('Answer and Decline are round and sized', f"[...{CALLHOST}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52)"),
+    ]),
+    ('call view', 1100, 720, [
+        "anotherim.store.startCall('pavel@another.im')",
+        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
+        ('the call opens as a sheet', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
+        ('with its device rows', f"{CALLVIEW}.querySelectorAll('aim-audio-level-row').length >= 2"),
+        ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
+        ('no row spills out of the sheet', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => r.getBoundingClientRect().right <= {OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5)"),
+    ]),
+    ('call view phone', 380, 720, [
+        "anotherim.store.startCall('pavel@another.im')",
+        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
+        ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+        ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",
