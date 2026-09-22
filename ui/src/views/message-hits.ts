@@ -183,7 +183,7 @@ export class AimMessageHits extends LitElement {
 
     #hit(h: SearchHit) {
         const runs = searchSnippet(messageBody(h), h.content?.matches ?? []);
-        return html`<button class="hit" @click=${() => this.#open(h)}>
+        return html`<button class="hit" @click=${() => void this.#open(h)}>
             <span class="top">
                 <span class="who">${this.#author(h)}</span>
                 <span class="chat">${this.#chatLabel(h.chat_jid)}</span>
@@ -224,8 +224,16 @@ export class AimMessageHits extends LitElement {
      * characters marked, is the chat page's (`ChatPage.qml` `jumpTo`), which
      * is handed nothing from here yet.
      */
-    #open(h: SearchHit) {
-        void this.store.openChat(this.#chat(h.chat_jid)?.jid ?? h.chat_jid);
+    /**
+     * Open the hit's chat and land on the message with its match marked, as
+     * `ChatPage.jumpTo` does for a hit from the list: the same two calls the
+     * in-chat search makes (state/chat-search.ts), once the chat's first page
+     * is in so the jump replaces it rather than racing it.
+     */
+    async #open(h: SearchHit) {
+        await this.store.openChat(this.#chat(h.chat_jid)?.jid ?? h.chat_jid);
+        this.store.history.highlightMatches(h.timestamp, h.content?.matches ?? []);
+        this.store.history.gotoTimestamp(h.timestamp, 'local');
     }
 }
 

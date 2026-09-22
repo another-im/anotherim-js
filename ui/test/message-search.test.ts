@@ -207,8 +207,14 @@ describe('<aim-message-hits>', () => {
         expect(transport.calls('message', 'search').at(-1)![0].before).toBe(5);
 
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const mark = vi.spyOn(store.history, 'highlightMatches').mockImplementation(() => {});
+        const jump = vi.spyOn(store.history, 'gotoTimestamp').mockImplementation(() => {});
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.hit')!.click();
         expect(open).toHaveBeenCalledWith('pavel@another.im');
+        await flush();
+        // Then onto the message itself, its match marked, once the chat is open.
+        expect(jump).toHaveBeenCalledWith(5, 'local');
+        expect(mark).toHaveBeenCalledWith(5, expect.any(Array));
         el.remove();
     });
 

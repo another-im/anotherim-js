@@ -266,7 +266,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Reply: `{messages:[msg + chat_jid, content.matches:[{offset,length}]], last, last_chat_jid, complete, error}`. `error` may arrive as the string "1".
   - Cancel: `message cancel {acc, tag}`. The tag must be unique per view (Qt uses `another_qt/search/<n>`).
 - **JS:** missing.
-- **Status:** done except the jump (`state/message-search.ts`, `views/message-hits.ts`): a "Messages" section under the list with bolded snippets, Load more, the Qt wording for empty/failed, a tag per view (`anotherim/search/<n>`) and `message cancel` before every search. A click calls `store.openChat(chat)` only. Left: jumping to the message and marking the match, which needs a chat-page hook taking `(chat, timestamp, matches)` that sends `message goto {acc, chat, limit:50, tag:"<chat>/goto", date:<ts>, source:"local"}` and highlights `content.matches` (Qt `ChatPage.jumpTo`). Deviation: sender names come from the hit (`nick`, the `/nick` of `from_jid`, the chat's name), not from `author get`.
+- **Status:** done except the jump (`state/message-search.ts`, `views/message-hits.ts`): a "Messages" section under the list with bolded snippets, Load more, the Qt wording for empty/failed, a tag per view (`anotherim/search/<n>`) and `message cancel` before every search. A click opens the chat, then `store.history.highlightMatches` + `gotoTimestamp` land on the message with the match marked, as `ChatPage.jumpTo` does. Deviation: sender names come from the hit (`nick`, the `/nick` of `from_jid`, the chat's name), not from `author get`.
 
 ### B5. Contact-request card — see D2.
 
