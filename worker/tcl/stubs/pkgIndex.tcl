@@ -20,7 +20,7 @@
 # So the seam moved instead. `message uploadSlot` and `file slot` answer the
 # half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the page
 # does the PUT, the GET, the XEP-0454 crypto and the caching with its own HTTP
-# and its own WebCrypto (anotherim-js/ui/src/protocol/{http,media}.ts). Nothing
+# and its own WebCrypto (another-im-js/ui/src/protocol/{http,media}.ts). Nothing
 # in taco's file module runs in a browser except `slot`, which touches no
 # extension at all, and this stand-in is what it goes on requiring at load.
 #

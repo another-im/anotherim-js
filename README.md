@@ -272,14 +272,14 @@ nothing else — its models, its plugins and its Strophe stack are not used:
   alone, fed SDP by the backend (plan stage 6).
 
 The **type-to-control mapping** in the form renderer is *not* Converse's. It is
-`anotherim-qt/DataForm.qml`'s, because that is what our backend's `form_field`
+`another-im-qt/DataForm.qml`'s, because that is what our backend's `form_field`
 rows mean: `fixed` → prose, `boolean` → a tick, `text-multi` → a block,
 `list-single` → a choice, `list-multi` → ticks, anything else → a line. An
 unknown type draws a line rather than refusing the form: a form is the server's
 questions, and refusing one we do not recognise would lock the user out of a
 server we could otherwise register with.
 
-The **palette** is `anotherim-qt/Theme.qml`'s — the same nine names, the same
+The **palette** is `another-im-qt/Theme.qml`'s — the same nine names, the same
 twenty tokens, the same hex values, so a palette added there can be added here
 by copying one block. `conversations` is the light default and `midnight` the
 dark one, picked from `prefers-color-scheme`, as `Theme.qml` does.

@@ -18,7 +18,7 @@ fn main() {
         panic!(
             "another-tacky not found (need embed/tacky.h and dist/libtacky.a).\n\
              Clone and build it beside this repo:\n    \
-             git clone --recursive https://codeberg.org/another-im/another-tacky.git\n    \
+             git clone --recursive https://dev.narayana.im/another-im/another-tacky.git\n    \
              make -C another-tacky lib\n\
              A checkout elsewhere is named with $TACKY_ROOT."
         )
@@ -74,7 +74,7 @@ fn tacky_root() -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     let candidates = [
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
-        // src-tauri/ -> anotherim-js/ -> the workspace holding the siblings.
+        // src-tauri/ -> another-im-js/ -> the workspace holding the siblings.
         Some(manifest.join("..").join("..").join("another-tacky")),
     ];
     candidates.into_iter().flatten().find(|p| complete(p))

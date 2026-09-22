@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * black on black, and no test that reads the DOM notices. So the tokens are
  * checked as text.
  *
- * The names come from `anotherim-qt/Theme.qml`, kebab-cased. Nine palettes have
+ * The names come from `another-im-qt/Theme.qml`, kebab-cased. Nine palettes have
  * to agree on all twenty, because every view reads all twenty.
  */
 
