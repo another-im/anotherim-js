@@ -4,3 +4,4 @@
  */
 import './contacts.js';
 import './people.js';
+import './rooms.js';

@@ -1,0 +1,144 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { RoomDiscovery } from '../src/state/room-discovery.js';
+import { Store } from '../src/state/store.js';
+import { menuItems } from '../src/views/menus.js';
+import { defaultService } from '../src/views/join-room-sheet.js';
+import '../src/views/contacts.js';
+import '../src/views/rooms.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+
+describe('RoomDiscovery', () => {
+    it('asks a service for its rooms, in its order, and the default nick', async () => {
+        const { transport, backend } = await fakeBackend();
+        const d = new RoomDiscovery(backend, ACC);
+        d.requestDefaultNick();
+        d.discover('conference.x');
+        expect(transport.sent).toEqual([
+            ['bookmarks', 'defaultNick', { acc: ACC }, expect.any(Number)],
+            ['muc', 'discoverRooms', { acc: ACC, jid: 'conference.x' }, expect.any(Number)],
+        ]);
+        expect(d.state.loading).toBe(true);
+        transport.answer('bookmarks', 'defaultNick', 'ann');
+        transport.answer('muc', 'discoverRooms', [
+            { jid: 'b@conference.x', name: 'B', occupants: 3 },
+            { jid: 'a@conference.x' },
+        ]);
+        await flush();
+        expect(d.state).toMatchObject({ defaultNick: 'ann', loading: false, loaded: true });
+        expect(d.state.rooms).toEqual([
+            { jid: 'b@conference.x', name: 'B', occupants: 3 },
+            { jid: 'a@conference.x', name: '', occupants: 0 },
+        ]);
+    });
+
+    it('drops the answer to a discovery it has moved on from, and shows a refusal', async () => {
+        const { transport, backend } = await fakeBackend();
+        const d = new RoomDiscovery(backend, ACC);
+        d.discover('one.x');
+        const [, first] = transport.calls('muc', 'discoverRooms')[0]!;
+        d.discover('two.x');
+        transport.deliver(['result', first!, [{ jid: 'late@one.x' }]]);
+        await flush();
+        expect(d.state.rooms).toEqual([]);
+        transport.fail('muc', 'discoverRooms', 'remote-server-not-found');
+        await flush();
+        expect(d.state).toMatchObject({ loading: false, loaded: false, error: 'remote-server-not-found' });
+    });
+});
+
+describe('<aim-join-room-sheet>', () => {
+    async function mounted() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-join-room-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const type = async (id: string, value: string) => {
+            const input = root.querySelector<HTMLInputElement>(id)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        return { transport, el, root, type };
+    }
+
+    it('guesses the service and fills the default nick unless one was typed', async () => {
+        expect(defaultService('ann@another.im')).toBe('conference.another.im');
+        const { transport, el, root } = await mounted();
+        expect(root.querySelector<HTMLInputElement>('#join-room-service')!.value).toBe('conference.another.im');
+        transport.answer('bookmarks', 'defaultNick', 'ann');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#join-room-nick')!.value).toBe('ann');
+        el.remove();
+    });
+
+    it('discovers, fills the room from a pick, and joins through the bookmark', async () => {
+        const { transport, el, root, type } = await mounted();
+        await type('#join-room-nick', 'annie');
+        transport.answer('bookmarks', 'defaultNick', 'ann');
+        await flush();
+        root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
+        expect(transport.calls('muc', 'discoverRooms')[0]![0]).toEqual({ acc: ACC, jid: 'conference.another.im' });
+        transport.answer('muc', 'discoverRooms', [{ jid: 'pond@conference.another.im', name: 'Pond', occupants: 12 }]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.count')!.textContent!.trim()).toBe('12');
+        root.querySelector<HTMLButtonElement>('.listed')!.click();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#join-room-jid')!.value).toBe('pond@conference.another.im');
+        await type('#join-room-password', 'pw');
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        transport.sent = [];
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        expect(transport.sent).toEqual([
+            [
+                'bookmarks',
+                'item',
+                { acc: ACC, jid: 'pond@conference.another.im', autojoin: 1, nick: 'annie', password: 'pw' },
+            ],
+        ]);
+        expect(closed).toBe(1);
+        el.remove();
+    });
+
+    it('will not join without a plausible room and a nick, and says why the list is empty', async () => {
+        const { transport, el, root, type } = await mounted();
+        const join = root.querySelector<HTMLButtonElement>('.join')!;
+        await type('#join-room-jid', 'Pond@Conference.another.im?join');
+        expect(join.disabled).toBe(true);
+        await type('#join-room-nick', 'ann');
+        expect(join.disabled).toBe(false);
+        expect(root.querySelector('.hint')!.textContent).toBe('Type a room address, or Discover what a service hosts.');
+        root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
+        transport.answer('muc', 'discoverRooms', []);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.hint')!.textContent).toBe('That service lists no rooms.');
+        transport.sent = [];
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        expect(transport.sent[0]![2]).toMatchObject({ jid: 'pond@conference.another.im' });
+        el.remove();
+    });
+});
+
+describe('the app menu', () => {
+    it('lists the ways to someone new in the Qt order', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void transport;
+        expect(menuItems('app', {}, store).map((i) => i.label).slice(0, 4)).toEqual([
+            'New chat…',
+            'Join room…',
+            'Find people…',
+            'Invite a contact…',
+        ]);
+    });
+});

@@ -7,3 +7,4 @@
  */
 import './common-actions.js';
 import './contacts.js';
+import './rooms.js';

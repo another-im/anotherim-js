@@ -107,9 +107,14 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
  */
 contribute('app', 100, (_ctx, store) => {
     const acc = store.state.activeAccount;
+    return [{ label: 'New chat\u2026', icon: 'add', disabled: !acc, run: () => store.ui.open('new-chat', { acc }) }];
+});
+
+// Join room... sits between these two, from rooms.ts.
+contribute('app', 120, (_ctx, store) => {
+    const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
     return [
-        { label: 'New chat\u2026', icon: 'add', disabled: !acc, run: open('new-chat') },
         { label: 'Find people\u2026', icon: 'search', disabled: !acc, run: open('find-people') },
         { label: 'Invite a contact\u2026', icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
