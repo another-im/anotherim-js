@@ -6,3 +6,4 @@
  * One line per feature, so two branches that each add one merge cleanly.
  */
 import './common-actions.js';
+import './calls.js';

@@ -22,7 +22,41 @@ import './avatar.js';
  * A video call gets a stage above the row: the peer large, ourselves small in
  * a corner, both `<video>` elements fed by `srcObject`. The self-view is muted
  * so the microphone is not played back into the room.
+ *
+ * The card is where the peer is heard: its `<audio>` (or the stage's remote
+ * `<video>`) is the one element playing the call, so the speaker's volume
+ * and output are applied here, from whatever `usePlayback` was handed. The
+ * larger call view (`call-view.ts`) plays nothing, or opening it would play
+ * the peer twice.
+ *
+ * Once the call is over the card offers "Call again", which `CallWindow.qml`
+ * has for a failed call; here the ended card lingers too, so it has it as
+ * well. While the call is up, the open button brings up that larger view.
  */
+
+/** What the card reads the speaker settings from; `CallDevices` in the app. */
+export interface PlaybackSource {
+    playback(): { volume: number; sinkId: string };
+    subscribe(fn: () => void): () => void;
+}
+
+let playback: PlaybackSource | null = null;
+let unsubscribePlayback: (() => void) | undefined;
+const liveCards = new Set<AimCallCard>();
+
+/**
+ * Point every card at the speaker settings. Module-level, as `useAvatars`
+ * is, because the cards are drawn by views that know nothing of the store.
+ */
+export function usePlayback(s: PlaybackSource | null): void {
+    unsubscribePlayback?.();
+    playback = s;
+    unsubscribePlayback = s?.subscribe(() => {
+        for (const el of liveCards) el.applyPlayback();
+    });
+    for (const el of liveCards) el.applyPlayback();
+}
+
 export type CallState = 'calling' | 'ringing' | 'connecting' | 'active' | 'ended' | 'failed';
 
 @customElement('aim-call-card')
@@ -61,7 +95,9 @@ export class AimCallCard extends LitElement {
             /* The verification badge: a lock once the peer's fingerprint was
                opened with OMEMO, coloured by how far that device is trusted. */
             .lock {
-                font-size: var(--font-size-small);
+                display: inline-grid;
+                place-items: center;
+                color: var(--positive);
                 cursor: help;
             }
 
@@ -111,6 +147,11 @@ export class AimCallCard extends LitElement {
             .action--muted {
                 background: var(--warning);
                 color: var(--text-on-accent);
+            }
+
+            .action--again {
+                background: var(--positive);
+                color: #fff;
             }
 
             audio {
@@ -187,6 +228,8 @@ export class AimCallCard extends LitElement {
     #dismiss: ReturnType<typeof setTimeout> | undefined;
 
     override updated(changed: Map<string, unknown>) {
+        // The element may be new (the stage came or went), so every render.
+        this.applyPlayback();
         if (!changed.has('callState')) return;
         // A running clock only while the call is up, and only one of it.
         clearInterval(this.#timer);
@@ -202,10 +245,32 @@ export class AimCallCard extends LitElement {
         }
     }
 
+    override connectedCallback() {
+        super.connectedCallback();
+        liveCards.add(this);
+    }
+
     override disconnectedCallback() {
         super.disconnectedCallback();
+        liveCards.delete(this);
         clearInterval(this.#timer);
         clearTimeout(this.#dismiss);
+    }
+
+    /**
+     * The speaker's volume and output onto the element playing the peer.
+     * `setSinkId` is feature-detected: WebKitGTK has none, and there the
+     * picker is not offered either, so the id is always `""`.
+     */
+    applyPlayback() {
+        const el = this.renderRoot?.querySelector<HTMLMediaElement>('audio, .stage video:not(.self)');
+        if (!el || !playback) return;
+        const { volume, sinkId } = playback.playback();
+        if (el.volume !== volume) el.volume = volume;
+        const sinkable = el as HTMLMediaElement & { sinkId?: string; setSinkId?: (id: string) => Promise<void> };
+        if (typeof sinkable.setSinkId === 'function' && (sinkable.sinkId ?? '') !== sinkId) {
+            sinkable.setSinkId(sinkId).catch((err: unknown) => console.warn('anotherim: setSinkId refused:', err));
+        }
     }
 
     override render() {
@@ -246,7 +311,7 @@ export class AimCallCard extends LitElement {
                 : this.trust === 'undecided'
                   ? ['lock--unverified', 'Encrypted end to end; the OMEMO key is not verified yet']
                   : ['lock--untrusted', `Encrypted end to end; the OMEMO key is ${this.trust || 'of unknown trust'}`];
-        return html`<span class="lock ${cls}" title=${title} aria-label=${title}>\u{1f512}</span>`;
+        return html`<span class="lock ${cls}" title=${title} role="img" aria-label=${title}>${icon('lock', 14)}</span>`;
     }
 
     #status(): string {
@@ -269,6 +334,7 @@ export class AimCallCard extends LitElement {
 
     #actions() {
         const hangup = this.#button('hangup', 'callEnd', 'Hang up');
+        const open = this.#button('expand', 'openInNew', 'Open the call');
         if (this.callState === 'ringing' && this.direction === 'incoming') {
             return html`${this.#button('accept', 'call', 'Accept')}${this.#button('reject', 'callEnd', 'Decline')}`;
         }
@@ -287,10 +353,12 @@ export class AimCallCard extends LitElement {
                       this.cameraOff,
                   )
                 : nothing;
-            return html`${mute}${camera}${hangup}`;
+            return html`${open}${mute}${camera}${hangup}`;
         }
-        if (this.callState === 'ended' || this.callState === 'failed') return nothing;
-        return hangup;
+        if (this.callState === 'ended' || this.callState === 'failed') {
+            return this.#button('again', 'call', 'Call again');
+        }
+        return html`${open}${hangup}`;
     }
 
     #button(action: string, glyph: IconName, title: string, on = false) {
