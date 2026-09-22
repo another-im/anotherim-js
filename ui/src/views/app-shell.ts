@@ -192,7 +192,8 @@ export class AimAppShell extends LitElement {
                 ? html`<aim-add-account
                       .registerForm=${this.registerForm}
                       .error=${this.sheetError}
-                      @sign-in=${(e: CustomEvent<{ acc: string; password: string }>) => this.#signIn(e.detail)}
+                      @sign-in=${(e: CustomEvent<{ acc: string; password: string; websocketUrl: string }>) =>
+                          this.#signIn(e.detail)}
                       @ask-register-form=${(e: CustomEvent<{ host: string }>) => void this.#askForm(e.detail.host)}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
@@ -264,11 +265,10 @@ export class AimAppShell extends LitElement {
         this.sheet = 'none';
     }
 
-    #signIn({ acc, password }: { acc: string; password: string }) {
-        this.store.api.accountAdd({ acc, password });
-        this.store.api.accountEnable(acc);
-        // Both are notifies, so there is nothing to await: the outcome shows
-        // up as a connection state on the rail or an error in the banner.
+    #signIn({ acc, password, websocketUrl }: { acc: string; password: string; websocketUrl: string }) {
+        this.store.signIn(acc, password, websocketUrl);
+        // Both writes are notifies, so there is nothing to await: the outcome
+        // shows up as a connection state on the rail or an error in the banner.
         this.#closeSheet();
     }
 

@@ -19,6 +19,7 @@ import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
 import '../src/views/message-row.js';
 import '../src/views/data-form.js';
+import '../src/views/add-account.js';
 
 /** Mount an element, let lit render, and hand back its shadow root's text. */
 async function mount<T extends HTMLElement>(el: T): Promise<T> {
@@ -710,5 +711,44 @@ describe('calls in the chat view', () => {
         const verified = el.shadowRoot!.querySelector<HTMLElement>('.lock')!;
         expect(verified.classList.contains('lock--unverified')).toBe(false);
         expect(verified.title).toContain('trusted OMEMO key');
+    });
+});
+
+describe('<aim-add-account>', () => {
+    it('folds the WebSocket URL under Advanced and sends it with the sign-in', async () => {
+        const el = await mount(document.createElement('aim-add-account'));
+        const root = el.shadowRoot!;
+        expect(root.querySelector('#ws')).toBeNull();
+
+        (root.querySelector('#advanced') as HTMLButtonElement).click();
+        await el.updateComplete;
+        const ws = root.querySelector('#ws') as HTMLInputElement;
+        expect(ws).not.toBeNull();
+        expect(ws.placeholder).toBe('wss://example.org/xmpp-websocket');
+
+        const type = (id: string, value: string) => {
+            const input = root.querySelector(id) as HTMLInputElement;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+        };
+        type('#jid', 'me@another.im ');
+        type('#pw', 'hunter2');
+        type('#ws', ' wss://another.im/xmpp-websocket ');
+        await el.updateComplete;
+
+        const seen: unknown[] = [];
+        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(seen).toEqual([
+            { acc: 'me@another.im', password: 'hunter2', websocketUrl: 'wss://another.im/xmpp-websocket' },
+        ]);
+    });
+
+    it('sends an empty URL when Advanced was never opened', async () => {
+        const el = await mount(document.createElement('aim-add-account'));
+        const seen: unknown[] = [];
+        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '' }]);
     });
 });

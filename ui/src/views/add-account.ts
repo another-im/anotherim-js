@@ -10,7 +10,10 @@ import './data-form.js';
  *
  * The sign-in half is Converse's `loginform` reduced to what our backend takes
  * -- `account.add {acc, password}` then `account.enable {acc}`, both notifies,
- * exactly as `AccountsModel::add` does it. Because they are notifies there is
+ * exactly as `AccountsModel::add` does it (`Store.signIn`). Under "Advanced"
+ * sits the WebSocket URL (RFC 7395): the endpoint the backend dials instead
+ * of the domain's TCP port, and in a browser the only way to connect, since
+ * the page has no socket to offer. Because they are notifies there is
  * no reply to wait for: success looks like `conn <State> connected` and failure
  * like `conn <AuthError>`, both of which land on the rail and the banner. So
  * this sheet closes on submit and says nothing about the outcome, rather than
@@ -96,6 +99,23 @@ export class AimAddAccount extends LitElement {
                 color: var(--negative);
                 font-size: var(--font-size-small);
             }
+
+            .disclosure {
+                margin: -6px 0 12px;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
+            .hint {
+                margin: -8px 0 14px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
         `,
     ];
 
@@ -107,6 +127,9 @@ export class AimAddAccount extends LitElement {
     @state() private mode: 'signin' | 'register' = 'signin';
     @state() private jid = '';
     @state() private password = '';
+    @state() private websocketUrl = '';
+    /** The advanced section is folded until asked for: most accounts need nothing there. */
+    @state() private advanced = false;
     @state() private host = '';
 
     override render() {
@@ -157,6 +180,31 @@ export class AimAddAccount extends LitElement {
                 .value=${this.password}
                 @input=${(e: Event) => (this.password = (e.target as HTMLInputElement).value)}
             />
+            <button
+                type="button"
+                class="disclosure"
+                id="advanced"
+                aria-expanded=${this.advanced ? 'true' : 'false'}
+                aria-controls="advanced-fields"
+                @click=${() => (this.advanced = !this.advanced)}
+            >
+                ${this.advanced ? 'Hide advanced' : 'Advanced'}
+            </button>
+            ${this.advanced
+                ? html`<div id="advanced-fields">
+                      <label for="ws">WebSocket URL</label>
+                      <input
+                          id="ws"
+                          type="url"
+                          inputmode="url"
+                          autocomplete="off"
+                          placeholder="wss://example.org/xmpp-websocket"
+                          .value=${this.websocketUrl}
+                          @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
+                      />
+                      <p class="hint">Optional. Leave empty to connect to the server directly.</p>
+                  </div>`
+                : nothing}
             <div class="actions">
                 <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
                 <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>Sign in</button>
@@ -193,7 +241,7 @@ export class AimAddAccount extends LitElement {
         e.preventDefault();
         this.dispatchEvent(
             new CustomEvent('sign-in', {
-                detail: { acc: this.jid.trim(), password: this.password },
+                detail: { acc: this.jid.trim(), password: this.password, websocketUrl: this.websocketUrl.trim() },
                 bubbles: true,
                 composed: true,
             }),

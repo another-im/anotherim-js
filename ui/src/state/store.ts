@@ -170,6 +170,23 @@ export class Store {
     }
 
     /**
+     * Add an account and sign it in: `account.add` then `account.enable`,
+     * both notifies, exactly as `AccountsModel::add` does it. The outcome is
+     * a `conn <State>` or `conn <AuthError>` on the rail, not a reply here.
+     *
+     * `websocketUrl`, when given, is stored as the account's `websocket_url`:
+     * the RFC 7395 endpoint the backend dials instead of the domain's TCP
+     * port. In a browser it is the only way to connect at all, so the sign-in
+     * sheet asks for it. Empty is left out rather than sent, so re-adding an
+     * account keeps the URL it already has.
+     */
+    signIn(acc: string, password: string, websocketUrl = ''): void {
+        const url = websocketUrl.trim();
+        this.api.accountAdd(url ? { acc, password, websocket_url: url } : { acc, password });
+        this.api.accountEnable(acc);
+    }
+
+    /**
      * Send files, which in a browser means uploading them ourselves.
      *
      * Each gets a row of its own straight away (`uploads`), because the

@@ -45,9 +45,29 @@ export class TackyApi {
         return this.backend.request<AccountInfo>('account', 'get', { acc });
     }
 
-    /** A notify: no reply comes, and a bad password is reported as `conn AuthError`. */
-    accountAdd(fields: { acc: string; username?: string; password?: string; host?: string; port?: string }): void {
+    /**
+     * A notify: no reply comes, and a bad password is reported as `conn AuthError`.
+     * `websocket_url` is the account's RFC 7395 endpoint (see `AccountInfo`);
+     * leave it out to keep whatever the account has.
+     */
+    accountAdd(fields: {
+        acc: string;
+        username?: string;
+        password?: string;
+        host?: string;
+        port?: string;
+        websocket_url?: string;
+    }): void {
         this.backend.notify('account', 'add', { ...fields });
+    }
+
+    /**
+     * Change stored settings of an existing account: the same columns `add`
+     * takes, without creating or enabling anything. `websocket_url: ''` puts
+     * the account back on TCP. A notify, like `add`.
+     */
+    accountSet(acc: string, fields: { password?: string; websocket_url?: string }): void {
+        this.backend.notify('account', 'set', { acc, ...fields });
     }
 
     accountEnable(acc: string): void {

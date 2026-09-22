@@ -27,6 +27,8 @@ export class MockTransport implements Transport {
     #history: Record<string, Message[]> = structuredClone(HISTORY);
     #timers = new Set<ReturnType<typeof setTimeout>>();
     #enabled = new Set<string>([ACCOUNT]);
+    /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
+    #websocketUrls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
     #calls = new Map<string, MockCall>();
@@ -99,6 +101,14 @@ export class MockTransport implements Transport {
         }
     }
 
+    /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
+    #storeAccountFields(acc: string, args: Args): void {
+        if (!('websocket_url' in args)) return;
+        const url = String(args.websocket_url ?? '').trim();
+        if (url) this.#websocketUrls.set(acc, url);
+        else this.#websocketUrls.delete(acc);
+    }
+
     #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED {
         const acc = String(args.acc ?? ACCOUNT);
         // `message.*` keys the conversation as `chat`, everything else as
@@ -113,10 +123,20 @@ export class MockTransport implements Transport {
             case 'account.list':
                 return [ACCOUNT];
             case 'account.get':
-                return { acc, jid: acc, enabled: this.#enabled.has(acc), resource: 'web' };
+                return {
+                    acc,
+                    jid: acc,
+                    enabled: this.#enabled.has(acc),
+                    resource: 'web',
+                    websocket_url: this.#websocketUrls.get(acc) ?? '',
+                };
             case 'account.add':
                 this.#enabled.add(acc);
+                this.#storeAccountFields(acc, args);
                 this.#emit('account', 'Added', { acc });
+                return null;
+            case 'account.set':
+                this.#storeAccountFields(acc, args);
                 return null;
             case 'account.enable':
                 this.#enabled.add(acc);

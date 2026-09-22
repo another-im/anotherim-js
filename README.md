@@ -346,9 +346,14 @@ inspection.
 9. **The host.** **Done 2026-09-18.** `worker/src/tacky.c` boots the
    interpreter, sources `another-tacky/bin/tackyd-embed.tcl` verbatim, and
    carries lenpipe frames to the page over `postMessage`; `ui/public/tacky/`
-   holds the worker and the wasm. What is left before a browser client connects
-   for real is one thing: an account has nowhere to keep a WebSocket URL, and
-   `connection.tcl` still configures the session with a host and a port.
+   holds the worker and the wasm. The one thing that stood between it and a
+   real connection -- an account had nowhere to keep a WebSocket URL, and
+   `connection.tcl` configured the session with a host and a port -- closed
+   on 2026-09-22: storage schema v5 gives `accounts` a `websocket_url` column,
+   `account.tcl` stores it (`websocket_url`), `connection.tcl` hands it to the
+   session as `-url`, and the sign-in sheet asks for it under "Advanced"
+   (PROJECT.md §6 row 16). XEP-0156 discovery, so nobody has to type it, is
+   still to come.
 7. **The UI.** **Done enough to use**, and it came first rather than last,
    because it is the only stage that depends on nothing upstream. It speaks the
    49 methods anotherim-qt calls, typed, in `ui/src/protocol/api.ts`.

@@ -454,6 +454,12 @@ export interface AccountInfo {
     password?: string;
     host?: string;
     port?: string;
+    /**
+     * The RFC 7395 WebSocket endpoint the backend dials instead of the
+     * domain's TCP port; "" means TCP. In a browser it is the only way to
+     * connect, so the sign-in form asks for it (PROJECT.md §6 row 16).
+     */
+    websocket_url?: string;
 }
 
 /** The states `conn <State>` reports. Anything else is treated as `waiting`. */

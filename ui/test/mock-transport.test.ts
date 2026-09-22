@@ -145,6 +145,40 @@ describe('Store against the mock', () => {
         await backend.stop();
     });
 
+    it('keeps an account\'s WebSocket URL, and an empty one puts it back on TCP', async () => {
+        const backend = await boot();
+        const api = new TackyApi(backend);
+        expect((await api.accountGet(ACCOUNT)).websocket_url).toBe('');
+
+        api.accountAdd({ acc: ACCOUNT, password: 'pw', websocket_url: 'wss://another.im/xmpp-websocket' });
+        expect((await api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/xmpp-websocket');
+
+        // A password-only add leaves the URL alone: the key is what counts.
+        api.accountAdd({ acc: ACCOUNT, password: 'pw2' });
+        expect((await api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/xmpp-websocket');
+
+        api.accountSet(ACCOUNT, { websocket_url: '' });
+        expect((await api.accountGet(ACCOUNT)).websocket_url).toBe('');
+        await backend.stop();
+    });
+
+    it('signs in with a URL only when one was typed', async () => {
+        const backend = await boot();
+        const sent: unknown[][] = [];
+        const store = new Store(backend);
+        store.api.accountAdd = (fields) => void sent.push(['add', fields]);
+        store.api.accountEnable = (acc) => void sent.push(['enable', acc]);
+        store.signIn('me@another.im', 'pw', '  ');
+        store.signIn('me@another.im', 'pw', ' wss://another.im/ws ');
+        expect(sent).toEqual([
+            ['add', { acc: 'me@another.im', password: 'pw' }],
+            ['enable', 'me@another.im'],
+            ['add', { acc: 'me@another.im', password: 'pw', websocket_url: 'wss://another.im/ws' }],
+            ['enable', 'me@another.im'],
+        ]);
+        await backend.stop();
+    });
+
     it('records a connection state per account', async () => {
         const backend = await boot();
         const store = new Store(backend);
