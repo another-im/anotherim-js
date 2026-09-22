@@ -5,6 +5,7 @@ import { sharedStyles } from './shared-styles.js';
 import type { Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
+import './app-lock.js';
 import './storage-gate.js';
 import './call-card.js';
 import './chat-list.js';
@@ -198,6 +199,7 @@ export class AimAppShell extends LitElement {
                   ></aim-add-account>`
                 : nothing}
             <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
     }
 
