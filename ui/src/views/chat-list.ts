@@ -7,6 +7,7 @@ import { shortJid, stamp } from './format.js';
 import { openMenu } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
+import './requests-card.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -58,12 +59,27 @@ export class AimChatList extends LitElement {
                 font: inherit;
             }
 
+            /* One scroller for the requests, the rows and the message hits,
+               so one flick carries them all (ConversationsPage.qml's
+               header and footer). */
+            .scroll {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+
             ul {
                 list-style: none;
                 margin: 0;
                 padding: 0;
-                overflow-y: auto;
-                flex: 1;
+            }
+
+            .section {
+                padding: 10px var(--gutter) 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 600;
             }
 
             li button {
@@ -213,11 +229,17 @@ export class AimChatList extends LitElement {
                     @keydown=${this.#filterKey}
                 />
             </header>
-            ${rows.length
-                ? html`<ul>
-                      ${rows.map((c) => this.#row(c))}
-                  </ul>`
-                : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+            <div class="scroll">
+                ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
+                ${rows.length
+                    ? html`${this.store && this.filter ? html`<div class="section">Chats</div>` : nothing}
+                          <ul>
+                              ${rows.map((c) => this.#row(c))}
+                          </ul>`
+                    : this.store && this.filter
+                      ? nothing
+                      : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+            </div>
         `;
     }
 

@@ -1,6 +1,6 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
-import { mockHandler, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -129,3 +129,34 @@ mockHandler('bookmarks.remove', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (room) drop(ctx, room);
 });
+
+/*
+ * A stranger knocking: one pending request a moment after login, carrying
+ * the nick and status XEP-0172 lets a request carry, and a public vCard with
+ * a fuller name than the nick -- the card's two sources of who is asking.
+ */
+const VCARDS: Record<string, { fn: string; given: string; family: string; nickname: string }> = {
+    'lena@example.org': { fn: 'Lena Kask', given: 'Lena', family: 'Kask', nickname: 'lena' },
+};
+
+mockStartup((ctx) => {
+    ctx.later(() => {
+        ctx.emit('roster', 'Subscribe', {
+            acc: ctx.acc,
+            jid: 'lena@example.org',
+            type: 'subscribe',
+            nick: 'lena',
+            status: 'Hi, we met at the Tcl meetup',
+            preauth: false,
+        });
+    }, 800);
+});
+
+mockHandler('vcard.fetch', (args) => {
+    // Nobody published anything is an empty answer, not an error (vcard.tcl).
+    return VCARDS[String(args.jid ?? '')] ?? { fn: '', given: '', family: '', nickname: '' };
+});
+
+mockHandler('roster.approve', () => null);
+
+mockHandler('roster.deny', () => null);
