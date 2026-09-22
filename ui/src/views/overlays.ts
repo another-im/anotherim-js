@@ -1,0 +1,380 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import type { Store } from '../state/store.js';
+import type { DialogSpec, MenuSpec, UiState } from '../state/ui.js';
+import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import type { IconName } from './icons.js';
+import { sheetRenderer } from './sheets/registry.js';
+import './sheet.js';
+import './features.js';
+
+/**
+ * Everything `Ui` holds, drawn: the sheet stack, the popup menu, the dialog
+ * and the toast, in that order from the bottom. One element so the stacking
+ * order is decided in one place.
+ */
+@customElement('aim-overlays')
+export class AimOverlays extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            /* -- menu ------------------------------------------------- */
+
+            .menu-scrim {
+                position: fixed;
+                inset: 0;
+                z-index: 30;
+            }
+
+            .menu {
+                position: fixed;
+                min-width: 200px;
+                max-width: min(320px, calc(100vw - 16px));
+                max-height: calc(100vh - 16px);
+                overflow-y: auto;
+                padding: 6px 0;
+                background: var(--surface);
+                border-radius: 10px;
+                box-shadow: var(--shadow-sheet);
+                border: var(--hairline-width) solid var(--hairline);
+            }
+
+            .menu-title {
+                padding: 6px 14px 8px;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                margin-bottom: 4px;
+            }
+
+            .menu-title strong {
+                display: block;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .menu-title span {
+                display: block;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .menu button.item {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                padding: 8px 14px;
+                text-align: left;
+            }
+
+            .menu button.item:hover:not(:disabled),
+            .menu button.item:focus-visible {
+                background: var(--menu-hover);
+                outline: none;
+            }
+
+            .menu button.item:disabled {
+                color: var(--text-dim);
+                cursor: default;
+            }
+
+            .menu .danger {
+                color: var(--negative);
+            }
+
+            .menu .sep {
+                height: 1px;
+                margin: 4px 0;
+                background: var(--hairline);
+            }
+
+            .menu .icon-slot {
+                width: 18px;
+                flex: 0 0 auto;
+                color: var(--text-dim);
+            }
+
+            .quick {
+                display: flex;
+                justify-content: space-between;
+                gap: 2px;
+                padding: 2px 8px 6px;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                margin-bottom: 4px;
+            }
+
+            .quick button {
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                font-size: 20px;
+                line-height: 1;
+            }
+
+            .quick button:hover {
+                background: var(--menu-hover);
+            }
+
+            .quick button.mine {
+                background: var(--selection);
+            }
+
+            /* -- dialog ----------------------------------------------- */
+
+            .dialog-scrim {
+                position: fixed;
+                inset: 0;
+                z-index: 40;
+                display: grid;
+                place-items: center;
+                padding: 24px;
+                background: rgb(0 0 0 / 36%);
+            }
+
+            .dialog {
+                width: 100%;
+                max-width: 380px;
+                padding: 18px var(--gutter) 12px;
+                background: var(--surface);
+                border-radius: 14px;
+                box-shadow: var(--shadow-sheet);
+                display: grid;
+                gap: 12px;
+            }
+
+            .dialog h2 {
+                margin: 0;
+                font-size: var(--font-size-large);
+            }
+
+            .dialog p {
+                margin: 0;
+                color: var(--text-dim);
+            }
+
+            .dialog input {
+                width: 100%;
+                padding: 9px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            .dialog .buttons {
+                display: flex;
+                justify-content: flex-end;
+                gap: 8px;
+            }
+
+            .btn--danger {
+                background: var(--negative);
+            }
+
+            .btn--danger:hover {
+                background: var(--negative);
+                filter: brightness(0.92);
+            }
+
+            /* -- toast ------------------------------------------------ */
+
+            .toast {
+                position: fixed;
+                left: 50%;
+                bottom: 24px;
+                transform: translateX(-50%);
+                z-index: 50;
+                padding: 8px 16px;
+                border-radius: 18px;
+                background: var(--text-primary);
+                color: var(--surface);
+                font-size: var(--font-size-small);
+                box-shadow: var(--shadow-raised);
+                pointer-events: none;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @state() private ui!: UiState;
+
+    #unsubscribe: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.ui = this.store.ui.state;
+        this.#unsubscribe = this.store.ui.subscribe((s) => (this.ui = s));
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#unsubscribe?.();
+    }
+
+    override render() {
+        const { sheets, menu, dialog, toast } = this.ui;
+        return html`
+            ${repeat(
+                sheets,
+                (s) => s.id,
+                (s) => {
+                    const render = sheetRenderer(s.kind);
+                    const close = () => this.store.ui.close(s.id);
+                    if (!render) {
+                        console.warn(`anotherim: no sheet registered as "${s.kind}"`);
+                        return nothing;
+                    }
+                    return html`<div class="sheet-slot" data-kind=${s.kind} @close=${close}>
+                        ${render(s.props, { store: this.store, close, id: s.id })}
+                    </div>`;
+                },
+            )}
+            ${menu ? this.#menu(menu) : nothing} ${dialog ? this.#dialog(dialog) : nothing}
+            ${toast ? html`<div class="toast" role="status">${toast}</div>` : nothing}
+        `;
+    }
+
+    override updated() {
+        this.#placeMenu();
+        // Focus the dialog's field, else its confirm button, once it is drawn.
+        const dlg = this.renderRoot.querySelector<HTMLElement>('.dialog');
+        if (dlg && !dlg.contains(this.renderRoot.querySelector(':focus'))) {
+            (dlg.querySelector<HTMLElement>('input') ?? dlg.querySelector<HTMLElement>('button[type=submit]'))?.focus();
+        }
+    }
+
+    #placeMenu() {
+        // Keep the menu on screen: it opens at the pointer, and a pointer near
+        // the right or bottom edge would push it out.
+        const el = this.renderRoot.querySelector<HTMLElement>('.menu');
+        const m = this.ui.menu;
+        if (!el || !m) return;
+        const r = el.getBoundingClientRect();
+        const x = Math.max(8, Math.min(m.x, innerWidth - r.width - 8));
+        const y = Math.max(8, Math.min(m.y, innerHeight - r.height - 8));
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        if (document.activeElement !== el && !el.contains(document.activeElement)) {
+            el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+        }
+    }
+
+    #menu(m: MenuSpec) {
+        const close = () => this.store.ui.closeMenu();
+        return html`<div
+            class="menu-scrim"
+            @click=${close}
+            @contextmenu=${(e: Event) => {
+                e.preventDefault();
+                close();
+            }}
+            @keydown=${(e: KeyboardEvent) => this.#menuKey(e)}
+        >
+            <div
+                class="menu"
+                role="menu"
+                style="left:${m.x}px;top:${m.y}px"
+                @click=${(e: Event) => e.stopPropagation()}
+            >
+                ${m.title
+                    ? html`<div class="menu-title">
+                          <strong>${m.title}</strong>${m.subtitle ? html`<span>${m.subtitle}</span>` : nothing}
+                      </div>`
+                    : nothing}
+                ${m.quick
+                    ? html`<div class="quick">
+                          ${m.quick.emoji.map(
+                              (e) => html`<button
+                                  class=${m.quick!.mine.includes(e) ? 'mine' : ''}
+                                  title=${e}
+                                  @click=${() => {
+                                      close();
+                                      m.quick!.pick(e);
+                                  }}
+                              >
+                                  ${e}
+                              </button>`,
+                          )}
+                      </div>`
+                    : nothing}
+                ${m.items.map(
+                    (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
+                        <button
+                            class="item ${i.danger ? 'danger' : ''}"
+                            role="menuitem"
+                            ?disabled=${i.disabled}
+                            @click=${() => {
+                                close();
+                                i.run();
+                            }}
+                        >
+                            <span class="icon-slot">${i.icon ? icon(i.icon as IconName, 18) : nothing}</span>
+                            <span>${i.label}</span>
+                        </button>`,
+                )}
+            </div>
+        </div>`;
+    }
+
+    #menuKey(e: KeyboardEvent) {
+        if (e.key === 'Escape') {
+            e.stopPropagation();
+            this.store.ui.closeMenu();
+            return;
+        }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button:not(:disabled)')];
+        const at = items.indexOf(this.renderRoot.querySelector(':focus') as HTMLButtonElement);
+        const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+        next?.focus();
+    }
+
+    #dialog(d: DialogSpec) {
+        const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
+        const submit = (e: Event) => {
+            e.preventDefault();
+            if (d.type === 'confirm') d.resolve(true);
+            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog input')?.value ?? '');
+        };
+        return html`<div
+            class="dialog-scrim"
+            @click=${cancel}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    cancel();
+                }
+            }}
+        >
+            <form class="dialog" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>
+                <h2>${d.title}</h2>
+                ${d.text ? html`<p>${d.text}</p>` : nothing}
+                ${d.type === 'prompt'
+                    ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
+                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                    : nothing}
+                <div class="buttons">
+                    <button type="button" class="btn btn--quiet" @click=${cancel}>Cancel</button>
+                    <button type="submit" class="btn ${d.type === 'confirm' && d.danger ? 'btn--danger' : ''}">
+                        ${d.confirm}
+                    </button>
+                </div>
+            </form>
+        </div>`;
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-overlays': AimOverlays;
+    }
+}

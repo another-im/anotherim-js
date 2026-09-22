@@ -9,6 +9,9 @@ import './add-account.js';
 import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
+import './overlays.js';
+import { openMenu } from './menus.js';
+import { dispatchShortcut } from './shortcuts.js';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -122,8 +125,13 @@ export class AimAppShell extends LitElement {
 
     #unsubscribe: (() => void) | undefined;
 
+    #onKey = (e: KeyboardEvent) => {
+        if (!e.defaultPrevented) dispatchShortcut(e, this.store);
+    };
+
     override connectedCallback() {
         super.connectedCallback();
+        window.addEventListener('keydown', this.#onKey);
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             this.snapshot = s;
@@ -133,6 +141,7 @@ export class AimAppShell extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        window.removeEventListener('keydown', this.#onKey);
         this.#unsubscribe?.();
     }
 
@@ -161,6 +170,10 @@ export class AimAppShell extends LitElement {
                 .connState=${s.connState}
                 @select-account=${(e: CustomEvent<{ acc: string }>) => this.store.selectAccount(e.detail.acc)}
                 @add-account=${() => this.#openSheet()}
+                @open-settings=${(e: CustomEvent<{ x: number; y: number }>) =>
+                    openMenu(this.store, 'app', {}, e.detail)}
+                @account-menu=${(e: CustomEvent<{ acc: string; x: number; y: number }>) =>
+                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, { title: e.detail.acc })}
             ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list
@@ -168,6 +181,7 @@ export class AimAppShell extends LitElement {
                     .chats=${s.chats}
                     .selected=${s.openChat}
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
+                    @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
                 <aim-chat-view
                     .acc=${s.activeAccount}
@@ -177,6 +191,8 @@ export class AimAppShell extends LitElement {
                     .uploads=${this.snapshot.uploads}
                     .call=${here}
                     ?videoCalls=${s.mediaEngine === 'remote'}
+                    @show-details=${(e: CustomEvent<{ x: number; y: number }>) =>
+                        chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
                     @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
                         this.store.startCall(e.detail.jid, e.detail.video)}
                     @call-action=${(e: CustomEvent<{ sid: string; action: string }>) =>
@@ -200,7 +216,15 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
+            <aim-overlays .store=${this.store}></aim-overlays>
         `;
+    }
+
+    #rowMenu({ jid, x, y }: { jid: string; x: number; y: number }) {
+        const s = this.snapshot;
+        const chat = s.chats.find((c) => c.jid === jid);
+        if (!chat) return;
+        openMenu(this.store, 'chat-row', { acc: s.activeAccount, chat }, { x, y }, { title: chat.name || jid });
     }
 
     /** A call's card outside its chat; the same card, routed the same way. */

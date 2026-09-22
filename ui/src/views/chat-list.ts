@@ -169,7 +169,19 @@ export class AimChatList extends LitElement {
         const name = c.name || shortJid(c.jid);
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
-            <button @click=${() => this.#open(c.jid)}>
+            <button
+                @click=${() => this.#open(c.jid)}
+                @contextmenu=${(e: MouseEvent) => {
+                    e.preventDefault();
+                    this.dispatchEvent(
+                        new CustomEvent('row-menu', {
+                            detail: { jid: c.jid, x: e.clientX, y: e.clientY },
+                            bubbles: true,
+                            composed: true,
+                        }),
+                    );
+                }}
+            >
                 <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>

@@ -1,0 +1,216 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { TackyApi } from '../src/protocol/api.js';
+import { Settings } from '../src/state/settings.js';
+import { Store } from '../src/state/store.js';
+import { Ui } from '../src/state/ui.js';
+import { contribute, menuItems } from '../src/views/menus.js';
+import { dispatchShortcut, shortcut } from '../src/views/shortcuts.js';
+import { registerSheet } from '../src/views/sheets/registry.js';
+import { html } from 'lit';
+import '../src/views/overlays.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+describe('Ui', () => {
+    it('stacks sheets and closes the top one, or one by id', () => {
+        const ui = new Ui();
+        ui.open('a');
+        ui.open('b', { x: 1 });
+        expect(ui.state.sheets.map((s) => s.kind)).toEqual(['a', 'b']);
+        ui.close();
+        expect(ui.state.sheets.map((s) => s.kind)).toEqual(['a']);
+        ui.open('c');
+        ui.close(ui.state.sheets[0]!.id);
+        expect(ui.state.sheets.map((s) => s.kind)).toEqual(['c']);
+    });
+
+    it('raises a sheet already open with the same props instead of opening it twice', () => {
+        const ui = new Ui();
+        ui.open('details', { jid: 'a' });
+        ui.open('other');
+        const id = ui.state.sheets[0]!.id;
+        ui.open('details', { jid: 'a' });
+        expect(ui.state.sheets.map((s) => s.kind)).toEqual(['other', 'details']);
+        expect(ui.state.sheets[1]!.id).toBe(id);
+        ui.open('details', { jid: 'b' });
+        expect(ui.state.sheets).toHaveLength(3);
+    });
+
+    it('answers a confirm, and cancels one a second dialog replaces', async () => {
+        const ui = new Ui();
+        const first = ui.confirm({ title: 'One?' });
+        const second = ui.prompt({ title: 'Two', label: 'Name', value: 'x' });
+        await expect(first).resolves.toBe(false);
+        const d = ui.state.dialog;
+        expect(d?.type).toBe('prompt');
+        if (d?.type === 'prompt') d.resolve('typed');
+        await expect(second).resolves.toBe('typed');
+        expect(ui.state.dialog).toBeNull();
+    });
+
+    it('opens no menu for an empty list, and drops falsy items', () => {
+        const ui = new Ui();
+        ui.menu({ x: 0, y: 0, items: [false, null] });
+        expect(ui.state.menu).toBeNull();
+        ui.menu({ x: 0, y: 0, items: [false, { label: 'A', run: () => {} }] });
+        expect(ui.state.menu?.items.map((i) => i.label)).toEqual(['A']);
+    });
+
+    it('lets a toast go by itself', () => {
+        vi.useFakeTimers();
+        const ui = new Ui();
+        ui.toast('Copied', 1000);
+        expect(ui.state.toast).toBe('Copied');
+        vi.advanceTimersByTime(1001);
+        expect(ui.state.toast).toBe('');
+        vi.useRealTimers();
+    });
+});
+
+describe('Settings', () => {
+    it('reads through once, falls back to the default for "", and hears <Changed>', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const seen: string[] = [];
+        settings.subscribe((k, v) => seen.push(`${k}=${v}`));
+        const a = settings.read('chat_avatars');
+        const b = settings.read('chat_avatars');
+        expect(transport.calls('setting', 'get')).toHaveLength(1);
+        transport.answer('setting', 'get', '');
+        await Promise.all([a, b]);
+        expect(settings.get('chat_avatars', '1')).toBe('1');
+        expect(settings.has('chat_avatars')).toBe(true);
+        transport.event('setting', 'Changed', { key: 'chat_avatars', value: '0' });
+        expect(settings.get('chat_avatars', '1')).toBe('0');
+        expect(seen).toEqual(['chat_avatars=', 'chat_avatars=0']);
+    });
+
+    it('writes as a notify and applies it at once', async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        settings.set('media_backend', 'rtc');
+        expect(transport.calls('setting', 'set')[0]).toEqual([{ key: 'media_backend', value: 'rtc' }, undefined]);
+        expect(settings.get('media_backend')).toBe('rtc');
+    });
+});
+
+describe('menus', () => {
+    it('collects contributions in order and skips what a contributor declines', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        contribute('account', 20, () => [{ label: 'Second', run: () => {} }]);
+        contribute('account', 10, ({ acc }) => [acc === 'a@x' && { label: 'First', run: () => {} }]);
+        contribute('account', 30, () => {
+            throw new Error('a broken contributor must not take the menu with it');
+        });
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label)).toEqual(['First', 'Second']);
+        expect(menuItems('account', { acc: 'b@x' }, store).map((i) => i.label)).toEqual(['Second']);
+        spy.mockRestore();
+    });
+});
+
+describe('shortcuts', () => {
+    it('matches Ctrl or Cmd, and lets a declining handler pass the key on', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const hits: string[] = [];
+        shortcut('Ctrl+Shift+K', () => {
+            hits.push('first');
+            return false;
+        });
+        shortcut('Ctrl+Shift+K', () => void hits.push('second'));
+        const e = new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, cancelable: true });
+        expect(dispatchShortcut(e, store)).toBe(true);
+        expect(hits).toEqual(['first', 'second']);
+        expect(e.defaultPrevented).toBe(true);
+        const mac = new KeyboardEvent('keydown', { key: 'k', metaKey: true, shiftKey: true });
+        expect(dispatchShortcut(mac, store)).toBe(true);
+        expect(dispatchShortcut(new KeyboardEvent('keydown', { key: 'k' }), store)).toBe(false);
+    });
+});
+
+describe('<aim-overlays>', () => {
+    async function mounted() {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-overlays') as AimOverlays;
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { store, el };
+    }
+
+    it('draws a registered sheet and pops it on its close event', async () => {
+        registerSheet('test-sheet', (props, { close }) => html`<aim-sheet heading=${String(props.title)}>
+                <p class="content">hello</p>
+                <button slot="actions" class="done" @click=${close}>Done</button>
+            </aim-sheet>`);
+        const { store, el } = await mounted();
+        store.ui.open('test-sheet', { title: 'Hi' });
+        await el.updateComplete;
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        expect(sheet.getAttribute('heading')).toBe('Hi');
+        await sheet.updateComplete;
+        // The close button inside the frame fires `close`, which pops it.
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.x')!.click();
+        await el.updateComplete;
+        expect(store.ui.state.sheets).toHaveLength(0);
+        el.remove();
+    });
+
+    it('runs a menu item and closes the menu', async () => {
+        const { store, el } = await mounted();
+        const run = vi.fn();
+        store.ui.menu({ x: 10, y: 10, title: 'Pavel', items: [{ label: 'Copy address', run }] });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.menu-title')?.textContent).toContain('Pavel');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.menu button.item')!.click();
+        expect(run).toHaveBeenCalledOnce();
+        expect(store.ui.state.menu).toBeNull();
+        el.remove();
+    });
+
+    it('answers a prompt with what was typed, and a scrim click as cancel', async () => {
+        const { store, el } = await mounted();
+        const answer = store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Old' });
+        await el.updateComplete;
+        const input = el.shadowRoot!.querySelector<HTMLInputElement>('.dialog input')!;
+        expect(input.value).toBe('Old');
+        input.value = 'New';
+        el.shadowRoot!.querySelector<HTMLFormElement>('.dialog')!.requestSubmit();
+        await expect(answer).resolves.toBe('New');
+
+        const again = store.ui.confirm({ title: 'Sure?' });
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLElement>('.dialog-scrim')!.click();
+        await expect(again).resolves.toBe(false);
+        await flush();
+        el.remove();
+    });
+});
+
+describe('Store.onConnected', () => {
+    it('runs the hooks when an account reaches connected', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const seen: string[] = [];
+        store.onConnected((acc) => seen.push(acc));
+        const begun = store.begin();
+        transport.answer('storage', 'status', 'ready');
+        await flush();
+        transport.event('conn', 'State', { acc: 'a@x', state: 'connecting' });
+        transport.event('conn', 'State', { acc: 'a@x', state: 'connected' });
+        expect(seen).toEqual(['a@x']);
+        void begun;
+    });
+
+    it('makes a feature controller once', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const make = vi.fn(() => ({ n: 1 }));
+        expect(store.feature('x', make)).toBe(store.feature('x', make));
+        expect(make).toHaveBeenCalledOnce();
+    });
+});

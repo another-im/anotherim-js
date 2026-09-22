@@ -13,6 +13,8 @@ import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
 import { Attachments } from './attachments.js';
 import { Avatars } from './avatars.js';
+import { Settings } from './settings.js';
+import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { uploadAndSend, type PendingUpload } from './uploads.js';
 
@@ -75,11 +77,19 @@ export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
     readonly avatars: Avatars;
+    /** tacky's `setting` table, cached; see `settings.ts`. */
+    readonly settings: Settings;
+    /** Sheets, menus, dialogs and toasts; see `ui.ts`. */
+    readonly ui = new Ui();
+    /** The backend, for feature controllers that subscribe to their own module. */
+    readonly backend: Backend;
 
     #backend: Backend;
     #attachments: Attachments;
     #calls: Calls;
     #listeners = new Set<Listener>();
+    #connected = new Set<(acc: string) => void>();
+    #features = new Map<string, unknown>();
     #uploadAborts = new Map<string, AbortController>();
     #uploadSeq = 0;
     #state: AppState = {
@@ -104,6 +114,8 @@ export class Store {
         this.#backend = backend;
         this.api = new TackyApi(backend);
         this.avatars = new Avatars(backend, this.api);
+        this.settings = new Settings(backend, this.api);
+        this.backend = backend;
         this.#attachments = new Attachments(this.api, (url, t) =>
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
         );
@@ -122,6 +134,31 @@ export class Store {
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * A feature's controller, made on first use and kept for the page's life.
+     * How a feature holds state of its own (a room's occupants, the trust
+     * list) without this class having to know it exists.
+     */
+    feature<T>(key: string, make: (store: Store) => T): T {
+        let f = this.#features.get(key) as T | undefined;
+        if (f === undefined) {
+            f = make(this);
+            this.#features.set(key, f);
+        }
+        return f;
+    }
+
+    /**
+     * Run `fn` whenever an account's session reaches `connected` -- the Qt
+     * client's re-read rule (`BackendBinding.h`): whatever was asked before
+     * that was answered by a backend with no server behind it, so a feature
+     * that holds backend state asks again here.
+     */
+    onConnected(fn: (acc: string) => void): () => void {
+        this.#connected.add(fn);
+        return () => this.#connected.delete(fn);
     }
 
     /** Wire the event handlers, clear the storage gate, then load. */
@@ -373,6 +410,13 @@ export class Store {
                 const { [acc]: _gone, ...rest } = this.#state.connError;
                 this.#patch({ connError: rest });
                 detach(this.#reseed(acc), 'reseed');
+                for (const fn of [...this.#connected]) {
+                    try {
+                        fn(acc);
+                    } catch (err) {
+                        console.error('anotherim: a connected hook threw', err);
+                    }
+                }
             }
         });
 

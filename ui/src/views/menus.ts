@@ -1,0 +1,71 @@
+import type { Store } from '../state/store.js';
+import type { MenuItem, MenuSpec } from '../state/ui.js';
+import type { ChatEntry, Message } from '../protocol/model.js';
+
+/**
+ * The popup menus, assembled from what each feature contributes.
+ *
+ * A menu is not one component's to write: the chat-row menu has entries from
+ * the roster, bookmarks, calls and avatars, as `ChatRowMenu.qml` does. So a
+ * feature adds its entries from its own module (`contribute`) and whoever
+ * opens a menu names it and hands over the context (`openMenu`). Entries sort
+ * by `order`, and a contributor returns nothing for a context it has no
+ * business in -- a room gets no "Start call".
+ */
+
+/** What each menu is opened about. */
+export interface MenuContexts {
+    /** The rail's overflow button. */
+    app: Record<string, never>;
+    /** An account badge on the rail. */
+    account: { acc: string };
+    /** A row of the chat list. */
+    'chat-row': { acc: string; chat: ChatEntry };
+    /** The open chat's header overflow. */
+    'chat-header': { acc: string; chat: ChatEntry };
+    /** A message bubble. */
+    message: { acc: string; chat: ChatEntry; message: Message };
+}
+
+export type MenuName = keyof MenuContexts;
+
+type Contributor<N extends MenuName> = (ctx: MenuContexts[N], store: Store) => Array<MenuItem | false | null | undefined>;
+
+const contributors: { [N in MenuName]?: Array<{ order: number; fn: Contributor<N> }> } = {};
+
+export function contribute<N extends MenuName>(menu: N, order: number, fn: Contributor<N>): void {
+    const list = (contributors[menu] ??= []) as Array<{ order: number; fn: Contributor<N> }>;
+    list.push({ order, fn });
+    list.sort((a, b) => a.order - b.order);
+}
+
+/** The items a menu would show, for tests and for callers that draw their own. */
+export function menuItems<N extends MenuName>(menu: N, ctx: MenuContexts[N], store: Store): MenuItem[] {
+    const list = (contributors[menu] ?? []) as Array<{ order: number; fn: Contributor<N> }>;
+    const out: MenuItem[] = [];
+    for (const { fn } of list) {
+        try {
+            for (const i of fn(ctx, store)) if (i) out.push(i);
+        } catch (err) {
+            console.error(`anotherim: a ${menu} menu contributor threw`, err);
+        }
+    }
+    return out;
+}
+
+/** Open a menu at a point (a click's clientX/clientY). */
+export function openMenu<N extends MenuName>(
+    store: Store,
+    menu: N,
+    ctx: MenuContexts[N],
+    at: { x: number; y: number },
+    extra: Partial<Pick<MenuSpec, 'title' | 'subtitle' | 'quick'>> = {},
+): void {
+    store.ui.menu({ x: at.x, y: at.y, items: menuItems(menu, ctx, store), ...extra });
+}
+
+/** Where a menu opened from a button (not a pointer) should appear. */
+export function below(el: Element): { x: number; y: number } {
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.bottom + 4 };
+}

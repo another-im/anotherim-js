@@ -295,7 +295,7 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'omemo.setEnabled': {
-                const on = args.value === true || args.value === '1';
+                const on = args.value === true || args.value === 1 || args.value === '1';
                 this.#omemo.set(jid, on);
                 this.#emit('omemo', 'Enabled', { acc, jid, value: on });
                 return on;
@@ -324,6 +324,7 @@ export class MockTransport implements Transport {
                 return REGISTER_FORM as unknown as JsonValue;
 
             case 'conn.pull':
+                if (args.event === 'ConnError') return null;
                 this.#emit('conn', 'State', {
                     acc,
                     state: this.#enabled.has(acc) ? 'connected' : 'disconnected',

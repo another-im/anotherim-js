@@ -1,0 +1,225 @@
+/**
+ * What is drawn over the panes: sheets, one popup menu, one dialog, one toast.
+ *
+ * The Qt client opens a window or a `SheetDialog` for each of these; a page
+ * has one window, so they stack here instead and `<aim-overlays>` draws them.
+ * Kept apart from `AppState` because none of it is backend state, and so that
+ * a view can open a sheet without the store having heard of that sheet.
+ *
+ * A sheet is named by `kind`, and what a kind draws is registered by the view
+ * that owns it (`views/sheets/registry.ts`), so adding one touches no file
+ * here.
+ */
+
+export interface SheetSpec {
+    kind: string;
+    /** Whatever that kind's renderer takes; the registry types it per kind. */
+    props: Record<string, unknown>;
+    /** Stable across re-renders, so a sheet keeps its own element and state. */
+    id: number;
+}
+
+export interface MenuItem {
+    label: string;
+    /** An icon name from views/icons.ts. */
+    icon?: string;
+    danger?: boolean;
+    disabled?: boolean;
+    /** A line above this item. */
+    separator?: boolean;
+    run: () => void;
+}
+
+export interface MenuSpec {
+    /** Page coordinates the menu opens at (a click's clientX/Y). */
+    x: number;
+    y: number;
+    items: MenuItem[];
+    /** A title line over the items, as ChatRowMenu.qml has. */
+    title?: string;
+    subtitle?: string;
+    /** Emoji shown as a quick bar above the items (the reaction bar). */
+    quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void };
+}
+
+export type DialogSpec =
+    | {
+          type: 'confirm';
+          title: string;
+          text?: string;
+          confirm: string;
+          danger?: boolean;
+          resolve: (ok: boolean) => void;
+      }
+    | {
+          type: 'prompt';
+          title: string;
+          text?: string;
+          label: string;
+          value: string;
+          confirm: string;
+          placeholder?: string;
+          resolve: (value: string | null) => void;
+      };
+
+export interface UiState {
+    sheets: SheetSpec[];
+    menu: MenuSpec | null;
+    dialog: DialogSpec | null;
+    toast: string;
+}
+
+type Listener = (s: UiState) => void;
+
+export class Ui {
+    #state: UiState = { sheets: [], menu: null, dialog: null, toast: '' };
+    #listeners = new Set<Listener>();
+    #seq = 0;
+    #toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+    get state(): UiState {
+        return this.#state;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * Open a sheet on top of whatever is open. A kind that is already open
+     * with the same props is brought to the top instead of opened twice, which
+     * is `AppWindows.qml`'s single-instance rule for settings and details.
+     */
+    open(kind: string, props: Record<string, unknown> = {}): void {
+        const same = this.#state.sheets.find((s) => s.kind === kind && shallowEqual(s.props, props));
+        const rest = this.#state.sheets.filter((s) => s !== same);
+        const sheet = same ?? { kind, props, id: ++this.#seq };
+        this.#patch({ sheets: [...rest, sheet], menu: null });
+    }
+
+    /** Close the top sheet, or the one with this id. */
+    close(id?: number): void {
+        const sheets = this.#state.sheets;
+        if (!sheets.length) return;
+        const drop = id ?? sheets[sheets.length - 1]!.id;
+        this.#patch({ sheets: sheets.filter((s) => s.id !== drop) });
+    }
+
+    /** Close every sheet of one kind (a flow that finished, say). */
+    closeKind(kind: string): void {
+        this.#patch({ sheets: this.#state.sheets.filter((s) => s.kind !== kind) });
+    }
+
+    closeAll(): void {
+        this.#patch({ sheets: [], menu: null });
+    }
+
+    /** Open a popup menu at a point. An empty list opens nothing. */
+    menu(spec: Omit<MenuSpec, 'items'> & { items: Array<MenuItem | false | null | undefined> }): void {
+        const items = spec.items.filter((i): i is MenuItem => !!i);
+        if (!items.length && !spec.quick) return;
+        this.#patch({ menu: { ...spec, items } });
+    }
+
+    closeMenu(): void {
+        if (this.#state.menu) this.#patch({ menu: null });
+    }
+
+    /** Ask a yes/no question; resolves false on cancel or Esc. */
+    confirm(opts: { title: string; text?: string; confirm?: string; danger?: boolean }): Promise<boolean> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    confirm: opts.confirm ?? 'OK',
+                    danger: opts.danger,
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok);
+                    },
+                },
+            });
+        });
+    }
+
+    /** Ask for one line of text; resolves null on cancel. */
+    prompt(opts: {
+        title: string;
+        text?: string;
+        label: string;
+        value?: string;
+        confirm?: string;
+        placeholder?: string;
+    }): Promise<string | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'prompt',
+                    title: opts.title,
+                    text: opts.text,
+                    label: opts.label,
+                    value: opts.value ?? '',
+                    confirm: opts.confirm ?? 'OK',
+                    placeholder: opts.placeholder,
+                    resolve: (value) => {
+                        this.#patch({ dialog: null });
+                        resolve(value);
+                    },
+                },
+            });
+        });
+    }
+
+    /** A short notice at the foot of the window ("Copied"), gone by itself. */
+    toast(text: string, ms = 2200): void {
+        clearTimeout(this.#toastTimer);
+        this.#patch({ toast: text });
+        this.#toastTimer = setTimeout(() => this.#patch({ toast: '' }), ms);
+    }
+
+    /** Copy to the clipboard and say so, as `CopiedNotice.qml` does. */
+    async copy(text: string, what = 'Copied'): Promise<void> {
+        try {
+            await navigator.clipboard.writeText(text);
+            this.toast(what);
+        } catch {
+            // WebKitGTK refuses the async clipboard outside a user gesture it
+            // can see, and some embeddings refuse it outright; the textarea
+            // route is the one that works everywhere.
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            this.toast(ok ? what : 'Could not copy');
+        }
+    }
+
+    /** A dialog replaced by another is answered as cancelled, never left hanging. */
+    #cancelDialog(): void {
+        const d = this.#state.dialog;
+        if (d?.type === 'confirm') d.resolve(false);
+        else if (d?.type === 'prompt') d.resolve(null);
+    }
+
+    #patch(part: Partial<UiState>): void {
+        this.#state = { ...this.#state, ...part };
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}
+
+function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    return ka.every((k) => a[k] === b[k]);
+}

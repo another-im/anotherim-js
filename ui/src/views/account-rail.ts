@@ -119,6 +119,16 @@ export class AimAccountRail extends LitElement {
             aria-current=${acc === this.active ? 'true' : 'false'}
             title=${`${acc} — ${state}`}
             @click=${() => this.#select(acc)}
+            @contextmenu=${(e: MouseEvent) => {
+                e.preventDefault();
+                this.dispatchEvent(
+                    new CustomEvent('account-menu', {
+                        detail: { acc, x: e.clientX, y: e.clientY },
+                        bubbles: true,
+                        composed: true,
+                    }),
+                );
+            }}
         >
             <aim-avatar style="--size:34px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
             <span class="dot dot--${state}"></span>
@@ -134,8 +144,11 @@ export class AimAccountRail extends LitElement {
         this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
     }
 
-    #settings() {
-        this.dispatchEvent(new CustomEvent('open-settings', { bubbles: true, composed: true }));
+    #settings(e: Event) {
+        const r = (e.currentTarget as Element).getBoundingClientRect();
+        this.dispatchEvent(
+            new CustomEvent('open-settings', { detail: { x: r.right + 4, y: r.bottom - 8 }, bubbles: true, composed: true }),
+        );
     }
 }
 

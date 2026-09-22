@@ -35,24 +35,34 @@ function palettes(): Map<string, Set<string>> {
 function declared(): Set<string> {
     const all = new Set<string>();
     for (const dir of ['styles', 'views']) {
-        for (const file of readdirSync(join(root, dir))) {
-            const text = readFileSync(join(root, dir, file), 'utf8');
+        for (const file of files(join(root, dir))) {
+            const text = readFileSync(file, 'utf8');
             for (const m of text.matchAll(/(--[\w-]+)\s*:/g)) all.add(m[1] as string);
         }
     }
     return all;
 }
 
-/** Every `var(--token)` a component asks for. */
+/** Every file under a directory, sheets/ and the like included. */
+function files(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
+    );
+}
+
+/**
+ * Every `var(--token)` a component asks for without a fallback. One with a
+ * fallback (`var(--sheet-width, 480px)`) is a knob a caller may set, not a
+ * token anyone has to declare.
+ */
 function used(): Map<string, string[]> {
     const out = new Map<string, string[]>();
-    const views = join(root, 'views');
-    for (const file of readdirSync(views)) {
+    for (const file of files(join(root, 'views'))) {
         if (!file.endsWith('.ts')) continue;
-        const text = readFileSync(join(views, file), 'utf8');
-        for (const m of text.matchAll(/var\((--[\w-]+)/g)) {
+        const text = readFileSync(file, 'utf8');
+        for (const m of text.matchAll(/var\((--[\w-]+)\s*\)/g)) {
             const token = m[1] as string;
-            out.set(token, [...(out.get(token) ?? []), file]);
+            out.set(token, [...(out.get(token) ?? []), file.slice(root.length + 1)]);
         }
     }
     return out;

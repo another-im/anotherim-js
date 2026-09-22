@@ -249,8 +249,15 @@ export class AimChatView extends LitElement {
         this.dispatchEvent(new CustomEvent('send-file', { detail: { files }, bubbles: true, composed: true }));
     }
 
-    #details() {
-        this.dispatchEvent(new CustomEvent('show-details', { bubbles: true, composed: true }));
+    #details(e: Event) {
+        const r = (e.currentTarget as Element).getBoundingClientRect();
+        this.dispatchEvent(
+            new CustomEvent('show-details', {
+                detail: { x: r.right - 200, y: r.bottom + 4 },
+                bubbles: true,
+                composed: true,
+            }),
+        );
     }
 
     /**

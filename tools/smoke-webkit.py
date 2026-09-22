@@ -122,6 +122,7 @@ PROBE = r"""
 # (label, js) for a check that must evaluate to true.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
+OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
@@ -131,6 +132,16 @@ SCREENS = [
     ('room', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[1].click()",
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
+    ]),
+    ('menu', 1100, 720, [
+        f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",
+        ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        ('and stays on screen at the corner', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+    ]),
+    ('dialog', 1100, 720, [
+        "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
+        ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
+        ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
     ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",

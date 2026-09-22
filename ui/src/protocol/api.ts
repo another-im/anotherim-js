@@ -133,9 +133,18 @@ export class TackyApi {
         return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date });
     }
 
-    /** A notify: delivery is reported later as `message <Status>`. */
-    messageSend(acc: string, jid: string, body: string): void {
-        this.backend.notify('message', 'send', { acc, chat: jid, body });
+    /**
+     * A notify: delivery is reported later as `message <Status>`.
+     * `reply_to_ts` makes it a XEP-0461 reply to that row; the body stays
+     * unquoted, since tacky builds the reference and the fallback itself.
+     */
+    messageSend(acc: string, jid: string, body: string, opts: { reply_to_ts?: number } = {}): void {
+        this.backend.notify('message', 'send', {
+            acc,
+            chat: jid,
+            body,
+            ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+        });
     }
 
     messageEdit(acc: string, jid: string, timestamp: number, body: string): void {
@@ -154,8 +163,9 @@ export class TackyApi {
         this.backend.notify('message', 'reactClear', { acc, chat: jid, timestamp });
     }
 
-    messageResend(acc: string, jid: string, timestamp: number): void {
-        this.backend.notify('message', 'resend', { acc, chat: jid, timestamp });
+    /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
+    messageResend(acc: string, jid: string, timestamp: number, plaintext = false): void {
+        this.backend.notify('message', 'resend', { acc, chat: jid, timestamp, plaintext: plaintext ? 1 : 0 });
     }
 
     /**
@@ -244,8 +254,9 @@ export class TackyApi {
         return this.backend.request<string>('nick', 'get', { acc, jid });
     }
 
-    nickSet(acc: string, nick: string): void {
-        this.backend.notify('nick', 'set', { acc, nick });
+    /** A request, as `AccountSettings` sends it: a save is done when this replies. */
+    nickSet(acc: string, nick: string): Promise<unknown> {
+        return this.backend.request('nick', 'set', { acc, nick });
     }
 
     // -- MUC -----------------------------------------------------------
@@ -302,12 +313,31 @@ export class TackyApi {
         return this.backend.request<OmemoTrust[]>('omemo', 'trustList', { acc, jid });
     }
 
-    omemoSetEnabled(acc: string, jid: string, value: boolean): Promise<boolean> {
-        return this.backend.request<boolean>('omemo', 'setEnabled', { acc, jid, value });
+    /** Notifies, as `OmemoChat` sends them; the outcome is `omemo <Enabled>`. */
+    omemoSetEnabled(acc: string, jid: string, value: boolean): void {
+        this.backend.notify('omemo', 'setEnabled', { acc, jid, value: value ? 1 : 0 });
     }
 
-    omemoSetBlindTrust(acc: string, value: boolean): Promise<boolean> {
-        return this.backend.request<boolean>('omemo', 'setBlindTrust', { acc, value });
+    omemoIsEnabled(acc: string, jid: string): Promise<boolean> {
+        return this.backend.request<boolean>('omemo', 'isEnabled', { acc, jid });
+    }
+
+    /** The outcome is `omemo <BlindTrust>`. */
+    omemoSetBlindTrust(acc: string, value: boolean): void {
+        this.backend.notify('omemo', 'setBlindTrust', { acc, value: value ? 1 : 0 });
+    }
+
+    omemoBlindTrust(acc: string): Promise<boolean> {
+        return this.backend.request<boolean>('omemo', 'blindTrust', { acc });
+    }
+
+    /** This device's own fingerprint, hex. */
+    omemoOwnFingerprint(acc: string): Promise<string> {
+        return this.backend.request<string>('omemo', 'own_fingerprint', { acc });
+    }
+
+    omemoDeviceId(acc: string): Promise<number> {
+        return this.backend.request<number>('omemo', 'device_id', { acc });
     }
 
     omemoTrust(acc: string, jid: string, device: number, trust: string): void {
@@ -386,8 +416,9 @@ export class TackyApi {
         );
     }
 
-    audioSetVolume(volume: number): void {
-        this.backend.notify('audio', 'setVolume', { volume });
+    /** 0..1 for the microphone (`capture`) or the speaker (`playback`). */
+    audioSetVolume(kind: 'capture' | 'playback', volume: number): void {
+        this.backend.notify('audio', 'setVolume', { kind, volume });
     }
 
     /**
@@ -453,8 +484,11 @@ export class TackyApi {
 
     // -- connection ----------------------------------------------------
 
-    /** Ask the session to report its state again; the reply is `conn <State>`. */
-    connPull(acc: string): void {
-        this.backend.notify('conn', 'pull', { acc });
+    /**
+     * Ask the session to repeat its last event of one kind -- `State`, or
+     * `ConnError` -- as the rail does when it attaches.
+     */
+    connPull(acc: string, event: 'State' | 'ConnError' = 'State'): void {
+        this.backend.notify('conn', 'pull', { acc, event });
     }
 }
