@@ -1,4 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
+import { BackendError } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer } from '../protocol/model.js';
 
@@ -77,10 +78,32 @@ export interface Call {
     localStream: MediaStream | null;
 }
 
-/** The two browser APIs the engine reaches for, so a test can hand it fakes. */
+/** The browser APIs the engine reaches for, so a test can hand it fakes. */
 export interface CallDeps {
     peerConnection: (config: RTCConfiguration) => RTCPeerConnection;
     userMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+    /**
+     * What the browser already knows about the microphone, without asking:
+     * `denied` is the one answer acted on. `''` where `navigator.permissions`
+     * is missing or does not know the name (Firefox before 131, older WebKit).
+     */
+    micPermission: () => Promise<PermissionState | ''>;
+}
+
+/**
+ * How long a call that never started says so in its chat, as the Timer on
+ * `ChatPage.qml`'s `callNotice`.
+ */
+export const NOTICE_MS = 6000;
+
+/** Where a chat's notice is kept in `AppState.callNotices`. */
+export function noticeKey(acc: string, jid: string): string {
+    return `${acc}\n${jid}`;
+}
+
+/** The notice a chat should show, or `''`. What the chat view reads. */
+export function noticeFor(notices: Record<string, string>, acc: string, jid: string): string {
+    return notices[noticeKey(acc, jid)] ?? '';
 }
 
 interface Peer {
@@ -98,6 +121,10 @@ export class Calls {
     #calls: Record<string, Call> = {};
     #peers = new Map<string, Peer>();
     readonly #deps: CallDeps;
+    #inputs: () => { capture: string; camera: string } = () => ({ capture: '', camera: '' });
+    #notices: Record<string, string> = {};
+    #noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    #onNotices: (notices: Record<string, string>) => void = () => undefined;
 
     constructor(
         private readonly api: TackyApi,
@@ -106,8 +133,19 @@ export class Calls {
     ) {
         this.#deps = {
             peerConnection: deps.peerConnection ?? ((config) => new RTCPeerConnection(config)),
-            userMedia: deps.userMedia ?? ((c) => navigator.mediaDevices.getUserMedia(c)),
+            userMedia: deps.userMedia ?? browserUserMedia,
+            micPermission: deps.micPermission ?? browserMicPermission,
         };
+    }
+
+    /** The devices the next `getUserMedia` asks for (`call-devices.ts`). */
+    useInputs(fn: () => { capture: string; camera: string }): void {
+        this.#inputs = fn;
+    }
+
+    /** Where the chats' notices go; the store keeps them in `AppState`. */
+    onNotices(fn: (notices: Record<string, string>) => void): void {
+        this.#onNotices = fn;
     }
 
     get calls(): Record<string, Call> {
@@ -124,6 +162,67 @@ export class Calls {
         return sid;
     }
 
+    /**
+     * Ring someone from a button, which is `start` with nothing left to throw.
+     *
+     * A call that is refused before it has a sid has no card to say so on,
+     * so it says so in the chat it was started from -- `CallsModel`'s
+     * `startFailed` and `microphoneDenied`, drawn by `ChatPage.qml` as its
+     * `callNotice`. With the page holding the media (`checkMic`), a
+     * microphone the browser has already been told to refuse is caught here,
+     * before the peer is rung for a call that could only fail.
+     */
+    async place(acc: string, peer: string, video: boolean, checkMic: boolean): Promise<string | null> {
+        if (checkMic && (await this.#deps.micPermission().catch(() => '')) === 'denied') {
+            this.notice(acc, peer, mediaErrorText({ name: 'NotAllowedError' }, false));
+            return null;
+        }
+        try {
+            return await this.start(acc, peer, video);
+        } catch (err) {
+            // The backend's own words, as `startFailed` carries them, without
+            // the `calls.start:` the request layer puts in front for the console.
+            const why = err instanceof BackendError ? message(err).replace(/^calls\.start: /, '') : message(err);
+            this.notice(acc, peer, why || 'The call could not be started.');
+            return null;
+        }
+    }
+
+    /** Show a notice in one chat for {@link NOTICE_MS}; a second replaces the first. */
+    notice(acc: string, jid: string, text: string): void {
+        const key = noticeKey(acc, jid);
+        clearTimeout(this.#noticeTimers.get(key));
+        this.#notices = { ...this.#notices, [key]: text };
+        this.#noticeTimers.set(
+            key,
+            setTimeout(() => this.dismissNotice(acc, jid), NOTICE_MS),
+        );
+        this.#onNotices(this.#notices);
+    }
+
+    /** Tapped away, or timed out. */
+    dismissNotice(acc: string, jid: string): void {
+        const key = noticeKey(acc, jid);
+        clearTimeout(this.#noticeTimers.get(key));
+        this.#noticeTimers.delete(key);
+        if (!(key in this.#notices)) return;
+        const { [key]: _gone, ...rest } = this.#notices;
+        this.#notices = rest;
+        this.#onNotices(this.#notices);
+    }
+
+    /**
+     * "Call again" on a card that is over: the same peer from the same
+     * account, and the old card goes -- `CallWindow.qml`'s retry, whose new
+     * `<Outgoing>` brings its own card.
+     */
+    async again(sid: string, checkMic: boolean, allowVideo: boolean): Promise<string | null> {
+        const c = this.#calls[sid];
+        if (!c || (c.state !== 'ended' && c.state !== 'failed')) return null;
+        this.dismiss(sid);
+        return this.place(c.acc, c.peer, c.video && allowVideo, checkMic);
+    }
+
     accept(sid: string): void {
         const c = this.#calls[sid];
         if (!c) return;
@@ -131,14 +230,30 @@ export class Calls {
         this.#update(sid, (x) => ({ ...x, state: 'connecting' }));
     }
 
+    /*
+     * Both end the card here too, as `CallsModel::reject` and `hangup` do: the
+     * backend answers with `<Ended>` for a call it still knows, but when the
+     * peer terminated first it may already have forgotten the sid, and a card
+     * waiting for that event would ring -- or hold the microphone -- for ever.
+     */
+
     reject(sid: string): void {
         const c = this.#calls[sid];
-        if (c) this.api.callsReject(c.acc, sid);
+        if (!c) return;
+        this.api.callsReject(c.acc, sid);
+        this.#endLocally(sid);
     }
 
     hangup(sid: string): void {
         const c = this.#calls[sid];
-        if (c) this.api.callsHangup(c.acc, sid);
+        if (!c) return;
+        this.api.callsHangup(c.acc, sid);
+        this.#endLocally(sid);
+    }
+
+    #endLocally(sid: string): void {
+        this.#close(sid);
+        this.#update(sid, (c) => (c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended' }));
     }
 
     /**
@@ -153,6 +268,73 @@ export class Calls {
     setCameraOff(sid: string, off: boolean): void {
         this.#update(sid, (c) => ({ ...c, cameraOff: off }));
         this.#applyTracks(sid);
+    }
+
+    /**
+     * Every card's mute button, when the backend owns the microphone: there
+     * the one gain is process-wide, so muting it mutes every call, and 0 is
+     * what muted means (`AudioDevices`).
+     */
+    markMuted(muted: boolean): void {
+        for (const sid of Object.keys(this.#calls)) this.#update(sid, (c) => (c.muted === muted ? c : { ...c, muted }));
+    }
+
+    /**
+     * Put a newly picked microphone or camera on every call that is up.
+     *
+     * `RTCRtpSender.replaceTrack` swaps what is sent without renegotiating,
+     * which matters here more than in most clients: a renegotiation would be
+     * a Jingle `content-modify` round trip the backend does not do. Where the
+     * sender cannot (no `getSenders`, no `replaceTrack`) the pick waits for
+     * the next call and the card says so, rather than dropping the one that
+     * works.
+     */
+    swapInput(kind: 'capture' | 'camera'): void {
+        const trackKind = kind === 'capture' ? 'audio' : 'video';
+        for (const [sid, peer] of this.#peers) {
+            const old = peer.local?.getTracks().find((t) => t.kind === trackKind);
+            if (!old) continue;
+            this.#enqueue(sid, async () => {
+                const sender = peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind);
+                if (!sender?.replaceTrack) {
+                    this.#update(sid, (c) => ({ ...c, warning: 'The new device is used from the next call.' }));
+                    return;
+                }
+                let fresh: MediaStream;
+                try {
+                    fresh = await this.#deps.userMedia(this.#constraints(kind === 'camera', kind));
+                } catch (err) {
+                    this.#update(sid, (c) => ({ ...c, warning: mediaErrorText(err, kind === 'camera') }));
+                    return;
+                }
+                const track = fresh.getTracks().find((t) => t.kind === trackKind);
+                if (peer.closed || !track || !peer.local) {
+                    for (const t of fresh.getTracks()) t.stop();
+                    return;
+                }
+                await sender.replaceTrack(track);
+                peer.local.removeTrack(old);
+                old.stop();
+                peer.local.addTrack(track);
+                this.#applyTracks(sid);
+            });
+        }
+    }
+
+    /**
+     * What to ask `getUserMedia` for. `deviceId` as a bare string is an
+     * *ideal*, not `exact`: a remembered device that has been unplugged falls
+     * back to the default instead of failing the call with an
+     * `OverconstrainedError` -- the same fallback tacky makes for a stale
+     * `audio_input_device`.
+     */
+    #constraints(video: boolean, only?: 'capture' | 'camera'): MediaStreamConstraints {
+        const { capture, camera } = this.#inputs();
+        const audio: MediaTrackConstraints | boolean = capture ? { deviceId: capture } : true;
+        const cam: MediaTrackConstraints = camera ? { facingMode: 'user', deviceId: camera } : { facingMode: 'user' };
+        if (only === 'capture') return { audio, video: false };
+        if (only === 'camera') return { audio: false, video: cam };
+        return { audio, video: video ? cam : false };
     }
 
     /** Take an ended or failed card down. */
@@ -311,10 +493,11 @@ export class Calls {
         this.#enqueue(sid, async () => {
             let local: MediaStream;
             try {
-                local = await this.#deps.userMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
+                local = await this.#deps.userMedia(this.#constraints(video));
             } catch (err) {
-                const what = video ? 'camera or microphone' : 'microphone';
-                this.api.callsMediaFailed(acc, sid, `${what} unavailable: ${message(err)}`);
+                // The reason becomes the card's "Call failed" line, so it is
+                // said the way a person reads it rather than as the DOMException.
+                this.api.callsMediaFailed(acc, sid, mediaErrorText(err, video));
                 return;
             }
             if (peer.closed) {
@@ -407,6 +590,62 @@ export class Calls {
         const next = fn(c);
         if (next === c) return;
         this.#set(next);
+    }
+}
+
+/**
+ * A `getUserMedia` refusal, readable.
+ *
+ * The browser's own message is written for developers ("Permission denied",
+ * "Requested device not found") and differs by engine, so the names that
+ * mean something to the person in front of it are said plainly and the rest
+ * keep the old `... unavailable: <message>` form, which is at least honest.
+ */
+export function mediaErrorText(err: unknown, video: boolean): string {
+    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+    const what = video ? 'camera or microphone' : 'microphone';
+    switch (name) {
+        case 'NotAllowedError':
+        case 'PermissionDeniedError':
+        case 'SecurityError':
+            return video ? 'Camera or microphone access is off for another.im.' : 'Microphone access is off for another.im.';
+        case 'NotFoundError':
+        case 'DevicesNotFoundError':
+            return `No ${what} was found.`;
+        case 'NotReadableError':
+        case 'TrackStartError':
+            return `The ${what} is in use by another application.`;
+        case 'OverconstrainedError':
+            return `The chosen ${what} is not available.`;
+        case 'NoMediaDevices':
+            return `This page cannot reach the ${what}: it is not served over HTTPS.`;
+        default:
+            return `${what} unavailable: ${message(err)}`;
+    }
+}
+
+/**
+ * `navigator.mediaDevices` is undefined outside a secure context (plain
+ * http, some embeddings), and calling through it would be a TypeError nobody
+ * could read.
+ */
+function browserUserMedia(c: MediaStreamConstraints): Promise<MediaStream> {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!md?.getUserMedia) {
+        return Promise.reject(Object.assign(new Error('no mediaDevices'), { name: 'NoMediaDevices' }));
+    }
+    return md.getUserMedia(c);
+}
+
+async function browserMicPermission(): Promise<PermissionState | ''> {
+    const p = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
+    if (!p?.query) return '';
+    try {
+        // Not in TypeScript's `PermissionName`, and not in every engine: a
+        // TypeError from one that does not know it is the '' answer.
+        return (await p.query({ name: 'microphone' as PermissionName })).state;
+    } catch {
+        return '';
     }
 }
 

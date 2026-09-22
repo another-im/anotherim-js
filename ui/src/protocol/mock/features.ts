@@ -3,3 +3,4 @@
  * One line per feature.
  */
 export {};
+import './calls.js';
