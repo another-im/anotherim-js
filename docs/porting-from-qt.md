@@ -25,7 +25,8 @@ written side by side:
 | shortcuts | `shortcut('Ctrl+F', fn)` in `views/shortcuts.ts` | window-wide keys; return `false` to pass |
 | icons | `icon(name)` from `views/icon.ts` | the Qt client's Material paths; add one in `Icons.qml`, run `tools/icons-from-qml.py` |
 | avatars | `<aim-avatar .acc .jid .name>` | finds its own picture |
-| registration | one import line in `views/features.ts` | the only shared file a feature touches |
+| mock backend | `mockHandler('module.method', fn)` in `protocol/mock/<feature>.ts` | answers the feature's methods in `make dev` and the view tests |
+| registration | one import line in `views/features.ts` (and `protocol/mock/features.ts`) | the only shared files a feature touches |
 
 `views/common-actions.ts` is the smallest complete example.
 

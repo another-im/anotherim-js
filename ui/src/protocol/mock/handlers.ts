@@ -1,0 +1,41 @@
+import type { Args, JsonValue } from '../frames.js';
+import type { ChatEntry, Message } from '../model.js';
+
+/**
+ * Mock handlers a feature adds for its own methods, so the dev server answers
+ * them without every feature editing `mock-transport.ts`'s one switch.
+ *
+ * A handler gets the args and a context with the mock's state and its two
+ * moving parts; it returns the result (a request's reply, ignored for a
+ * notify) or throws to answer with an error frame. Registered by the
+ * feature's `mock/<feature>.ts`, imported from `mock/features.ts`.
+ *
+ * The switch in `mock-transport.ts` is tried first, so a handler here never
+ * shadows one there.
+ */
+export interface MockContext {
+    /** The account the call is for (`args.acc`, else the mock's own). */
+    acc: string;
+    /** The conversation: `args.chat` under `message`, `args.jid` elsewhere. */
+    jid: string;
+    chats: ChatEntry[];
+    history: Record<string, Message[]>;
+    settings: Map<string, string>;
+    /** Per-feature scratch state, kept for the life of the transport. */
+    state: Map<string, unknown>;
+    emit(module: string, name: string, args: Record<string, JsonValue>): void;
+    later(fn: () => void, extraMs?: number): void;
+}
+
+export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;
+
+const handlers = new Map<string, MockHandler>();
+
+/** `method` is "module.method", as the switch spells it. */
+export function mockHandler(method: string, fn: MockHandler): void {
+    handlers.set(method, fn);
+}
+
+export function findMockHandler(method: string): MockHandler | undefined {
+    return handlers.get(method);
+}

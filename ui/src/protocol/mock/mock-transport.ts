@@ -2,6 +2,8 @@ import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js'
 import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
+import { findMockHandler, type MockContext } from './handlers.js';
+import './features.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -33,6 +35,7 @@ export class MockTransport implements Transport {
     #omemo = new Map<string, boolean>();
     #calls = new Map<string, MockCall>();
     #callSeq = 0;
+    #featureState = new Map<string, unknown>();
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
@@ -82,7 +85,11 @@ export class MockTransport implements Transport {
 
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
-            const result = this.#call(module, method, args);
+            let result = this.#call(module, method, args);
+            if (result === UNIMPLEMENTED) {
+                const handler = findMockHandler(`${module}.${method}`);
+                if (handler) result = handler(args, this.#context(module, args)) ?? null;
+            }
             if (result === UNIMPLEMENTED) {
                 // §4.5: never go quiet. A notify has no token to answer, so
                 // the only honest thing left is to say so in the console.
@@ -99,6 +106,19 @@ export class MockTransport implements Transport {
             if (token !== undefined) this.#send(['error', token, message]);
             else console.error(`mock backend: ${module}.${method} threw`, err);
         }
+    }
+
+    #context(module: string, args: Args): MockContext {
+        return {
+            acc: String(args.acc ?? ACCOUNT),
+            jid: String((module === 'message' ? args.chat : args.jid) ?? ''),
+            chats: this.#chats,
+            history: this.#history,
+            settings: this.#settings,
+            state: this.#featureState,
+            emit: (m, n, a) => this.#emit(m, n, a),
+            later: (fn, ms) => this.#later(fn, ms),
+        };
     }
 
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
