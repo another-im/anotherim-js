@@ -5,6 +5,7 @@ import { chatActions, roomOf } from '../state/chat-actions.js';
 import { contribute } from './menus.js';
 import './new-chat-sheet.js';
 import './invite-sheet.js';
+import './contact-details.js';
 
 /*
  * The chat list's verbs: the row menu (`ChatRowMenu.qml`), the list's
@@ -139,3 +140,14 @@ contribute('app', 300, (_ctx, store) => {
         },
     ];
 });
+
+/*
+ * The chat header's way to the page about the other side, which tapping the
+ * header opens in the Qt client: the contact's for a 1:1 chat, the room's
+ * for a group chat.
+ */
+contribute('chat-header', 100, ({ acc, chat }, store) => [
+    chat.groupchat
+        ? { label: 'Room details\u2026', icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
+        : { label: 'Details\u2026', icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+]);
