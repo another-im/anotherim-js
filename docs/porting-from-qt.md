@@ -294,6 +294,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
     - `CatchupStarted {acc, jid}` and `CatchupDone {acc, jid}` (an empty `jid` is the account-wide bracket and applies to 1:1 chats only). After Done, if the newest row ≠ tail, fetch `history … after:<newest>` as dir `catchup` and apply it only when the page reaches the tail.
   - On `conn State connected`: retry failed directions (no reload).
 - **JS:** partial. One `limit:100` page on open; no older or newer paging, no cancel, no Tail or catch-up handling, no pills.
+- **Status:** done. `state/history.ts` (`store.history`) is `ChatModel`: pages of 50 tagged `<chat>/<dir>`, one per direction, `message cancel` on a switch, `conn pull` on open, `<Tail>`, the catch-up brackets and their reconcile, a failed direction quiet until Retry or the next `connected` (which no longer reloads the open chat). `chat-view.ts` pages as the reader scrolls (a screenful of slack above; newer only off the tail), keeps the top row in place when a page lands, and draws the older pill (Loading / Offline / error + Retry) and the jump-to-latest button (`resetToBottom` when the window left the tail). Deviation: no culling at the far end -- Qt's `cullOld`/`cullNew` exist but its QML never calls them either.
 
 ### C2. Replies — size M
 - **Qt behaviour:** Reply from the bubble menu or the selection bar. A composer banner reads "Reply to X / You", with cancel. The bubble shows a quote block (author + one-line body). Tapping the quote jumps to the original (loading history if needed) and highlights it for 1.6 s.
@@ -303,23 +304,27 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - Row fields: `reply_body`, `reply_author_jid`, `reply_id`, `reply_to`.
   - Jump: `message gotoReply {acc, chat, limit:50, tag:"<chat>/goto", reply_id, reply_to}` → `{anchor, messages}`. `anchor == 0` means not found. When the anchor is not already on screen, replace the window with `messages`.
 - **JS:** partial. It shows "in reply to <time>" from `reply_to_ts` only. No reply action, no `reply_to_ts` on send, no preview, no jump.
+- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. Deviation: in a room the banner names the author, not the room as Qt's does.
 
 ### C3. Edit own message — size S
 - **Qt behaviour:** "Edit" on your own non-retracted rows puts the body in the composer with an "Editing message" banner; sending sends an edit. The bubble shows "edited".
 - **Frames:** `message edit {acc, chat, timestamp, body}` — notify. The result arrives as `message Edited {message}`.
 - **Qt files:** `ChatBubble.qml`, `ChatPage.qml` (`startEdit`), `backend/ChatSession.cpp`, `backend/ChatModel.cpp`.
 - **JS:** partial. It renders the `edited` flag and handles `<Edited>`, but there is no UI to edit.
+- **Status:** done: Edit on own non-retracted rows, "Editing message" banner, the displaced draft stashed and given back (`state/drafts.ts`).
 
 ### C4. Delete (retract) — size S
 - **Qt behaviour:** "Delete" on your own non-retracted messages, 1:1 chats only (hidden in rooms). A confirm dialog: "Delete this message? This cannot be undone." The tombstone reads "This message was deleted".
 - **Frames:** `message retract {acc, chat, timestamp}` → `message Retracted`.
 - **JS:** partial. It renders the tombstone but has no action.
+- **Status:** done: own, non-retracted, 1:1 only; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.
 - **Frames:** `message react {acc, chat, timestamp, emoji}` toggles one emoji. `message reactClear {acc, chat, timestamp}` exists but Qt's QML never calls it. Result: `message Reactions {reactions: {emoji: {reactors:[], mine}}}`.
 - **Qt files:** `ChatBubble.qml`, `backend/ChatModel.cpp`.
 - **JS:** partial. It renders chips (not tappable) and has no picker.
+- **Status:** done: the six-emoji quick bar rides on the message menu (`quick`), chips are buttons that toggle via `message react`.
 
 ### C6. Retry and send without encryption — size S
 - **Qt behaviour:** a failed outgoing row offers "Retry":
@@ -328,23 +333,27 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - "Send without encryption" appears when `encryption=="omemo" && fail_reason=="encrypt"` and sends `resend … plaintext:1`.
 - **Qt files:** `ChatPage.qml` (`retryMessage`, `canResendPlain`), `ChatBubble.qml`.
 - **JS:** partial. It shows "!" with the `fail_reason` tooltip, but has no retry.
+- **Status:** done: Retry (menu and selection bar) and Send without encryption. Deviation: the page gets no `file <Update>`, so "the first attachment is a failed upload" is read as an attachment with a local `path` and no `url` (a backend-carried upload that never landed); the page's own failed uploads have their own Retry on the upload row.
 
 ### C7. Forwarding — size S (**WIP**)
 - **Qt behaviour:** "Forward…" → a sheet listing the account's chats, except the current one → pick a target → forward. The bubble shows "Forwarded from %1, %2".
 - **Qt files:** `ForwardSheet.qml` (WIP, untracked), `ChatPage.qml`, `ChatBubble.qml`, `backend/ChatModel.cpp` (`forward`), plus the roles `ForwardAuthorRole` and `ForwardDateRole`.
 - **Frames:** `message forward {acc, chat, timestamp, to:<target jid>}` — notify. Row fields: `forward_author` (string) and `forward_date` (seconds).
 - **JS:** missing.
+- **Status:** done: "Forward…" opens sheet kind `forward` (the other chats), which sends `message forward {acc, chat, timestamp, to}`; the bubble reads "Forwarded from %1, %2" from `forward_author` / `forward_date` (seconds).
 
 ### C8. Message markup (XEP-0393 spans) — size S
 - **Qt behaviour:** draws `content.formatting` spans (`bold`, `italic`, `overstrike`, `monospace`, `preformatted`, `quote`) over the body, which already has its styling characters removed. Offsets count Unicode code points. Search matches are drawn as an extra `match` span. No link detection.
 - **Qt files:** `backend/MessageMarkup.{h,cpp}`, `backend/ChatModel.cpp` (`markupOf`), `ChatBubble.qml`.
 - **JS:** partial. `message-row.ts` only colours lines that start with `>`; it ignores `formatting`.
+- **Status:** done (`views/markup.ts`): spans by code point, each piece a set of classes rather than nested tags; search marks join as `match`. No link detection, as in Qt; with no spans the body is plain text (the old `>`-line colouring is gone -- tacky sends quote spans).
 
 ### C9. View message XML — size S
 - **Qt behaviour:** "View XML" (bubble menu or selection bar) opens a viewer of tacky's stored stanza, pretty-printed one element per line with a Copy button. When there is none: "No stanza recorded for this message."
 - **Qt files:** `MessageXmlPage.qml`, `MessageXmlWindow.qml`, `backend/MessageXml.{h,cpp}`, `backend/ChatModel.cpp` (`requestRawXml`).
 - **Frames:** `message rawxml {acc, chat, timestamp}` → string.
 - **JS:** missing.
+- **Status:** done: sheet kind `message-xml` (`views/sheets/message-xml.ts`) reads `message rawxml`, lays it out one element a line (a text walk, since DOMParser would rename prefixes), Copy, and "No stanza recorded for this message."
 
 ### C10. Multi-select, copy, text selection — size M
 - **Qt behaviour:**
@@ -356,6 +365,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt files:** `ChatPage.qml` (`selectedRows`, `actOnLone`, `copySelected`), `ChatBubble.qml`, `backend/Clipboard.cpp`.
 - **Frames:** none.
 - **JS:** missing. There is no per-message menu at all.
+- **Status:** done: `state/selection.ts`; long press arms a selection and opens the menu, "Select" in the menu, taps toggle in selection mode, the header shows "%n selected" with Reply, Retry, Send without encryption, View XML (one only) and Copy (oldest first); Esc clears. "Copy selection" copies the page's text selection.
 
 ### C11. In-chat search with hit stepping — size M
 - **Qt behaviour:**
@@ -370,23 +380,27 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - `message search {acc, chat, query, limit:30, tag, source:"local"|"both"}`. The first page may use `both`; later pages are always `local` with `before`.
   - Jump: `message goto {acc, chat, limit:50, tag:"<chat>/goto", date:<ts>, source:"local"}` → `{anchor, messages}`.
 - **JS:** missing. `messageGoto(acc, jid, date)` exists but lacks `limit`, `tag` and `source`.
+- **Status:** done: `state/chat-search.ts` + `views/chat-search-bar.ts`; the search icon, the chat-header menu entry and Ctrl+F open it (Ctrl+F passes when no chat is open); `mam fulltextSupported` gates the Server leg; 250 ms debounce; 30-hit pages with `both` only on the first; Enter / Shift+Enter step; each hit marks its characters and jumps with `message goto {…, source:"local"}`. Tag `another_js/search/<n>`.
 
 ### C12. Read markers — size S
 - **Qt behaviour:** marks read whenever the chat is visible, the app is focused and the view is at the newest message, and again on every new row while reading. It never sends a timestamp lower than or equal to the last one it sent. Desktop notifications for a chat are withdrawn when its read point moves (`<OwnRead>`).
 - **Frames:** `message markOwnRead {acc, chat, timestamp:newest}`, plus `message markDisplayed {acc, chat, timestamp}` for 1:1 only (XEP-0333). Event `message "<OwnRead>" {acc, jid}` (bracketed in the Qt C++).
 - **Qt files:** `ChatPage.qml` (`reading`), `backend/ChatModel.cpp` (`markRead`), `backend/NotificationController.cpp`.
 - **JS:** partial. It sends `markOwnRead` once when a chat with `unread > 0` opens, with no `markDisplayed` and no ongoing marking.
+- **Status:** done: `history.markRead()` sends `markOwnRead` (+ `markDisplayed` in a 1:1) for the newest row, never at or below the last one sent; the view asks whenever the chat is visible, the window focused and the view at the newest row -- on every update, scroll, focus and visibility change. `<OwnRead>` withdrawal is J1's.
 
 ### C13. Sender names and delivery status — size S
 - **Qt behaviour:** sender names come from the backend's resolver (room nick, else roster name, else PEP nick, else JID), and "You" for your own. Delivery status: failed / pending / read / delivered / sent.
 - **Qt files:** `backend/AuthorNames.{h,cpp}`, `ChatPage.qml` (`authorName`, `fmtStatus`).
 - **Frames:** `author get {acc, chat}` → `{from_jid: name}`; event `author Changed {acc, chat, from, name}`; re-read on connected.
 - **JS:** partial. Status ticks match Qt. Names use `m.nick` only, with no `author` module.
+- **Status:** done: `state/authors.ts` (`author get`, `author Changed`, re-read on connected); room bubbles and reply quotes use it, "You" for our own.
 
 ### C14. Chat avatars in bubbles — size S
 - **Qt behaviour:** with `chat_avatars == "1"`, shows one avatar per run of messages from the same sender, using the `from_jid` (room occupants as `room@muc/nick`).
 - **Qt files:** `ChatPage.qml` (`avatarJid`), `ChatBubble.qml`, `Avatar.qml`.
 - **JS:** missing. The WIP avatars code does not reach `message-row`.
+- **Status:** done: behind `chat_avatars` (default "1", `store.settings`), one avatar at the foot of each sender's run, in a gutter on the bubble's own side, from `from_jid` (none for rows without one, as in Qt).
 
 ### C15. Attachments — size M
 - **Qt behaviour:**
@@ -409,6 +423,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - no cancel of a download
   - no retry after a failed upload (it can only be dismissed)
   - "Show in folder" does not apply in a browser
+- **Status:** done: the pre-send tray (picker, paste, drop anywhere on the chat page) is per chat in `state/drafts.ts` and sends one message per file, then the words; a failed page upload has Retry (`store.retryUpload`) beside Dismiss; the message menu has "Delete from cache" (the page's CacheStorage copy, `store.uncacheAttachment`) and "Cancel download"; a file row being fetched has Cancel. Left: "Save as…"/"Open" stay the row's own Save link and tap-to-open; "Show in folder" does not apply.
 
 ### C16. Voice notes (record and play) — size M (**WIP**)
 - **Qt behaviour:** a hold-to-record mic button, shown only when the backend can record, with a level ring. Release sends; cancelling the press cancels. Voice notes in chat get play/pause, a position bar and m:ss length. Round video notes play in place.
@@ -434,7 +449,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 ### C19. Call notices in the chat — size S
 - **Qt behaviour:** a call that fails to start shows a dismissible banner in that chat (the start error, or "Microphone access is off"), which disappears after 6 s.
 - **JS:** partial. The call card shows state; the `calls start` error reply is only logged.
-- **Status:** state and element done; placing it in the chat page is left to whoever owns `chat-view.ts`.
+- **Status:** done. State and element from the calls work; `chat-view.ts` draws `<aim-call-notice>` under the header and `app-shell.ts` passes `noticeFor(s.callNotices, …)` and routes its dismiss.
   - `Calls.place` catches the `calls start` error reply (the backend's text, as `startFailed` carries it) and, where the page owns the media, reads `navigator.permissions` first so a microphone already refused rings nobody ("Microphone access is off for another.im."). Kept in `AppState.callNotices`, read with `noticeFor(state.callNotices, acc, jid)`, gone after `NOTICE_MS` (6 s) or `store.dismissCallNotice(acc, jid)`.
   - `<aim-call-notice .text .acc .jid>` (`views/call-notice.ts`) draws it and fires `dismiss-call-notice {acc, jid}`; it draws nothing while `text` is empty.
   - A `getUserMedia` refusal after the call has a sid is the card's "Call failed" line instead, in words (`mediaErrorText`), not a second notice.
@@ -581,6 +596,7 @@ Join, leave, force join, rename, remove.
   - `omemo prepareChat {acc, jid}` — **notify only**: its reply shape blocks a request
   - Event `omemo Enabled {acc, jid, value}`; re-read on connected.
 - **JS:** missing. It only draws a 🔒 on rows with `encryption=="omemo"`.
+- **Status:** done: `state/omemo-chat.ts` (`isEnabled`, `setEnabled` and `prepareChat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
 
 ---
 
@@ -727,6 +743,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 - **JS:** missing. The browser equivalents would be overlay sheets for the detail pages, plus `window.open` or tabs for pop-outs. Two things are worth carrying over even with one window:
   - **the per-chat draft, reply and edit state kept per chat**; JS keeps no draft per chat
   - keeping the queued-file tray with the chat rather than the composer
+- **Status:** the per-chat draft, reply, edit and queued-file tray are kept per (account, chat) in `state/drafts.ts`, so leaving a chat and coming back finds them as they were. Pop-outs and other windows are not done.
 
 ---
 
