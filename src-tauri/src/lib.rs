@@ -24,6 +24,10 @@
 //! in the Tauri shell that is `AppHandle::emit`, which is `Send` and does not
 //! re-enter -- and return.
 
+/// The loopback redirect of a state sign-in: plain `std`, here rather than in
+/// the binary so its tests need no webview (`src/sso.rs` is its front).
+pub mod loopback;
+
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;

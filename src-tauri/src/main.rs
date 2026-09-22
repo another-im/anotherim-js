@@ -25,6 +25,7 @@ use anotherim_tacky::Tacky;
 mod http;
 mod notify;
 mod push_crypto;
+mod sso;
 mod unifiedpush;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -147,7 +148,8 @@ fn main() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
+        .manage(sso::Sso::default())
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
