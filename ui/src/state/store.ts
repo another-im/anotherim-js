@@ -16,6 +16,7 @@ import { Avatars } from './avatars.js';
 import { Settings } from './settings.js';
 import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
+import { callDevices } from './call-devices.js';
 import { uploadAndSend, type PendingUpload } from './uploads.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
@@ -46,6 +47,12 @@ export interface AppState {
     uploads: PendingUpload[];
     /** Every call the backend has told us about, keyed by sid, across accounts. */
     calls: Record<string, Call>;
+    /**
+     * A call that never got a sid says why in its chat for a few seconds
+     * (`ChatPage.qml`'s `callNotice`). Keyed by `noticeKey(acc, jid)`; read
+     * with `noticeFor`.
+     */
+    callNotices: Record<string, string>;
     /**
      * Where a call's media happens. `remote` means this page holds the peer
      * connection and may offer video; `native` means the backend does, audio
@@ -104,6 +111,7 @@ export class Store {
         transfers: {},
         uploads: [],
         calls: {},
+        callNotices: {},
         mediaEngine: '',
         storageBlocked: true,
         storageStatus: '',
@@ -125,6 +133,12 @@ export class Store {
             ),
         );
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
+        this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
+    }
+
+    /** The call engine, for the call features that act on it directly (devices). */
+    get callEngine(): Calls {
+        return this.#calls;
     }
 
     get state(): AppState {
@@ -276,15 +290,31 @@ export class Store {
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
-        const withVideo = video && this.#state.mediaEngine === 'remote';
-        detach(this.#calls.start(acc, jid, withVideo), 'calls.start');
+        const remote = this.#state.mediaEngine === 'remote';
+        detach(this.#calls.place(acc, jid, video && remote, remote), 'calls.start');
     }
 
-    /** One of the card's buttons: accept, reject, hangup, mute, camera, dismiss. */
+    /** Take a chat's call notice down (tapped, as `ChatPage.qml`'s TapHandler). */
+    dismissCallNotice(acc: string, jid: string): void {
+        this.#calls.dismissNotice(acc, jid);
+    }
+
+    /**
+     * One of the card's buttons: accept, reject, hangup, mute, camera,
+     * dismiss, again ("Call again" on a card that is over), expand (the call
+     * view, `CallWindow.qml`).
+     */
     callAction(sid: string, action: string): void {
         const call = this.#state.calls[sid];
         if (!call) return;
+        const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
+            case 'again':
+                detach(this.#calls.again(sid, remote, remote), 'calls.start');
+                return;
+            case 'expand':
+                this.ui.open('call', { sid });
+                return;
             case 'accept':
                 this.#calls.accept(sid);
                 return;
@@ -295,7 +325,10 @@ export class Store {
                 this.#calls.hangup(sid);
                 return;
             case 'mute':
-                this.#calls.setMuted(sid, !call.muted);
+                // Where the backend holds the microphone there is no track to
+                // disable: mute is its gain at 0, for every call at once.
+                if (this.#state.mediaEngine === 'native') callDevices(this).setMuted('capture', !call.muted);
+                else this.#calls.setMuted(sid, !call.muted);
                 return;
             case 'camera':
                 this.#calls.setCameraOff(sid, !call.cameraOff);

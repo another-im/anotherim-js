@@ -1,0 +1,202 @@
+//! Desktop notifications for the webview's `TauriNotifier` (ui/src/state/
+//! notifications.ts): `notify_show` and `notify_withdraw`, and a
+//! `notification://activated` event when one is clicked.
+//!
+//! The webview cannot show them itself -- WebKitGTK's Notification API asks a
+//! permission Tauri never grants -- and what the UI needs is exactly what
+//! `FdoNotifier.cpp` does for the Qt client: one notice per chat, replaced in
+//! place as messages arrive, withdrawn when the chat is read anywhere, and a
+//! click that opens the chat.
+//!
+//! On Linux that is `org.freedesktop.Notifications` spoken directly: `Notify`
+//! with the previous id as `replaces_id`, `CloseNotification` to withdraw,
+//! and one thread listening for `ActionInvoked` on every notice at once.
+//! Elsewhere notify-rust shows a notice and nothing more.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, Emitter, State};
+
+/// The event a click arrives on in the webview.
+const ACTIVATED_EVENT: &str = "notification://activated";
+
+#[derive(Default)]
+pub struct Notices {
+    /// UI key (acc\x1fjid) -> the server's notification id.
+    ids: Mutex<HashMap<String, u32>>,
+}
+
+impl Notices {
+    fn key_for(&self, id: u32) -> Option<String> {
+        self.ids.lock().ok()?.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
+    }
+}
+
+/// Show or replace this chat's notice.
+#[tauri::command]
+pub fn notify_show(key: String, title: String, body: String, notices: State<'_, Notices>) -> Result<(), String> {
+    let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
+    let id = platform::show(previous, &title, &body)?;
+    if let Some(id) = id {
+        notices.ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
+    }
+    Ok(())
+}
+
+/// Withdraw this chat's notice, if one is up.
+#[tauri::command]
+pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
+    let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
+    if let Some(id) = id {
+        platform::close(id);
+    }
+    Ok(())
+}
+
+/// Start listening for clicks; called once from setup.
+pub fn listen(app: AppHandle) {
+    platform::listen(move |id, closed| {
+        use tauri::Manager;
+        let notices = app.state::<Notices>();
+        let Some(key) = notices.key_for(id) else { return };
+        if closed {
+            if let Ok(mut ids) = notices.ids.lock() {
+                ids.remove(&key);
+            }
+            return;
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
+    });
+}
+
+/// Freedesktop body text is markup on most servers.
+pub(crate) fn escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod platform {
+    use std::collections::HashMap;
+
+    use zbus::blocking::{Connection, MessageIterator};
+    use zbus::zvariant::Value;
+
+    const DEST: &str = "org.freedesktop.Notifications";
+    const PATH: &str = "/org/freedesktop/Notifications";
+
+    fn session() -> Result<Connection, String> {
+        Connection::session().map_err(|e| format!("no session bus: {e}"))
+    }
+
+    pub fn show(previous: Option<u32>, title: &str, body: &str) -> Result<Option<u32>, String> {
+        let conn = session()?;
+        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+        hints.insert("desktop-entry", Value::from("im.another.desktop"));
+        hints.insert("category", Value::from("im.received"));
+        // Normal, mention or not: critical keeps a notice on screen until it
+        // is dismissed, which is more than any message deserves.
+        hints.insert("urgency", Value::U8(1));
+        let actions = ["default", "Open"];
+        let reply = conn
+            .call_method(
+                Some(DEST),
+                PATH,
+                Some(DEST),
+                "Notify",
+                &(
+                    "another.im",
+                    previous.unwrap_or(0),
+                    "im.another.desktop",
+                    title,
+                    super::escape(body),
+                    &actions[..],
+                    hints,
+                    -1i32,
+                ),
+            )
+            .map_err(|e| format!("Notify failed: {e}"))?;
+        let id: u32 = reply.body().deserialize().map_err(|e| format!("Notify answered oddly: {e}"))?;
+        Ok(Some(id))
+    }
+
+    pub fn close(id: u32) {
+        if let Ok(conn) = session() {
+            let _ = conn.call_method(Some(DEST), PATH, Some(DEST), "CloseNotification", &(id,));
+        }
+    }
+
+    /// `on(id, closed)` for every click (`ActionInvoked`) and dismissal
+    /// (`NotificationClosed`), on a thread of its own for the app's life.
+    pub fn listen(on: impl Fn(u32, bool) + Send + 'static) {
+        std::thread::Builder::new()
+            .name("notices".into())
+            .spawn(move || {
+                let Ok(conn) = session() else { return };
+                let rule = format!("type='signal',interface='{DEST}'");
+                if conn
+                    .call_method(
+                        Some("org.freedesktop.DBus"),
+                        "/org/freedesktop/DBus",
+                        Some("org.freedesktop.DBus"),
+                        "AddMatch",
+                        &(rule.as_str(),),
+                    )
+                    .is_err()
+                {
+                    return;
+                }
+                for msg in MessageIterator::from(&conn) {
+                    let Ok(msg) = msg else { continue };
+                    let header = msg.header();
+                    if header.interface().map(|i| i.as_str()) != Some(DEST) {
+                        continue;
+                    }
+                    match header.member().map(|m| m.as_str()) {
+                        Some("ActionInvoked") => {
+                            if let Ok((id, _action)) = msg.body().deserialize::<(u32, String)>() {
+                                on(id, false);
+                            }
+                        }
+                        Some("NotificationClosed") => {
+                            if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
+                                on(id, true);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .ok();
+    }
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+mod platform {
+    pub fn show(_previous: Option<u32>, title: &str, body: &str) -> Result<Option<u32>, String> {
+        notify_rust::Notification::new()
+            .appname("another.im")
+            .summary(title)
+            .body(body)
+            .show()
+            .map(|_| None)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn close(_id: u32) {}
+
+    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn body_markup_is_escaped() {
+        assert_eq!(super::escape("<b>tea & cake</b>"), "&lt;b&gt;tea &amp; cake&lt;/b&gt;");
+    }
+}

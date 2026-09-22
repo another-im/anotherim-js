@@ -10,6 +10,7 @@ import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
 import './overlays.js';
+import './incoming-call.js';
 import { openMenu } from './menus.js';
 import { dispatchShortcut } from './shortcuts.js';
 
@@ -218,6 +219,7 @@ export class AimAppShell extends LitElement {
                   ></aim-add-account>`
                 : nothing}
             <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-call-host .store=${this.store}></aim-call-host>
         `;
     }
 

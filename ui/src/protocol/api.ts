@@ -4,6 +4,7 @@ import type {
     AudioDevice,
     Bookmark,
     CallRow,
+    CameraDevice,
     ChatEntry,
     DataForm,
     GotoResult,
@@ -419,6 +420,40 @@ export class TackyApi {
     /** 0..1 for the microphone (`capture`) or the speaker (`playback`). */
     audioSetVolume(kind: 'capture' | 'playback', volume: number): void {
         this.backend.notify('audio', 'setVolume', { kind, volume });
+    }
+
+    /*
+     * The rest of `audio.tcl` and `video.tcl`, as `AudioDevices.cpp` and
+     * `CameraDevices.cpp` send them. Process-wide, so no `acc`: a microphone
+     * belongs to the machine, and one pick applies to every live call on
+     * every account. The setters are notifies; `<PreferredDevice>`,
+     * `<Volume>` and `<PreferredCamera>` confirm them.
+     */
+
+    /** `""` is the system default, which is also what a never-set pref reads as. */
+    audioGetPreferredDevice(kind: 'capture' | 'playback'): Promise<string> {
+        return this.backend.request<string>('audio', 'getPreferredDevice', { kind });
+    }
+
+    audioSetPreferredDevice(kind: 'capture' | 'playback', id: string): void {
+        this.backend.notify('audio', 'setPreferredDevice', { kind, id });
+    }
+
+    /** Linear gain, 1.0 when never set. The setting table stores text, so this may be a string. */
+    audioGetVolume(kind: 'capture' | 'playback'): Promise<number | string> {
+        return this.backend.request<number | string>('audio', 'getVolume', { kind });
+    }
+
+    videoEnumerateCameras(): Promise<CameraDevice[]> {
+        return this.backend.request<CameraDevice[]>('video', 'enumerateCameras', {});
+    }
+
+    videoGetPreferredCamera(): Promise<string> {
+        return this.backend.request<string>('video', 'getPreferredCamera', {});
+    }
+
+    videoSetPreferredCamera(id: string): void {
+        this.backend.notify('video', 'setPreferredCamera', { id });
     }
 
     /**

@@ -401,6 +401,13 @@ export interface AudioDevice {
     default: boolean;
 }
 
+/** One of `video enumerateCameras`' rows; `facing` is the backend's own number. */
+export interface CameraDevice {
+    id?: string;
+    name?: string;
+    facing?: number;
+}
+
 /** `call_row` -- one live call, as `calls list` reports it after a restart. */
 export interface CallRow {
     peer_ringing: boolean;
