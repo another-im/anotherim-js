@@ -23,6 +23,12 @@ import { uploadAndSend, type PendingUpload } from './uploads.js';
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
     accounts: string[];
+    /**
+     * True once `account list` has answered, so "no accounts" can be told
+     * from "not asked yet" -- `AccountsModel::listed`, which the welcome
+     * screen waits on before it offers a sign-in.
+     */
+    accountsKnown: boolean;
     /** The account whose chats are shown. Empty before the first account arrives. */
     activeAccount: string;
     connState: Record<string, ConnState>;
@@ -135,6 +141,7 @@ export class Store {
     #uploadSeq = 0;
     #state: AppState = {
         accounts: [],
+        accountsKnown: false,
         activeAccount: '',
         connState: {},
         connError: {},
@@ -651,12 +658,12 @@ export class Store {
         const was = this.#state.activeAccount;
         // A removed account is not one to keep showing.
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts });
+            this.#patch({ accounts, accountsKnown: true });
             this.selectAccount(accounts[0] ?? '');
             return;
         }
         const activeAccount = was || accounts[0] || '';
-        this.#patch({ accounts, activeAccount });
+        this.#patch({ accounts, accountsKnown: true, activeAccount });
         if (activeAccount) await this.#reseed(activeAccount);
     }
 

@@ -16,6 +16,7 @@ import './overlays.js';
 import './incoming-call.js';
 import { openMenu } from './menus.js';
 import { dispatchShortcut } from './shortcuts.js';
+import { shellLayers } from './shell-layers.js';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -134,7 +135,8 @@ export class AimAppShell extends LitElement {
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
         if (s.storageBlocked) {
-            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
+                ${this.#layers(s)}`;
         }
 
         const error = s.connError[s.activeAccount];
@@ -208,11 +210,17 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
+            ${this.#layers(s)}
             <aim-overlays .store=${this.store}></aim-overlays>
             <aim-call-host .store=${this.store}></aim-call-host>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
+    }
+
+    /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
+    #layers(s: AppState) {
+        return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
     }
 
     #rowMenu({ jid, x, y }: { jid: string; x: number; y: number }) {

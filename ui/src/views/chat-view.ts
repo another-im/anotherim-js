@@ -22,6 +22,7 @@ import './call-log-row.js';
 import './call-notice.js';
 import './chat-search-bar.js';
 import './composer.js';
+import { composerGate } from './composer-gates.js';
 import './message-row.js';
 
 /**
@@ -343,7 +344,8 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             authors(store).subscribe(bump),
             store.settings.subscribe((key) => {
-                if (key === 'chat_avatars') bump();
+                // `contacts_first` moves the composer gate (`composer-gates.ts`).
+                if (key === 'chat_avatars' || key === 'contacts_first') bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
@@ -767,6 +769,10 @@ export class AimChatView extends LitElement {
                 @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
             ></aim-composer>`;
         }
+        // Something may stand in its place: the contacts-first gate of the
+        // Estonian edition (`composer-gates.ts`); none in the plain one.
+        const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
+        if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
         return html`<aim-composer
             .placeholder=${`Message ${name}`}
