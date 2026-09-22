@@ -284,19 +284,7 @@ export class MockTransport implements Transport {
                 return null;
             }
 
-            case 'muc.isJoined':
-                return this.#chats.some((c) => c.jid === jid && c.groupchat);
-            case 'muc.myNick':
-                return 'ann';
-            case 'muc.getSubject':
-                return 'Tacky in the browser -- stage 5 is the crux';
-            case 'muc.occupants':
-                return [
-                    { nick: 'ann', role: 'participant', affiliation: 'member', caps: caps() },
-                    { nick: 'pavel', role: 'moderator', affiliation: 'owner', caps: caps(true) },
-                    { nick: 'mira', role: 'participant', affiliation: 'member', caps: caps() },
-                    { nick: 'reed', role: 'visitor', affiliation: 'none', caps: caps() },
-                ] as unknown as JsonValue;
+            // muc.isJoined, myNick, getSubject and occupants: mock/rooms.ts.
 
             case 'avatar.visible':
             case 'avatar.refresh': {
@@ -668,18 +656,6 @@ function hasWebRtc(): boolean {
 /** The page's own origin, or a plausible one when there is no page. */
 function origin(): string {
     return typeof location === 'undefined' ? 'http://localhost' : location.origin;
-}
-
-function caps(all = false) {
-    return {
-        kick: all,
-        ban: all,
-        make_moderator: all,
-        grant_voice: all,
-        revoke_voice: all,
-        grant_membership: all,
-        revoke_membership: all,
-    };
 }
 
 /** A registration form with one field of every type the renderer handles. */

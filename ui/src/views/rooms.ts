@@ -1,5 +1,6 @@
 import { contribute } from './menus.js';
 import './join-room-sheet.js';
+import './muc-details.js';
 
 /*
  * Group chats: joining one (`JoinRoomSheet.qml`) and, from the chat header,
