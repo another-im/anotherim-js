@@ -16,6 +16,8 @@ import { Avatars } from './avatars.js';
 import { Settings } from './settings.js';
 import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
+import { callDevices } from './call-devices.js';
+import { ChatHistory } from './history.js';
 import { uploadAndSend, type PendingUpload } from './uploads.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
@@ -46,6 +48,12 @@ export interface AppState {
     uploads: PendingUpload[];
     /** Every call the backend has told us about, keyed by sid, across accounts. */
     calls: Record<string, Call>;
+    /**
+     * A call that never got a sid says why in its chat for a few seconds
+     * (`ChatPage.qml`'s `callNotice`). Keyed by `noticeKey(acc, jid)`; read
+     * with `noticeFor`.
+     */
+    callNotices: Record<string, string>;
     /**
      * Where a call's media happens. `remote` means this page holds the peer
      * connection and may offer video; `native` means the backend does, audio
@@ -109,6 +117,11 @@ export class Store {
     readonly ui = new Ui();
     /** The backend, for feature controllers that subscribe to their own module. */
     readonly backend: Backend;
+    /**
+     * The open chat's window of history: paging, the tail, catch-up, jumps
+     * and the read point (`history.ts`). `state.messages` mirrors its rows.
+     */
+    readonly history: ChatHistory;
 
     #backend: Backend;
     #attachments: Attachments;
@@ -117,6 +130,8 @@ export class Store {
     #connected = new Set<(acc: string) => void>();
     #features = new Map<string, unknown>();
     #uploadAborts = new Map<string, AbortController>();
+    /** The file behind each upload row, so a failed one can go again. */
+    #uploadFiles = new Map<string, File>();
     #uploadSeq = 0;
     #state: AppState = {
         accounts: [],
@@ -130,6 +145,7 @@ export class Store {
         transfers: {},
         uploads: [],
         calls: {},
+        callNotices: {},
         mediaEngine: '',
         storageBlocked: true,
         storageStatus: '',
@@ -153,6 +169,18 @@ export class Store {
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
         // The autofetch policy follows Preferences as it is changed.
         this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
+        this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
+        this.history = new ChatHistory(backend, this.api, {
+            onMessages: (messages) => this.#patch({ messages }),
+            onInserted: (rows) => {
+                for (const m of rows) this.#fetchInline(m);
+            },
+        });
+    }
+
+    /** The call engine, for the call features that act on it directly (devices). */
+    get callEngine(): Calls {
+        return this.#calls;
     }
 
     get state(): AppState {
@@ -222,6 +250,13 @@ export class Store {
 
     // -- commands the views call ---------------------------------------
 
+    /**
+     * Open a chat (or none, for `""`): its newest page, as `ChatModel`
+     * does on a switch. Resolves when that page has landed.
+     *
+     * Opening the chat already open re-reads it from its newest page, which
+     * is also the way back to the tail after a jump.
+     */
     async openChat(jid: string): Promise<void> {
         const acc = this.#state.activeAccount;
         if (jid !== this.#state.openChat) {
@@ -230,22 +265,20 @@ export class Store {
             this.#attachments.release();
             this.#patch({ transfers: {} });
         }
-        this.#patch({ openChat: jid, messages: [] });
-        if (!acc || !jid) return;
-        const messages = await this.api.messageHistory(acc, jid, { limit: 100 });
-        // A second click while the first read was in flight wins.
-        if (this.#state.openChat !== jid) return;
-        this.#patch({ messages });
-        for (const m of messages) this.#fetchInline(m);
-        const chat = this.#state.chats.find((c) => c.jid === jid);
-        const last = messages.at(-1);
-        if (chat && chat.unread > 0 && last) this.api.messageMarkOwnRead(acc, jid, last.timestamp);
+        this.#patch({ openChat: jid });
+        const groupchat = this.#state.chats.find((c) => c.jid === jid)?.groupchat ?? false;
+        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected');
     }
 
-    send(body: string): void {
+    /**
+     * Send a line of text to the open chat; `replyTo` makes it a XEP-0461
+     * reply to that row. The composer sends through its draft (`drafts.ts`),
+     * which calls this.
+     */
+    send(body: string, replyTo = 0): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
-        this.api.messageSend(activeAccount, openChat, body);
+        this.api.messageSend(activeAccount, openChat, body, replyTo ? { reply_to_ts: replyTo } : {});
     }
 
     /**
@@ -287,6 +320,35 @@ export class Store {
     }
 
     /**
+     * Send a failed upload again, from the file the page still holds. The
+     * browser's half of `message retryUpload`: here the upload never became a
+     * row the backend could retry, so the page starts it over itself.
+     */
+    retryUpload(id: string): void {
+        const u = this.#state.uploads.find((x) => x.id === id);
+        const file = this.#uploadFiles.get(id);
+        if (!u || !u.error || !file) return;
+        this.#dropUpload(id);
+        this.#startUpload(this.#state.activeAccount, u.chat, file);
+    }
+
+    /** Stop fetching an attachment; it goes back to "Tap to load". */
+    cancelDownload(url: string): void {
+        this.#attachments.cancel(url);
+    }
+
+    /**
+     * "Delete from cache": the page's copy of an attachment goes -- the
+     * bytes from the browser's cache and the picture from the row -- which is
+     * `file uncache` where the page, not the backend, keeps the files.
+     */
+    async uncacheAttachment(url: string): Promise<void> {
+        await this.#attachments.forget(url);
+        const { [url]: _gone, ...transfers } = this.#state.transfers;
+        this.#patch({ transfers });
+    }
+
+    /**
      * Fetch an attachment the reader asked for. Never gated: the policy and
      * the size cap exist for the ones we decided to fetch on their behalf.
      */
@@ -305,15 +367,31 @@ export class Store {
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
-        const withVideo = video && this.#state.mediaEngine === 'remote';
-        detach(this.#calls.start(acc, jid, withVideo), 'calls.start');
+        const remote = this.#state.mediaEngine === 'remote';
+        detach(this.#calls.place(acc, jid, video && remote, remote), 'calls.start');
     }
 
-    /** One of the card's buttons: accept, reject, hangup, mute, camera, dismiss. */
+    /** Take a chat's call notice down (tapped, as `ChatPage.qml`'s TapHandler). */
+    dismissCallNotice(acc: string, jid: string): void {
+        this.#calls.dismissNotice(acc, jid);
+    }
+
+    /**
+     * One of the card's buttons: accept, reject, hangup, mute, camera,
+     * dismiss, again ("Call again" on a card that is over), expand (the call
+     * view, `CallWindow.qml`).
+     */
     callAction(sid: string, action: string): void {
         const call = this.#state.calls[sid];
         if (!call) return;
+        const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
+            case 'again':
+                detach(this.#calls.again(sid, remote, remote), 'calls.start');
+                return;
+            case 'expand':
+                this.ui.open('call', { sid });
+                return;
             case 'accept':
                 this.#calls.accept(sid);
                 return;
@@ -324,7 +402,10 @@ export class Store {
                 this.#calls.hangup(sid);
                 return;
             case 'mute':
-                this.#calls.setMuted(sid, !call.muted);
+                // Where the backend holds the microphone there is no track to
+                // disable: mute is its gain at 0, for every call at once.
+                if (this.#state.mediaEngine === 'native') callDevices(this).setMuted('capture', !call.muted);
+                else this.#calls.setMuted(sid, !call.muted);
                 return;
             case 'camera':
                 this.#calls.setCameraOff(sid, !call.cameraOff);
@@ -341,6 +422,7 @@ export class Store {
         const id = `up-${++this.#uploadSeq}`;
         const abort = new AbortController();
         this.#uploadAborts.set(id, abort);
+        this.#uploadFiles.set(id, file);
         const pending: PendingUpload = {
             id,
             chat,
@@ -402,6 +484,7 @@ export class Store {
     #dropUpload(id: string): void {
         const going = this.#state.uploads.find((u) => u.id === id);
         if (!going) return;
+        this.#uploadFiles.delete(id);
         if (going.preview) URL.revokeObjectURL(going.preview);
         this.#patch({ uploads: this.#state.uploads.filter((u) => u.id !== id) });
     }
@@ -431,9 +514,9 @@ export class Store {
             chats: [],
             roster: [],
             openChat: '',
-            messages: [],
             transfers: {},
         });
+        this.history.close();
         if (acc) detach(this.#reseed(acc), 'reseed');
     }
 
@@ -491,75 +574,13 @@ export class Store {
             this.#patch({ chats });
         });
 
+        // The window's own rows are `history.ts`'s; this is only the page's
+        // upload row giving way to the message that replaces it, which must
+        // happen whether or not the window is at the tail to show that row.
         this.#backend.on('message', 'New', (args) => {
             if (str(args.jid) !== this.#state.openChat) return;
             const m = args.message as unknown as Message | undefined;
-            if (!m) return;
-            this.#patch({ messages: insert(this.#state.messages, m) });
-            this.#fetchInline(m);
-            this.#uploadLanded(m);
-        });
-
-        /*
-         * A field the event carries wins, **including when it is empty**.
-         *
-         * `server_status: ""` is not "no news": it is the whole of the good
-         * news, the server confirming it has the message, and `fail_reason: ""`
-         * is a failure being taken back. A `|| previous` fallback treats both
-         * as absent and keeps the old value, which left every message the
-         * backend had confirmed sitting on `pending` for ever.
-         */
-        const merge = (m: Message, args: Record<string, JsonValue | undefined>): Message => ({
-            ...m,
-            server_status: 'server_status' in args ? str(args.server_status) : m.server_status,
-            remote_status: 'remote_status' in args ? str(args.remote_status) : m.remote_status,
-            fail_reason: 'fail_reason' in args ? str(args.fail_reason) : m.fail_reason,
-        });
-
-        this.#backend.on('message', 'Status', (args) => {
-            this.#patchMessage(num(args.timestamp), (m) => merge(m, args));
-        });
-
-        /*
-         * The server acknowledged a pending send.
-         *
-         * A separate event from `<Status>` because it can do something no other
-         * one does: when the server stored the message under a different
-         * stamp, `newtimestamp` is that stamp and the row has to be rekeyed to
-         * it -- the key is the timestamp, so anything later about this message
-         * arrives under the new one and would miss a row still filed under the
-         * old. `ChatModel::applyConfirmed` is the same handler on the Qt side.
-         *
-         * Not handling it at all was why an outgoing message never stopped
-         * saying "Sending": this is the only event that ends that state.
-         */
-        this.#backend.on('message', 'Confirmed', (args) => {
-            const ts = num(args.timestamp);
-            const moved = num(args.newtimestamp);
-            this.#patchMessage(ts, (m) => ({
-                ...merge(m, args),
-                timestamp: moved && moved !== ts ? moved : m.timestamp,
-            }));
-        });
-
-        this.#backend.on('message', 'Reactions', (args) => {
-            const reactions = args.reactions as unknown as Message['reactions'];
-            this.#patchMessage(num(args.timestamp), (m) => ({ ...m, reactions }));
-        });
-
-        this.#backend.on('message', 'Retracted', (args) => {
-            // A retracted row is a tombstone: the backend drops its `content`
-            // rather than blanking the body, so this does too.
-            this.#patchMessage(num(args.timestamp), (m) => ({
-                ...m,
-                retracted: true,
-                content: undefined,
-            }));
-        });
-
-        this.#backend.on('message', 'Edited', (args) => {
-            const edited = args.message as unknown as Message | undefined;
-            if (edited) this.#patchMessage(edited.timestamp, () => edited);
+            if (m) this.#uploadLanded(m);
         });
 
         // A backend error with no token behind it is the only way a module
@@ -627,40 +648,15 @@ export class Store {
         this.#patch({ chats: [...chats].sort((a, b) => b.last_activity - a.last_activity), roster });
         // Calls that outlived a reload of the page, as `CallsModel` re-seeds.
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
-        if (this.#state.openChat) await this.openChat(this.#state.openChat);
-    }
-
-    #patchMessage(timestamp: number, fn: (m: Message) => Message): void {
-        let hit = false;
-        const messages = this.#state.messages.map((m) => {
-            if (m.timestamp !== timestamp) return m;
-            hit = true;
-            return fn(m);
-        });
-        if (hit) this.#patch({ messages });
+        // The open chat is not re-read: `history.ts` retries what failed on
+        // this same `connected`, and a reload would empty the window the
+        // reader is reading (`ChatModel::handleEvent`).
     }
 
     #patch(part: Partial<AppState>): void {
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
     }
-}
-
-/**
- * Put a message into the list by timestamp, replacing a row already there.
- *
- * The replacement is the point. A `message <New>` frame and a re-read of the
- * history are two reports of the same row, and they race: `#reseed` runs on
- * every `conn <State> connected`, so a message sent moments earlier arrives
- * once in the read and once in the event. Appending blindly showed it twice.
- */
-function insert(messages: Message[], m: Message): Message[] {
-    const at = messages.findIndex((x) => x.timestamp === m.timestamp);
-    if (at >= 0) return messages.with(at, m);
-    // Nearly always the newest, so scan from the end.
-    let i = messages.length;
-    while (i > 0 && (messages[i - 1] as Message).timestamp > m.timestamp) i--;
-    return [...messages.slice(0, i), m, ...messages.slice(i)];
 }
 
 /**
@@ -678,10 +674,6 @@ function detach(work: Promise<unknown>, what: string): void {
 
 function str(v: JsonValue | undefined): string {
     return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
-}
-
-function num(v: JsonValue | undefined): number {
-    return typeof v === 'number' ? v : Number(v ?? 0);
 }
 
 function message(err: unknown): string {

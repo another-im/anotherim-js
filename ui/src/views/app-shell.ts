@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
-import type { Call } from '../state/calls.js';
+import { noticeFor, type Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
 import './app-lock.js';
@@ -13,6 +13,7 @@ import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
 import './overlays.js';
+import './incoming-call.js';
 import { openMenu } from './menus.js';
 import { dispatchShortcut } from './shortcuts.js';
 
@@ -171,13 +172,17 @@ export class AimAppShell extends LitElement {
                 ></aim-chat-list>
                 <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view
+                    .store=${this.store}
                     .acc=${s.activeAccount}
                     .chat=${chat}
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
                     .uploads=${this.snapshot.uploads}
                     .call=${here}
+                    .callNotice=${noticeFor(s.callNotices, s.activeAccount, s.openChat)}
                     ?videoCalls=${s.mediaEngine === 'remote'}
+                    @dismiss-call-notice=${(e: CustomEvent<{ acc: string; jid: string }>) =>
+                        this.store.dismissCallNotice(e.detail.acc, e.detail.jid)}
                     @show-details=${(e: CustomEvent<{ x: number; y: number }>) =>
                         chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
                     @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
@@ -203,6 +208,7 @@ export class AimAppShell extends LitElement {
                   ></aim-add-account>`
                 : nothing}
             <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-call-host .store=${this.store}></aim-call-host>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-app-lock .store=${this.store}></aim-app-lock>
         `;

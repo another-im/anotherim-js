@@ -21,6 +21,9 @@
 use std::sync::{Mutex, OnceLock};
 
 use anotherim_tacky::Tacky;
+
+mod http;
+mod notify;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -107,6 +110,7 @@ fn backend_args() -> Vec<String> {
 }
 
 fn main() {
+    http::init();
     tauri::Builder::default()
         // One window, however many times the app is launched.
         //
@@ -132,12 +136,15 @@ fn main() {
             }
         }))
         .manage(Backend(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready])
+        .manage(notify::Notices::default())
+        .manage(http::Transfers::default())
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
+            notify::listen(app.handle().clone());
 
             let args = backend_args();
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();

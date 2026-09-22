@@ -1,0 +1,249 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Store } from '../src/state/store.js';
+import { KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
+import type { PushRecord } from '../src/push/keystore.js';
+import { fromBase64 } from '../src/push/envelope.js';
+import { notice } from '../src/push/notice.js';
+import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const VAPID = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+
+/** A PushManager and its subscription, as far as push.ts touches them. */
+function fakeRegistration(endpoint = 'https://push.example.net/wpush/abc') {
+    let current: { endpoint: string; key: string } | null = null;
+    const subscribe = vi.fn(async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+        current = { endpoint, key: Buffer.from(applicationServerKey).toString('base64url') };
+        return sub();
+    });
+    const sub = () => ({
+        endpoint: current!.endpoint,
+        options: { applicationServerKey: fromBase64(current!.key).buffer },
+        toJSON: () => ({ endpoint: current!.endpoint, keys: { p256dh: 'BP256', auth: 'AUTH' } }),
+        unsubscribe: vi.fn(async () => {
+            current = null;
+            return true;
+        }),
+    });
+    return {
+        subscribe,
+        reg: { pushManager: { subscribe, getSubscription: async () => (current ? sub() : null) } } as unknown as ServiceWorkerRegistration,
+    };
+}
+
+function env(over: Partial<PushEnv> = {}, reg = fakeRegistration().reg) {
+    const records = new Map<string, PushRecord>();
+    let enabled = false;
+    const e: PushEnv = {
+        supported: () => true,
+        permission: () => 'granted',
+        requestPermission: async () => 'granted',
+        registration: async () => reg,
+        x25519: async () => true,
+        keystore: {
+            get: async (acc) => records.get(acc),
+            put: async (r) => (records.set(r.acc, r), r.acc),
+            remove: async (acc) => void records.delete(acc),
+            all: async () => [...records.values()],
+        },
+        enabled: { get: () => enabled, set: (on) => (enabled = on) },
+        ...over,
+    };
+    return { e, records };
+}
+
+/** Let the controller's awaits and the fake backend's answers interleave. */
+async function settle(n = 20) {
+    for (let i = 0; i < n; i++) await flush();
+}
+
+async function setup(over: Partial<PushEnv> = {}, reg?: ServiceWorkerRegistration) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const { e, records } = env(over, reg);
+    const push = new Push(store, e);
+    return { transport, store, push, records };
+}
+
+/** Answer the discovery a registration begins with. */
+function answerDiscovery(transport: Awaited<ReturnType<typeof fakeBackend>>['transport'], features = [WEBPUSH_NS]) {
+    transport.answer('search', 'services', [
+        { jid: 'upload.another.im', features: ['urn:xmpp:http:upload:0'] },
+        { jid: 'push.another.im', category: 'pubsub', type: 'push', features },
+    ]);
+}
+
+describe('Push', () => {
+    it('finds the service, takes its key, subscribes, and declares the target', async () => {
+        const { reg, subscribe } = fakeRegistration();
+        const { transport, push, records } = await setup({}, reg);
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        expect(transport.calls('adhoc', 'execute')[0]?.[0]).toEqual({ acc: 'ann@another.im', jid: 'push.another.im', node: KEY_NODE });
+        transport.answer('adhoc', 'execute', {
+            status: 'completed',
+            form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] },
+        });
+        await settle();
+        expect(subscribe).toHaveBeenCalledOnce();
+        const [args] = transport.calls('push', 'setTarget').at(-1)!;
+        const rec = records.get('ann@another.im')!;
+        expect(args).toEqual({
+            acc: 'ann@another.im',
+            serviceJid: 'push.another.im',
+            node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
+            options: { pushModule: 'webpush', fpushEncryptionPublicKey: rec.publicKey },
+        });
+        // The key tacky is given is the raw 32-byte X25519 public key.
+        expect(fromBase64(rec.publicKey)).toHaveLength(32);
+        expect(rec.privateKey?.extractable).toBe(false);
+        transport.answer('push', 'setTarget', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        expect(records.get('ann@another.im')?.node).toBe(args.node);
+    });
+
+    it('says so when the server offers no web push service', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { transport, push } = await setup();
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport, ['urn:xmpp:push:0']);
+        await settle();
+        transport.answer('search', 'services', []);
+        await vi.advanceTimersByTimeAsync(16_000);
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('no-service');
+        vi.useRealTimers();
+    });
+
+    it('withdraws the old registration when the browser rotated the subscription', async () => {
+        const { transport, push, records } = await setup();
+        records.set('ann@another.im', {
+            acc: 'ann@another.im',
+            tag: 'T',
+            privateKey: null,
+            publicKey: '',
+            node: 'OLDNODE',
+            service: 'push.another.im',
+        });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(transport.calls('push', 'removeTarget')[0]?.[0]).toEqual({
+            acc: 'ann@another.im',
+            serviceJid: 'push.another.im',
+            node: 'OLDNODE',
+        });
+        transport.answer('push', 'setTarget', '');
+        await done;
+    });
+
+    it('registers again on every connect once turned on, and never before', async () => {
+        const { transport, push, store } = await setup();
+        void store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await settle();
+        expect(push.state.enabled).toBe(false);
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await settle();
+        expect(transport.calls('search', 'services')).toHaveLength(0);
+        await push.enable([]);
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await settle();
+        expect(transport.calls('search', 'services')).toHaveLength(1);
+    });
+
+    it('asks nothing when the reader declines the permission', async () => {
+        const { transport, push } = await setup({ requestPermission: async () => 'denied', permission: () => 'denied' });
+        await push.enable(['ann@another.im']);
+        expect(push.state.permission).toBe('denied');
+        expect(push.state.enabled).toBe(false);
+        expect(transport.sent).toHaveLength(0);
+    });
+
+    it('turning off withdraws every target and the subscription', async () => {
+        const { transport, push, records } = await setup();
+        records.set('a@x', { acc: 'a@x', tag: 't', privateKey: null, publicKey: '', node: 'N', service: 'push.x' });
+        await push.disable();
+        expect(transport.calls('push', 'removeTarget')[0]?.[0]).toEqual({ acc: 'a@x', serviceJid: 'push.x', node: 'N' });
+        expect(records.get('a@x')?.node).toBe('');
+    });
+
+    it('encodes the node the way fpush-webpush decodes it', () => {
+        const node = encodeNode('https://p.example/x', 'K', 'A', 'T');
+        expect(node).not.toMatch(/[+/=]/);
+        expect(JSON.parse(Buffer.from(node, 'base64url').toString())).toEqual({ e: 'https://p.example/x', k: 'K', a: 'A', t: 'T' });
+    });
+});
+
+describe('notice (the service worker)', () => {
+    it('names the sender and quotes the body from a sealed summary', () => {
+        const n = notice({ kind: 'alert', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', body: 'Tea?', count: 1 });
+        expect(n.title).toBe('pavel');
+        expect(n.options.body).toBe('Tea?');
+        expect(n.options.tag).toBe('ann@another.im\npavel@another.im');
+        expect(n.options.data).toEqual({ acc: 'ann@another.im', jid: 'pavel@another.im' });
+    });
+
+    it('says only that something came, and for whom, without one', () => {
+        const n = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, null);
+        expect(n.title).toBe('another.im');
+        expect(n.options.body).toBe('New message (ann@another.im)');
+    });
+
+    it('rings for a call until it is answered or dismissed', () => {
+        const n = notice({ kind: 'voip' }, undefined, { sender: 'mira@example.org', body: '', count: 0 });
+        expect(n.title).toBe('Call from mira');
+        expect(n.options.requireInteraction).toBe(true);
+    });
+});
+
+class RecordingNotifier implements Notifier {
+    shown: Array<[string, Alert]> = [];
+    withdrawn: string[] = [];
+    ready() {
+        return true;
+    }
+    show(key: string, a: Alert) {
+        this.shown.push([key, a]);
+    }
+    withdraw(key: string) {
+        this.withdrawn.push(key);
+    }
+    withdrawAll() {
+        this.withdrawn.push('*');
+    }
+}
+
+describe('Notifications', () => {
+    it('shows one notice per chat for <Notify>, in either spelling, and withdraws it on <OwnRead>', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const n = new RecordingNotifier();
+        new Notifications(store, n);
+        transport.event('notify', 'Notify', { acc: 'a@x', jid: 'b@x', nick: 'Bea', body: 'hi', unread: 1, mention: false });
+        transport.event('notify', '<Notify>', { acc: 'a@x', jid: 'b@x', nick: '', body: 'again', unread: 2, mention: true });
+        expect(n.shown.map(([k, a]) => [k, a.title, a.body, a.mention])).toEqual([
+            [keyFor('a@x', 'b@x'), 'Bea', 'hi', false],
+            // A blank nick falls back to the JID, and the count shows.
+            [keyFor('a@x', 'b@x'), 'b@x (2)', 'again', true],
+        ]);
+        transport.event('message', 'OwnRead', { acc: 'a@x', jid: 'b@x' });
+        expect(n.withdrawn).toEqual([keyFor('a@x', 'b@x')]);
+    });
+
+    it('opens the chat a notice was clicked for', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        new Notifications(store, new RecordingNotifier()).activate('a@x', 'b@x');
+        expect(open).toHaveBeenCalledWith('b@x');
+    });
+});

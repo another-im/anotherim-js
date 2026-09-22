@@ -29,10 +29,12 @@ export class AimAppLock extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* Above the incoming-call dialog (60) too: answering a call is
+               not a way past the PIN. */
             :host {
                 position: fixed;
                 inset: 0;
-                z-index: 60;
+                z-index: 70;
                 display: grid;
                 place-items: center;
                 padding: var(--gutter);

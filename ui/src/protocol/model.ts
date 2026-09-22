@@ -39,6 +39,42 @@ export interface Message {
     from_jid?: string;
     nick?: string;
     own_id?: string;
+    /**
+     * The XEP-0461 target, as tacky resolved it from its own row: one line of
+     * the quoted body and who wrote it (`""` for a reply to ourselves). Absent
+     * on a message that answers nothing -- `ChatModel` coerces them to `""`.
+     */
+    reply_body?: string;
+    reply_author_jid?: string;
+    /** What `message gotoReply` needs to find the target again. */
+    reply_id?: string;
+    reply_to?: string;
+    /**
+     * A XEP-0297 forward, as `messagestore` flattens its header: who wrote the
+     * original, and when -- in **seconds**, unlike every other stamp here.
+     */
+    forward_author?: string;
+    forward_date?: number;
+}
+
+/** One XEP-0393 span, or a search mark: code points into the body. */
+export interface TextRange {
+    offset: number;
+    length: number;
+}
+
+/**
+ * `message search` -- a page of hits, newest first, each a message row with
+ * `content.matches` and (account-wide) `chat_jid`. `error` and `complete`
+ * sit outside the declared schema, so they may arrive as the string "1".
+ */
+export interface SearchPage {
+    messages: Array<Message & { chat_jid?: string }>;
+    /** The store's cursor for the next page, 0 when there is none. */
+    last: number;
+    last_chat_jid?: string;
+    complete: boolean | string;
+    error?: boolean | string;
 }
 
 /**
@@ -69,7 +105,7 @@ export interface MessageContent {
     /** Only when the message carried them. */
     formatting?: Array<{ type: string; offset: number; length: number }>;
     /** Only on a search hit. */
-    matches?: Array<{ offset: number; length: number }>;
+    matches?: TextRange[];
     /** `media` only. */
     attachments?: Attachment[];
     /** `call` only: how it ended. */
@@ -378,6 +414,13 @@ export interface AudioDevice {
     id?: string;
     name?: string;
     default: boolean;
+}
+
+/** One of `video enumerateCameras`' rows; `facing` is the backend's own number. */
+export interface CameraDevice {
+    id?: string;
+    name?: string;
+    facing?: number;
 }
 
 /** `call_row` -- one live call, as `calls list` reports it after a restart. */

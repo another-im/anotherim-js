@@ -1,4 +1,63 @@
 import { defineConfig, type Plugin } from 'vitest/config';
+import { build as esbuild } from 'esbuild';
+import { writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+/**
+ * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
+ * the root of the output.
+ *
+ * Not a rollup entry: rollup would hash its name (a worker's URL must stay
+ * the same from one release to the next, or the old worker is never
+ * replaced), and would split what it shares with the page into a chunk it
+ * imports, which a classic worker cannot. esbuild -- the one vite already
+ * brings -- makes one self-contained script. The build id goes in as
+ * `__BUILD_ID__`, so each release names its own cache and drops the last.
+ *
+ * In `make dev` the same bundle is served at /sw.js from memory.
+ */
+function serviceWorkerPlugin(): Plugin {
+    const entry = resolve(__dirname, 'src/push/sw.ts');
+    const bundle = async (id: string) => {
+        const out = await esbuild({
+            entryPoints: [entry],
+            bundle: true,
+            write: false,
+            format: 'iife',
+            target: 'es2022',
+            minify: id !== 'dev',
+            sourcemap: id === 'dev' ? 'inline' : false,
+            define: { __BUILD_ID__: JSON.stringify(id) },
+            logLevel: 'silent',
+        });
+        return out.outputFiles[0]!.text;
+    };
+    let outDir = 'dist';
+    return {
+        name: 'anotherim-service-worker',
+        configResolved(config) {
+            outDir = resolve(config.root, config.build.outDir);
+        },
+        configureServer(server) {
+            server.middlewares.use('/sw.js', (_req, res) => {
+                bundle('dev')
+                    .then((code) => {
+                        res.setHeader('Content-Type', 'text/javascript');
+                        res.setHeader('Service-Worker-Allowed', '/');
+                        res.end(code);
+                    })
+                    .catch((err: unknown) => {
+                        res.statusCode = 500;
+                        res.end(String(err));
+                    });
+            });
+        },
+        async closeBundle() {
+            if (this.meta.watchMode) return;
+            await writeFile(join(outDir, 'sw.js'), await bundle(Date.now().toString(36)));
+        },
+    };
+}
 
 /**
  * An upload host for `make dev`, and nothing else.
@@ -50,7 +109,7 @@ function mockUploadHost(): Plugin {
 // No framework plugin: lit is plain web components and esbuild compiles the
 // decorators straight from tsconfig.
 export default defineConfig({
-    plugins: [mockUploadHost()],
+    plugins: [mockUploadHost(), serviceWorkerPlugin()],
     build: {
         target: 'es2022',
         // The Tcl-under-Emscripten worker (plan stage 5) is loaded with

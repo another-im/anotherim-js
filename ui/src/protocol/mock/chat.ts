@@ -1,0 +1,203 @@
+import type { JsonValue } from '../frames.js';
+import type { Message, TextRange } from '../model.js';
+import { messageBody } from '../model.js';
+import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
+import { mockHandler, type MockContext } from './handlers.js';
+
+/*
+ * The chat page's methods, answered the way tacky answers them far enough to
+ * drive the views: paging both ways by cursor, jumps with an anchor, a search
+ * with code-point matches and a store cursor, a stored stanza per row, and
+ * the writes that come back as events (`Edited`, `Reactions`, `Status`,
+ * a forward's `<New>` in the other chat).
+ */
+
+function rows(ctx: MockContext, jid = ctx.jid): Message[] {
+    return [...(ctx.history[jid] ?? [])].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function row(ctx: MockContext, ts: unknown): Message | undefined {
+    return (ctx.history[ctx.jid] ?? []).find((m) => m.timestamp === Number(ts));
+}
+
+/** `messagestore get around`: half a page either side of the first row at or after `date`. */
+function around(all: Message[], date: number, limit: number) {
+    let at = all.findIndex((m) => m.timestamp >= date);
+    if (at < 0) at = all.length - 1;
+    const anchor = all[at]?.timestamp ?? 0;
+    const from = Math.max(0, at - Math.floor(limit / 2));
+    const messages = all.slice(from, from + limit);
+    return {
+        messages,
+        anchor,
+        bounded_before: from === 0,
+        bounded_after: from + limit >= all.length,
+    } as unknown as JsonValue;
+}
+
+mockHandler('message.history', (args, ctx) => {
+    const all = rows(ctx);
+    const limit = Number(args.limit ?? 50);
+    if (args.before !== undefined) {
+        const older = all.filter((m) => m.timestamp < Number(args.before));
+        return older.slice(-limit) as unknown as JsonValue;
+    }
+    if (args.after !== undefined) {
+        return all.filter((m) => m.timestamp > Number(args.after)).slice(0, limit) as unknown as JsonValue;
+    }
+    return all.slice(-limit) as unknown as JsonValue;
+});
+
+mockHandler('message.goto', (args, ctx) => around(rows(ctx), Number(args.date ?? 0), Number(args.limit ?? 50)));
+
+mockHandler('message.gotoReply', (args, ctx) => {
+    const all = rows(ctx);
+    const target = all.find((m) => m.own_id && m.own_id === args.reply_id);
+    if (!target) return { messages: [], anchor: '' };
+    return around(all, target.timestamp, Number(args.limit ?? 50));
+});
+
+mockHandler('message.cancel', () => null);
+mockHandler('message.markDisplayed', () => null);
+mockHandler('message.reactClear', () => null);
+
+/** A LIKE match, newest first, with the hit's place in code points. */
+mockHandler('message.search', (args, ctx) => {
+    const query = String(args.query ?? '').toLowerCase();
+    const limit = Number(args.limit ?? 20);
+    const chats = args.chat ? [String(args.chat)] : Object.keys(ctx.history);
+    const hits: Array<Message & { chat_jid: string }> = [];
+    for (const chat of chats) {
+        for (const m of ctx.history[chat] ?? []) {
+            if (m.retracted) continue;
+            const cps = [...messageBody(m)];
+            const lower = cps.map((c) => c.toLowerCase());
+            const matches: TextRange[] = [];
+            const q = [...query];
+            for (let i = 0; q.length && i + q.length <= lower.length; i++) {
+                if (q.every((c, k) => lower[i + k] === c)) matches.push({ offset: i, length: q.length });
+            }
+            if (matches.length) hits.push({ ...m, chat_jid: chat, content: { ...m.content!, matches } });
+        }
+    }
+    hits.sort((a, b) => b.timestamp - a.timestamp);
+    const before = args.before !== undefined ? Number(args.before) : Infinity;
+    const page = hits.filter((m) => m.timestamp < before).slice(0, limit);
+    const last = page.at(-1);
+    const complete = hits.filter((m) => m.timestamp < before).length <= limit;
+    return {
+        messages: page,
+        last: complete ? 0 : (last?.timestamp ?? 0),
+        last_chat_jid: last?.chat_jid ?? '',
+        complete,
+    } as unknown as JsonValue;
+});
+
+/** Every archive here can search its text, so the "Server" leg shows. */
+mockHandler('mam.fulltextSupported', () => true);
+
+mockHandler('message.rawxml', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    if (!m || m.retracted) return '';
+    const from = m.is_outgoing ? `${ACCOUNT}/web` : (m.from_jid ?? ctx.jid);
+    const to = m.is_outgoing ? ctx.jid : `${ACCOUNT}/web`;
+    const body = messageBody(m).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return (
+        `<message xmlns="jabber:client" from="${from}" to="${to}" type="chat" id="mock-${m.timestamp}">` +
+        `<body>${body}</body><active xmlns="http://jabber.org/protocol/chatstates"/>` +
+        `<stanza-id xmlns="urn:xmpp:sid:0" by="${ACCOUNT}" id="sid-${m.timestamp}"/></message>`
+    );
+});
+
+mockHandler('message.edit', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    if (!m || !m.content || m.content.type !== 'text') return null;
+    m.content = { ...m.content, body: String(args.body ?? '') };
+    m.edited = true;
+    m.edited_ts = nowUs();
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
+    return null;
+});
+
+/** One emoji toggled in our own set, the aggregate sent back whole. */
+mockHandler('message.react', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    const emoji = String(args.emoji ?? '');
+    if (!m || !emoji) return null;
+    const reactions = { ...m.reactions };
+    const now = reactions[emoji];
+    if (now?.mine) {
+        const reactors = now.reactors.filter((r) => r !== ctx.acc);
+        if (reactors.length) reactions[emoji] = { reactors, mine: false };
+        else delete reactions[emoji];
+    } else {
+        reactions[emoji] = { reactors: [...(now?.reactors ?? []), ctx.acc], mine: true };
+    }
+    m.reactions = reactions;
+    ctx.emit('message', 'Reactions', {
+        acc: ctx.acc,
+        jid: ctx.jid,
+        timestamp: m.timestamp,
+        reactions: reactions as unknown as JsonValue,
+    });
+    return null;
+});
+
+/** A failed row going again: the server has it a moment later. */
+function sentAgain(args: Record<string, unknown>, ctx: MockContext) {
+    const m = row(ctx, args.timestamp);
+    if (!m) return null;
+    m.server_status = 'pending';
+    m.fail_reason = '';
+    ctx.emit('message', 'Status', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, server_status: 'pending', fail_reason: '' });
+    ctx.later(() => {
+        m.server_status = '';
+        ctx.emit('message', 'Confirmed', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, newtimestamp: m.timestamp, server_status: '' });
+    }, 400);
+    return null;
+}
+mockHandler('message.resend', sentAgain);
+mockHandler('message.retryUpload', sentAgain);
+
+/** Stored in the target with the forward header, as tacky's `forward` does. */
+mockHandler('message.forward', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    const to = String(args.to ?? '');
+    if (!m || !to) return null;
+    const timestamp = nowUs();
+    const copy: Message = {
+        timestamp,
+        is_outgoing: true,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        server_status: '',
+        forward_author: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0],
+        forward_date: Math.floor(m.timestamp / 1_000_000),
+        content: m.content,
+    };
+    (ctx.history[to] ??= []).push(copy);
+    const chat = ctx.chats.find((c) => c.jid === to);
+    if (chat) {
+        chat.last_activity = timestamp;
+        chat.last_message = copy;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    }
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: to, timestamp, message: copy as unknown as JsonValue });
+    return null;
+});
+
+/** Everyone who wrote here, by the name tacky would resolve: roster name, else nick. */
+mockHandler('author.get', (args, ctx) => {
+    const chat = String(args.chat ?? '');
+    const out: Record<string, string> = {};
+    for (const m of ctx.history[chat] ?? []) {
+        if (!m.from_jid) continue;
+        const bare = m.from_jid.split('/')[0]!;
+        const roster = ROSTER.find((r) => r.jid === bare && !m.from_jid!.includes('/'));
+        out[m.from_jid] = roster?.name || m.nick || m.from_jid.split('/')[1] || m.from_jid;
+    }
+    return out;
+});

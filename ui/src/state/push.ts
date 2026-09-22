@@ -1,0 +1,309 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { Store } from './store.js';
+import { keystore as idbKeystore, tagFor, type PushRecord } from '../push/keystore.js';
+import { fromBase64, toBase64 } from '../push/envelope.js';
+
+/**
+ * Push for the web client: an account's messages reach a browser whose tab is
+ * closed, and an installed PWA whose window is.
+ *
+ * Every piece but the last is tacky's or the server's, and this only joins
+ * them:
+ *
+ * 1. **tacky's `push` module** registers XEP-0357 targets. `setTarget`
+ *    persists one and re-sends it on every fresh session, so a registration
+ *    made once holds across restarts and reconnects.
+ * 2. **fpush** (another-fpush), the App Server, answers disco#info as
+ *    `pubsub/push` with the feature `urn:another-im:webpush:0` when it has a
+ *    Web Push module, and gives out its VAPID key through the command
+ *    `urn:another-im:webpush:0#key` -- found here with `search services` and
+ *    `adhoc execute`, so nothing about the deployment is configured in the
+ *    client.
+ * 3. **mod_fpush**, on the XMPP server, seals each summary to the X25519 key
+ *    the registration names (`fpushEncryptionPublicKey`), so fpush and the
+ *    browser vendor's push service carry an envelope they cannot open.
+ * 4. **The browser**: `PushManager.subscribe` with the VAPID key, the
+ *    subscription encoded as the XEP-0357 node (fpush is stateless: the node
+ *    is the token), and a service worker (`push/sw.ts`) that opens the
+ *    envelope with the private key kept in IndexedDB.
+ *
+ * Not in the desktop shell: its webview has no push service, and the app is
+ * a live session while it runs. Its notifications are `notifications.ts`.
+ */
+
+export const WEBPUSH_NS = 'urn:another-im:webpush:0';
+export const KEY_NODE = 'urn:another-im:webpush:0#key';
+
+export type PushStatus =
+    /** No PushManager, no service worker, or not a secure context. */
+    | 'unsupported'
+    /** The reader said no to notifications; only they can undo it. */
+    | 'denied'
+    /** Supported and allowed, not turned on. */
+    | 'off'
+    /** The account's server offers no Web Push service. */
+    | 'no-service'
+    | 'working'
+    | 'on'
+    | 'error';
+
+export interface AccountPush {
+    status: PushStatus;
+    detail: string;
+}
+
+export interface PushState {
+    enabled: boolean;
+    permission: NotificationPermission | 'unsupported';
+    accounts: Record<string, AccountPush>;
+}
+
+/** The browser, as far as this needs it; tests replace it. */
+export interface PushEnv {
+    supported(): boolean;
+    permission(): NotificationPermission;
+    requestPermission(): Promise<NotificationPermission>;
+    registration(): Promise<ServiceWorkerRegistration | null>;
+    /** X25519 in WebCrypto; without it pushes still arrive, unsealed and generic. */
+    x25519(): Promise<boolean>;
+    keystore: Pick<typeof idbKeystore, 'get' | 'put' | 'remove' | 'all'>;
+    enabled: { get(): boolean; set(on: boolean): void };
+}
+
+type Listener = (s: PushState) => void;
+
+export class Push {
+    #store: Store;
+    #env: PushEnv;
+    #state: PushState;
+    #listeners = new Set<Listener>();
+    #inflight = new Map<string, Promise<void>>();
+
+    constructor(store: Store, env: PushEnv = browserEnv()) {
+        this.#store = store;
+        this.#env = env;
+        this.#state = {
+            enabled: env.supported() && env.enabled.get(),
+            permission: env.supported() ? env.permission() : 'unsupported',
+            accounts: {},
+        };
+        store.onConnected((acc) => {
+            if (this.#state.enabled && this.#env.permission() === 'granted') void this.register(acc);
+        });
+    }
+
+    get state(): PushState {
+        return this.#state;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * Turn push on, from a click: the permission prompt must run inside a
+     * user gesture or the browser refuses it without asking.
+     */
+    async enable(accounts: string[]): Promise<void> {
+        if (!this.#env.supported()) return;
+        const permission = await this.#env.requestPermission();
+        this.#patch({ permission });
+        if (permission !== 'granted') return;
+        this.#env.enabled.set(true);
+        this.#patch({ enabled: true });
+        await Promise.all(accounts.map((acc) => this.register(acc)));
+    }
+
+    /** Withdraw every registration and the subscription behind them. */
+    async disable(): Promise<void> {
+        this.#env.enabled.set(false);
+        this.#patch({ enabled: false });
+        for (const rec of await this.#env.keystore.all().catch(() => [] as PushRecord[])) {
+            if (rec.node && rec.service) {
+                this.#store.backend.notify('push', 'removeTarget', { acc: rec.acc, serviceJid: rec.service, node: rec.node });
+            }
+            await this.#env.keystore.put({ ...rec, node: '', service: '' });
+            this.#account(rec.acc, 'off', '');
+        }
+        const reg = await this.#env.registration();
+        const sub = await reg?.pushManager.getSubscription();
+        await sub?.unsubscribe();
+    }
+
+    /** Register one account; joins a registration already in flight for it. */
+    register(acc: string): Promise<void> {
+        const running = this.#inflight.get(acc);
+        if (running) return running;
+        const p = this.#register(acc).finally(() => this.#inflight.delete(acc));
+        this.#inflight.set(acc, p);
+        return p;
+    }
+
+    async #register(acc: string): Promise<void> {
+        this.#account(acc, 'working', 'Looking for a push service…');
+        try {
+            const service = await this.#findService(acc);
+            if (!service) {
+                this.#account(acc, 'no-service', 'This server offers no web push service.');
+                return;
+            }
+            const { key, module } = await this.#vapidKey(acc, service);
+            const reg = await this.#env.registration();
+            if (!reg) throw new Error('the service worker is not running');
+            const sub = await subscription(reg, key);
+            const json = sub.toJSON();
+            const p256dh = json.keys?.p256dh ?? '';
+            const auth = json.keys?.auth ?? '';
+            if (!json.endpoint || !p256dh || !auth) throw new Error('the browser gave an incomplete subscription');
+
+            const rec = await this.#record(acc);
+            const node = encodeNode(json.endpoint, p256dh, auth, rec.tag);
+            if (rec.node && (rec.node !== node || rec.service !== service)) {
+                // The browser rotated the subscription, or the service moved:
+                // the old registration would push into nothing.
+                this.#store.backend.notify('push', 'removeTarget', { acc, serviceJid: rec.service, node: rec.node });
+            }
+            const options: Record<string, JsonValue> = { pushModule: module };
+            if (rec.publicKey) options.fpushEncryptionPublicKey = rec.publicKey;
+            await this.#store.backend.request('push', 'setTarget', { acc, serviceJid: service, node, options });
+            await this.#env.keystore.put({ ...rec, node, service });
+            this.#account(acc, 'on', rec.publicKey ? '' : 'This browser cannot open sealed summaries; notifications will not say who wrote.');
+        } catch (err) {
+            this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
+        }
+    }
+
+    /** The account's Web Push service, from tacky's disco sweep of its server. */
+    async #findService(acc: string): Promise<string> {
+        const pick = (list: unknown) =>
+            (Array.isArray(list) ? (list as Array<{ jid?: string; features?: string[] }>) : []).find((s) =>
+                s.features?.includes(WEBPUSH_NS),
+            )?.jid ?? '';
+        const cached = pick(await this.#store.backend.request('search', 'services', { acc }));
+        if (cached) return cached;
+        // The sweep runs once per session and may not have finished, or may
+        // predate the service; ask for a fresh one and wait for its report.
+        const fresh = new Promise<string>((resolve) => {
+            const off = this.#store.backend.on('search', 'Services', (args) => {
+                if (args.acc !== undefined && args.acc !== acc) return;
+                off();
+                clearTimeout(timer);
+                resolve(pick(args.services));
+            });
+            const timer = setTimeout(() => {
+                off();
+                resolve('');
+            }, 15_000);
+        });
+        const now = pick(await this.#store.backend.request('search', 'services', { acc, refresh: 1 }));
+        return now || fresh;
+    }
+
+    async #vapidKey(acc: string, service: string): Promise<{ key: string; module: string }> {
+        const stage = (await this.#store.backend.request('adhoc', 'execute', {
+            acc,
+            jid: service,
+            node: KEY_NODE,
+        })) as { status?: string; form?: { fields?: Array<{ var?: string; value?: string[] | string }> } };
+        const field = (name: string) => {
+            const v = stage.form?.fields?.find((f) => f.var === name)?.value;
+            return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+        };
+        const key = field('vapid-public-key');
+        if (!key) throw new Error('the push service did not give its key');
+        return { key, module: field('push-module') || 'webpush' };
+    }
+
+    /** This account's record, with its tag and X25519 pair made on first use. */
+    async #record(acc: string): Promise<PushRecord> {
+        const have = await this.#env.keystore.get(acc);
+        if (have && (have.privateKey || !(await this.#env.x25519()))) return have;
+        const tag = have?.tag ?? (await tagFor(acc));
+        let privateKey: CryptoKey | null = null;
+        let publicKey = '';
+        if (await this.#env.x25519()) {
+            // The private half is not extractable: IndexedDB keeps the key
+            // object itself, and nothing -- this page included -- can read
+            // its bytes back out.
+            const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])) as CryptoKeyPair;
+            privateKey = pair.privateKey;
+            publicKey = toBase64(await crypto.subtle.exportKey('raw', pair.publicKey));
+        }
+        const rec: PushRecord = { acc, tag, privateKey, publicKey, node: have?.node ?? '', service: have?.service ?? '' };
+        await this.#env.keystore.put(rec);
+        return rec;
+    }
+
+    #account(acc: string, status: PushStatus, detail: string) {
+        this.#patch({ accounts: { ...this.#state.accounts, [acc]: { status, detail } } });
+    }
+
+    #patch(part: Partial<PushState>) {
+        this.#state = { ...this.#state, ...part };
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}
+
+/**
+ * The node fpush reads back as the subscription (fpush-webpush's `token.rs`):
+ * base64url, unpadded, of `{"e","k","a","t"}`.
+ */
+export function encodeNode(endpoint: string, p256dh: string, auth: string, tag: string): string {
+    const json = JSON.stringify({ e: endpoint, k: p256dh, a: auth, t: tag });
+    return toBase64(new TextEncoder().encode(json), true);
+}
+
+/** The subscription for this key, replacing one made with another server's. */
+async function subscription(reg: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
+    const want = fromBase64(key);
+    const have = await reg.pushManager.getSubscription();
+    if (have) {
+        const k = have.options.applicationServerKey;
+        const same = k && toBase64(new Uint8Array(k), true) === toBase64(want, true);
+        if (same) return have;
+        await have.unsubscribe();
+    }
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+}
+
+export function browserEnv(): PushEnv {
+    const supported = () =>
+        typeof window !== 'undefined' &&
+        window.isSecureContext &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window &&
+        'Notification' in window &&
+        !('__TAURI_INTERNALS__' in window);
+    return {
+        supported,
+        permission: () => Notification.permission,
+        requestPermission: () => Notification.requestPermission(),
+        registration: async () => (supported() ? ((await navigator.serviceWorker.getRegistration()) ?? null) : null),
+        x25519: async () => {
+            try {
+                await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits']);
+                return true;
+            } catch {
+                return false;
+            }
+        },
+        keystore: idbKeystore,
+        enabled: {
+            get: () => {
+                try {
+                    return localStorage.getItem('anotherim.push') === '1';
+                } catch {
+                    return false;
+                }
+            },
+            set: (on) => {
+                try {
+                    localStorage.setItem('anotherim.push', on ? '1' : '0');
+                } catch {
+                    // A private window: push still works for this visit.
+                }
+            },
+        },
+    };
+}

@@ -1,0 +1,170 @@
+import type { ChatEntry, Message } from '../protocol/model.js';
+import { messageAttachments } from '../protocol/model.js';
+import { chatSearch } from '../state/chat-search.js';
+import { drafts, label } from '../state/drafts.js';
+import { selection } from '../state/selection.js';
+import type { Store } from '../state/store.js';
+import { contribute } from './menus.js';
+import { shortcut } from './shortcuts.js';
+import './sheets/forward.js';
+import './sheets/message-xml.js';
+
+/*
+ * What can be done to a message, and the chat page's keys: the bubble menu of
+ * `ChatBubble.qml` and the rules `ChatPage.qml` gates it with, contributed
+ * here so the chat view only has to open the menu. The selection header in
+ * the chat view reuses the same functions.
+ */
+
+/** The quick reaction bar that opens with the menu (`reactionChoices`). */
+export const QUICK_REACTIONS = ['\u{1f44d}', '❤️', '\u{1f602}', '\u{1f62e}', '\u{1f622}', '\u{1f64f}'];
+
+/** Only our own, and only the ones that did not get out. */
+export function canRetry(m: Message): boolean {
+    return m.is_outgoing && m.server_status === 'failed';
+}
+
+/**
+ * The escape hatch for a message the encryption itself refused: no amount of
+ * waiting will change it, so the choice is to send it in the clear or not at
+ * all. A delivery failure takes the plain retry instead.
+ */
+export function canResendPlain(m: Message): boolean {
+    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt';
+}
+
+/** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
+export function canEdit(m: Message): boolean {
+    return m.is_outgoing && !m.retracted;
+}
+
+/** Hidden in a room, where deleting is moderation and a retract would be ignored. */
+export function canDelete(m: Message, chat: ChatEntry): boolean {
+    return canEdit(m) && !chat.groupchat;
+}
+
+/**
+ * Which of the two retries a row wants. An upload that never landed has no
+ * message for `resend` to send: Qt reads that off the failed transfer's
+ * direction, which here is an attachment still holding its local `path` and no
+ * url -- the backend's own upload, since the page's never reaches a row.
+ */
+export function retry(store: Store, acc: string, chat: string, m: Message): void {
+    const first = messageAttachments(m)[0];
+    if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, m.timestamp);
+    else store.api.messageResend(acc, chat, m.timestamp, false);
+}
+
+export function viewXml(store: Store, acc: string, chat: string, m: Message): void {
+    store.ui.open('message-xml', { acc, chat, timestamp: m.timestamp });
+}
+
+export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    const ok = await store.ui.confirm({
+        title: 'Delete message',
+        text: 'Delete this message? This cannot be undone.',
+        confirm: 'Delete',
+        danger: true,
+    });
+    if (ok) store.api.messageRetract(acc, chat, m.timestamp);
+}
+
+/** Words picked out with the pointer, inside whichever bubble they are. */
+function pickedText(): string {
+    try {
+        return window.getSelection()?.toString() ?? '';
+    } catch {
+        return '';
+    }
+}
+
+contribute('message', 100, ({ acc, chat, message: m }, store) => {
+    const live = !m.retracted;
+    const picked = pickedText();
+    return [
+        live && { label: 'Reply', icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
+        live && {
+            label: 'Forward…',
+            icon: 'send',
+            run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp }),
+        },
+        !!picked && { label: 'Copy selection', icon: 'contentCopy', run: () => void store.ui.copy(picked) },
+        live && {
+            label: picked ? 'Copy message' : 'Copy',
+            icon: 'contentCopy',
+            run: () => void store.ui.copy(label(m)),
+        },
+        live &&
+            !selection(store).has(m.timestamp) && {
+                label: 'Select',
+                icon: 'check',
+                run: () => selection(store).toggle(m),
+            },
+    ];
+});
+
+contribute('message', 200, ({ acc, chat, message: m }, store) => [
+    canEdit(m) && { label: 'Edit', icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
+    canDelete(m, chat) && {
+        label: 'Delete',
+        danger: true,
+        run: () => void confirmDelete(store, acc, chat.jid, m),
+    },
+]);
+
+contribute('message', 300, ({ acc, chat, message: m }, store) => [
+    canRetry(m) && { label: 'Retry', icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
+    canResendPlain(m) && {
+        label: 'Send without encryption',
+        icon: 'lockOpen',
+        run: () => store.api.messageResend(acc, chat.jid, m.timestamp, true),
+    },
+]);
+
+/*
+ * The attachment menu of `ChatBubble.qml`, where it applies in a page: the
+ * bytes are the page's, so "Delete from cache" empties the browser's copy,
+ * and a fetch under way can be stopped. "Show in folder" has no folder here.
+ */
+contribute('message', 400, ({ message: m }, store) => {
+    const atts = messageAttachments(m);
+    return atts.flatMap((a, i) => {
+        const t = store.state.transfers[a.url];
+        const what = atts.length > 1 ? ` (${a.name || `file ${i + 1}`})` : '';
+        return [
+            t?.state === 'done' && {
+                label: `Delete from cache${what}`,
+                separator: i === 0,
+                run: () => void store.uncacheAttachment(a.url),
+            },
+            t?.state === 'active' && {
+                label: `Cancel download${what}`,
+                icon: 'close',
+                separator: i === 0,
+                run: () => store.cancelDownload(a.url),
+            },
+        ];
+    });
+});
+
+// Ungated: a message with nothing recorded is itself an answer the viewer gives.
+contribute('message', 900, ({ acc, chat, message: m }, store) => [
+    { label: 'View XML', icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
+]);
+
+contribute('chat-header', 50, (_ctx, store) => [
+    { label: 'Search this chat', icon: 'search', run: () => chatSearch(store).open() },
+]);
+
+/** Ctrl+F searches the open chat; with none open the key is left to the list. */
+shortcut('Ctrl+F', (_e, store) => {
+    if (!store.state.openChat) return false;
+    chatSearch(store).open();
+});
+
+/** Esc leaves selection mode, when there is one to leave. */
+shortcut('Escape', (_e, store) => {
+    const sel = selection(store);
+    if (!sel.count) return false;
+    sel.clear();
+});

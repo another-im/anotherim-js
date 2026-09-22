@@ -4,6 +4,7 @@ import type {
     AudioDevice,
     Bookmark,
     CallRow,
+    CameraDevice,
     ChatEntry,
     DataForm,
     GotoResult,
@@ -12,6 +13,7 @@ import type {
     Occupant,
     OmemoTrust,
     RosterItem,
+    SearchPage,
     StorageStatus,
     UploadSlot,
 } from './model.js';
@@ -155,18 +157,77 @@ export class TackyApi {
      * file that knows the difference.
      */
 
-    /** One window of a chat's history, newest last. */
+    /**
+     * One window of a chat's history, oldest first. `tag` names the request
+     * for `message cancel`; `ChatModel` uses `<chat>/<dir>`.
+     */
     messageHistory(
         acc: string,
         jid: string,
-        opts: { before?: number; after?: number; limit?: number } = {},
+        opts: { before?: number; after?: number; limit?: number; tag?: string } = {},
     ): Promise<Message[]> {
         return this.backend.request<Message[]>('message', 'history', { acc, chat: jid, ...opts });
     }
 
-    /** Jump to a point in time. `date` is the backend's name for it. */
-    messageGoto(acc: string, jid: string, date: number): Promise<GotoResult> {
-        return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date });
+    /**
+     * Jump to a point in time. `date` is the backend's name for it; `local`
+     * answers from the store, where a search hit is by definition.
+     */
+    messageGoto(
+        acc: string,
+        jid: string,
+        date: number,
+        opts: { limit?: number; tag?: string; source?: 'local' | 'remote' } = {},
+    ): Promise<GotoResult> {
+        return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date, ...opts });
+    }
+
+    /** Jump to a reply's target; `anchor` 0 (or "") when the store has not got it. */
+    messageGotoReply(
+        acc: string,
+        jid: string,
+        opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string },
+    ): Promise<GotoResult> {
+        return this.backend.request<GotoResult>('message', 'gotoReply', {
+            acc,
+            chat: jid,
+            ...opts,
+            reply_to: opts.reply_to ?? '',
+        });
+    }
+
+    /**
+     * Message text search, one chat's (`chat`) or the account's. Only the
+     * first page may say `both`; a `before` cursor is always `local`.
+     */
+    messageSearch(
+        acc: string,
+        opts: {
+            chat?: string;
+            query: string;
+            limit: number;
+            tag: string;
+            source: 'local' | 'both';
+            before?: number;
+            before_chat_jid?: string;
+        },
+    ): Promise<SearchPage> {
+        return this.backend.request<SearchPage>('message', 'search', { acc, ...opts });
+    }
+
+    /** tacky's stored stanza for a row, one line; `""` when none was kept. */
+    messageRawXml(acc: string, jid: string, timestamp: number): Promise<string> {
+        return this.backend.request<string>('message', 'rawxml', { acc, chat: jid, timestamp });
+    }
+
+    /** A notify: tacky forwards from its own row, and the copy arrives as a `<New>` in `to`. */
+    messageForward(acc: string, jid: string, timestamp: number, to: string): void {
+        this.backend.notify('message', 'forward', { acc, chat: jid, timestamp, to });
+    }
+
+    /** Try again an upload the backend carried and lost. */
+    messageRetryUpload(acc: string, jid: string, timestamp: number): void {
+        this.backend.notify('message', 'retryUpload', { acc, chat: jid, timestamp });
     }
 
     /**
@@ -274,6 +335,23 @@ export class TackyApi {
 
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
         this.backend.notify('message', 'markOwnRead', { acc, chat: jid, timestamp });
+    }
+
+    /** The XEP-0333 `displayed` marker; tacky skips it in a room. */
+    messageMarkDisplayed(acc: string, jid: string, timestamp: number): void {
+        this.backend.notify('message', 'markDisplayed', { acc, chat: jid, timestamp });
+    }
+
+    // -- sender names --------------------------------------------------
+
+    /** `{from_jid: name}` for everyone who has written in a chat. */
+    authorGet(acc: string, chat: string): Promise<Record<string, string>> {
+        return this.backend.request<Record<string, string>>('author', 'get', { acc, chat });
+    }
+
+    /** Whether a chat's archive can search text, so a "Server" leg is worth offering. */
+    mamFulltextSupported(acc: string, chat: string): Promise<boolean> {
+        return this.backend.request<boolean>('mam', 'fulltextSupported', { acc, chat });
     }
 
     // -- roster, presence, nicknames -----------------------------------
@@ -545,6 +623,40 @@ export class TackyApi {
     /** 0..1 for the microphone (`capture`) or the speaker (`playback`). */
     audioSetVolume(kind: 'capture' | 'playback', volume: number): void {
         this.backend.notify('audio', 'setVolume', { kind, volume });
+    }
+
+    /*
+     * The rest of `audio.tcl` and `video.tcl`, as `AudioDevices.cpp` and
+     * `CameraDevices.cpp` send them. Process-wide, so no `acc`: a microphone
+     * belongs to the machine, and one pick applies to every live call on
+     * every account. The setters are notifies; `<PreferredDevice>`,
+     * `<Volume>` and `<PreferredCamera>` confirm them.
+     */
+
+    /** `""` is the system default, which is also what a never-set pref reads as. */
+    audioGetPreferredDevice(kind: 'capture' | 'playback'): Promise<string> {
+        return this.backend.request<string>('audio', 'getPreferredDevice', { kind });
+    }
+
+    audioSetPreferredDevice(kind: 'capture' | 'playback', id: string): void {
+        this.backend.notify('audio', 'setPreferredDevice', { kind, id });
+    }
+
+    /** Linear gain, 1.0 when never set. The setting table stores text, so this may be a string. */
+    audioGetVolume(kind: 'capture' | 'playback'): Promise<number | string> {
+        return this.backend.request<number | string>('audio', 'getVolume', { kind });
+    }
+
+    videoEnumerateCameras(): Promise<CameraDevice[]> {
+        return this.backend.request<CameraDevice[]>('video', 'enumerateCameras', {});
+    }
+
+    videoGetPreferredCamera(): Promise<string> {
+        return this.backend.request<string>('video', 'getPreferredCamera', {});
+    }
+
+    videoSetPreferredCamera(id: string): void {
+        this.backend.notify('video', 'setPreferredCamera', { id });
     }
 
     /**

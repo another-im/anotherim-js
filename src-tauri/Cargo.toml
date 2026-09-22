@@ -30,13 +30,31 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio"]
 
 [dependencies]
 tauri = { version = "2", optional = true, features = [] }
 tauri-plugin-single-instance = { version = "2", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
+# Desktop notifications (src/notify.rs). The webview grants no Notification
+# permission, so the shell shows them: org.freedesktop.Notifications over
+# zbus on Linux, where a notice must be replaced, withdrawn and clicked;
+# notify-rust's show-only path elsewhere.
+notify-rust = { version = "4", optional = true }
+# XEP-0363 uploads and attachment downloads for the page (src/http.rs): from
+# here no server needs CORS headers for the window's tauri:// origin, which
+# WKWebView on macOS is strictest about. rustls on ring, with the platform's
+# own trust store (Keychain, the Windows store, the distro's) through
+# rustls-platform-verifier; reqwest's default provider is aws-lc, a C library.
+reqwest = { version = "0.13", optional = true, default-features = false, features = ["rustls-no-provider", "http2", "stream"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+futures-util = { version = "0.3", optional = true }
+# Already in the tree under tauri; named for a cancellable transfer.
+tokio = { version = "1", optional = true, features = ["sync", "macros"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus = { version = "5", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

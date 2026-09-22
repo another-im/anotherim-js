@@ -1,0 +1,376 @@
+import type { Backend } from '../protocol/backend.js';
+import type { TackyApi } from '../protocol/api.js';
+import type { JsonValue } from '../protocol/frames.js';
+import type { AudioDevice, CameraDevice, MediaEngine } from '../protocol/model.js';
+import type { Store } from './store.js';
+
+/**
+ * The microphone, the speaker and the camera: which one, and how loud.
+ *
+ * Who owns them depends on who owns the media, which is the one fork in the
+ * calls code (`calls.ts`):
+ *
+ * - **native** -- the backend does the media, so the devices are its devices
+ *   and this is `AudioDevices.cpp` and `CameraDevices.cpp` over the pipe:
+ *   `audio enumerateDevices/getPreferredDevice/getVolume` to read,
+ *   `setPreferredDevice/setVolume` to write, `<PreferredDevice>`/`<Volume>`
+ *   and `video <PreferredCamera>` to hear what another window picked. They
+ *   are process-wide in tacky, so one pick applies to every live call on
+ *   every account and outlives the call it was made in.
+ * - **remote** -- the page holds the peer connection, so the devices are the
+ *   browser's: `navigator.mediaDevices.enumerateDevices()` lists them, the
+ *   chosen id goes into the next `getUserMedia` (and onto a live call, see
+ *   `Calls.swapInput`), and the speaker is `HTMLMediaElement.setSinkId`.
+ *   The backend's `audio` prefs would name devices of a process that never
+ *   opens one, so the picks are kept in this browser instead.
+ *
+ * What neither engine has is a mute: as in `AudioDevices::setCaptureMuted`,
+ * mute is gain 0 and unmute returns to the last level that was not 0, so a
+ * reader who was running quiet does not come back at full volume. The one
+ * exception is the remote microphone, where the browser offers no gain -- a
+ * `GainNode` in front of the track would be one, and one more thing for
+ * WebKitGTK's partial WebAudio to get wrong -- so there it stays the track's
+ * `enabled` flag, per call, as before.
+ */
+
+export type DeviceKind = 'capture' | 'playback' | 'camera';
+
+export interface DeviceOption {
+    id: string;
+    name: string;
+}
+
+/** One endpoint as the picker draws it. */
+export interface Endpoint {
+    /** Real devices only; "System default" (`""`) is the picker's own first entry. */
+    devices: DeviceOption[];
+    /** The chosen device, `""` for the system default. */
+    id: string;
+    /** Linear gain, 0..1. */
+    volume: number;
+    /** False where this side cannot choose a device (a browser without `setSinkId`). */
+    pickable: boolean;
+    /** False where there is no gain to set (the browser's microphone). */
+    adjustable: boolean;
+}
+
+export interface DevicesState {
+    engine: MediaEngine | '';
+    capture: Endpoint;
+    playback: Endpoint;
+    camera: Endpoint;
+}
+
+/** The browser APIs the remote half reaches for, so a test can hand it fakes. */
+export interface BrowserDevices {
+    /** `null` where there is no `mediaDevices` at all (an insecure context). */
+    enumerate: (() => Promise<MediaDeviceInfo[]>) | null;
+    /** Whether the page can send its sound to a chosen output. */
+    canPickSpeaker: boolean;
+    /** Plugged, unplugged, or newly labelled; returns the unsubscribe. */
+    onDeviceChange: (fn: () => void) => () => void;
+    /** Where the remote picks are kept; null where storage is refused. */
+    storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+}
+
+export interface CallDevicesHooks {
+    engine: () => MediaEngine | '';
+    /** A remote input changed: put it on the calls that are up. */
+    onInputChange?: (kind: 'capture' | 'camera') => void;
+    /** The native microphone's gain moved, so every call's mute button follows it. */
+    onCaptureVolume?: (volume: number) => void;
+    browser?: Partial<BrowserDevices>;
+}
+
+type Listener = (s: DevicesState) => void;
+
+const KEYS = {
+    capture: 'anotherim.calls.capture',
+    playback: 'anotherim.calls.playback',
+    camera: 'anotherim.calls.camera',
+    playbackVolume: 'anotherim.calls.playbackVolume',
+} as const;
+
+export class CallDevices {
+    #state: DevicesState;
+    #listeners = new Set<Listener>();
+    /** Where an unmute returns to, per kind (`m_captureUnmuted`). */
+    #unmuted: Record<'capture' | 'playback', number> = { capture: 1, playback: 1 };
+    #browser: BrowserDevices;
+    #stopWatching: (() => void) | undefined;
+
+    constructor(
+        backend: Backend,
+        private readonly api: TackyApi,
+        private readonly hooks: CallDevicesHooks,
+    ) {
+        this.#browser = { ...browserDefaults(), ...hooks.browser };
+        this.#state = {
+            engine: '',
+            capture: endpoint(),
+            playback: endpoint(),
+            camera: endpoint(),
+        };
+        // No `acc` to filter on: these are process-global, as the C++ says.
+        backend.on('audio', 'PreferredDevice', (a) => this.#nativeOnly(() => this.#applyDevice(kindOf(a), str(a.id))));
+        backend.on('audio', 'Volume', (a) => this.#nativeOnly(() => this.#applyVolume(kindOf(a), num(a.volume, 1))));
+        for (const name of ['PreferredCamera', '<PreferredCamera>']) {
+            backend.on('video', name, (a) => this.#nativeOnly(() => this.#applyDevice('camera', str(a.id))));
+        }
+    }
+
+    get state(): DevicesState {
+        return this.#state;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * Ask again: on first use, on every `connected` (`bindBackend`'s rule),
+     * and whenever the picker opens, since a browser only tells the device
+     * names once a call has been given the microphone.
+     */
+    async refresh(): Promise<void> {
+        const engine = this.hooks.engine();
+        if (engine !== this.#state.engine) this.#setEngine(engine);
+        if (engine === 'native') await this.#refreshNative();
+        else if (engine === 'remote') await this.#refreshBrowser();
+    }
+
+    setDevice(kind: DeviceKind, id: string): void {
+        if (this.#state.engine === 'native') {
+            if (kind === 'camera') this.api.videoSetPreferredCamera(id);
+            else this.api.audioSetPreferredDevice(kind, id);
+            // The event confirms it; do not wait to redraw.
+            this.#applyDevice(kind, id);
+            return;
+        }
+        this.#store(KEYS[kind], id);
+        this.#applyDevice(kind, id);
+        if (kind !== 'playback') this.hooks.onInputChange?.(kind);
+    }
+
+    setVolume(kind: 'capture' | 'playback', volume: number): void {
+        const v = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
+        if (this.#state.engine === 'native') this.api.audioSetVolume(kind, v);
+        else if (kind === 'playback') this.#store(KEYS.playbackVolume, String(v));
+        else return;
+        this.#applyVolume(kind, v);
+    }
+
+    /** Gain 0, or back to where it was (`AudioDevices::setCaptureMuted`). */
+    setMuted(kind: 'capture' | 'playback', muted: boolean): void {
+        this.setVolume(kind, muted ? 0 : this.#unmuted[kind]);
+    }
+
+    /** What the next `getUserMedia` should ask for; `""` for the default. */
+    inputs(): { capture: string; camera: string } {
+        if (this.#state.engine !== 'remote') return { capture: '', camera: '' };
+        return { capture: this.#state.capture.id, camera: this.#state.camera.id };
+    }
+
+    /**
+     * What a page element playing the peer should be set to. Unity with the
+     * native engine, where the gain is applied in the backend and the page
+     * plays nothing.
+     */
+    playback(): { volume: number; sinkId: string } {
+        if (this.#state.engine !== 'remote') return { volume: 1, sinkId: '' };
+        return { volume: this.#state.playback.volume, sinkId: this.#state.playback.id };
+    }
+
+    // -- native --------------------------------------------------------
+
+    async #refreshNative(): Promise<void> {
+        // All at once, as `AudioDevices::refresh` fires its five tokens; each
+        // one that fails leaves what is shown alone (`handleError`).
+        const ask = <T>(p: Promise<T>, then: (v: T) => void) =>
+            p.then(then, (err: unknown) => console.warn('anotherim: a device read did not answer:', message(err)));
+        await Promise.all([
+            ask(this.api.audioEnumerateDevices(), (d) => {
+                this.#patchEndpoint('capture', { devices: options(d?.capture) });
+                this.#patchEndpoint('playback', { devices: options(d?.playback) });
+            }),
+            ask(this.api.audioGetPreferredDevice('capture'), (id) => this.#applyDevice('capture', str(id))),
+            ask(this.api.audioGetPreferredDevice('playback'), (id) => this.#applyDevice('playback', str(id))),
+            ask(this.api.audioGetVolume('capture'), (v) => this.#applyVolume('capture', num(v, 1))),
+            ask(this.api.audioGetVolume('playback'), (v) => this.#applyVolume('playback', num(v, 1))),
+            ask(this.api.videoEnumerateCameras(), (cams) => this.#patchEndpoint('camera', { devices: options(cams) })),
+            ask(this.api.videoGetPreferredCamera(), (id) => this.#applyDevice('camera', str(id))),
+        ]);
+    }
+
+    // -- the browser's -------------------------------------------------
+
+    async #refreshBrowser(): Promise<void> {
+        const enumerate = this.#browser.enumerate;
+        if (!enumerate) return;
+        let list: MediaDeviceInfo[];
+        try {
+            list = await enumerate();
+        } catch (err) {
+            console.warn('anotherim: enumerateDevices failed:', message(err));
+            return;
+        }
+        const by: Record<DeviceKind, DeviceOption[]> = { capture: [], playback: [], camera: [] };
+        const words: Record<DeviceKind, string> = { capture: 'Microphone', playback: 'Speaker', camera: 'Camera' };
+        for (const d of list) {
+            const kind = browserKind(d.kind);
+            // Before permission a browser may list a device with no id at
+            // all, which would collide with "System default"; Chromium's
+            // `default` and `communications` entries are that same default
+            // under another name, and the picker has its own.
+            if (!kind || !d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+            // Labels are empty until the page has been given a device.
+            by[kind].push({ id: d.deviceId, name: d.label || `${words[kind]} ${by[kind].length + 1}` });
+        }
+        for (const kind of ['capture', 'playback', 'camera'] as const) this.#patchEndpoint(kind, { devices: by[kind] });
+    }
+
+    #setEngine(engine: MediaEngine | ''): void {
+        this.#stopWatching?.();
+        this.#stopWatching = undefined;
+        const remote = engine === 'remote';
+        this.#state = {
+            engine,
+            capture: { ...this.#state.capture, pickable: true, adjustable: !remote },
+            playback: { ...this.#state.playback, pickable: !remote || this.#browser.canPickSpeaker, adjustable: true },
+            camera: { ...this.#state.camera, pickable: true, adjustable: false },
+        };
+        if (remote) {
+            this.#state = {
+                ...this.#state,
+                capture: { ...this.#state.capture, id: this.#load(KEYS.capture) },
+                playback: {
+                    ...this.#state.playback,
+                    id: this.#browser.canPickSpeaker ? this.#load(KEYS.playback) : '',
+                    volume: num(this.#load(KEYS.playbackVolume) || '1', 1),
+                },
+                camera: { ...this.#state.camera, id: this.#load(KEYS.camera) },
+            };
+            if (this.#state.playback.volume > 0) this.#unmuted.playback = this.#state.playback.volume;
+            this.#stopWatching = this.#browser.onDeviceChange(() => void this.#refreshBrowser());
+        }
+        this.#emit();
+    }
+
+    #nativeOnly(fn: () => void): void {
+        if (this.#state.engine === 'native') fn();
+    }
+
+    #applyDevice(kind: DeviceKind | '', id: string): void {
+        if (!kind || this.#state[kind].id === id) return;
+        this.#patchEndpoint(kind, { id });
+    }
+
+    #applyVolume(kind: DeviceKind | '', volume: number): void {
+        if (kind !== 'capture' && kind !== 'playback') return;
+        if (volume > 0) this.#unmuted[kind] = volume;
+        if (this.#state[kind].volume === volume) return;
+        this.#patchEndpoint(kind, { volume });
+        if (kind === 'capture') this.hooks.onCaptureVolume?.(volume);
+    }
+
+    #patchEndpoint(kind: DeviceKind, part: Partial<Endpoint>): void {
+        this.#state = { ...this.#state, [kind]: { ...this.#state[kind], ...part } };
+        this.#emit();
+    }
+
+    #emit(): void {
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+
+    #load(key: string): string {
+        try {
+            return this.#browser.storage?.getItem(key) ?? '';
+        } catch {
+            return '';
+        }
+    }
+
+    #store(key: string, value: string): void {
+        try {
+            this.#browser.storage?.setItem(key, value);
+        } catch {
+            // A private window or blocked storage: the pick holds for this page.
+        }
+    }
+}
+
+/**
+ * The store's one `CallDevices`, made on first use and wired into the call
+ * engine: the remote picks become its `getUserMedia` constraints, and a
+ * native microphone at gain 0 is what "muted" means on every card.
+ */
+export function callDevices(store: Store): CallDevices {
+    return store.feature('call-devices', (s) => {
+        const engine = s.callEngine;
+        const d = new CallDevices(s.backend, s.api, {
+            engine: () => s.state.mediaEngine,
+            onInputChange: (kind) => engine.swapInput(kind),
+            onCaptureVolume: (v) => engine.markMuted(v === 0),
+        });
+        engine.useInputs(() => d.inputs());
+        s.onConnected(() => void d.refresh());
+        void d.refresh();
+        return d;
+    });
+}
+
+function endpoint(): Endpoint {
+    return { devices: [], id: '', volume: 1, pickable: true, adjustable: true };
+}
+
+function browserDefaults(): BrowserDevices {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    let storage: BrowserDevices['storage'] = null;
+    try {
+        storage = typeof localStorage !== 'undefined' ? localStorage : null;
+    } catch {
+        storage = null;
+    }
+    return {
+        enumerate: md?.enumerateDevices ? () => md.enumerateDevices() : null,
+        // WebKitGTK has no `setSinkId`, and the picker is hidden there rather
+        // than offered and ignored.
+        canPickSpeaker: typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype,
+        onDeviceChange: (fn) => {
+            if (!md?.addEventListener) return () => undefined;
+            md.addEventListener('devicechange', fn);
+            return () => md.removeEventListener('devicechange', fn);
+        },
+        storage,
+    };
+}
+
+function browserKind(k: MediaDeviceKind): DeviceKind | '' {
+    return k === 'audioinput' ? 'capture' : k === 'audiooutput' ? 'playback' : k === 'videoinput' ? 'camera' : '';
+}
+
+/** The backend's rows as picker entries; one with no id is the default, which the picker already has. */
+function options(rows: Array<AudioDevice | CameraDevice> | undefined): DeviceOption[] {
+    if (!Array.isArray(rows)) return [];
+    return rows.filter((r) => r && r.id).map((r) => ({ id: String(r.id), name: r.name || String(r.id) }));
+}
+
+function kindOf(a: Record<string, JsonValue>): 'capture' | 'playback' | '' {
+    const k = str(a.kind);
+    return k === 'capture' || k === 'playback' ? k : '';
+}
+
+function str(v: unknown): string {
+    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}
+
+/** The setting table hands volumes back as text ("0.5"), the events as numbers. */
+function num(v: unknown, fallback: number): number {
+    const n = typeof v === 'number' ? v : Number.parseFloat(str(v));
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+}
+
+function message(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
