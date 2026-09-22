@@ -207,7 +207,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - `conn ConnError {acc}` → state `conn-error`
     - `conn Disconnected` (used by `ChatModel`) → offline
 - **JS:** partial. Selecting an account, adding one and the connection dot exist. No enable/disable/remove menu, no enabled state, and `Enabled`/`Disabled` are not handled.
-- **Status:** done except the badge on the list header (`AccountBadge.qml`; the list header is `chat-list.ts`'s). `state/accounts.ts` holds enabled-ness (`account list {enabled:1}`), `auth-error`/`conn-error` as states, "checking" until known, and pulls `State` and `ConnError` on attach. The words are in the badge's tooltip and the menu's subtitle, since the rail is too narrow for them; clicking the account already shown opens its menu, the touch way in.
+- **Status:** done, the list header's badge included (`chat-list.ts`: "Chats", the account, its avatar and dot; a click opens the account menu). `state/accounts.ts` holds enabled-ness (`account list {enabled:1}`), `auth-error`/`conn-error` as states, "checking" until known, and pulls `State` and `ConnError` on attach. The words are in the badge's tooltip and the menu's subtitle, since the rail is too narrow for them; clicking the account already shown opens its menu, the touch way in.
 
 ### A9. Backend notices and global errors — size S
 - **Qt behaviour:** a banner when the backend cannot start or is reconnecting. Events on module `error` (`{message}`) are shown as a backend error.
@@ -787,3 +787,30 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 - Keyboard inset handling (`ChatPage.keyboardInset`).
 - Native splash hiding.
 - Full-screen sheets used instead of windows (`Theme.mobile`).
+
+## O. Frames the iOS port added to the backend (2026-09-23)
+
+Not the Qt client's, so not in the surface above, but a browser page has the
+same needs at `pagehide`/`visibilitychange` and on `online`/`offline`:
+
+- `conn suspend {acc?}` / `conn resume {acc?}` / `conn networkChanged {acc?}`
+  / `conn setActive {active:0|1, acc?}` — notifies or requests; with no `acc`
+  every live account, replying with the count reached. `suspend` drops the
+  socket without a footer so the server keeps the session and delivers on
+  `resume`; `setActive` is XEP-0352, remembered across reconnects. Event
+  `conn Features {acc, features:[ns…]}` on every ready; `conn State` gains
+  `suspended`.
+- `calls history {acc, limit?:50, before?:<ts>}` → message rows whose
+  `content.type == "call"`, newest first.
+- `caps serverFeatures {acc}` → list, `caps serverIdentities {acc}` → list of
+  `{category, type, name}`; event `caps ServerFeatures {acc, features,
+  identities}`.
+- `account unregister {acc}` — XEP-0077 removal at the server; then
+  `account remove`.
+- `message clearHistory {acc, chat?}` → rows removed; events
+  `message Cleared {acc, jid}` and `chatlist Changed`.
+- `message chatState {acc, chat, state}` (XEP-0085, `send_chat_states`
+  setting); event `message ChatState {acc, jid, state}`.
+- XEP-0447/0448 shares are read and sent; nothing changes on the wire for a
+  host, the attachment rows look the same. XEP-0490 read points are published
+  from `markDisplayed` and applied from siblings without any new frame.
