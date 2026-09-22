@@ -30,6 +30,14 @@
         "icon": [
             "icons/icon.png"
         ],
-        "licenseFile": "../LICENSE"
-    }
+        "licenseFile": "../LICENSE",
+        "linux": {
+            "deb": {
+                "files": {
+                    "/usr/share/dbus-1/services/im.another.desktop.service": "dbus/im.another.desktop.service"
+                }
+            }
+        }
+    },
+    "mainBinaryName": "anotherim"
 }

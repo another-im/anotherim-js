@@ -5,7 +5,7 @@ Three situations, three mechanisms, one UI:
 | where | while the app runs | while it does not |
 |---|---|---|
 | browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → fpush → the browser's push service → `sw.js` |
-| desktop (Tauri) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | not yet (see "Left to do") |
+| desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → fpush → the distributor → the shell's connector, which the distributor starts |
 
 Whatever shows a notice, it is one per chat, replaced as messages arrive,
 withdrawn on `message <OwnRead>` (read here, in another tab, or on another
@@ -55,6 +55,29 @@ envelope, IndexedDB store, notice text), `ui/src/state/notifications.ts`
 `ui/test/envelope.test.ts` (against a vector sealed outside WebCrypto, the way
 `mod_fpush_crypto.erl` seals), another-fpush's `fpush-webpush` tests.
 
+## The desktop, through UnifiedPush
+
+A UnifiedPush distributor (KUnifiedPush, ntfy, …) gives an RFC 8030
+endpoint, which is all fpush's webpush module needs, so the desktop
+registers exactly like a browser -- only the subscription is the shell's:
+
+- `src-tauri/src/unifiedpush.rs` serves `org.unifiedpush.Connector2`
+  (D-Bus spec DBUS_0.3.0) on the app's identifier, registers with the
+  distributor (`Register {service, token, vapid}`), and reports the endpoint
+  (`NewEndpoint`) as `unifiedpush://endpoint` to the page, with its P-256 and
+  auth keys and an X25519 key of its own for mod_fpush's envelope; all kept
+  in `unifiedpush.json` (0600) in the app's config directory.
+- The page (`shellEnv` in `state/push.ts`) makes the node from them and
+  declares the target with `pushModule` and that X25519 key, as in a browser.
+- A `Message` is opened in Rust (`src/push_crypto.rs`: RFC 8291, then the
+  envelope -- tested against the same vector the page's test uses) and shown
+  through the same notice code as live messages. Skipped while the window
+  is in front: the live session already said it.
+- While the app is closed the distributor starts it through the D-Bus service
+  file the `.deb` installs (`dbus/im.another.desktop.service`), with
+  `--unifiedpush`: no window, and gone after 90 s unless a notice is clicked.
+- No distributor on the bus: the Notifications sheet says which to install.
+
 ## The installable app
 
 `ui/public/manifest.webmanifest` and the icons (`tools/pwa-icons.sh`, from
@@ -75,11 +98,11 @@ scheme no workers); in `make dev` only with `?sw`.
 
 ## Left to do
 
-- **Desktop wake-ups.** A closed desktop app gets nothing. The route is
-  UnifiedPush: register with a distributor over D-Bus, get an RFC 8030
-  endpoint, and register it through the same fpush module, with the envelope
-  opened by the app. Needs a D-Bus-activatable service and the decrypt path in
-  the shell.
+- **UnifiedPush against a real distributor.** None is installed where this
+  was written; the connector follows the spec text, and its crypto is tested,
+  but the D-Bus half has not met KUnifiedPush or ntfy yet. The AppImage cannot
+  install the service file, so there a closed app is not woken (a running one
+  is). macOS and Windows have no UnifiedPush.
 - **The rig.** another-server's rig does not yet run mod_fpush and
   another-fpush together, so the whole path has not been exercised against a
   real server and a real browser push service; each piece is tested alone.

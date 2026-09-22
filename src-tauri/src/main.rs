@@ -24,6 +24,8 @@ use anotherim_tacky::Tacky;
 
 mod http;
 mod notify;
+mod push_crypto;
+mod unifiedpush;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -105,8 +107,15 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// so `anotherim --transient 1` still gets a throwaway session.
 fn backend_args() -> Vec<String> {
     let mut args = vec!["-transient".to_owned(), "0".to_owned()];
-    args.extend(std::env::args().skip(1));
+    args.extend(std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG));
     args
+}
+
+/// How the D-Bus service file (dbus/) starts the app for a push.
+const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
+
+fn started_for_a_push() -> bool {
+    std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
 }
 
 fn main() {
@@ -138,13 +147,30 @@ fn main() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             notify::listen(app.handle().clone());
+            app.manage(unifiedpush::UnifiedPush::load(app.handle()));
+            unifiedpush::serve(app.handle().clone());
+            if started_for_a_push() {
+                // Started by the UnifiedPush distributor, for a push: no
+                // window unless a notice is clicked, and gone again if none is.
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(90));
+                    let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
+                    if !shown {
+                        handle.exit(0);
+                    }
+                });
+            }
 
             let args = backend_args();
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();

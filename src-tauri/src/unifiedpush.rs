@@ -1,0 +1,344 @@
+//! Pushes for the desktop app while it is closed: a UnifiedPush connector
+//! (D-Bus spec DBUS_0.3.0, `org.unifiedpush.Connector2`).
+//!
+//! A UnifiedPush distributor (KUnifiedPush, ntfy's, …) hands out an RFC 8030
+//! endpoint and delivers what is POSTed to it as RFC 8291-encrypted bytes --
+//! exactly what another-fpush's webpush module sends a browser. So the desktop
+//! registers the way a browser does (ui/src/state/push.ts): the page learns
+//! the service and its VAPID key over XMPP, this module registers with the
+//! distributor and reports the endpoint and the keys, and the page declares
+//! the target through tacky's `push setTarget`.
+//!
+//! When a push arrives this module does what the service worker does in a
+//! browser (ui/src/push/sw.ts): takes the RFC 8291 layer off with the
+//! subscription's P-256 key, opens mod_fpush's sealed summary with the X25519
+//! key, and shows the notice through `notify.rs`. The distributor starts the
+//! app for it when it is not running (the D-Bus service file, `dbus/`), which
+//! is `--unifiedpush`: the window stays hidden and the process leaves again
+//! unless a notice is clicked.
+//!
+//! Keys live in `unifiedpush.json` in the app's config directory, 0600: the
+//! P-256 secret and auth for RFC 8291, the X25519 secret for the envelope,
+//! the distributor's token and endpoint, and which tag is which account.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::push_crypto::{Keys, Public, decrypt_push, notice, open_envelope, summary_fields};
+
+/// The event the page hears an endpoint on (a distributor answers
+/// `Register` at once and sends the endpoint later, by `NewEndpoint`).
+const ENDPOINT_EVENT: &str = "unifiedpush://endpoint";
+
+pub struct UnifiedPush {
+    path: PathBuf,
+    keys: Mutex<Keys>,
+}
+
+impl UnifiedPush {
+    pub fn load(app: &AppHandle) -> Self {
+        let path = app
+            .path()
+            .app_config_dir()
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join("unifiedpush.json");
+        let keys = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Keys>(&b).ok())
+            .filter(|k| !k.p256_secret.is_empty())
+            .unwrap_or_else(Keys::fresh);
+        let up = Self { path, keys: Mutex::new(keys) };
+        up.save();
+        up
+    }
+
+    fn save(&self) {
+        let Ok(keys) = self.keys.lock() else { return };
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_vec_pretty(&*keys) {
+            let _ = write_private(&self.path, &text);
+        }
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut Keys) -> R) -> R {
+        let r = f(&mut self.keys.lock().expect("unifiedpush keys"));
+        self.save();
+        r
+    }
+}
+
+#[cfg(unix)]
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    f.write_all(bytes)
+}
+
+#[cfg(not(unix))]
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
+
+// -- the page's side -----------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct Status {
+    /// Whether a distributor is on the session bus at all.
+    available: bool,
+    distributor: String,
+    #[serde(flatten)]
+    public: Option<Public>,
+}
+
+#[tauri::command]
+pub fn unifiedpush_status(up: State<'_, UnifiedPush>) -> Result<Status, String> {
+    let distributor = platform::distributor().unwrap_or_default();
+    let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
+    Ok(Status { available: !distributor.is_empty(), distributor, public })
+}
+
+/// Register with the distributor for this VAPID key; the endpoint comes as an
+/// `unifiedpush://endpoint` event (and at once when one is already known).
+#[tauri::command]
+pub fn unifiedpush_register(app: AppHandle, vapid: String, up: State<'_, UnifiedPush>) -> Result<(), String> {
+    let distributor = platform::distributor().ok_or("no UnifiedPush distributor is running")?;
+    let token = up.with(|k| {
+        k.distributor = distributor.clone();
+        k.token.clone()
+    });
+    let service = app.config().identifier.clone();
+    platform::register(&distributor, &service, &token, &vapid)?;
+    let public = up.keys.lock().map_err(|_| "lock")?.public()?;
+    if !public.endpoint.is_empty() {
+        let _ = app.emit(ENDPOINT_EVENT, &public);
+    }
+    Ok(())
+}
+
+/// Which account a tag is, so a push can be announced for it.
+#[tauri::command]
+pub fn unifiedpush_map(tag: String, acc: String, up: State<'_, UnifiedPush>) {
+    up.with(|k| {
+        k.tags.insert(tag, acc);
+    });
+}
+
+#[tauri::command]
+pub fn unifiedpush_unregister(up: State<'_, UnifiedPush>) -> Result<(), String> {
+    let (distributor, token) = up.with(|k| {
+        let out = (k.distributor.clone(), k.token.clone());
+        k.endpoint.clear();
+        out
+    });
+    if !distributor.is_empty() {
+        platform::unregister(&distributor, &token);
+    }
+    Ok(())
+}
+
+// -- the connector ---------------------------------------------------------------
+
+/// Serve `org.unifiedpush.Connector2` for the rest of the process.
+pub fn serve(app: AppHandle) {
+    platform::serve(app);
+}
+
+/// A distributor's `Message`: announce it, unless the window is in front and
+/// the live session is doing that already.
+fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
+    let up = app.state::<UnifiedPush>();
+    let keys = match up.keys.lock() {
+        Ok(k) => k.clone(),
+        Err(_) => return,
+    };
+    if token != keys.token {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
+            return;
+        }
+    }
+    let body = match decrypt_push(bytes, &keys) {
+        Ok(b) => b,
+        Err(err) => {
+            eprintln!("anotherim: unifiedpush: {err}");
+            return;
+        }
+    };
+    let acc = keys.tags.get(&body.t).cloned().unwrap_or_default();
+    let summary = body
+        .enc
+        .as_deref()
+        .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
+        .map(|xml| summary_fields(&xml));
+    let (title, text) = notice(&body, &acc, summary.clone());
+    let jid = summary.map(|(s, _)| s).unwrap_or_default();
+    let key = format!("{acc}\u{1f}{jid}");
+    let notices = app.state::<crate::notify::Notices>();
+    let _ = crate::notify::show_for(&notices, key, &title, &text);
+}
+
+fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
+    let up = app.state::<UnifiedPush>();
+    let matched = up.with(|k| {
+        if k.token != token {
+            return false;
+        }
+        k.endpoint = endpoint.to_owned();
+        true
+    });
+    if matched {
+        if let Ok(public) = up.keys.lock().map_err(|_| ()).and_then(|k| k.public().map_err(|_| ())) {
+            let _ = app.emit(ENDPOINT_EVENT, &public);
+        }
+    }
+}
+
+fn on_unregistered(app: &AppHandle, token: &str) {
+    let up = app.state::<UnifiedPush>();
+    up.with(|k| {
+        if k.token == token {
+            k.endpoint.clear();
+        }
+    });
+    let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod platform {
+    use std::collections::HashMap;
+
+    use tauri::AppHandle;
+    use zbus::blocking::Connection;
+    use zbus::zvariant::{OwnedValue, Value};
+
+    const DIST_PREFIX: &str = "org.unifiedpush.Distributor.";
+    const DIST_PATH: &str = "/org/unifiedpush/Distributor";
+    const DIST_IFACE: &str = "org.unifiedpush.Distributor2";
+
+    /// The distributor to use: `$UNIFIEDPUSH_DISTRIBUTOR` when set and
+    /// running, else the only one or the first by name (spec, "Distributor
+    /// selection"; a picker is for later).
+    pub fn distributor() -> Option<String> {
+        let conn = Connection::session().ok()?;
+        let reply = conn
+            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
+            .ok()?;
+        let mut names: Vec<String> = reply.body().deserialize::<Vec<String>>().ok()?;
+        names.retain(|n| n.starts_with(DIST_PREFIX));
+        names.sort();
+        if let Ok(wanted) = std::env::var("UNIFIEDPUSH_DISTRIBUTOR") {
+            let full = if wanted.starts_with(DIST_PREFIX) { wanted } else { format!("{DIST_PREFIX}{wanted}") };
+            if names.contains(&full) {
+                return Some(full);
+            }
+        }
+        names.into_iter().next()
+    }
+
+    pub fn register(distributor: &str, service: &str, token: &str, vapid: &str) -> Result<(), String> {
+        let conn = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
+        let mut args: HashMap<&str, Value<'_>> = HashMap::new();
+        args.insert("service", Value::from(service));
+        args.insert("token", Value::from(token));
+        args.insert("description", Value::from("New messages and calls"));
+        if !vapid.is_empty() {
+            args.insert("vapid", Value::from(vapid));
+        }
+        let reply = conn
+            .call_method(Some(distributor), DIST_PATH, Some(DIST_IFACE), "Register", &(args,))
+            .map_err(|e| format!("Register failed: {e}"))?;
+        let out: HashMap<String, OwnedValue> = reply.body().deserialize().map_err(|e| e.to_string())?;
+        let get = |k: &str| out.get(k).and_then(|v| String::try_from(v.clone()).ok()).unwrap_or_default();
+        if get("success") == "REGISTRATION_SUCCEEDED" {
+            Ok(())
+        } else {
+            Err(format!("the distributor refused: {}", get("reason")))
+        }
+    }
+
+    pub fn unregister(distributor: &str, token: &str) {
+        if let Ok(conn) = Connection::session() {
+            let mut args: HashMap<&str, Value<'_>> = HashMap::new();
+            args.insert("token", Value::from(token));
+            let _ = conn.call_method(Some(distributor), DIST_PATH, Some(DIST_IFACE), "Unregister", &(args,));
+        }
+    }
+
+    struct Connector {
+        app: AppHandle,
+    }
+
+    fn string(args: &HashMap<String, OwnedValue>, k: &str) -> String {
+        args.get(k).and_then(|v| String::try_from(v.clone()).ok()).unwrap_or_default()
+    }
+
+    #[zbus::interface(name = "org.unifiedpush.Connector2")]
+    impl Connector {
+        fn message(&self, args: HashMap<String, OwnedValue>) -> HashMap<String, OwnedValue> {
+            let token = string(&args, "token");
+            let bytes: Vec<u8> = args.get("message").and_then(|v| Vec::<u8>::try_from(v.clone()).ok()).unwrap_or_default();
+            super::on_message(&self.app, &token, &bytes);
+            let mut out = HashMap::new();
+            if let Some(id) = args.get("id") {
+                out.insert("id".to_owned(), id.clone());
+            }
+            out
+        }
+
+        fn new_endpoint(&self, args: HashMap<String, OwnedValue>) -> HashMap<String, OwnedValue> {
+            super::on_endpoint(&self.app, &string(&args, "token"), &string(&args, "endpoint"));
+            HashMap::new()
+        }
+
+        fn unregistered(&self, args: HashMap<String, OwnedValue>) -> HashMap<String, OwnedValue> {
+            super::on_unregistered(&self.app, &string(&args, "token"));
+            HashMap::new()
+        }
+    }
+
+    /// Own the app id on the session bus and serve the connector there, for
+    /// the life of the process.
+    pub fn serve(app: AppHandle) {
+        let name = app.config().identifier.clone();
+        std::thread::Builder::new()
+            .name("unifiedpush".into())
+            .spawn(move || {
+                let conn = zbus::blocking::connection::Builder::session()
+                    .and_then(|b| b.name(name.as_str()))
+                    .and_then(|b| b.serve_at("/org/unifiedpush/Connector", Connector { app }))
+                    .and_then(|b| b.build());
+                match conn {
+                    // Held, not dropped: the object is served while it lives.
+                    Ok(conn) => loop {
+                        std::thread::park();
+                        let _ = &conn;
+                    },
+                    Err(e) => eprintln!("anotherim: unifiedpush: not serving the connector: {e}"),
+                }
+            })
+            .ok();
+    }
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+mod platform {
+    // UnifiedPush's D-Bus spec is a Linux one; elsewhere there is no
+    // distributor and these say so.
+    pub fn distributor() -> Option<String> {
+        None
+    }
+    pub fn register(_: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
+        Err("UnifiedPush is not available on this platform".into())
+    }
+    pub fn unregister(_: &str, _: &str) {}
+    pub fn serve(_app: tauri::AppHandle) {}
+}

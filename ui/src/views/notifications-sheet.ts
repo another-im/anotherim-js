@@ -122,7 +122,11 @@ export class AimNotificationsSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading="Notifications">${TauriTransport.available() ? this.#desktop() : this.#browser()}</aim-sheet>`;
+        const desktop = TauriTransport.available();
+        return html`<aim-sheet heading="Notifications">
+            ${desktop ? this.#desktop() : nothing}
+            ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
+        </aim-sheet>`;
     }
 
     #desktop() {
@@ -130,6 +134,17 @@ export class AimNotificationsSheet extends LitElement {
             <p>
                 New messages are announced by your desktop while another.im is running, one notice per
                 conversation, and withdrawn once you have read them here or on another device.
+            </p>
+        </section>`;
+    }
+
+    /** The desktop without a UnifiedPush distributor: nothing wakes a closed app. */
+    #noDistributor() {
+        return html`<section>
+            <h3>While another.im is closed</h3>
+            <p>
+                To hear about messages while the app is closed, install a UnifiedPush distributor — KUnifiedPush on
+                KDE, or ntfy — and open this again.
             </p>
         </section>`;
     }
@@ -147,7 +162,7 @@ export class AimNotificationsSheet extends LitElement {
             </section>`;
         }
         return html`<section>
-                <h3>This browser</h3>
+                <h3>${TauriTransport.available() ? 'This device' : 'This browser'}</h3>
                 ${p.permission === 'denied'
                     ? html`<p>
                           Notifications are blocked for this site. Allow them in the browser's site settings,

@@ -176,6 +176,41 @@ describe('Push', () => {
         expect(records.get('a@x')?.node).toBe('');
     });
 
+    it('on the desktop, takes the subscription and the envelope key from the shell', async () => {
+        const shell = {
+            subscribe: vi.fn(async () => ({
+                endpoint: 'https://up.example.org/UP?token=abc',
+                p256dh: 'BSHELL',
+                auth: 'SAUTH',
+                envelope_key: 'X25519PUB=',
+            })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+        };
+        const { transport, push, records } = await setup({ shell, x25519: async () => false });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(shell.subscribe).toHaveBeenCalledWith(VAPID);
+        const tag = records.get('ann@another.im')!.tag;
+        expect(shell.map).toHaveBeenCalledWith(tag, 'ann@another.im');
+        const [args] = transport.calls('push', 'setTarget').at(-1)!;
+        expect(args).toEqual({
+            acc: 'ann@another.im',
+            serviceJid: 'push.another.im',
+            node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag),
+            options: { pushModule: 'webpush', fpushEncryptionPublicKey: 'X25519PUB=' },
+        });
+        transport.answer('push', 'setTarget', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        await push.disable();
+        expect(shell.unsubscribe).toHaveBeenCalled();
+    });
+
     it('encodes the node the way fpush-webpush decodes it', () => {
         const node = encodeNode('https://p.example/x', 'K', 'A', 'T');
         expect(node).not.toMatch(/[+/=]/);

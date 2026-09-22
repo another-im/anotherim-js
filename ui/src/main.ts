@@ -10,6 +10,7 @@ import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { pushOf } from './views/notifications-sheet.js';
+import { Push, shellEnv } from './state/push.js';
 import { traceSink, traceTopics } from './trace.js';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 
@@ -62,7 +63,11 @@ async function main(): Promise<void> {
         'notifications',
         (s) => new Notifications(s, inTauri ? new TauriNotifier(activate) : new WebNotifier(activate)),
     );
-    if (!inTauri) {
+    if (inTauri) {
+        // Push through the shell's UnifiedPush connector, when a distributor runs.
+        const env = await shellEnv();
+        store.feature('push', (st) => new Push(st, env));
+    } else {
         registerServiceWorker(activate);
         pushOf(store);
     }

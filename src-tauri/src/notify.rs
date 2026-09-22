@@ -36,8 +36,13 @@ impl Notices {
 /// Show or replace this chat's notice.
 #[tauri::command]
 pub fn notify_show(key: String, title: String, body: String, notices: State<'_, Notices>) -> Result<(), String> {
+    show_for(&notices, key, &title, &body)
+}
+
+/// The same, for the shell's own callers (a push, `unifiedpush.rs`).
+pub fn show_for(notices: &Notices, key: String, title: &str, body: &str) -> Result<(), String> {
     let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
-    let id = platform::show(previous, &title, &body)?;
+    let id = platform::show(previous, title, body)?;
     if let Some(id) = id {
         notices.ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
     }

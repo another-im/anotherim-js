@@ -27,8 +27,10 @@ import { fromBase64, toBase64 } from '../push/envelope.js';
  *    is the token), and a service worker (`push/sw.ts`) that opens the
  *    envelope with the private key kept in IndexedDB.
  *
- * Not in the desktop shell: its webview has no push service, and the app is
- * a live session while it runs. Its notifications are `notifications.ts`.
+ * The desktop shell has no PushManager; there the subscription is the
+ * shell's UnifiedPush connector's (`shellEnv`, src-tauri/src/unifiedpush.rs),
+ * registered with a distributor on the session bus, and the shell opens the
+ * envelope. Everything from the node on is the same.
  */
 
 export const WEBPUSH_NS = 'urn:another-im:webpush:0';
@@ -68,6 +70,16 @@ export interface PushEnv {
     x25519(): Promise<boolean>;
     keystore: Pick<typeof idbKeystore, 'get' | 'put' | 'remove' | 'all'>;
     enabled: { get(): boolean; set(on: boolean): void };
+    /** In the desktop shell: UnifiedPush instead of the browser's PushManager. */
+    shell?: ShellPush;
+}
+
+/** The desktop shell's UnifiedPush connector, as the page drives it. */
+export interface ShellPush {
+    /** Register for this VAPID key; resolves with the endpoint once the distributor sends it. */
+    subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string }>;
+    map(tag: string, acc: string): Promise<void>;
+    unsubscribe(): Promise<void>;
 }
 
 type Listener = (s: PushState) => void;
@@ -126,6 +138,10 @@ export class Push {
             await this.#env.keystore.put({ ...rec, node: '', service: '' });
             this.#account(rec.acc, 'off', '');
         }
+        if (this.#env.shell) {
+            await this.#env.shell.unsubscribe();
+            return;
+        }
         const reg = await this.#env.registration();
         const sub = await reg?.pushManager.getSubscription();
         await sub?.unsubscribe();
@@ -149,16 +165,28 @@ export class Push {
                 return;
             }
             const { key, module } = await this.#vapidKey(acc, service);
-            const reg = await this.#env.registration();
-            if (!reg) throw new Error('the service worker is not running');
-            const sub = await subscription(reg, key);
-            const json = sub.toJSON();
-            const p256dh = json.keys?.p256dh ?? '';
-            const auth = json.keys?.auth ?? '';
-            if (!json.endpoint || !p256dh || !auth) throw new Error('the browser gave an incomplete subscription');
+            let rec = await this.#record(acc);
+            let endpoint: string;
+            let p256dh: string;
+            let auth: string;
+            if (this.#env.shell) {
+                // The desktop: the shell's UnifiedPush connector holds the
+                // subscription and the envelope key (src-tauri/src/unifiedpush.rs).
+                const sub = await this.#env.shell.subscribe(key);
+                ({ endpoint, p256dh, auth } = sub);
+                rec = { ...rec, publicKey: sub.envelope_key };
+                await this.#env.shell.map(rec.tag, acc);
+            } else {
+                const reg = await this.#env.registration();
+                if (!reg) throw new Error('the service worker is not running');
+                const json = (await subscription(reg, key)).toJSON();
+                endpoint = json.endpoint ?? '';
+                p256dh = json.keys?.p256dh ?? '';
+                auth = json.keys?.auth ?? '';
+            }
+            if (!endpoint || !p256dh || !auth) throw new Error('the push subscription is incomplete');
 
-            const rec = await this.#record(acc);
-            const node = encodeNode(json.endpoint, p256dh, auth, rec.tag);
+            const node = encodeNode(endpoint, p256dh, auth, rec.tag);
             if (rec.node && (rec.node !== node || rec.service !== service)) {
                 // The browser rotated the subscription, or the service moved:
                 // the old registration would push into nothing.
@@ -265,6 +293,60 @@ async function subscription(reg: ServiceWorkerRegistration, key: string): Promis
         await have.unsubscribe();
     }
     return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+}
+
+/**
+ * The desktop shell's environment: supported only when a UnifiedPush
+ * distributor is on the session bus, and no permission to ask -- the shell
+ * shows its own notices.
+ */
+export async function shellEnv(): Promise<PushEnv> {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const { listen } = await import('@tauri-apps/api/event');
+    type Public = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
+    const status = await invoke<{ available: boolean } & Partial<Public>>('unifiedpush_status').catch(() => ({ available: false }));
+    const web = browserEnv();
+    let enabled = web.enabled.get();
+    return {
+        supported: () => status.available,
+        permission: () => 'granted',
+        requestPermission: async () => 'granted',
+        registration: async () => null,
+        x25519: async () => false,
+        keystore: web.keystore,
+        enabled: {
+            get: () => enabled,
+            set: (on) => {
+                enabled = on;
+                web.enabled.set(on);
+            },
+        },
+        shell: {
+            subscribe: (vapid) =>
+                new Promise<Public>((resolve, reject) => {
+                    let off: (() => void) | undefined;
+                    const timer = setTimeout(() => {
+                        off?.();
+                        reject(new Error('the UnifiedPush distributor gave no endpoint'));
+                    }, 30_000);
+                    void listen<Public>('unifiedpush://endpoint', (e) => {
+                        if (!e.payload.endpoint) return;
+                        clearTimeout(timer);
+                        off?.();
+                        resolve(e.payload);
+                    }).then((u) => {
+                        off = u;
+                        return invoke('unifiedpush_register', { vapid });
+                    }).catch((err: unknown) => {
+                        clearTimeout(timer);
+                        off?.();
+                        reject(err instanceof Error ? err : new Error(String(err)));
+                    });
+                }),
+            map: (tag, acc) => invoke('unifiedpush_map', { tag, acc }),
+            unsubscribe: () => invoke('unifiedpush_unregister'),
+        },
+    };
 }
 
 export function browserEnv(): PushEnv {
