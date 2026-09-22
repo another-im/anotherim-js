@@ -118,11 +118,19 @@ PROBE = r"""
 })()
 """
 
-# The screens: (name, width, height, steps). A step is JS run in the page, or
-# (label, js) for a check that must evaluate to true.
+# The screens: (name, width, height, steps[, query]). A step is JS run in the
+# page (then 600ms to settle; "" just waits), or (label, js) for a check that
+# must evaluate to true. `query` is added to the mock's URL, to start it
+# somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
+ACCOUNT_SHEET = f"{OVERLAYS}.querySelector('aim-account-settings').shadowRoot"
+TRUST = f"{ACCOUNT_SHEET}.querySelector('aim-trust-list').shadowRoot"
+PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
+GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
+ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
@@ -147,6 +155,51 @@ SCREENS = [
         f"{LIST}.querySelectorAll('li button')[0].click()",
         ('one pane: the list gives way to the chat', f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).display === 'none'"),
     ]),
+    ('account settings', 1100, 720, [
+        "anotherim.store.ui.open('account-settings', { acc: 'ann@another.im' })",
+        ('the address is shown', f"{ACCOUNT_SHEET}.querySelector('.jid').textContent === 'ann@another.im'"),
+        ('the picture chip hangs over the avatar', f"(() => {{ const r = {ACCOUNT_SHEET}; const a = r.querySelector('.tap').getBoundingClientRect(); const c = r.querySelector('.chip').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
+        ('this device apart, two others listed', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 2"),
+        ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
+        ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
+    ]),
+    ('preferences', 1100, 720, [
+        "anotherim.store.ui.open('preferences')",
+        ('ten palette chips', f"{PREFS}.querySelectorAll('.chip').length === 10"),
+        ('each chip in its own colours', f"getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"duck\"]')).backgroundColor"),
+        ('the chosen option has its dot', f"{PREFS}.querySelector('[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
+    ]),
+    ('preferences phone', 380, 720, [
+        "anotherim.store.ui.open('preferences')",
+        ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
+    ]),
+    ('pin setup', 1100, 720, [
+        "anotherim.store.ui.open('pin-setup', { mode: 'create' })",
+        ('a keypad of eleven keys', f"{PIN_SHEET}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.keys button').length === 11"),
+        ('six dots', f"{PIN_SHEET}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.dots span').length === 6"),
+        ('WebCrypto is there to hash the PIN', "typeof crypto.subtle === 'object'"),
+    ]),
+    ('app lock', 1100, 720, [
+        "const l = anotherim.store.feature('app-lock'); l.setPin('482915').then(() => l.lock())",
+        "",
+        ('the gate is over everything', f"(() => {{ const g = {SHELL}.querySelector('aim-app-lock'); const r = g.getBoundingClientRect(); return !g.hidden && r.width === innerWidth && r.height === innerHeight; }})()"),
+        ('and asks for the PIN', f"{SHELL}.querySelector('aim-app-lock').shadowRoot.textContent.includes('Enter your PIN')"),
+    ]),
+    ('storage gate', 1100, 720, [
+        ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
+        ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
+        ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
+    ], '&storage=pending-encrypt'),
+    ('registration', 1100, 720, [
+        f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
+        f"{ADD}.querySelectorAll('.tab')[1].click()",
+        f"(() => {{ const h = {ADD}.querySelector('#host'); h.value = 'another.im'; h.dispatchEvent(new Event('input')); }})()",
+        f"{ADD}.querySelector('form').requestSubmit()",
+        "",
+        ('the server\'s form, with its CAPTCHA', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('img.media') !== null"),
+        ('no hidden field drawn', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('#f-FORM_TYPE') === null"),
+    ]),
 ]
 
 failures = 0
@@ -158,7 +211,7 @@ def check(name, ok, detail=''):
         failures += 1
 
 
-def run_screen(name, width, height, steps):
+def run_screen(name, width, height, steps, query=''):
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
@@ -206,7 +259,7 @@ def run_screen(name, width, height, steps):
             GLib.timeout_add(1500, next_step)
 
     view.connect('load-changed', loaded)
-    view.load_uri(base)
+    view.load_uri(base + query)
     GLib.timeout_add(30000, loop.quit)
     loop.run()
     win.destroy()
