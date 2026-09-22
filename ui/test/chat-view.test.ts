@@ -1,0 +1,433 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
+import { drafts } from '../src/state/drafts.js';
+import { selection } from '../src/state/selection.js';
+import { Store } from '../src/state/store.js';
+import { counter } from '../src/views/chat-search-bar.js';
+import { runs } from '../src/views/markup.js';
+import { menuItems } from '../src/views/menus.js';
+import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { formatXml } from '../src/views/sheets/message-xml.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/message-row.js';
+import '../src/views/composer.js';
+import '../src/views/overlays.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+const ROOM = 'tacky@conference.another.im';
+
+async function mount<T extends HTMLElement>(el: T): Promise<T> {
+    document.body.appendChild(el);
+    await (el as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete;
+    return el;
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+function row(over: Partial<Message>): Message {
+    return {
+        timestamp: 1,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'hello' },
+        ...over,
+    };
+}
+
+describe('markup', () => {
+    it('counts span offsets in code points, so an emoji ahead does not shift them', () => {
+        const body = '\u{1f986} a bold move';
+        const out = runs(body, [{ type: 'bold', offset: 4, length: 4 }]);
+        expect(out).toEqual([
+            { text: '\u{1f986} a ', types: [] },
+            { text: 'bold', types: ['bold'] },
+            { text: ' move', types: [] },
+        ]);
+    });
+
+    it('carries every span over a piece where spans overlap, and ignores an unknown type', () => {
+        const out = runs('abcdef', [
+            { type: 'bold', offset: 0, length: 4 },
+            { type: 'italic', offset: 2, length: 4 },
+            { type: 'sparkle', offset: 0, length: 6 },
+        ]);
+        expect(out).toEqual([
+            { text: 'ab', types: ['bold'] },
+            { text: 'cd', types: ['bold', 'italic'] },
+            { text: 'ef', types: ['italic'] },
+        ]);
+    });
+});
+
+describe('formatXml', () => {
+    it('lays a stanza out one element a line, keeping a text-only element on one', () => {
+        expect(formatXml('<message xmlns="jabber:client"><body>hi &amp; bye</body><x:y xmlns:x="u"/></message>')).toBe(
+            '<message xmlns="jabber:client">\n  <body>hi &amp; bye</body>\n  <x:y xmlns:x="u"/>\n</message>',
+        );
+    });
+
+    it('hands back what is not well formed as it was', () => {
+        expect(formatXml('<a><b></a>')).toBe('<a><b></a>');
+        expect(formatXml('')).toBe('');
+    });
+});
+
+describe('<aim-message-row> for the chat page', () => {
+    it('draws XEP-0393 spans and the search marks', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            content: { type: 'text', body: 'say it loud', formatting: [{ type: 'bold', offset: 7, length: 4 }] },
+        });
+        el.marks = [{ offset: 0, length: 3 }];
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.m-bold')?.textContent).toBe('loud');
+        expect(el.shadowRoot!.querySelector('.m-match')?.textContent).toBe('say');
+    });
+
+    it('quotes a reply and asks for its target when the quote is tapped', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 9, reply_body: 'the original\nsecond line', reply_author_jid: '' });
+        el.replyAuthor = 'You';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.quote .who')?.textContent).toBe('You');
+        expect(el.shadowRoot!.querySelector('.quote .what')?.textContent).toBe('the original');
+        const asked: unknown[] = [];
+        el.addEventListener('goto-reply', (e) => asked.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.quote')!.click();
+        expect(asked).toEqual([{ ts: 9 }]);
+    });
+
+    it('says where a forward came from, the date read in seconds', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ forward_author: 'mira@example.org', forward_date: 1_700_000_000 });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toMatch(/^Forwarded from mira@example.org, /);
+    });
+
+    it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+        await el.updateComplete;
+        const got: Array<[string, unknown]> = [];
+        for (const name of ['react', 'message-menu']) {
+            el.addEventListener(name, (e) => got.push([name, (e as CustomEvent).detail]));
+        }
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.reaction')!.click();
+        el.shadowRoot!.querySelector('.bubble')!.dispatchEvent(
+            new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 20 }),
+        );
+        expect(got).toEqual([
+            ['react', { ts: 5, emoji: '\u{1f44d}' }],
+            ['message-menu', { ts: 5, x: 10, y: 20, long: false }],
+        ]);
+    });
+
+    it('puts the sender picture at the foot of a run, on the bubble side', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ from_jid: PAVEL });
+        el.avatarAcc = ACC;
+        el.avatarJid = PAVEL;
+        el.showAvatar = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.gutter aim-avatar')).not.toBeNull();
+        el.showAvatar = false;
+        await el.updateComplete;
+        // The gutter stays, so the run's bubbles line up.
+        expect(el.shadowRoot!.querySelector('.gutter')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.gutter aim-avatar')).toBeNull();
+    });
+
+    it('offers Retry on an upload that failed', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.upload = {
+            id: 'up-3', chat: PAVEL, name: 'a.pdf', size: 10, mime: 'application/pdf',
+            preview: '', url: '', loaded: 0, total: 10, error: 'HTTP 413',
+        };
+        await el.updateComplete;
+        const got: unknown[] = [];
+        el.addEventListener('retry-upload', (e) => got.push((e as CustomEvent).detail));
+        [...el.shadowRoot!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Retry')!.click();
+        expect(got).toEqual([{ id: 'up-3' }]);
+    });
+});
+
+describe('<aim-composer> for the chat page', () => {
+    it('draws the banner, the tray and the padlock, and reports each of them', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        el.banner = { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' };
+        el.tray = [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }];
+        el.lock = { on: false };
+        el.value = 'seeded';
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        expect(root.querySelector('textarea')!.value).toBe('seeded');
+        expect(root.querySelector('.lock--off')).not.toBeNull();
+        const got: string[] = [];
+        for (const name of ['cancel-banner', 'unattach', 'toggle-lock', 'lock-menu', 'draft-input']) {
+            el.addEventListener(name, () => got.push(name));
+        }
+        root.querySelector<HTMLButtonElement>('.banner .x')!.click();
+        root.querySelector<HTMLButtonElement>('.tile .x')!.click();
+        root.querySelector<HTMLButtonElement>('.lock')!.click();
+        root.querySelector('.lock')!.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
+        const area = root.querySelector('textarea')!;
+        area.value = 'typed';
+        area.dispatchEvent(new Event('input'));
+        expect(got).toEqual(['cancel-banner', 'unattach', 'toggle-lock', 'lock-menu', 'draft-input']);
+    });
+
+    it('sends with only a file queued, but not while editing', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        el.tray = [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }];
+        await el.updateComplete;
+        const send = el.shadowRoot!.querySelector<HTMLButtonElement>('.send')!;
+        expect(send.disabled).toBe(false);
+        el.editing = true;
+        await el.updateComplete;
+        expect(send.disabled).toBe(true);
+    });
+});
+
+describe('the chat search counter', () => {
+    const base = {
+        open: true, query: 'x', server: false, remoteAvailable: false, hits: [] as Message[],
+        hitIndex: -1, complete: false, searching: false, searched: false, failed: false, focus: 0,
+    };
+    it('reads as Qt\'s does', () => {
+        expect(counter({ ...base, searching: true })).toBe('…');
+        expect(counter({ ...base, searched: true, failed: true })).toBe('!');
+        expect(counter({ ...base, searched: true, complete: true })).toBe('none');
+        expect(counter({ ...base, searched: true, hits: [row({}), row({})], hitIndex: 0 })).toBe('1/2+');
+        expect(counter({ ...base, searched: true, hits: [row({})], hitIndex: 0, complete: true })).toBe('1/1');
+    });
+});
+
+/** The chat page on the mock, as the shell draws it, with every frame kept. */
+async function page(jid = PAVEL) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(jid);
+    const sent: Array<[string, string, Args]> = [];
+    const notify = backend.notify.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        notify(m, n, a);
+    });
+    const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+        view.transfers = s.transfers;
+        view.uploads = s.uploads;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    await mount(view);
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    await mount(overlays);
+    const rows = () => [...view.shadowRoot!.querySelectorAll('aim-message-row')];
+    const rowOf = (ts: number) => rows().find((r) => r.message?.timestamp === ts)!;
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+        overlays.remove();
+    };
+    return { store, view, overlays, frames, rows, rowOf, done };
+}
+
+function rightClick(el: Element) {
+    el.shadowRoot!.querySelector('.bubble')!.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 50, clientY: 60 }),
+    );
+}
+
+describe('<aim-chat-view> with the store', () => {
+    const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && !m.retracted)!;
+    const theirs = HISTORY[PAVEL]![0]!;
+
+    it('opens the message menu with the reaction bar, and a pick reacts', async () => {
+        const { store, frames, rowOf, done } = await page();
+        rightClick(rowOf(theirs.timestamp));
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'View XML']);
+        expect(menu.quick?.emoji).toHaveLength(6);
+        menu.quick!.pick('\u{1f44d}');
+        expect(frames('message', 'react')).toEqual([
+            { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '\u{1f44d}' },
+        ]);
+        await done();
+    });
+
+    it('offers Edit and Delete on an own message, and Delete asks first', async () => {
+        const { store, frames, rowOf, done } = await page();
+        rightClick(rowOf(own.timestamp));
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toContain('Edit');
+        items.find((i) => i.label === 'Delete')!.run();
+        await settle();
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message? This cannot be undone.');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await settle();
+        expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        await done();
+    });
+
+    it('hides Delete in a room', async () => {
+        const { store, done } = await page(ROOM);
+        const chat = CHATS.find((c) => c.jid === ROOM)!;
+        const m = { ...HISTORY[ROOM]!.at(-1)!, is_outgoing: true };
+        const labels = menuItems('message', { acc: ACC, chat, message: m }, store).map((i) => i.label);
+        expect(labels).toContain('Edit');
+        expect(labels).not.toContain('Delete');
+        await done();
+    });
+
+    it('puts up the reply banner from the menu and sends with reply_to_ts', async () => {
+        const { store, view, frames, rowOf, done } = await page();
+        rightClick(rowOf(theirs.timestamp));
+        store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        const area = composer.shadowRoot!.querySelector('textarea')!;
+        area.value = 'it did';
+        area.dispatchEvent(new Event('input'));
+        composer.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(frames('message', 'send')).toEqual([
+            { acc: ACC, chat: PAVEL, body: 'it did', reply_to_ts: theirs.timestamp },
+        ]);
+        await view.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner')).toBeNull();
+        await done();
+    });
+
+    it('keeps a draft with its chat', async () => {
+        const { store, view, done } = await page();
+        drafts(store).setText(ACC, PAVEL, 'for later');
+        await store.openChat('mira@example.org');
+        await view.updateComplete;
+        const area = () => view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!;
+        await view.shadowRoot!.querySelector('aim-composer')!.updateComplete;
+        expect(area().value).toBe('');
+        await store.openChat(PAVEL);
+        await view.updateComplete;
+        await view.shadowRoot!.querySelector('aim-composer')!.updateComplete;
+        expect(area().value).toBe('for later');
+        await done();
+    });
+
+    it('opens the search bar on Ctrl+F in place of the header', async () => {
+        const { store, view, done } = await page();
+        const e = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true });
+        expect(dispatchShortcut(e, store)).toBe(true);
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('aim-chat-search-bar')).not.toBeNull();
+        await done();
+    });
+
+    it('turns the header into the selection bar, and Copy joins the bodies oldest first', async () => {
+        const { store, view, done } = await page();
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        const [a, b] = HISTORY[PAVEL]!;
+        selection(store).toggle(b!);
+        selection(store).toggle(a!);
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('header .count')?.textContent?.trim()).toBe('2 selected');
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Copy"]')!.click();
+        expect(copied).toEqual([
+            'Did the archive relink after the another-zippy trim?\nIt did, once I deleted the old one. Five megabytes smaller.',
+        ]);
+        expect(selection(store).count).toBe(0);
+        await done();
+    });
+
+    it('draws the padlock once the chat\'s state is known; its menu leads to the contact\'s keys', async () => {
+        const { store, view, frames, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        const lock = composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
+        expect(lock).not.toBeNull();
+        lock.click();
+        expect(frames('omemo', 'setEnabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
+        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        const item = store.ui.state.menu!.items[0]!;
+        expect(item.label).toBe('OMEMO keys…');
+        item.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it('draws no padlock in a room', async () => {
+        const { view, done } = await page(ROOM);
+        await settle();
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.lock')).toBeNull();
+        await done();
+    });
+
+    it('says in the chat when a call could not be started', async () => {
+        const { store, view, done } = await page();
+        vi.spyOn(store.api, 'callsStart').mockRejectedValue(new Error('peer has no audio'));
+        store.startCall(PAVEL);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('.notice')?.textContent).toContain('peer has no audio');
+        await done();
+    });
+
+    it('forwards from the sheet to the chat picked', async () => {
+        const { store, overlays, frames, done } = await page();
+        store.ui.open('forward', { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp });
+        await overlays.updateComplete;
+        const sheet = overlays.shadowRoot!.querySelector('aim-forward-sheet')!;
+        await sheet.updateComplete;
+        const targets = [...sheet.shadowRoot!.querySelectorAll('li button')];
+        expect(targets).toHaveLength(CHATS.length - 1);
+        (targets[0] as HTMLButtonElement).click();
+        expect(frames('message', 'forward')).toEqual([
+            { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: CHATS.find((c) => c.jid !== PAVEL)!.jid },
+        ]);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        await done();
+    });
+
+    it('shows the stored stanza, or says there is none', async () => {
+        const { store, overlays, done } = await page();
+        const deleted = HISTORY[PAVEL]!.find((m) => m.retracted)!;
+        store.ui.open('message-xml', { acc: ACC, chat: PAVEL, timestamp: deleted.timestamp });
+        await overlays.updateComplete;
+        await settle();
+        const xml = overlays.shadowRoot!.querySelector('aim-message-xml')!;
+        await xml.updateComplete;
+        expect(xml.shadowRoot!.textContent).toContain('No stanza recorded for this message.');
+        await done();
+    });
+});

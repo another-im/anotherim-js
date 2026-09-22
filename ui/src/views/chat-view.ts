@@ -1,24 +1,48 @@
-import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
+import { authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
+import { chatSearch } from '../state/chat-search.js';
+import { drafts } from '../state/drafts.js';
+import type { HistoryState } from '../state/history.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { selection } from '../state/selection.js';
+import type { Store } from '../state/store.js';
 import type { PendingUpload } from '../state/uploads.js';
+import { QUICK_REACTIONS, canResendPlain, canRetry, retry, viewXml } from './chat-actions.js';
+import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
 import { asDate, shortJid } from './format.js';
+import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
+import './chat-search-bar.js';
 import './composer.js';
 import './message-row.js';
 
+/** How long a call that would not start says so in its chat (`ChatPage.qml`). */
+const NOTICE_MS = 6000;
+
 /**
- * One conversation: a header, the messages, the composer.
+ * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
+ *
+ * Given the store, it is the whole chat page: the history window pages both
+ * ways as the reader scrolls (`state/history.ts`), with a pill over the oldest
+ * edge and a way back to the newest; each chat keeps its draft, reply, edit
+ * and tray (`state/drafts.ts`); a bubble's menu is assembled from
+ * `contribute('message', ...)`; and the chat is marked read while it is being
+ * read. Without one it draws what it is handed and reports what is typed,
+ * which is all a view test of the rows needs.
  *
  * Scroll behaviour is the part worth care. The view sticks to the bottom only
- * while the reader is already there, so a message arriving while they are
- * reading history does not yank the viewport; that check has to happen
- * *before* the DOM updates, which is what `willUpdate` is for.
+ * while the reader is already there *and* the window holds the newest row, so
+ * a message arriving while they are reading history does not yank the
+ * viewport; that check has to happen *before* the DOM updates, which is what
+ * `willUpdate` is for. Anything else -- a page of older rows landing above,
+ * a newer page below -- keeps the row at the top of the viewport where it was.
  */
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
@@ -35,11 +59,18 @@ export class AimChatView extends LitElement {
                     linear-gradient(var(--background), var(--background2));
             }
 
+            /* A drop anywhere on the page is an attachment, so the whole of it says so. */
+            :host([dragging]) {
+                outline: 2px dashed var(--accent);
+                outline-offset: -4px;
+            }
+
             header {
                 display: flex;
                 gap: 10px;
                 align-items: center;
                 padding: 8px var(--gutter);
+                min-height: 56px;
                 background: var(--surface);
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 flex: 0 0 auto;
@@ -48,6 +79,7 @@ export class AimChatView extends LitElement {
             .who {
                 flex: 1;
                 min-width: 0;
+                display: block;
             }
 
             .name {
@@ -65,7 +97,22 @@ export class AimChatView extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            .count {
+                flex: 1;
+                min-width: 0;
+                font-weight: 600;
+            }
+
+            .feed {
+                position: relative;
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
             .scroll {
+                position: relative;
                 flex: 1;
                 overflow-y: auto;
                 padding: 10px 0;
@@ -100,10 +147,112 @@ export class AimChatView extends LitElement {
                 width: 34px;
                 height: 34px;
                 border-radius: var(--radius-control);
+                display: grid;
+                place-items: center;
+                flex: 0 0 auto;
             }
 
-            .icon:hover {
+            .icon:hover:not(:disabled) {
                 background: var(--menu-hover);
+            }
+
+            .icon:disabled {
+                opacity: 0.4;
+                cursor: default;
+            }
+
+            /*
+             * The pill floats over the oldest edge rather than riding along
+             * as the list's first row: content that came and went with the
+             * request would move the very edge the paging measures against.
+             */
+            .older {
+                position: absolute;
+                top: 8px;
+                left: 50%;
+                transform: translateX(-50%);
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                max-width: calc(100% - 96px);
+                height: 26px;
+                padding: 0 10px;
+                border-radius: 13px;
+                background: var(--surface);
+                box-shadow: var(--shadow-raised);
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+                z-index: 2;
+            }
+
+            .older .why {
+                display: block;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .older .retry {
+                color: var(--accent-deep);
+                font-weight: 600;
+                flex: 0 0 auto;
+            }
+
+            .spinner {
+                width: 12px;
+                height: 12px;
+                flex: 0 0 auto;
+                border-radius: 50%;
+                border: 2px solid var(--hairline);
+                border-top-color: var(--accent);
+                animation: spin 0.9s linear infinite;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            .latest {
+                position: absolute;
+                right: 14px;
+                bottom: 12px;
+                width: 38px;
+                height: 38px;
+                border-radius: 50%;
+                display: grid;
+                place-items: center;
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+                box-shadow: var(--shadow-raised);
+                color: var(--text-dim);
+                z-index: 2;
+            }
+
+            .latest:hover {
+                color: var(--text-primary);
+            }
+
+            .notice {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 8px auto 0;
+                width: min(420px, calc(100% - 24px));
+                padding: 8px 8px 8px 12px;
+                border-radius: 8px;
+                background: var(--surface);
+                box-shadow: var(--shadow-raised);
+                border-left: 3px solid var(--negative);
+                font-size: var(--font-size-small);
+                flex: 0 0 auto;
+            }
+
+            .notice span {
+                flex: 1;
+                min-width: 0;
             }
         `,
     ];
@@ -127,29 +276,156 @@ export class AimChatView extends LitElement {
     /** Whether a video call may be offered: only where the page owns the media. */
     @property({ type: Boolean }) videoCalls = false;
 
+    /** The store, which makes this the full chat page; see the class comment. */
+    @property({ attribute: false }) store: Store | null = null;
+
+    @state() private hist: HistoryState | null = null;
+
+    /** Bumped by any of the chat controllers, which are read in render. */
+    @state() private rev = 0;
+
+    /** Whether the viewport shows the last row, for the pill and the read point. */
+    @state() private atBottom = true;
+
+    /** Why a call from here did not start, for a few seconds. */
+    @state() private notice = '';
+
     @query('.scroll') private scroller?: HTMLElement;
+
+    @query('aim-composer') private composer?: AimComposer;
 
     /** Whether the reader was at the bottom when this update began. */
     #wasAtBottom = true;
 
+    /** The row at the top of the viewport before this update, and how far down it sat. */
+    #anchor: { ts: string; offset: number } | null = null;
+
     /** The chat the last render drew, so a switch can jump rather than glide. */
     #drawnJid = '';
 
-    override willUpdate() {
+    /** How many rows the last render drew, and the newest of them. */
+    #drawnRows = 0;
+    #drawnNewest = 0;
+
+    /** A jump that landed, waiting for its row to be laid out. */
+    #jumpTo = 0;
+
+    /** Back to the newest row once the fresh page lands. */
+    #toBottom = false;
+
+    /** The reply or edit the composer last took the caret for. */
+    #composing = '';
+
+    #unsubscribe: Array<() => void> = [];
+    #noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#subscribe();
+        window.addEventListener('focus', this.#reading);
+        document.addEventListener('visibilitychange', this.#reading);
+        this.addEventListener('dragover', this.#onDragOver);
+        this.addEventListener('dragleave', this.#onDragLeave);
+        this.addEventListener('drop', this.#onDrop);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#unsubscribeAll();
+        window.removeEventListener('focus', this.#reading);
+        document.removeEventListener('visibilitychange', this.#reading);
+        this.removeEventListener('dragover', this.#onDragOver);
+        this.removeEventListener('dragleave', this.#onDragLeave);
+        this.removeEventListener('drop', this.#onDrop);
+        clearTimeout(this.#noticeTimer);
+    }
+
+    #subscribe() {
+        this.#unsubscribeAll();
+        const store = this.store;
+        if (!store || !this.isConnected) return;
+        const bump = () => this.rev++;
+        this.hist = store.history.state;
+        this.#unsubscribe = [
+            store.history.subscribe((h) => (this.hist = h)),
+            store.history.onAnchored((ts) => {
+                if (!ts) return;
+                this.#jumpTo = ts;
+                this.requestUpdate();
+            }),
+            drafts(store).subscribe(bump),
+            selection(store).subscribe(bump),
+            chatSearch(store).subscribe(bump),
+            omemoChats(store).subscribe(bump),
+            authors(store).subscribe(bump),
+            store.settings.subscribe((key) => {
+                if (key === 'chat_avatars') bump();
+            }),
+            store.onCallError((acc, jid, why) => {
+                if (acc !== this.acc || jid !== this.chat?.jid) return;
+                this.notice = why || 'The call could not be started';
+                clearTimeout(this.#noticeTimer);
+                this.#noticeTimer = setTimeout(() => (this.notice = ''), NOTICE_MS);
+            }),
+        ];
+        void store.settings.read('chat_avatars').catch(() => '');
+    }
+
+    #unsubscribeAll() {
+        for (const off of this.#unsubscribe) off();
+        this.#unsubscribe = [];
+    }
+
+    override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('store')) this.#subscribe();
+        if (changed.has('chat') && this.chat?.jid !== this.#drawnJid) {
+            this.notice = '';
+            clearTimeout(this.#noticeTimer);
+        }
         const el = this.scroller;
         this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        this.#anchor = el ? topRow(el) : null;
     }
 
     override updated() {
         const el = this.scroller;
-        if (!el) return;
+        if (!el) {
+            this.#drawnJid = this.chat?.jid ?? '';
+            return;
+        }
         const switched = this.chat?.jid !== this.#drawnJid;
         this.#drawnJid = this.chat?.jid ?? '';
-        if (switched) {
+        const atTail = this.hist?.atTail ?? true;
+        // A chat opens empty and fills a moment later; the first rows to
+        // arrive are a jump to the bottom, not a glide past all of them.
+        const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
+        const newest = this.messages.at(-1)?.timestamp ?? 0;
+        const appended = newest !== this.#drawnNewest && this.messages.length - this.#drawnRows <= 2;
+        this.#drawnRows = this.messages.length;
+        this.#drawnNewest = newest;
+        if (switched || firstFill) {
             el.scrollTop = el.scrollHeight;
-        } else if (this.#wasAtBottom) {
-            el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        } else if (this.#jumpTo) {
+            const row = el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`);
+            this.#jumpTo = 0;
+            row?.scrollIntoView({ block: 'center' });
+        } else if (this.#toBottom && this.messages.length && atTail) {
+            this.#toBottom = false;
+            el.scrollTop = el.scrollHeight;
+        } else if (this.#wasAtBottom && atTail) {
+            // A new message glides in; anything bigger is put in place, since a
+            // glide still running when the next page lands aims at a place
+            // that has moved.
+            if (appended) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+            else el.scrollTop = el.scrollHeight;
+        } else if (this.#anchor) {
+            const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
+            if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
+        this.#focusForDraft();
+        // After this update, not inside it: asking for a page changes the
+        // history's state, which would schedule an update from within one.
+        queueMicrotask(() => this.#edges());
     }
 
     override render() {
@@ -158,17 +434,7 @@ export class AimChatView extends LitElement {
         }
         const name = this.chat.name || shortJid(this.chat.jid);
         return html`
-            <header>
-                <aim-avatar .acc=${this.acc} .jid=${this.chat.jid} .name=${name} ?room=${this.chat.groupchat}></aim-avatar>
-                <span class="who">
-                    <div class="name">${name}</div>
-                    <div class="subject">${this.chat.jid}</div>
-                </span>
-                ${this.#callButtons()}
-                <button class="icon" title="Conversation details" @click=${this.#details}>
-                    ${icon('moreHoriz')}<span class="sr-only">Details</span>
-                </button>
-            </header>
+            <header>${this.#header(name)}</header>
             ${this.call
                 ? html`<aim-call-card
                       .acc=${this.acc}
@@ -189,23 +455,115 @@ export class AimChatView extends LitElement {
                       @dismiss-call=${(e: Event) => this.#callAction(e, 'dismiss')}
                   ></aim-call-card>`
                 : nothing}
-            <div class="scroll">${this.#body()}</div>
-            <aim-composer
-                .placeholder=${`Message ${name}`}
-                @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
-                @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
-            ></aim-composer>
+            ${this.notice
+                ? html`<div class="notice" role="alert">
+                      <span>${this.notice}</span>
+                      <button class="icon" title="Dismiss" @click=${() => (this.notice = '')}>
+                          ${icon('close', 16)}<span class="sr-only">Dismiss</span>
+                      </button>
+                  </div>`
+                : nothing}
+            <div class="feed">
+                <div
+                    class="scroll"
+                    @scroll=${this.#onScroll}
+                    @message-menu=${this.#onMessageMenu}
+                    @toggle-select=${this.#onToggleSelect}
+                    @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @react=${this.#onReact}
+                    @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
+                    @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                >
+                    ${this.#body()}
+                </div>
+                ${this.#olderPill()} ${this.#latestButton()}
+            </div>
+            ${this.#composer(name)}
         `;
     }
+
+    // -- header ----------------------------------------------------------
+
+    #header(name: string) {
+        const store = this.store;
+        const sel = store ? selection(store) : null;
+        if (store && sel?.count) return this.#selectionHeader(store);
+        if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
+        const chat = this.chat!;
+        return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat}></aim-avatar>
+            <span class="who">
+                <div class="name">${name}</div>
+                <div class="subject">${chat.jid}</div>
+            </span>
+            ${this.#callButtons()}
+            ${store
+                ? html`<button class="icon" title="Search this chat" @click=${() => chatSearch(store).open()}>
+                      ${icon('search')}<span class="sr-only">Search this chat</span>
+                  </button>`
+                : nothing}
+            <button class="icon" title="Conversation details" @click=${this.#details}>
+                ${icon('moreHoriz')}<span class="sr-only">Details</span>
+            </button>`;
+    }
+
+    /**
+     * "%n selected", and what can be done to them: Copy for any number,
+     * the rest for exactly one -- there is no answering two messages at
+     * once. Every action ends the selection that offered it.
+     */
+    #selectionHeader(store: Store) {
+        const sel = selection(store);
+        const lone = sel.lone;
+        const chat = this.chat!;
+        const act = (fn: (m: Message) => void) => () => {
+            const m = sel.lone;
+            sel.clear();
+            if (m) fn(m);
+        };
+        const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
+            html`<button class="icon" title=${label} @click=${run}>${icon(name)}<span class="sr-only">${label}</span></button>`;
+        return html`${button('Clear selection', 'close', () => sel.clear())}
+            <span class="count" role="status">${sel.count} selected</span>
+            ${lone && !lone.retracted
+                ? button('Reply', 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
+                : nothing}
+            ${lone && canRetry(lone) ? button('Retry', 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
+            ${lone && canResendPlain(lone)
+                ? button(
+                      'Send without encryption',
+                      'lockOpen',
+                      act((m) => store.api.messageResend(this.acc, chat.jid, m.timestamp, true)),
+                  )
+                : nothing}
+            ${lone ? button('View XML', 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
+            ${button('Copy', 'contentCopy', () => {
+                const text = sel.text();
+                sel.clear();
+                void store.ui.copy(text);
+            })}`;
+    }
+
+    // -- the feed --------------------------------------------------------
 
     #body() {
         const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
         if (!this.messages.length && !uploading.length) {
+            if (this.hist?.loadingOlder) return nothing;
             return html`<p class="blank">No messages here yet.</p>`;
         }
+        const store = this.store;
+        const chat = this.chat!;
+        const names = store ? authors(store).names(this.acc, chat.jid) : {};
+        const sel = store ? selection(store) : null;
+        const selecting = !!sel?.count;
+        const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
+        const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
+        const highlight = this.hist?.highlight ?? 0;
         const out = [];
         let lastDay = '';
-        for (const m of this.messages) {
+        const list = this.messages;
+        for (let i = 0; i < list.length; i++) {
+            const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
             if (day !== lastDay) {
                 lastDay = day;
@@ -218,18 +576,33 @@ export class AimChatView extends LitElement {
             if (m.content?.type === 'call') {
                 out.push(
                     html`<aim-call-log-row
+                        data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${this.chat?.groupchat ? '' : (this.chat?.jid ?? '')}
+                        .jid=${chat.groupchat ? '' : chat.jid}
                         ?busy=${this.#busy()}
                     ></aim-call-log-row>`,
                 );
                 continue;
             }
+            const from = m.from_jid ?? '';
+            const next = list[i + 1];
+            // The foot of a run of one sender's messages carries the picture.
+            const runEnd = !next || next.content?.type === 'call' || (next.from_jid ?? '') !== from;
             out.push(
                 html`<aim-message-row
+                    data-ts=${m.timestamp}
                     .message=${m}
                     .transfers=${this.transfers}
-                    ?showNick=${this.chat?.groupchat ?? false}
+                    ?showNick=${chat.groupchat}
+                    .author=${from ? (names[from] ?? '') : ''}
+                    .replyAuthor=${this.#replyAuthor(m, names)}
+                    .avatarAcc=${this.acc}
+                    .avatarJid=${avatars ? from : ''}
+                    ?showAvatar=${runEnd}
+                    ?highlighted=${highlight === m.timestamp}
+                    ?selected=${sel?.has(m.timestamp) ?? false}
+                    ?selecting=${selecting}
+                    .marks=${marks.ts === m.timestamp ? marks.ranges : []}
                 ></aim-message-row>`,
             );
         }
@@ -240,6 +613,270 @@ export class AimChatView extends LitElement {
         }
         return out;
     }
+
+    /** "You" for our own words, else the name tacky resolved, else the JID. */
+    #replyAuthor(m: Message, names: Record<string, string>): string {
+        if (!m.reply_body) return '';
+        const jid = m.reply_author_jid ?? '';
+        if (!jid || jid === this.acc) return 'You';
+        return names[jid] || jid;
+    }
+
+    /**
+     * "Loading", "Offline" -- a page asked with the session down is buffered,
+     * not travelling, so a spinner would claim progress it is not making --
+     * or the error with Retry. Gone once the archive has run dry.
+     */
+    #olderPill() {
+        const h = this.hist;
+        if (!h || !this.store || h.olderExhausted) return nothing;
+        const failed = !!h.loadError;
+        if (!h.loadingOlder && !failed) return nothing;
+        const text = failed ? h.loadError : h.online ? 'Loading' : 'Offline';
+        const retry = () => this.store?.history.retry();
+        return html`<div class="older" role="status">
+            ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}
+            <span class="why">${text}</span>
+            ${failed ? html`<button class="retry" @click=${retry}>Retry</button>` : nothing}
+        </div>`;
+    }
+
+    /** Scrolling up and a jump both leave the newest message a long way back by hand. */
+    #latestButton() {
+        const h = this.hist;
+        if (!h || !this.store || !this.messages.length) return nothing;
+        if (h.atTail && this.atBottom) return nothing;
+        return html`<button class="latest" title="Jump to the latest message" @click=${this.#toLatest}>
+            ${icon('keyboardArrowDown', 22)}<span class="sr-only">Jump to the latest message</span>
+        </button>`;
+    }
+
+    #toLatest = () => {
+        const el = this.scroller;
+        if (!this.store || !el) return;
+        if (this.hist?.atTail) {
+            el.scrollTop = el.scrollHeight;
+            this.#onScroll();
+            return;
+        }
+        this.#toBottom = true;
+        this.store.history.resetToBottom();
+    };
+
+    #onScroll = () => {
+        const el = this.scroller;
+        if (!el) return;
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+        if (atBottom !== this.atBottom) this.atBottom = atBottom;
+        this.#edges();
+    };
+
+    /**
+     * Page when an edge is near: older while there is less than a screenful
+     * of slack above -- which also tops up a first page too short to fill
+     * the view -- and newer below while the window is off the tail. The
+     * controller refuses a second request in a direction, so this can be
+     * asked on every scroll. An empty older page latched the archive as dry;
+     * reaching the very edge is worth one more try, since a `before` cursor
+     * is what reaches past the local rows into the archive.
+     */
+    #edges() {
+        const el = this.scroller;
+        const store = this.store;
+        const h = this.hist;
+        if (!el || !store || !h || !this.messages.length) return;
+        const threshold = Math.max(400, el.clientHeight);
+        if (el.scrollTop < threshold && (!h.olderExhausted || el.scrollTop <= 0)) store.history.loadOlder();
+        if (!h.atTail && el.scrollHeight - el.scrollTop - el.clientHeight < threshold) store.history.loadNewer();
+        this.#reading();
+    }
+
+    /**
+     * Reading is "this chat is on screen, the window is in front, and the
+     * newest message is in view". Anything looser marks a backgrounded tab's
+     * chat read and swallows its notification. The controller drops an
+     * unchanged read point, so this is asked freely.
+     */
+    #reading = () => {
+        const store = this.store;
+        const el = this.scroller;
+        if (!store || !el || !this.hist?.atTail) return;
+        if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight >= 40) return;
+        store.history.markRead();
+    };
+
+    // -- the rows' requests ------------------------------------------------
+
+    #find(ts: number): Message | undefined {
+        return this.messages.find((m) => m.timestamp === ts);
+    }
+
+    /**
+     * A right-click or long press: the menu the features contributed, with
+     * the reaction bar on top. A long press selects its message on the way;
+     * taking any action from the menu drops that selection again.
+     */
+    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number; long: boolean }>) {
+        const store = this.store;
+        const chat = this.chat;
+        const m = this.#find(e.detail.ts);
+        if (!store || !chat || !m) return;
+        const sel = selection(store);
+        if (e.detail.long) sel.arm(m);
+        const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
+            ...i,
+            run: () => {
+                sel.dropArmed();
+                i.run();
+            },
+        }));
+        store.ui.menu({
+            x: e.detail.x,
+            y: e.detail.y,
+            items,
+            quick: m.retracted
+                ? undefined
+                : {
+                      emoji: QUICK_REACTIONS,
+                      mine: Object.entries(m.reactions ?? {})
+                          .filter(([, r]) => r.mine)
+                          .map(([emoji]) => emoji),
+                      pick: (emoji) => {
+                          sel.dropArmed();
+                          store.api.messageReact(this.acc, chat.jid, m.timestamp, emoji);
+                      },
+                  },
+        });
+    }
+
+    #onToggleSelect(e: CustomEvent<{ ts: number }>) {
+        const m = this.#find(e.detail.ts);
+        if (this.store && m) selection(this.store).toggle(m);
+    }
+
+    #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
+        if (!this.store || !this.chat) return;
+        this.store.api.messageReact(this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
+    }
+
+    // -- the composer ------------------------------------------------------
+
+    #composer(name: string) {
+        const store = this.store;
+        const chat = this.chat!;
+        if (!store) {
+            return html`<aim-composer
+                .placeholder=${`Message ${name}`}
+                @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
+                @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
+            ></aim-composer>`;
+        }
+        const d = drafts(store).get(this.acc, chat.jid);
+        return html`<aim-composer
+            .placeholder=${`Message ${name}`}
+            .value=${d.text}
+            .banner=${this.#banner(name)}
+            ?editing=${!!d.editing}
+            .tray=${d.tray}
+            .lock=${this.#lock()}
+            @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
+            @compose=${() => drafts(store).send(this.acc, chat.jid)}
+            @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
+            @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
+            @cancel-banner=${() => {
+                if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
+                else drafts(store).cancelReply(this.acc, chat.jid);
+            }}
+            @toggle-lock=${() => {
+                const s = omemoChats(store).get(this.acc, chat.jid);
+                omemoChats(store).setEnabled(this.acc, chat.jid, !s.enabled);
+            }}
+            @lock-menu=${(e: CustomEvent<{ x: number; y: number }>) => this.#lockMenu(e.detail)}
+        ></aim-composer>`;
+    }
+
+    /**
+     * "Editing message", or "Reply to …" with one line of the target. In a
+     * room the reply names the person rather than the room, which Qt's
+     * banner does not; a room's name says nothing about whom one answers.
+     */
+    #banner(name: string): ComposerBanner | null {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return null;
+        const d = drafts(store).get(this.acc, chat.jid);
+        if (d.editing) return { title: 'Editing message', body: '', cancel: 'Cancel edit' };
+        if (!d.reply) return null;
+        let who = name;
+        if (d.reply.outgoing) who = 'You';
+        else if (chat.groupchat && d.reply.author) {
+            who = authors(store).name(this.acc, chat.jid, d.reply.author).split('/').pop() || name;
+        }
+        return { title: `Reply to ${who}`, body: d.reply.body.split('\n')[0] ?? '', cancel: 'Cancel reply' };
+    }
+
+    /** The padlock: a 1:1 only, and drawn only once the chat's state is known. */
+    #lock(): ComposerLock | null {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || chat.groupchat) return null;
+        const s = omemoChats(store).get(this.acc, chat.jid);
+        return s.known ? { on: s.enabled } : null;
+    }
+
+    /** The keys live behind the control that says whether they are used. */
+    #lockMenu(at: { x: number; y: number }) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        store.ui.menu({
+            x: at.x,
+            y: at.y,
+            items: [
+                {
+                    label: 'OMEMO keys…',
+                    icon: 'fingerprint',
+                    run: () => store.ui.open('contact-details', { acc: this.acc, jid: chat.jid }),
+                },
+            ],
+        });
+    }
+
+    /** The caret goes to the field when a reply or an edit begins. */
+    #focusForDraft() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const d = drafts(store).get(this.acc, chat.jid);
+        const now = d.editing ? `e${d.editing}` : d.reply ? `r${d.reply.ts}` : '';
+        if (now !== this.#composing) {
+            this.#composing = now;
+            if (now) this.composer?.focus();
+        }
+    }
+
+    #onDragOver = (e: DragEvent) => {
+        if (!this.store || !this.chat || !e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        this.toggleAttribute('dragging', true);
+    };
+
+    #onDragLeave = (e: DragEvent) => {
+        // Only leaving the page counts, not moving between its children.
+        if (e.relatedTarget && this.contains(e.relatedTarget as Node)) return;
+        this.toggleAttribute('dragging', false);
+    };
+
+    #onDrop = (e: DragEvent) => {
+        this.toggleAttribute('dragging', false);
+        // The composer takes a drop on itself and says so.
+        if (e.defaultPrevented || !this.store || !this.chat) return;
+        const files = e.dataTransfer?.files;
+        if (!files?.length) return;
+        e.preventDefault();
+        drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
+    };
 
     #send(body: string) {
         this.dispatchEvent(new CustomEvent('send-message', { detail: { body }, bubbles: true, composed: true }));
@@ -306,6 +943,15 @@ export class AimChatView extends LitElement {
             }),
         );
     }
+}
+
+/** The first row whose bottom is below the viewport's top, and its distance from it. */
+function topRow(el: HTMLElement): { ts: string; offset: number } | null {
+    const top = el.scrollTop;
+    for (const row of el.querySelectorAll<HTMLElement>('[data-ts]')) {
+        if (row.offsetTop + row.offsetHeight > top) return { ts: row.dataset.ts ?? '', offset: row.offsetTop - top };
+    }
+    return null;
 }
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });

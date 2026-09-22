@@ -184,6 +184,7 @@ export class AimAppShell extends LitElement {
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
                 <aim-chat-view
+                    .store=${this.store}
                     .acc=${s.activeAccount}
                     .chat=${chat}
                     .messages=${s.messages}

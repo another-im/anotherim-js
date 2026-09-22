@@ -85,3 +85,8 @@ export class Selection {
         for (const fn of [...this.#listeners]) fn();
     }
 }
+
+/** The store's one `Selection`. */
+export function selection(store: Store): Selection {
+    return store.feature('selection', (s) => new Selection(s));
+}

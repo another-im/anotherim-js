@@ -77,3 +77,8 @@ export class AuthorNames {
 function key(acc: string, chat: string): string {
     return `${acc}\n${chat}`;
 }
+
+/** The store's one `AuthorNames`. */
+export function authors(store: Store): AuthorNames {
+    return store.feature('authors', (s) => new AuthorNames(s));
+}

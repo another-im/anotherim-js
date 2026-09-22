@@ -1,11 +1,16 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Attachment, Message, Transfer } from '../protocol/model.js';
+import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { messageAttachments, messageBody } from '../protocol/model.js';
 import type { PendingUpload } from '../state/uploads.js';
-import { clock, hueOf } from './format.js';
+import { clock, hueOf, stamp } from './format.js';
+import { markup, markupStyles } from './markup.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import './avatar.js';
+
+/** How long a touch has to rest on a bubble to count as a long press. */
+const LONG_PRESS_MS = 500;
 
 /**
  * One message. Bubble layout follows the Qt client's `ChatBubble.qml`: own
@@ -13,13 +18,19 @@ import { icon } from './icon.js';
  * stamp and the delivery tick inside the bubble's bottom corner.
  *
  * Every state the backend can report is drawn, because each of them has been a
- * real bug somewhere: an edit, a retraction, a reply, a failed send, reactions,
- * an attachment, and the OMEMO marker.
+ * real bug somewhere: an edit, a retraction, a reply, a forward, a failed
+ * send, reactions, an attachment, and the OMEMO marker.
+ *
+ * The row decides nothing. A right-click or a long press asks for the message
+ * menu (`message-menu`), a tap on the quote asks for its target
+ * (`goto-reply`), a chip asks to toggle that reaction (`react`); the chat view
+ * owns what those mean.
  */
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
         sharedStyles,
+        markupStyles,
         css`
             :host {
                 display: block;
@@ -29,10 +40,34 @@ export class AimMessageRow extends LitElement {
             .row {
                 display: flex;
                 justify-content: flex-start;
+                align-items: flex-end;
+                gap: 8px;
             }
 
             .row--own {
                 justify-content: flex-end;
+            }
+
+            /* A jump landed here: tinted for the length of the fade. */
+            :host([highlighted]) .bubble {
+                box-shadow:
+                    0 0 0 2px var(--accent),
+                    var(--shadow-raised);
+            }
+
+            :host([selected]) {
+                background: var(--selection);
+            }
+
+            :host([selecting]) .bubble {
+                cursor: pointer;
+            }
+
+            /* The sender's picture, in a gutter on the bubble's own side. */
+            .gutter {
+                width: 28px;
+                flex: 0 0 auto;
+                --size: 28px;
             }
 
             .bubble {
@@ -59,22 +94,50 @@ export class AimMessageRow extends LitElement {
                 white-space: pre-wrap;
             }
 
-            /* Tacky keeps a quoted line's "> " marker, so quoting is a colour. */
-            .quote {
-                color: var(--quote);
-            }
-
             .retracted {
                 font-style: italic;
                 color: var(--text-dim);
             }
 
-            .reply {
+            /*
+             * The quoted target, and a forward's origin, above the words: a bar
+             * and a line. Block boxes, so the one-line body can ellipsise.
+             */
+            .quote,
+            .forwarded {
+                display: block;
+                width: 100%;
+                min-width: 0;
                 border-left: 3px solid var(--accent);
-                padding-left: 8px;
+                padding: 0 0 0 8px;
                 margin-bottom: 4px;
-                color: var(--text-dim);
+                text-align: left;
                 font-size: var(--font-size-small);
+            }
+
+            .forwarded {
+                border-left-color: var(--text-dim);
+                color: var(--text-dim);
+                font-style: italic;
+            }
+
+            .quote:hover {
+                background: var(--menu-hover);
+            }
+
+            .quote .who {
+                display: block;
+                color: var(--accent-deep);
+                font-weight: 600;
+            }
+
+            .quote .what,
+            .forwarded {
+                display: block;
+                color: var(--text-dim);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .meta {
@@ -108,6 +171,10 @@ export class AimMessageRow extends LitElement {
                 background: var(--field);
                 border: var(--hairline-width) solid var(--hairline);
                 font-size: var(--font-size-small);
+            }
+
+            .reaction:hover {
+                border-color: var(--text-dim);
             }
 
             .reaction--mine {
@@ -192,8 +259,33 @@ export class AimMessageRow extends LitElement {
 
     @property({ attribute: false }) message: Message | null = null;
 
-    /** True in a groupchat, where the sender's nickname is worth a line. */
+    /** True in a groupchat, where the sender's name is worth a line. */
     @property({ type: Boolean }) showNick = false;
+
+    /** The sender's name, as `author get` resolves it; the nick stands in until then. */
+    @property({ type: String }) author = '';
+
+    /** Who wrote the quoted target: "You", or their name. */
+    @property({ type: String }) replyAuthor = '';
+
+    /** The account and JID the gutter's picture is looked up by; empty for no gutter. */
+    @property({ type: String }) avatarAcc = '';
+    @property({ type: String }) avatarJid = '';
+
+    /** The foot of a run of one sender's messages, which is where the picture goes. */
+    @property({ type: Boolean }) showAvatar = false;
+
+    /** A jump landed here. */
+    @property({ type: Boolean, reflect: true }) highlighted = false;
+
+    /** Picked out in selection mode. */
+    @property({ type: Boolean, reflect: true }) selected = false;
+
+    /** Selection mode is on: a tap picks rather than acts. */
+    @property({ type: Boolean, reflect: true }) selecting = false;
+
+    /** The search hit's matched characters, when this row is the hit. */
+    @property({ attribute: false }) marks: TextRange[] = [];
 
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
@@ -208,6 +300,8 @@ export class AimMessageRow extends LitElement {
      */
     @property({ attribute: false }) upload: PendingUpload | null = null;
 
+    #press: ReturnType<typeof setTimeout> | undefined;
+
     override render() {
         if (this.upload) return this.#uploading(this.upload);
         const m = this.message;
@@ -216,25 +310,116 @@ export class AimMessageRow extends LitElement {
         // row that crashes there takes the whole list's update with it.
         if (!m) return nothing;
         const own = m.is_outgoing;
+        const author = this.author || m.nick || '';
+        const gutter = this.avatarJid
+            ? html`<span class="gutter"
+                  >${this.showAvatar
+                      ? html`<aim-avatar .acc=${this.avatarAcc} .jid=${this.avatarJid} .name=${author}></aim-avatar>`
+                      : nothing}</span
+              >`
+            : nothing;
         return html`<div class="row ${own ? 'row--own' : ''}">
-            <div class="bubble">
-                ${this.showNick && !own && m.nick
-                    ? html`<div class="nick" style="--hue:${hueOf(m.nick)}">${m.nick}</div>`
+            ${own ? nothing : gutter}
+            <div
+                class="bubble"
+                @contextmenu=${this.#onContextMenu}
+                @pointerdown=${this.#onPointerDown}
+                @pointerup=${this.#cancelPress}
+                @pointercancel=${this.#cancelPress}
+                @pointermove=${this.#onPointerMove}
+                @click=${this.#onClick}
+            >
+                ${this.showNick && !own && author
+                    ? html`<div class="nick" style="--hue:${hueOf(m.from_jid || author)}">${author}</div>`
                     : nothing}
-                ${m.reply_to_ts ? html`<div class="reply">in reply to ${clock(m.reply_to_ts)}</div>` : nothing}
+                ${m.forward_author && !m.retracted ? this.#forwarded(m) : nothing}
+                ${m.reply_body && !m.retracted
+                    ? html`<button class="quote" title="Go to the message" @click=${this.#gotoReply}>
+                          <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
+                          <span class="what">${m.reply_body.split('\n')[0]}</span>
+                      </button>`
+                    : nothing}
                 ${m.retracted
-                    ? html`<div class="body retracted">This message was retracted.</div>`
-                    : html`<div class="body">${lines(messageBody(m))}</div>`}
+                    ? html`<div class="body retracted">This message was deleted</div>`
+                    : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
                 <div class="meta">
-                    ${m.encryption === 'omemo' ? html`<span title="Encrypted with OMEMO">\u{1f512}</span>` : nothing}
+                    ${m.encryption === 'omemo'
+                        ? html`<span title="Encrypted with OMEMO">${icon('lock', 12)}</span>`
+                        : nothing}
                     ${m.edited ? html`<span title="Edited">edited</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
                 </div>
             </div>
+            ${own ? gutter : nothing}
         </div>`;
+    }
+
+    #body(m: Message) {
+        const text = messageBody(m);
+        if (!text) return nothing;
+        return html`<div class="body">${markup(text, m.content?.formatting ?? [], this.marks)}</div>`;
+    }
+
+    /** "Forwarded from %1, %2", the date in seconds as `forward_date` is. */
+    #forwarded(m: Message) {
+        const when = m.forward_date ? `, ${stamp(m.forward_date * 1_000_000)}` : '';
+        return html`<div class="forwarded">Forwarded from ${m.forward_author}${when}</div>`;
+    }
+
+    // -- the gestures ----------------------------------------------------
+
+    #onContextMenu(e: MouseEvent) {
+        e.preventDefault();
+        this.#menu(e.clientX, e.clientY, false);
+    }
+
+    /**
+     * A touch that rests is a long press: the menu, with the message
+     * selected on the way (`armSelection`). A mouse has the right button.
+     */
+    #onPointerDown(e: PointerEvent) {
+        if (e.pointerType !== 'touch') return;
+        const { clientX: x, clientY: y } = e;
+        this.#cancelPress();
+        this.#press = setTimeout(() => {
+            this.#press = undefined;
+            this.#menu(x, y, true);
+        }, LONG_PRESS_MS);
+    }
+
+    #onPointerMove(e: PointerEvent) {
+        // A finger that travels is scrolling, not pressing.
+        if (this.#press && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) this.#cancelPress();
+    }
+
+    #cancelPress = () => {
+        clearTimeout(this.#press);
+        this.#press = undefined;
+    };
+
+    #onClick(e: Event) {
+        if (!this.selecting || !this.message) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.#fire('toggle-select', { ts: this.message.timestamp });
+    }
+
+    #menu(x: number, y: number, long: boolean) {
+        if (!this.message) return;
+        this.#fire('message-menu', { ts: this.message.timestamp, x, y, long });
+    }
+
+    #gotoReply(e: Event) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('goto-reply', { ts: this.message.timestamp });
+    }
+
+    #fire(name: string, detail: unknown) {
+        this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
     }
 
     /**
@@ -259,7 +444,10 @@ export class AimMessageRow extends LitElement {
             ${t?.state === 'done'
                 ? html`<a class="link" href=${t.src} download=${a.name || 'file'}>Save</a>`
                 : t?.state === 'active'
-                  ? html`<span class="dim">${percent(t)}</span>`
+                  ? html`<span class="dim">${percent(t)}</span>
+                        <button class="link" @click=${() => this.#fire('cancel-download', { url: a.url })}>
+                            Cancel
+                        </button>`
                   : html`<button class="link" @click=${() => this.#load(a)}>
                         ${t?.state === 'failed' ? 'Retry' : 'Download'}
                     </button>`}
@@ -350,7 +538,12 @@ export class AimMessageRow extends LitElement {
                     ? html`<div class="body failed">${u.error}</div>`
                     : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
                 <div class="meta">
-                    <span>${u.error ? 'Not sent' : `Uploading ${percent(u)}`}</span>
+                    <span>${u.error ? 'Upload failed' : `Uploading ${percent(u)}`}</span>
+                    ${u.error
+                        ? html`<button class="link" @click=${() => this.#fire('retry-upload', { id: u.id })}>
+                              Retry
+                          </button>`
+                        : nothing}
                     <button class="link" @click=${() => this.#cancelUpload(u)}>
                         ${u.error ? 'Dismiss' : 'Cancel'}
                     </button>
@@ -380,13 +573,23 @@ export class AimMessageRow extends LitElement {
         if (!entries.length) return nothing;
         return html`<div class="reactions">
             ${entries.map(
-                ([emoji, r]) => html`<span
+                ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
                     title=${r.reactors.join(', ')}
-                    >${emoji} ${r.reactors.length}</span
-                >`,
+                    aria-pressed=${r.mine ? 'true' : 'false'}
+                    @click=${(e: Event) => this.#react(e, emoji)}
+                >
+                    ${emoji} ${r.reactors.length}
+                </button>`,
             )}
         </div>`;
+    }
+
+    /** A chip toggles our own reaction of that kind (`react` is a toggle). */
+    #react(e: Event, emoji: string) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('react', { ts: this.message.timestamp, emoji });
     }
 
     /**
@@ -425,17 +628,6 @@ export class AimMessageRow extends LitElement {
         if (remote === 'delivered') return html`<span title="Delivered">✓✓</span>`;
         return html`<span title="Sent">✓</span>`;
     }
-}
-
-/** Colour a quoted line without parsing markup: the marker is already there. */
-function lines(body: string) {
-    return body
-        .split('\n')
-        .map((line, i) =>
-            line.startsWith('>')
-                ? html`${i ? html`<br />` : nothing}<span class="quote">${line}</span>`
-                : html`${i ? html`<br />` : nothing}${line}`,
-        );
 }
 
 /**

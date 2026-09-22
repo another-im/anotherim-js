@@ -37,6 +37,8 @@ export interface SearchState {
     /** A search has been run for the current query. */
     searched: boolean;
     failed: boolean;
+    /** Bumped by every `open`, so a bar already up takes the caret again. */
+    focus: number;
 }
 
 const CLOSED: SearchState = {
@@ -50,6 +52,7 @@ const CLOSED: SearchState = {
     searching: false,
     searched: false,
     failed: false,
+    focus: 0,
 };
 
 export class ChatSearch {
@@ -91,11 +94,12 @@ export class ChatSearch {
     open(): void {
         const { activeAccount: acc, openChat: chat } = this.#store.state;
         if (!acc || !chat) return;
+        const focus = this.#state.focus + 1;
         if (this.#state.open) {
-            this.#patch({});
+            this.#patch({ focus });
             return;
         }
-        this.#patch({ ...CLOSED, open: true, server: this.#state.server });
+        this.#patch({ ...CLOSED, open: true, server: this.#state.server, focus });
         const asked = ++this.#capsGen;
         this.#store.api.mamFulltextSupported(acc, chat).then(
             (yes) => {
@@ -110,7 +114,7 @@ export class ChatSearch {
         if (!this.#state.open) return false;
         ++this.#capsGen;
         this.#drop();
-        this.#patch({ ...CLOSED, server: this.#state.server });
+        this.#patch({ ...CLOSED, server: this.#state.server, focus: this.#state.focus });
         return true;
     }
 
@@ -275,4 +279,9 @@ export class ChatSearch {
 /** `error` and `complete` are outside the schema, so "1" as often as true. */
 function truthy(v: unknown): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+/** The store's one `ChatSearch`. */
+export function chatSearch(store: Store): ChatSearch {
+    return store.feature('chat-search', (s) => new ChatSearch(s));
 }

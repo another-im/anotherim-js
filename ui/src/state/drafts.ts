@@ -172,3 +172,8 @@ export function label(m: Message): string {
 function key(acc: string, jid: string): string {
     return `${acc}\n${jid}`;
 }
+
+/** The store's one `Drafts`. */
+export function drafts(store: Store): Drafts {
+    return store.feature('drafts', (s) => new Drafts(s));
+}

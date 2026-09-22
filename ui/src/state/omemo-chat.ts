@@ -105,3 +105,8 @@ export class OmemoChats {
 function key(acc: string, jid: string): string {
     return `${acc}\n${jid}`;
 }
+
+/** The store's one `OmemoChats`. */
+export function omemoChats(store: Store): OmemoChats {
+    return store.feature('omemo-chat', (s) => new OmemoChats(s));
+}
