@@ -176,6 +176,23 @@ async function apiOn(transport: StubTransport): Promise<TackyApi> {
 }
 
 describe('uploading a file', () => {
+    it('sends a recorded voice note marked as one, with its length', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        await uploadAndSend(api, 'me@h', 'bob@h', file('voice-1.webm', 'audio/webm'), { kind: 'voice', duration: 4200.4 });
+        const [sent] = transport.notifies('message', 'sendFile');
+        expect(sent).toMatchObject({ acc: 'me@h', chat: 'bob@h', mime: 'audio/webm', kind: 'voice', duration: 4200 });
+    });
+
+    it('marks nothing on an ordinary file', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        await uploadAndSend(api, 'me@h', 'bob@h', file('notes.pdf', 'application/pdf'));
+        const [sent] = transport.notifies('message', 'sendFile');
+        expect(sent).not.toHaveProperty('kind');
+        expect(sent).not.toHaveProperty('duration');
+    });
+
     it('asks for a slot, PUTs to it, and hands the url back to be sent', async () => {
         const transport = new StubTransport();
         const api = await apiOn(transport);

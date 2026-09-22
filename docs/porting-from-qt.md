@@ -451,6 +451,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - Send: `message sendFile {acc, chat, path, kind:"voice", duration:<ms>}`
   - Attachment fields: `kind` ∈ `voice` | `video_note`, `duration` in ms (or an `audio` type with `duration > 0`)
 - **JS:** missing. The browser would record with MediaRecorder, then send through `uploadSlot` + `sendFile` with `kind` and `duration`. Whether the backend's `sendFile` takes `kind`/`duration` alongside `url` has not been checked.
+- **Status:** done in JS. `state/voice-recorder.ts` records with MediaRecorder (Ogg Opus, else WebM Opus, else MP4 AAC -- whatever the engine records), with a level ring; the composer's mic replaces Send while there is nothing to send: hold to record, release to send, slide away or Esc to cancel, a short tap locks the recording. It goes out as an upload through `sendFile` with `kind:"voice"` and `duration` (tacky's `message.tcl` takes both beside `url`). Rows draw `<aim-voice-note>` (play/pause, seek, m:ss) for anything `isVoiceNote`, and play a `video_note` round in place. Differs from Qt: the page records, not the backend (`media recordStart`), so the desktop needs the webview's microphone; a note the engine cannot decode (Ogg on macOS) says Failed.
 
 ### C17. OMEMO padlock in the composer — see F2.
 

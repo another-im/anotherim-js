@@ -120,6 +120,25 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('Good. I still owe you a browser client.'),
             reactions: { '\u{1f44d}': { reactors: ['ann@another.im'], mine: true } },
         }),
+        // A voice note, as tacky stores one: an audio share marked `voice`
+        // with its length, which every client draws as a player.
+        msg({
+            timestamp: NOW - 2 * HOUR + 30 * SECOND,
+            is_outgoing: false,
+            nick: 'Pavel',
+            from_jid: 'pavel@another.im',
+            content: media('', [
+                attachment({
+                    url: 'https://upload.another.im/voice/pavel-1.ogg',
+                    type: 'audio',
+                    name: 'voice-note.ogg',
+                    size: 18_432,
+                    mime: 'audio/ogg',
+                    kind: 'voice',
+                    duration: 7_300,
+                }),
+            ]),
+        }),
         /*
          * Two calls, logged the way the backend logs them: `is_outgoing`
          * false on both -- the content's `direction` is the truth of which

@@ -1,5 +1,9 @@
 import { svg, html, type TemplateResult } from 'lit';
-import { icons, type IconName } from './icons.js';
+import { icons } from './icons.js';
+import { extraIcons } from './icons-extra.js';
+
+const all = { ...icons, ...extraIcons };
+export type IconName = keyof typeof all;
 
 /**
  * One of the Qt client's Material paths, filled with `currentColor` -- the web
@@ -21,6 +25,6 @@ export function icon(name: IconName, size = 20): TemplateResult {
         focusable="false"
         fill="currentColor"
     >
-        ${svg`<path d=${icons[name]}></path>`}
+        ${svg`<path d=${all[name]}></path>`}
     </svg>`;
 }

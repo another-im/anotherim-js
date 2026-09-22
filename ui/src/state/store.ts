@@ -427,6 +427,25 @@ export class Store {
         }
     }
 
+    /**
+     * Send a recorded voice note: an upload like any file's, marked `voice`
+     * with its length so the other side draws a player (`message sendFile`
+     * `-kind voice -duration`, as `ChatModel::sendVoice` sends it).
+     */
+    sendVoice(blob: Blob, durationMs: number): void {
+        const { activeAccount, openChat } = this.#state;
+        if (!activeAccount || !openChat || !blob.size) return;
+        const ext = /ogg/.test(blob.type) ? 'ogg' : /mp4|aac|m4a/.test(blob.type) ? 'm4a' : 'webm';
+        const file = new File([blob], `voice-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`, {
+            type: blob.type || 'audio/webm',
+        });
+        this.#notes.set(file, { kind: 'voice', duration: durationMs });
+        this.#startUpload(activeAccount, openChat, file);
+    }
+
+    /** A recorded note's marking, by the file object, so a retry sends it the same way. */
+    #notes = new WeakMap<File, { kind: 'voice' | 'video_note'; duration: number }>();
+
     #startUpload(acc: string, chat: string, file: File): void {
         const id = `up-${++this.#uploadSeq}`;
         const abort = new AbortController();
@@ -449,6 +468,7 @@ export class Store {
         this.#patch({ uploads: [...this.#state.uploads, pending] });
 
         uploadAndSend(this.api, acc, chat, file, {
+            ...this.#notes.get(file),
             signal: abort.signal,
             onProgress: ({ loaded, total }) =>
                 this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
