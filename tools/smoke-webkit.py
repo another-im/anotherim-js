@@ -151,6 +151,14 @@ SCREENS = [
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
     ]),
+    ('room paging', 1100, 720, [
+        f"{LIST}.querySelectorAll('li button')[1].click()",
+        ('a room opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('scrolling to the top pages older rows in', f"{ROWS}.length > 50"),
+        ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
+        ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
+    ]),
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),

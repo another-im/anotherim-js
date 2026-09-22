@@ -74,6 +74,7 @@ export class ChatSearch {
 
     constructor(store: Store) {
         this.#store = store;
+        this.#chat = store.state.openChat;
         store.subscribe((s) => {
             if (s.openChat === this.#chat) return;
             this.#chat = s.openChat;

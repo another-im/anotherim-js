@@ -20,6 +20,7 @@ export class Selection {
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        this.#chat = store.state.openChat;
         store.subscribe((s) => {
             if (s.openChat !== this.#chat) {
                 this.#chat = s.openChat;

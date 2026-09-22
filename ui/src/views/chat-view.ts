@@ -313,6 +313,10 @@ export class AimChatView extends LitElement {
     /** Back to the newest row once the fresh page lands. */
     #toBottom = false;
 
+    /** A viewport placement waiting for the rows to draw; see `#settle`. */
+    #place: { jump: boolean; glide: boolean } | null = null;
+    #updates = 0;
+
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
 
@@ -382,20 +386,20 @@ export class AimChatView extends LitElement {
             this.notice = '';
             clearTimeout(this.#noticeTimer);
         }
+        // Measured once per placement: while one is waiting on its rows, the
+        // viewport is not yet where it will be, so it is not measured again.
+        if (this.#place) return;
         const el = this.scroller;
         this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         this.#anchor = el ? topRow(el) : null;
     }
 
     override updated() {
+        this.#updates++;
         const el = this.scroller;
-        if (!el) {
-            this.#drawnJid = this.chat?.jid ?? '';
-            return;
-        }
         const switched = this.chat?.jid !== this.#drawnJid;
         this.#drawnJid = this.chat?.jid ?? '';
-        const atTail = this.hist?.atTail ?? true;
+        if (!el) return;
         // A chat opens empty and fills a moment later; the first rows to
         // arrive are a jump to the bottom, not a glide past all of them.
         const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
@@ -403,7 +407,37 @@ export class AimChatView extends LitElement {
         const appended = newest !== this.#drawnNewest && this.messages.length - this.#drawnRows <= 2;
         this.#drawnRows = this.messages.length;
         this.#drawnNewest = newest;
-        if (switched || firstFill) {
+        const p = this.#place ?? { jump: false, glide: true };
+        p.jump ||= switched || firstFill;
+        p.glide &&= appended;
+        if (this.#place) return;
+        this.#place = p;
+        this.#focusForDraft();
+        void this.#settle(el, p);
+    }
+
+    /**
+     * Put the viewport where it belongs once the rows have drawn themselves.
+     *
+     * Each row is an element of its own and renders after this one's
+     * `updated`, so the heights read here straight away would be those of
+     * empty rows: a first page scrolled "to the bottom" of nothing, and a
+     * page of older rows measured before it had pushed anything down. Their
+     * updates are microtasks, so waiting on them costs no painted frame.
+     */
+    async #settle(el: HTMLElement, p: { jump: boolean; glide: boolean }) {
+        // Until a pass of waiting sees no newer update of this element: rows
+        // it added meanwhile are still empty too.
+        let seen: number;
+        do {
+            if (this.isUpdatePending) await this.updateComplete;
+            seen = this.#updates;
+            const rows = [...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row')];
+            await Promise.all(rows.map((r) => r.updateComplete));
+        } while (seen !== this.#updates || this.isUpdatePending);
+        this.#place = null;
+        const atTail = this.hist?.atTail ?? true;
+        if (p.jump) {
             el.scrollTop = el.scrollHeight;
         } else if (this.#jumpTo) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`);
@@ -416,16 +450,13 @@ export class AimChatView extends LitElement {
             // A new message glides in; anything bigger is put in place, since a
             // glide still running when the next page lands aims at a place
             // that has moved.
-            if (appended) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+            if (p.glide) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
             else el.scrollTop = el.scrollHeight;
         } else if (this.#anchor) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
-        this.#focusForDraft();
-        // After this update, not inside it: asking for a page changes the
-        // history's state, which would schedule an update from within one.
-        queueMicrotask(() => this.#edges());
+        this.#onScroll();
     }
 
     override render() {
@@ -684,7 +715,8 @@ export class AimChatView extends LitElement {
         const el = this.scroller;
         const store = this.store;
         const h = this.hist;
-        if (!el || !store || !h || !this.messages.length) return;
+        // Not while rows are still drawing: the viewport is not where it will be.
+        if (!el || !store || !h || !this.messages.length || this.#place) return;
         const threshold = Math.max(400, el.clientHeight);
         if (el.scrollTop < threshold && (!h.olderExhausted || el.scrollTop <= 0)) store.history.loadOlder();
         if (!h.atTail && el.scrollHeight - el.scrollTop - el.clientHeight < threshold) store.history.loadNewer();

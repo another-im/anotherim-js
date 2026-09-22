@@ -233,3 +233,18 @@ describe('ChatSearch', () => {
         await backend.stop();
     });
 });
+
+describe('chat-scoped controllers made while a chat is open', () => {
+    it('keep their state through store changes that are not a switch', async () => {
+        const { backend, store } = await onMock();
+        const search = new ChatSearch(store);
+        const sel = new Selection(store);
+        search.open();
+        sel.toggle(HISTORY[PAVEL]![0]!);
+        store.send('anything that patches the store');
+        await new Promise((r) => setTimeout(r, 20));
+        expect(search.state.open).toBe(true);
+        expect(sel.count).toBe(1);
+        await backend.stop();
+    });
+});
