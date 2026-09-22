@@ -3,6 +3,8 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { contribute } from './menus.js';
+import './new-chat-sheet.js';
+import './invite-sheet.js';
 
 /*
  * The chat list's verbs: the row menu (`ChatRowMenu.qml`), the list's
@@ -95,6 +97,19 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
     if (room) actions.removeBookmark(acc, chat.jid);
     else actions.removeContact(acc, chat.jid);
 }
+
+/*
+ * The ways to someone new, first on the list's overflow menu as they are on
+ * the Qt one. Each opens its sheet on the account the list is showing.
+ */
+contribute('app', 100, (_ctx, store) => {
+    const acc = store.state.activeAccount;
+    const open = (kind: string) => () => store.ui.open(kind, { acc });
+    return [
+        { label: 'New chat\u2026', icon: 'add', disabled: !acc, run: open('new-chat') },
+        { label: 'Invite a contact\u2026', icon: 'qrCode', disabled: !acc, run: open('invite') },
+    ];
+});
 
 /*
  * The list's overflow entries. The Tk list's "Sort by" submenu is flattened

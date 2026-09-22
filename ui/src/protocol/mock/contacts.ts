@@ -210,3 +210,28 @@ mockHandler('message.search', (args, ctx) => {
 });
 
 mockHandler('message.cancel', () => null);
+
+/*
+ * XEP-0379 invitations, as roster.tcl makes and reads them: 27 base64url
+ * characters of token in an `xmpp:` URI, and an accepted one answered with
+ * the inviter's bare JID -- which then asks, and is let in.
+ */
+mockHandler('roster.invite', (_args, ctx) => {
+    const bytes = crypto.getRandomValues(new Uint8Array(20));
+    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `xmpp:${ctx.acc}?roster;preauth=${token}`;
+});
+
+mockHandler('roster.acceptInvite', (args, ctx) => {
+    const m = /^xmpp:([^?]+)(?:\?(.*))?$/.exec(String(args.uri ?? '').trim());
+    if (!m) throw new Error('not an xmpp: URI');
+    const jid = decodeURIComponent(m[1]!).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+$/.test(jid)) throw new Error('the invitation names no account');
+    let chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat) {
+        chat = blank(jid, { source: 'roster', subscription: 'none', ask: 'subscribe' });
+        ctx.chats.push(chat);
+    }
+    publish(ctx, chat);
+    return jid;
+});
