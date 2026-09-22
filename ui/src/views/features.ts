@@ -8,3 +8,4 @@
 import './common-actions.js';
 import './account-settings.js';
 import './app-lock.js';
+import './preferences.js';

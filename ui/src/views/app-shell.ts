@@ -6,6 +6,8 @@ import type { Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
 import './app-lock.js';
+import './backend-notice.js';
+import './pane-divider.js';
 import './storage-gate.js';
 import './call-card.js';
 import './chat-list.js';
@@ -87,7 +89,8 @@ export class AimAppShell extends LitElement {
                 }
 
                 :host([data-pane='chat']) aim-chat-list,
-                :host(:not([data-pane='chat'])) aim-chat-view {
+                :host(:not([data-pane='chat'])) aim-chat-view,
+                aim-pane-divider {
                     display: none;
                 }
             }
@@ -166,6 +169,7 @@ export class AimAppShell extends LitElement {
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
+                <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view
                     .acc=${s.activeAccount}
                     .chat=${chat}
@@ -199,6 +203,7 @@ export class AimAppShell extends LitElement {
                   ></aim-add-account>`
                 : nothing}
             <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
     }

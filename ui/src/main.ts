@@ -9,6 +9,7 @@ import { Store } from './state/store.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { traceSink, traceTopics } from './trace.js';
+import { applyTheme, watchSystemTheme } from './state/theme.js';
 
 /**
  * Boot.
@@ -45,19 +46,10 @@ function pickTransport(): Transport {
     }
 }
 
-/**
- * Follow the system's light/dark preference, as `Theme.qml` does with
- * `systemLight`/`systemDark`, until a palette is picked by hand.
- */
-function applyTheme(): void {
-    const stored = localStorage.getItem('anotherim.theme');
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.dataset.theme = stored ?? (dark ? 'midnight' : 'conversations');
-}
-
 async function main(): Promise<void> {
+    // The system's light or dark palette until one is picked (`state/theme.ts`).
     applyTheme();
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+    watchSystemTheme();
 
     const backend = new Backend(pickTransport());
     const store = new Store(backend);

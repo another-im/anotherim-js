@@ -151,6 +151,8 @@ export class Store {
             ),
         );
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
+        // The autofetch policy follows Preferences as it is changed.
+        this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
     }
 
     get state(): AppState {

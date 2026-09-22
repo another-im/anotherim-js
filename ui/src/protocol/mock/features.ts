@@ -4,3 +4,4 @@
  */
 import './accounts.js';
 import './omemo.js';
+import './preferences.js';

@@ -486,6 +486,26 @@ export class TackyApi {
         return this.backend.request<string>('log', 'getlevel', obj ? { obj } : {});
     }
 
+    /** Start or stop writing the log to a file in the backend's cache dir. */
+    logSetEnabled(enabled: boolean): void {
+        this.backend.notify('log', 'setenabled', { enabled });
+    }
+
+    /** The file the log goes to, or "" when it goes to stderr only. */
+    logGetFile(): Promise<string> {
+        return this.backend.request<string>('log', 'getfile', {});
+    }
+
+    /** The native (WebRTC) loggers: `debug` or `none`. */
+    logSetNativeLevel(level: 'debug' | 'none'): void {
+        this.backend.notify('log', 'setnativelevel', { level });
+    }
+
+    /** What the native loggers are set to; an error means there are none here. */
+    logGetNativeLevel(): Promise<string> {
+        return this.backend.request<string>('log', 'getnativelevel', {});
+    }
+
     /** Put a line of the frontend's own into the backend's log. */
     logWrite(level: string, text: string, obj = 'frontend'): void {
         this.backend.notify('log', 'write', { level, text, obj });
@@ -499,6 +519,17 @@ export class TackyApi {
 
     settingSet(key: string, value: string): void {
         this.backend.notify('setting', 'set', { key, value });
+    }
+
+    // -- media ---------------------------------------------------------
+
+    /**
+     * The media backend actually running (`rtc`, `webrtc`), which only the
+     * backend knows and only after it has tried to open one -- what the
+     * `media_backend` setting resolved to.
+     */
+    mediaBackend(): Promise<string> {
+        return this.backend.request<string>('media', 'backend', {});
     }
 
     // -- audio (calls) -------------------------------------------------
