@@ -434,6 +434,10 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 ### C19. Call notices in the chat — size S
 - **Qt behaviour:** a call that fails to start shows a dismissible banner in that chat (the start error, or "Microphone access is off"), which disappears after 6 s.
 - **JS:** partial. The call card shows state; the `calls start` error reply is only logged.
+- **Status:** state and element done; placing it in the chat page is left to whoever owns `chat-view.ts`.
+  - `Calls.place` catches the `calls start` error reply (the backend's text, as `startFailed` carries it) and, where the page owns the media, reads `navigator.permissions` first so a microphone already refused rings nobody ("Microphone access is off for another.im."). Kept in `AppState.callNotices`, read with `noticeFor(state.callNotices, acc, jid)`, gone after `NOTICE_MS` (6 s) or `store.dismissCallNotice(acc, jid)`.
+  - `<aim-call-notice .text .acc .jid>` (`views/call-notice.ts`) draws it and fires `dismiss-call-notice {acc, jid}`; it draws nothing while `text` is empty.
+  - A `getUserMedia` refusal after the call has a sid is the card's "Call failed" line instead, in words (`mediaErrorText`), not a second notice.
 
 Typing indicators and chat states: **the Qt client has none**, so there is no gap.
 
@@ -607,11 +611,19 @@ Join, leave, force join, rename, remove.
     - Events `audio PreferredDevice {kind, id}`, `audio Volume {kind, volume}`
   - Camera: `video enumerateCameras`, `getPreferredCamera`, `setPreferredCamera {id}`, event `"<PreferredCamera>"`. No QML uses these.
 - **JS:** partial, and a different design: `call-card.ts` inline with page WebRTC (`calls <Media*>` events, local mute and camera). Missing: device pickers and volume. With the `remote` engine this belongs to the browser (`enumerateDevices`/`setSinkId`); with `native` it needs the `audio` frames above, and JS `audioSetVolume` lacks `kind`. Also missing: "Call again" on the live card (the call log row has it). The native video channel maps do not apply to the browser.
+- **Status:** done, with these deviations.
+  - Devices: `state/call-devices.ts` (`callDevices(store)`). `native` sends the `audio`/`video` frames above exactly as `AudioDevices.cpp`/`CameraDevices.cpp` do and hears `PreferredDevice`, `Volume` and `PreferredCamera` (either spelling). `remote` lists `navigator.mediaDevices.enumerateDevices()` (unlabelled devices get "Microphone 2" etc. until permission), passes the pick to `getUserMedia` as an ideal `deviceId`, swaps it onto a live call with `RTCRtpSender.replaceTrack` (or says "used from the next call"), and hides the speaker picker where `HTMLMediaElement.setSinkId` is missing (WebKitGTK). Remote picks are kept in `localStorage`, not tacky's `audio_*` settings, since they name the browser's devices.
+  - Mute is gain 0 with the level remembered, for the native microphone and speaker and the remote speaker. The **remote microphone has no gain slider**: the browser offers none without a WebAudio graph in front of the track; its mute stays the per-call `track.enabled`. With `native`, the card's mute button is the microphone gain, so it mutes every call at once, as in Qt.
+  - The call view is the `call` sheet (`views/call-view.ts`), opened from the card or by answering. **Esc and its close button close the view, not the call**: in Qt the window is the call, here the call lives on in its card. A call that is over is dismissed with its view.
+  - "Call again" is on ended and failed cards and in the view (Qt: failed only, since its ended window closes itself); it redials with video if the call had it and the engine is `remote`.
+  - Not used: `calls setVideo` (JS places native calls as audio only, and the remote camera switch is the local track), `calls setDevices` (Qt's QML does not use it either), the native `VideoTrack`/`VideoPreview` maps.
+  - `reject`/`hangup` now end the card locally as `CallsModel` does, so a sid the backend already forgot cannot ring for ever.
 
 ### G2. Incoming-call dialog — size S
 - **Qt behaviour:** a modal "Incoming (video) call from <peer>" with Answer and Decline; Esc or closing rejects. One per call.
 - **Qt files:** `IncomingCallDialog.qml`, `AppWindows.qml`.
 - **JS:** partial. There is an incoming state on the call card, but no modal and no Esc handling.
+- **Status:** done. `<aim-call-host>` (`views/incoming-call.ts`), mounted once in `app-shell.ts` over everything (z-index 60): one dialog per ringing call, "Incoming (video) call from", "to <acc>" when there are several accounts, focus on arrival. Answer accepts and opens the call view; Decline and Esc reject (a window-wide `Escape` shortcut declines the newest when the dialog lost the focus). Deviation: a click on the scrim does nothing, where closing the Qt window rejects -- a missed click should not decline anyone. The dev mock rings on demand with `anotherim.backend.notify('mock', 'incomingCall', {from, video})`; that call can be declined but not answered (the scripted one at 20 s can).
 
 Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`, so no gap.
 
