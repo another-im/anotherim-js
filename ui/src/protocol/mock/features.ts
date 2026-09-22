@@ -3,3 +3,4 @@
  * One line per feature.
  */
 import './contacts.js';
+import './people.js';

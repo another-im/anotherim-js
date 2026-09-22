@@ -6,6 +6,8 @@ import { contribute } from './menus.js';
 import './new-chat-sheet.js';
 import './invite-sheet.js';
 import './contact-details.js';
+import './find-people-sheet.js';
+import './command-sheet.js';
 
 /*
  * The chat list's verbs: the row menu (`ChatRowMenu.qml`), the list's
@@ -108,6 +110,7 @@ contribute('app', 100, (_ctx, store) => {
     const open = (kind: string) => () => store.ui.open(kind, { acc });
     return [
         { label: 'New chat\u2026', icon: 'add', disabled: !acc, run: open('new-chat') },
+        { label: 'Find people\u2026', icon: 'search', disabled: !acc, run: open('find-people') },
         { label: 'Invite a contact\u2026', icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
 });

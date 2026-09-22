@@ -1,0 +1,206 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { Store } from '../state/store.js';
+import { chatActions } from '../state/chat-actions.js';
+import { displayFormCache } from '../state/forms.js';
+import { PeopleSearch, type PeopleState, type PersonHit, type Service } from '../state/people.js';
+import type { AimDataForm } from './data-form.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { formStyles } from './form-styles.js';
+import { icon } from './icon.js';
+import './avatar.js';
+import './data-form.js';
+import './sheet.js';
+
+/**
+ * "Find people": `FindPeopleSheet.qml`. The directory's own search form
+ * (XEP-0055, whatever fields the service asks), the people it answers with,
+ * and the other ways in beside it -- an invitation to hand over in person,
+ * and each gateway the domain lists, reached through its commands.
+ *
+ * Picking a person opens the chat and asks for their presence, which is what
+ * starting a conversation with a stranger is here (docs/discovery.md).
+ */
+@customElement('aim-find-people-sheet')
+export class AimFindPeopleSheet extends LitElement {
+    static override styles = [
+        sharedStyles,
+        formStyles,
+        css`
+            :host {
+                --sheet-width: 440px;
+            }
+
+            .search-row {
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 10px;
+                margin-bottom: 8px;
+            }
+
+            .busy {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .results {
+                max-height: 300px;
+                overflow-y: auto;
+                margin-bottom: 6px;
+            }
+
+            .rows .icon {
+                color: var(--text-dim);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @property({ type: String }) acc = '';
+
+    @state() private people!: PeopleState;
+
+    #search: PeopleSearch | undefined;
+    #display = displayFormCache();
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#search = new PeopleSearch(this.store, this.acc);
+        this.people = this.#search.state;
+        this.#search.subscribe((s) => (this.people = s));
+        this.#search.refreshServices();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#search?.dispose();
+    }
+
+    override render() {
+        const s = this.people;
+        const search = this.#search!;
+        const dirs = search.directories;
+        const { form, media } = this.#display(s.form);
+        return html`<aim-sheet heading="Find people">
+            ${dirs.length > 1
+                ? html`<label class="field">
+                      <span>Directory</span>
+                      <select
+                          id="directory"
+                          @change=${(e: Event) => search.selectService((e.target as HTMLSelectElement).value)}
+                      >
+                          ${dirs.map((d) => html`<option value=${d.jid} ?selected=${d.jid === s.service}>${d.name || d.jid}</option>`)}
+                      </select>
+                  </label>`
+                : nothing}
+            ${s.servicesKnown && !dirs.length
+                ? html`<p class="caption no-directory">
+                      This service has no directory. Ask for an invitation, or type an address under New chat.
+                  </p>`
+                : nothing}
+            ${form
+                ? html`<aim-data-form
+                          bare
+                          .form=${form}
+                          .media=${media}
+                          @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) =>
+                              search.search(e.detail.values)}
+                      ></aim-data-form>
+                      <div class="search-row">
+                          ${s.busy ? html`<span class="busy">Searching…</span>` : nothing}
+                          <button class="btn search" ?disabled=${s.busy} @click=${this.#submit}>Search</button>
+                      </div>`
+                : s.service && s.busy
+                  ? html`<p class="caption">Asking ${s.service}…</p>`
+                  : nothing}
+            ${s.error ? html`<p class="error">${s.error}</p>` : nothing}
+            ${s.searched && !s.results.length
+                ? html`<p class="caption no-results">
+                      Nobody by that name is listed. They may be unlisted: ask them for an invitation.
+                  </p>`
+                : nothing}
+            ${s.results.length
+                ? html`<ul class="rows results">
+                      ${s.results.map((p) => this.#person(p))}
+                  </ul>`
+                : nothing}
+
+            <div class="rule"></div>
+            <ul class="rows">
+                <li>
+                    <button class="pick invite" @click=${() => this.#elsewhere('invite', {})}>
+                        ${icon('qrCode')}
+                        <span class="two"><span class="l1">Invite someone in person…</span></span>
+                    </button>
+                </li>
+                ${search.gateways.map((g) => this.#gateway(g))}
+            </ul>
+        </aim-sheet>`;
+    }
+
+    #person(p: PersonHit) {
+        const title = p.name || p.jid;
+        return html`<li>
+            <button class="pick person" @click=${() => this.#startChat(p)}>
+                <aim-avatar .acc=${this.acc} .jid=${p.jid} .name=${title}></aim-avatar>
+                <span class="two">
+                    <span class="l1">${title}</span>
+                    ${p.name ? html`<span class="l2">${p.jid}</span>` : nothing}
+                </span>
+                ${icon('personAdd')}
+            </button>
+        </li>`;
+    }
+
+    #gateway(g: Service) {
+        const label = g.type === 'telegram' ? 'Telegram: link your account…' : `${g.name || g.jid} gateway…`;
+        return html`<li>
+            <button
+                class="pick gateway"
+                @click=${() => this.#elsewhere('adhoc', { jid: g.jid, name: g.name })}
+            >
+                ${icon('openInNew')}
+                <span class="two">
+                    <span class="l1">${label}</span>
+                    <span class="l2">${g.jid}</span>
+                </span>
+            </button>
+        </li>`;
+    }
+
+    #submit = () => {
+        const form = this.renderRoot.querySelector<AimDataForm>('aim-data-form');
+        this.#search?.search(form?.answers ?? {});
+    };
+
+    /** A hit is a chat to open and a presence to ask for. */
+    #startChat(p: PersonHit) {
+        chatActions(this.store).addContact(this.acc, p.jid, p.name);
+        void this.store.openChat(p.jid);
+        this.#close();
+    }
+
+    /** The other ways in replace this sheet rather than stack on it, as in Qt. */
+    #elsewhere(kind: string, props: Record<string, unknown>) {
+        this.#close();
+        this.store.ui.open(kind, { acc: this.acc, ...props });
+    }
+
+    #close() {
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    }
+}
+
+registerSheet('find-people', (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-find-people-sheet .store=${store} .acc=${acc}></aim-find-people-sheet>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-find-people-sheet': AimFindPeopleSheet;
+    }
+}
