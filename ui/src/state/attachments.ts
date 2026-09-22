@@ -149,6 +149,25 @@ export class Attachments {
     }
 
     /**
+     * Forget one attachment: stop it, drop the page's copy of the bytes from
+     * the browser's cache, and let its row go back to "Tap to load". The web
+     * `file uncache`, since here the page is where the files are kept.
+     */
+    async forget(url: string): Promise<void> {
+        this.cancel(url);
+        const t = this.#state.get(url);
+        if (t?.src) URL.revokeObjectURL(t.src);
+        this.#state.delete(url);
+        const httpUrl = parseAesgcmUrl(url)?.url ?? url;
+        if (typeof caches === 'undefined') return;
+        try {
+            await (await caches.open(CACHE)).delete(httpUrl);
+        } catch {
+            // No storage to delete from; nothing was kept.
+        }
+    }
+
+    /**
      * Drop every object URL. Called when the open chat changes: the bytes stay
      * in the browser's cache, so coming back re-derives them without a
      * request, and a long session does not accumulate blobs for every picture

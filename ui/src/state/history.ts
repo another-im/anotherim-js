@@ -1,0 +1,528 @@
+import type { Backend } from '../protocol/backend.js';
+import type { JsonValue } from '../protocol/frames.js';
+import type { TackyApi } from '../protocol/api.js';
+import type { GotoResult, Message, TextRange } from '../protocol/model.js';
+
+/**
+ * The open chat's window of history: the web twin of the Qt client's
+ * `ChatModel`, and the frames are its frames.
+ *
+ * The window grows both ways, 50 rows a page, one request per direction in
+ * flight, each tagged `<chat>/<dir>` so a switch can `message cancel` it. A
+ * direction that failed stays quiet until `retry` -- the view asks on every
+ * scroll, and an unreachable archive would otherwise cost a request per
+ * pixel -- and `conn <State> connected` is that retry, never a reload: a
+ * reload empties the window the reader is reading.
+ *
+ * `atTail` is the claim that the window holds the chat's newest row. Live
+ * `<New>` rows are only inserted while it holds and no catch-up is running;
+ * otherwise inserting one would move the "new" cursor past an unfetched run
+ * and leave a gap for ever. They are in the store, and the forward paging or
+ * the catch-up reconcile fetches them.
+ *
+ * Rows are kept oldest first, as the views draw them (Qt keeps them newest
+ * first for its bottom-to-top list; the order is the only difference).
+ */
+
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'goto';
+
+export const PAGE = 50;
+
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup'];
+
+/** A row tinted after a jump lands on it, for as long as `ChatPage.qml`'s fade. */
+export const HIGHLIGHT_MS = 1600;
+
+export interface HistoryState {
+    acc: string;
+    chat: string;
+    groupchat: boolean;
+    messages: Message[];
+    atTail: boolean;
+    /** A catch-up bracket for this chat is open. */
+    catchupBusy: boolean;
+    /** An `init` or `old` page is out: what the "older" pill spins for. */
+    loadingOlder: boolean;
+    /** Why an `init` or `old` page failed, for the pill; "" otherwise. */
+    loadError: string;
+    /** The account's session is up; a page asked offline is buffered, not moving. */
+    online: boolean;
+    /** An older page came back empty: the archive is dry for now. */
+    olderExhausted: boolean;
+    /** The row a jump landed on, tinted until the fade; 0 for none. */
+    highlight: number;
+    /** The search hit whose matched characters are marked, and where. */
+    marks: { ts: number; ranges: TextRange[] };
+}
+
+export interface HistoryHooks {
+    /** The rows changed (any change): the store mirrors them into `AppState`. */
+    onMessages?: (messages: Message[]) => void;
+    /** Rows that are new to the window, for the thumbnails they imply. */
+    onInserted?: (rows: Message[]) => void;
+}
+
+type Listener = (s: HistoryState) => void;
+
+const EMPTY: HistoryState = {
+    acc: '',
+    chat: '',
+    groupchat: false,
+    messages: [],
+    atTail: true,
+    catchupBusy: false,
+    loadingOlder: false,
+    loadError: '',
+    online: false,
+    olderExhausted: false,
+    highlight: 0,
+    marks: { ts: 0, ranges: [] },
+};
+
+export class ChatHistory {
+    #api: TackyApi;
+    #hooks: HistoryHooks;
+    #state: HistoryState = EMPTY;
+    #listeners = new Set<Listener>();
+    #anchored = new Set<(ts: number) => void>();
+    /** Directions with a request out, and the generation that request carries. */
+    #inflight = new Map<HistoryDir, number>();
+    #gen = 0;
+    #failed = new Set<HistoryDir>();
+    #tailTs = 0;
+    /** The last watermark sent; `markRead` never sends one at or below it. */
+    #markedRead = 0;
+    #fade: ReturnType<typeof setTimeout> | undefined;
+
+    constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
+        this.#api = api;
+        this.#hooks = hooks;
+        backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
+        backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
+    }
+
+    get state(): HistoryState {
+        return this.#state;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** Hear where a jump landed (0: nowhere), so the view can scroll to it. */
+    onAnchored(fn: (ts: number) => void): () => void {
+        this.#anchored.add(fn);
+        return () => this.#anchored.delete(fn);
+    }
+
+    /**
+     * Show a chat from its newest page, as `ChatModel::reload` does: what was
+     * out for the previous one is cancelled, and everything learnt about it
+     * -- the tail, the watermark, the failures -- goes with it.
+     *
+     * Resolves when the first page has landed (or failed).
+     */
+    open(acc: string, chat: string, groupchat: boolean, online = false): Promise<void> {
+        this.#cancelAll();
+        clearTimeout(this.#fade);
+        this.#failed.clear();
+        this.#tailTs = 0;
+        this.#markedRead = 0;
+        this.#patch({ ...EMPTY, acc, chat, groupchat, online }, true);
+        if (!acc || !chat) return Promise.resolve();
+        // Re-fires `conn <State>`, so a window opened after the account came
+        // up still learns it is online.
+        this.#api.connPull(acc, 'State');
+        return this.#issue('init');
+    }
+
+    close(): void {
+        void this.open('', '', false);
+    }
+
+    /** Page back from the oldest row, unless that direction failed or is out. */
+    loadOlder(): void {
+        if (!this.#state.messages.length || this.#failed.has('old')) return;
+        void this.#issue('old');
+    }
+
+    /** Page forward from the newest row; nothing to do while at the tail. */
+    loadNewer(): void {
+        if (!this.#state.messages.length || this.#failed.has('new') || this.#state.atTail) return;
+        void this.#issue('new');
+    }
+
+    /** Ask the failed directions again: the pill's Retry and every reconnect. */
+    retry(): void {
+        const failed = [...this.#failed];
+        if (failed.includes('init')) void this.#issue('init');
+        if (!this.#state.messages.length) return;
+        if (failed.includes('old')) void this.#issue('old');
+        if (failed.includes('new')) void this.#issue('new');
+    }
+
+    /** Back to the newest page, after a jump left the tail behind. */
+    resetToBottom(): void {
+        this.#cancelAll();
+        this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
+        void this.#issue('init');
+    }
+
+    /** Land on a message by its stamp -- a search hit, which the store has. */
+    gotoTimestamp(ts: number, source: 'local' | 'remote' = 'local'): void {
+        this.#goto((tag) =>
+            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source }),
+        );
+    }
+
+    /** Land on the message a row answers; a row with no `reply_id` goes nowhere. */
+    gotoReply(ts: number): void {
+        const m = this.#state.messages.find((x) => x.timestamp === ts);
+        if (!m) return;
+        if (!m.reply_id) {
+            this.#announce(0);
+            return;
+        }
+        const replyId = m.reply_id;
+        this.#goto((tag) =>
+            this.#api.messageGotoReply(this.#state.acc, this.#state.chat, {
+                reply_id: replyId,
+                reply_to: m.reply_to ?? '',
+                limit: PAGE,
+                tag,
+            }),
+        );
+    }
+
+    /** Mark one message's matched characters (a search hit); empty clears. */
+    highlightMatches(ts: number, ranges: TextRange[]): void {
+        this.#patch({ marks: ranges.length ? { ts, ranges } : { ts: 0, ranges: [] } });
+    }
+
+    /**
+     * Move the read point to the newest row, which the view calls whenever
+     * the chat is being read: on every new row, scroll and focus. Forward-only
+     * and deduplicated here, so those calls cost nothing when it has not
+     * moved. `markDisplayed` is the wire half, 1:1 only (XEP-0333).
+     */
+    markRead(): void {
+        const { acc, chat, groupchat, messages } = this.#state;
+        if (!acc || !chat) return;
+        const ts = messages.at(-1)?.timestamp ?? 0;
+        if (ts <= 0 || ts <= this.#markedRead) return;
+        this.#markedRead = ts;
+        this.#api.messageMarkOwnRead(acc, chat, ts);
+        if (!groupchat) this.#api.messageMarkDisplayed(acc, chat, ts);
+    }
+
+    /** Whether a direction has a request out (for tests and the pill). */
+    inflight(dir: HistoryDir): boolean {
+        return this.#inflight.has(dir);
+    }
+
+    // -- requests --------------------------------------------------------
+
+    #tag(dir: HistoryDir): string {
+        return `${this.#state.chat}/${dir}`;
+    }
+
+    async #issue(dir: Exclude<HistoryDir, 'goto'>): Promise<void> {
+        const { acc, chat, messages } = this.#state;
+        if (!acc || !chat || this.#inflight.has(dir)) return;
+        this.#clearFailure(dir);
+        const opts: { limit: number; tag: string; before?: number; after?: number } = {
+            limit: PAGE,
+            tag: this.#tag(dir),
+        };
+        if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
+        if (dir === 'new' || dir === 'catchup') opts.after = messages.at(-1)?.timestamp ?? 0;
+        const gen = this.#start(dir);
+        let page: Message[];
+        try {
+            page = await this.#api.messageHistory(acc, chat, opts);
+        } catch (err) {
+            if (this.#inflight.get(dir) !== gen) return;
+            this.#fail(dir, err);
+            return;
+        }
+        if (this.#inflight.get(dir) !== gen) return; // cancelled, or another chat
+        this.#finish(dir);
+        this.#landed(dir, Array.isArray(page) ? page : []);
+    }
+
+    #goto(ask: (tag: string) => Promise<GotoResult>): void {
+        const { acc, chat } = this.#state;
+        if (!acc || !chat) return;
+        // A jump made straight after a switch races that chat's opening page;
+        // the jump is the newer instruction, so every other direction yields.
+        this.#cancelAll();
+        const gen = this.#start('goto');
+        ask(this.#tag('goto')).then(
+            (res) => {
+                if (this.#inflight.get('goto') !== gen) return;
+                this.#finish('goto');
+                const anchor = Number(res?.anchor) || 0;
+                if (anchor && !this.#state.messages.some((m) => m.timestamp === anchor)) {
+                    // A goto slice may not reach the tail, so it is not claimed.
+                    this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
+                    this.#apply(res.messages ?? []);
+                }
+                this.#announce(anchor);
+            },
+            (err: unknown) => {
+                if (this.#inflight.get('goto') !== gen) return;
+                this.#finish('goto');
+                console.warn('anotherim: jump failed:', err instanceof Error ? err.message : String(err));
+            },
+        );
+    }
+
+    #landed(dir: HistoryDir, page: Message[]): void {
+        const before = this.#state.messages.length;
+        if (dir === 'catchup') {
+            // A reconcile page that stops short of the tail has a hole after
+            // it; appending it would walk the reader into old history without
+            // going live, so it is dropped and the jump-to-latest path left.
+            const newest = page.reduce((n, m) => Math.max(n, m.timestamp), 0);
+            if (page.length && newest !== this.#tailTs) return;
+        }
+        this.#apply(page);
+        const added = this.#state.messages.length - before;
+        if (dir === 'init') this.#patch({ atTail: true, olderExhausted: false });
+        if (dir === 'old' && added === 0) this.#patch({ olderExhausted: true });
+        if (dir === 'new' && this.#tailTs && this.#newest() === this.#tailTs) this.#patch({ atTail: true });
+    }
+
+    #announce(anchor: number): void {
+        if (anchor) {
+            clearTimeout(this.#fade);
+            this.#patch({ highlight: anchor });
+            this.#fade = setTimeout(() => this.#patch({ highlight: 0 }), HIGHLIGHT_MS);
+        }
+        for (const fn of [...this.#anchored]) fn(anchor);
+    }
+
+    #start(dir: HistoryDir): number {
+        const gen = ++this.#gen;
+        this.#inflight.set(dir, gen);
+        this.#syncLoading();
+        return gen;
+    }
+
+    #finish(dir: HistoryDir): void {
+        this.#inflight.delete(dir);
+        this.#clearFailure(dir);
+        this.#syncLoading();
+    }
+
+    /**
+     * An errored page is as gone as a lost one. The direction is marked
+     * failed -- not "loaded nothing", which would tell the view the archive
+     * ran dry -- and only the backward ones say why on the pill.
+     */
+    #fail(dir: HistoryDir, err: unknown): void {
+        this.#inflight.delete(dir);
+        this.#failed.add(dir);
+        const why = err instanceof Error ? err.message : String(err);
+        console.warn(`anotherim: chat history (${dir}) failed:`, why);
+        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || 'Could not load' });
+        this.#syncLoading();
+    }
+
+    #clearFailure(dir: HistoryDir): void {
+        if (this.#failed.delete(dir) && this.#failed.size === 0 && this.#state.loadError) {
+            this.#patch({ loadError: '' });
+        }
+    }
+
+    /** Only a request the backend actually has is worth a `cancel`. */
+    #cancel(dir: HistoryDir): void {
+        const { acc } = this.#state;
+        if (acc && this.#inflight.has(dir)) this.#api.messageCancel(acc, this.#tag(dir));
+        this.#inflight.delete(dir);
+        this.#clearFailure(dir);
+    }
+
+    #cancelAll(): void {
+        for (const dir of DIRS) this.#cancel(dir);
+        this.#syncLoading();
+    }
+
+    #syncLoading(): void {
+        const loadingOlder = this.#inflight.has('init') || this.#inflight.has('old');
+        if (loadingOlder !== this.#state.loadingOlder) this.#patch({ loadingOlder });
+    }
+
+    // -- events ----------------------------------------------------------
+
+    #onConn(name: string, args: Record<string, JsonValue>): void {
+        if (str(args.acc) !== this.#state.acc || !this.#state.acc) return;
+        if (name === 'State') {
+            const up = str(args.state) === 'connected';
+            if (up !== this.#state.online) this.#patch({ online: up });
+            if (up) this.retry();
+        } else if (name === 'Disconnected' || name === 'ConnError' || name === 'AuthError') {
+            if (this.#state.online) this.#patch({ online: false });
+        }
+    }
+
+    #onMessage(name: string, args: Record<string, JsonValue>): void {
+        const { acc, chat } = this.#state;
+        if (!acc || str(args.acc) !== acc) return;
+        const jid = str(args.jid);
+
+        // The brackets have their own jid rule, so they come before the
+        // own-chat filter that would drop the account-wide (empty) one.
+        if (name === 'CatchupStarted') {
+            if (this.#mine(jid)) this.#patch({ catchupBusy: true });
+            return;
+        }
+        if (name === 'CatchupDone') {
+            if (!this.#mine(jid)) return;
+            this.#patch({ catchupBusy: false });
+            this.#reconcile();
+            return;
+        }
+
+        if (jid !== chat) return;
+        const ts = num(args.timestamp);
+        switch (name) {
+            case 'New': {
+                if (!this.#state.atTail || this.#state.catchupBusy) return;
+                const m = args.message as unknown as Message | undefined;
+                if (m) this.#apply([m]);
+                return;
+            }
+            case 'Edited': {
+                // An edit re-sends the whole row; the upsert redraws it.
+                const m = args.message as unknown as Message | undefined;
+                if (m) this.#apply([m]);
+                return;
+            }
+            case 'Status': {
+                // Every key the event carries wins, **including an empty one**:
+                // `server_status: ""` is the server confirming it has the
+                // message, and `fail_reason: ""` a failure taken back.
+                const { acc: _a, jid: _j, timestamp: _t, ...fields } = args;
+                this.#patchRow(ts, (m) => ({ ...m, ...(fields as Partial<Message>) }));
+                return;
+            }
+            case 'Reactions':
+                this.#patchRow(ts, (m) => ({ ...m, reactions: args.reactions as unknown as Message['reactions'] }));
+                return;
+            case 'Confirmed':
+                this.#confirmed(ts, num(args.newtimestamp), str(args.server_status));
+                return;
+            case 'Retracted':
+                // A tombstone: kept for paging and anchoring, its payload gone.
+                this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined }));
+                return;
+            case 'Tail':
+                this.#tailTs = ts;
+                if (!this.#state.atTail && this.#state.messages.length && this.#newest() === ts) {
+                    this.#patch({ atTail: true });
+                }
+                return;
+            default:
+                return;
+        }
+    }
+
+    /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */
+    #mine(jid: string): boolean {
+        return jid === this.#state.chat || (jid === '' && !this.#state.groupchat);
+    }
+
+    /**
+     * Catch-up stores without `<New>`, and live rows that landed meanwhile
+     * were dropped, so a window at the tail checks itself against the pushed
+     * tail. A window off it needs nothing: its forward paging reads the
+     * freshly synced store anyway.
+     */
+    #reconcile(): void {
+        if (!this.#state.atTail) return;
+        if (this.#inflight.has('new') || this.#inflight.has('catchup')) return;
+        if (!this.#state.messages.length) {
+            void this.#issue('init');
+            return;
+        }
+        if (this.#tailTs && this.#newest() === this.#tailTs) return;
+        void this.#issue('catchup');
+    }
+
+    /**
+     * The server acknowledged a pending send. When it stored the message under
+     * a new stamp the row is re-keyed and re-sorted -- the only event that
+     * moves one -- since everything later about it arrives under the new key.
+     */
+    #confirmed(ts: number, moved: number, serverStatus: string): void {
+        const row = this.#state.messages.find((m) => m.timestamp === ts);
+        if (!row) return;
+        if (!moved || moved === ts) {
+            this.#patchRow(ts, (m) => ({ ...m, server_status: serverStatus }));
+            return;
+        }
+        const rest = this.#state.messages.filter((m) => m !== row);
+        this.#patch({ messages: insert(rest, { ...row, timestamp: moved, server_status: serverStatus }) }, true);
+    }
+
+    // -- the rows --------------------------------------------------------
+
+    /** Upsert a batch: a row already shown is merged in place, a new one sorted in. */
+    #apply(batch: Message[]): void {
+        let messages = this.#state.messages;
+        const fresh: Message[] = [];
+        for (const m of batch) {
+            if (!m || !m.timestamp) continue;
+            const at = messages.findIndex((x) => x.timestamp === m.timestamp);
+            if (at >= 0) {
+                messages = messages.with(at, { ...messages[at]!, ...m });
+            } else {
+                messages = insert(messages, m);
+                fresh.push(m);
+            }
+        }
+        if (messages === this.#state.messages) return;
+        this.#patch({ messages }, true);
+        if (fresh.length) this.#hooks.onInserted?.(fresh);
+    }
+
+    #patchRow(ts: number, fn: (m: Message) => Message): void {
+        const at = this.#state.messages.findIndex((m) => m.timestamp === ts);
+        if (at < 0) return;
+        this.#patch({ messages: this.#state.messages.with(at, fn(this.#state.messages[at]!)) }, true);
+    }
+
+    #newest(): number {
+        return this.#state.messages.at(-1)?.timestamp ?? 0;
+    }
+
+    #patch(part: Partial<HistoryState>, rows = false): void {
+        this.#state = { ...this.#state, ...part };
+        if (rows) this.#hooks.onMessages?.(this.#state.messages);
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}
+
+/**
+ * Put a message into an ascending list by timestamp, replacing a row already
+ * there. The replacement is the point: a `<New>` and a page of history are
+ * two reports of the same row, and they race.
+ */
+export function insert(messages: Message[], m: Message): Message[] {
+    const at = messages.findIndex((x) => x.timestamp === m.timestamp);
+    if (at >= 0) return messages.with(at, m);
+    // Nearly always the newest, so scan from the end.
+    let i = messages.length;
+    while (i > 0 && (messages[i - 1] as Message).timestamp > m.timestamp) i--;
+    return [...messages.slice(0, i), m, ...messages.slice(i)];
+}
+
+function str(v: JsonValue | undefined): string {
+    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}
+
+function num(v: JsonValue | undefined): number {
+    return typeof v === 'number' ? v : Number(v ?? 0);
+}
