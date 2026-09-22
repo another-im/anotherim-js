@@ -31,7 +31,7 @@ TACKY ?= ../another-tacky
 
 .PHONY: help ui-install dev build check test test-ui test-embed test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean \
-        app app-release bundle bundle-appimage bundle-windows clean distclean
+        app app-release bundle bundle-appimage bundle-windows bundle-macos clean distclean
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -160,6 +160,41 @@ bundle-windows:
 	fi
 	$(MAKE) build
 	cd $(TAURI) && $(CARGO) tauri build --features desktop --bundles nsis
+
+# macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
+# something to cross-compile around. What is here is what that build needs and
+# the Linux one does not, so a Mac with Xcode runs it with nothing to edit:
+#
+# * tauri.macos.conf.json -- Tauri merges it over tauri.conf.json on macOS
+#   only: app and dmg bundles, the .icns, macOS 11 at least, and the
+#   entitlements;
+# * Info.plist -- the microphone, camera and local-network usage strings.
+#   Without the first, macOS kills the app the moment a call opens the
+#   microphone, which is what "calls do not work" was;
+# * Entitlements.plist -- audio-input and camera for the hardened runtime a
+#   signed, notarised build runs under;
+# * build.rs -- libc++ and the frameworks the archive reaches for;
+# * src/http.rs -- uploads and attachments from the shell, not the page, so
+#   no upload server has to send CORS headers for tauri://localhost (the
+#   other half of what did not work);
+# * rtc-mv builds receive-only on Apple until an AVFoundation camera exists:
+#   the branch that says so (rtc-mv `macos-ninja-make`) is not on its master
+#   yet, and until it is, `make -C ../another-tacky lib` fails at rtc-mv.
+#
+# MACOS_TARGET is aarch64-apple-darwin (Apple silicon) or x86_64-apple-darwin;
+# a universal binary needs libtacky.a for both, which another-tacky does not
+# build yet.
+MACOS_TARGET ?= aarch64-apple-darwin
+
+## bundle-macos: the desktop app as .app and .dmg — only ON macOS, see the Makefile
+bundle-macos:
+	@if [ "$$(uname -s)" != "Darwin" ]; then \
+	    echo "bundle-macos must run on macOS (Xcode's SDK and codesign)."; \
+	    echo "Everything else it needs is in the tree; see the comment above this target."; \
+	    exit 1; \
+	fi
+	$(MAKE) build
+	cd $(TAURI) && $(CARGO) tauri build --features desktop --target $(MACOS_TARGET) --bundles app,dmg
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Merged into the bundle's Info.plist by Tauri on macOS.
+
+  The usage strings are not decoration. macOS kills a process that opens the
+  microphone or the camera without one: it does not ask, it does not fail
+  the call, the app is simply gone, and a call is the first thing that
+  opens the microphone. NSLocalNetworkUsageDescription is the same for the
+  ICE candidates a call gathers on the local network (macOS 15 and later).
+-->
+<plist version="1.0">
+<dict>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>another.im uses the microphone for voice and video calls.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>another.im uses the camera for video calls.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>another.im connects calls directly to people on your local network when it can.</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.social-networking</string>
+</dict>
+</plist>

@@ -35,8 +35,29 @@ fn main() {
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
     // -- the Qt client gets that from its own link driver and a Rust binary
     // does not, which is why stdc++ is named here.
-    for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
-        println!("cargo:rustc-link-lib=dylib={lib}");
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "macos" {
+        // No libdl or librt there (both are in libSystem), and the C++ runtime
+        // is libc++. The frameworks are what another-im-qt names for the same
+        // archive (its CMakeLists.txt APPLE block) and the TLS stacks need:
+        // CoreFoundation for Tcl's CFRunLoop notifier, Security for the
+        // system trust store, SystemConfiguration for the proxy settings
+        // libcurl asks macOS about. miniaudio loads CoreAudio at run time
+        // (rtc-ma), so the audio frameworks are not linked.
+        //
+        // Nothing like Linux's --exclude-libs below is needed: macOS resolves
+        // symbols by two-level namespace, so WebKit's own libraries never bind
+        // to the archive's expat or TLS copies.
+        for lib in ["z", "m", "pthread", "c++"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
+        for fw in ["CoreFoundation", "Security", "SystemConfiguration"] {
+            println!("cargo:rustc-link-lib=framework={fw}");
+        }
+    } else {
+        for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
     }
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {

@@ -15,6 +15,7 @@
  */
 
 import { trace } from '../trace.js';
+import { TauriTransport } from './tauri-transport.js';
 
 export interface Progress {
     loaded: number;
@@ -60,6 +61,73 @@ export function httpGet(url: string, options: HttpOptions = {}): Promise<ArrayBu
 }
 
 function send(
+    method: 'GET' | 'PUT',
+    url: string,
+    body: XMLHttpRequestBodyInit | null,
+    options: HttpOptions,
+): Promise<ArrayBuffer | null> {
+    return TauriTransport.available() ? viaShell(method, url, body, options) : viaXhr(method, url, body, options);
+}
+
+let transferSeq = 0;
+
+/**
+ * The same request made by the desktop shell (src-tauri/src/http.rs), so it
+ * carries no origin and needs no CORS from the upload server -- which from
+ * the window's `tauri://localhost` it otherwise would, and which WKWebView
+ * on macOS enforces most strictly. The body goes over as raw IPC bytes,
+ * progress comes back as `http://progress` events for this transfer's id.
+ */
+async function viaShell(
+    method: 'GET' | 'PUT',
+    url: string,
+    body: XMLHttpRequestBodyInit | null,
+    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: HttpOptions,
+): Promise<ArrayBuffer | null> {
+    if (signal?.aborted) throw abortError();
+    const id = `t${Date.now().toString(36)}-${++transferSeq}`;
+    const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
+    const bytes = await toBytes(body);
+    trace('http', `${method}: start (shell)`, { url, bytes: bytes.byteLength });
+    const unlisten = onProgress
+        ? await listen<{ id: string; loaded: number; total: number }>('http://progress', (e) => {
+              if (e.payload.id === id) onProgress({ loaded: e.payload.loaded, total: e.payload.total });
+          })
+        : undefined;
+    let timedOut = false;
+    const cancel = () => void invoke('http_cancel', { id });
+    const timer = setTimeout(() => {
+        timedOut = true;
+        cancel();
+    }, timeoutMs);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+        const out = await invoke<ArrayBuffer>('http_request', bytes, {
+            headers: { 'x-method': method, 'x-url': url, 'x-id': id, 'x-headers': JSON.stringify(headers) },
+        });
+        return method === 'GET' ? out : null;
+    } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
+        if (signal?.aborted) throw abortError();
+        if (timedOut) throw new HttpError(0, `no answer in ${timeoutMs}ms`);
+        const status = /^HTTP (\d{3})/.exec(text);
+        throw new HttpError(status ? Number(status[1]) : 0, status ? `the server answered ${text.slice(5)}` : text);
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        unlisten?.();
+    }
+}
+
+async function toBytes(body: XMLHttpRequestBodyInit | null): Promise<Uint8Array> {
+    if (body === null) return new Uint8Array(0);
+    if (body instanceof Blob) return new Uint8Array(await body.arrayBuffer());
+    if (body instanceof ArrayBuffer) return new Uint8Array(body);
+    if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    return new TextEncoder().encode(String(body));
+}
+
+function viaXhr(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
