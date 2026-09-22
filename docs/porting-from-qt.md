@@ -233,6 +233,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `bookmarks remove {acc, jid}`
   - `avatar refresh {acc, jid}` (without `?join`)
 - **JS:** missing.
+- **Status:** done (`views/contacts.ts`, `state/chat-actions.ts`). Right-click or a 500 ms touch press on a row opens the `chat-row` menu with the title and the room status line; Open chat, Start call (`store.startCall`), Join (ticked by `autojoin`, unticking leaves), Force join request, Add to contacts, Rename/Edit name (prompt; blank or unchanged sends nothing), Remove/Remove bookmark (confirm). Deviation: "Open in new window" is not offered (no windows in a page). The bookmark verbs send the row's JID with its `?join`, as Qt does; tacky strips it.
 
 ### B2. Row fields, room state and previews — size S
 - **Qt behaviour:**
@@ -245,6 +246,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `Remove {acc, jid}`
   - `Changed {acc}` — re-issue `chatlist get`
 - **JS:** partial. Rows, unread and mention badges and previews exist. The JS `ChatEntry` type has no `source`, `subscription`, `room_state` or `room_reason`. `chatlist Remove` and `chatlist Changed` are not handled.
+- **Status:** done. `ChatEntry` has `source`, `subscription`, `ask`, `room_state`, `room_reason`; room titles are coloured and a joining room italic; the store drops a row on `chatlist Remove` and re-reads on `chatlist Changed` (`store.refreshChats()`). Unread badge and previews were already there.
 
 ### B3. Sort and filter options, Refresh, overflow menu — size S
 - **Qt behaviour:**
@@ -254,6 +256,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Refresh sends `roster request {acc}` + `bookmarks request {acc}` (notifies) and then `chatlist get`.
 - **Qt files:** `ConversationsPage.qml`, `backend/ChatListFilter.{h,cpp}`, `backend/ChatListModel.cpp` (`reload`).
 - **JS:** partial. Only the filter exists.
+- **Status:** done. Sort by activity/name on the app menu (per page, not saved, as Qt keeps it per window), Esc clears the filter, New chat…, Join room…, Find people…, Invite a contact… and Refresh (`roster request` + `bookmarks request` + `chatlist get`) on the `app` menu. Preferences… and New window are not this feature's.
 
 ### B4. Account-wide message search under the list — size M
 - **Qt behaviour:** typing in the list's search box also searches message text across the account. A "Messages" section shows hits with bolded snippets and a "Load more" button. Clicking a hit opens that chat and jumps to the message with the match highlighted.
@@ -263,6 +266,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Reply: `{messages:[msg + chat_jid, content.matches:[{offset,length}]], last, last_chat_jid, complete, error}`. `error` may arrive as the string "1".
   - Cancel: `message cancel {acc, tag}`. The tag must be unique per view (Qt uses `another_qt/search/<n>`).
 - **JS:** missing.
+- **Status:** done except the jump (`state/message-search.ts`, `views/message-hits.ts`): a "Messages" section under the list with bolded snippets, Load more, the Qt wording for empty/failed, a tag per view (`anotherim/search/<n>`) and `message cancel` before every search. A click calls `store.openChat(chat)` only. Left: jumping to the message and marking the match, which needs a chat-page hook taking `(chat, timestamp, matches)` that sends `message goto {acc, chat, limit:50, tag:"<chat>/goto", date:<ts>, source:"local"}` and highlights `content.matches` (Qt `ChatPage.jumpTo`). Deviation: sender names come from the hit (`nick`, the `/nick` of `from_jid`, the chat's name), not from `author get`.
 
 ### B5. Contact-request card — see D2.
 
@@ -450,6 +454,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 - **Qt files:** `ContactDetailsPage.qml`, `ContactDetailsWindow.qml`, `backend/OmemoDevicesModel.cpp`, `backend/ChatListModel.cpp` (`entryFor`).
 - **Frames:** the roster fields come from `chatlist` rows; OMEMO frames as in F1, with `jid` = the contact.
 - **JS:** missing. The "Details" button emits `show-details`, which nothing handles.
+- **Status:** done as sheet kind `contact-details` `{acc, jid}` (`views/contact-details.ts`), opened by "Details…" on the `chat-header` menu for 1:1 chats. Avatar, JID, name, standing and sharing note (chat row first, roster as fallback), "Send contact request" / "Ask to see their status" while neither granted nor asked (the Qt page, and hand-off item 6), their devices as `<aim-trust-list .store .acc .jid>` and this device's key as `<aim-fingerprint .value>` from `omemo own_fingerprint`, re-read on connect. The two OMEMO elements are the trust-list feature's; this sheet only uses the tags.
 
 ### D2. Subscription requests card — size S
 - **Qt behaviour:** a "Contact requests" card at the top of the list. Each row shows a name (from their public vCard when available) and the JID or "wants to be a contact", with Accept and Decline.
@@ -463,17 +468,20 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - Decline: `roster deny {acc, jid}`
   - All writes are notifies.
 - **JS:** missing.
+- **Status:** done (`state/requests.ts`, `views/requests-card.ts`), at the top of the list's scroller. Requests are kept per account and only heard, never asked for; the card exists once the chat list has a store, so a `Subscribe` that arrived before the shell drew is missed (the server repeats open ones at login).
 
 ### D3. New chat — size S
 - **Qt behaviour:** a sheet with a Jabber ID, an optional name, and an "Add to my contacts" checkbox → optional `roster add {acc, jid, name}`, then open the chat.
 - **Qt files:** `NewChatSheet.qml`, `ConversationsPage.qml`.
 - **JS:** missing.
+- **Status:** done as sheet kind `new-chat` `{acc}` (`views/new-chat-sheet.ts`); the JID is bare-lowercased and judged by `Jid.qml`'s rule (`views/jid.ts`).
 
 ### D4. Invitations (XEP-0379) — size S–M
 - **Qt behaviour:** "Invite a contact…" makes a one-time `xmpp:` URI, shown as a QR code (SVG) with Copy link and New code. It also has "Received an invitation?" to paste a link and accept it, which shows "Contact request sent to %1."
 - **Qt files:** `InviteSheet.qml`, `backend/InviteCode.{h,cpp}` (QR generation from `third_party`).
 - **Frames:** `roster invite {acc}` → URI string. `roster acceptInvite {acc, uri}` → bare JID string.
 - **JS:** missing. It needs a JS QR library.
+- **Status:** done as sheet kind `invite` `{acc, uri?}` (`views/invite-sheet.ts`, `state/invite.ts`). The QR code is `vendor/qrcodegen.ts`, the Qt tree's qrcodegen (Project Nayuki, MIT) ported to TypeScript and checked module for module against the C++; drawn as SVG by `<aim-qr-code>` the way `InviteCode::qrSvg` does. `uri` opens it on the accept half for an `xmpp:` link handed in from outside; nothing routes such links to it yet.
 
 ### D5. Find people (directory and gateways) — size M
 - **Qt behaviour:** lists the domain's directory services (a picker when there are several) and shows the service's search form. Results list JID and name; clicking one opens the chat, adding the contact first when chosen. Gateways are listed as "Telegram: link your account…" or "%1 gateway…" and open the ad-hoc command sheet (H1). "Invite someone in person…" goes to D4.
@@ -483,6 +491,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - `search form {acc, service}` → XEP-0004 form.
   - `search submit {acc, service, form:<form as received>, values:{var:answer}}` → `{rows:[{jid, fields:{…}}]}`. Name is the first of `fn`, `FN`, `nick`, `nickname`, `NICKNAME`, else first + last.
 - **JS:** missing.
+- **Status:** done as sheet kind `find-people` `{acc}` (`views/find-people-sheet.ts`, `state/people.ts`). The wire form keys fields by `var` and carries hidden ones; `state/forms.ts` adapts it for `<aim-data-form>` (which keys by `name`) and sends the form back as received with `values` shaped as `FormRows::answers` (a string, or a list for multi fields). The registration sheet will want the same adapter.
 
 ### D6. Profile setup after SSO (Estonian edition) — size S
 - **Qt behaviour:** a "This is you" sheet with a photo (the broker's, or pick or remove one), a display name, and "List me in the directory".
@@ -507,6 +516,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - `muc discoverRooms {acc, jid:<service>}` → `[{jid, name, occupants}]`
   - Join: `bookmarks item {acc, jid, autojoin:1, nick?, password?}` — notify. The row then arrives through `chatlist Item` with a `?join` suffix.
 - **JS:** missing.
+- **Status:** done as sheet kind `join-room` `{acc}` (`views/join-room-sheet.ts`, `state/room-discovery.ts`), on the app menu (`views/rooms.ts`).
 
 ### E2. Room details: occupants, subject, own status — size L
 - **Qt behaviour:**
@@ -526,6 +536,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
     - `Subject {subject}`
   - Re-read on connected.
 - **JS:** missing. The API's `mucOccupants`, `mucGetSubject`, `mucMyNick` and `mucIsJoined` are unused; the `Occupant` type has no `show` or `status`.
+- **Status:** done as sheet kind `muc-details` `{acc, jid}` (`views/muc-details.ts`, `state/muc-room.ts`), opened by "Room details…" on the `chat-header` menu for rooms. `Occupant` has `show` and `status`. Occupant avatars ask for `room@muc/nick`.
 
 ### E3. Room actions and moderation (roles and affiliations) — size M
 - **Qt behaviour:**
@@ -545,6 +556,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
     - `bookmarks nick {acc, jid, nick}` (change nick)
 - **Qt files:** `MucDetailsPage.qml`, `backend/MucRoomModel.cpp`.
 - **JS:** missing. `bookmarksNick` exists in the API but is unused.
+- **Status:** done. Occupant menu gated by each row's `caps` (Kick…, Ban…, the roles, the memberships, Copy address when the real JID is known); room menu with Request voice for visitors and Destroy room… (confirmed) for owners. Deviation: a refused action is a five-second toast "<action> failed: <reason>" rather than a dialog with OK.
 
 ### E4. Room configuration form — no gap
 Qt never calls `muc configGet`; the JS API has `mucConfigGet`, unused.
@@ -645,6 +657,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
     - Later calls: `action` ∈ next | prev | complete | execute | cancel, plus `form` + `values` when a form is shown.
     - Reply: `{status:"executing"|"completed"|…, sessionid, node, actions[], default, notes:[{type, body}], form, media}`.
 - **JS:** missing. `data-form.ts` can be reused.
+- **Status:** done as sheet kind `adhoc` `{acc, jid, name, node?}` (`views/command-sheet.ts`, `state/adhoc.ts`), opened from a gateway in Find people. `<aim-data-form>` gained a `bare` mode (no own buttons) and draws a `fixed` field's XEP-0231 image. Deviations: a forward action with a required field blank shows "Fill in the required fields first." instead of being disabled (the form reports no live completeness); closing the sheet cancels an executing session by notify, as Qt's destructor does, rather than by request.
 
 ---
 
