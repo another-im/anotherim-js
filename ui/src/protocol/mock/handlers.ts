@@ -39,3 +39,18 @@ export function mockHandler(method: string, fn: MockHandler): void {
 export function findMockHandler(method: string): MockHandler | undefined {
     return handlers.get(method);
 }
+
+const startups: Array<(ctx: MockContext) => void> = [];
+
+/**
+ * Something a feature's corner of the world does by itself once the mock
+ * account has connected -- a contact request arriving, say -- so `make dev`
+ * shows it without anyone asking.
+ */
+export function mockStartup(fn: (ctx: MockContext) => void): void {
+    startups.push(fn);
+}
+
+export function mockStartups(): ReadonlyArray<(ctx: MockContext) => void> {
+    return startups;
+}

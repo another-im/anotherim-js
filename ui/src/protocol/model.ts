@@ -336,6 +336,23 @@ export interface ChatEntry {
     approved: boolean;
     groups: string[];
     /**
+     * Which list the chat is in: `roster` (a contact), `bookmarks` (a room),
+     * or `free` -- history with someone in neither, who has no roster item to
+     * rename or remove and is offered "Add to contacts" instead
+     * (`ChatRowMenu.qml`). Not in the typed table, so a string.
+     */
+    source?: 'roster' | 'bookmarks' | 'free' | (string & {});
+    /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
+    subscription?: string;
+    /** `subscribe` while our own request is unanswered. */
+    ask?: string;
+    /**
+     * Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`,
+     * and when it is `error`, the server's words for why.
+     */
+    room_state?: string;
+    room_reason?: string;
+    /**
      * The chat's newest message, whole, in the shape `message/history`
      * returns; absent when the chat has no history. What the row previews
      * from (see {@link messagePreview}) without a history call per row.
@@ -360,6 +377,10 @@ export interface Occupant {
     jid?: string;
     role?: string;
     affiliation?: string;
+    /** `""` (available), `chat`, `away`, `xa`, `dnd`. */
+    show?: string;
+    /** Their own presence text. */
+    status?: string;
     caps: OccupantCaps;
 }
 

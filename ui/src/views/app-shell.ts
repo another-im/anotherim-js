@@ -178,6 +178,7 @@ export class AimAppShell extends LitElement {
             ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list
+                    .store=${this.store}
                     .acc=${s.activeAccount}
                     .chats=${s.chats}
                     .selected=${s.openChat}

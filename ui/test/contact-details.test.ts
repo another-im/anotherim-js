@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { menuItems } from '../src/views/menus.js';
+import { sharingNote } from '../src/views/contact-details.js';
+import '../src/views/contacts.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+
+function entry(over: Partial<ChatEntry>): ChatEntry {
+    return {
+        jid: 'reed@example.net',
+        name: 'Reed',
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: false,
+        groups: [],
+        ...over,
+    };
+}
+
+/** A store holding one chat row, and the details sheet open on it. */
+async function mounted(row: ChatEntry | null) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, t] of transport.calls('setting', 'get')) transport.deliver(['result', t!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', (row ? [row] : []) as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    transport.sent = [];
+    const el = document.createElement('aim-contact-details');
+    el.store = store;
+    el.acc = ACC;
+    el.jid = 'reed@example.net';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+    return { transport, store, el, q };
+}
+
+describe('sharingNote', () => {
+    it('words each subscription as ContactDetailsPage.qml does', () => {
+        expect(sharingNote('both')).toBe("You can each see the other's status.");
+        expect(sharingNote('to')).toBe('You see their status. They cannot see yours.');
+        expect(sharingNote('from')).toBe('They see your status. You cannot see theirs.');
+        expect(sharingNote('none', 'subscribe')).toBe('Waiting for them to approve your request.');
+        expect(sharingNote('none')).toBe("Neither of you can see the other's status.");
+    });
+});
+
+describe('<aim-contact-details>', () => {
+    it('shows the roster name, the sharing note, and our own key once it is read', async () => {
+        const { transport, el, q } = await mounted(entry({ subscription: 'from' }));
+        expect(q('.jid')!.textContent).toBe('reed@example.net');
+        expect(q('.name')!.textContent).toBe('Reed');
+        expect(q('.standing')!.textContent).toBe('In your contacts');
+        expect(q('.sharing')!.textContent!.trim()).toBe('They see your status. You cannot see theirs.');
+        expect(q('.request')!.textContent!.trim()).toBe('Ask to see their status');
+        expect(transport.calls('omemo', 'own_fingerprint')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
+        transport.answer('omemo', 'own_fingerprint', '05abcdef');
+        await flush();
+        await el.updateComplete;
+        expect((q('aim-fingerprint') as HTMLElement & { value: string }).value).toBe('05abcdef');
+        const trust = q('aim-trust-list') as HTMLElement & { acc: string; jid: string };
+        expect([trust.acc, trust.jid]).toEqual([ACC, 'reed@example.net']);
+        el.remove();
+    });
+
+    it('offers a contact request to someone never added, and sends roster add', async () => {
+        const { transport, el, q } = await mounted(entry({ source: 'free', name: '', subscription: undefined }));
+        expect(q('.standing')!.textContent).toBe('Not in your contacts');
+        expect(q('.name')!.textContent).toBe('Not set');
+        transport.sent = [];
+        q('.request')!.click();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
+        el.remove();
+    });
+
+    it('offers no request while one is waiting, or once they share', async () => {
+        const waiting = await mounted(entry({ subscription: 'none', ask: 'subscribe' }));
+        expect(waiting.q('.request')).toBeNull();
+        waiting.el.remove();
+        const both = await mounted(entry({ subscription: 'both' }));
+        expect(both.q('.request')).toBeNull();
+        both.el.remove();
+    });
+
+    it('re-reads our key when the account connects again', async () => {
+        const { transport, el } = await mounted(entry({}));
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('omemo', 'own_fingerprint')).toHaveLength(2);
+        el.remove();
+    });
+});
+
+describe('the chat header', () => {
+    it('opens the contact page for a 1:1 chat and the room page for a room', async () => {
+        const { store, el } = await mounted(entry({}));
+        el.remove();
+        const one = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
+        expect(one.map((i) => i.label)).toContain('Details…');
+        one.find((i) => i.label === 'Details…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: 'reed@example.net' } });
+        const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
+        room.find((i) => i.label === 'Room details…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
+    });
+});

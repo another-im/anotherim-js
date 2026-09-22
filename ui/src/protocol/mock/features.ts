@@ -3,5 +3,8 @@
  * One line per feature; when two branches collide here, keep both lines.
  */
 import './chat.js';
+import './contacts.js';
+import './people.js';
+import './rooms.js';
 import './push.js';
 import './calls.js';

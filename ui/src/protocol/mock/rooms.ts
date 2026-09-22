@@ -1,0 +1,166 @@
+import type { JsonValue } from '../frames.js';
+import type { Occupant } from '../model.js';
+import { mockHandler, type MockContext } from './handlers.js';
+
+/*
+ * The MUC service's side of the world: what `conference.another.im` lists
+ * when asked (disco#items, in the service's own order, with the occupant
+ * counts some services put in the name), and the nick tacky joins with.
+ */
+
+const LISTED: Record<string, Array<{ jid: string; name: string; occupants: number }>> = {
+    'conference.another.im': [
+        { jid: 'tacky@conference.another.im', name: 'tacky', occupants: 4 },
+        { jid: 'pond@conference.another.im', name: 'The duck pond', occupants: 12 },
+        { jid: 'tcl@conference.another.im', name: 'Tcl 9 and friends', occupants: 0 },
+        { jid: 'quiet@conference.another.im', name: '', occupants: 1 },
+    ],
+};
+
+mockHandler('muc.discoverRooms', (args) => {
+    const service = String(args.jid ?? '');
+    const rooms = LISTED[service];
+    if (!rooms) throw new Error(`remote-server-not-found: ${service}`);
+    return rooms as unknown as JsonValue;
+});
+
+mockHandler('bookmarks.defaultNick', (_args, ctx) => ctx.acc.split('@')[0] ?? 'me');
+
+/*
+ * Who is in the rooms, and what the account may do about them. The account
+ * is the owner and a moderator of `tacky`, so every verb of the room menu and
+ * the occupant menu has someone to be tried on; its caps against each
+ * occupant are worked out the way tacky's `WithCaps` does, relative to that.
+ */
+
+const ME = 'ann';
+
+type Row = Omit<Occupant, 'caps'>;
+
+const PEOPLE: Record<string, { subject: string; occupants: Row[] }> = {
+    'tacky@conference.another.im': {
+        subject: 'Tacky in the browser -- stage 5 is the crux',
+        occupants: [
+            { nick: 'ann', jid: 'ann@another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
+            { nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: 'Reviewing the storage crate' },
+            { nick: 'mira', jid: 'mira@example.org', role: 'participant', affiliation: 'member', show: 'away', status: 'At the pond' },
+            { nick: 'Kalev', role: 'participant', affiliation: 'none', show: 'dnd', status: '' },
+            { nick: 'reed', jid: 'reed@example.net', role: 'visitor', affiliation: 'none', show: 'xa', status: 'lurking' },
+            { nick: 'bot', role: 'participant', affiliation: 'none', show: 'chat', status: '' },
+        ],
+    },
+};
+
+function roomsOf(ctx: MockContext): Record<string, { subject: string; occupants: Row[] }> {
+    let rooms = ctx.state.get('rooms') as Record<string, { subject: string; occupants: Row[] }> | undefined;
+    if (!rooms) {
+        rooms = structuredClone(PEOPLE);
+        ctx.state.set('rooms', rooms);
+    }
+    return rooms;
+}
+
+function room(ctx: MockContext, jid: string) {
+    return roomsOf(ctx)[jid.replace(/\?join$/, '')];
+}
+
+/** What an owner-moderator may do to this one (`muc.tcl` WithCaps, roughly). */
+function withCaps(o: Row): Occupant {
+    const other = o.nick !== ME && o.affiliation !== 'owner';
+    const real = !!o.jid;
+    return {
+        ...o,
+        caps: {
+            kick: other,
+            ban: other && real,
+            make_moderator: other && o.role !== 'moderator',
+            grant_voice: other && o.role === 'visitor',
+            revoke_voice: other && o.role === 'participant',
+            grant_membership: other && real && o.affiliation === 'none',
+            revoke_membership: other && real && o.affiliation === 'member',
+        },
+    };
+}
+
+function joined(ctx: MockContext, jid: string): boolean {
+    const bare = jid.replace(/\?join$/, '');
+    const chat = ctx.chats.find((c) => c.groupchat && c.jid.replace(/\?join$/, '') === bare);
+    return !!chat && chat.room_state !== 'idle' && !!room(ctx, bare);
+}
+
+mockHandler('muc.isJoined', (_args, ctx) => joined(ctx, ctx.jid));
+mockHandler('muc.myNick', (_args, ctx) => (joined(ctx, ctx.jid) ? ME : ''));
+mockHandler('muc.getSubject', (_args, ctx) => (joined(ctx, ctx.jid) ? (room(ctx, ctx.jid)?.subject ?? '') : ''));
+mockHandler('muc.occupants', (_args, ctx) =>
+    joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map(withCaps) as unknown as JsonValue) : [],
+);
+
+/** Tell the page about one row, as a presence would. */
+function presence(ctx: MockContext, jid: string, o: Row): void {
+    ctx.emit('muc', 'Presence', { acc: ctx.acc, jid, nick: o.nick, occupant: withCaps(o) as unknown as JsonValue });
+}
+
+function gone(ctx: MockContext, jid: string, nick: string): void {
+    const r = room(ctx, jid);
+    if (!r) return;
+    r.occupants = r.occupants.filter((o) => o.nick !== nick);
+    ctx.emit('muc', 'Unavailable', { acc: ctx.acc, jid, nick, reason: '', codes: [] });
+}
+
+function find(ctx: MockContext, args: Record<string, unknown>): Row {
+    const o = room(ctx, ctx.jid)?.occupants.find((x) => x.nick === args.nick || (!!args.target && x.jid === args.target));
+    if (!o) throw new Error('item-not-found');
+    return o;
+}
+
+mockHandler('muc.kick', (args, ctx) => {
+    const o = find(ctx, args);
+    if (o.affiliation === 'owner') throw new Error('not-allowed: an owner cannot be kicked');
+    ctx.later(() => gone(ctx, ctx.jid, o.nick), 200);
+    return '';
+});
+
+mockHandler('muc.role', (args, ctx) => {
+    const o = find(ctx, args);
+    o.role = String(args.role ?? o.role);
+    ctx.later(() => presence(ctx, ctx.jid, o), 200);
+    return '';
+});
+
+mockHandler('muc.affiliation', (args, ctx) => {
+    const o = find(ctx, args);
+    const affiliation = String(args.affiliation ?? '');
+    if (affiliation === 'outcast') {
+        ctx.later(() => gone(ctx, ctx.jid, o.nick), 200);
+    } else {
+        o.affiliation = affiliation;
+        ctx.later(() => presence(ctx, ctx.jid, o), 200);
+    }
+    return '';
+});
+
+mockHandler('muc.destroyRoom', (_args, ctx) => {
+    const jid = ctx.jid;
+    ctx.later(() => ctx.emit('muc', 'Destroyed', { acc: ctx.acc, jid, altRoom: '', reason: '' }), 200);
+    return '';
+});
+
+mockHandler('muc.subject', (args, ctx) => {
+    const r = room(ctx, ctx.jid);
+    if (!r) return;
+    r.subject = String(args.body ?? '');
+    ctx.emit('muc', 'Subject', { acc: ctx.acc, jid: ctx.jid, nick: ME, subject: r.subject });
+});
+
+mockHandler('muc.invite', () => undefined);
+mockHandler('muc.requestVoice', () => undefined);
+
+mockHandler('bookmarks.nick', (args, ctx) => {
+    const r = room(ctx, ctx.jid);
+    const me = r?.occupants.find((o) => o.nick === ME);
+    if (!r || !me) return;
+    // Only the page is told: the rest of the mock keeps calling us ann.
+    const newNick = String(args.nick ?? '');
+    ctx.emit('muc', 'NickChanged', { acc: ctx.acc, jid: ctx.jid, oldNick: ME, newNick, self: true });
+    presence(ctx, ctx.jid, { ...me, nick: newNick });
+});

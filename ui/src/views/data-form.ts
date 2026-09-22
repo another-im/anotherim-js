@@ -137,6 +137,13 @@ export class AimDataForm extends LitElement {
 
     @property({ type: Boolean }) busy = false;
 
+    /**
+     * Leave out Cancel and the submit button, for a caller that draws its
+     * own -- an ad-hoc command stage has as many buttons as it has actions.
+     * Enter in a field still submits.
+     */
+    @property({ type: Boolean }) bare = false;
+
     /** `cid` -> data URL, filled by the caller from `register.media`. */
     @property({ attribute: false }) media: Record<string, string> = {};
 
@@ -159,18 +166,25 @@ export class AimDataForm extends LitElement {
                 ${this.form.title ? html`<h2 class="title">${this.form.title}</h2>` : nothing}
                 ${this.form.instructions ? html`<p class="instructions">${this.form.instructions}</p>` : nothing}
                 ${this.form.fields.map((f) => this.#field(f))}
-                <div class="actions">
-                    <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>Cancel</button>
-                    <button type="submit" class="btn" ?disabled=${this.busy}>${this.submitLabel}</button>
-                </div>
+                ${this.bare
+                    ? html`<button type="submit" hidden></button>`
+                    : html`<div class="actions">
+                          <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>Cancel</button>
+                          <button type="submit" class="btn" ?disabled=${this.busy}>${this.submitLabel}</button>
+                      </div>`}
             </form>
         `;
     }
 
     #field(f: FormField) {
         switch (control(f.type)) {
-            case 'prose':
-                return html`<p class="prose">${f.value.join('\n')}</p>`;
+            case 'prose': {
+                // A gateway's login QR code arrives as fixed text with an
+                // image beside it (XEP-0231 in an ad-hoc stage).
+                const media = f.media ? this.media[f.media.cid] : undefined;
+                return html`${media ? html`<img class="media" src=${media} alt=${f.label || 'Image'} />` : nothing}
+                    <p class="prose">${f.value.join('\n')}</p>`;
+            }
             case 'tick':
                 return html`<fieldset class="field tick">
                     <input

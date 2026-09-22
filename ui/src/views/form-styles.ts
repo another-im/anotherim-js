@@ -1,0 +1,142 @@
+import { css } from 'lit';
+
+/**
+ * What the contact and room sheets share: a labelled field, a caption, an
+ * error line, a card, a chip, a list of tappable rows. `Caption.qml`,
+ * `Card.qml` and the `TextField`/`Label` pairs of the Qt sheets, once.
+ */
+export const formStyles = css`
+    .field {
+        display: grid;
+        gap: 4px;
+        margin-bottom: 12px;
+    }
+
+    .field > span,
+    label.top {
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    input[type='text'],
+    input[type='password'],
+    input[type='email'],
+    input[type='search'],
+    select {
+        width: 100%;
+        padding: 9px 10px;
+        border: var(--hairline-width) solid var(--hairline);
+        border-radius: var(--radius-control);
+        background: var(--field);
+        color: var(--text-primary);
+        font: inherit;
+    }
+
+    input:focus-visible,
+    select:focus-visible {
+        border-color: var(--accent);
+    }
+
+    .tick {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .caption {
+        margin: 0 0 10px;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .error {
+        margin: 6px 0;
+        color: var(--negative);
+        font-size: var(--font-size-small);
+    }
+
+    .row-inline {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .row-inline > input {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .rule {
+        height: 1px;
+        margin: 14px 0;
+        background: var(--hairline);
+    }
+
+    .card {
+        display: grid;
+        gap: 10px;
+        padding: 14px;
+        margin-bottom: 14px;
+        border-radius: 12px;
+        background: var(--background);
+        border: var(--hairline-width) solid var(--hairline);
+    }
+
+    .card h3 {
+        margin: 0;
+        font-size: var(--font-size-large);
+    }
+
+    .chip {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 11px;
+        font-size: var(--font-size-tiny);
+        font-weight: 700;
+        white-space: nowrap;
+        color: var(--text-dim);
+        background: var(--menu-hover);
+    }
+
+    .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .rows button.pick {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 6px;
+        text-align: left;
+        border-radius: var(--radius-control);
+    }
+
+    .rows button.pick:hover {
+        background: var(--menu-hover);
+    }
+
+    /* Block boxes, so the ellipsis applies (WebKitGTK ignores it inline). */
+    .two {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .two > .l1,
+    .two > .l2 {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .two > .l2 {
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+`;

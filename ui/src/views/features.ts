@@ -8,5 +8,7 @@
  */
 import './common-actions.js';
 import './chat-actions.js';
+import './contacts.js';
+import './rooms.js';
 import './notifications-sheet.js';
 import './calls.js';

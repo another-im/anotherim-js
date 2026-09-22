@@ -1,9 +1,17 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messagePreview, type ChatEntry } from '../protocol/model.js';
+import type { Store } from '../state/store.js';
+import { chatActions, roomStatusLine } from '../state/chat-actions.js';
 import { shortJid, stamp } from './format.js';
+import { openMenu } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
+import './requests-card.js';
+import './message-hits.js';
+
+/** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
+const LONG_PRESS_MS = 500;
 
 /**
  * The conversation list: the backend's `chatlist` rows, newest first, with the
@@ -15,6 +23,12 @@ import './avatar.js';
  * retraction or delivery mark on the newest message, which the row carries
  * whole as `last_message` and previews under the name; a chat with no history
  * shows its JID there instead.
+ *
+ * With a `store` it is the whole of `ConversationsPage.qml`'s list: the row
+ * menu opens here (with the room's status line, which only the row knows),
+ * the order follows the chosen sort, and a room's title is coloured by where
+ * its join stands. Without one -- the view tests -- it is only the rows, and
+ * a right-click is reported as `row-menu` for the shell to answer.
  */
 @customElement('aim-chat-list')
 export class AimChatList extends LitElement {
@@ -46,12 +60,27 @@ export class AimChatList extends LitElement {
                 font: inherit;
             }
 
+            /* One scroller for the requests, the rows and the message hits,
+               so one flick carries them all (ConversationsPage.qml's
+               header and footer). */
+            .scroll {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+
             ul {
                 list-style: none;
                 margin: 0;
                 padding: 0;
-                overflow-y: auto;
-                flex: 1;
+            }
+
+            .section {
+                padding: 10px var(--gutter) 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 600;
             }
 
             li button {
@@ -86,6 +115,27 @@ export class AimChatList extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* The Tk list's room-state styling (ConversationsPage.qml
+               titleColor): a failed join is an error, a room we were
+               dropped from is warned about, one not joined is dimmed, and
+               one on its way in is dimmed and italic. */
+            .name--error {
+                color: var(--negative);
+            }
+
+            .name--disconnected {
+                color: var(--warning);
+            }
+
+            .name--idle,
+            .name--joining {
+                color: var(--text-dim);
+            }
+
+            .name--joining {
+                font-style: italic;
             }
 
             .preview {
@@ -141,7 +191,29 @@ export class AimChatList extends LitElement {
     /** The account the rows belong to, for their pictures. */
     @property({ type: String }) acc = '';
 
+    /** Optional: what the menu, the sort and the cards need. */
+    @property({ attribute: false }) store: Store | null = null;
+
     @state() private filter = '';
+
+    #unsubscribe: (() => void) | undefined;
+    #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
+    /** Set when a long press opened the menu, so the click that ends it opens no chat. */
+    #swallowClick = false;
+
+    override willUpdate(changed: Map<string, unknown>) {
+        if (changed.has('store')) {
+            this.#unsubscribe?.();
+            this.#unsubscribe = this.store ? chatActions(this.store).subscribe(() => this.requestUpdate()) : undefined;
+        }
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#unsubscribe?.();
+        this.#unsubscribe = undefined;
+        this.#cancelPress();
+    }
 
     override render() {
         const rows = this.#filtered();
@@ -155,36 +227,57 @@ export class AimChatList extends LitElement {
                     placeholder="Search conversations"
                     .value=${this.filter}
                     @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+                    @keydown=${this.#filterKey}
                 />
             </header>
-            ${rows.length
-                ? html`<ul>
-                      ${rows.map((c) => this.#row(c))}
-                  </ul>`
-                : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+            <div class="scroll">
+                ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
+                ${rows.length
+                    ? html`${this.store && this.filter ? html`<div class="section">Chats</div>` : nothing}
+                          <ul>
+                              ${rows.map((c) => this.#row(c))}
+                          </ul>`
+                    : this.store && this.filter
+                      ? nothing
+                      : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+                ${this.store
+                    ? html`<aim-message-hits
+                          .store=${this.store}
+                          .acc=${this.acc}
+                          .query=${this.filter}
+                          .chatMatches=${rows.length}
+                      ></aim-message-hits>`
+                    : nothing}
+            </div>
         `;
     }
 
     #row(c: ChatEntry) {
         const name = c.name || shortJid(c.jid);
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
+        const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button
-                @click=${() => this.#open(c.jid)}
+                @click=${() => {
+                    if (this.#swallowClick) {
+                        this.#swallowClick = false;
+                        return;
+                    }
+                    this.#open(c.jid);
+                }}
                 @contextmenu=${(e: MouseEvent) => {
                     e.preventDefault();
-                    this.dispatchEvent(
-                        new CustomEvent('row-menu', {
-                            detail: { jid: c.jid, x: e.clientX, y: e.clientY },
-                            bubbles: true,
-                            composed: true,
-                        }),
-                    );
+                    this.#cancelPress();
+                    this.#menu(c, e.clientX, e.clientY);
                 }}
+                @pointerdown=${(e: PointerEvent) => this.#pressStart(c, e)}
+                @pointermove=${(e: PointerEvent) => this.#pressMove(e)}
+                @pointerup=${() => this.#cancelPress()}
+                @pointercancel=${() => this.#cancelPress()}
             >
                 <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
-                    <span class="name">${name}</span>
+                    <span class="name ${tone}">${name}</span>
                     <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">
@@ -200,11 +293,64 @@ export class AimChatList extends LitElement {
     }
 
     #filtered(): ChatEntry[] {
+        const rows = this.store ? chatActions(this.store).ordered(this.chats) : this.chats;
         const q = this.filter.trim().toLowerCase();
-        if (!q) return this.chats;
-        return this.chats.filter(
-            (c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q),
+        if (!q) return rows;
+        return rows.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+    }
+
+    /** Esc empties the box before it does anything else (`ConversationsPage.qml`). */
+    #filterKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || !this.filter) return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.filter = '';
+    };
+
+    /** The row menu, `ChatRowMenu.qml`: the room's status under its title. */
+    #menu(c: ChatEntry, x: number, y: number) {
+        if (!this.store) {
+            this.dispatchEvent(
+                new CustomEvent('row-menu', { detail: { jid: c.jid, x, y }, bubbles: true, composed: true }),
+            );
+            return;
+        }
+        const subtitle = roomStatusLine(c);
+        openMenu(
+            this.store,
+            'chat-row',
+            { acc: this.acc, chat: c },
+            { x, y },
+            { title: c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
         );
+    }
+
+    /*
+     * Long-press, for touch: a finger has no right button, so holding it on a
+     * row is the other way in to the same menu (the Qt row's second
+     * TapHandler). Only a touch starts one -- a mouse has its right button --
+     * and moving the finger far enough to be a scroll calls it off.
+     */
+    #pressStart(c: ChatEntry, e: PointerEvent) {
+        this.#cancelPress();
+        if (e.pointerType !== 'touch') return;
+        const { clientX: x, clientY: y } = e;
+        const timer = setTimeout(() => {
+            this.#press = undefined;
+            this.#swallowClick = true;
+            this.#menu(c, x, y);
+        }, LONG_PRESS_MS);
+        this.#press = { timer, x, y };
+    }
+
+    #pressMove(e: PointerEvent) {
+        const p = this.#press;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) this.#cancelPress();
+    }
+
+    #cancelPress() {
+        if (this.#press) clearTimeout(this.#press.timer);
+        this.#press = undefined;
     }
 
     #open(jid: string) {

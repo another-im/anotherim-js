@@ -1,0 +1,204 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { Store } from './store.js';
+import { formValues, type WireForm } from './forms.js';
+import { reason } from './reason.js';
+
+/** One service the account's domain lists (XEP-0030), as `search services` reports it. */
+export interface Service {
+    jid: string;
+    name: string;
+    category: string;
+    type: string;
+    features: string[];
+}
+
+/** One person a directory answered with. */
+export interface PersonHit {
+    jid: string;
+    /** The best of the name-ish columns; '' when the directory gave none. */
+    name: string;
+    fields: Record<string, string>;
+}
+
+export interface PeopleState {
+    services: Service[];
+    /** The services have been heard at least once, so "none" means none. */
+    servicesKnown: boolean;
+    /** The directory being searched. */
+    service: string;
+    form: WireForm | null;
+    busy: boolean;
+    error: string;
+    results: PersonHit[];
+    searched: boolean;
+}
+
+const SEARCH_NS = 'jabber:iq:search';
+
+/**
+ * Finding someone: `PeopleSearch.cpp`, one per find-people sheet.
+ *
+ * The account's domain lists its services, and whatever answers
+ * `jabber:iq:search` is a directory, whatever it calls itself -- ejabberd's
+ * vjud, Prosody's mod_vjud, a personal-code component. Its own form is the
+ * search. Gateways are the services of category `gateway`, reached through
+ * their commands (`adhoc.ts`). Services are re-read on connect, since tacky
+ * discovers them per session; a search is the user's doing, so it is not.
+ */
+export class PeopleSearch {
+    #store: Store;
+    #acc: string;
+    #state: PeopleState = {
+        services: [],
+        servicesKnown: false,
+        service: '',
+        form: null,
+        busy: false,
+        error: '',
+        results: [],
+        searched: false,
+    };
+    #listeners = new Set<(s: PeopleState) => void>();
+    #off: Array<() => void>;
+    /** Bumped by `selectService` and `clear`, so a stale form or result is dropped. */
+    #gen = 0;
+    #inflight = 0;
+    #searching = false;
+
+    constructor(store: Store, acc: string) {
+        this.#store = store;
+        this.#acc = acc;
+        this.#off = [
+            store.backend.on('search', 'Services', (args) => {
+                if (String(args.acc ?? '') !== this.#acc) return;
+                this.#applyServices(Array.isArray(args.services) ? args.services : []);
+            }),
+            store.onConnected((acc) => acc === this.#acc && this.refreshServices()),
+        ];
+    }
+
+    get state(): PeopleState {
+        return this.#state;
+    }
+
+    get directories(): Service[] {
+        return this.#state.services.filter((s) => (s.features ?? []).includes(SEARCH_NS));
+    }
+
+    get gateways(): Service[] {
+        return this.#state.services.filter((s) => s.category === 'gateway');
+    }
+
+    subscribe(fn: (s: PeopleState) => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    dispose(): void {
+        for (const fn of this.#off) fn();
+        this.#off = [];
+        this.#listeners.clear();
+    }
+
+    refreshServices(): void {
+        if (!this.#acc) return;
+        this.#store.backend
+            .request<JsonValue>('search', 'services', { acc: this.#acc })
+            .then((v) => this.#applyServices(Array.isArray(v) ? v : []))
+            .catch(() => {
+                // A domain that will not say is one with nothing listed yet.
+            });
+    }
+
+    /** Pick a directory and ask for its form. */
+    selectService(jid: string): void {
+        if (!jid) return;
+        const gen = ++this.#gen;
+        this.#patch({ service: jid, form: null, results: [], searched: false, error: '' });
+        this.#track(
+            this.#store.backend.request<JsonValue>('search', 'form', { acc: this.#acc, service: jid }),
+            (form) => gen === this.#gen && this.#patch({ form: form as unknown as WireForm }),
+            (err) => gen === this.#gen && this.#patch({ error: reason(err) }),
+        );
+    }
+
+    /** Search with these answers (as `<aim-data-form>` holds them). One at a time. */
+    search(answers: Record<string, string[]>): void {
+        const { service, form } = this.#state;
+        if (!service || this.#searching) return;
+        this.#searching = true;
+        const gen = this.#gen;
+        this.#patch({ error: '' });
+        this.#track(
+            this.#store.backend.request<JsonValue>('search', 'submit', {
+                acc: this.#acc,
+                service,
+                form: form as unknown as JsonValue,
+                values: formValues(form, answers),
+            }),
+            (answer) => {
+                this.#searching = false;
+                if (gen === this.#gen) this.#patch({ results: rowsOf(answer), searched: true });
+            },
+            (err) => {
+                this.#searching = false;
+                if (gen === this.#gen) this.#patch({ error: reason(err) });
+            },
+        );
+    }
+
+    clear(): void {
+        this.#gen++;
+        this.#searching = false;
+        this.#patch({ service: '', form: null, results: [], searched: false, error: '' });
+    }
+
+    #applyServices(list: JsonValue[]): void {
+        const services = list.map(service);
+        this.#patch({ services, servicesKnown: true });
+        // The first directory is the one to search, unless one was picked.
+        if (!this.#state.service && this.directories[0]) this.selectService(this.directories[0].jid);
+    }
+
+    #track<T>(req: Promise<T>, ok: (v: T) => unknown, fail: (err: unknown) => unknown): void {
+        this.#inflight++;
+        this.#patch({ busy: true });
+        req.then(ok, fail).finally(() => {
+            this.#inflight--;
+            this.#patch({ busy: this.#inflight > 0 });
+        });
+    }
+
+    #patch(part: Partial<PeopleState>): void {
+        this.#state = { ...this.#state, ...part };
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}
+
+function service(v: JsonValue): Service {
+    const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
+    return {
+        jid: String(m.jid ?? ''),
+        name: String(m.name ?? ''),
+        category: String(m.category ?? ''),
+        type: String(m.type ?? ''),
+        features: Array.isArray(m.features) ? m.features.map(String) : [],
+    };
+}
+
+/** The name is the first of the name-ish columns, else first and last together. */
+function rowsOf(answer: JsonValue): PersonHit[] {
+    const rows = (answer as { rows?: JsonValue[] } | null)?.rows ?? [];
+    return rows.map((r) => {
+        const row = (r ?? {}) as { jid?: string; fields?: Record<string, JsonValue> };
+        const fields: Record<string, string> = {};
+        for (const [k, v] of Object.entries(row.fields ?? {})) fields[k] = String(v ?? '');
+        let name = '';
+        for (const key of ['fn', 'FN', 'nick', 'nickname', 'NICKNAME']) {
+            name = fields[key] ?? '';
+            if (name) break;
+        }
+        if (!name) name = `${fields.first ?? ''} ${fields.last ?? ''}`.trim();
+        return { jid: String(row.jid ?? ''), name, fields };
+    });
+}
