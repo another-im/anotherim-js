@@ -46,10 +46,10 @@ export class MockTransport implements Transport {
         this.#storageStatus = options.storageStatus ?? 'plaintext';
     }
 
-    /** Move the store's state and tell the UI, as an unlock or a migration would. */
+    /** Move the store's state and tell the UI, as a finished migration would. */
     setStorageStatus(status: StorageStatus): void {
         this.#storageStatus = status;
-        this.#emit('storage', 'Status', { status });
+        this.#emit('storage', 'MigrationComplete', {});
     }
 
     async start(onFrame: (frame: InboundFrame) => void): Promise<void> {
@@ -174,13 +174,44 @@ export class MockTransport implements Transport {
                 // A bare string, as `storage.tcl` returns it: `plaintext`,
                 // `unlocked`, `locked`, `pending-encrypt`, `pending-decrypt`.
                 return this.#storageStatus;
-            case 'storage.cancelPending':
-                return null;
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
                 if (String(args.passphrase ?? '') !== 'hunter2') throw new Error('incorrect passphrase');
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});
+                return null;
+
+            /*
+             * The migration lifecycle, in `storage.tcl`'s words and order: a
+             * request writes the marker (`pending-*`) for the next start, the
+             * gate answers it with `encrypt`/`decrypt`, and `cancelPending`
+             * drops it. The real migration reports per staged file; three
+             * steps are enough to move the bar.
+             */
+            case 'storage.requestEncrypt':
+                if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
+                this.#storageStatus = 'pending-encrypt';
+                return null;
+            case 'storage.requestDecrypt':
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                this.#storageStatus = 'pending-decrypt';
+                return null;
+            case 'storage.cancelPending':
+                if (this.#storageStatus === 'pending-encrypt') this.#storageStatus = 'plaintext';
+                else if (this.#storageStatus === 'pending-decrypt') this.#storageStatus = 'unlocked';
+                else throw new Error('nothing is pending');
+                return null;
+            case 'storage.encrypt':
+                if (this.#storageStatus !== 'pending-encrypt') throw new Error('storage is not plaintext');
+                if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
+                for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#storageStatus = 'unlocked';
+                this.#emit('storage', 'Unlocked', {});
+                return null;
+            case 'storage.decrypt':
+                if (this.#storageStatus !== 'pending-decrypt') throw new Error('storage is not unlocked');
+                for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#storageStatus = 'plaintext';
                 return null;
 
             case 'chatlist.get':

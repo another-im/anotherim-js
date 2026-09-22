@@ -6,6 +6,7 @@ import { sharedStyles } from './shared-styles.js';
 import type { Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
+import './storage-gate.js';
 import './call-card.js';
 import './chat-list.js';
 import './chat-view.js';
@@ -79,29 +80,6 @@ export class AimAppShell extends LitElement {
                 text-align: center;
             }
 
-            .gate form {
-                display: grid;
-                gap: 10px;
-                justify-items: center;
-                max-width: 320px;
-            }
-
-            .gate input {
-                width: 100%;
-                padding: 9px 10px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-                background: var(--field);
-                color: var(--text-primary);
-                font: inherit;
-            }
-
-            .why {
-                margin: 0;
-                color: var(--negative);
-                font-size: var(--font-size-small);
-            }
-
             /* One pane at phone width: the list, or the chat once one is open. */
             @media (max-width: 720px) {
                 aim-chat-list {
@@ -152,7 +130,9 @@ export class AimAppShell extends LitElement {
         // the Qt client: while the store is locked or a migration is pending,
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
-        if (s.storageBlocked) return this.#gate(s.storageStatus);
+        if (s.storageBlocked) {
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
+        }
 
         const error = s.connError[s.activeAccount];
         const chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
@@ -247,39 +227,6 @@ export class AimAppShell extends LitElement {
             @call-action=${(e: CustomEvent<{ action: string }>) => this.store.callAction(c.sid, e.detail.action)}
             @dismiss-call=${() => this.store.callAction(c.sid, 'dismiss')}
         ></aim-call-card>`;
-    }
-
-    /** What the gate says, and -- for a locked store -- how to get past it. */
-    #gate(status: string) {
-        if (status === 'locked') {
-            return html`<div class="gate">
-                <form @submit=${this.#unlock}>
-                    <p>Your message store is locked.</p>
-                    <label class="sr-only" for="pass">Passphrase</label>
-                    <input id="pass" type="password" autocomplete="current-password" placeholder="Passphrase" />
-                    <button class="btn" type="submit">Unlock</button>
-                    ${this.sheetError ? html`<p class="why">${this.sheetError}</p>` : nothing}
-                </form>
-            </div>`;
-        }
-        if (status === 'pending-encrypt' || status === 'pending-decrypt') {
-            return html`<div class="gate"><p>Finishing a storage migration\u2026</p></div>`;
-        }
-        return html`<div class="gate"><p>Opening your message store\u2026</p></div>`;
-    }
-
-    async #unlock(e: Event) {
-        e.preventDefault();
-        const input = (e.target as HTMLFormElement).querySelector('input');
-        if (!input) return;
-        this.sheetError = '';
-        try {
-            await this.store.api.storageUnlock(input.value);
-        } catch (err) {
-            // The backend distinguishes "not locked" from "incorrect
-            // passphrase"; both belong on the gate, not in the console.
-            this.sheetError = err instanceof Error ? err.message : String(err);
-        }
     }
 
     #openSheet() {

@@ -98,8 +98,35 @@ export class TackyApi {
         return this.backend.request('storage', 'unlock', { passphrase });
     }
 
-    storageCancelPending(): void {
-        this.backend.notify('storage', 'cancelPending', {});
+    /*
+     * The migration controls. All requests, as `StorageController::act` sends
+     * them, so an error comes back to the gate or the Preferences card rather
+     * than vanishing; after any of them, the caller asks `status` again.
+     */
+
+    /** Answer `pending-encrypt`: encrypt now, with this passphrase. */
+    storageEncrypt(passphrase: string): Promise<unknown> {
+        return this.backend.request('storage', 'encrypt', { passphrase });
+    }
+
+    /** Answer `pending-decrypt`: write the store back out as plaintext. */
+    storageDecrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'decrypt', {});
+    }
+
+    /** Ask for encryption at the next start. */
+    storageRequestEncrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'requestEncrypt', {});
+    }
+
+    /** Ask for decryption at the next start. */
+    storageRequestDecrypt(): Promise<unknown> {
+        return this.backend.request('storage', 'requestDecrypt', {});
+    }
+
+    /** Drop a pending migration; the store stays as it is. */
+    storageCancelPending(): Promise<unknown> {
+        return this.backend.request('storage', 'cancelPending', {});
     }
 
     // -- chats and history ---------------------------------------------
