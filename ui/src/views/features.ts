@@ -7,5 +7,6 @@
  * neighbouring lines; the resolution is always to keep both.
  */
 import './common-actions.js';
+import './chat-actions.js';
 import './notifications-sheet.js';
 import './calls.js';

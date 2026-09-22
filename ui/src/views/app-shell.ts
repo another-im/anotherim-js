@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import type { DataForm } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
-import type { Call } from '../state/calls.js';
+import { noticeFor, type Call } from '../state/calls.js';
 import './account-rail.js';
 import './add-account.js';
 import './call-card.js';
@@ -185,13 +185,17 @@ export class AimAppShell extends LitElement {
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
                 <aim-chat-view
+                    .store=${this.store}
                     .acc=${s.activeAccount}
                     .chat=${chat}
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
                     .uploads=${this.snapshot.uploads}
                     .call=${here}
+                    .callNotice=${noticeFor(s.callNotices, s.activeAccount, s.openChat)}
                     ?videoCalls=${s.mediaEngine === 'remote'}
+                    @dismiss-call-notice=${(e: CustomEvent<{ acc: string; jid: string }>) =>
+                        this.store.dismissCallNotice(e.detail.acc, e.detail.jid)}
                     @show-details=${(e: CustomEvent<{ x: number; y: number }>) =>
                         chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
                     @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>

@@ -1,0 +1,250 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { AuthorNames } from '../src/state/authors.js';
+import { ChatSearch, DEBOUNCE_MS } from '../src/state/chat-search.js';
+import { Drafts } from '../src/state/drafts.js';
+import { OmemoChats } from '../src/state/omemo-chat.js';
+import { Selection } from '../src/state/selection.js';
+import { Store } from '../src/state/store.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+
+/** A store on the mock, with a chat open and every frame it sends kept. */
+async function onMock(chat = PAVEL) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(chat);
+    const sent: Array<[string, string, Args]> = [];
+    const keep = (m: string, n: string, a: Args = {}) => void sent.push([m, n, a]);
+    const notify = backend.notify.bind(backend);
+    const request = backend.request.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        keep(m, n, a);
+        notify(m, n, a);
+    });
+    vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: Args) => {
+        keep(m, n, a);
+        return request(m, n, a);
+    }) as typeof backend.request);
+    const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+    return { backend, store, frames };
+}
+
+/** A store on the fake transport, begun so its connected hooks run. */
+async function begun() {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    void store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    return { transport, store };
+}
+
+function mine(over: Partial<Message> = {}): Message {
+    return {
+        timestamp: 42,
+        is_outgoing: true,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'the old words' },
+        ...over,
+    };
+}
+
+describe('Drafts', () => {
+    it('sends a reply with reply_to_ts and the body unquoted, and takes the banner down', async () => {
+        const { backend, store, frames } = await onMock();
+        const drafts = new Drafts(store);
+        const target = HISTORY[PAVEL]![0]!;
+        drafts.replyTo(ACC, PAVEL, target);
+        expect(drafts.get(ACC, PAVEL).reply).toMatchObject({ ts: target.timestamp, outgoing: false });
+        drafts.setText(ACC, PAVEL, '  yes, it did  ');
+        drafts.send(ACC, PAVEL);
+        expect(frames('message', 'send')).toEqual([
+            { acc: ACC, chat: PAVEL, body: 'yes, it did', reply_to_ts: target.timestamp },
+        ]);
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ text: '', reply: null });
+        await backend.stop();
+    });
+
+    it('edits an own message, and gives the displaced draft back afterwards', async () => {
+        const { backend, store, frames } = await onMock();
+        const drafts = new Drafts(store);
+        drafts.setText(ACC, PAVEL, 'half a thought');
+        drafts.replyTo(ACC, PAVEL, HISTORY[PAVEL]![0]!);
+        drafts.edit(ACC, PAVEL, mine());
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: 42, text: 'the old words', reply: null });
+        drafts.setText(ACC, PAVEL, 'the new words');
+        drafts.send(ACC, PAVEL);
+        expect(frames('message', 'edit')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 42, body: 'the new words' }]);
+        expect(frames('message', 'send')).toEqual([]);
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: 0, text: 'half a thought' });
+        // Cancelling restores it the same way.
+        drafts.edit(ACC, PAVEL, mine());
+        drafts.cancelEdit(ACC, PAVEL);
+        expect(drafts.get(ACC, PAVEL).text).toBe('half a thought');
+        await backend.stop();
+    });
+
+    it('keeps each chat its own draft', async () => {
+        const { backend, store } = await onMock();
+        const drafts = new Drafts(store);
+        drafts.setText(ACC, PAVEL, 'for pavel');
+        drafts.setText(ACC, 'mira@example.org', 'for mira');
+        expect(drafts.get(ACC, PAVEL).text).toBe('for pavel');
+        expect(drafts.get(ACC, 'mira@example.org').text).toBe('for mira');
+        await backend.stop();
+    });
+
+    it('queues files in a tray and sends them, one each, before the words', async () => {
+        const { backend, store, frames } = await onMock();
+        const drafts = new Drafts(store);
+        const upload = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
+        const a = new File(['a'], 'a.txt', { type: 'text/plain' });
+        const b = new File(['b'], 'b.txt', { type: 'text/plain' });
+        drafts.attach(ACC, PAVEL, [a, b]);
+        expect(drafts.get(ACC, PAVEL).tray.map((f) => f.name)).toEqual(['a.txt', 'b.txt']);
+        drafts.unattach(ACC, PAVEL, drafts.get(ACC, PAVEL).tray[0]!.id);
+        expect(drafts.canSend(ACC, PAVEL)).toBe(true);
+        drafts.setText(ACC, PAVEL, 'here');
+        drafts.send(ACC, PAVEL);
+        expect(upload).toHaveBeenCalledWith([b]);
+        expect(frames('message', 'send')).toEqual([{ acc: ACC, chat: PAVEL, body: 'here' }]);
+        expect(drafts.get(ACC, PAVEL).tray).toEqual([]);
+        await backend.stop();
+    });
+});
+
+describe('Selection', () => {
+    it('copies bodies oldest first, drops an armed selection of one after an action, and clears on a switch', async () => {
+        const { backend, store } = await onMock();
+        const sel = new Selection(store);
+        const [first, second] = HISTORY[PAVEL]!;
+        sel.toggle(second!);
+        sel.toggle(first!);
+        expect(sel.text()).toBe(
+            'Did the archive relink after the another-zippy trim?\nIt did, once I deleted the old one. Five megabytes smaller.',
+        );
+        sel.clear();
+        sel.arm(first!);
+        expect(sel.lone).toBe(first);
+        sel.dropArmed();
+        expect(sel.count).toBe(0);
+        sel.toggle(first!);
+        await store.openChat('mira@example.org');
+        expect(sel.count).toBe(0);
+        await backend.stop();
+    });
+});
+
+describe('AuthorNames', () => {
+    it('asks once per chat, takes <Changed> for one sender, and asks again after a reconnect', async () => {
+        const { transport, store } = await begun();
+        const names = new AuthorNames(store);
+        expect(names.name(ACC, 'room@muc', 'room@muc/reed')).toBe('room@muc/reed');
+        names.names(ACC, 'room@muc');
+        expect(transport.calls('author', 'get')).toEqual([[{ acc: ACC, chat: 'room@muc' }, expect.any(Number)]]);
+        transport.answer('author', 'get', { 'room@muc/reed': 'Reed' });
+        await flush();
+        expect(names.name(ACC, 'room@muc', 'room@muc/reed')).toBe('Reed');
+        transport.event('author', 'Changed', { acc: ACC, chat: 'room@muc', from: 'room@muc/reed', name: 'Reed W.' });
+        expect(names.name(ACC, 'room@muc', 'room@muc/reed')).toBe('Reed W.');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        names.names(ACC, 'room@muc');
+        expect(transport.calls('author', 'get')).toHaveLength(2);
+    });
+});
+
+describe('OmemoChats', () => {
+    it('reads isEnabled, prepares an encrypted chat once, toggles by notify, and follows <Enabled>', async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        expect(omemo.get(ACC, PAVEL)).toEqual({ known: false, enabled: false });
+        expect(transport.calls('omemo', 'isEnabled')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
+        transport.answer('omemo', 'isEnabled', true);
+        await flush();
+        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true });
+        expect(transport.calls('omemo', 'prepareChat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
+        omemo.setEnabled(ACC, PAVEL, false);
+        expect(transport.calls('omemo', 'setEnabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
+        expect(omemo.get(ACC, PAVEL).enabled).toBe(false);
+        transport.event('omemo', 'Enabled', { acc: ACC, jid: PAVEL, value: true });
+        expect(omemo.get(ACC, PAVEL).enabled).toBe(true);
+        // Once per chat per session: no second warm-up.
+        expect(transport.calls('omemo', 'prepareChat')).toHaveLength(1);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(omemo.get(ACC, PAVEL).known).toBe(false);
+        expect(transport.calls('omemo', 'isEnabled')).toHaveLength(2);
+    });
+});
+
+describe('ChatSearch', () => {
+    it('asks whether the archive can search, debounces the query and jumps to the first hit with its marks', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { backend, store, frames } = await onMock();
+            const search = new ChatSearch(store);
+            search.open();
+            expect(frames('mam', 'fulltextSupported')).toEqual([{ acc: ACC, chat: PAVEL }]);
+            await vi.advanceTimersByTimeAsync(5);
+            expect(search.state.remoteAvailable).toBe(true);
+            search.setQuery('the');
+            expect(frames('message', 'search')).toHaveLength(0);
+            await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 5);
+            const [asked] = frames('message', 'search');
+            expect(asked).toEqual({ acc: ACC, chat: PAVEL, query: 'the', limit: 30, tag: expect.stringMatching(/^another_js\/search\/\d+$/), source: 'local' });
+            await vi.advanceTimersByTimeAsync(5);
+            const first = search.state.hits[0]!;
+            expect(search.state.hitIndex).toBe(0);
+            expect(store.history.state.marks.ts).toBe(first.timestamp);
+            expect(frames('message', 'goto').at(-1)).toMatchObject({ date: first.timestamp, source: 'local', limit: 50, tag: `${PAVEL}/goto` });
+            search.older();
+            expect(search.state.hitIndex).toBe(1);
+            search.newer();
+            expect(search.state.hitIndex).toBe(0);
+            search.toggleServer();
+            expect(frames('message', 'search').at(-1)).toMatchObject({ source: 'both' });
+            expect(search.close()).toBe(true);
+            expect(store.history.state.marks.ts).toBe(0);
+            await backend.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('searches at once on Enter before the pause is over', async () => {
+        const { backend, store, frames } = await onMock();
+        const search = new ChatSearch(store);
+        search.open();
+        search.setQuery('pond');
+        search.step(false);
+        expect(frames('message', 'search')).toHaveLength(1);
+        await backend.stop();
+    });
+});
+
+describe('chat-scoped controllers made while a chat is open', () => {
+    it('keep their state through store changes that are not a switch', async () => {
+        const { backend, store } = await onMock();
+        const search = new ChatSearch(store);
+        const sel = new Selection(store);
+        search.open();
+        sel.toggle(HISTORY[PAVEL]![0]!);
+        store.send('anything that patches the store');
+        await new Promise((r) => setTimeout(r, 20));
+        expect(search.state.open).toBe(true);
+        expect(sel.count).toBe(1);
+        await backend.stop();
+    });
+});

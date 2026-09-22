@@ -206,12 +206,12 @@ describe('<aim-message-row>', () => {
         expect(theirs.shadowRoot!.querySelector('.row--own')).toBeFalsy();
     });
 
-    it('says a message was retracted instead of drawing an empty bubble', async () => {
+    it('says a message was deleted instead of drawing an empty bubble', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         // A tombstone as the backend sends one: retracted, and no content.
         el.message = { ...base, retracted: true, content: undefined };
         await el.updateComplete;
-        expect(text(el)).toContain('retracted');
+        expect(text(el)).toContain('This message was deleted');
     });
 
     it('ranks the peer receipt above the server status', async () => {

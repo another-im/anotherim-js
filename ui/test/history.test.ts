@@ -1,0 +1,248 @@
+import { describe, expect, it, vi } from 'vitest';
+import { TackyApi } from '../src/protocol/api.js';
+import type { JsonValue } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import { ChatHistory, HIGHLIGHT_MS } from '../src/state/history.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const CHAT = 'pavel@another.im';
+
+function row(ts: number, over: Partial<Message> = {}): Message {
+    return {
+        timestamp: ts,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: `m${ts}` },
+        ...over,
+    };
+}
+
+const json = (rows: Message[]) => rows as unknown as JsonValue;
+
+async function opened(groupchat = false, first: Message[] = [row(100), row(200), row(300)]) {
+    const { transport, backend } = await fakeBackend();
+    const history = new ChatHistory(backend, new TackyApi(backend));
+    const done = history.open(ACC, CHAT, groupchat);
+    transport.answer('message', 'history', json(first));
+    await done;
+    return { transport, history };
+}
+
+const ts = (h: ChatHistory) => h.state.messages.map((m) => m.timestamp);
+
+describe('ChatHistory paging', () => {
+    it('opens on the newest page, tagged <chat>/init, and pulls the connection state', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, CHAT, false);
+        expect(transport.calls('message', 'history')[0]![0]).toEqual({
+            acc: ACC,
+            chat: CHAT,
+            limit: 50,
+            tag: `${CHAT}/init`,
+        });
+        expect(transport.calls('conn', 'pull')[0]![0]).toEqual({ acc: ACC, event: 'State' });
+        expect(history.state.loadingOlder).toBe(true);
+        transport.answer('message', 'history', json([row(200), row(100)]));
+        await done;
+        expect(ts(history)).toEqual([100, 200]);
+        expect(history.state.atTail).toBe(true);
+        expect(history.state.loadingOlder).toBe(false);
+    });
+
+    it('pages older with before:<oldest> and newer with after:<newest>, one request per direction', async () => {
+        const { transport, history } = await opened();
+        history.loadOlder();
+        history.loadOlder();
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+        expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ before: 100, tag: `${CHAT}/old`, limit: 50 });
+        transport.answer('message', 'history', json([row(50), row(60)]));
+        await flush();
+        expect(ts(history)).toEqual([50, 60, 100, 200, 300]);
+        // At the tail there is nothing newer to page for.
+        history.loadNewer();
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+    });
+
+    it('latches an older page that came back empty as the archive running dry', async () => {
+        const { transport, history } = await opened();
+        history.loadOlder();
+        transport.answer('message', 'history', []);
+        await flush();
+        expect(history.state.olderExhausted).toBe(true);
+    });
+
+    it('keeps a failed direction quiet until Retry, and retries it on connected without a reload', async () => {
+        const { transport, history } = await opened();
+        history.loadOlder();
+        transport.fail('message', 'history', 'item-not-found');
+        await flush();
+        expect(history.state.loadError).toContain('item-not-found');
+        history.loadOlder();
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(history.state.online).toBe(true);
+        const again = transport.calls('message', 'history');
+        expect(again).toHaveLength(3);
+        expect(again[2]![0]).toMatchObject({ before: 100, tag: `${CHAT}/old` });
+        // The rows stay: a retry is not a reload.
+        expect(ts(history)).toEqual([100, 200, 300]);
+        transport.answer('message', 'history', json([row(10)]));
+        await flush();
+        expect(history.state.loadError).toBe('');
+    });
+
+    it('cancels what is out for a chat when another one opens, and drops the late reply', async () => {
+        const { transport, history } = await opened();
+        history.loadOlder();
+        const late = transport.calls('message', 'history')[1]![1]!;
+        void history.open(ACC, 'mira@example.org', false);
+        expect(transport.calls('message', 'cancel')).toEqual([[{ acc: ACC, tag: `${CHAT}/old` }, undefined]]);
+        transport.deliver(['result', late, json([row(1)])]);
+        await flush();
+        expect(history.state.chat).toBe('mira@example.org');
+        expect(history.state.messages).toEqual([]);
+    });
+});
+
+describe('ChatHistory live events', () => {
+    it('inserts <New> at the tail and drops it off the tail or while catch-up runs', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        expect(history.state.catchupBusy).toBe(true);
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 500, message: row(500) as unknown as JsonValue });
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        // Another chat's row never lands here.
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '' });
+        transport.event('message', 'New', { acc: ACC, jid: 'x@y', timestamp: 600, message: row(600) as unknown as JsonValue });
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+    });
+
+    it('reconciles after catch-up with a catchup page after the newest row, applied only if it reaches the tail', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 900 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 300, tag: `${CHAT}/catchup` });
+        transport.answer('message', 'history', json([row(400)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300]);
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        transport.answer('message', 'history', json([row(400), row(900)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 400, 900]);
+    });
+
+    it('ignores the account-wide bracket in a room', async () => {
+        const { transport, history } = await opened(true);
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        expect(history.state.catchupBusy).toBe(false);
+    });
+
+    it('merges a <Status> field that is present even when empty, and re-keys on <Confirmed>', async () => {
+        const { transport, history } = await opened(false, [row(100, { is_outgoing: true, server_status: 'pending', fail_reason: 'x' }), row(200)]);
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, fail_reason: '' });
+        expect(history.state.messages[0]!.fail_reason).toBe('');
+        expect(history.state.messages[0]!.server_status).toBe('pending');
+        transport.event('message', 'Confirmed', { acc: ACC, jid: CHAT, timestamp: 100, newtimestamp: 250, server_status: '' });
+        expect(ts(history)).toEqual([200, 250]);
+        expect(history.state.messages[1]!.server_status).toBe('');
+    });
+
+    it('turns a retracted row into a tombstone and swaps an edited one whole', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'Retracted', { acc: ACC, jid: CHAT, timestamp: 100 });
+        expect(history.state.messages[0]!.retracted).toBe(true);
+        expect(history.state.messages[0]!.content).toBeUndefined();
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: row(200, { edited: true }) as unknown as JsonValue });
+        expect(history.state.messages[1]!.edited).toBe(true);
+    });
+});
+
+describe('ChatHistory jumps', () => {
+    it('jumps to a reply target with gotoReply, replaces the window when the anchor is not on it, and highlights it', async () => {
+        vi.useFakeTimers();
+        try {
+            const { transport, history } = await opened(false, [row(100), row(200, { reply_id: 'oid-1', reply_to: 'x@y' })]);
+            const seen: number[] = [];
+            history.onAnchored((t) => seen.push(t));
+            history.gotoReply(200);
+            expect(transport.calls('message', 'gotoReply')[0]![0]).toEqual({
+                acc: ACC,
+                chat: CHAT,
+                reply_id: 'oid-1',
+                reply_to: 'x@y',
+                limit: 50,
+                tag: `${CHAT}/goto`,
+            });
+            transport.answer('message', 'gotoReply', { anchor: 20, messages: json([row(10), row(20), row(30)]) });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ts(history)).toEqual([10, 20, 30]);
+            expect(history.state.atTail).toBe(false);
+            expect(history.state.highlight).toBe(20);
+            expect(seen).toEqual([20]);
+            vi.advanceTimersByTime(HIGHLIGHT_MS);
+            expect(history.state.highlight).toBe(0);
+            // Off the tail, live rows wait for the forward paging.
+            transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 999, message: row(999) as unknown as JsonValue });
+            expect(ts(history)).toEqual([10, 20, 30]);
+            history.loadNewer();
+            expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ after: 30, tag: `${CHAT}/new` });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps the window when the anchor is already on it, and a row that answers nothing goes nowhere', async () => {
+        const { transport, history } = await opened();
+        history.gotoTimestamp(200);
+        expect(transport.calls('message', 'goto')[0]![0]).toEqual({
+            acc: ACC,
+            chat: CHAT,
+            date: 200,
+            limit: 50,
+            tag: `${CHAT}/goto`,
+            source: 'local',
+        });
+        transport.answer('message', 'goto', { anchor: 200, messages: json([row(200)]) });
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300]);
+        expect(history.state.atTail).toBe(true);
+        history.gotoReply(300);
+        expect(transport.calls('message', 'gotoReply')).toHaveLength(0);
+    });
+
+    it('goes back to the newest page from a jump', async () => {
+        const { transport, history } = await opened();
+        history.resetToBottom();
+        expect(history.state.messages).toEqual([]);
+        expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ tag: `${CHAT}/init` });
+    });
+});
+
+describe('ChatHistory read markers', () => {
+    it('marks the newest row read, with markDisplayed in a 1:1, never twice for the same point', async () => {
+        const { transport, history } = await opened();
+        history.markRead();
+        history.markRead();
+        expect(transport.calls('message', 'markOwnRead')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
+        expect(transport.calls('message', 'markDisplayed')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
+        history.markRead();
+        expect(transport.calls('message', 'markOwnRead').map((c) => c[0].timestamp)).toEqual([300, 400]);
+    });
+
+    it('sends no displayed marker in a room', async () => {
+        const { transport, history } = await opened(true);
+        history.markRead();
+        expect(transport.calls('message', 'markOwnRead')).toHaveLength(1);
+        expect(transport.calls('message', 'markDisplayed')).toHaveLength(0);
+    });
+});

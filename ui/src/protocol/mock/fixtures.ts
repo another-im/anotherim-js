@@ -101,6 +101,7 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 3 * HOUR,
             is_outgoing: false,
             nick: 'Pavel',
+            from_jid: 'pavel@another.im',
             content: text('Did the archive relink after the another-zippy trim?'),
         }),
         msg({
@@ -115,6 +116,7 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 2 * HOUR,
             is_outgoing: false,
             nick: 'Pavel',
+            from_jid: 'pavel@another.im',
             content: text('Good. I still owe you a browser client.'),
             reactions: { '\u{1f44d}': { reactors: ['ann@another.im'], mine: true } },
         }),
@@ -139,12 +141,14 @@ export const HISTORY: Record<string, Message[]> = {
             server_status: '',
             edited: true,
             edited_ts: NOW - 39 * MINUTE,
+            own_id: 'oid-starting',
             content: text('Starting on it now -- the UI first, since the Rust side is gated upstream.'),
         }),
         msg({
             timestamp: NOW - 30 * MINUTE,
             is_outgoing: false,
             nick: 'Pavel',
+            from_jid: 'pavel@another.im',
             retracted: true,
             content: text(''),
         }),
@@ -152,8 +156,44 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 12 * MINUTE,
             is_outgoing: false,
             nick: 'Pavel',
+            from_jid: 'pavel@another.im',
             reply_to_ts: NOW - 40 * MINUTE,
+            // As tacky resolves a XEP-0461 reply from its own row: one line of
+            // the target, its author ("" for ourselves) and how to find it.
+            reply_body: 'Starting on it now -- the UI first, since the Rust side is gated upstream.',
+            reply_author_jid: '',
+            reply_id: 'oid-starting',
+            reply_to: '',
             content: text('Which part is gated?'),
+        }),
+        /*
+         * XEP-0393, as tacky hands it over: the styling characters already
+         * gone from the body, and the spans in **code points** -- the duck
+         * in front is one of them, and two UTF-16 units.
+         */
+        msg({
+            timestamp: NOW - 8 * MINUTE,
+            is_outgoing: false,
+            nick: 'Pavel',
+            from_jid: 'pavel@another.im',
+            content: text('\u{1f986} The build is green: bold, italic, code and struck.', {
+                formatting: [
+                    { type: 'bold', offset: 22, length: 4 },
+                    { type: 'italic', offset: 28, length: 6 },
+                    { type: 'monospace', offset: 36, length: 4 },
+                    { type: 'overstrike', offset: 45, length: 6 },
+                ],
+            }),
+        }),
+        /* A XEP-0297 forward: `forward_date` is in seconds. */
+        msg({
+            timestamp: NOW - 5 * MINUTE,
+            is_outgoing: false,
+            nick: 'Pavel',
+            from_jid: 'pavel@another.im',
+            forward_author: 'mira@example.org',
+            forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
+            content: text('The pond froze over last night.'),
         }),
     ],
     'mira@example.org': [
@@ -183,22 +223,47 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 5 * HOUR,
             is_outgoing: false,
             nick: 'reed',
+            from_jid: 'tacky@conference.another.im/reed',
             content: text('Anyone got Tcl 9 running under Emscripten yet?'),
         }),
         msg({
             timestamp: NOW - 4 * HOUR,
             is_outgoing: false,
             nick: 'mira',
+            from_jid: 'tacky@conference.another.im/mira',
             content: text('The notifier is the whole problem. A browser thread cannot block.'),
         }),
         msg({
             timestamp: NOW - 20 * MINUTE,
             is_outgoing: false,
             nick: 'pavel',
+            from_jid: 'tacky@conference.another.im/pavel',
             content: text('ann is spiking it. Asyncify is the fallback.'),
         }),
     ],
 };
+
+/*
+ * Three pages' worth of older room chatter, so the history pages backwards
+ * in `make dev` the way a real archive does.
+ */
+{
+    const nicks = ['reed', 'mira', 'pavel'];
+    const older: Message[] = [];
+    for (let i = 0; i < 130; i++) {
+        const nick = nicks[i % nicks.length]!;
+        older.push(
+            msg({
+                timestamp: NOW - 2 * 24 * HOUR - (130 - i) * 7 * MINUTE,
+                is_outgoing: false,
+                nick,
+                from_jid: `tacky@conference.another.im/${nick}`,
+                content: text(`Older message ${i + 1} of the backlog.`),
+            }),
+        );
+    }
+    HISTORY['tacky@conference.another.im']!.unshift(...older);
+}
 
 /**
  * A chat's newest message, as the real `chatlist` carries it: whole, and the
@@ -214,7 +279,7 @@ export const CHATS: ChatEntry[] = [
         name: 'Pavel',
         groupchat: false,
         autojoin: false,
-        last_activity: NOW - 12 * MINUTE,
+        last_activity: NOW - 5 * MINUTE,
         last_message: tail('pavel@another.im'),
         unread: 1,
         unread_mentions: 0,

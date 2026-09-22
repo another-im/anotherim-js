@@ -196,8 +196,6 @@ export class MockTransport implements Transport {
             case 'bookmarks.request':
                 return null;
 
-            case 'message.history':
-                return (this.#history[jid] ?? []) as unknown as JsonValue;
             case 'message.send':
                 this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') });
                 return null;
@@ -247,20 +245,6 @@ export class MockTransport implements Transport {
                     chat.unread = 0;
                     chat.unread_mentions = 0;
                     this.#emit('chatlist', 'Item', { acc, item: chat as unknown as JsonValue });
-                }
-                return null;
-            }
-            case 'message.react': {
-                const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
-                const emoji = String(args.emoji ?? '');
-                if (row) {
-                    row.reactions = { ...row.reactions, [emoji]: { reactors: [acc], mine: true } };
-                    this.#emit('message', 'Reactions', {
-                        acc,
-                        jid,
-                        timestamp: row.timestamp,
-                        reactions: row.reactions as unknown as JsonValue,
-                    });
                 }
                 return null;
             }

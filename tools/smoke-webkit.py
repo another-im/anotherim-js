@@ -123,6 +123,14 @@ PROBE = r"""
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
+CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
+ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
+OPEN_PAVEL = f"{LIST}.querySelectorAll('li button')[0].click()"
+# The row that carries XEP-0393 spans, and a right-click on the newest bubble.
+MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.m-bold'))"
+MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
+                ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
+DRAFTS = "anotherim.store.feature('drafts')"
 CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
@@ -144,6 +152,66 @@ SCREENS = [
         "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
+    ]),
+    ('room paging', 1100, 720, [
+        f"{LIST}.querySelectorAll('li button')[1].click()",
+        ('a room opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('scrolling to the top pages older rows in', f"{ROWS}.length > 50"),
+        ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
+        ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
+    ]),
+    ('chat markup', 1100, 720, [
+        OPEN_PAVEL,
+        ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
+        ('bold lands on the word, counted in code points', f"{MARKUP_ROW}.shadowRoot.querySelector('.m-bold').textContent === 'bold'"),
+        ('monospace too', f"{MARKUP_ROW}.shadowRoot.querySelector('.m-monospace').textContent === 'code'"),
+        ('a forward says where from', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.forwarded') || {{}}).textContent?.includes('Forwarded from mira@example.org'))"),
+        ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
+        ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
+    ]),
+    ('message menu', 1100, 720, [
+        OPEN_PAVEL,
+        MENU_ON_LAST,
+        ('the menu opens with Reply and View XML', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('View XML'); }})()"),
+        ('and the reaction bar above it', f"{OVERLAYS}.querySelectorAll('.quick button').length === 6"),
+        ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+    ]),
+    ('reply banner', 1100, 720, [
+        OPEN_PAVEL,
+        MENU_ON_LAST,
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Reply').click()",
+        ('the composer shows who is being answered', f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.banner strong').textContent.startsWith('Reply to')"),
+        ('with one line of the target, cut short', f"(() => {{ const b = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.banner span'); return b && b.scrollWidth >= b.clientWidth; }})()"),
+    ]),
+    ('search bar', 1100, 720, [
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('button[title=\"Search this chat\"]').click()",
+        f"(() => {{ const i = {CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
+        ('the bar replaces the header, with a counter', f"/^\\d+\\/\\d+\\+?$/.test({CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.count').textContent.trim())"),
+        ('the Server leg is offered', f"!!{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.server')"),
+        ('the hit wears its marks', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.m-match'))"),
+    ]),
+    ('selection', 1100, 720, [
+        OPEN_PAVEL,
+        f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
+        ('the header counts the selection', f"{CHAT}.querySelector('header .count').textContent.trim() === '1 selected'"),
+    ]),
+    ('tray', 1100, 720, [
+        OPEN_PAVEL,
+        f"{DRAFTS}.attach('ann@another.im', 'pavel@another.im', [new File(['x'], 'a-rather-long-file-name.pdf', {{type: 'application/pdf'}})])",
+        ('the queued file sits over the field', f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelectorAll('.tray .tile').length === 1"),
+        ('the padlock is drawn for a 1:1', f"!!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
+    ]),
+    ('forward sheet', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
+        ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 2"),
+    ]),
+    ('message xml', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
+        ('the stanza is laid out one element a line', f"{OVERLAYS}.querySelector('aim-message-xml').shadowRoot.querySelector('pre').textContent.split('\\n').length > 3"),
     ]),
     ('notifications', 1100, 720, [
         "anotherim.store.ui.open('notifications')",
