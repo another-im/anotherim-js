@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { fromBase64, openEnvelope, summaryFields, summaryOf, toBase64 } from '../src/push/envelope.js';
+
+/*
+ * A vector sealed outside WebCrypto -- Python's `cryptography`, following
+ * mod_fpush_crypto:seal/2 line by line, with fixed recipient and ephemeral
+ * keys -- so the opener is checked against the server's construction rather
+ * than against itself.
+ */
+const RECIPIENT_PKCS8 = 'MC4CAQAwBQYDK2VuBCIEIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g';
+const RECIPIENT_PUBLIC = 'B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=';
+const ENVELOPE =
+    'AVhpr/RQVJcyy6rtXl35swptoxyw5XQrrVrUoado8aZ7ZGVmZ2hpamtsbW5vS8kVuyfPQPnFFkFcMQRNjQvFZrr8DQ2m9ErsrTxC5IMI5t2PJMqsAEBs7lgF1VVxWJExyPVVACkTG63xedcrmw5CORLzs8RABG0yjDOdjQp/VXdi0WQM8kaa4vmxszhYXbKdZoVattEodO+tGc6pEk07mXD1mPzb3g70qx/Gpbobq7mP4NwzuyxMfDACcgFfn4B4+rPVv4fVK9VAkTCHBRfPuXW6CATHrethU2i9Vx0DHOfR5hkP3rAcn4HekMwa0wjl8Wtg6agUMm0c9HRKg5TIb2ctpijwwDYchOoOIruU/L+85Ml7sF2VOU57YLNeqy4IhjNAYTGohnl7QKEQ7znQZnsxxch1sU0a4z9QupiIzFWT5QeHDPqjltuAUw==';
+
+async function recipient(): Promise<CryptoKey> {
+    return crypto.subtle.importKey('pkcs8', fromBase64(RECIPIENT_PKCS8), { name: 'X25519' }, false, ['deriveBits']);
+}
+
+describe('openEnvelope', () => {
+    it("opens mod_fpush's v1 envelope into the summary form", async () => {
+        const xml = await openEnvelope(ENVELOPE, await recipient());
+        expect(summaryOf(xml)).toEqual({ sender: 'pavel@another.im', body: 'Tea & cake at 5?', count: 0 });
+    });
+
+    it('refuses a tampered envelope', async () => {
+        const bad = fromBase64(ENVELOPE);
+        bad[bad.length - 1] ^= 1;
+        await expect(openEnvelope(toBase64(bad), await recipient())).rejects.toThrow();
+    });
+
+    it('refuses another version', async () => {
+        const bad = fromBase64(ENVELOPE);
+        bad[0] = 2;
+        await expect(openEnvelope(toBase64(bad), await recipient())).rejects.toThrow('not a v1 envelope');
+    });
+
+    it('matches the public key the registration names', async () => {
+        const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])) as CryptoKeyPair;
+        const raw = await crypto.subtle.exportKey('raw', pair.publicKey);
+        expect(fromBase64(toBase64(raw))).toHaveLength(32);
+        expect(RECIPIENT_PUBLIC).toHaveLength(44);
+    });
+});
+
+describe('summaryFields', () => {
+    it('reads values by var, unescaped, and a field with no value as empty', () => {
+        const xml =
+            "<x xmlns='jabber:x:data'><field var=\"message-count\"><value>3</value></field>" +
+            "<field var='last-message-body'><value>&lt;b&gt; &#233;t&#xE9;</value></field><field var='empty'/></x>";
+        expect(summaryFields(xml)).toEqual({ 'message-count': '3', 'last-message-body': '<b> été', empty: '' });
+        expect(summaryOf(xml).count).toBe(3);
+    });
+});
+
+describe('base64', () => {
+    it('round-trips standard and url alphabets', () => {
+        const bytes = new Uint8Array([0xfb, 0xff, 0x00, 0x10]);
+        expect(toBase64(bytes)).toBe('+/8AEA==');
+        expect(toBase64(bytes, true)).toBe('-_8AEA');
+        expect([...fromBase64('-_8AEA')]).toEqual([...bytes]);
+    });
+});

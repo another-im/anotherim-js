@@ -5,6 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
+import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
@@ -238,6 +239,7 @@ async function page(jid = PAVEL) {
         view.messages = s.messages;
         view.transfers = s.transfers;
         view.uploads = s.uploads;
+        view.callNotice = noticeFor(s.callNotices, s.activeAccount, s.openChat);
     };
     view.store = store;
     draw();
@@ -399,7 +401,9 @@ describe('<aim-chat-view> with the store', () => {
         store.startCall(PAVEL);
         await settle();
         await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('.notice')?.textContent).toContain('peer has no audio');
+        const notice = view.shadowRoot!.querySelector('aim-call-notice')!;
+        await notice.updateComplete;
+        expect(notice.shadowRoot!.textContent).toContain('peer has no audio');
         await done();
     });
 

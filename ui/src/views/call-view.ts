@@ -1,0 +1,335 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { Store } from '../state/store.js';
+import type { Call } from '../state/calls.js';
+import { callDevices, type DevicesState } from '../state/call-devices.js';
+import { duration, shortJid } from './format.js';
+import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import type { IconName } from './icons.js';
+import './audio-level-row.js';
+import './avatar.js';
+
+/**
+ * The call itself, larger: `CallWindow.qml` as a sheet over the panes.
+ *
+ * Who you are talking to, how it is going, the devices, and the way out --
+ * with the peer's video where there is some and a mirrored self-view in the
+ * corner while the camera is on (mirrored as the Qt window mirrors it: people
+ * expect to see themselves as in a mirror, and the peer is sent the true
+ * image regardless).
+ *
+ * One difference from the Qt window is on purpose. There the window *is* the
+ * call, so Esc and its close button hang up. Here the call lives on in its
+ * card whatever this sheet does, so closing the sheet only closes the view;
+ * hanging up stays a button. A call that is over is dismissed along with it.
+ *
+ * This element plays no sound. The card in the chat (or over the panes, for a
+ * call elsewhere) holds the one element that does, so that opening this view
+ * never plays the peer twice; the videos here are muted.
+ */
+@customElement('aim-call-view')
+export class AimCallView extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            /* One column that may be narrower than its content: a select's
+               min-content width is its longest device name, and an auto track
+               lets that push the sheet sideways (WebKitGTK does). */
+            :host {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 14px;
+                justify-items: center;
+                text-align: center;
+            }
+
+            .stage {
+                position: relative;
+                display: grid;
+                place-items: center;
+                width: 100%;
+                min-height: 120px;
+            }
+
+            .stage--video {
+                aspect-ratio: 4 / 3;
+                max-height: 50vh;
+                border-radius: var(--radius-control);
+                overflow: hidden;
+                background: #000;
+            }
+
+            .remote {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+            }
+
+            .self {
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                width: 28%;
+                min-width: 96px;
+                aspect-ratio: 4 / 3;
+                height: auto;
+                border-radius: 6px;
+                object-fit: cover;
+                background: #222;
+                box-shadow: var(--shadow-raised);
+                /* The self-view as a mirror, as CallWindow.qml's Scale { xScale: -1 }. */
+                transform: scaleX(-1);
+            }
+
+            .peer {
+                display: block;
+                max-width: 100%;
+                font-size: var(--font-size-large);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .status {
+                color: var(--text-dim);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .status--failed,
+            .why--failed {
+                color: var(--negative);
+            }
+
+            .why {
+                color: var(--warning);
+                font-size: var(--font-size-small);
+                max-width: 36em;
+            }
+
+            .devices {
+                display: grid;
+                gap: 6px;
+                width: 100%;
+                text-align: left;
+            }
+
+            .buttons {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 18px;
+                padding-top: 4px;
+            }
+
+            /* CallButton.qml: a round, filled button with its word under it. */
+            .cbtn {
+                display: grid;
+                justify-items: center;
+                gap: 6px;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .cbtn .disc {
+                display: grid;
+                place-items: center;
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                color: #fff;
+                background: var(--text-dim);
+            }
+
+            .cbtn:hover .disc {
+                filter: brightness(0.92);
+            }
+
+            .cbtn--positive .disc {
+                background: var(--positive);
+            }
+
+            .cbtn--negative .disc {
+                background: var(--negative);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property() sid = '';
+
+    @state() private call: Call | null = null;
+    @state() private devices!: DevicesState;
+    @state() private tick = 0;
+
+    #unsubscribe: Array<() => void> = [];
+    #timer: ReturnType<typeof setInterval> | undefined;
+    #seen = false;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const d = callDevices(this.store);
+        this.devices = d.state;
+        this.call = this.store.state.calls[this.sid] ?? null;
+        this.#unsubscribe = [
+            d.subscribe((s) => (this.devices = s)),
+            this.store.subscribe((s) => (this.call = s.calls[this.sid] ?? null)),
+        ];
+        // The names a browser gives its devices arrive with the first grant,
+        // which is usually the call this view was opened on.
+        void d.refresh();
+        this.#timer = setInterval(() => this.tick++, 1000);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const u of this.#unsubscribe) u();
+        this.#unsubscribe = [];
+        clearInterval(this.#timer);
+    }
+
+    override updated() {
+        // The row went (dismissed, here or on the card): nothing is left to
+        // show, so the sheet goes too, as AppWindows destroys the window.
+        if (this.call) this.#seen = true;
+        else if (this.#seen) {
+            this.#seen = false;
+            this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+        }
+    }
+
+    override render() {
+        const c = this.call;
+        if (!c) return nothing;
+        const terminal = c.state === 'ended' || c.state === 'failed';
+        const remoteVideo = c.video && (c.remoteStream?.getVideoTracks?.().length ?? 0) > 0;
+        const selfView = c.video && c.localStream && !c.cameraOff;
+        const why = c.state === 'failed' ? c.endedReason : c.warning;
+        return html`
+            <div class="stage ${remoteVideo || selfView ? 'stage--video' : ''}">
+                ${remoteVideo
+                    ? html`<video class="remote" autoplay playsinline muted .srcObject=${c.remoteStream}></video>`
+                    : html`<aim-avatar style="--size:96px" .acc=${c.acc} .jid=${c.peer} .name=${shortJid(c.peer)}></aim-avatar>`}
+                ${selfView
+                    ? html`<video class="self" autoplay playsinline muted .srcObject=${c.localStream}></video>`
+                    : nothing}
+            </div>
+            <span class="peer" title=${c.peer}>${c.peer}</span>
+            <div class="status ${c.state === 'failed' ? 'status--failed' : ''}">${callWindowStatus(c)}</div>
+            ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
+            ${terminal ? nothing : this.#devices(c)}
+            <div class="buttons">${this.#buttons(c, terminal)}</div>
+        `;
+    }
+
+    /**
+     * Mic and speaker, and the camera when there is one to pick. With the
+     * native engine these are machine-wide, so the knobs outlive the call and
+     * are shared with every other one running (the CallWindow.qml comment).
+     */
+    #devices(c: Call) {
+        const d = callDevices(this.store);
+        const { capture, playback, camera } = this.devices;
+        const cameraRow = c.video || camera.devices.length > 0;
+        return html`<div class="devices">
+            <aim-audio-level-row
+                label="Microphone"
+                liveIcon="mic"
+                mutedIcon="micOff"
+                .devices=${capture.devices}
+                .deviceId=${capture.id}
+                .volume=${capture.volume}
+                .muted=${c.muted}
+                .adjustable=${capture.adjustable}
+                .pickable=${capture.pickable}
+                @mute-toggled=${() => this.store.callAction(c.sid, 'mute')}
+                @volume-picked=${(e: CustomEvent<{ volume: number }>) => d.setVolume('capture', e.detail.volume)}
+                @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('capture', e.detail.id)}
+            ></aim-audio-level-row>
+            <aim-audio-level-row
+                label="Speaker"
+                .devices=${playback.devices}
+                .deviceId=${playback.id}
+                .volume=${playback.volume}
+                .muted=${playback.volume === 0}
+                .adjustable=${playback.adjustable}
+                .pickable=${playback.pickable}
+                @mute-toggled=${(e: CustomEvent<{ muted: boolean }>) => d.setMuted('playback', e.detail.muted)}
+                @volume-picked=${(e: CustomEvent<{ volume: number }>) => d.setVolume('playback', e.detail.volume)}
+                @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('playback', e.detail.id)}
+            ></aim-audio-level-row>
+            ${cameraRow
+                ? html`<aim-audio-level-row
+                      label="Camera"
+                      liveIcon="videoCam"
+                      .devices=${camera.devices}
+                      .deviceId=${camera.id}
+                      .mutable=${false}
+                      .adjustable=${false}
+                      .pickable=${camera.pickable}
+                      @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('camera', e.detail.id)}
+                  ></aim-audio-level-row>`
+                : nothing}
+        </div>`;
+    }
+
+    #buttons(c: Call, terminal: boolean) {
+        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
+        return html`
+            ${terminal ? this.#button('again', 'call', 'Call again', 'positive') : nothing}
+            ${!terminal && c.video
+                ? this.#button(
+                      'camera',
+                      c.cameraOff ? 'videoCamOff' : 'videoCam',
+                      c.cameraOff ? 'Camera on' : 'Camera off',
+                      c.cameraOff ? '' : 'positive',
+                  )
+                : nothing}
+            ${terminal
+                ? this.#button('dismiss', 'close', 'Close', '')
+                : ringingIn
+                  ? this.#button('reject', 'callEnd', 'Decline', 'negative')
+                  : this.#button('hangup', 'callEnd', 'Hang up', 'negative')}
+        `;
+    }
+
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative') {
+        return html`<button
+            class="cbtn ${tone ? `cbtn--${tone}` : ''}"
+            data-action=${action}
+            @click=${() => this.store.callAction(this.sid, action)}
+        >
+            <span class="disc">${icon(glyph, 24)}</span><span>${label}</span>
+        </button>`;
+    }
+}
+
+/**
+ * The status line in `CallWindow.qml`'s words. JS has one `ringing` for both
+ * directions, which the Qt model splits into `ringing` and `incoming`; the
+ * direction tells them apart here. A connected call also shows its clock.
+ */
+export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'>, now = Date.now()): string {
+    switch (c.state) {
+        case 'calling':
+            return 'Calling…';
+        case 'ringing':
+            return c.direction === 'incoming' ? 'Incoming call' : 'Ringing…';
+        case 'connecting':
+            return 'Connecting…';
+        case 'active':
+            return c.startedAt ? `Connected · ${duration(now - c.startedAt)}` : 'Connected';
+        case 'ended':
+            return 'Call ended';
+        case 'failed':
+            return 'Call failed';
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-call-view': AimCallView;
+    }
+}

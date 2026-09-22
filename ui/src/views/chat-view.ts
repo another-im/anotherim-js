@@ -19,12 +19,10 @@ import { icon } from './icon.js';
 import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
+import './call-notice.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './message-row.js';
-
-/** How long a call that would not start says so in its chat (`ChatPage.qml`). */
-const NOTICE_MS = 6000;
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -234,26 +232,6 @@ export class AimChatView extends LitElement {
             .latest:hover {
                 color: var(--text-primary);
             }
-
-            .notice {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin: 8px auto 0;
-                width: min(420px, calc(100% - 24px));
-                padding: 8px 8px 8px 12px;
-                border-radius: 8px;
-                background: var(--surface);
-                box-shadow: var(--shadow-raised);
-                border-left: 3px solid var(--negative);
-                font-size: var(--font-size-small);
-                flex: 0 0 auto;
-            }
-
-            .notice span {
-                flex: 1;
-                min-width: 0;
-            }
         `,
     ];
 
@@ -276,6 +254,12 @@ export class AimChatView extends LitElement {
     /** Whether a video call may be offered: only where the page owns the media. */
     @property({ type: Boolean }) videoCalls = false;
 
+    /**
+     * Why a call from this chat did not start (`noticeFor(state.callNotices,
+     * ...)`); the store takes it down by itself.
+     */
+    @property({ type: String }) callNotice = '';
+
     /** The store, which makes this the full chat page; see the class comment. */
     @property({ attribute: false }) store: Store | null = null;
 
@@ -287,8 +271,6 @@ export class AimChatView extends LitElement {
     /** Whether the viewport shows the last row, for the pill and the read point. */
     @state() private atBottom = true;
 
-    /** Why a call from here did not start, for a few seconds. */
-    @state() private notice = '';
 
     @query('.scroll') private scroller?: HTMLElement;
 
@@ -321,7 +303,6 @@ export class AimChatView extends LitElement {
     #composing = '';
 
     #unsubscribe: Array<() => void> = [];
-    #noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -341,7 +322,6 @@ export class AimChatView extends LitElement {
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
-        clearTimeout(this.#noticeTimer);
     }
 
     #subscribe() {
@@ -365,12 +345,6 @@ export class AimChatView extends LitElement {
             store.settings.subscribe((key) => {
                 if (key === 'chat_avatars') bump();
             }),
-            store.onCallError((acc, jid, why) => {
-                if (acc !== this.acc || jid !== this.chat?.jid) return;
-                this.notice = why || 'The call could not be started';
-                clearTimeout(this.#noticeTimer);
-                this.#noticeTimer = setTimeout(() => (this.notice = ''), NOTICE_MS);
-            }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
     }
@@ -382,10 +356,6 @@ export class AimChatView extends LitElement {
 
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('store')) this.#subscribe();
-        if (changed.has('chat') && this.chat?.jid !== this.#drawnJid) {
-            this.notice = '';
-            clearTimeout(this.#noticeTimer);
-        }
         // Measured once per placement: while one is waiting on its rows, the
         // viewport is not yet where it will be, so it is not measured again.
         if (this.#place) return;
@@ -486,14 +456,7 @@ export class AimChatView extends LitElement {
                       @dismiss-call=${(e: Event) => this.#callAction(e, 'dismiss')}
                   ></aim-call-card>`
                 : nothing}
-            ${this.notice
-                ? html`<div class="notice" role="alert">
-                      <span>${this.notice}</span>
-                      <button class="icon" title="Dismiss" @click=${() => (this.notice = '')}>
-                          ${icon('close', 16)}<span class="sr-only">Dismiss</span>
-                      </button>
-                  </div>`
-                : nothing}
+            <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <div class="feed">
                 <div
                     class="scroll"

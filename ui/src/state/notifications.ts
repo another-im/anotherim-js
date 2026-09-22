@@ -1,0 +1,200 @@
+import type { Store } from './store.js';
+
+/**
+ * Notifications from the live session: `NotificationController.cpp`'s job.
+ *
+ * tacky decides what deserves an alert -- a message past the read watermark,
+ * after a short delay in which a chat being read marks it read -- so every
+ * `notify <Notify>` is shown, one notice per chat replaced as more arrive,
+ * and `message <OwnRead>` withdraws a chat's notice wherever the watermark
+ * moved (here, another tab, another device). A click opens that chat.
+ *
+ * Where it is shown is the notifier's business: the service worker's
+ * `showNotification` in a browser (the only kind Android Chrome allows, and
+ * the one whose click survives the tab being in the background), the
+ * `Notification` constructor where there is no worker, and the desktop
+ * shell's own (`src-tauri`, freedesktop notifications) in Tauri, whose
+ * webview grants no notification permission of its own.
+ *
+ * Pushes while no page is open are `push.ts` and the service worker.
+ */
+
+export interface Alert {
+    acc: string;
+    jid: string;
+    title: string;
+    body: string;
+    unread: number;
+    mention: boolean;
+}
+
+export interface Notifier {
+    /** Whether notices can be shown right now (permission granted). */
+    ready(): boolean;
+    show(key: string, alert: Alert): void;
+    withdraw(key: string): void;
+    withdrawAll(): void;
+}
+
+/** A JID cannot contain a control character, so this cannot collide. */
+export function keyFor(acc: string, jid: string): string {
+    return `${acc}\u001f${jid}`;
+}
+
+export class Notifications {
+    #store: Store;
+    #notifier: Notifier;
+
+    constructor(store: Store, notifier: Notifier) {
+        this.#store = store;
+        this.#notifier = notifier;
+        const onNotify = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const jid = str(args.jid);
+            if (!acc || !jid || !this.#notifier.ready()) return;
+            const unread = Number(args.unread ?? 0) || 0;
+            const nick = str(args.nick) || jid;
+            this.#notifier.show(keyFor(acc, jid), {
+                acc,
+                jid,
+                // An alert with a blank sender is worse than one naming the JID.
+                title: unread > 1 ? `${nick} (${unread})` : nick,
+                body: str(args.body),
+                unread,
+                mention: args.mention === true || args.mention === 1 || args.mention === '1',
+            });
+        };
+        const onRead = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const jid = str(args.jid);
+            if (acc && jid) this.#notifier.withdraw(keyFor(acc, jid));
+        };
+        // Bare on the JSON wire, bracketed in the Qt client's C++; both.
+        for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
+        for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+    }
+
+    /** A notice was clicked: raise the window and open that chat. */
+    activate(acc: string, jid: string): void {
+        if (acc && acc !== this.#store.state.activeAccount && this.#store.state.accounts.includes(acc)) {
+            this.#store.selectAccount(acc);
+        }
+        if (jid) void this.#store.openChat(jid);
+    }
+
+    /** Nothing is coming to withdraw what is on screen. */
+    withdrawAll(): void {
+        this.#notifier.withdrawAll();
+    }
+}
+
+/** The browser's notices, through the service worker when there is one. */
+export class WebNotifier implements Notifier {
+    #open = new Map<string, Notification>();
+    #onClick: (acc: string, jid: string) => void;
+
+    constructor(onClick: (acc: string, jid: string) => void) {
+        this.#onClick = onClick;
+    }
+
+    ready(): boolean {
+        return typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    }
+
+    show(key: string, a: Alert): void {
+        const options: NotificationOptions & { renotify?: boolean } = {
+            body: a.body,
+            tag: key,
+            renotify: true,
+            icon: './icons/icon-192.png',
+            badge: './icons/badge-96.png',
+            data: { acc: a.acc, jid: a.jid },
+        };
+        void this.#registration().then((reg) => {
+            if (reg) {
+                // Its click goes to the worker, which messages the page back
+                // (`anotherim:open-chat`, main.ts).
+                return reg.showNotification(a.title, options);
+            }
+            this.#open.get(key)?.close();
+            const n = new Notification(a.title, options);
+            n.onclick = () => {
+                window.focus();
+                n.close();
+                this.#onClick(a.acc, a.jid);
+            };
+            this.#open.set(key, n);
+            return undefined;
+        });
+    }
+
+    withdraw(key: string): void {
+        this.#open.get(key)?.close();
+        this.#open.delete(key);
+        void this.#registration().then(async (reg) => {
+            for (const n of (await reg?.getNotifications({ tag: key })) ?? []) n.close();
+        });
+    }
+
+    withdrawAll(): void {
+        for (const n of this.#open.values()) n.close();
+        this.#open.clear();
+        void this.#registration().then(async (reg) => {
+            for (const n of (await reg?.getNotifications()) ?? []) n.close();
+        });
+    }
+
+    async #registration(): Promise<ServiceWorkerRegistration | null> {
+        if (!('serviceWorker' in navigator)) return null;
+        try {
+            return (await navigator.serviceWorker.getRegistration()) ?? null;
+        } catch {
+            return null;
+        }
+    }
+}
+
+/** The desktop shell's notices: `src-tauri/src/notify.rs` behind two commands. */
+export class TauriNotifier implements Notifier {
+    #alerts = new Map<string, Alert>();
+
+    constructor(onClick: (acc: string, jid: string) => void) {
+        void import('@tauri-apps/api/event').then(({ listen }) =>
+            listen<{ key: string }>('notification://activated', (e) => {
+                const a = this.#alerts.get(e.payload.key);
+                if (a) onClick(a.acc, a.jid);
+            }),
+        );
+    }
+
+    ready(): boolean {
+        return true;
+    }
+
+    show(key: string, a: Alert): void {
+        this.#alerts.set(key, a);
+        void invoke('notify_show', { key, title: a.title, body: a.body });
+    }
+
+    withdraw(key: string): void {
+        this.#alerts.delete(key);
+        void invoke('notify_withdraw', { key });
+    }
+
+    withdrawAll(): void {
+        for (const key of [...this.#alerts.keys()]) this.withdraw(key);
+    }
+}
+
+async function invoke(cmd: string, args: Record<string, unknown>): Promise<void> {
+    try {
+        const { invoke: call } = await import('@tauri-apps/api/core');
+        await call(cmd, args);
+    } catch (err) {
+        console.warn(`anotherim: ${cmd} failed`, err);
+    }
+}
+
+function str(v: unknown): string {
+    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}

@@ -131,6 +131,8 @@ MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.m-bold'))"
 MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
                 ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 DRAFTS = "anotherim.store.feature('drafts')"
+CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
+CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
@@ -210,6 +212,37 @@ SCREENS = [
         OPEN_PAVEL,
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
         ('the stanza is laid out one element a line', f"{OVERLAYS}.querySelector('aim-message-xml').shadowRoot.querySelector('pre').textContent.split('\\n').length > 3"),
+    ]),
+    ('notifications', 1100, 720, [
+        "anotherim.store.ui.open('notifications')",
+        ('the sheet is up', f"!!{OVERLAYS}.querySelector('aim-notifications-sheet')"),
+        ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-notifications-sheet').shadowRoot; return !!r.querySelector('button.btn') || /cannot/.test(r.textContent); }})()"),
+    ]),
+    ('pwa', 1100, 720, [
+        ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),
+        ('the manifest parses and has a 512px icon', "(() => { const x = new XMLHttpRequest(); x.open('GET', 'manifest.webmanifest', false); x.send(); const m = JSON.parse(x.responseText); return m.display === 'standalone' && m.icons.some((i) => i.sizes === '512x512'); })()"),
+        ('the service worker script is served at the root', "(() => { const x = new XMLHttpRequest(); x.open('GET', 'sw.js', false); x.send(); return x.status === 200 && /showNotification/.test(x.responseText); })()"),
+    ]),
+    ('incoming call', 1100, 720, [
+        "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 1 })",
+        ('the dialog is up, over everything', f"{CALLHOST}.querySelectorAll('.dialog').length === 1"),
+        ('it names a video call', f"{CALLHOST}.querySelector('.dialog .lead').textContent.includes('video call')"),
+        ('and has the focus, so Esc declines', f"{CALLHOST}.activeElement === {CALLHOST}.querySelector('.dialog')"),
+        ('Answer and Decline are round and sized', f"[...{CALLHOST}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52)"),
+    ]),
+    ('call view', 1100, 720, [
+        "anotherim.store.startCall('pavel@another.im')",
+        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
+        ('the call opens as a sheet', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
+        ('with its device rows', f"{CALLVIEW}.querySelectorAll('aim-audio-level-row').length >= 2"),
+        ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
+        ('no row spills out of the sheet', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => r.getBoundingClientRect().right <= {OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5)"),
+    ]),
+    ('call view phone', 380, 720, [
+        "anotherim.store.startCall('pavel@another.im')",
+        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
+        ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+        ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",

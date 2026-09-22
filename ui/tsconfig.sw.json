@@ -1,0 +1,12 @@
+{
+  // The service worker alone, against the WebWorker library instead of the
+  // DOM one; the two declare the same globals differently and cannot share a
+  // program.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "WebWorker"],
+    "types": []
+  },
+  "include": ["src/push/sw.ts"],
+  "exclude": []
+}

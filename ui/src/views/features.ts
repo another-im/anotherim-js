@@ -3,7 +3,10 @@
  * registers (`sheets/registry.ts`), the menu entries it contributes
  * (`menus.ts`) and the shortcuts it binds (`shortcuts.ts`).
  *
- * One line per feature, so two branches that each add one merge cleanly.
+ * One line per feature. Two branches that each add one conflict on the
+ * neighbouring lines; the resolution is always to keep both.
  */
 import './common-actions.js';
 import './chat-actions.js';
+import './notifications-sheet.js';
+import './calls.js';
