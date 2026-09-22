@@ -119,8 +119,10 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it('fetches a registration form and renders every control in it', async () => {
-        const { shell, backend } = await boot();
+    it('signs up through register connect, form and submit, then signs the new account in', async () => {
+        const { shell, backend, store } = await boot();
+        const frames: string[] = [];
+        backend.on('register', null, (_a, _m, name) => frames.push(name));
         const rail = await child(shell, 'aim-account-rail');
         rail.querySelector<HTMLButtonElement>('.add')!.click();
         await shell.updateComplete;
@@ -135,7 +137,10 @@ describe('boot', () => {
         host.dispatchEvent(new Event('input'));
         await sheet.updateComplete;
         sheet.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 30));
+        await sheet.updateComplete;
+        expect(sheet.shadowRoot!.textContent).toContain('Asking another.im what it needs');
+        // The mock's server answers `connect` with <Form> a moment later.
+        await new Promise((r) => setTimeout(r, 400));
         await sheet.updateComplete;
 
         const form = sheet.shadowRoot!.querySelector('aim-data-form')!;
@@ -147,6 +152,31 @@ describe('boot', () => {
         expect(root.querySelector('select#f-interests')?.hasAttribute('multiple')).toBe(true);
         expect(root.querySelector('textarea#f-bio')).toBeTruthy();
         expect(root.querySelector<HTMLInputElement>('#f-tos')?.type).toBe('checkbox');
+        // The hidden FORM_TYPE is not drawn, and the CAPTCHA has its picture.
+        expect(root.querySelector('#f-FORM_TYPE')).toBeFalsy();
+        expect(root.querySelector<HTMLImageElement>('img.media')?.src).toMatch(/^data:image\/png;base64,/);
+
+        const type = (sel: string, value: string) => {
+            const el = root.querySelector<HTMLInputElement>(sel)!;
+            el.value = value;
+            el.dispatchEvent(new Event('input'));
+        };
+        type('#f-username', 'newduck');
+        type('#f-password', 'pond-pw');
+        type('#f-ocr', 'quack');
+        const tos = root.querySelector<HTMLInputElement>('#f-tos')!;
+        tos.checked = true;
+        tos.dispatchEvent(new Event('change'));
+        await form.updateComplete;
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 450));
+        await shell.updateComplete;
+
+        expect(frames).toEqual(['Form', 'MediaReady', 'Success']);
+        // Added and signed in with the form's own answers, and the sheet gone.
+        expect(store.state.accounts).toContain('newduck@another.im');
+        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        expect((await store.api.accountGet('newduck@another.im')).password).toBe('pond-pw');
         await backend.stop();
     });
 

@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { DataForm, FormField } from '../protocol/model.js';
+import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -137,7 +137,10 @@ export class AimDataForm extends LitElement {
 
     @property({ type: Boolean }) busy = false;
 
-    /** `cid` -> data URL, filled by the caller from `register.media`. */
+    /**
+     * CAPTCHA pictures as data URLs, keyed by the field's `var` (what
+     * `register <MediaReady>` names) or by its media `cid`.
+     */
     @property({ attribute: false }) media: Record<string, string> = {};
 
     /** Answers, keyed by the field's `var`, always as a list as XEP-0004 has them. */
@@ -168,6 +171,9 @@ export class AimDataForm extends LitElement {
     }
 
     #field(f: FormField) {
+        // Never drawn, but kept in the answers: a hidden field is the
+        // server's own state riding the form (FORM_TYPE, a session id).
+        if (f.type === 'hidden') return nothing;
         switch (control(f.type)) {
             case 'prose':
                 return html`<p class="prose">${f.value.join('\n')}</p>`;
@@ -176,7 +182,7 @@ export class AimDataForm extends LitElement {
                     <input
                         type="checkbox"
                         id=${id(f)}
-                        .checked=${truthy(f.name ? this.values[f.name] : f.value)}
+                        .checked=${truthy(fieldVar(f) ? this.values[fieldVar(f)] : f.value)}
                         ?required=${f.required}
                         @change=${(e: Event) =>
                             this.#set(f, (e.target as HTMLInputElement).checked ? ['1'] : ['0'])}
@@ -189,7 +195,7 @@ export class AimDataForm extends LitElement {
                     <textarea
                         id=${id(f)}
                         ?required=${f.required}
-                        .value=${(f.name ? (this.values[f.name] ?? []) : f.value).join('\n')}
+                        .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value).join('\n')}
                         @input=${(e: Event) =>
                             this.#set(
                                 f,
@@ -200,7 +206,7 @@ export class AimDataForm extends LitElement {
             case 'choice':
             case 'ticks': {
                 const multi = control(f.type) === 'ticks';
-                const picked = new Set(f.name ? (this.values[f.name] ?? []) : f.value);
+                const picked = new Set(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value);
                 return html`<div class="field">
                     ${this.#label(f)}
                     <select
@@ -216,17 +222,17 @@ export class AimDataForm extends LitElement {
                 </div>`;
             }
             default: {
-                const media = f.media ? this.media[f.media.cid] : undefined;
+                const media = f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
                 return html`<div class="field">
                     ${this.#label(f)}
                     ${media ? html`<img class="media" src=${media} alt=${f.label || 'CAPTCHA'} />` : nothing}
                     <input
                         type=${inputType(f.type)}
                         id=${id(f)}
-                        name=${f.name ?? ''}
+                        name=${fieldVar(f)}
                         autocomplete=${autocomplete(f)}
                         ?required=${f.required}
-                        .value=${(f.name ? (this.values[f.name] ?? []) : f.value)[0] ?? ''}
+                        .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value)[0] ?? ''}
                         @input=${(e: Event) => this.#set(f, [(e.target as HTMLInputElement).value])}
                     />
                 </div>`;
@@ -246,8 +252,9 @@ export class AimDataForm extends LitElement {
     }
 
     #set(f: FormField, value: string[]) {
-        if (!f.name) return;
-        this.values = { ...this.values, [f.name]: value };
+        const v = fieldVar(f);
+        if (!v) return;
+        this.values = { ...this.values, [v]: value };
     }
 
     #onSubmit(e: Event) {
@@ -296,13 +303,13 @@ function inputType(type: string): string {
  */
 function autocomplete(f: FormField): string {
     if (f.type === 'text-private') return 'new-password';
-    if (f.name === 'username') return 'username';
+    if (fieldVar(f) === 'username') return 'username';
     if (f.type === 'jid-single') return 'email';
     return 'off';
 }
 
 function id(f: FormField): string {
-    return `f-${f.name ?? f.label.replace(/\W+/g, '-')}`;
+    return `f-${fieldVar(f) || f.label.replace(/\W+/g, '-')}`;
 }
 
 function selected(select: HTMLSelectElement): string[] {
@@ -315,8 +322,8 @@ function truthy(value: string[] | undefined): boolean {
 }
 
 function answered(f: FormField, values: Record<string, string[]>): boolean {
-    if (!f.name) return true;
-    const v = values[f.name] ?? [];
+    if (!fieldVar(f)) return true;
+    const v = values[fieldVar(f)] ?? [];
     if (f.type === 'boolean') return truthy(v);
     return v.some((s) => s.trim() !== '');
 }
@@ -325,7 +332,8 @@ function answered(f: FormField, values: Record<string, string[]>): boolean {
 function seed(form: DataForm | null): Record<string, string[]> {
     const out: Record<string, string[]> = {};
     for (const f of form?.fields ?? []) {
-        if (f.name) out[f.name] = [...f.value];
+        const v = fieldVar(f);
+        if (v) out[v] = [...f.value];
     }
     return out;
 }

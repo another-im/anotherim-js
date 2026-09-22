@@ -324,14 +324,51 @@ export class TackyApi {
 
     // -- registration --------------------------------------------------
 
-    /** The server's registration questions, as one XEP-0004 form. */
-    registerForm(host: string): Promise<DataForm> {
-        return this.backend.request<DataForm>('register', 'form', { host });
+    /*
+     * XEP-0077 in-band sign-up, as `RegistrationController` drives it. Every
+     * call names the sign-up by a `token` the client picks, and the answers
+     * are events carrying it: `register <Form>`, `<MediaReady>`, `<Success>`,
+     * `<Error>`. There is no `form` without a `connect` first -- the session
+     * the token names is made by `connect`.
+     */
+
+    /**
+     * Open a registration session with a server. A notify: the outcome is a
+     * `<Form>` or an `<Error>`. `url` is an RFC 7395 endpoint to dial instead
+     * of the host's TCP port (the browser's only way in); `host` stays the
+     * domain the form is asked of. Sending it again with the same token
+     * replaces the session, which is what a retry is.
+     */
+    registerConnect(token: string, host: string, opts: { port?: number; url?: string } = {}): void {
+        this.backend.notify('register', 'connect', {
+            token,
+            host,
+            ...(opts.port ? { port: opts.port } : {}),
+            ...(opts.url ? { url: opts.url } : {}),
+        });
     }
 
-    /** A CAPTCHA image, base64 in a string, keyed by the field's `cid`. */
-    registerMedia(host: string, cid: string): Promise<string> {
-        return this.backend.request<string>('register', 'media', { host, cid });
+    /** The server's questions, once `<Form>` has said they are here. */
+    registerForm(token: string): Promise<DataForm> {
+        return this.backend.request<DataForm>('register', 'form', { token });
+    }
+
+    /** A CAPTCHA's bytes, base64, once `<MediaReady>` has named the field. */
+    registerMedia(token: string, fieldVar: string): Promise<string> {
+        return this.backend.request<string>('register', 'media', { token, var: fieldVar });
+    }
+
+    /**
+     * Send the answers: a string per field, a list for a `*-multi` one. A
+     * notify; the verdict is `<Success>` or `<Error>`.
+     */
+    registerSubmit(token: string, values: Record<string, string | string[]>): void {
+        this.backend.notify('register', 'submit', { token, values });
+    }
+
+    /** Let go of the session and the connection tacky holds for it. */
+    registerCancel(token: string): void {
+        this.backend.notify('register', 'cancel', { token });
     }
 
     // -- OMEMO ---------------------------------------------------------

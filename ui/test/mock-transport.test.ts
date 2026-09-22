@@ -63,13 +63,27 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
-    it('serves a registration form with one field of every control', async () => {
+    it('serves a registration form with one field of every control, after connect and <Form>', async () => {
         const backend = await boot();
-        const form = await new TackyApi(backend).registerForm('another.im');
+        const api = new TackyApi(backend);
+        // No session, no form: `form` without `connect` is an error, as in tacky.
+        await expect(api.registerForm('tok-1')).rejects.toThrow(/No registration session/);
+        const ready = new Promise<void>((resolve) =>
+            backend.on('register', 'Form', (a) => {
+                if (a.token === 'tok-1') resolve();
+            }),
+        );
+        api.registerConnect('tok-1', 'another.im');
+        await ready;
+        const form = await api.registerForm('tok-1');
         const types = form.fields.map((f) => f.type);
         expect(types).toEqual(
             expect.arrayContaining(['fixed', 'text-single', 'text-private', 'list-single', 'list-multi', 'text-multi', 'boolean']),
         );
+        // Keyed by `var`, as tacky's form dict is on the wire.
+        expect(form.fields.some((f) => f.var === 'username')).toBe(true);
+        await expect(api.registerMedia('tok-1', 'ocr')).resolves.toMatch(/^iVBOR/);
+        api.registerCancel('tok-1');
         await backend.stop();
     });
 });

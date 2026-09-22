@@ -1,7 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import type { DataForm } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 import type { Call } from '../state/calls.js';
 import './account-rail.js';
@@ -98,7 +97,6 @@ export class AimAppShell extends LitElement {
 
     @state() private snapshot!: AppState;
     @state() private sheet: 'none' | 'account' = 'none';
-    @state() private registerForm: DataForm | null = null;
     @state() private sheetError = '';
 
     #unsubscribe: (() => void) | undefined;
@@ -188,11 +186,10 @@ export class AimAppShell extends LitElement {
             </div>
             ${this.sheet === 'account'
                 ? html`<aim-add-account
-                      .registerForm=${this.registerForm}
+                      .store=${this.store}
                       .error=${this.sheetError}
                       @sign-in=${(e: CustomEvent<{ acc: string; password: string; websocketUrl: string }>) =>
                           this.#signIn(e.detail)}
-                      @ask-register-form=${(e: CustomEvent<{ host: string }>) => void this.#askForm(e.detail.host)}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
@@ -231,7 +228,6 @@ export class AimAppShell extends LitElement {
 
     #openSheet() {
         this.sheet = 'account';
-        this.registerForm = null;
         this.sheetError = '';
     }
 
@@ -268,15 +264,6 @@ export class AimAppShell extends LitElement {
                 tab?.close();
                 console.error('anotherim: could not open the attachment', err);
             });
-    }
-
-    async #askForm(host: string) {
-        this.sheetError = '';
-        try {
-            this.registerForm = await this.store.api.registerForm(host);
-        } catch (err) {
-            this.sheetError = err instanceof Error ? err.message : String(err);
-        }
     }
 }
 

@@ -1,5 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, DataForm, Message, MessageContent, StorageStatus } from '../model.js';
+import type { ChatEntry, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport } from '../transport.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, type MockContext } from './handlers.js';
@@ -28,7 +28,9 @@ export class MockTransport implements Transport {
     #chats: ChatEntry[] = structuredClone(CHATS);
     #history: Record<string, Message[]> = structuredClone(HISTORY);
     #timers = new Set<ReturnType<typeof setTimeout>>();
+    #accounts = new Set<string>([ACCOUNT]);
     #enabled = new Set<string>([ACCOUNT]);
+    #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
@@ -141,17 +143,29 @@ export class MockTransport implements Transport {
         const jid = String((module === 'message' ? args.chat : args.jid) ?? '');
         switch (`${module}.${method}`) {
             case 'account.list':
-                return [ACCOUNT];
+                // `{enabled: 1}` lists the enabled ones, as `account.tcl` filters.
+                if ('enabled' in args) {
+                    const on = Number(args.enabled) === 1;
+                    return [...this.#accounts].filter((a) => this.#enabled.has(a) === on);
+                }
+                return [...this.#accounts];
+            case 'account.remove':
+                this.#accounts.delete(acc);
+                this.#enabled.delete(acc);
+                this.#emit('account', 'Removed', { acc });
+                return null;
             case 'account.get':
                 return {
                     acc,
                     jid: acc,
                     enabled: this.#enabled.has(acc),
                     resource: 'web',
+                    password: this.#passwords.get(acc) ?? '',
                     websocket_url: this.#websocketUrls.get(acc) ?? '',
                 };
             case 'account.add':
-                this.#enabled.add(acc);
+                this.#accounts.add(acc);
+                if ('password' in args) this.#passwords.set(acc, String(args.password ?? ''));
                 this.#storeAccountFields(acc, args);
                 this.#emit('account', 'Added', { acc });
                 return null;
@@ -370,9 +384,6 @@ export class MockTransport implements Transport {
                 ] as unknown as JsonValue;
             case 'omemo.prepareChat':
                 return null;
-
-            case 'register.form':
-                return REGISTER_FORM as unknown as JsonValue;
 
             case 'conn.pull':
                 if (args.event === 'ConnError') return null;
@@ -709,41 +720,3 @@ function caps(all = false) {
         revoke_membership: all,
     };
 }
-
-/** A registration form with one field of every type the renderer handles. */
-const REGISTER_FORM: DataForm = {
-    title: 'Register an account',
-    instructions: 'Choose a name and a password. The pond is small; be kind.',
-    fields: [
-        { type: 'fixed', label: '', required: false, value: ['This server is run by volunteers.'], options: [] },
-        { name: 'username', type: 'text-single', label: 'Username', required: true, value: [], options: [] },
-        { name: 'password', type: 'text-private', label: 'Password', required: true, value: [], options: [] },
-        { name: 'email', type: 'text-single', label: 'Email', desc: 'Only for password resets.', required: false, value: [], options: [] },
-        {
-            name: 'locale',
-            type: 'list-single',
-            label: 'Language',
-            required: false,
-            value: ['en'],
-            options: [
-                { label: 'English', value: 'en' },
-                { label: 'Eesti', value: 'et' },
-                { label: 'Русский', value: 'ru' },
-            ],
-        },
-        {
-            name: 'interests',
-            type: 'list-multi',
-            label: 'Interests',
-            required: false,
-            value: ['ducks'],
-            options: [
-                { label: 'Ducks', value: 'ducks' },
-                { label: 'Tcl', value: 'tcl' },
-                { label: 'Rust', value: 'rust' },
-            ],
-        },
-        { name: 'bio', type: 'text-multi', label: 'About you', required: false, value: [], options: [] },
-        { name: 'tos', type: 'boolean', label: 'I accept the terms', required: true, value: ['0'], options: [] },
-    ],
-};
