@@ -8,6 +8,8 @@ import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
+import { Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
+import { pushOf } from './views/notifications-sheet.js';
 import { traceSink, traceTopics } from './trace.js';
 
 /**
@@ -58,6 +60,16 @@ async function main(): Promise<void> {
     const backend = new Backend(pickTransport());
     const store = new Store(backend);
     useAvatars(store.avatars);
+    const inTauri = TauriTransport.available();
+    const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
+    const notifications = store.feature(
+        'notifications',
+        (s) => new Notifications(s, inTauri ? new TauriNotifier(activate) : new WebNotifier(activate)),
+    );
+    if (!inTauri) {
+        registerServiceWorker(activate);
+        pushOf(store);
+    }
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);
@@ -122,6 +134,29 @@ async function main(): Promise<void> {
     });
 
     await store.begin();
+
+    // Opened from a notification with no window left to raise: the service
+    // worker names the chat in the URL (push/sw.ts, `focusChat`).
+    const q = new URLSearchParams(location.search);
+    if (q.get('chat')) activate(q.get('acc') ?? '', q.get('chat') ?? '');
+}
+
+/**
+ * The service worker, for installing as an app and for push. Only where one
+ * can run: a secure context, a real origin -- not the Tauri window, whose
+ * custom scheme WebKitGTK gives no workers -- and not the mock-backed dev
+ * page unless asked, so `make dev` does not leave a worker caching it.
+ */
+function registerServiceWorker(activate: (acc: string, jid: string) => void): void {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+        const d = e.data as { type?: string; acc?: string; jid?: string } | null;
+        if (d?.type === 'anotherim:open-chat') activate(d.acc ?? '', d.jid ?? '');
+    });
+    if (import.meta.env.DEV && !new URLSearchParams(location.search).has('sw')) return;
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err: unknown) => {
+        console.warn('anotherim: the service worker did not register', err);
+    });
 }
 
 void main().catch((err: unknown) => {

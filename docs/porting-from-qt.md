@@ -666,6 +666,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
   - Withdraw on `message "<OwnRead>" {acc, jid}`.
   - The JS mock emits `notify Notify` without brackets, so accept both.
 - **JS:** missing. It could use the Web Notifications API, with the notification tag set to `acc + jid`.
+- **Status:** done in JS (`state/notifications.ts`): web notices through the service worker, desktop ones through `src-tauri/src/notify.rs`, and Web Push beyond the Qt client -- see docs/push.md.
 
 ---
 

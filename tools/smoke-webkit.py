@@ -143,6 +143,16 @@ SCREENS = [
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
     ]),
+    ('notifications', 1100, 720, [
+        "anotherim.store.ui.open('notifications')",
+        ('the sheet is up', f"!!{OVERLAYS}.querySelector('aim-notifications-sheet')"),
+        ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-notifications-sheet').shadowRoot; return !!r.querySelector('button.btn') || /cannot/.test(r.textContent); }})()"),
+    ]),
+    ('pwa', 1100, 720, [
+        ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),
+        ('the manifest parses and has a 512px icon', "(() => { const x = new XMLHttpRequest(); x.open('GET', 'manifest.webmanifest', false); x.send(); const m = JSON.parse(x.responseText); return m.display === 'standalone' && m.icons.some((i) => i.sizes === '512x512'); })()"),
+        ('the service worker script is served at the root', "(() => { const x = new XMLHttpRequest(); x.open('GET', 'sw.js', false); x.send(); return x.status === 200 && /showNotification/.test(x.responseText); })()"),
+    ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",
         ('one pane: the list gives way to the chat', f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).display === 'none'"),

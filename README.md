@@ -19,6 +19,7 @@ in-page   libtacky.a   Tcl 9 under Emscripten
 | The UI | **runs.** 154 tests, type-clean; files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page, including for methods it does not have |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
+| Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus. [docs/push.md](docs/push.md) |
 | Browser backend (wasm) | **spiked, and it works.** Tcl 9.0.3 runs under Emscripten in a Web Worker without blocking it; `make test-worker`. Tacky on top of it is next |
 
 ## Why this shape
