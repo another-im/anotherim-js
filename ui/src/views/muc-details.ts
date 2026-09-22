@@ -87,7 +87,9 @@ export class AimMucDetails extends LitElement {
         sharedStyles,
         formStyles,
         css`
+            /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
+                display: contents;
                 --sheet-width: 520px;
             }
 

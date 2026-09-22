@@ -22,8 +22,10 @@ export class AimMessageHits extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* Rows of the list's own scroller, and nothing at all while
+               there is nothing to show. */
             :host {
-                display: block;
+                display: contents;
             }
 
             .section {
@@ -201,8 +203,8 @@ export class AimMessageHits extends LitElement {
         if (h.is_outgoing || h.from_jid === this.acc) return 'You';
         const from = h.from_jid ?? '';
         const slash = from.indexOf('/');
-        if (slash >= 0) return h.nick || from.slice(slash + 1);
         const chat = this.#chat(h.chat_jid);
+        if (slash >= 0 || chat?.groupchat) return h.nick || from.slice(slash + 1) || from;
         return chat?.name || h.nick || from || h.chat_jid;
     }
 

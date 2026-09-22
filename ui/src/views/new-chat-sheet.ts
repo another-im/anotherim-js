@@ -1,4 +1,4 @@
-import { LitElement, html } from 'lit';
+import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
@@ -19,7 +19,16 @@ import './sheet.js';
  */
 @customElement('aim-new-chat-sheet')
 export class AimNewChatSheet extends LitElement {
-    static override styles = [sharedStyles, formStyles];
+    static override styles = [
+        sharedStyles,
+        formStyles,
+        css`
+            /* The box is the fixed <aim-sheet> inside, not this element. */
+            :host {
+                display: contents;
+            }
+        `,
+    ];
 
     @property({ attribute: false }) store!: Store;
 

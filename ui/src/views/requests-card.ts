@@ -18,8 +18,10 @@ export class AimRequestsCard extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* Rows of the list's own scroller, and nothing at all while
+               there is nothing to show. */
             :host {
-                display: block;
+                display: contents;
             }
 
             .label {

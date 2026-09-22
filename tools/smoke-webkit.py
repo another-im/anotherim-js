@@ -123,6 +123,15 @@ PROBE = r"""
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
+REQUESTS = f"{LIST}.querySelector('aim-requests-card').shadowRoot"
+HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
+
+
+def sheet(tag):
+    """The shadow root of the sheet element `tag` on top of the overlays."""
+    return f"{OVERLAYS}.querySelector('{tag}').shadowRoot"
+
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
@@ -142,6 +151,59 @@ SCREENS = [
         "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
+    ]),
+    ('requests card', 1100, 720, [
+        ('a contact request sits over the list', f"{REQUESTS}.querySelectorAll('.row').length === 1"),
+        ('with Accept and Decline beside the name', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return a.left >= n.right && a.width > 0; }})()"),
+    ]),
+    ('message search', 1100, 720, [
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
+        ('hits are listed under the chats', f"{HITS}.querySelectorAll('button.hit').length > 0"),
+        ('with the match in bold', f"{HITS}.querySelector('.snippet b') !== null"),
+    ]),
+    ('room details', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('everyone in the room is listed', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 6"),
+        ('grouped by role', f"{sheet('aim-muc-details')}.querySelectorAll('.group').length === 3"),
+        ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 14)"),
+        ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+    ]),
+    ('occupant menu', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+    ]),
+    ('find people', 1100, 720, [
+        "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
+        ('the directory form is drawn', f"{sheet('aim-find-people-sheet')}.querySelector('aim-data-form') !== null"),
+        f"{sheet('aim-find-people-sheet')}.querySelector('.search').click()",
+        ('the directory answered', f"{sheet('aim-find-people-sheet')}.querySelectorAll('.person').length === 3"),
+        ('the gateway is offered', f"{sheet('aim-find-people-sheet')}.querySelector('.gateway .l1').textContent.startsWith('Telegram')"),
+    ]),
+    ('command', 1100, 720, [
+        "anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram', node: 'link' })",
+        f"(() => {{ const f = {sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-phone'); f.value = '+3725550100'; f.dispatchEvent(new Event('input')); }})()",
+        f"{sheet('aim-command-sheet')}.querySelector('[data-action=next]').click()",
+        ('the second stage draws its QR image', f"(() => {{ const i = {sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('img.media'); return !!i && i.naturalWidth > 0; }})()"),
+        ('with Back and Finish', f"{sheet('aim-command-sheet')}.querySelectorAll('.action').length === 2"),
+    ]),
+    ('invite', 1100, 720, [
+        "anotherim.store.ui.open('invite', { acc: 'ann@another.im' })",
+        ('the code is drawn', f"{sheet('aim-invite-sheet')}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
+        ('square, and filling its white box', f"(() => {{ const r = {sheet('aim-invite-sheet')}.querySelector('aim-qr-code').getBoundingClientRect(); return Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
+    ]),
+    ('join room', 1100, 720, [
+        "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
+        f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
+        ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
+    ]),
+    ('contact details', 1100, 720, [
+        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
+    ]),
+    ('phone room details', 380, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
     ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",
