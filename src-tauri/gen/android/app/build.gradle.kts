@@ -61,6 +61,10 @@ rust {
 }
 
 dependencies {
+    // libwebrtc's Java classes, beside libtacky_webrtc.so in jniLibs; both
+    // are staged from another-tacky/dist by docker/in-image-tauri-android.sh
+    // (webrtc.mk's `android` target makes them).
+    implementation(files("libs/webrtc.jar"))
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")

@@ -36,26 +36,22 @@ describe('Preferences', () => {
             ['setnativelevel', { level: 'debug' }],
             ['getnativelevel', { source: 'libdatachannel' }],
         ]);
-        expect(transport.calls('media', 'backend')).toHaveLength(1);
-        transport.answer('media', 'backend', 'webrtc');
+        // No media backend is asked about: the shell is built for one.
+        expect(transport.calls('media', 'backend')).toHaveLength(0);
         transport.fail('log', 'getnativelevel', 'no native loggers');
         await flush();
-        expect(p.activeMediaBackend).toBe('webrtc');
         expect(p.nativeLogs).toBe(false);
     });
 
     it('writes as notifies and re-pushes a log switch when it changes', async () => {
         const { transport, p } = await refreshed({});
         expect(p.get('attachment_autofetch')).toBe('contacts');
-        expect(p.get('media_backend')).toBe('');
         p.set('log_level', 'info');
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_level', value: 'info' });
         expect(logFrames(transport).at(-1)).toEqual(['setlevel', { level: 'info' }]);
-        // Only what this build offers, plus "" for automatic.
-        p.set('media_backend', 'bogus');
-        expect(transport.calls('setting', 'set')).toHaveLength(1);
-        p.set('media_backend', '');
-        expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'media_backend', value: '' });
+        // A key with a default of "" travels as "" (a real value, not unset).
+        p.set('log_to_file', '');
+        expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_to_file', value: '' });
     });
 
     it('leaves the level to ?log= when the page was opened with one', async () => {

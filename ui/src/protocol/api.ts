@@ -711,17 +711,6 @@ export class TackyApi {
         this.backend.notify('setting', 'set', { key, value });
     }
 
-    // -- media ---------------------------------------------------------
-
-    /**
-     * The media backend actually running (`rtc`, `webrtc`), which only the
-     * backend knows and only after it has tried to open one -- what the
-     * `media_backend` setting resolved to.
-     */
-    mediaBackend(): Promise<string> {
-        return this.backend.request<string>('media', 'backend', {});
-    }
-
     // -- audio (calls) -------------------------------------------------
 
     audioEnumerateDevices(): Promise<{ capture: AudioDevice[]; playback: AudioDevice[] }> {

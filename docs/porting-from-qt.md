@@ -107,15 +107,14 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - **Appearance:** palette chips plus "system"; "Show avatars in chats".
   - **Local storage:** encryption status and actions (A5).
   - **App lock:** set, change or remove PIN; relock timeout (A6).
-  - **Calls:** media backend Automatic / Built in (`rtc`) / libwebrtc (`webrtc`), with "Running now: …".
+  - **Calls:** no choice; the shell is built for libwebrtc and says so ("Calls run on libwebrtc"), see ROBOTS.md §10.80. (Until 2026-09-24 this was a picker over `media_backend`.)
   - **Diagnostics:** write log file; log level verbose, debug, info, warning, error, off (`none`); "Log WebRTC internals"; open the log folder or share the log.
 - **Qt files:** `AppSettingsPage.qml`, `AppSettingsWindow.qml`, `backend/AppSettings.{h,cpp}`, `backend/AppController.cpp` (log wiring).
 - **Frames:**
   - `setting get {key}` → string (`""` means never written: keep the default).
   - `setting set {key, value}` — notify, applied optimistically.
   - Event `setting Changed {key, value}`.
-  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `media_backend` (`""`|`rtc`|`webrtc`; `""` is a real value), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
-  - `media backend {}` → name of the backend actually running.
+  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
   - Log controls, sent after storage is ready:
     - `log setenabled {enabled:bool}`
     - `log getfile {}` → path, or `""` when logging to stderr
