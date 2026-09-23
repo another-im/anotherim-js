@@ -109,6 +109,27 @@ export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
     return out;
 }
 
+/**
+ * The device-link URI for a sign-in, the shape `deviceLoginFromUri` reads
+ * and the backend's `LoginUri build` writes: every value percent-encoded,
+ * since a token is base64 and carries `+`, `/` and `=`; `ws` left out when
+ * empty. The mock backend mints its codes with this, and the shell rebuilds
+ * one from a scanned code's parts when it was not handed the text itself.
+ */
+export function deviceLoginUri(login: DeviceLoginUri): string {
+    let uri = `xmpp:${encodeURIComponent(login.jid)}?login`;
+    const pairs: Array<[string, string | undefined]> = [
+        ['token', login.token],
+        ['ua', login.ua],
+        ['mech', login.mech],
+        ['ws', login.ws],
+    ];
+    for (const [key, value] of pairs) {
+        if (value) uri += `;${key}=${encodeURIComponent(value)}`;
+    }
+    return uri;
+}
+
 /** `decodeURIComponent` that answers `null` to a broken escape instead of throwing. */
 function decode(s: string): string | null {
     try {

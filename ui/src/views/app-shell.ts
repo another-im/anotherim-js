@@ -5,6 +5,8 @@ import { sharedStyles } from './shared-styles.js';
 import { noticeFor, type Call } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
+import { reason } from '../state/reason.js';
+import { deviceLoginUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import './account-rail.js';
 import './add-account.js';
 import './app-lock.js';
@@ -19,9 +21,6 @@ import './incoming-call.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
 import { dispatchShortcut } from './shortcuts.js';
-
-/** What the welcome screen's code button says until the backend has the command. */
-export const QR_LOGIN_UNAVAILABLE = 'Sign-in by code is not available yet';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -285,8 +284,25 @@ export class AimAppShell extends LitElement {
             @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
-            @qr-login=${() => this.store.ui.toast(QR_LOGIN_UNAVAILABLE)}
+            @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string }>) => void this.#signInFromCode(e.detail)}
         ></aim-welcome>`;
+    }
+
+    /**
+     * A device-link code, scanned or pasted on the welcome screen. The text
+     * goes to the backend as it came when the screen kept it; a detail
+     * without one (another emitter's) is put back into the URI shape the
+     * backend parses. On success the account arrives as `account <Added>`
+     * and the welcome screen goes with it; a refusal is a toast, since the
+     * scan panel has folded by now and there is no account to show it on.
+     */
+    async #signInFromCode(login: DeviceLoginUri & { uri?: string }) {
+        const uri = login.uri || deviceLoginUri(login);
+        try {
+            await this.store.signInFromUri(uri);
+        } catch (err) {
+            this.store.ui.toast(`Could not sign in with the code: ${reason(err)}`, 5000);
+        }
     }
 
     #keepInvite(uri: string) {

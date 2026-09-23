@@ -306,6 +306,19 @@ export class Store {
     }
 
     /**
+     * Sign in with a device-link code (`xmpp:…?login;token=…`), the URI a
+     * signed-in device showed as a QR code: the account is added with the
+     * FAST token in place of a password and enabled, and its JID answered.
+     * Rejects with the backend's words when the text is not such a link, so
+     * the caller can say so; the account itself arrives as `account <Added>`.
+     */
+    async signInFromUri(uri: string): Promise<string> {
+        const acc = await this.api.accountAddFromUri(uri);
+        this.api.accountEnable(acc);
+        return acc;
+    }
+
+    /**
      * Send files, which in a browser means uploading them ourselves.
      *
      * Each gets a row of its own straight away (`uploads`), because the

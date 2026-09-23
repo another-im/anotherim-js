@@ -82,9 +82,11 @@ describe('<aim-welcome>', () => {
         it('turns a pasted device-link URI into qr-login', async () => {
             const el = await mount();
             const logins = collect<Record<string, string>>(el, 'qr-login');
-            await paste(el, 'xmpp:ann@Another.im?login;token=T%2F1;ua=abc;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fanother.im%2Fws');
+            const uri = 'xmpp:ann@Another.im?login;token=T%2F1;ua=abc;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fanother.im%2Fws';
+            await paste(el, uri);
+            // The text goes along as it came: that is what the backend parses.
             expect(logins).toEqual([
-                { jid: 'ann@another.im', token: 'T/1', ua: 'abc', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws' },
+                { jid: 'ann@another.im', token: 'T/1', ua: 'abc', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws', uri },
             ]);
             expect(root(el).querySelector('.error')).toBeNull();
             // The field is cleared once its contents went out.

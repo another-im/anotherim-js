@@ -1,6 +1,7 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, Message, MessageContent, StorageStatus } from '../model.js';
+import type { ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
+import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
@@ -41,6 +42,8 @@ export class MockTransport implements Transport {
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
+    /** Whether the pretend server issues FAST tokens; off, `account.linkDevice` fails as it does against one that does not. */
+    #fastTokens: boolean;
     /** The transfer folder, by path: what `files.put` left and `storage.export` wrote. */
     #xfer = new Map<string, Uint8Array>();
     #xferSeq = 0;
@@ -66,11 +69,18 @@ export class MockTransport implements Transport {
     };
 
     constructor(
-        options: { latencyMs?: number; autoScript?: boolean; storageStatus?: StorageStatus; accounts?: string[] } = {},
+        options: {
+            latencyMs?: number;
+            autoScript?: boolean;
+            storageStatus?: StorageStatus;
+            accounts?: string[];
+            fastTokens?: boolean;
+        } = {},
     ) {
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
         this.#storageStatus = options.storageStatus ?? 'plaintext';
+        this.#fastTokens = options.fastTokens ?? true;
         // `accounts: []` is a fresh install, the one the welcome screen is for.
         if (options.accounts) {
             this.#accounts = new Set(options.accounts);
@@ -160,6 +170,60 @@ export class MockTransport implements Transport {
         };
     }
 
+    /*
+     * `account.linkDevice`, in the real backend's words for each refusal. The
+     * real one opens a second session and waits for the server's token; here
+     * the token is minted on the spot, under a user agent id nobody has, and
+     * the URI is the one the QR code shows. Nothing is remembered about it:
+     * `addFromUri` takes any well-formed link, as the real one stores what it
+     * is given and finds out on connect.
+     */
+    #linkDevice(acc: string): DeviceLink {
+        if (!this.#accounts.has(acc)) throw new Error(`Account doesn't exist: ${acc}`);
+        if (!this.#passwords.get(acc)) throw new Error('Account holds no password: linking a device needs one');
+        if (!this.#fastTokens) {
+            throw new Error(
+                'the server offers no FAST token for HT-SHA-256-NONE (XEP-0484); the device cannot be linked this way',
+            );
+        }
+        const bytes = crypto.getRandomValues(new Uint8Array(48));
+        const hex = [...bytes.subarray(32)].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const link = {
+            jid: acc,
+            token: btoa(String.fromCharCode(...bytes.subarray(0, 32))),
+            // A UUID's shape, as the real backend's GenUserAgentId makes it;
+            // not `crypto.randomUUID`, which an insecure dev origin lacks.
+            ua: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
+            mech: 'HT-SHA-256-NONE',
+            ws: this.#websocketUrls.get(acc) ?? '',
+        };
+        return { ...link, uri: deviceLoginUri(link) };
+    }
+
+    /*
+     * `account.addFromUri`: the linked-device add. The account holds no
+     * password -- the token stands in for it -- and its `websocket_url` is
+     * the link's `ws`. Refusals are `LoginUri parse`'s, word for word, so a
+     * sheet tested here says the same against the real backend.
+     */
+    #addFromUri(text: string): string {
+        const uri = parseXmppUri(text);
+        if (!uri) throw new Error('not an xmpp: URI');
+        if (uri.action !== 'login') {
+            throw new Error(`not a device sign-in link (query type is "${uri.action}", not login)`);
+        }
+        if (!uri.jid.includes('@')) throw new Error('the link names no account');
+        for (const key of ['token', 'ua', 'mech']) {
+            if (!uri.params[key]) throw new Error(`the link is missing its ${key}`);
+        }
+        const acc = uri.jid;
+        this.#accounts.add(acc);
+        this.#passwords.delete(acc);
+        this.#storeAccountFields(acc, { websocket_url: uri.params.ws ?? '' });
+        this.#emit('account', 'Added', { acc });
+        return acc;
+    }
+
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
     #storeAccountFields(acc: string, args: Args): void {
         if (!('websocket_url' in args)) return;
@@ -209,6 +273,10 @@ export class MockTransport implements Transport {
             case 'account.set':
                 this.#storeAccountFields(acc, args);
                 return null;
+            case 'account.linkDevice':
+                return this.#linkDevice(acc) as unknown as JsonValue;
+            case 'account.addFromUri':
+                return this.#addFromUri(String(args.uri ?? ''));
             case 'account.enable':
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });

@@ -3,12 +3,14 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { accountSettings, encodeAvatar, type AccountSettings } from '../state/account-settings.js';
 import { accountsState } from '../state/accounts.js';
+import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import './avatar.js';
+import './qr-code.js';
 import './sheet.js';
 import './trust-list.js';
 
@@ -19,6 +21,11 @@ import './trust-list.js';
  * the OMEMO controls are not -- each is applied the moment it is picked, so
  * Cancel has nothing to undo there. Save closes the sheet once the save has
  * gone through, as the Qt page does on `saved()`.
+ *
+ * "Link a device" is the third kind of thing on the page: a code for another
+ * device to sign in with (`account linkDevice`, `state/device-link.ts`),
+ * shown as a QR code and as text while the sheet is open, and dropped from
+ * view with it.
  */
 @customElement('aim-account-settings')
 export class AimAccountSettings extends LitElement {
@@ -207,6 +214,40 @@ export class AimAccountSettings extends LitElement {
                 gap: 8px;
                 width: 100%;
             }
+
+            /* The invite sheet's code, at the same size, on the same white field. */
+            .qr {
+                width: 220px;
+                height: 220px;
+                margin: 0 auto;
+                padding: 8px;
+                border-radius: 8px;
+                background: #ffffff;
+                display: grid;
+                place-items: center;
+                color: #555;
+            }
+
+            aim-qr-code {
+                width: 204px;
+                height: 204px;
+            }
+
+            .link-text {
+                font-size: var(--font-size-small);
+            }
+
+            .link-row {
+                display: flex;
+                justify-content: space-between;
+                gap: 8px;
+            }
+
+            .error {
+                margin: 0;
+                font-size: var(--font-size-small);
+                color: var(--negative);
+            }
         `,
     ];
 
@@ -224,7 +265,11 @@ export class AimAccountSettings extends LitElement {
     @state() private editingNick = false;
     @state() private rev = 0;
 
+    /** The device-link code on show, if any; `state/device-link.ts` owns the request. */
+    @state() private link: DeviceLinkState = { link: null, busy: false, error: '' };
+
     #settings: AccountSettings | null = null;
+    #linkCode: DeviceLinkCode | null = null;
     #off: Array<() => void> = [];
 
     override connectedCallback() {
@@ -251,10 +296,14 @@ export class AimAccountSettings extends LitElement {
         this.websocketUrl = null;
         this.nick = null;
         this.editingNick = false;
+        const code = new DeviceLinkCode(this.store.backend, this.acc);
+        this.#linkCode = code;
+        this.link = code.state;
         this.#off.push(
             s.subscribe(() => this.rev++),
             s.onSaved(() => this.done()),
             this.store.avatars.subscribe(() => this.rev++),
+            code.subscribe((st) => (this.link = st)),
         );
         // Each opening reads afresh: another frontend may have changed them.
         s.refresh();
@@ -263,6 +312,11 @@ export class AimAccountSettings extends LitElement {
     #unbind() {
         for (const off of this.#off.splice(0)) off();
         this.#settings = null;
+        // The code leaves with the sheet. Only from view: the token behind it
+        // is the server's and stays good until used or expired, so a reader
+        // who closed the sheet too soon can still scan a copy they made.
+        this.#linkCode?.reset();
+        this.#linkCode = null;
     }
 
     get #values() {
@@ -395,6 +449,8 @@ export class AimAccountSettings extends LitElement {
                 <div class="card">
                     <aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.acc} own></aim-trust-list>
                 </div>
+
+                ${this.#linkDeviceCard()}
             </div>
             <div class="actions" slot="actions">
                 <span class="status ${s.statusError ? 'error' : ''}" role="status">${s.status}</span>
@@ -409,6 +465,49 @@ export class AimAccountSettings extends LitElement {
                 </button>
             </div>
         </aim-sheet>`;
+    }
+
+    /**
+     * "Link a device": a button until a code is made, then the code as a QR
+     * and as text, with the note the reader needs before pointing the other
+     * device at it. The refusal, when there is one, sits under the button in
+     * the backend's words -- what is wrong is the account's or the server's,
+     * and the reader can do nothing about it from anywhere else.
+     */
+    #linkDeviceCard() {
+        const { link, busy, error } = this.link;
+        return html`<section class="card link-device" aria-label="Link a device">
+            <div class="field">
+                <span class="caption">Link a device</span>
+                <span>Sign this account in on another device without typing the password there.</span>
+            </div>
+            ${link
+                ? html`<div class="qr"><aim-qr-code .value=${link.uri}></aim-qr-code></div>
+                      <label class="sr-only" for="link-device-uri">Device link</label>
+                      <input id="link-device-uri" class="link-text" type="text" readonly .value=${link.uri} />
+                      <p class="caption link-note">
+                          Scan this with the other device's another.im within five minutes; it signs in without your
+                          password.
+                      </p>
+                      <div class="link-row">
+                          <button
+                              type="button"
+                              class="btn btn--quiet copy-link"
+                              @click=${() => this.store.ui.copy(link.uri, 'Link copied')}
+                          >
+                              Copy
+                          </button>
+                          <button type="button" class="btn btn--quiet new-link" ?disabled=${busy} @click=${() => this.#linkCode?.create()}>
+                              New code
+                          </button>
+                      </div>`
+                : html`<div class="link-row">
+                      <button type="button" class="btn btn--quiet make-link" ?disabled=${busy} @click=${() => this.#linkCode?.create()}>
+                          ${busy ? 'Asking the server…' : 'Link a device'}
+                      </button>
+                  </div>`}
+            ${error ? html`<p class="error link-error" role="alert">${error}</p>` : nothing}
+        </section>`;
     }
 
     #choose() {

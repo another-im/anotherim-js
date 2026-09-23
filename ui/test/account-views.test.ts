@@ -1,17 +1,19 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
+import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
+import type { AimQrCode } from '../src/views/qr-code.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
-async function opened() {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+async function opened(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
+    const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -110,6 +112,61 @@ describe('the account settings sheet', () => {
         root.querySelector<HTMLButtonElement>('.save')!.click();
         await wait(30);
         expect((await store.api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/ws');
+        await backend.stop();
+    });
+
+    it('links a device: the button asks the backend and the code shows as a QR with its text', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('account-settings', { acc: ACCOUNT });
+        await wait(30);
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
+        const root = el.shadowRoot!;
+        expect(root.querySelector('aim-qr-code')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.make-link')!.click();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.make-link')!.disabled).toBe(true);
+        await wait(30);
+        await el.updateComplete;
+        const qr = root.querySelector<AimQrCode>('aim-qr-code')!;
+        expect(qr).not.toBeNull();
+        const uri = root.querySelector<HTMLInputElement>('#link-device-uri')!.value;
+        expect(qr.value).toBe(uri);
+        expect(deviceLoginFromUri(uri)).toMatchObject({ jid: ACCOUNT, mech: 'HT-SHA-256-NONE' });
+        await qr.updateComplete;
+        expect(qr.shadowRoot!.querySelector('path')!.getAttribute('d')).toMatch(/^M\d+,\d+h1v1h-1z/);
+        expect(root.querySelector('.link-note')?.textContent).toContain('within five minutes');
+        expect(root.querySelector('.link-error')).toBeNull();
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
+        root.querySelector<HTMLButtonElement>('.copy-link')!.click();
+        expect(copy).toHaveBeenCalledWith(uri, 'Link copied');
+
+        // The code is dropped from view with the sheet: reopening starts over.
+        store.ui.close();
+        await wait(10);
+        expect(overlays.shadowRoot!.querySelector('aim-account-settings')).toBeNull();
+        store.ui.open('account-settings', { acc: ACCOUNT });
+        await wait(30);
+        const again = await sheet<HTMLElement>(overlays, 'aim-account-settings');
+        expect(again.shadowRoot!.querySelector('aim-qr-code')).toBeNull();
+        expect(again.shadowRoot!.querySelector('.make-link')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('shows the server\'s refusal to link inline, in its own words', async () => {
+        const { backend, store, overlays } = await opened({ fastTokens: false });
+        store.ui.open('account-settings', { acc: ACCOUNT });
+        await wait(30);
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.make-link')!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(root.querySelector('aim-qr-code')).toBeNull();
+        expect(root.querySelector('.link-error')?.textContent).toBe(
+            'the server offers no FAST token for HT-SHA-256-NONE (XEP-0484); the device cannot be linked this way',
+        );
+        // Still there to try again with.
+        expect(root.querySelector<HTMLButtonElement>('.make-link')!.disabled).toBe(false);
         await backend.stop();
     });
 

@@ -5,7 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { StorageStatus } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { AimAppShell, QR_LOGIN_UNAVAILABLE } from '../src/views/app-shell.js';
+import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
+import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimWelcome } from '../src/views/welcome.js';
 import type { AimAddAccount } from '../src/views/add-account.js';
 
@@ -121,12 +122,55 @@ describe('the welcome screen in the shell', () => {
         await backend.stop();
     });
 
-    it('has one line for the sign-in code until the backend has the command', async () => {
+    it('signs in with a scanned code: the account is added and enabled, and the screen goes', async () => {
+        const { shell, store, backend } = await boot({ accounts: [] });
+        const login = { jid: 'me@another.im', token: 'T/1=', ua: 'abc', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws' };
+        const uri = deviceLoginUri(login);
+        welcomeOf(shell)!.dispatchEvent(
+            new CustomEvent('qr-login', { detail: { ...login, uri }, bubbles: true, composed: true }),
+        );
+        await settled(shell, 40);
+        expect(store.state.accounts).toEqual(['me@another.im']);
+        expect(store.state.connState['me@another.im']).toBe('connecting');
+        expect(welcomeOf(shell)).toBeNull();
+        expect(store.ui.state.toast).toBe('');
+        // Without a password, on the endpoint the code named.
+        const info = await store.api.accountGet('me@another.im');
+        expect(info.password).toBe('');
+        expect(info.websocket_url).toBe('wss://another.im/ws');
+        await backend.stop();
+    });
+
+    it('rebuilds the URI for a code that came without its text', async () => {
         const { shell, store, backend } = await boot({ accounts: [] });
         welcomeOf(shell)!.dispatchEvent(
-            new CustomEvent('qr-login', { detail: { jid: 'me@x', token: 't', ua: 'u', mech: 'HT-SHA-256-NONE' }, bubbles: true, composed: true }),
+            new CustomEvent('qr-login', {
+                detail: { jid: 'me@another.im', token: 't', ua: 'u', mech: 'HT-SHA-256-NONE' },
+                bubbles: true,
+                composed: true,
+            }),
         );
-        expect(store.ui.state.toast).toBe(QR_LOGIN_UNAVAILABLE);
+        await settled(shell, 40);
+        expect(store.state.accounts).toEqual(['me@another.im']);
+        expect(welcomeOf(shell)).toBeNull();
+        await backend.stop();
+    });
+
+    it('toasts the backend\'s refusal of a code and keeps the screen', async () => {
+        const { shell, store, backend } = await boot({ accounts: [] });
+        welcomeOf(shell)!.dispatchEvent(
+            new CustomEvent('qr-login', {
+                detail: { jid: 'me@x', token: 't', ua: 'u', mech: 'HT-SHA-256-NONE', uri: 'xmpp:bob@x?roster;preauth=T' },
+                bubbles: true,
+                composed: true,
+            }),
+        );
+        await settled(shell, 40);
+        expect(store.ui.state.toast).toBe(
+            'Could not sign in with the code: not a device sign-in link (query type is "roster", not login)',
+        );
+        expect(store.state.accounts).toEqual([]);
+        expect(welcomeOf(shell)).not.toBeNull();
         await backend.stop();
     });
 

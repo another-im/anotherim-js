@@ -16,9 +16,10 @@ import { icon } from './icon.js';
  *
  * - `open-account` `{ mode: 'signin' | 'register' }` -- open the add-account
  *   sheet on that tab.
- * - `qr-login` `{ jid, token, ua, mech, ws? }` -- a device-link code was
+ * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code was
  *   scanned or pasted: sign in with the FAST token it carries
- *   (`protocol/xmpp-uri.ts`, `DeviceLoginUri`).
+ *   (`protocol/xmpp-uri.ts`, `DeviceLoginUri`). `uri` is the text as it
+ *   came, which is what the backend's `account addFromUri` takes.
  * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation was scanned or
  *   pasted before there is an account to accept it with; the shell decides
  *   whether to keep it for after the sign-in.
@@ -358,7 +359,7 @@ export class AimWelcome extends LitElement {
         if (login) {
             this.scanError = '';
             this.#stopCamera();
-            this.#emit('qr-login', login);
+            this.#emit('qr-login', { ...login, uri: text });
             return true;
         }
         const invite: InvitationUri | null = invitationFromUri(text);

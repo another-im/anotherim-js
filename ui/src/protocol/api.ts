@@ -9,6 +9,7 @@ import type {
     CameraDevice,
     ChatEntry,
     DataForm,
+    DeviceLink,
     GotoResult,
     MediaEngine,
     Message,
@@ -93,6 +94,29 @@ export class TackyApi {
 
     accountRemove(acc: string): void {
         this.backend.notify('account', 'remove', { acc });
+    }
+
+    /**
+     * Ask the server for a token another device can sign in with, as
+     * `account linkDevice` does: a second session under the account's
+     * password, a fresh user agent id, HT-SHA-256-NONE. The reply takes as
+     * long as a connect and is refused when the account holds no password,
+     * the sign-in fails, or the server offers no FAST token for that
+     * mechanism (XEP-0484); the error text is the backend's, for the sheet.
+     */
+    accountLinkDevice(acc: string): Promise<DeviceLink> {
+        return this.backend.request<DeviceLink>('account', 'linkDevice', { acc });
+    }
+
+    /**
+     * The other side of `accountLinkDevice`: add the account the `xmpp:…?login`
+     * URI a QR code carried names, with its token in place of a password.
+     * A request, unlike `accountAdd`, since a URI that is not a sign-in link
+     * is refused and the caller must hear so; it answers the bare JID, which
+     * the caller then enables. The account's `websocket_url` is the URI's `ws`.
+     */
+    accountAddFromUri(uri: string): Promise<string> {
+        return this.backend.request<string>('account', 'addFromUri', { uri });
     }
 
     // -- storage gate --------------------------------------------------
