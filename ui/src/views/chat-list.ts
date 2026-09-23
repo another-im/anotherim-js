@@ -290,7 +290,10 @@ export class AimChatList extends LitElement {
             >
                 <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
-                    <span class="name ${tone}">${name}</span>
+                    <span class="title">
+                        <span class="name ${tone}">${name}</span>
+                        ${c.kind === 'muc3' ? html`<span class="kind" title="Channel">${icon('group', 11)}Channel</span>` : nothing}
+                    </span>
                     <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">

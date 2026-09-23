@@ -102,9 +102,11 @@ PROBE = r"""
                 out.bad.push(`${tag} has no size`);
             if (tag === 'img' && cs.display !== 'none')
                 out.imgs.push({ ok: el.complete && el.naturalWidth > 0, src: (el.getAttribute('src') || '').slice(0, 40) });
-            if (tag === 'svg' && el.classList.contains('icon') && el.offsetParent !== null) {
+            // An <svg> has no offsetParent, so an icon inside a hidden subtree
+            // (the list at phone width) is told apart by having no boxes.
+            if (tag === 'svg' && el.classList.contains('icon') && el.getClientRects().length) {
                 out.icons++;
-                if (r.width <= 0) out.bad.push('icon without a size');
+                if (r.width <= 0) out.bad.push('icon without a size: ' + (el.getAttribute('data-icon') || '?') + ' in ' + (el.getRootNode().host ? el.getRootNode().host.tagName.toLowerCase() : 'document'));
             }
             // Text that should ellipsise but spills out of its box instead.
             if (cs.textOverflow === 'ellipsis' && cs.display.startsWith('inline') && el.textContent.trim())
@@ -152,7 +154,8 @@ CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
-        ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
+        ('five rows, the channel among them', f"{LIST}.querySelectorAll('li').length === 5"),
+        ('the channel wears its badge', f"{LIST}.querySelectorAll('li .kind').length === 1"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
@@ -223,7 +226,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
-        ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 2"),
+        ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 4"),
     ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
@@ -237,7 +240,7 @@ SCREENS = [
     ('message search', 1100, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
         ('hits are listed under the chats', f"{HITS}.querySelectorAll('button.hit').length > 0"),
-        ('with the match in bold', f"{HITS}.querySelector('.snippet b') !== null"),
+        ('with the match in bold', f"{HITS}.querySelector('.preview b') !== null"),
     ]),
     ('room details', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -250,6 +253,26 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+    ]),
+    ('channel details', 1100, 720, [
+        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
+        ('every member is listed', f"{sheet('aim-muc3-details')}.querySelectorAll('.member').length === 5"),
+        ('the semi-anonymity notice is there', f"{sheet('aim-muc3-details')}.querySelector('.semi').textContent.includes('hides members')"),
+        ('a timed mute says until when', f"!!{sheet('aim-muc3-details')}.querySelector('[data-nick=bob] .expires')"),
+        ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc3-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+    ]),
+    ('channel member menu', 1100, 720, [
+        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
+        f"{sheet('aim-muc3-details')}.querySelector('[data-nick=mira] .member-menu').click()",
+        ('the menu offers the moderation verbs', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
+        ('the mute dialog carries a reason line and the expiry picker', f"!!{sheet('aim-muc3-details')}.querySelector('#pending-reason') && {sheet('aim-muc3-details')}.querySelectorAll('#pending-expiry option').length === 4"),
+    ]),
+    ('channel chat', 1100, 720, [
+        f"[...{LIST}.querySelectorAll('li button')].find((b) => b.querySelector('.kind')).click()",
+        ('the header wears the badge', f"!!{CHAT}.querySelector('header .kind')"),
+        ('the semi-anonymity line is over the feed', f"{CHAT}.querySelector('aim-muc3-notice').shadowRoot.querySelector('.semi').textContent.includes('hides members')"),
+        ('no padlock for a channel', f"!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",

@@ -31,6 +31,7 @@ import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
+import './muc3-notice.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './message-row.js';
@@ -91,7 +92,15 @@ export class AimChatView extends LitElement {
                 display: block;
             }
 
+            .title {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+            }
+
             .name {
+                min-width: 0;
                 font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
@@ -104,6 +113,21 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* "Channel" beside a MUC3 chat's name, as on its list row. */
+            .kind {
+                flex: 0 0 auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 0 5px;
+                border: 1px solid var(--accent);
+                border-radius: 8px;
+                color: var(--accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+                line-height: 1.4;
             }
 
             .count {
@@ -469,6 +493,7 @@ export class AimChatView extends LitElement {
                   ></aim-call-card>`
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
+            <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
             <div class="feed">
                 <div
                     class="scroll"
@@ -499,7 +524,10 @@ export class AimChatView extends LitElement {
         const chat = this.chat!;
         return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat}></aim-avatar>
             <span class="who">
-                <div class="name">${name}</div>
+                <div class="title">
+                    <div class="name">${name}</div>
+                    ${chat.kind === 'muc3' ? html`<span class="kind" title="Channel">${icon('group', 11)}Channel</span>` : nothing}
+                </div>
                 <div class="subject">${chat.jid}</div>
             </span>
             ${this.#callButtons()}

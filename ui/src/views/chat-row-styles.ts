@@ -43,7 +43,18 @@ export const chatRowStyles = css`
         flex-direction: column;
     }
 
+    /* The name and, for a channel, its badge: the name gives way, the
+       badge never does, and neither is inside the other's ellipsis. */
+    .title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+
     .name {
+        display: block;
+        min-width: 0;
         font-weight: 600;
         white-space: nowrap;
         overflow: hidden;
@@ -68,6 +79,22 @@ export const chatRowStyles = css`
 
     .name--joining {
         font-style: italic;
+    }
+
+    /* "Channel", beside a MUC3 row's name (MUC3.md §3): a small capsule
+       that ellipsises with the name rather than pushing the stamp out. */
+    .kind {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 0 5px;
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        color: var(--accent);
+        font-size: var(--font-size-tiny);
+        font-weight: 600;
+        line-height: 1.4;
     }
 
     .preview {
