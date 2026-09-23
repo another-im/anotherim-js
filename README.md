@@ -1,4 +1,4 @@
-# anotherim-js
+# another-im-js
 
 **One UI, two shells.** A web client for another.im, and the Tauri desktop app
 built from the same code. Both are hosts of the JSON protocol the Qt and GTK
@@ -177,9 +177,9 @@ wants its own store:
 
 ```sh
 ./src-tauri/target/debug/anotherim \
-    --config-dir ~/.config/anotherim-js \
-    --data-dir   ~/.local/share/anotherim-js \
-    --cache-dir  ~/.cache/anotherim-js
+    --config-dir ~/.config/another-im-js \
+    --data-dir   ~/.local/share/another-im-js \
+    --cache-dir  ~/.cache/another-im-js
 ```
 
 Anything on the command line is appended to taco's own options, so every flag
@@ -399,3 +399,15 @@ The first two belong upstream, and are recorded in PROJECT.md §9:
 - **The UI lives here and serves both shells** (user, 2026-09-18): `ui/` plus
   `src-tauri/` in one tree, one browser build and one desktop app.
 - **No test servers.** Verification is in process, always.
+
+## Packaging the desktop shell
+
+| | |
+|---|---|
+| Linux AppImage | `make bundle-appimage` (in the workspace's `tauri` container) → `dist/` |
+| Linux Flatpak | from the workspace: `make docker-flatpak FLATPAK_TARGETS=tauri`; the manifest and its helpers are in `flatpak/` |
+| macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
+| Windows | `make bundle-windows` on Windows, with Rust's `x86_64-pc-windows-gnu` and `another-tacky/dist/libtacky-win.a` from `make docker-windows` |
+
+BUILD.md's "The Tauri desktop shell" section has the details and the state of
+each.

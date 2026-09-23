@@ -1,4 +1,4 @@
-# Porting anotherim-qt to anotherim-js
+# Porting anotherim-qt to another-im-js
 
 The web client and the Tauri desktop app are meant to do everything the Qt
 client does. This file is the map: how a feature is added to the JS UI, and,
@@ -138,7 +138,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   7. On Success: the JID is `username` (or `username@host` when it has no `@`), then `account add {acc, password}` + `account enable {acc}`.
   - Hidden fields are not shown but stay in the form. Retry resends `register connect` with the same token.
 - **JS:** partial and wrong. `add-account.ts` asks `register form {host}` (Qt's C++ never calls `form` without a token, and never skips `connect`) and draws `<aim-data-form>`. Submit does nothing, there is no `connect`, `MediaReady`, `Success` or `Error` handling, and `registerMedia(host, cid)` has the wrong arguments.
-- **Status:** done. `state/registration.ts` runs the whole token flow (`anotherim_js-<random>-<n>` tokens); `add-account.ts` draws it, and a WebSocket URL under Advanced goes out as `register connect {url}` (tacky's `-url`, the browser's only way in) and is kept by the new account. `<aim-data-form>` now reads a field's name from `var` (what the wire carries; `name` still works) and never draws `hidden` fields.
+- **Status:** done. `state/registration.ts` runs the whole token flow (`another-im-js-<random>-<n>` tokens); `add-account.ts` draws it, and a WebSocket URL under Advanced goes out as `register connect {url}` (tacky's `-url`, the browser's only way in) and is kept by the new account. `<aim-data-form>` now reads a field's name from `var` (what the wire carries; `name` still works) and never draws `hidden` fields.
 
 ### A5. Storage gate and encryption lifecycle — size M
 - **Qt behaviour:**

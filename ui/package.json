@@ -1,5 +1,5 @@
 {
-  "name": "@another-im/anotherim-js-ui",
+  "name": "@another-im/another-im-js-ui",
   "private": true,
   "version": "0.1.0",
   "description": "The browser client's UI: the third host of Tacky's JSON protocol",

@@ -39,7 +39,7 @@ describe('Registration', () => {
 
     it('connects with the token and the host, and the URL only when given', async () => {
         const { transport, reg } = await started();
-        expect(reg.token).toMatch(/^anotherim_js-/);
+        expect(reg.token).toMatch(/^another-im-js-/);
         expect(transport.calls('register', 'connect')[0]).toEqual([{ token: reg.token, host: 'pond.example' }, undefined]);
         expect(reg.state).toBe('connecting');
         const other = await started('wss://pond.example/ws');
