@@ -37,6 +37,11 @@ export interface Message {
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;
+    /**
+     * XEP-0421 occupant id -- in a MUC3 channel the sender's PID (MUC3.md
+     * §2), the stable key a nick change does not move. Absent elsewhere.
+     */
+    occupant_id?: string;
     nick?: string;
     own_id?: string;
     /**
@@ -355,6 +360,14 @@ export interface ChatEntry {
     jid: string;
     name?: string;
     groupchat: boolean;
+    /**
+     * What kind of conversation the row is (MUC3.md §2): `muc3` for a
+     * persistent channel, `muc` for a XEP-0045 room, `chat` for anyone else.
+     * A channel is still a `groupchat` for rendering; `kind` only picks the
+     * badge, the details page and the verbs. Absent from a backend from
+     * before channels, which reads as `groupchat ? 'muc' : 'chat'`.
+     */
+    kind?: 'chat' | 'muc' | 'muc3';
     autojoin: boolean;
     last_activity: number;
     unread: number;
