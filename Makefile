@@ -26,7 +26,7 @@ WEBDIST  := dist/web
 WEBPORT  ?= 8000
 
 # another-tacky, for libtacky.a. Beside this checkout by default, as both other
-# clients resolve it (PROJECT.md §10.20); $TACKY_ROOT overrides.
+# clients resolve it (README.md §10.20); $TACKY_ROOT overrides.
 TACKY ?= ../another-tacky
 
 .PHONY: help ui-install dev build check test test-ui test-embed test-worker \
@@ -63,7 +63,7 @@ test-ui:
 test-embed: $(TACKY)/dist/libtacky.a
 	$(CARGO) test --manifest-path $(TAURI)/Cargo.toml --test embed -- --test-threads=1
 
-## worker: build Tcl 9 under Emscripten (needs emcc)
+## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
 worker:
 	$(MAKE) -C $(WORKER) spike
 
@@ -71,7 +71,7 @@ worker:
 worker-host:
 	$(MAKE) -C $(WORKER) host
 
-## test-worker: the stage-5 event-loop spike, under node
+## test-worker: the five worker suites (spike, boot, omemo, connect, host), under node
 test-worker:
 	$(MAKE) -C $(WORKER) test
 
@@ -124,7 +124,7 @@ bundle: build
 # ---------------------------------------------------------------------------
 # Containerised builds, in the workspace's own pinned images (../docker). They
 # need nothing on this machine but docker or podman, and leave the host
-# toolchain alone; ../docker/README.md says what each image is.
+# toolchain alone; ../DEPLOY.md says what each image is.
 
 ## bundle-appimage: the desktop app as a portable AppImage, built in a container
 bundle-appimage:

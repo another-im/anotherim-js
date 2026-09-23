@@ -1,6 +1,6 @@
 //! Find `another-tacky` and link its archive.
 //!
-//! The rule is the one both other clients already follow (PROJECT.md §10.20):
+//! The rule is the one both other clients already follow (README.md §10.20):
 //! look for `../another-tacky` beside this checkout, overridable with
 //! `$TACKY_ROOT`. Nothing is vendored.
 

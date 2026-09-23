@@ -23,7 +23,7 @@ import type {
  * the backend names it.
  *
  * The method list is another-im-qt's -- the C++ side is the complete surface,
- * because QML reaches the backend only through the models (PROJECT.md §4.5).
+ * because QML reaches the backend only through the models (README.md §4.5).
  * Anything the Qt client calls, this client may call; anything it does not is
  * not guaranteed to have a schema on the far side.
  *
@@ -98,7 +98,7 @@ export class TackyApi {
     /**
      * Read before the UI is shown. `StorageGate.qml` blocks on this in the Qt
      * client, so the web shell does the same and must never leave it pending
-     * (PROJECT.md §6, "worth knowing"). The answer is a bare string.
+     * (README.md §6, "worth knowing"). The answer is a bare string.
      */
     storageStatus(): Promise<StorageStatus> {
         return this.backend.request<StorageStatus>('storage', 'status', {});

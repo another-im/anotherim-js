@@ -1,6 +1,6 @@
 # The in-process XMPP peer, as a process the node test can spawn.
 #
-# PROJECT.md 8: interoperability is verified against another-xmpp-session's own
+# README.md 8: interoperability is verified against another-xmpp-session's own
 # `FakePeer` on loopback, never against an installed server. That peer already
 # speaks RFC 7395 over a WebSocket with real SCRAM, bind, XEP-0198 and resume,
 # so the browser driver can be tested against exactly the same peer the desktop
@@ -13,12 +13,12 @@
 name = "fakepeer-cli"
 version = "0.0.0"
 edition = "2024"
-# The workspace's floor (BUILD.md), and what the resolver holds this crate's
+# The workspace's floor (DEPLOY.md), and what the resolver holds this crate's
 # own lockfile to: without it `cargo update` here reached for icu_* 2.3, which
 # wants 1.88, and the reference build on Debian stable's 1.85 refused it.
 # yoke-derive is pinned at 0.8.2 in the lockfile by hand, as in the
 # workspace's: 0.8.3 uses str::from_utf8 (1.87) without declaring it
-# (PROJECT.md 9).
+# (README.md 9).
 rust-version = "1.85"
 publish = false
 

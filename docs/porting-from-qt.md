@@ -5,8 +5,10 @@ client does. This file is the map: how a feature is added to the JS UI, and,
 feature by feature, what the Qt client does and which frames it uses to do it
 -- taken from the C++, since QML reaches the backend only through the models.
 
-The Qt tree may have uncommitted work of a parallel session (forwarding, voice
-notes); features marked **WIP** below follow that work and may still move.
+The Qt tree has uncommitted work of a parallel session (`ForwardSheet.qml`,
+`backend/VoiceRecorder.*` are untracked there as of 2026-09-23); features
+marked **WIP** below follow that work and may still move. Their JS side is
+done and on master.
 
 ## How a feature is added
 
@@ -189,6 +191,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `POST <broker>/v1/token {grant_type:authorization_code, client_id, code, code_verifier, redirect_uri}`
   - Default broker: `https://sso.gosplan.ee`.
 - **JS:** missing. In a browser this would need a redirect page rather than a loopback listener.
+- **Status:** on the `eesti-edition` branch, not on master: `state/sso.ts`, the shell's `src-tauri/src/sso.rs` and `loopback.rs`, a stand-in broker for `make dev EDITION=eesti`, and that branch's `docs/eesti-edition.md`. Verified only as far as its tests (`ui/test/sso.test.ts`); no real broker has been dialled from here.
 
 ### A8. Account rail actions — size S
 - **Qt behaviour:**
@@ -460,6 +463,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 - **Frames:** `roster add {acc, jid, name?}`.
 - **Qt files:** `ChatPage.qml` (`presenceGate`).
 - **JS:** missing (edition-specific).
+- **Status:** on the `eesti-edition` branch (`state/presence-gate.ts`), not on master.
 
 ### C19. Call notices in the chat — size S
 - **Qt behaviour:** a call that fails to start shows a dismissible banner in that chat (the start error, or "Microphone access is off"), which disappears after 6 s.
@@ -527,6 +531,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - If a name is set: `nick publish {acc, nick}`.
   - If a photo is set: `avatar publish {acc, data:<b64>, type}`.
 - **JS:** missing.
+- **Status:** on the `eesti-edition` branch (`state/profile-setup.ts`), not on master.
 
 ### D7. Roster management (rename and remove contact) — covered by B1.
 
@@ -691,7 +696,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 
 ## I. Avatars (fetching and display)
 
-### I1. AvatarController logic — size S; being built in JS right now
+### I1. AvatarController logic — size S
 - **Qt behaviour:** the first time any view asks for a JID's hash, it sends `avatar visible {acc, jid}` once for that pair. The `?join` suffix is stripped, but a MUC occupant keeps its `/nick` resource. `invisible` is never sent.
   - Hashes arrive only as `avatar Update {acc, jid, hash}`; `hash == ""` means removed.
   - The bytes come from `avatar data {acc, hash}` → base64 of whatever was published, never resized (type must be sniffed).
@@ -700,12 +705,8 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
   - Display: a circle with the picture on a neutral surface, otherwise a gradient disc with the first letter.
   - Refresh: `avatar refresh {acc, jid}`.
 - **Qt files:** `Avatar.qml`, `backend/AvatarController.{h,cpp}`, `backend/AvatarImageProvider.cpp` (image URL `image://avatar/<acc>/<jid>/<hash>`), `backend/AvatarSink.h`.
-- **JS:** **partial, WIP in progress.** `state/avatars.ts` mirrors this logic (`visible`, `Update`, `data`, a `data:` URL with MIME sniffing, `refresh`, `reset`), and `<aim-avatar .acc>` is being wired into the list, chat header, rail and call card. Still missing:
-  - bubble avatars (C14)
-  - occupant avatars (E2)
-  - the "Refresh avatar" row action (B1)
-  - calling `reset()` on backend restart (not seen wired)
-  - publish (A2)
+- **JS:** partial at the time. `state/avatars.ts` mirrored this logic (`visible`, `Update`, `data`, a `data:` URL with MIME sniffing, `refresh`, `reset`), and `<aim-avatar .acc>` was being wired into the list, chat header, rail and call card.
+- **Status:** done. Bubble avatars are C14's, occupant avatars E2's (`muc-details.ts` asks for `room@muc/nick`), "Refresh avatar" is on the row menu (`views/common-actions.ts` → `store.avatars.refresh`), publish is A2's. `reset()` exists and nothing calls it: neither backend restarts under the page (the worker does not come back, and the shell's backend lives as long as the window), so there is no event to hang it on.
 
 ---
 
@@ -756,7 +757,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 | Ctrl+V (composer) | Paste files or image | `ChatPage.qml` |
 | Digits, Backspace | PIN pad | `PinPad.qml` |
 
-**JS:** Enter/Shift+Enter send and paste-to-attach exist. Everything else is missing.
+**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), the PIN pad's digits and Backspace (A6), and Esc where Qt has it -- the call view, the incoming-call dialog, chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
 
 ---
 
@@ -791,7 +792,8 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 ## O. Frames the iOS port added to the backend (2026-09-23)
 
 Not the Qt client's, so not in the surface above, but a browser page has the
-same needs at `pagehide`/`visibilitychange` and on `online`/`offline`:
+same needs at `pagehide`/`visibilitychange` and on `online`/`offline`. None
+of them is sent by the page yet (`protocol/api.ts` has no method for any):
 
 - `conn suspend {acc?}` / `conn resume {acc?}` / `conn networkChanged {acc?}`
   / `conn setActive {active:0|1, acc?}` — notifies or requests; with no `acc`

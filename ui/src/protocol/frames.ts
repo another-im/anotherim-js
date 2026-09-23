@@ -1,5 +1,5 @@
 /**
- * The JSON protocol every another.im backend speaks, as PROJECT.md §4.5 and
+ * The JSON protocol every another.im backend speaks, as README.md §4.5 and
  * `another-tacky/lib/tackyd-json/tackyd-json.tcl` define it. Three hosts speak
  * it today: another-im-qt over `tacky_send`, anotherim-gtk over a `tackyd-json`
  * pipe, and this client over `postMessage`.

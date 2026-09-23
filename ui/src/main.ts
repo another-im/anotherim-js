@@ -37,8 +37,8 @@ function pickTransport(): Transport {
         case 'tauri':
             return new TauriTransport();
         case 'worker':
-            // In public/, so the 15MB of Emscripten output beside it keeps
-            // its own names and stays a sibling; see that file.
+            // Under dist/web/tacky/, so the Emscripten output beside it keeps
+            // its own names and stays a sibling; see worker/web/tacky-worker.js.
             return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
         default:
             // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)

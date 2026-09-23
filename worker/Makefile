@@ -82,7 +82,7 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 # (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
 # nothing in it is a double ratchet). Four layers, bottom up:
 #
-#   libcrypto     LibreSSL, the tree's crypto library (PROJECT.md 10.41), from
+#   libcrypto     LibreSSL, the tree's crypto library (README.md 10.41), from
 #                 the tarball build.mk pins, configured again for wasm through
 #                 its cmake tree: only the crypto target, no apps, no tests,
 #                 no assembly (there is no wasm assembly to choose).
@@ -157,7 +157,7 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -lwebsocket.js -lidbfs.js
 # The Emscripten notifier is ours but not this client's: it is Tcl's C API with
 # nothing browser-client-specific in it, so it lives with the other Tcl C code
-# in another-tcl-libs and is compiled in from there (PROJECT.md 3).
+# in another-tcl-libs and is compiled in from there (README.md 3).
 NOTIFY   := $(ATCL)/tclemnotify
 NOTIFY_SRC := $(NOTIFY)/tclemnotify.c $(NOTIFY)/tclemnotify.h
 
@@ -203,7 +203,7 @@ test-spike: $(BUILD)/spike.mjs
 test-boot: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/boot.mjs
 
-## test-omemo: the ratchet -- OpenSSL, libomemo-c and another-omemo under wasm
+## test-omemo: the ratchet -- LibreSSL, libomemo-c and another-omemo under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
 

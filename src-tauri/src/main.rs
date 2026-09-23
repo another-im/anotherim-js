@@ -4,7 +4,7 @@
 //! from `ui/`, and this process links `libtacky.a` and moves JSON frames
 //! between the two. Nothing here knows what a roster or a message is, which is
 //! the whole point -- Tacky's ~230 methods of business logic stay where they
-//! are (PROJECT.md §1).
+//! are (README.md §1).
 //!
 //! ```text
 //!  webview (ui/)  --invoke("tacky_send", frame)-->  this process

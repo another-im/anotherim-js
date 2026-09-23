@@ -4,11 +4,12 @@ import { encodeFrame, FrameReader } from './lenpipe.js';
 import type { Transport } from './transport.js';
 
 /**
- * Frames to and from Tacky running under Emscripten in a Web Worker -- the
- * third embedding of the backend, beside `libtacky.a` in another-im-qt and the
- * `tackyd-json` child process in anotherim-gtk.
+ * Frames to and from Tacky running under Emscripten in a Web Worker -- one
+ * embedding of the backend beside `libtacky.a` (another-im-qt, the Tauri
+ * shell) and the `tackyd-json` daemon on a server.
  *
- * The worker is `ui/public/tacky/tacky-worker.js`, and the backend behind it
+ * The worker is `worker/web/tacky-worker.js` (copied to `dist/web/tacky/` by
+ * `make web`), and the backend behind it
  * is `another-tacky/bin/tackyd-embed.tcl` -- the same entry point the Qt
  * client's linked copy uses, sourced unchanged. The contract:
  *

@@ -5,7 +5,7 @@
  * worker/test/host.mjs drives the wasm host over the same three globals a
  * worker installs, and ui/test/worker-transport.test.ts drives the page's half
  * against a stand-in. What neither can reach is the forty lines in between --
- * `ui/public/tacky/tacky-worker.js`, module-worker loading, and whether the
+ * `dist/web/tacky/tacky-worker.js`, module-worker loading, and whether the
  * Emscripten output finds its `.wasm` and `.data` where the build put them.
  * Those only exist in a browser, so this uses one.
  *

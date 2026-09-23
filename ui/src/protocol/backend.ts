@@ -30,7 +30,7 @@ interface Pending {
  * promise, routes `result`/`error` back to it, and fans `event` frames out to
  * subscribers.
  *
- * **Every request token must get a reply** (PROJECT.md §4.5). The backend is
+ * **Every request token must get a reply** (README.md §4.5). The backend is
  * required to answer even a method it does not implement, but a browser tab is
  * not a Qt process and must not hang on a backend that breaks that rule, so a
  * request also carries a timeout. A timeout is a bug in the backend and says
@@ -73,7 +73,7 @@ export class Backend {
      * Send a request and wait for its one reply.
      *
      * @param args the argument object; the backend prefixes each key with `-`.
-     *   The account key is **`acc`**, never `jid` (PROJECT.md §4.5).
+     *   The account key is **`acc`**, never `jid` (README.md §4.5).
      */
     request<T = JsonValue>(module: string, method: string, args: Args = {}): Promise<T> {
         if (!this.#started) {

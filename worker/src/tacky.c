@@ -502,7 +502,7 @@ tacky_start(const char *args)
      * files, so a sync costs the size of the store and not the size of the
      * change, and one per message would be absurd. The cost of the interval is
      * that a tab closed within it loses those seconds; the alternative -- an
-     * `fd_sync` that synced -- is the trap in PROJECT.md §9, and would be one
+     * `fd_sync` that synced -- is the trap in README.md §9, and would be one
      * IndexedDB transaction per SQLite commit.
      */
     if (Tcl_Eval(interp,
