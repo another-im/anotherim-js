@@ -251,6 +251,7 @@ export class AimAppShell extends LitElement {
         return html`<aim-call-card
             .acc=${c.acc}
             .peer=${c.peer}
+            ?callable=${this.store.peerCallable(c.acc, c.peer)}
             .callState=${c.state}
             .direction=${c.direction}
             ?muted=${c.muted}

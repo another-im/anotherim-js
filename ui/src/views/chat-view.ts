@@ -451,6 +451,7 @@ export class AimChatView extends LitElement {
                 ? html`<aim-call-card
                       .acc=${this.acc}
                       .peer=${this.call.peer}
+                      ?callable=${this.chat.callable === true}
                       .callState=${this.call.state}
                       .direction=${this.call.direction}
                       ?muted=${this.call.muted}
@@ -590,7 +591,7 @@ export class AimChatView extends LitElement {
                     html`<aim-call-log-row
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${chat.groupchat ? '' : chat.jid}
+                        .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
                     ></aim-call-log-row>`,
                 );

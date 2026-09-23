@@ -201,6 +201,12 @@ export class AimCallCard extends LitElement {
 
     @property({ type: String }) acc = '';
     @property({ type: String }) peer = '';
+    /**
+     * Whether the peer can take a call now (the chat entry's `callable`,
+     * via `Store.peerCallable`), which is what "Call again" hangs on once
+     * the call is over. Off until the view drawing the card says so.
+     */
+    @property({ type: Boolean }) callable = false;
     @property({ type: String }) callState: CallState = 'ringing';
     @property({ type: String }) direction: 'incoming' | 'outgoing' = 'incoming';
     @property({ type: Boolean }) muted = false;
@@ -356,7 +362,7 @@ export class AimCallCard extends LitElement {
             return html`${open}${mute}${camera}${hangup}`;
         }
         if (this.callState === 'ended' || this.callState === 'failed') {
-            return this.#button('again', 'call', 'Call again');
+            return this.callable ? this.#button('again', 'call', 'Call again') : nothing;
         }
         return html`${open}${hangup}`;
     }

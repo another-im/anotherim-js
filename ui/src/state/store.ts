@@ -113,6 +113,12 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  * that was answered by a backend with no server behind it, so it is asked
  * again. `#reseed` is that re-read.
  */
+/**
+ * Said in the chat when a call is asked of a peer whose entry is not
+ * `callable` (`CallsModel::startFailed`'s slot, drawn as the call notice).
+ */
+export const CANNOT_CALL = 'This contact cannot take a call right now.';
+
 export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
@@ -392,10 +398,33 @@ export class Store {
 
     // -- calls ---------------------------------------------------------
 
-    /** Ring the open chat's contact. Video only where the page owns the media. */
+    /**
+     * Whether the peer can take a call right now, as the active account's
+     * chat list has it: the entry's `callable`, which the header's buttons
+     * and the row menu already follow. Anything the list cannot vouch for
+     * -- no entry, another account's peer, an entry from a backend from
+     * before the flag -- reads as false, as it does there, so no path
+     * offers a call the buttons would not.
+     */
+    peerCallable(acc: string, jid: string): boolean {
+        if (!acc || acc !== this.#state.activeAccount) return false;
+        return this.#state.chats.find((c) => c.jid === jid)?.callable === true;
+    }
+
+    /**
+     * Ring the open chat's contact. Video only where the page owns the media.
+     * A peer the list says cannot take a call is not rung: the buttons that
+     * lead here are already gone, and the one path that is not a button
+     * (a logged call's "Call again") is told in the chat instead of ringing
+     * out for a minute to no answer.
+     */
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
+        if (!this.peerCallable(acc, jid)) {
+            this.#calls.notice(acc, jid, CANNOT_CALL);
+            return;
+        }
         const remote = this.#state.mediaEngine === 'remote';
         detach(this.#calls.place(acc, jid, video && remote, remote), 'calls.start');
     }
@@ -416,6 +445,12 @@ export class Store {
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
+                // The same gate as `startCall`: the peer may have gone since
+                // the call that is over, and that is often why it is over.
+                if (!this.peerCallable(call.acc, call.peer)) {
+                    this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
+                    return;
+                }
                 detach(this.#calls.again(sid, remote, remote), 'calls.start');
                 return;
             case 'expand':

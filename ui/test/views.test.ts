@@ -447,6 +447,23 @@ describe('<aim-chat-view>', () => {
         expect(row.message).toBe(calls[0]);
     });
 
+    // The row's "Call again" hangs on its jid, and the jid is handed over
+    // only while the entry says the peer can take a call -- the same flag
+    // that shows the header's buttons, so nothing rings out to no answer.
+    it('gives a call row nobody to ring back while the contact cannot take a call', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = { ...chat, callable: false };
+        el.messages = HISTORY[chat.jid]!;
+        await el.updateComplete;
+        const row = el.shadowRoot!.querySelector('aim-call-log-row')!;
+        expect(row.jid).toBe('');
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.again')).toBeNull();
+        el.chat = { ...chat, callable: true };
+        await el.updateComplete;
+        expect(row.jid).toBe(chat.jid);
+    });
+
     it('reports what was typed into the composer', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = chat;

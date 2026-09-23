@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Store } from '../state/store.js';
+import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import { duration, shortJid } from './format.js';
@@ -161,6 +161,8 @@ export class AimCallView extends LitElement {
     @property() sid = '';
 
     @state() private call: Call | null = null;
+    /** The peer's `callable` as the list has it now; "Call again" hangs on it. */
+    @state() private callable = false;
     @state() private devices!: DevicesState;
     @state() private tick = 0;
 
@@ -172,11 +174,8 @@ export class AimCallView extends LitElement {
         super.connectedCallback();
         const d = callDevices(this.store);
         this.devices = d.state;
-        this.call = this.store.state.calls[this.sid] ?? null;
-        this.#unsubscribe = [
-            d.subscribe((s) => (this.devices = s)),
-            this.store.subscribe((s) => (this.call = s.calls[this.sid] ?? null)),
-        ];
+        this.#read(this.store.state);
+        this.#unsubscribe = [d.subscribe((s) => (this.devices = s)), this.store.subscribe((s) => this.#read(s))];
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
         void d.refresh();
@@ -222,6 +221,12 @@ export class AimCallView extends LitElement {
             ${terminal ? nothing : this.#devices(c)}
             <div class="buttons">${this.#buttons(c, terminal)}</div>
         `;
+    }
+
+    #read(s: AppState) {
+        const c = s.calls[this.sid] ?? null;
+        this.call = c;
+        this.callable = c ? this.store.peerCallable(c.acc, c.peer) : false;
     }
 
     /**
@@ -278,7 +283,7 @@ export class AimCallView extends LitElement {
     #buttons(c: Call, terminal: boolean) {
         const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
         return html`
-            ${terminal ? this.#button('again', 'call', 'Call again', 'positive') : nothing}
+            ${terminal && this.callable ? this.#button('again', 'call', 'Call again', 'positive') : nothing}
             ${!terminal && c.video
                 ? this.#button(
                       'camera',

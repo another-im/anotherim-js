@@ -545,6 +545,8 @@ class BootTransport extends FakeTransport {
             'audio.enumerateDevices': { capture: [], playback: [] },
             'video.enumerateCameras': [],
             'audio.getVolume': 1,
+            // Whom the store may ring: the list says the peer can take a call.
+            'chatlist.get': [{ jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1, callable: true }],
         };
         const key = `${module}.${method}`;
         if (key === 'calls.start') {
