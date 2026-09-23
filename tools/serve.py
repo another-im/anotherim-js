@@ -29,6 +29,24 @@ mimetypes.add_type("application/wasm", ".wasm")
 # answer and saves the guessing.
 mimetypes.add_type("application/octet-stream", ".data")
 
+# The same policy ui/index.html carries in its <meta>, as a header on every
+# response. The meta tag governs the page alone; the worker that runs the wasm
+# backend and the service worker take theirs from the headers of their own
+# scripts, which is why a server has to send it too. Kept in step with the
+# meta by hand -- the comment there says what each source is for.
+CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' blob:; "
+    "connect-src 'self' https: wss: ipc: http://ipc.localhost; "
+    "worker-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self'"
+)
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -36,6 +54,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # confusing thing that can happen here: the page looks fine and the
         # backend is last week's.
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP)
         super().end_headers()
 
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a

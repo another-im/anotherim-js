@@ -7,7 +7,8 @@ import type { Transfer, UploadSlot } from '../src/protocol/model.js';
 import { aesgcmUrl, encryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { Attachments } from '../src/state/attachments.js';
+import { Attachments, safeBlobType } from '../src/state/attachments.js';
+import { traceSink, traceTopics } from '../src/trace.js';
 import { uploadAndSend } from '../src/state/uploads.js';
 
 /**
@@ -555,6 +556,83 @@ describe('fetching an attachment', () => {
             expect(attachments.get(url)).toBeUndefined();
         }
         expect(calls).toEqual([]);
+    });
+
+    /*
+     * An object URL is this page's origin. "Open" navigates a tab to one and
+     * "Save" is a link to one, so a blob typed as a *document* -- an SVG, an
+     * HTML file -- would run script as the app. The sender's media-type names
+     * the blob's type only when it is something a browser can merely show.
+     */
+    describe('the type a blob is given', () => {
+        it('keeps raster images and plain media, without their parameters', () => {
+            expect(safeBlobType('image/png')).toBe('image/png');
+            expect(safeBlobType('image/JPEG')).toBe('image/jpeg');
+            expect(safeBlobType('audio/ogg; codecs=opus')).toBe('audio/ogg');
+            expect(safeBlobType('video/mp4')).toBe('video/mp4');
+        });
+
+        it('turns anything a tab would render as a document into a download', () => {
+            for (const mime of [
+                'image/svg+xml',
+                'text/html',
+                'application/xhtml+xml',
+                'text/xml',
+                'application/xml',
+                'application/pdf',
+                'text/plain',
+                'application/javascript',
+                '',
+            ]) {
+                expect(safeBlobType(mime)).toBe('application/octet-stream');
+            }
+        });
+
+        it('never types the full-size blob with the sender\'s word for it', async () => {
+            answer = (x) => x.finish(200, body('<svg onload="alert(1)"/>'));
+            const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+            const src = await attachments.full('https://h/x.svg', 'image/svg+xml');
+            expect(blobs.get(src)!.type).toBe('application/octet-stream');
+            const png = await attachments.full('https://h/y.png', 'image/png');
+            expect(blobs.get(png)!.type).toBe('image/png');
+        });
+
+        it('types the row\'s copy the same way', async () => {
+            answer = (x) => x.finish(200, body('<html><script>1</script></html>'));
+            const t = await fetched(() => {}, 'https://h/page', { mime: 'text/html' });
+            expect(t.state).toBe('done');
+            expect(blobs.get(t.src)!.type).toBe('application/octet-stream');
+        });
+    });
+
+    /*
+     * The fragment of an `aesgcm://` url is the file's key, and a trace line
+     * goes to the backend's log, which is what a reader hands over with a bug
+     * report. Every line about such a url must show it without the fragment.
+     */
+    it('never traces the key of an encrypted share', async () => {
+        const lines: string[] = [];
+        const debug = console.debug;
+        console.debug = () => {};
+        traceSink((_level, line) => lines.push(line));
+        traceTopics('media');
+        try {
+            const enc = await encryptMedia(new TextEncoder().encode('secret'));
+            const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
+            const fragment = url.slice(url.indexOf('#') + 1);
+            answer = (x) => x.finish(200, enc.bytes);
+            const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+            attachments.want(url, { auto: true, from: 'stranger@h' });
+            const t = await fetched(() => {}, url, { mime: 'image/png' });
+            expect(t.state).toBe('done');
+            expect(lines.length).toBeGreaterThan(2);
+            for (const line of lines) expect(line).not.toContain(fragment);
+            expect(lines.some((l) => l.includes('dl.example/GET/pic.png'))).toBe(true);
+        } finally {
+            traceTopics('');
+            traceSink(null);
+            console.debug = debug;
+        }
     });
 });
 

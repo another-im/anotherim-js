@@ -1,6 +1,6 @@
 import type { TackyApi } from '../protocol/api.js';
-import { httpGet } from '../protocol/http.js';
-import { decryptMedia, parseAesgcmUrl } from '../protocol/media.js';
+import { HttpError, httpGet } from '../protocol/http.js';
+import { decryptMedia, isAesgcmUrl, parseAesgcmUrl } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
 import { thumbnail } from '../protocol/thumbs.js';
 import { trace } from '../trace.js';
@@ -17,6 +17,61 @@ const CACHE = 'anotherim-attachments';
 /** Only these are fetched, as `is_remote_attachment_url` has it. */
 function fetchable(url: string): boolean {
     return /^(https?|aesgcm):\/\//i.test(url);
+}
+
+/**
+ * The media types a blob made from an attachment may carry.
+ *
+ * An object URL has this page's origin, and "Open" and "Save" put one where
+ * a tab can *navigate* to it. A tab that navigates to a blob typed
+ * `image/svg+xml`, `text/html` or `application/xhtml+xml` renders it as a
+ * document, and a script inside runs as this origin -- with the store, the
+ * cache and the accounts in reach. So the sender's `media-type` never names
+ * a blob's type. Only a raster image or a plain audio/video type, which a
+ * browser can only ever show or play, is kept; everything else is
+ * `application/octet-stream`, which a tab downloads and does not render.
+ * The `<img>` in the row is unaffected either way: an image element decodes
+ * SVG without running anything.
+ */
+const SAFE_BLOB_TYPES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/gif',
+    'image/webp',
+    'image/avif',
+    'image/bmp',
+    'audio/ogg',
+    'audio/mpeg',
+    'audio/mp4',
+    'audio/aac',
+    'audio/webm',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/flac',
+    'audio/opus',
+    'video/mp4',
+    'video/webm',
+    'video/ogg',
+    'video/quicktime',
+    'video/3gpp',
+]);
+
+/** `mime` if a blob may safely carry it, else `application/octet-stream`. */
+export function safeBlobType(mime: string): string {
+    // Parameters (`; codecs=opus`) do not change what a tab does with it,
+    // and a player does not need them on the blob.
+    const bare = (mime.split(';')[0] ?? '').trim().toLowerCase();
+    return SAFE_BLOB_TYPES.has(bare) ? bare : 'application/octet-stream';
+}
+
+/**
+ * A url as a trace may show it: an `aesgcm://` fragment is the file's key,
+ * and the trace goes to a log the reader may hand to someone.
+ */
+function loggable(url: string): string {
+    if (!isAesgcmUrl(url)) return url;
+    const hash = url.indexOf('#');
+    return hash < 0 ? url : `${url.slice(0, hash)}#...`;
 }
 
 /**
@@ -110,24 +165,24 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         if (!fetchable(url)) {
-            trace('media', 'want: not a fetchable url', { url });
+            trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
         const seen = this.#state.get(url);
         if (seen && (seen.state === 'active' || seen.state === 'done')) {
-            trace('media', 'want: already in hand', { url, state: seen.state });
+            trace('media', 'want: already in hand', { url: loggable(url), state: seen.state });
             return;
         }
         if (opts.auto && !this.#autofetchAllowed(opts.from ?? '')) {
             trace('media', 'want: autofetch refused', {
-                url,
+                url: loggable(url),
                 from: opts.from ?? '',
                 policy: this.#autofetch,
             });
             this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
             return;
         }
-        trace('media', 'want: starting', { url, auto: opts.auto === true, mime: opts.mime ?? '' });
+        trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '' });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         void this.#fetch(url, opts.auto === true, opts.mime ?? '');
     }
@@ -152,7 +207,7 @@ export class Attachments {
             await this.#store(httpUrl, bytes);
         }
         const plain = secret ? await decryptMedia(bytes, secret) : bytes;
-        const src = URL.createObjectURL(new Blob([plain], { type: mime || 'application/octet-stream' }));
+        const src = URL.createObjectURL(new Blob([plain], { type: safeBlobType(mime) }));
         this.#opened.push(src);
         return src;
     }
@@ -217,6 +272,9 @@ export class Attachments {
             if (!bytes) {
                 bytes = await httpGet(httpUrl, {
                     signal: abort.signal,
+                    // The same cap, told to a transport that can act on it
+                    // before the first byte (the desktop shell does).
+                    maxBytes: auto ? this.#maxBytes : 0,
                     onProgress: ({ loaded, total }) => {
                         /*
                          * The cap is checked against `total` (Content-Length)
@@ -236,7 +294,7 @@ export class Attachments {
             }
             const plain = secret ? await decryptMedia(bytes, secret) : bytes;
             if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
-            const blob = new Blob([plain], { type: mime || 'application/octet-stream' });
+            const blob = new Blob([plain], { type: safeBlobType(mime) });
             /*
              * A row holds the scaled copy, not the picture. CSS scales after
              * the decode, so `max-width: 320px` on a twelve-megapixel image
@@ -258,7 +316,12 @@ export class Attachments {
         } catch (err) {
             // A cancel and a cap are the same neutral end as a policy refusal:
             // nothing is on disk, nothing failed, and a tap will start it.
-            const aborted = err instanceof Error && err.name === 'AbortError';
+            // The cap may have been applied by the transport itself (the
+            // shell answers "too large" before the first byte), and that is
+            // the same cap, so the same end.
+            const aborted =
+                (err instanceof Error && err.name === 'AbortError') ||
+                (auto && err instanceof HttpError && err.message.startsWith('too large'));
             trace('media', aborted ? 'fetch: aborted' : 'fetch: failed', {
                 url: httpUrl,
                 error: aborted ? undefined : err,

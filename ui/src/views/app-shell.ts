@@ -268,6 +268,12 @@ export class AimAppShell extends LitElement {
      * is no longer inside the click that caused it, and every browser blocks
      * it as a popup. The image is usually a decode away -- its bytes are
      * already cached -- but "usually" is not "synchronously".
+     *
+     * What the tab is navigated to is a blob of this page's origin, so its
+     * type is never the sender's word: `safeBlobType` in state/attachments.ts
+     * keeps raster images and plain media and turns the rest -- an SVG, an
+     * HTML file called a picture -- into a download rather than a document
+     * that could run script as this origin.
      */
     #openAttachment(url: string, mime: string) {
         const tab = window.open('', '_blank');
