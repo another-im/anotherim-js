@@ -1,0 +1,138 @@
+/*
+ * `xmpp:` URIs (RFC 5122, XEP-0147): the shape of an invitation link and of
+ * a sign-in code, read on this side before anything is sent to the backend.
+ *
+ * tacky's jid.tcl stays the authority on JIDs; what is done here is only
+ * enough to tell a link apart from junk, to find the action and its
+ * key=value pairs, and to hand the parts on in a form the UI can act on.
+ */
+
+export interface XmppUri {
+    /** The JID the URI addresses, with a lower-cased domain. */
+    jid: string;
+    /** The query type: the first word of the query, '' when there is none. */
+    action: string;
+    /** The `key=value` pairs after the action, percent-decoded; a bare key is ''. */
+    params: Record<string, string>;
+}
+
+/** A XEP-0379 invitation: `xmpp:inviter@host?roster;preauth=TOKEN`. */
+export interface InvitationUri {
+    jid: string;
+    token: string;
+}
+
+/**
+ * The device-link shape: `xmpp:me@host?login;token=…;ua=…;mech=…[;ws=…]`.
+ *
+ * Not a registered XEP-0147 query type. It is this application's own: a
+ * signed-in device shows it as a QR code, and the one scanning signs in with
+ * the FAST token (XEP-0484) it carries, under the same user agent id and
+ * mechanism, without a password ever crossing. `ws` is the WebSocket URL a
+ * browser needs to reach the server, since it has no socket of its own.
+ */
+export interface DeviceLoginUri {
+    jid: string;
+    token: string;
+    ua: string;
+    mech: string;
+    ws?: string;
+}
+
+/**
+ * Split an `xmpp:` URI into JID, action and parameters, or `null` when the
+ * text is not one.
+ *
+ * Accepted: `xmpp:jid`, `xmpp:jid?action`, `xmpp:jid?action;k=v;k2=v2`, and
+ * the authority form `xmpp://me@host/jid?…`, whose authority names the
+ * account to act from and is dropped here -- a first run has none to match
+ * it against. Percent-encoding is undone in the JID and in every value; a
+ * malformed escape makes the whole thing junk rather than a JID with a
+ * stray `%` in it. The fragment, if any, is ignored as XEP-0147 says.
+ */
+export function parseXmppUri(text: string): XmppUri | null {
+    const trimmed = text.trim();
+    if (!/^xmpp:/i.test(trimmed)) return null;
+    let rest = trimmed.slice('xmpp:'.length);
+    const hash = rest.indexOf('#');
+    if (hash >= 0) rest = rest.slice(0, hash);
+    if (rest.startsWith('//')) {
+        // xmpp://authority/path -- the path is the target.
+        const slash = rest.indexOf('/', 2);
+        if (slash < 0) return null;
+        rest = rest.slice(slash + 1);
+    }
+    const q = rest.indexOf('?');
+    const rawJid = q < 0 ? rest : rest.slice(0, q);
+    const query = q < 0 ? '' : rest.slice(q + 1);
+    const jid = normaliseJid(decode(rawJid));
+    if (jid === null) return null;
+
+    const params: Record<string, string> = {};
+    let action = '';
+    if (query) {
+        const [head, ...pairs] = query.split(';');
+        const decoded = decode(head ?? '');
+        // A query type is a plain word (XEP-0147 §3); anything else is not a URI we know.
+        if (decoded === null || !/^[a-z0-9_-]*$/i.test(decoded)) return null;
+        action = decoded;
+        for (const pair of pairs) {
+            if (!pair) continue;
+            const eq = pair.indexOf('=');
+            const key = decode(eq < 0 ? pair : pair.slice(0, eq));
+            const value = decode(eq < 0 ? '' : pair.slice(eq + 1));
+            if (key === null || value === null || !key) return null;
+            params[key] = value;
+        }
+    }
+    return { jid, action, params };
+}
+
+/** The invitation an `xmpp:` URI carries, or `null` when it is not one. */
+export function invitationFromUri(text: string): InvitationUri | null {
+    const uri = parseXmppUri(text);
+    if (!uri || uri.action !== 'roster') return null;
+    const token = uri.params.preauth ?? '';
+    // An invitation names a person, not a server, and always brings a token.
+    if (!token || !uri.jid.includes('@')) return null;
+    return { jid: uri.jid, token };
+}
+
+/** The device sign-in an `xmpp:` URI carries, or `null` when it is not one. */
+export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
+    const uri = parseXmppUri(text);
+    if (!uri || uri.action !== 'login') return null;
+    const { token = '', ua = '', mech = '', ws } = uri.params;
+    if (!token || !ua || !mech || !uri.jid.includes('@')) return null;
+    const out: DeviceLoginUri = { jid: uri.jid, token, ua, mech };
+    if (ws) out.ws = ws;
+    return out;
+}
+
+/** `decodeURIComponent` that answers `null` to a broken escape instead of throwing. */
+function decode(s: string): string | null {
+    try {
+        return decodeURIComponent(s);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The domain lower-cased, the localpart and resource left alone: the domain
+ * is case-insensitive by definition, the localpart is a matter of the
+ * server's stringprep, which is not second-guessed here.
+ */
+function normaliseJid(jid: string | null): string | null {
+    if (jid === null) return null;
+    if (!jid || /[\s]/.test(jid)) return null;
+    const at = jid.lastIndexOf('@');
+    const slash = jid.indexOf('/', at + 1);
+    const localpart = at < 0 ? '' : jid.slice(0, at + 1);
+    const domain = jid.slice(at + 1, slash < 0 ? undefined : slash);
+    const resource = slash < 0 ? '' : jid.slice(slash);
+    // An @ with nothing before or after it, or a domain that is only a dot
+    // or a port, is not an address anyone could be reached at.
+    if (!domain || at === 0 || !/^[^@/]+$/.test(domain)) return null;
+    return localpart + domain.toLowerCase() + resource;
+}
