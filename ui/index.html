@@ -18,6 +18,10 @@
             - img-src / media-src blob: and data:: thumbnails, avatars and
               decrypted attachments are object and data URLs; no remote image
               is ever put in the DOM, by design (see message-row.ts).
+            - frame-src 'self' webxdc: http://webxdc.localhost: a WebXDC app's
+              frame (WEBXDC.md §4): a document of this origin the service
+              worker serves under xdc/, sandboxed by its own response policy,
+              or the desktop shell's webxdc: scheme.
             - connect-src https: wss:: XEP-0363 uploads and downloads by XHR,
               and the XMPP WebSocket; ipc: and http://ipc.localhost are the
               desktop shell's IPC, which shares this page and whose own policy
@@ -25,7 +29,7 @@
         -->
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost; worker-src 'self'; frame-src 'self' webxdc: http://webxdc.localhost; object-src 'none'; base-uri 'none'; form-action 'self'"
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="color-scheme" content="light dark" />

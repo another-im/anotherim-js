@@ -39,6 +39,8 @@ mod notify;
 mod push_crypto;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
+#[cfg(feature = "desktop")]
+mod webxdc;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

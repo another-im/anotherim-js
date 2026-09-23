@@ -516,6 +516,22 @@ export class ChatHistory {
         if (fresh.length) this.#hooks.onInserted?.(fresh);
     }
 
+    /**
+     * Rewrite the rows `fn` returns a new value for, in place, for a feature
+     * whose event names no row but a thing rows carry (a WebXDC instance's
+     * state on an attachment, WEBXDC.md §4). `fn` answers null to leave a
+     * row as it is.
+     */
+    amendRows(fn: (m: Message) => Message | null): void {
+        let changed = false;
+        const messages = this.#state.messages.map((m) => {
+            const next = fn(m);
+            if (next && next !== m) changed = true;
+            return next ?? m;
+        });
+        if (changed) this.#patch({ messages }, true);
+    }
+
     #patchRow(ts: number, fn: (m: Message) => Message): void {
         const at = this.#state.messages.findIndex((m) => m.timestamp === ts);
         if (at < 0) return;

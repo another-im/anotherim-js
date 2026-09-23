@@ -24,7 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
-use crate::{files, http, notify, unifiedpush};
+use crate::{files, http, notify, unifiedpush, webxdc};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -178,7 +178,11 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
+        .manage(webxdc::Apps::default())
+        // WebXDC apps' frames load from here (src/webxdc.rs): an origin of
+        // their own beside tauri://localhost.
+        .register_uri_scheme_protocol("webxdc", |ctx, request| webxdc::serve(ctx.app_handle(), request))
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, webxdc::webxdc_mount, webxdc::webxdc_unmount])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

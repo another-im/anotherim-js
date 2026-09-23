@@ -49,6 +49,18 @@ self.addEventListener('fetch', (event) => {
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
+    // A WebXDC app's document (state/webxdc.ts put it in its own cache, with
+    // the policy that sandboxes it in its headers): never the network, which
+    // has no such path, and never the shell's cache.
+    if (/\/xdc\/[^/]+\/index\.html$/.test(url.pathname)) {
+        event.respondWith(
+            caches
+                .open('anotherim-webxdc')
+                .then((c) => c.match(url.toString()))
+                .then((hit) => hit ?? new Response('This app is no longer running.', { status: 404, headers: { 'Content-Type': 'text/plain' } })),
+        );
+        return;
+    }
     // Navigations: the network first, so a new release is picked up, and the
     // cached shell when there is no network.
     if (req.mode === 'navigate') {
