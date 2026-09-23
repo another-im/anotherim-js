@@ -26,7 +26,7 @@ in-page   libtacky.a   Tcl 9 under Emscripten
 
 Two properties of the existing architecture were put there for exactly this:
 
-- **The backend does not know what the UI is.** `anotherim-qt` links
+- **The backend does not know what the UI is.** `another-im-qt` links
   `libtacky.a`; `anotherim-gtk` spawns `tackyd-json`. Both exchange
   `["module","method",{args},token]` frames. A browser window and a Tauri
   window are the third and fourth hosts of that protocol, not new protocols.
@@ -138,10 +138,10 @@ unhelpful "Operation was cancelled" instead of an app.
 
 For UI work, `make dev` in a browser against the mock is faster than either.
 
-### It shares a store with anotherim-qt, and only one may hold it
+### It shares a store with another-im-qt, and only one may hold it
 
 The shell starts taco with `-transient 0` and **no** `-config-dir`, which is
-exactly what `anotherim-qt` does: both use tacky's own store under
+exactly what `another-im-qt` does: both use tacky's own store under
 `~/.config/tacky`, so an account added in one is there in the other.
 
 They cannot run against it at the same time, and since 2026-09-18 they no
@@ -149,7 +149,7 @@ longer can by accident: taco takes an exclusive lock on the profile directory
 when it opens one, so the second client refuses to start and says who holds it.
 
 ```
-~/.config/tacky is already open by anotherim-qt (pid 4711).
+~/.config/tacky is already open by another-im-qt (pid 4711).
 This profile is shared, including the XMPP resource, so two would knock each
 other offline. Close the other one, or start this with a profile of its own:
 -config-dir DIR.
@@ -357,7 +357,7 @@ inspection.
    still to come.
 7. **The UI.** **Done enough to use**, and it came first rather than last,
    because it is the only stage that depends on nothing upstream. It speaks the
-   49 methods anotherim-qt calls, typed, in `ui/src/protocol/api.ts`.
+   49 methods another-im-qt calls, typed, in `ui/src/protocol/api.ts`.
 8. **The Tauri shell.** Not in the original plan; added 2026-09-18 once the
    desktop app was decided. **Done**: it links `libtacky.a`, starts a real
    interpreter, and answers `["account","list",{},1]` with `["result",1,[]]`.
@@ -370,7 +370,7 @@ The first two belong upstream, and are recorded in PROJECT.md §9:
   bundled expat, so the binary exported 69 `XML_*` symbols, and
   `libfontconfig.so.1` bound to them during GTK startup instead of to
   `libexpat.so.1`. The window segfaulted before any of our code ran, with no
-  message. `-Wl,--exclude-libs,ALL` fixes it here; anotherim-qt exports the
+  message. `-Wl,--exclude-libs,ALL` fixes it here; another-im-qt exports the
   same symbols and has the same latent exposure.
 - **A message can arrive twice.** `message <New>` and a re-read of the history
   both report a row, and the store appended both, so a sent message showed up

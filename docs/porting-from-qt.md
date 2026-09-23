@@ -1,4 +1,4 @@
-# Porting anotherim-qt to another-im-js
+# Porting another-im-qt to another-im-js
 
 The web client and the Tauri desktop app are meant to do everything the Qt
 client does. This file is the map: how a feature is added to the JS UI, and,
@@ -185,7 +185,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Then the Profile setup sheet (D6) opens with that profile.
 - **Qt files:** `WelcomeScreen.qml`, `AddAccountSheet.qml`, `backend/SsoLogin.{h,cpp}`, `backend/AppController.cpp` (the `signedIn` hook).
 - **Frames:** only `setting get {key:"sso_broker_url"}` and `setting Changed`. The rest is HTTP to the broker:
-  - `GET <broker>/v1/authorize?client_id=anotherim-qt&response_type=code&redirect_uri&state&code_challenge&code_challenge_method=S256&ui_locales`
+  - `GET <broker>/v1/authorize?client_id=another-im-qt&response_type=code&redirect_uri&state&code_challenge&code_challenge_method=S256&ui_locales`
   - `POST <broker>/v1/token {grant_type:authorization_code, client_id, code, code_verifier, redirect_uri}`
   - Default broker: `https://sso.gosplan.ee`.
 - **JS:** missing. In a browser this would need a redirect page rather than a loopback listener.

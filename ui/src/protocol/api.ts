@@ -22,7 +22,7 @@ import type {
  * A typed face on the JSON protocol: one method per backend method, named as
  * the backend names it.
  *
- * The method list is anotherim-qt's -- the C++ side is the complete surface,
+ * The method list is another-im-qt's -- the C++ side is the complete surface,
  * because QML reaches the backend only through the models (PROJECT.md §4.5).
  * Anything the Qt client calls, this client may call; anything it does not is
  * not guaranteed to have a schema on the far side.

@@ -7,7 +7,7 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 /**
  * Frames to and from `libtacky.a` linked into the Tauri shell -- the **fourth
- * host** of the JSON protocol, beside anotherim-qt (the same archive, in a Qt
+ * host** of the JSON protocol, beside another-im-qt (the same archive, in a Qt
  * process), anotherim-gtk (a `tackyd-json` child process) and the browser
  * worker (Tacky under Emscripten, planned).
  *

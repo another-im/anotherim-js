@@ -39,7 +39,7 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", dir.display());
     println!("cargo:rustc-link-lib=static={lib_name}");
 
-    // What the archive itself reaches for, the same set anotherim-qt's
+    // What the archive itself reaches for, the same set another-im-qt's
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
     // Tcl and OpenSSL use, rt and pthread for the notifier and the backend
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
