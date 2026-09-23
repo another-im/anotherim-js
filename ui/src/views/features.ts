@@ -18,3 +18,4 @@ import './rooms.js';
 import './muc3.js';
 import './notifications-sheet.js';
 import './calls.js';
+import './threads.js';

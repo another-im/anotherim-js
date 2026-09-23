@@ -19,6 +19,7 @@ import type {
     RosterItem,
     SearchPage,
     StorageStatus,
+    ThreadRow,
     UploadSlot,
 } from './model.js';
 
@@ -230,12 +231,14 @@ export class TackyApi {
 
     /**
      * One window of a chat's history, oldest first. `tag` names the request
-     * for `message cancel`; `ChatModel` uses `<chat>/<dir>`.
+     * for `message cancel`; `ChatModel` uses `<chat>/<dir>`. `thread` is the
+     * XEP-0201 scope (THREADS.md §3): `""` the timeline without its threads'
+     * rows, an id one thread; left out, every row of the chat.
      */
     messageHistory(
         acc: string,
         jid: string,
-        opts: { before?: number; after?: number; limit?: number; tag?: string } = {},
+        opts: { before?: number; after?: number; limit?: number; tag?: string; thread?: string } = {},
     ): Promise<Message[]> {
         return this.backend.request<Message[]>('message', 'history', { acc, chat: jid, ...opts });
     }
@@ -248,7 +251,7 @@ export class TackyApi {
         acc: string,
         jid: string,
         date: number,
-        opts: { limit?: number; tag?: string; source?: 'local' | 'remote' } = {},
+        opts: { limit?: number; tag?: string; source?: 'local' | 'remote'; thread?: string } = {},
     ): Promise<GotoResult> {
         return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date, ...opts });
     }
@@ -257,7 +260,7 @@ export class TackyApi {
     messageGotoReply(
         acc: string,
         jid: string,
-        opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string },
+        opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string; thread?: string },
     ): Promise<GotoResult> {
         return this.backend.request<GotoResult>('message', 'gotoReply', {
             acc,
@@ -305,13 +308,41 @@ export class TackyApi {
      * A notify: delivery is reported later as `message <Status>`.
      * `reply_to_ts` makes it a XEP-0461 reply to that row; the body stays
      * unquoted, since tacky builds the reference and the fallback itself.
+     * `thread` puts it in a XEP-0201 thread (with `thread_parent` when that
+     * thread branched from another); tacky then makes it a reply to the
+     * thread's root unless `reply_to_ts` named another target (THREADS.md §2).
      */
-    messageSend(acc: string, jid: string, body: string, opts: { reply_to_ts?: number } = {}): void {
+    messageSend(
+        acc: string,
+        jid: string,
+        body: string,
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string } = {},
+    ): void {
         this.backend.notify('message', 'send', {
             acc,
             chat: jid,
             body,
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+            ...(opts.thread ? { thread: opts.thread } : {}),
+            ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
+        });
+    }
+
+    /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
+    messageThreads(acc: string, jid: string): Promise<ThreadRow[]> {
+        return this.backend.request<ThreadRow[]>('message', 'threads', { acc, chat: jid });
+    }
+
+    /**
+     * The thread the message at `timestamp` opens (THREADS.md §2): its id and
+     * the thread the message is itself in. `thread` is `""` for a message
+     * that has no id yet and so cannot anchor one.
+     */
+    messageThreadId(acc: string, jid: string, timestamp: number): Promise<{ thread: string; parent: string }> {
+        return this.backend.request<{ thread: string; parent: string }>('message', 'threadId', {
+            acc,
+            chat: jid,
+            timestamp,
         });
     }
 

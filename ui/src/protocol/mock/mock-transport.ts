@@ -441,7 +441,11 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'message.send':
-                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') });
+                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') }, {
+                    ...(args.thread ? { thread: String(args.thread) } : {}),
+                    ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
+                    ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
+                });
                 return null;
 
             /*
@@ -649,7 +653,7 @@ export class MockTransport implements Transport {
     // -- the moving parts ----------------------------------------------
 
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
-    #outgoing(jid: string, content: MessageContent): void {
+    #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}): void {
         const timestamp = nowUs();
         const row: Message = {
             timestamp,
@@ -660,7 +664,9 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             server_status: 'pending',
+            own_id: `own-${timestamp}`,
             content,
+            ...extra,
         };
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 0);

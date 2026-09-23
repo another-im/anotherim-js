@@ -277,7 +277,42 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 25 * HOUR,
             is_outgoing: true,
             server_status: '',
+            own_id: 'oid-mallard',
+            origin_id: 'oid-mallard',
             content: text('Lovely. Is that the mallard?'),
+        }),
+        /*
+         * XEP-0201 (THREADS.md §2): a thread opened from the message above,
+         * under its id. Each reply names the root the way tacky sends one --
+         * a reply to it, quote and all -- and is out of the timeline's scope,
+         * so `message history … thread:""` leaves these two out and the
+         * thread pane pages them by `thread`.
+         */
+        msg({
+            timestamp: NOW - 24 * HOUR,
+            is_outgoing: false,
+            nick: 'Mira',
+            from_jid: 'mira@example.org',
+            thread: 'oid-mallard',
+            reply_to_ts: NOW - 25 * HOUR,
+            reply_body: 'Lovely. Is that the mallard?',
+            reply_author_jid: '',
+            reply_id: 'oid-mallard',
+            reply_to: '',
+            content: text('It is. He comes by every morning.'),
+        }),
+        msg({
+            timestamp: NOW - 23 * HOUR,
+            is_outgoing: true,
+            server_status: '',
+            own_id: 'oid-tomorrow',
+            thread: 'oid-mallard',
+            reply_to_ts: NOW - 25 * HOUR,
+            reply_body: 'Lovely. Is that the mallard?',
+            reply_author_jid: '',
+            reply_id: 'oid-mallard',
+            reply_to: '',
+            content: text('Then I know where to be tomorrow.'),
         }),
     ],
     'tacky@conference.another.im': [

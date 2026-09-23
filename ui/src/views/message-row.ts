@@ -287,6 +287,21 @@ export class AimMessageRow extends LitElement {
                 text-decoration: underline;
                 font-size: var(--font-size-small);
             }
+
+            /* The line into the thread this message roots. */
+            .thread {
+                display: block;
+                color: var(--accent);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                text-align: left;
+                padding: 2px 0;
+            }
+
+            .thread:hover,
+            .thread:focus-visible {
+                text-decoration: underline;
+            }
         `,
     ];
 
@@ -331,6 +346,13 @@ export class AimMessageRow extends LitElement {
 
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+
+    /**
+     * XEP-0201 (THREADS.md §4): how many messages the thread opened from this
+     * one holds, 0 when it roots none. Drawn as a line that opens the thread;
+     * the timeline hands it in, a thread pane's rows never carry one.
+     */
+    @property({ type: Number }) threadReplies = 0;
 
     /**
      * A file on its way up, drawn instead of a message.
@@ -389,6 +411,11 @@ export class AimMessageRow extends LitElement {
                     : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
+                ${this.threadReplies > 0 && !m.retracted
+                    ? html`<button class="thread" @click=${this.#openThread}>
+                          ${this.threadReplies === 1 ? '1 reply in thread' : `${this.threadReplies} replies in thread`}
+                      </button>`
+                    : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
                         ? html`<span title="Encrypted with OMEMO">${icon('lock', 12)}</span>`
@@ -515,6 +542,12 @@ export class AimMessageRow extends LitElement {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
         this.#fire('goto-reply', { ts: this.message.timestamp });
+    }
+
+    #openThread(e: Event) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('open-thread', { ts: this.message.timestamp });
     }
 
     #fire(name: string, detail: unknown) {

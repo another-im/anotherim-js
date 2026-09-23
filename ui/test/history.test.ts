@@ -45,6 +45,8 @@ describe('ChatHistory paging', () => {
             chat: CHAT,
             limit: 50,
             tag: `${CHAT}/init`,
+            // The XEP-0201 scope: the timeline, without its threads' rows.
+            thread: '',
         });
         expect(transport.calls('conn', 'pull')[0]![0]).toEqual({ acc: ACC, event: 'State' });
         expect(history.state.loadingOlder).toBe(true);
@@ -181,6 +183,7 @@ describe('ChatHistory jumps', () => {
                 reply_to: 'x@y',
                 limit: 50,
                 tag: `${CHAT}/goto`,
+                thread: '',
             });
             transport.answer('message', 'gotoReply', { anchor: 20, messages: json([row(10), row(20), row(30)]) });
             await vi.advanceTimersByTimeAsync(0);
@@ -210,6 +213,7 @@ describe('ChatHistory jumps', () => {
             limit: 50,
             tag: `${CHAT}/goto`,
             source: 'local',
+            thread: '',
         });
         transport.answer('message', 'goto', { anchor: 200, messages: json([row(200)]) });
         await flush();

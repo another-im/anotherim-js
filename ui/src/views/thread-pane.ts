@@ -1,0 +1,353 @@
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import type { Message, Transfer } from '../protocol/model.js';
+import { authors } from '../state/authors.js';
+import type { HistoryState } from '../state/history.js';
+import type { Store } from '../state/store.js';
+import { threads, type ThreadPane } from '../state/threads.js';
+import { QUICK_REACTIONS, viewXml } from './chat-actions.js';
+import type { ComposerBanner } from './composer.js';
+import { label } from '../state/drafts.js';
+import { shortJid } from './format.js';
+import { icon } from './icon.js';
+import { sharedStyles } from './shared-styles.js';
+import './composer.js';
+import './message-row.js';
+
+/**
+ * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
+ * above the replies it drew, the rows the thread holds, and a composer that
+ * sends into it. Over the chat view -- the whole of it on a phone, the right
+ * part on a wide screen -- the way `ChatWindow.qml` opens a window on a
+ * thread beside the chat's.
+ *
+ * Every row carries the quote of what it answers; inside a thread that is
+ * the root unless the sender picked another target, so the quote of the root
+ * itself is not drawn (the strip above says it already).
+ */
+@customElement('aim-thread-pane')
+export class AimThreadPane extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                position: absolute;
+                inset: 0;
+                z-index: 20;
+                display: flex;
+                flex-direction: column;
+                background: linear-gradient(var(--background), var(--background2));
+            }
+
+            @media (min-width: 960px) {
+                :host {
+                    left: auto;
+                    width: min(440px, 55%);
+                    border-left: var(--hairline-width) solid var(--hairline);
+                    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+                }
+            }
+
+            header {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                padding: 8px var(--gutter);
+                min-height: 56px;
+                background: var(--surface);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                flex: 0 0 auto;
+            }
+
+            .who {
+                flex: 1;
+                min-width: 0;
+                display: block;
+            }
+
+            .name {
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .subject {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .root {
+                display: flex;
+                gap: 10px;
+                padding: 8px var(--gutter) 9px;
+                background: var(--surface);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                flex: 0 0 auto;
+            }
+
+            .root .bar {
+                flex: 0 0 3px;
+                border-radius: 1.5px;
+                background: var(--accent);
+            }
+
+            .root .text {
+                flex: 1;
+                min-width: 0;
+                display: block;
+            }
+
+            .root .author {
+                color: var(--accent);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+            }
+
+            .root .body {
+                color: var(--text-dim);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .scroll {
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                padding: 12px var(--gutter);
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .blank {
+                color: var(--text-dim);
+                text-align: center;
+                margin: auto;
+            }
+
+            .icon-btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                color: var(--text-dim);
+            }
+
+            .icon-btn:hover,
+            .icon-btn:focus-visible {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store: Store | null = null;
+    @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+    /** The chat's name, for the line under "Thread". */
+    @property({ type: String }) chatName = '';
+
+    @state() private hist: HistoryState | null = null;
+    @state() private rev = 0;
+    @query('.scroll') private scroller?: HTMLElement;
+
+    #unsubscribe: Array<() => void> = [];
+    #wasAtBottom = true;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#subscribe();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const off of this.#unsubscribe) off();
+        this.#unsubscribe = [];
+    }
+
+    #subscribe() {
+        for (const off of this.#unsubscribe) off();
+        this.#unsubscribe = [];
+        const store = this.store;
+        if (!store || !this.isConnected) return;
+        const th = threads(store);
+        this.hist = th.history.state;
+        this.#unsubscribe = [
+            th.history.subscribe((h) => (this.hist = h)),
+            th.subscribe(() => this.rev++),
+            authors(store).subscribe(() => this.rev++),
+        ];
+    }
+
+    override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('store')) this.#subscribe();
+        const el = this.scroller;
+        this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    }
+
+    override updated() {
+        const el = this.scroller;
+        if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
+        if (this.store && this.hist?.messages.length) threads(this.store).markRead();
+    }
+
+    override render() {
+        const store = this.store;
+        const pane = store ? threads(store).pane : null;
+        if (!store || !pane) return nothing;
+        const th = threads(store);
+        const names = authors(store).names(pane.acc, pane.jid);
+        const root = pane.root;
+        return html`
+            <header>
+                <button class="icon-btn" title="Back to the chat" aria-label="Back to the chat" @click=${() => th.close()}>
+                    ${icon('arrowBack', 22)}
+                </button>
+                <span class="who">
+                    <span class="name">Thread</span>
+                    <span class="subject">${this.chatName || shortJid(pane.jid)}</span>
+                </span>
+            </header>
+            ${root
+                ? html`<div class="root">
+                      <span class="bar"></span>
+                      <span class="text">
+                          <span class="author">${this.#author(root, names)}</span>
+                          <span class="body">${label(root).split('\n')[0]}</span>
+                      </span>
+                  </div>`
+                : nothing}
+            <div
+                class="scroll"
+                @message-menu=${this.#onMessageMenu}
+                @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
+                @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
+                    const m = this.#find(e.detail.ts);
+                    if (m && !m.retracted) th.replyTo(m);
+                }}
+                @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
+                    store.api.messageReact(pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
+                @scroll=${this.#onScroll}
+            >
+                ${this.#rows(pane, names)}
+            </div>
+            <aim-composer
+                .placeholder=${'Reply in thread'}
+                .value=${th.text}
+                .banner=${this.#banner(pane, names)}
+                .tray=${[]}
+                .lock=${null}
+                @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
+                @compose=${() => th.send()}
+                @cancel-banner=${() => th.cancelReply()}
+            ></aim-composer>
+        `;
+    }
+
+    #rows(pane: ThreadPane, names: Record<string, string>) {
+        const list = this.hist?.messages ?? [];
+        if (!list.length) {
+            if (this.hist?.loadingOlder) return nothing;
+            return html`<p class="blank">No replies in this thread yet.</p>`;
+        }
+        const rootTs = pane.root?.timestamp ?? 0;
+        return list.map((m, i) => {
+            const from = m.from_jid ?? '';
+            const next = list[i + 1];
+            const runEnd = !next || (next.from_jid ?? '') !== from;
+            // The quote of the root says nothing the strip above does not.
+            const shown = rootTs && m.reply_to_ts === rootTs ? { ...m, reply_body: '' } : m;
+            return html`<aim-message-row
+                data-ts=${m.timestamp}
+                .message=${shown}
+                .transfers=${this.transfers}
+                ?showNick=${pane.groupchat}
+                .author=${from ? (names[from] ?? '') : ''}
+                .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
+                ?showAvatar=${runEnd}
+                ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
+            ></aim-message-row>`;
+        });
+    }
+
+    #author(m: Message, names: Record<string, string>): string {
+        if (m.is_outgoing) return 'You';
+        const from = m.from_jid ?? '';
+        return names[from] || m.nick || from.split('/').pop() || from;
+    }
+
+    #replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
+        if (!m.reply_body) return '';
+        const jid = m.reply_author_jid ?? '';
+        if (!jid || jid === acc) return 'You';
+        return names[jid] || jid;
+    }
+
+    #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {
+        const r = this.store ? threads(this.store).reply : null;
+        if (!r) return null;
+        let who = 'You';
+        if (!r.outgoing) who = names[r.author] || r.author.split('/').pop() || shortJid(pane.jid);
+        return { title: `Reply to ${who}`, body: r.body.split('\n')[0] ?? '', cancel: 'Cancel reply' };
+    }
+
+    #find(ts: number): Message | undefined {
+        return this.hist?.messages.find((m) => m.timestamp === ts);
+    }
+
+    #onScroll() {
+        const el = this.scroller;
+        const store = this.store;
+        if (!el || !store) return;
+        if (el.scrollTop < 200) threads(store).history.loadOlder();
+    }
+
+    /** The thread's own menu: what acts inside the thread, and what any row offers. */
+    #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number; long: boolean }>) {
+        const store = this.store;
+        const pane = store ? threads(store).pane : null;
+        const m = this.#find(e.detail.ts);
+        if (!store || !pane || !m) return;
+        const th = threads(store);
+        const live = !m.retracted;
+        store.ui.menu({
+            x: e.detail.x,
+            y: e.detail.y,
+            items: [
+                ...(live ? [{ label: 'Reply', icon: 'reply', run: () => th.replyTo(m) }] : []),
+                ...(live
+                    ? [
+                          {
+                              label: 'Forward…',
+                              icon: 'send',
+                              run: () => store.ui.open('forward', { acc: pane.acc, chat: pane.jid, timestamp: m.timestamp }),
+                          },
+                          { label: 'Copy', icon: 'contentCopy', run: () => void store.ui.copy(label(m)) },
+                      ]
+                    : []),
+                { label: 'View XML', icon: 'code', separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
+            ],
+            quick: live
+                ? {
+                      emoji: QUICK_REACTIONS,
+                      mine: Object.entries(m.reactions ?? {})
+                          .filter(([, r]) => r.mine)
+                          .map(([emoji]) => emoji),
+                      pick: (emoji) => store.api.messageReact(pane.acc, pane.jid, m.timestamp, emoji),
+                  }
+                : undefined,
+        });
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-thread-pane': AimThreadPane;
+    }
+}
