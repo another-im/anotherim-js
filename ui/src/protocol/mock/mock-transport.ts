@@ -374,22 +374,40 @@ export class MockTransport implements Transport {
              */
             case 'storage.export': {
                 if (this.#storageStatus === 'locked') throw new Error('storage is locked');
+                const format = String(args.format ?? 'sealed');
+                if (format !== 'sealed' && format !== 'plain') throw new Error('format must be sealed or plain');
                 const passphrase = String(args.passphrase ?? '');
-                if (!passphrase) throw new Error('passphrase must not be empty');
+                if (format === 'sealed' && !passphrase) throw new Error('passphrase must not be empty');
                 const path = String(args.path ?? '');
                 if (!path) throw new Error('path must not be empty');
                 const accounts = [...this.#accounts];
-                const entries = [{ name: 'accounts.db', size: 40960 }, ...accounts.map((a) => ({ name: `${a}.axst`, size: 262144 }))];
-                const file: MockBackup = { aimbak: 1, created: Math.floor(Date.now() / 1000), passphrase, accounts, entries };
-                const bytes = new TextEncoder().encode(JSON.stringify(file));
+                const entries = [{ name: 'accounts.db', size: 40960 }, ...accounts.map((a) => ({ name: `${a}.aps`, size: 262144 }))];
+                const file: MockBackup = {
+                    aimbak: format === 'sealed' ? 2 : 0,
+                    format: format === 'sealed' ? 'pie-sealed' : 'pie',
+                    created: Math.floor(Date.now() / 1000),
+                    passphrase: format === 'sealed' ? passphrase : '',
+                    passwords: args.passwords !== false,
+                    accounts,
+                    entries,
+                };
+                const bytes = new TextEncoder().encode(
+                    format === 'plain' ? `<?xml version='1.0'?><!--mock-->${JSON.stringify(file)}` : JSON.stringify(file),
+                );
                 this.#xfer.set(path, bytes);
                 const summary = { bytes: bytes.byteLength, accounts, entries };
-                this.#emit('storage', 'Exported', { bytes: summary.bytes, entries: entries.length, accounts });
+                this.#emit('storage', 'Exported', { bytes: summary.bytes, entries: entries.length, accounts, format });
                 return summary as unknown as JsonValue;
             }
             case 'storage.inspectBackup': {
                 const file = this.#backupAt(String(args.path ?? ''));
-                return { version: file.aimbak, created: file.created, entries: file.entries.length };
+                return {
+                    version: file.aimbak,
+                    created: file.created,
+                    entries: file.aimbak === 1 ? file.entries.length : file.accounts.length,
+                    encrypted: file.aimbak !== 0,
+                    format: file.format,
+                };
             }
             case 'storage.import': {
                 if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
@@ -398,7 +416,7 @@ export class MockTransport implements Transport {
                 if (!passphrase) throw new Error('passphrase must not be empty');
                 if ('pin' in args && !String(args.pin ?? '')) throw new Error('pin must not be empty');
                 const file = this.#backupAt(String(args.path ?? ''));
-                if (file.passphrase !== passphrase) throw new Error('incorrect passphrase');
+                if (file.aimbak !== 0 && file.passphrase !== passphrase) throw new Error('incorrect passphrase');
                 for (const a of file.accounts) {
                     this.#accounts.add(a);
                     this.#enabled.add(a);
@@ -814,11 +832,15 @@ export class MockTransport implements Transport {
         if (!bytes) throw new Error(`${path}: no such file`);
         let file: Partial<MockBackup> | null = null;
         try {
-            file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MockBackup>;
+            // A plain document is the JSON behind an XML prologue, as far as the mock goes.
+            const text = new TextDecoder().decode(bytes).replace(/^<\?xml[^>]*>(<!--mock-->)?/, '');
+            file = JSON.parse(text) as Partial<MockBackup>;
         } catch {
             file = null;
         }
-        if (!file || file.aimbak !== 1 || !Array.isArray(file.accounts)) throw new Error('not a backup file');
+        if (!file || ![0, 1, 2].includes(file.aimbak as number) || !Array.isArray(file.accounts)) {
+            throw new Error('not a backup: neither a sealed file nor an XML document');
+        }
         return file as MockBackup;
     }
 
@@ -845,11 +867,17 @@ export class MockTransport implements Transport {
 
 const UNIMPLEMENTED = Symbol('unimplemented');
 
-/** What the mock writes for a `.aimbak`: enough to inspect, refuse and restore. */
+/**
+ * What the mock writes for a backup: enough to inspect, refuse and restore.
+ * `aimbak` is the crate's version: 2 sealed, 0 a plain document (1 is the
+ * 0.3.x file, which the mock never writes but would inspect).
+ */
 interface MockBackup {
-    aimbak: 1;
+    aimbak: 0 | 1 | 2;
+    format: 'aimbak1' | 'pie-sealed' | 'pie';
     created: number;
     passphrase: string;
+    passwords: boolean;
     accounts: string[];
     entries: Array<{ name: string; size: number }>;
 }

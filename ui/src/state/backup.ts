@@ -1,14 +1,35 @@
-import type { BackupInfo, BackupSummary } from '../protocol/model.js';
+import type { BackupFormat, BackupInfo, BackupSummary } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 
-/** The file's extension, which is also what the picker filters on. */
+/** The sealed file's extension, which is also what the picker filters on. */
 export const BACKUP_EXTENSION = '.aimbak';
+/** The plain XEP-0227 document's. */
+export const DOCUMENT_EXTENSION = '.xml';
+/** What the restore picker accepts: both, since either restores. */
+export const RESTORE_ACCEPT = `${BACKUP_EXTENSION},${DOCUMENT_EXTENSION}`;
+
+/** The extension a format's file gets. */
+export function extensionFor(format: BackupFormat): string {
+    return format === 'plain' ? DOCUMENT_EXTENSION : BACKUP_EXTENSION;
+}
+
+/** What `exportBackup` is asked for beyond the passphrase. */
+export interface ExportOptions {
+    /** `sealed` (the default) or `plain`. */
+    format?: BackupFormat;
+    /** Whether a document carries the accounts' passwords; true unless said. */
+    passwords?: boolean;
+    /** The file's name; dated by default. */
+    name?: string;
+}
 
 /**
- * The encrypted backup, both ways: `storage export` from the Preferences
- * sheet, `storage import` from the welcome screen (`StorageController` in the
- * Qt client grows the same three calls).
+ * The backup, both ways: `storage export` from the Preferences sheet --
+ * the install as one XEP-0227 document, sealed under a passphrase
+ * (`.aimbak`) or plain (`.xml`, for any XEP-0227 importer) -- and `storage
+ * import` from the welcome screen, of either or of a 0.3.x `.aimbak`
+ * (`StorageController` in the Qt client grows the same three calls).
  *
  * The backend takes paths, and the page has none to give: a `File` a browser
  * picked is bytes with a name, and the worker's filesystem is its own. So
@@ -29,6 +50,7 @@ export class BackupControl extends Observable {
     #result: BackupSummary | null = null;
     #info: BackupInfo | null = null;
     #savedTo = '';
+    #savedAs = '';
 
     constructor(store: Store) {
         super();
@@ -65,9 +87,12 @@ export class BackupControl extends Observable {
     }
 
     /**
-     * Restore `file` onto this install. Resolves to the summary, or null with
-     * `error` set. The accounts arrive through `storage <Imported>`, which the
-     * store already reloads on; nothing here has to.
+     * Restore `file` onto this install. `passphrase` opens a sealed file and
+     * becomes the restored store's; a plain document needs none, so for it
+     * the passphrase is simply what locks this device. Resolves to the
+     * summary, or null with `error` set. The accounts arrive through
+     * `storage <Imported>`, which the store already reloads on; nothing here
+     * has to.
      */
     async restore(file: File, passphrase: string, pin = ''): Promise<BackupSummary | null> {
         return this.#act(async () => {
@@ -80,19 +105,27 @@ export class BackupControl extends Observable {
     }
 
     /**
-     * Write a backup of every store and hand it to the user: through the host
-     * when it has a place for files (`files.save`), otherwise as the page's
-     * own download. Resolves to the summary, or null with `error` set.
+     * Write the backup and hand it to the user: through the host when it has
+     * a place for files (`files.save`), otherwise as the page's own download.
+     * Resolves to the summary, or null with `error` set.
      */
-    async exportBackup(passphrase: string, name = defaultBackupName()): Promise<BackupSummary | null> {
+    async exportBackup(passphrase: string, options: ExportOptions = {}): Promise<BackupSummary | null> {
+        const format = options.format ?? 'sealed';
+        const name = options.name ?? defaultBackupName(new Date(), format);
         return this.#act(async () => {
             const files = this.#files();
             const path = await files.scratch(name);
-            const summary = await this.#store.api.storageExport(path, passphrase);
+            const summary = await this.#store.api.storageExport(path, passphrase, format, options.passwords ?? true);
             const bytes = await files.take(path);
             this.#savedTo = files.save ? await files.save(name, bytes) : saveToDevice(name, bytes);
+            this.#savedAs = name;
             return summary;
         });
+    }
+
+    /** The name the last export was saved under. */
+    get savedAs(): string {
+        return this.#savedAs;
     }
 
     #files() {
@@ -124,10 +157,10 @@ export function backupControl(store: Store): BackupControl {
     return store.feature('backup', (s) => new BackupControl(s));
 }
 
-/** `another-im-2026-09-23.aimbak`: dated, so two backups do not overwrite each other. */
-export function defaultBackupName(now = new Date()): string {
+/** `another-im-2026-09-23.aimbak` (or `.xml`): dated, so two backups do not overwrite each other. */
+export function defaultBackupName(now = new Date(), format: BackupFormat = 'sealed'): string {
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `another-im-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}${BACKUP_EXTENSION}`;
+    return `another-im-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}${extensionFor(format)}`;
 }
 
 /**

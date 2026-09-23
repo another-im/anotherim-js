@@ -62,8 +62,9 @@ describe('the backup file', () => {
         vi.restoreAllMocks();
     });
 
-    it('names the file after the day', () => {
+    it('names the file after the day, and the plain document by its extension', () => {
         expect(defaultBackupName(new Date(2026, 8, 23))).toBe('another-im-2026-09-23.aimbak');
+        expect(defaultBackupName(new Date(2026, 8, 23), 'plain')).toBe('another-im-2026-09-23.xml');
     });
 
     it('exports through storage export and hands the bytes to the browser as a download', async () => {
@@ -72,7 +73,7 @@ describe('the backup file', () => {
         backend.on('storage', 'Exported', (args) => exported.push(args));
         const summary = await backup.exportBackup('correct horse');
         expect(summary?.accounts).toEqual([ACCOUNT]);
-        expect(summary?.entries.map((e) => e.name)).toEqual(['accounts.db', `${ACCOUNT}.axst`]);
+        expect(summary?.entries.map((e) => e.name)).toEqual(['accounts.db', `${ACCOUNT}.aps`]);
         expect(backup.error).toBe('');
         expect(backup.busy).toBe(false);
         // One download, of exactly what the backend wrote, under the dated name.
@@ -80,7 +81,7 @@ describe('the backup file', () => {
         expect(anchors[0]!.download).toBe(defaultBackupName());
         expect(blobs).toHaveLength(1);
         expect(blobs[0]!.size).toBe(summary!.bytes);
-        expect(exported).toEqual([{ bytes: summary!.bytes, entries: 2, accounts: [ACCOUNT] }]);
+        expect(exported).toEqual([{ bytes: summary!.bytes, entries: 2, accounts: [ACCOUNT], format: 'sealed' }]);
         // The scratch file is gone from the bridge once taken.
         await expect(backend.files!.take('/xfer/1-' + defaultBackupName())).rejects.toThrow(/no such file/);
         expect(store.state.storageStatus).toBe('plaintext');
@@ -95,6 +96,44 @@ describe('the backup file', () => {
         await backend.stop();
     });
 
+    it('writes the plain XEP-0227 document with no passphrase, named .xml, and inspects it as such', async () => {
+        const { backend, backup } = await opened();
+        const sent: unknown[] = [];
+        backend.on('storage', 'Exported', (args) => sent.push(args));
+        const summary = await backup.exportBackup('', { format: 'plain', passwords: false });
+        expect(summary?.accounts).toEqual([ACCOUNT]);
+        expect(backup.error).toBe('');
+        expect(backup.savedAs).toBe(defaultBackupName(new Date(), 'plain'));
+        expect(anchors[0]!.download).toMatch(/\.xml$/);
+        expect(sent).toEqual([{ bytes: summary!.bytes, entries: 2, accounts: [ACCOUNT], format: 'plain' }]);
+        // The document, put back through the bridge, inspects as a plain one.
+        const path = await backend.files!.put('gajim.xml', new Uint8Array(await blobs[0]!.arrayBuffer()));
+        expect(await backend.request('storage', 'inspectBackup', { path })).toEqual({
+            version: 0,
+            created: expect.any(Number),
+            entries: 1,
+            encrypted: false,
+            format: 'pie',
+        });
+        await backend.stop();
+    });
+
+    it('restores a plain document under a passphrase chosen for this device', async () => {
+        const source = await opened();
+        const path = await source.backend.files!.scratch('source.xml');
+        await source.store.api.storageExport(path, '', 'plain');
+        const bytes = await source.backend.files!.take(path);
+        await source.backend.stop();
+        const { store, backend, backup } = await opened({ accounts: [] });
+        const summary = await backup.restore(new File([bytes as BlobPart], 'from-elsewhere.xml'), 'lock me');
+        expect(summary?.accounts).toEqual([ACCOUNT]);
+        expect(backup.info).toMatchObject({ version: 0, encrypted: false, format: 'pie', entries: 1 });
+        await wait(20);
+        expect(store.state.accounts).toEqual([ACCOUNT]);
+        expect(store.state.storageStatus).toBe('unlocked');
+        await backend.stop();
+    });
+
     it('restores onto a fresh install, and the accounts arrive through storage <Imported>', async () => {
         const bytes = await backupBytes();
         const { store, backend, backup } = await opened({ accounts: [] });
@@ -106,7 +145,7 @@ describe('the backup file', () => {
         expect(await backup.restore(file, 'wrong')).toBeNull();
         expect(backup.error).toBe('incorrect passphrase');
         // Inspected before the passphrase came into it: the file is a backup.
-        expect(backup.info).toEqual({ version: 1, created: expect.any(Number), entries: 2 });
+        expect(backup.info).toEqual({ version: 2, created: expect.any(Number), entries: 1, encrypted: true, format: 'pie-sealed' });
         expect(store.state.accounts).toEqual([]);
         expect(store.state.storageStatus).toBe('plaintext');
 

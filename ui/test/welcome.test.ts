@@ -206,7 +206,7 @@ describe('<aim-welcome>', () => {
 
             const file = new File(['sealed'], 'phone.aimbak');
             const picker = root(el).querySelector<HTMLInputElement>('#backup-file')!;
-            expect(picker.getAttribute('accept')).toBe('.aimbak');
+            expect(picker.getAttribute('accept')).toBe('.aimbak,.xml');
             Object.defineProperty(picker, 'files', { value: [file], configurable: true });
             picker.dispatchEvent(new Event('change'));
             await el.updateComplete;

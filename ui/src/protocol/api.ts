@@ -2,6 +2,7 @@ import type { Backend } from './backend.js';
 import type {
     AccountInfo,
     AudioDevice,
+    BackupFormat,
     BackupInfo,
     BackupSummary,
     Bookmark,
@@ -181,9 +182,17 @@ export class TackyApi {
      * (`TransportFiles`), and the path that comes back is what these take.
      */
 
-    /** Write every store of the install to `path`, sealed with `passphrase`. */
-    storageExport(path: string, passphrase: string): Promise<BackupSummary> {
-        return this.backend.request<BackupSummary>('storage', 'export', { path, passphrase });
+    /**
+     * Write the install to `path` as a XEP-0227 document: `sealed` under
+     * `passphrase` (the `.aimbak`), or `plain` (the `.xml` any XEP-0227
+     * importer reads), which sends no passphrase at all. `passwords` false
+     * leaves the accounts' passwords out; only the exception is sent.
+     */
+    storageExport(path: string, passphrase: string, format: BackupFormat = 'sealed', passwords = true): Promise<BackupSummary> {
+        const args: Record<string, string | boolean> = { path, format };
+        if (format === 'sealed') args.passphrase = passphrase;
+        if (!passwords) args.passwords = false;
+        return this.backend.request<BackupSummary>('storage', 'export', args);
     }
 
     /** What a backup says about itself, without its passphrase. */

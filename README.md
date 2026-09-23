@@ -173,7 +173,7 @@ another.im:5222: stream error: undefined-condition
 — and taco's answer to `<conflict/>` is to mint a fresh resource and persist
 it, *into the same shared store*, where the rival reads it. The two can never
 diverge, so they knock each other off indefinitely. The lock is a `flock(2)`
-held for the life of the taco instance (`another-tcl-libs/axst/axst.c`), so the
+held for the life of the taco instance (`another-tcl-libs/aps/aps.c`), so the
 kernel releases it however the holder dies; there is no stale lock to clear.
 
 Launching the app twice cannot happen (a second launch focuses the first
@@ -323,7 +323,7 @@ inspection.
    RFC 7395 WebSocket; that is a deployment fact, not a task.
 2. **Storage crate builds for wasm.** **Done 2026-09-18** (README.md §10.27):
    the SQLite backend is behind a default-on `sqlite` feature and the
-   chat-history vocabulary moved to `another-xmpp-storage/src/history.rs`.
+   chat-history vocabulary moved to `another-persistent-storage/src/history.rs`.
 3. **Session over a browser WebSocket.** **Done 2026-09-18.** A second driver
    in `another-xmpp-session/src/browser.rs` behind a `browser` feature, beside
    `runner.rs` and sharing `src/api.rs` with it, rather than the new crate
@@ -340,7 +340,7 @@ inspection.
    message from the page ends it. Tcl's script library, tcllib's five modules
    and taco's own scripts followed (`worker/src/tclboot.c`, `make -C worker
    test-boot`), and stage 9 put the backend itself behind the pipe.
-6. **Extensions for wasm.** `axst`, `axs`, `aomemo` and `axcrypto` are built
+6. **Extensions for wasm.** `aps`, `axs`, `aomemo` and `axcrypto` are built
    and driven -- `axcrypto` so the registration hashcash (XEP-0158,
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
    `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are

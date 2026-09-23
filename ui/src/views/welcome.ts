@@ -4,6 +4,7 @@ import { deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type Invita
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { RESTORE_ACCEPT } from '../state/backup.js';
 
 /**
  * The first run: the "signin" phase of `WelcomeScreen.qml`, for a store that
@@ -24,9 +25,11 @@ import { icon } from './icon.js';
  *   pasted before there is an account to accept it with; the shell decides
  *   whether to keep it for after the sign-in.
  * - `restore-backup` `{ file: File, passphrase: string }` -- an `.aimbak`
- *   archive and the passphrase that opens it. The restore itself is the
- *   shell's; it reports back through the two properties: `busy` while the
- *   backend works, `restoreError` when it refused.
+ *   archive and the passphrase that opens it, or a plain XEP-0227 `.xml`
+ *   and the passphrase this device's storage is to be locked with. The
+ *   restore itself is the shell's; it reports back through the two
+ *   properties: `busy` while the backend works, `restoreError` when it
+ *   refused.
  *
  * The scanner is the browser's own `BarcodeDetector` over a camera preview
  * (Chromium and Safari have it; Firefox does not, and neither does a desktop
@@ -280,14 +283,18 @@ export class AimWelcome extends LitElement {
     #restorePanel() {
         const ready = !!this.backupFile && !!this.passphrase && !this.busy;
         return html`<section id="restore-panel" class="panel restore-panel" aria-label="Restore from a backup">
-            <p class="caption">A backup made by this application on another device, and the passphrase it was sealed with.</p>
+            <p class="caption">
+                A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a
+                portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's
+                storage with.
+            </p>
             <form @submit=${this.#onRestore}>
                 <div class="field">
                     <label class="top" for="backup-file">Backup file</label>
                     <input
                         id="backup-file"
                         type="file"
-                        accept=".aimbak"
+                        accept=${RESTORE_ACCEPT}
                         @change=${(e: Event) => {
                             this.backupFile = (e.target as HTMLInputElement).files?.[0] ?? null;
                             this.restoreError = '';
@@ -344,7 +351,7 @@ export class AimWelcome extends LitElement {
             // The button is disabled for this, but Enter in the field is not.
             this.restoreError = !this.backupFile
                 ? 'Choose the backup file first.'
-                : 'The passphrase the backup was sealed with is needed to open it.';
+                : 'A passphrase is needed: the one the backup was sealed with, or one to lock this device with.';
             return;
         }
         this.#emit('restore-backup', { file: this.backupFile, passphrase: this.passphrase });

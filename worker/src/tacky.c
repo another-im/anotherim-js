@@ -38,10 +38,10 @@
 /*
  * The extensions this build has, linked in rather than loaded -- see
  * tclboot.c, which says why at length. `axs` is the XMPP session, whose
- * browser driver is woken by the page's WebSocket callbacks; `axst` is
+ * browser driver is woken by the page's WebSocket callbacks; `aps` is
  * storage, which under Emscripten is the same SQLite the desktop uses.
  */
-extern int Axst_Init(Tcl_Interp *);
+extern int Aps_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
 extern int Aomemo_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
@@ -50,7 +50,7 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "axst", Axst_Init },
+    { "aps", Aps_Init },
     { "axs", Axs_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an

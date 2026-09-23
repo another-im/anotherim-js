@@ -624,14 +624,22 @@ export type StorageStatus =
     | 'pending-decrypt'
     | (string & {});
 
+/** Which file `storage export` writes: the XEP-0227 document sealed under a passphrase (`.aimbak`), or plain (`.xml`). */
+export type BackupFormat = 'sealed' | 'plain';
+
 /**
- * What a `.aimbak` says about itself before its passphrase is asked for
- * (`storage inspectBackup`). `created` is unix seconds.
+ * What a backup file says about itself before a passphrase is asked for
+ * (`storage inspectBackup`). `created` is unix seconds. `version` is 1 for a
+ * 0.3.x `.aimbak` (`entries` its stores), 2 for a sealed XEP-0227 document
+ * and 0 for a plain one (`entries` their accounts); `encrypted` says whether
+ * a passphrase opens it and `format` names it.
  */
 export interface BackupInfo {
     version: number;
     created: number;
     entries: number;
+    encrypted?: boolean;
+    format?: 'aimbak1' | 'pie-sealed' | 'pie' | (string & {});
 }
 
 /** A backup written or restored (`storage export` / `storage import`). */

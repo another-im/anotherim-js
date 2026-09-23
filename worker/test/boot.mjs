@@ -52,7 +52,7 @@ for (const pkg of ['jid', 'lenpipe']) {
 /*
  * Storage, for real.
  *
- * `package require axstore` succeeding only says the Tcl layer loaded. These
+ * `package require apstore` succeeding only says the Tcl layer loaded. These
  * drive it: SQLite itself, compiled from Rust's bundled copy under emcc, with
  * the whole schema and the chat-history tables in it. The interesting one is
  * the last: the database is a *file*, on Emscripten's filesystem, in WAL mode
@@ -60,43 +60,43 @@ for (const pkg of ['jid', 'lenpipe']) {
  * rather than writing a second backend.
  */
 console.log('\n  storage:');
-const store = evalTcl('set h [axst::ephemeral]');
-check('axst::ephemeral opens a store', store.startsWith('ok '), store);
+const store = evalTcl('set h [aps::ephemeral]');
+check('aps::ephemeral opens a store', store.startsWith('ok '), store);
 
 check(
     'add_account returns an id',
-    evalTcl(`axst::call $h add_account {{"jid":"me@example.test"}}`) === 'ok {"account":1}',
+    evalTcl(`aps::call $h add_account {{"jid":"me@example.test"}}`) === 'ok {"account":1}',
     log.at(-1),
 );
 check(
     'accounts reads it back',
-    evalTcl('axst::call $h accounts {}').includes('me@example.test'),
+    evalTcl('aps::call $h accounts {}').includes('me@example.test'),
     log.at(-1),
 );
 check(
     'a second account with the same JID is refused',
-    evalTcl(`catch {axst::call $h add_account {{"jid":"me@example.test"}}} e; lindex $::errorCode 3`)
+    evalTcl(`catch {aps::call $h add_account {{"jid":"me@example.test"}}} e; lindex $::errorCode 3`)
         === 'ok DUPLICATE_ACCOUNT',
     log.at(-1),
 );
 check(
     'flush reports a watermark',
-    evalTcl('axst::call $h flush {}').startsWith('ok {"committed"'),
+    evalTcl('aps::call $h flush {}').startsWith('ok {"committed"'),
     log.at(-1),
 );
-check('close releases the handle', evalTcl('axst::close $h') === 'ok ', log.at(-1));
+check('close releases the handle', evalTcl('aps::close $h') === 'ok ', log.at(-1));
 
 // A file, in WAL mode, on Emscripten's filesystem.
 check(
     'a file-backed store opens, writes and reopens',
     evalTcl(`
-        set f [axst::open /tmp/boot.db]
-        axst::call $f add_account {{"jid":"disk@example.test"}}
-        axst::call $f flush {}
-        axst::close $f
-        set f [axst::open /tmp/boot.db]
-        set out [axst::call $f accounts {}]
-        axst::close $f
+        set f [aps::open /tmp/boot.db]
+        aps::call $f add_account {{"jid":"disk@example.test"}}
+        aps::call $f flush {}
+        aps::close $f
+        set f [aps::open /tmp/boot.db]
+        set out [aps::call $f accounts {}]
+        aps::close $f
         set out
     `).includes('disk@example.test'),
     log.at(-1),
@@ -111,7 +111,7 @@ check(
  */
 check(
     'a passphrase is refused rather than quietly ignored',
-    evalTcl('catch {axst::open /tmp/keyed.db -passphrase hunter2} e; set e')
+    evalTcl('catch {aps::open /tmp/keyed.db -passphrase hunter2} e; set e')
         .includes('no SQLCipher'),
     log.at(-1),
 );
@@ -148,10 +148,10 @@ check('axcrypto is the real extension, not the stand-in', !evalTcl('package requ
  *
  * `axcrypto` is compiled in now (checked above), for the hashcash.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'axst', 'axs', 'acurl', 'axcrypto', 'Thread'];
+const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'aps', 'axs', 'acurl', 'axcrypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
-for (const pkg of ['xmppnode', 'axstore', 'taco']) {
+for (const pkg of ['xmppnode', 'apstore', 'taco']) {
     const out = evalTcl(`package require ${pkg}`);
     if (out.startsWith('ok ')) {
         check(`package require ${pkg}`, true, out);
