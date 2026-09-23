@@ -634,7 +634,10 @@ export class MockTransport implements Transport {
     }
 
     #emit(module: string, name: string, args: Record<string, JsonValue>): void {
-        this.#send(['event', module, name, args]);
+        // A copy, as the wire would make one: the handlers edit the rows they
+        // hold in place, and an event carrying that same object would reach
+        // a view as "unchanged", where a real backend's never is.
+        this.#send(['event', module, name, structuredClone(args)]);
     }
 
     #send(frame: InboundFrame): void {
