@@ -25,7 +25,7 @@ const saved = { ...edition };
 beforeEach(() => {
     edition.eesti = true;
     edition.brokerUrl = BROKER;
-    edition.clientId = 'anotherim-qt';
+    edition.clientId = 'another-im-qt';
 });
 
 afterEach(() => {
@@ -58,14 +58,14 @@ describe('the pieces the contract fixes', () => {
 
     it('writes the authorize URL with the parameters in SsoLogin order', () => {
         const url = authorizeUrl(BROKER, {
-            clientId: 'anotherim-qt',
+            clientId: 'another-im-qt',
             redirectUri: 'http://127.0.0.1:43123/callback',
             state: 'S'.repeat(22),
             challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
             locale: 'et',
         });
         expect(url).toBe(
-            'https://sso.example.ee/v1/authorize?client_id=anotherim-qt&response_type=code' +
+            'https://sso.example.ee/v1/authorize?client_id=another-im-qt&response_type=code' +
                 '&redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback&state=SSSSSSSSSSSSSSSSSSSSSS' +
                 '&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&ui_locales=et',
         );
@@ -90,10 +90,10 @@ describe('the pieces the contract fixes', () => {
 
     it('writes the token body field for field', () => {
         expect(
-            JSON.parse(tokenBody({ clientId: 'anotherim-qt', code: 'c0de', verifier: 'v'.repeat(43), redirectUri: 'r' })),
+            JSON.parse(tokenBody({ clientId: 'another-im-qt', code: 'c0de', verifier: 'v'.repeat(43), redirectUri: 'r' })),
         ).toEqual({
             grant_type: 'authorization_code',
-            client_id: 'anotherim-qt',
+            client_id: 'another-im-qt',
             code: 'c0de',
             code_verifier: 'v'.repeat(43),
             redirect_uri: 'r',
@@ -222,7 +222,7 @@ describe('SsoLogin', () => {
         const url = new URL(sso.authorizeUrl);
         expect(`${url.origin}${url.pathname}`).toBe(`${BROKER}/v1/authorize`);
         expect(Object.fromEntries(url.searchParams)).toEqual({
-            client_id: 'anotherim-qt',
+            client_id: 'another-im-qt',
             response_type: 'code',
             redirect_uri: 'http://127.0.0.1:43123/callback',
             state: pending.state,
@@ -238,7 +238,7 @@ describe('SsoLogin', () => {
             {
                 url: `${BROKER}/v1/token`,
                 body: tokenBody({
-                    clientId: 'anotherim-qt',
+                    clientId: 'another-im-qt',
                     code: 'c0de',
                     verifier: pending.verifier,
                     redirectUri: 'http://127.0.0.1:43123/callback',
@@ -392,7 +392,7 @@ describe('the browser round trip', () => {
             verifier: kept.verifier,
             redirectUri: 'https://chat.example.ee/app/?sso=callback',
             broker: BROKER,
-            clientId: 'anotherim-qt',
+            clientId: 'another-im-qt',
         });
         expect(asked.get('code_challenge')).toBe(await pkceChallenge(kept.verifier));
 
@@ -416,7 +416,7 @@ describe('the browser round trip', () => {
             {
                 url: `${BROKER}/v1/token`,
                 body: tokenBody({
-                    clientId: 'anotherim-qt',
+                    clientId: 'another-im-qt',
                     code: 'c0de',
                     verifier: kept.verifier,
                     redirectUri: 'https://chat.example.ee/app/?sso=callback',

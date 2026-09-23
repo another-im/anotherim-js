@@ -14,7 +14,7 @@ import './presence-gate.js';
 import './profile-setup-sheet.js';
 
 /*
- * The Estonian edition (docs/eesti-edition.md): what anotherim-qt hides
+ * The Estonian edition (docs/eesti-edition.md): what another-im-qt hides
  * behind `App.ssoAvailable`, hidden here behind `edition.eesti`, which every
  * hook below asks when it runs. The plain product imports this module and
  * gets nothing from it: no layer, no gate, no sign-in hook.

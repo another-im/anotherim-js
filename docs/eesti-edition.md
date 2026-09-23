@@ -1,7 +1,7 @@
 # The Estonian edition
 
-The same application built as a second product, as anotherim-qt builds
-`anotherim-qt` and `anotherim-qt-eesti` from one tree (`ANOTHER_QT_ESTONIAN`,
+The same application built as a second product, as another-im-qt builds
+`another-im-qt` and `another-im-qt-eesti` from one tree (`ANOTHER_QT_ESTONIAN`,
 another-im-qt `docs/android-features.md`). Here the switch is one Vite
 variable.
 
@@ -38,7 +38,7 @@ Three more variables are passed to the UI when set, as `VITE_SSO_*`:
 | make | Vite | default | what |
 |---|---|---|---|
 | `SSO_BROKER_URL` | `VITE_SSO_BROKER_URL` | `https://sso.gosplan.ee` (in `make dev`: the stand-in at `/mock-sso`) | the broker, as Qt's `ANOTHER_QT_SSO_BROKER_URL` |
-| `SSO_CLIENT_ID` | `VITE_SSO_CLIENT_ID` | `anotherim-qt` | the `client_id` the broker knows this client by |
+| `SSO_CLIENT_ID` | `VITE_SSO_CLIENT_ID` | `another-im-qt` | the `client_id` the broker knows this client by |
 | `SSO_WEBSOCKET_URL` | `VITE_SSO_WEBSOCKET_URL` | none | the RFC 7395 endpoint a browser account made by a state sign-in dials |
 
 At run time the settings `sso_broker_url` and `sso_websocket_url` win over
@@ -163,7 +163,7 @@ that today's broker cannot do:
    `/v1/authorize` needs nothing: it is a navigation, not a fetch.
 3. **A client of its own is not possible yet.** The broker registers one
    app client (`[app] client_id`, checked on both endpoints), so the web
-   build uses `anotherim-qt` by default and shares its registration. If the
+   build uses `another-im-qt` by default and shares its registration. If the
    broker learns several clients, build the web client with
    `SSO_CLIENT_ID=another-im-js` and register that id with only the web
    redirect URI.

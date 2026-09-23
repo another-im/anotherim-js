@@ -384,7 +384,7 @@ describe('a state sign-in, end to end on the mock', () => {
 describe('the stand-in broker', () => {
     const query = (over: Record<string, string> = {}) =>
         new URLSearchParams({
-            client_id: 'anotherim-qt',
+            client_id: 'another-im-qt',
             response_type: 'code',
             redirect_uri: 'http://localhost:5173/?sso=callback',
             state: 'a'.repeat(22),
@@ -414,7 +414,7 @@ describe('the stand-in broker', () => {
                 new URLSearchParams(),
                 JSON.stringify({
                     grant_type: 'authorization_code',
-                    client_id: 'anotherim-qt',
+                    client_id: 'another-im-qt',
                     code,
                     code_verifier: v,
                     redirect_uri: 'http://localhost:5173/?sso=callback',

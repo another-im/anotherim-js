@@ -27,7 +27,7 @@ WEBPORT  ?= 8000
 
 # Which product: `plain` (a Jabber ID and a password) or `eesti` (that, plus
 # the state sign-in through the SSO broker, the Eesti welcome screen, the
-# profile screen and the contacts-first gate) -- anotherim-qt's
+# profile screen and the contacts-first gate) -- another-im-qt's
 # ANOTHER_QT_ESTONIAN, as one variable for every target that builds the UI or
 # bundles the app. docs/eesti-edition.md has the rest.
 #

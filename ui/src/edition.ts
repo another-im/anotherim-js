@@ -58,6 +58,6 @@ function defaultBroker(): string {
 export const edition: Edition = {
     eesti: env.VITE_EDITION === 'eesti',
     brokerUrl: defaultBroker(),
-    clientId: String(env.VITE_SSO_CLIENT_ID ?? '').trim() || 'anotherim-qt',
+    clientId: String(env.VITE_SSO_CLIENT_ID ?? '').trim() || 'another-im-qt',
     websocketUrl: String(env.VITE_SSO_WEBSOCKET_URL ?? '').trim(),
 };
