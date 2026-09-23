@@ -37,6 +37,16 @@
   </developer>
 
   <releases>
+    <release version="0.3.3" date="2026-09-23">
+      <description>
+        <p>
+          A server release, the client rebuilt unchanged from the 0.3.3 pins.
+          The normal server now publishes XEP-0156 host-meta on its domain,
+          the document a browser client can find its websocket by, and the
+          Matrix server document when Matrix interop is on.
+        </p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-09-23">
       <description>
         <p>
