@@ -17,3 +17,4 @@ import './chat-keys.js';
 import './rooms.js';
 import './notifications-sheet.js';
 import './calls.js';
+import './threads.js';

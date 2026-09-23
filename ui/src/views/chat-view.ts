@@ -9,6 +9,7 @@ import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
+import { threads } from '../state/threads.js';
 import type { PendingUpload } from '../state/uploads.js';
 import {
     QUICK_REACTIONS,
@@ -34,6 +35,7 @@ import './call-notice.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './message-row.js';
+import './thread-pane.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -59,6 +61,7 @@ export class AimChatView extends LitElement {
         sharedStyles,
         css`
             :host {
+                position: relative;
                 display: flex;
                 flex-direction: column;
                 flex: 1;
@@ -353,6 +356,7 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             authors(store).subscribe(bump),
+            threads(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 if (key === 'chat_avatars') bump();
             }),
@@ -476,6 +480,10 @@ export class AimChatView extends LitElement {
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @open-thread=${(e: CustomEvent<{ ts: number }>) => {
+                        const m = this.#find(e.detail.ts);
+                        if (this.store && m) void threads(this.store).open(m);
+                    }}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
@@ -486,6 +494,9 @@ export class AimChatView extends LitElement {
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
             ${this.#composer(name)}
+            ${this.store && threads(this.store).pane
+                ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .chatName=${name}></aim-thread-pane>`
+                : nothing}
         `;
     }
 
@@ -572,6 +583,7 @@ export class AimChatView extends LitElement {
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
+        const th = store ? threads(store) : null;
         const out = [];
         let lastDay = '';
         const list = this.messages;
@@ -613,6 +625,7 @@ export class AimChatView extends LitElement {
                     .avatarAcc=${this.acc}
                     .avatarJid=${avatars ? from : ''}
                     ?showAvatar=${runEnd}
+                    .threadReplies=${th ? th.countFor(m) : 0}
                     ?highlighted=${highlight === m.timestamp}
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}

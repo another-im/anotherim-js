@@ -225,6 +225,17 @@ SCREENS = [
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
         ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 2"),
     ]),
+    ('threads sheet', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })",
+        ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
+    ]),
+    ('thread pane', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        ('the pane sits over the chat with the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
+        ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
+    ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",

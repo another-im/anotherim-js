@@ -288,7 +288,9 @@ export class Store {
         }
         this.#patch({ openChat: jid });
         const groupchat = this.#state.chats.find((c) => c.jid === jid)?.groupchat ?? false;
-        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected');
+        // The chat's timeline, without its threads' rows: those have a pane
+        // of their own (`state/threads.ts`).
+        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', '');
     }
 
     /**

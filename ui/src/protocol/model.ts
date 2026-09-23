@@ -39,6 +39,17 @@ export interface Message {
     from_jid?: string;
     nick?: string;
     own_id?: string;
+    /** The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by. */
+    server_id?: string;
+    origin_id?: string;
+    /**
+     * XEP-0201: the thread this row is in, `""` (or absent) on the chat's
+     * timeline, and the thread that one branched from. The clients page a
+     * scope at a time (`message history … thread`), so a row's thread is
+     * the window's; the field matters where an event crosses scopes.
+     */
+    thread?: string;
+    thread_parent?: string;
     /**
      * The XEP-0461 target, as tacky resolved it from its own row: one line of
      * the quoted body and who wrote it (`""` for a reply to ourselves). Absent
@@ -61,6 +72,21 @@ export interface Message {
      * better name for the JID may prefer its own.
      */
     forward_from?: string;
+}
+
+/**
+ * One XEP-0201 thread of a chat, as `message threads` lists them: newest
+ * activity first, the root's row when it is stored (`root_ts` 0 and no `root`
+ * for a thread another client opened under an id of its own).
+ */
+export interface ThreadRow {
+    thread: string;
+    parent: string;
+    count: number;
+    first_ts: number;
+    last_ts: number;
+    root_ts: number;
+    root?: Message;
 }
 
 /** One XEP-0393 span, or a search mark: code points into the body. */

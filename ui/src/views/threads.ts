@@ -1,0 +1,149 @@
+import { LitElement, css, html } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { ThreadRow } from '../protocol/model.js';
+import { label } from '../state/drafts.js';
+import type { Store } from '../state/store.js';
+import { threads } from '../state/threads.js';
+import { stamp } from './format.js';
+import { contribute } from './menus.js';
+import { sharedStyles } from './shared-styles.js';
+import { registerSheet } from './sheets/registry.js';
+import './sheet.js';
+import './thread-pane.js';
+
+/*
+ * XEP-0201 threads, the feature module (THREADS.md §4): the message menu's
+ * "Reply in thread" / "Open thread", the chat header's "Threads…" and the
+ * sheet it opens, listing every thread of the chat, roots known or not.
+ * The pane itself is `<aim-thread-pane>`, drawn by the chat view while
+ * `threads(store).pane` is set; the counts on root rows come from the same
+ * controller.
+ */
+
+contribute('message', 150, ({ message: m }, store) => {
+    if (m.retracted || m.content?.type === 'call') return [];
+    const n = threads(store).countFor(m);
+    return [{ label: n > 0 ? 'Open thread' : 'Reply in thread', icon: 'forum', run: () => void threads(store).open(m) }];
+});
+
+contribute('chat-header', 60, ({ acc, chat }, store) => [
+    { label: 'Threads…', icon: 'forum', run: () => store.ui.open('threads', { acc, chat: chat.jid }) },
+]);
+
+/** "Threads": the chat's threads, newest activity first -- `ThreadsSheet.qml`. */
+@customElement('aim-threads-sheet')
+export class AimThreadsSheet extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            ul {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+            }
+
+            li button {
+                display: flex;
+                align-items: stretch;
+                gap: 10px;
+                width: 100%;
+                padding: 8px 8px;
+                border-radius: var(--radius-control);
+                text-align: left;
+            }
+
+            li button:hover,
+            li button:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .bar {
+                flex: 0 0 3px;
+                border-radius: 1.5px;
+                background: var(--accent);
+            }
+
+            .text {
+                flex: 1;
+                min-width: 0;
+                display: block;
+            }
+
+            .root {
+                display: block;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .count {
+                display: block;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ attribute: false }) close: () => void = () => {};
+    @state() private rev = 0;
+    #off?: () => void;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = threads(this.store).subscribe(() => this.rev++);
+        void threads(this.store).refresh();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+    }
+
+    override render() {
+        const list = threads(this.store).list;
+        return html`<aim-sheet heading="Threads" style="--sheet-width: 380px">
+            ${list.length
+                ? html`<ul>
+                      ${list.map(
+                          (t) => html`<li>
+                              <button @click=${() => this.#pick(t)}>
+                                  <span class="bar"></span>
+                                  <span class="text">
+                                      <span class="root">${t.root ? label(t.root).split('\n')[0] : `Thread ${t.thread}`}</span>
+                                      <span class="count">${replies(t.count)}${t.last_ts ? ` · ${stamp(t.last_ts)}` : ''}</span>
+                                  </span>
+                              </button>
+                          </li>`,
+                      )}
+                  </ul>`
+                : html`<p class="dim">No threads in this chat yet.</p>`}
+            <button slot="actions" class="btn btn--quiet" @click=${this.close}>Cancel</button>
+        </aim-sheet>`;
+    }
+
+    #pick(t: ThreadRow) {
+        threads(this.store).openPane(t.thread, t.parent ?? '', t.root ?? null);
+        this.close();
+    }
+}
+
+/** "1 reply in thread", "3 replies in thread" -- `ChatBubble.qml`'s plural. */
+export function replies(n: number): string {
+    return n === 1 ? '1 reply in thread' : `${n} replies in thread`;
+}
+
+registerSheet(
+    'threads',
+    (_props, { store, close }) => html`<aim-threads-sheet .store=${store} .close=${close}></aim-threads-sheet>`,
+);
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-threads-sheet': AimThreadsSheet;
+    }
+}

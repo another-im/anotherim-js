@@ -187,7 +187,7 @@ describe('pinned chats', () => {
         const rowLabels = menuItems('chat-row', { acc: ACC, chat: pavel }, store).map((i) => i.label);
         expect(rowLabels).toContain('Pin chat');
         const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
-        expect(header.map((i) => i.label)).toEqual(['Search this chat', 'Details…', 'Pin chat']);
+        expect(header.map((i) => i.label)).toEqual(['Search this chat', 'Threads…', 'Details…', 'Pin chat']);
         header.find((i) => i.label === 'Pin chat')!.run();
         expect(transport.sent).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);
         const pinned = { ...pavel, pinned: 1 };
