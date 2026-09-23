@@ -55,6 +55,12 @@ export interface Message {
      */
     forward_author?: string;
     forward_date?: number;
+    /**
+     * The original author's bare JID on its own. `forward_author` is the name
+     * tacky had for them (roster name, else this JID again); a view with a
+     * better name for the JID may prefer its own.
+     */
+    forward_from?: string;
 }
 
 /** One XEP-0393 span, or a search mark: code points into the body. */
@@ -209,6 +215,9 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
     }
     text = text.replace(/\s+/g, ' ').trim();
+    // A forward is marked before the cut, so the mark survives it. Words
+    // rather than an arrow glyph, for the same reason the icons are SVG.
+    if (text && !call && !m.retracted && (m.forward_author || m.forward_from)) text = `Forwarded: ${text}`;
     if ([...text].length > limit) text = [...text].slice(0, limit - 1).join('') + '\u2026';
     // A call is not said by anyone; the row's name already says who with.
     let who = '';
@@ -224,6 +233,10 @@ export function attachmentPreview(attachments: Attachment[]): string {
     if (attachments.length === 0) return '';
     if (attachments.length > 1) return `${attachments.length} attachments`;
     const att = attachments[0]!;
+    // A note is named for what it is, never for the file behind it: its
+    // name is a timestamp the recorder made up.
+    if (att.kind === 'voice') return 'Voice message';
+    if (att.kind === 'video_note') return 'Video message';
     if (att.type === 'image') return 'Photo';
     return att.name || 'File';
 }
@@ -371,6 +384,13 @@ export interface ChatEntry {
      * from (see {@link messagePreview}) without a history call per row.
      */
     last_message?: Message;
+    /**
+     * The chat's 1-based place among the chats pinned to the top of the
+     * list, 0 for the rest (`chatlist pin` / `unpin`). Kept per device in
+     * the account's settings, so it never arrives from another client;
+     * optional only because a backend from before pins sends none.
+     */
+    pinned?: number;
     acc?: string;
 }
 
@@ -568,6 +588,26 @@ export type StorageStatus =
     | 'pending-encrypt'
     | 'pending-decrypt'
     | (string & {});
+
+/**
+ * What a `.aimbak` says about itself before its passphrase is asked for
+ * (`storage inspectBackup`). `created` is unix seconds.
+ */
+export interface BackupInfo {
+    version: number;
+    created: number;
+    entries: number;
+}
+
+/** A backup written or restored (`storage export` / `storage import`). */
+export interface BackupSummary {
+    /** The size of the file. */
+    bytes: number;
+    /** The account JIDs it carries. */
+    accounts: string[];
+    /** One per store inside: the accounts store and each account's own. */
+    entries: Array<{ name?: string; size: number }>;
+}
 
 /**
  * The states that hold the UI back, as `StorageController::gating` has them.

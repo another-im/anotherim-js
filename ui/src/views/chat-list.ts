@@ -2,9 +2,10 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messagePreview, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { chatActions, roomStatusLine } from '../state/chat-actions.js';
+import { byPin, chatActions, roomStatusLine } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { shortJid, stamp } from './format.js';
+import { icon } from './icon.js';
 import { openMenu } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
@@ -226,6 +227,14 @@ export class AimChatList extends LitElement {
                 font-size: var(--font-size-tiny);
             }
 
+            /* Says why the row sits above chats that spoke more recently. */
+            .marks {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                color: var(--text-dim);
+            }
+
             .badge {
                 min-width: 18px;
                 height: 18px;
@@ -328,7 +337,7 @@ export class AimChatList extends LitElement {
                     type="search"
                     placeholder="Search conversations"
                     .value=${this.filter}
-                    @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+                    @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                     @keydown=${this.#filterKey}
                 />
             </header>
@@ -383,7 +392,10 @@ export class AimChatList extends LitElement {
                     <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">
-                    <span class="when">${stamp(c.last_activity)}</span>
+                    <span class="marks">
+                        ${c.pinned ? html`<span class="pin" title="Pinned">${icon('pushPin', 14)}</span>` : nothing}
+                        <span class="when">${stamp(c.last_activity)}</span>
+                    </span>
                     ${c.unread
                         ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''}"
                               >${c.unread > 99 ? '99+' : c.unread}</span
@@ -394,11 +406,23 @@ export class AimChatList extends LitElement {
         </li>`;
     }
 
+    /**
+     * With a store the rows are the controller's `visible`, so the keys that
+     * step through the list (`state/keys.ts`) walk the same rows; without one
+     * the list orders and narrows them itself.
+     */
     #filtered(): ChatEntry[] {
-        const rows = this.store ? chatActions(this.store).ordered(this.chats) : this.chats;
+        if (this.store) return chatActions(this.store).visible(this.chats);
         const q = this.filter.trim().toLowerCase();
-        if (!q) return rows;
-        return rows.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        if (!q) return [...this.chats].sort(byPin);
+        return [...this.chats]
+            .sort(byPin)
+            .filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+    }
+
+    #setFilter(text: string) {
+        this.filter = text;
+        if (this.store) chatActions(this.store).setFilter(text);
     }
 
     /** Esc empties the box before it does anything else (`ConversationsPage.qml`). */
@@ -406,7 +430,7 @@ export class AimChatList extends LitElement {
         if (e.key !== 'Escape' || !this.filter) return;
         e.stopPropagation();
         e.preventDefault();
-        this.filter = '';
+        this.#setFilter('');
     };
 
     /** The row menu, `ChatRowMenu.qml`: the room's status under its title. */

@@ -306,6 +306,7 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 0,
         approved: true,
         groups: ['Duck pond'],
+        pinned: 0,
     },
     {
         jid: 'tacky@conference.another.im',
@@ -320,6 +321,7 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 1,
         approved: true,
         groups: [],
+        pinned: 0,
     },
     {
         jid: 'mira@example.org',
@@ -334,6 +336,7 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 0,
         approved: true,
         groups: ['Duck pond'],
+        pinned: 0,
     },
 ];
 

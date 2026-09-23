@@ -158,6 +158,10 @@ describe('<aim-chat-list>', () => {
                 last_message: {
                     ...CHATS[0]!.last_message!,
                     is_outgoing: true,
+                    // A plain message: the fixture's tail is a forward, which
+                    // the preview would mark as one.
+                    forward_author: undefined,
+                    forward_from: undefined,
                     content: { type: 'text', body: 'see you' },
                 },
             },

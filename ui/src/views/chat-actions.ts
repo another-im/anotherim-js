@@ -44,6 +44,22 @@ export function canDelete(m: Message, chat: ChatEntry): boolean {
 }
 
 /**
+ * The newest message of ours that can still be corrected -- not withdrawn,
+ * not a call row -- for the composer's Up key (`ChatModel::newestOwnEditable`).
+ * Null when there is none, and also while the window is off the tail: the
+ * rows held then are old history, and the newest own message is not among
+ * them.
+ */
+export function newestOwnEditable(messages: readonly Message[], atTail: boolean): Message | null {
+    if (!atTail) return null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i]!;
+        if (canEdit(m) && m.content?.type !== 'call') return m;
+    }
+    return null;
+}
+
+/**
  * Which of the two retries a row wants. An upload that never landed has no
  * message for `resend` to send: Qt reads that off the failed transfer's
  * direction, which here is an attachment still holding its local `path` and no

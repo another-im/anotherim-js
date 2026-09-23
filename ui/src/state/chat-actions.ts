@@ -21,6 +21,7 @@ export type ChatSort = 'activity' | 'name';
 export class ChatActions {
     #store: Store;
     #sort: ChatSort = 'activity';
+    #filter = '';
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -34,6 +35,21 @@ export class ChatActions {
     setSort(sort: ChatSort): void {
         if (sort === this.#sort) return;
         this.#sort = sort;
+        for (const fn of [...this.#listeners]) fn();
+    }
+
+    /**
+     * The list's search box, as typed. Kept here rather than in the list
+     * alone so the keys that step through "the chats as listed" (Ctrl+Tab,
+     * Alt+1..9) reach the same rows the reader sees.
+     */
+    get filter(): string {
+        return this.#filter;
+    }
+
+    setFilter(text: string): void {
+        if (text === this.#filter) return;
+        this.#filter = text;
         for (const fn of [...this.#listeners]) fn();
     }
 
@@ -91,6 +107,20 @@ export class ChatActions {
     }
 
     /**
+     * To the foot of the pinned run, and out of it. tacky answers these,
+     * but with nothing the `<Item>` events it provokes do not say -- every
+     * pinned row is re-emitted with its new place -- so they go as the
+     * other edits do.
+     */
+    pin(acc: string, jid: string): void {
+        this.#edit('chatlist', 'pin', acc, { jid });
+    }
+
+    unpin(acc: string, jid: string): void {
+        this.#edit('chatlist', 'unpin', acc, { jid });
+    }
+
+    /**
      * The Tk list's Refresh, which is a re-ask rather than a repaint
      * (`ChatListModel::reload`): the roster and the bookmarks from the
      * server, then the list.
@@ -102,10 +132,23 @@ export class ChatActions {
         return this.#store.refreshChats();
     }
 
-    /** `rows` in the order the list draws them. Activity is the backend's own order. */
+    /**
+     * `rows` in the order the list draws them: the pinned run first, in pin
+     * order, under either sort -- a pin is where the reader put the chat,
+     * not a sort key -- then by activity (the backend's own order, kept by
+     * a stable sort) or by name.
+     */
     ordered(rows: readonly ChatEntry[]): ChatEntry[] {
-        if (this.#sort === 'activity') return [...rows];
-        return [...rows].sort(byName);
+        const under = this.#sort === 'activity' ? () => 0 : byName;
+        return [...rows].sort((a, b) => byPin(a, b) || under(a, b));
+    }
+
+    /** What the list shows: `ordered`, narrowed by the search box. */
+    visible(rows: readonly ChatEntry[]): ChatEntry[] {
+        const q = this.#filter.trim().toLowerCase();
+        const all = this.ordered(rows);
+        if (!q) return all;
+        return all.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -124,6 +167,15 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
     const bn = (b.name || b.jid).toLowerCase();
     if (an !== bn) return an < bn ? -1 : 1;
     return a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0;
+}
+
+/** Pinned before unpinned, and within the run by place; 0 for two chats neither pinned. */
+export function byPin(a: ChatEntry, b: ChatEntry): number {
+    const pa = a.pinned ?? 0;
+    const pb = b.pinned ?? 0;
+    if (pa > 0 !== pb > 0) return pa > 0 ? -1 : 1;
+    if (pa > 0 && pa !== pb) return pa - pb;
+    return 0;
 }
 
 export function chatActions(store: Store): ChatActions {

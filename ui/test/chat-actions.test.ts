@@ -135,6 +135,7 @@ describe('the row menu', () => {
         expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).toEqual([
             'Open chat',
             'Start call',
+            'Pin chat',
             'Rename…',
             'Remove…',
             'Refresh avatar',
@@ -143,6 +144,7 @@ describe('the row menu', () => {
         expect(labels(store, chat({ jid: 'p@x', source: 'free' }))).toEqual([
             'Open chat',
             'Start call',
+            'Pin chat',
             'Add to contacts',
             'Refresh avatar',
             'Copy address',
@@ -154,6 +156,7 @@ describe('the row menu', () => {
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks' });
         expect(labels(store, room)).toEqual([
             'Open chat',
+            'Pin chat',
             'Join',
             'Force join request',
             'Edit name…',

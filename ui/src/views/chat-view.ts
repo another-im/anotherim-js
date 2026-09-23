@@ -10,7 +10,17 @@ import { omemoChats } from '../state/omemo-chat.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import type { PendingUpload } from '../state/uploads.js';
-import { QUICK_REACTIONS, canResendPlain, canRetry, retry, viewXml } from './chat-actions.js';
+import {
+    QUICK_REACTIONS,
+    canDelete,
+    canEdit,
+    canResendPlain,
+    canRetry,
+    confirmDelete,
+    newestOwnEditable,
+    retry,
+    viewXml,
+} from './chat-actions.js';
 import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
 import { asDate, shortJid } from './format.js';
 import { menuItems } from './menus.js';
@@ -465,6 +475,7 @@ export class AimChatView extends LitElement {
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
@@ -504,7 +515,9 @@ export class AimChatView extends LitElement {
     /**
      * "%n selected", and what can be done to them: Copy for any number,
      * the rest for exactly one -- there is no answering two messages at
-     * once. Every action ends the selection that offered it.
+     * once. Edit and Delete under the same folds as the bubble menu's, so a
+     * long press reaches both without it. Every action ends the selection
+     * that offered it.
      */
     #selectionHeader(store: Store) {
         const sel = selection(store);
@@ -521,6 +534,10 @@ export class AimChatView extends LitElement {
             <span class="count" role="status">${sel.count} selected</span>
             ${lone && !lone.retracted
                 ? button('Reply', 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
+                : nothing}
+            ${lone && canEdit(lone) ? button('Edit', 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
+            ${lone && canDelete(lone, chat)
+                ? button('Delete', 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
                 : nothing}
             ${lone && canRetry(lone) ? button('Retry', 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
             ${lone && canResendPlain(lone)
@@ -591,6 +608,7 @@ export class AimChatView extends LitElement {
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}
+                    .forwardAuthor=${this.#forwardAuthor(m, names)}
                     .avatarAcc=${this.acc}
                     .avatarJid=${avatars ? from : ''}
                     ?showAvatar=${runEnd}
@@ -607,6 +625,17 @@ export class AimChatView extends LitElement {
             out.push(html`<aim-message-row .upload=${u}></aim-message-row>`);
         }
         return out;
+    }
+
+    /**
+     * Who a forward is from, when the row only has a JID: tacky's name wins,
+     * and a bare JID goes through the same lookup as a reply header.
+     */
+    #forwardAuthor(m: Message, names: Record<string, string>): string {
+        if (m.forward_author || !m.forward_from) return '';
+        const jid = m.forward_from;
+        if (jid === this.acc) return 'You';
+        return names[jid] || jid;
     }
 
     /** "You" for our own words, else the name tacky resolved, else the JID. */
@@ -746,6 +775,12 @@ export class AimChatView extends LitElement {
         });
     }
 
+    /** A finger dragged the bubble far enough: the same as Reply on its menu. */
+    #onSwipeReply(e: CustomEvent<{ ts: number }>) {
+        const m = this.#find(e.detail.ts);
+        if (this.store && this.chat && m && !m.retracted) drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+    }
+
     #onToggleSelect(e: CustomEvent<{ ts: number }>) {
         const m = this.#find(e.detail.ts);
         if (this.store && m) selection(this.store).toggle(m);
@@ -781,6 +816,7 @@ export class AimChatView extends LitElement {
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
             @compose=${() => drafts(store).send(this.acc, chat.jid)}
+            @edit-newest=${this.#onEditNewest}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
@@ -793,6 +829,21 @@ export class AimChatView extends LitElement {
             }}
             @lock-menu=${(e: CustomEvent<{ x: number; y: number }>) => this.#lockMenu(e.detail)}
         ></aim-composer>`;
+    }
+
+    /**
+     * Up in an empty field: our newest message that can still be corrected
+     * goes into the field as an edit. `preventDefault` tells the composer
+     * the key was taken; with nothing to edit it moves the caret as ever.
+     */
+    #onEditNewest(e: Event) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const own = newestOwnEditable(this.messages, this.hist?.atTail ?? true);
+        if (!own) return;
+        e.preventDefault();
+        drafts(store).edit(this.acc, chat.jid, own);
     }
 
     /**

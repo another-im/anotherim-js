@@ -13,6 +13,15 @@ import './avatar.js';
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
 
+/** How far a finger drags the bubble left before letting go answers it (`replyCommit`). */
+export const REPLY_COMMIT_PX = 48;
+
+/** The pull is capped a little past the commit, so the bubble does not follow the finger off the page. */
+const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
+
+/** Movement beyond this is a gesture, not a press that wobbled. */
+const SLOP_PX = 8;
+
 /**
  * One message. Bubble layout follows the Qt client's `ChatBubble.qml`: own
  * messages right and in `--bubble-out`, others left and in `--bubble-in`, the
@@ -43,6 +52,13 @@ export class AimMessageRow extends LitElement {
                 justify-content: flex-start;
                 align-items: flex-end;
                 gap: 8px;
+                /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
+                transform: translateX(calc(-1px * var(--pull, 0)));
+                transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
+            }
+
+            :host([swiping]) .row {
+                transition: none;
             }
 
             .row--own {
@@ -73,6 +89,9 @@ export class AimMessageRow extends LitElement {
 
             .bubble {
                 max-width: min(72ch, 78%);
+                /* The browser keeps the vertical pan; a sideways one is the
+                   reply swipe and stays with the row. */
+                touch-action: pan-y;
                 padding: 7px 10px 5px;
                 border-radius: var(--radius-bubble);
                 background: var(--bubble-in);
@@ -282,6 +301,15 @@ export class AimMessageRow extends LitElement {
     /** Who wrote the quoted target: "You", or their name. */
     @property({ type: String }) replyAuthor = '';
 
+    /**
+     * Who wrote a forwarded message, when the page has a better name than
+     * the row's `forward_author`; empty to use the row's own.
+     */
+    @property({ type: String }) forwardAuthor = '';
+
+    /** A reply swipe is under way: the row follows the finger without easing. */
+    @property({ type: Boolean, reflect: true }) swiping = false;
+
     /** The account and JID the gutter's picture is looked up by; empty for no gutter. */
     @property({ type: String }) avatarAcc = '';
     @property({ type: String }) avatarJid = '';
@@ -316,6 +344,9 @@ export class AimMessageRow extends LitElement {
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
+    /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
+    #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
+
     override render() {
         if (this.upload) return this.#uploading(this.upload);
         const m = this.message;
@@ -332,21 +363,21 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
-        return html`<div class="row ${own ? 'row--own' : ''}">
+        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
                 class="bubble"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
-                @pointerup=${this.#cancelPress}
-                @pointercancel=${this.#cancelPress}
+                @pointerup=${this.#onPointerUp}
+                @pointercancel=${this.#onPointerCancel}
                 @pointermove=${this.#onPointerMove}
                 @click=${this.#onClick}
             >
                 ${this.showNick && !own && author
                     ? html`<div class="nick" style="--hue:${hueOf(m.from_jid || author)}">${author}</div>`
                     : nothing}
-                ${m.forward_author && !m.retracted ? this.#forwarded(m) : nothing}
+                ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${m.reply_body && !m.retracted
                     ? html`<button class="quote" title="Go to the message" @click=${this.#gotoReply}>
                           <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
@@ -377,10 +408,15 @@ export class AimMessageRow extends LitElement {
         return html`<div class="body">${markup(text, m.content?.formatting ?? [], this.marks)}</div>`;
     }
 
-    /** "Forwarded from %1, %2", the date in seconds as `forward_date` is. */
+    /**
+     * "Forwarded from %1, %2", the date in seconds as `forward_date` is. The
+     * name is the page's when it has one, else tacky's (the roster name, or
+     * the JID again), else the bare JID on its own.
+     */
     #forwarded(m: Message) {
         const when = m.forward_date ? `, ${stamp(m.forward_date * 1_000_000)}` : '';
-        return html`<div class="forwarded">Forwarded from ${m.forward_author}${when}</div>`;
+        const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
+        return html`<div class="forwarded">Forwarded from ${who}${when}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------
@@ -392,7 +428,10 @@ export class AimMessageRow extends LitElement {
 
     /**
      * A touch that rests is a long press: the menu, with the message
-     * selected on the way (`armSelection`). A mouse has the right button.
+     * selected on the way (`armSelection`). A touch that travels left is
+     * the reply swipe (`ChatBubble.qml`'s DragHandler). Touch only for both:
+     * a mouse has the right button for the menu, and its drag belongs to
+     * the body's text selection.
      */
     #onPointerDown(e: PointerEvent) {
         if (e.pointerType !== 'touch') return;
@@ -402,11 +441,57 @@ export class AimMessageRow extends LitElement {
             this.#press = undefined;
             this.#menu(x, y, true);
         }, LONG_PRESS_MS);
+        if (this.message && !this.message.retracted && !this.selecting) {
+            this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
+        }
     }
 
     #onPointerMove(e: PointerEvent) {
+        const sw = this.#swipe;
+        if (sw && e.pointerId === sw.id) {
+            const dx = e.clientX - sw.x;
+            const dy = e.clientY - sw.y;
+            if (!sw.decided && Math.hypot(dx, dy) > SLOP_PX) {
+                // Settled once, on the first clear movement: sideways is the
+                // swipe, anything else is the list scrolling and this stands down.
+                sw.decided = true;
+                if (Math.abs(dx) <= Math.abs(dy) || dx > 0) {
+                    this.#swipe = null;
+                } else {
+                    this.swiping = true;
+                    (e.currentTarget as Element | null)?.setPointerCapture?.(sw.id);
+                }
+                this.#cancelPress();
+            }
+            if (this.#swipe?.decided) {
+                sw.pull = Math.max(0, Math.min(-dx, REPLY_PULL_MAX_PX));
+                this.requestUpdate();
+                return;
+            }
+        }
         // A finger that travels is scrolling, not pressing.
         if (this.#press && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) this.#cancelPress();
+    }
+
+    /** Letting go past the commit answers the message; short of it, the row snaps back. */
+    #onPointerUp = (e: PointerEvent) => {
+        this.#cancelPress();
+        const sw = this.#swipe;
+        if (!sw || e.pointerId !== sw.id) return;
+        const commit = sw.decided && sw.pull >= REPLY_COMMIT_PX;
+        this.#endSwipe();
+        if (commit && this.message) this.#fire('swipe-reply', { ts: this.message.timestamp });
+    };
+
+    #onPointerCancel = () => {
+        this.#cancelPress();
+        this.#endSwipe();
+    };
+
+    #endSwipe() {
+        this.#swipe = null;
+        this.swiping = false;
+        this.requestUpdate();
     }
 
     #cancelPress = () => {

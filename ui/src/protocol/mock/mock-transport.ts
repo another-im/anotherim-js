@@ -670,3 +670,4 @@ function origin(): string {
     return typeof location === 'undefined' ? 'http://localhost' : location.origin;
 }
 
+                pinned: 0,

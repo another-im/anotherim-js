@@ -283,7 +283,13 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 
 ### B5. Contact-request card — see D2.
 
-Pins, archive and mute: **the Qt client has none**, so there is no gap.
+### B5. Pinned chats and the list's keys — size S
+- **Qt behaviour (be07459):** "Pin chat" / "Unpin chat" on the row menu and the chat header's menu. Pinned rows sort first, in pin order, under either sort, with a pin glyph. Ctrl+Tab / Ctrl+Shift+Tab step through the list as shown (wrapping), Alt+1..Alt+9 open its first nine rows; the search box narrows what both reach.
+- **Qt files:** `ChatRowMenu.qml`, `ConversationsPage.qml`, `ShellWindow.qml`, `backend/ChatListModel.cpp` (`pinChat`, `unpinChat`, `lessThan`), `backend/ChatListFilter.cpp` (`lessThan`, `stepRow`).
+- **Frames:** `chatlist pin {acc, jid}` and `chatlist unpin {acc, jid}` as notifies (they reply, but with nothing the `<Item>` events do not say). Every `chat_entry` carries `pinned`: its 1-based place in the pinned run, 0 otherwise; every row whose place moved is re-emitted. Device-local (tacky's `chatlist_pinned` setting).
+- **Status:** done. `chatActions.pin/unpin`, `byPin` ahead of either sort in `ordered()`, the glyph in `chat-list.ts`, the entry in `contacts.ts` on both menus. The keys are `state/keys.ts` (`stepChat`, `nthChat`, `ChatKeys`) bound in `views/chat-keys.ts` through the shell's existing `dispatchShortcut`; the list's filter now lives in `chatActions.filter` so the keys walk the rows the reader sees. A browser may keep Ctrl+Tab and Alt+digit for its own tabs; the desktop shell delivers them.
+
+Archive and mute: **the Qt client has none**, so there is no gap.
 
 ---
 
@@ -321,20 +327,20 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - Row fields: `reply_body`, `reply_author_jid`, `reply_id`, `reply_to`.
   - Jump: `message gotoReply {acc, chat, limit:50, tag:"<chat>/goto", reply_id, reply_to}` → `{anchor, messages}`. `anchor == 0` means not found. When the anchor is not already on screen, replace the window with `messages`.
 - **JS:** partial. It shows "in reply to <time>" from `reply_to_ts` only. No reply action, no `reply_to_ts` on send, no preview, no jump.
-- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. Deviation: in a room the banner names the author, not the room as Qt's does.
+- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. A touch that drags the bubble left past 48 px (`replyCommit`) answers it too (`swipe-reply` in `message-row.ts`); a mouse drag stays text selection. Deviation: in a room the banner names the author, not the room as Qt's does.
 
 ### C3. Edit own message — size S
 - **Qt behaviour:** "Edit" on your own non-retracted rows puts the body in the composer with an "Editing message" banner; sending sends an edit. The bubble shows "edited".
 - **Frames:** `message edit {acc, chat, timestamp, body}` — notify. The result arrives as `message Edited {message}`.
 - **Qt files:** `ChatBubble.qml`, `ChatPage.qml` (`startEdit`), `backend/ChatSession.cpp`, `backend/ChatModel.cpp`.
 - **JS:** partial. It renders the `edited` flag and handles `<Edited>`, but there is no UI to edit.
-- **Status:** done: Edit on own non-retracted rows, "Editing message" banner, the displaced draft stashed and given back (`state/drafts.ts`).
+- **Status:** done: Edit on own non-retracted rows (bubble menu and selection bar), "Editing message" banner, the displaced draft stashed and given back (`state/drafts.ts`). Composer keys as in be07459: Up in an empty field edits our newest editable message (`newestOwnEditable`, nothing while the window is off the tail), Down on the last line of an edit cancels it and restores the stash, Escape cancels the edit, else the reply. Down reads lines as typed, not as wrapped, which a textarea cannot report.
 
 ### C4. Delete (retract) — size S
 - **Qt behaviour:** "Delete" on your own non-retracted messages, 1:1 chats only (hidden in rooms). A confirm dialog: "Delete this message? This cannot be undone." The tombstone reads "This message was deleted".
 - **Frames:** `message retract {acc, chat, timestamp}` → `message Retracted`.
 - **JS:** partial. It renders the tombstone but has no action.
-- **Status:** done: own, non-retracted, 1:1 only; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
+- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.
@@ -357,7 +363,7 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt files:** `ForwardSheet.qml` (WIP, untracked), `ChatPage.qml`, `ChatBubble.qml`, `backend/ChatModel.cpp` (`forward`), plus the roles `ForwardAuthorRole` and `ForwardDateRole`.
 - **Frames:** `message forward {acc, chat, timestamp, to:<target jid>}` — notify. Row fields: `forward_author` (string) and `forward_date` (seconds).
 - **JS:** missing.
-- **Status:** done: "Forward…" opens sheet kind `forward` (the other chats), which sends `message forward {acc, chat, timestamp, to}`; the bubble reads "Forwarded from %1, %2" from `forward_author` / `forward_date` (seconds).
+- **Status:** done: "Forward…" opens sheet kind `forward` (the other chats), which sends `message forward {acc, chat, timestamp, to}`; the bubble reads "Forwarded from %1, %2" from `forward_author` / `forward_date` (seconds), and for a row with only `forward_from` the JID goes through the same names as a reply header ("You" for our own). The list previews a forward as "Forwarded: …" and a note as "Voice message" / "Video message" (e95c821).
 
 ### C8. Message markup (XEP-0393 spans) — size S
 - **Qt behaviour:** draws `content.formatting` spans (`bold`, `italic`, `overstrike`, `monospace`, `preformatted`, `quote`) over the body, which already has its styling characters removed. Offsets count Unicode code points. Search matches are drawn as an extra `match` span. No link detection.

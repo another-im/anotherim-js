@@ -159,6 +159,10 @@ function sentAgain(args: Record<string, unknown>, ctx: MockContext) {
 mockHandler('message.resend', sentAgain);
 mockHandler('message.retryUpload', sentAgain);
 
+function forwardName(jid: string): string {
+    return ROSTER.find((r) => r.jid === jid)?.name || jid;
+}
+
 /** Stored in the target with the forward header, as tacky's `forward` does. */
 mockHandler('message.forward', (args, ctx) => {
     const m = row(ctx, args.timestamp);
@@ -174,7 +178,10 @@ mockHandler('message.forward', (args, ctx) => {
         reply_to_ts: 0,
         reactions: {},
         server_status: '',
-        forward_author: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0],
+        // As tacky flattens the header: the roster name when it has one,
+        // else the JID again, with the JID on its own beside it.
+        forward_author: forwardName(m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!),
+        forward_from: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!,
         forward_date: Math.floor(m.timestamp / 1_000_000),
         content: m.content,
     };

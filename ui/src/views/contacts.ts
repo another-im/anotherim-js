@@ -26,6 +26,23 @@ contribute('chat-row', 100, ({ chat }, store) => [
     !chat.groupchat && { label: 'Start call', icon: 'call', run: () => store.startCall(chat.jid) },
 ]);
 
+/*
+ * One entry that flips: the row is pinned or it is not, and offering the
+ * other verb greyed out would say nothing the glyph does not. The same
+ * entry sits on the chat header's menu, for whoever is there.
+ */
+function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+    const actions = chatActions(store);
+    const pinned = (chat.pinned ?? 0) > 0;
+    return {
+        label: pinned ? 'Unpin chat' : 'Pin chat',
+        icon: 'pushPin',
+        run: () => (pinned ? actions.unpin(acc, chat.jid) : actions.pin(acc, chat.jid)),
+    };
+}
+
+contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
+
 contribute('chat-row', 200, ({ acc, chat }, store) => {
     if (!chat.groupchat) return [];
     const actions = chatActions(store);
@@ -158,4 +175,5 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: 'Room details\u2026', icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
         : { label: 'Details\u2026', icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+    pinEntry(acc, chat, store),
 ]);
