@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.6.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          The Tauri shell runs calls on libwebrtc; the backend picker and
+          setting are gone. A short authentication string with its
+          emoji beside the OMEMO verdict in the call window. WebXDC apps
+          (XEP-0491) in chats. Pictures, sounds and videos play in the
+          bubbles: an inline video player, a seekable sound player, a
+          full-screen image viewer (the Qt client). Servers keep the message
+          archive in PostgreSQL.
+        </p>
+      </description>
+    </release>
     <release version="0.5.0-alpha1" date="2026-09-23">
       <description>
         <p>
