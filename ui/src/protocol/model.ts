@@ -541,6 +541,20 @@ export interface CallRow {
     encryption?: string;
     /** The sealing device's trust (`undecided|trusted|...`) when `encryption` is `omemo`. */
     omemo_trust?: string;
+    /**
+     * The short authentication string once both DTLS fingerprints are known
+     * (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the
+     * emoji and names they stand for, in order. Empty before.
+     */
+    sas?: number[];
+    sas_emoji?: string[];
+    sas_names?: string[];
+}
+
+/** One emoji of a call's SAS, as the two ends read it aloud. */
+export interface SasEmoji {
+    emoji: string;
+    name: string;
 }
 
 /**

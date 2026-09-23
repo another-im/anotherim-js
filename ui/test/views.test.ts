@@ -613,6 +613,7 @@ describe('calls in the chat view', () => {
         cameraOff: false,
         encryption: 'none',
         trust: '',
+        sas: [],
         startedAt: 0,
         endedReason: '',
         warning: '',

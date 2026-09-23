@@ -558,6 +558,40 @@ describe('the verification verdict', () => {
         expect(transport.notifies('calls', 'localDescription')).toEqual([]);
     });
 
+    it('takes the emoji from <Security>, with the verdict as it stands, and from a list row', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]!.sas).toEqual([]);
+        transport.emit('calls', 'Security', {
+            acc: ACC,
+            sid,
+            encryption: 'none',
+            device: '',
+            fingerprint: '',
+            trust: '',
+            sas: [0, 63],
+            sas_emoji: ['\u{1F436}', '\u{1F4CC}'],
+            sas_names: ['Dog', 'Pin'],
+            dtls_local: 'AA:BB',
+            dtls_remote: 'CC:DD',
+        });
+        expect(calls()[sid]).toMatchObject({
+            encryption: 'none',
+            trust: '',
+            sas: [
+                { emoji: '\u{1F436}', name: 'Dog' },
+                { emoji: '\u{1F4CC}', name: 'Pin' },
+            ],
+        });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'omemo', device: 1, fingerprint: '', trust: 'trusted', sas: [1], sas_emoji: ['x'], sas_names: ['Cat'] });
+        expect(calls()[sid]).toMatchObject({ encryption: 'omemo', trust: 'trusted', sas: [{ emoji: 'x', name: 'Cat' }] });
+
+        eng.seed(ACC, [
+            { sid: 'r', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '', sas: [2], sas_emoji: ['y'], sas_names: ['Lion'] },
+        ]);
+        expect(calls()['r']!.sas).toEqual([{ emoji: 'y', name: 'Lion' }]);
+    });
+
     it('survives the state changes that follow it', async () => {
         const { transport, eng, calls } = await engine();
         const sid = await eng.start(ACC, 'pavel@example.test');

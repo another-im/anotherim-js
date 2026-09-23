@@ -1,7 +1,7 @@
 import type { TackyApi } from '../protocol/api.js';
 import { BackendError } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { CallRow, IceServer } from '../protocol/model.js';
+import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 
 /**
  * Calls, and the peer connection behind each one.
@@ -72,6 +72,13 @@ export interface Call {
     encryption: 'none' | 'omemo';
     /** The sealing device's trust word (`undecided`, `trusted`, ...); '' with `none`. */
     trust: string;
+    /**
+     * The short authentication string, once both DTLS fingerprints are known
+     * (`<Security>`): seven emoji the two ends compare aloud, which catch a
+     * fingerprint swapped in the signalling whether or not OMEMO sealed it.
+     * Empty until then.
+     */
+    sas: SasEmoji[];
     /** What the peer sends; null until the first track. */
     remoteStream: MediaStream | null;
     /** Our own camera, for the self-view; null for an audio call. */
@@ -365,6 +372,7 @@ export class Calls {
                 video: Boolean(row.video_local || row.video_remote),
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
                 trust: row.encryption === 'omemo' ? str(row.omemo_trust) : '',
+                sas: sasOf(row.sas_emoji, row.sas_names),
             });
         }
     }
@@ -422,6 +430,16 @@ export class Calls {
                         ? { ...c, encryption: 'omemo', trust: str(args.trust) }
                         : { ...c, encryption: 'none', trust: '' },
                 );
+                return;
+            case 'Security':
+                // Both fingerprints known: the emoji, with the verdict as it
+                // stands (`none` for a fingerprint that came in the clear).
+                this.#update(sid, (c) => ({
+                    ...c,
+                    encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
+                    trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
+                    sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
+                }));
                 return;
             case 'MediaOpen':
                 this.#update(sid, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
@@ -679,6 +697,7 @@ function blank(sid: string, acc: string): Call {
         warning: '',
         encryption: 'none',
         trust: '',
+        sas: [],
         remoteStream: null,
         localStream: null,
     };
@@ -711,4 +730,11 @@ function bool(v: JsonValue | undefined): boolean {
 
 function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
+}
+
+/** The SAS as the wire carries it (two parallel lists) into one list of emoji with names. */
+export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {
+    if (!Array.isArray(emoji)) return [];
+    const n = Array.isArray(names) ? names : [];
+    return emoji.map((e, i) => ({ emoji: String(e), name: typeof n[i] === 'string' ? (n[i] as string) : '' }));
 }

@@ -145,6 +145,23 @@ describe('<aim-call-card>, the parts calls added', () => {
         expect(el.shadowRoot!.querySelector('.lock')!.textContent!.trim()).toBe('');
     });
 
+    it('draws the SAS emoji while the call is up, with the names to read aloud in the title', async () => {
+        const el = await mount(new AimCallCard());
+        el.peer = 'pavel@another.im';
+        el.callState = 'active';
+        el.sas = [
+            { emoji: '\u{1F436}', name: 'Dog' },
+            { emoji: '\u{1F4CC}', name: 'Pin' },
+        ];
+        await el.updateComplete;
+        const sas = el.shadowRoot!.querySelector('.sas')!;
+        expect(sas.textContent!.replace(/\s+/g, '')).toBe('\u{1F436}\u{1F4CC}');
+        expect(sas.getAttribute('title')).toBe('Compare with pavel: Dog, Pin');
+        el.callState = 'ended';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.sas')).toBeNull();
+    });
+
     it('offers "Call again" once the call is over, to a peer who can take one', async () => {
         for (const state of ['ended', 'failed'] as const) {
             const el = await mount(new AimCallCard());

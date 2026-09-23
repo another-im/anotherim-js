@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import type { SasEmoji } from '../protocol/model.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -115,6 +116,18 @@ export class AimCallCard extends LitElement {
                 font-variant-numeric: tabular-nums;
             }
 
+            /* The SAS: the emoji both ends read aloud, drawn while the call
+               is up; the names are the title, for the reading. */
+            .sas {
+                display: inline-flex;
+                gap: 2px;
+                margin-top: 2px;
+                font-size: 15px;
+                line-height: 1.2;
+                letter-spacing: 1px;
+                cursor: help;
+            }
+
             .card--failed .status {
                 color: var(--negative);
             }
@@ -227,6 +240,8 @@ export class AimCallCard extends LitElement {
     @property({ type: String }) encryption: 'none' | 'omemo' = 'none';
     /** The sealing device's trust word, for the badge's colour and title. */
     @property({ type: String }) trust = '';
+    /** The short authentication string, once both fingerprints are known (`Call.sas`). */
+    @property({ attribute: false }) sas: SasEmoji[] = [];
 
     @state() private tick = 0;
 
@@ -288,6 +303,7 @@ export class AimCallCard extends LitElement {
                 <div class="info">
                     <div class="name">${name}${this.#lock()}</div>
                     <div class="status">${this.#status()}</div>
+                    ${this.#sas()}
                     ${this.warning ? html`<div class="status warning">${this.warning}</div>` : nothing}
                 </div>
                 <div class="actions">${this.#actions()}</div>
@@ -318,6 +334,19 @@ export class AimCallCard extends LitElement {
                   ? ['lock--unverified', 'Encrypted end to end; the OMEMO key is not verified yet']
                   : ['lock--untrusted', `Encrypted end to end; the OMEMO key is ${this.trust || 'of unknown trust'}`];
         return html`<span class="lock ${cls}" title=${title} role="img" aria-label=${title}>${icon('lock', 14)}</span>`;
+    }
+
+    /**
+     * The emoji the two ends compare aloud, once both DTLS fingerprints are
+     * known and while the call is up: a fingerprint swapped in the
+     * signalling shows as a different row on the other side.
+     */
+    #sas() {
+        if (!this.sas.length || (this.callState !== 'active' && this.callState !== 'connecting')) return nothing;
+        const names = this.sas.map((e) => e.name).join(', ');
+        return html`<div class="sas" role="img" aria-label=${`Security emoji: ${names}`} title=${`Compare with ${shortJid(this.peer)}: ${names}`}>
+            ${this.sas.map((e) => html`<span>${e.emoji}</span>`)}
+        </div>`;
     }
 
     #status(): string {

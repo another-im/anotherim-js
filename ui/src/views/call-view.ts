@@ -103,6 +103,55 @@ export class AimCallView extends LitElement {
                 color: var(--negative);
             }
 
+            /* The verdict and the SAS (state/calls.ts): the lock's word, then
+               the seven emoji with their names under them, and the sentence
+               that says what to do with them. */
+            .verdict {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                margin-top: 6px;
+                font-size: var(--font-size-small);
+                color: var(--positive);
+            }
+
+            .verdict--unverified {
+                color: var(--warning);
+            }
+
+            .verdict--untrusted {
+                color: var(--negative);
+            }
+
+            .sas {
+                display: flex;
+                justify-content: center;
+                gap: 10px;
+                margin-top: 10px;
+            }
+
+            .sas span {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                font-size: 28px;
+                line-height: 1.1;
+            }
+
+            .sas small {
+                font-size: var(--font-size-tiny, 11px);
+                color: var(--text-dim);
+            }
+
+            .compare {
+                margin-top: 6px;
+                max-width: 36ch;
+                text-align: center;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
             .why {
                 color: var(--warning);
                 font-size: var(--font-size-small);
@@ -218,9 +267,35 @@ export class AimCallView extends LitElement {
             <span class="peer" title=${c.peer}>${c.peer}</span>
             <div class="status ${c.state === 'failed' ? 'status--failed' : ''}">${callWindowStatus(c)}</div>
             ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
+            ${terminal ? nothing : this.#security(c)}
             ${terminal ? nothing : this.#devices(c)}
             <div class="buttons">${this.#buttons(c, terminal)}</div>
         `;
+    }
+
+    /**
+     * What the call's security amounts to, in words and pictures. The lock's
+     * word says how the peer's DTLS fingerprint reached us -- sealed with an
+     * OMEMO key the user trusts, with one not yet verified, or not sealed at
+     * all -- and the emoji are the short authentication string both ends
+     * derive from the two fingerprints: read aloud and compared, they catch
+     * a fingerprint swapped on the way whatever the seal.
+     */
+    #security(c: Call) {
+        const verdict =
+            c.encryption !== 'omemo'
+                ? nothing
+                : c.trust === 'trusted'
+                  ? html`<div class="verdict">${icon('lock', 14)} Verified with a trusted OMEMO key</div>`
+                  : c.trust === 'undecided'
+                    ? html`<div class="verdict verdict--unverified">${icon('lock', 14)} Encrypted; the OMEMO key is not verified yet</div>`
+                    : html`<div class="verdict verdict--untrusted">${icon('lock', 14)} Encrypted; the OMEMO key is ${c.trust || 'of unknown trust'}</div>`;
+        if (!c.sas.length) return verdict;
+        return html`${verdict}
+            <div class="sas" role="img" aria-label=${`Security emoji: ${c.sas.map((e) => e.name).join(', ')}`}>
+                ${c.sas.map((e) => html`<span>${e.emoji}<small>${e.name}</small></span>`)}
+            </div>
+            <div class="compare">Compare these with ${shortJid(c.peer)}. If they differ, someone is between you.</div>`;
     }
 
     #read(s: AppState) {
