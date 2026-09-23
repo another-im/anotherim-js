@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { messageAttachments, messageBody } from '../protocol/model.js';
+import { isVoiceNote, messageAttachments, messageBody } from '../protocol/model.js';
+import './voice-note.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf, stamp } from './format.js';
 import { markup, markupStyles } from './markup.js';
@@ -208,6 +209,19 @@ export class AimMessageRow extends LitElement {
              * Sized so the bubble does not jump when the picture arrives: a
              * placeholder of the same width is drawn while it is on its way.
              */
+            /* A video note is round and fixed-size, as it was recorded. */
+            .round {
+                display: grid;
+                place-items: center;
+                width: 200px;
+                height: 200px;
+                border-radius: 50%;
+                object-fit: cover;
+                overflow: hidden;
+                background: var(--background2);
+                color: var(--text-dim);
+            }
+
             .shot {
                 display: block;
                 margin-top: 4px;
@@ -437,6 +451,15 @@ export class AimMessageRow extends LitElement {
     #attachment(a: Attachment) {
         const t = this.transfers[a.url];
         if (a.type === 'image') return this.#picture(a, t);
+        if (isVoiceNote(a)) {
+            return html`<aim-voice-note
+                .src=${t?.state === 'done' ? t.src : ''}
+                .state=${t?.state ?? ''}
+                .duration=${a.duration ?? 0}
+                @want-load=${() => this.#load(a)}
+            ></aim-voice-note>`;
+        }
+        if (a.kind === 'video_note') return this.#videoNote(a, t);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
@@ -452,6 +475,19 @@ export class AimMessageRow extends LitElement {
                         ${t?.state === 'failed' ? 'Retry' : 'Download'}
                     </button>`}
         </div>`;
+    }
+
+    /**
+     * A round video note, played in place once fetched, as the Qt client
+     * plays one inside its bubble; a tap fetches it first.
+     */
+    #videoNote(a: Attachment, t: Transfer | undefined) {
+        if (t?.state === 'done') {
+            return html`<video class="round" src=${t.src} controls playsinline preload="metadata"></video>`;
+        }
+        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${t?.state === 'active'}>
+            ${icon('playArrow', 32)}<span class="sr-only">Play video note</span>
+        </button>`;
     }
 
     /**

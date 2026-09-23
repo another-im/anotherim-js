@@ -39,6 +39,9 @@ export interface PendingUpload {
 export interface UploadHooks {
     onProgress?: (p: Progress) => void;
     signal?: AbortSignal;
+    /** A recorded note: sent as one, with its length (ms). */
+    kind?: 'voice' | 'video_note';
+    duration?: number;
 }
 
 /**
@@ -117,6 +120,8 @@ export async function uploadAndSend(
         thumb: thumb?.dataUrl,
         thumbWidth: thumb?.width,
         thumbHeight: thumb?.height,
+        kind: hooks.kind,
+        duration: hooks.duration,
     });
     return url;
 }

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { messagePreview, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { chatActions, roomStatusLine } from '../state/chat-actions.js';
+import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { shortJid, stamp } from './format.js';
 import { openMenu } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
@@ -48,6 +49,72 @@ export class AimChatList extends LitElement {
             header {
                 padding: 10px var(--gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            /* The account being shown, with its connection as a dot:
+               ConversationsPage.qml's header badge. */
+            .title {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 10px;
+            }
+
+            .badge-btn {
+                position: relative;
+                display: grid;
+                place-items: center;
+                width: 38px;
+                height: 38px;
+                border-radius: 8px;
+                flex: 0 0 auto;
+            }
+
+            .badge-btn:hover {
+                background: var(--menu-hover);
+            }
+
+            .badge-btn .state {
+                position: absolute;
+                right: 1px;
+                bottom: 1px;
+                width: 11px;
+                height: 11px;
+                border-radius: 50%;
+                border: 2px solid var(--surface);
+                background: var(--text-dim);
+            }
+
+            .state--good {
+                background: var(--positive) !important;
+            }
+
+            .state--busy {
+                background: var(--warning) !important;
+            }
+
+            .state--bad {
+                background: var(--negative) !important;
+            }
+
+            .heading {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .heading strong {
+                font-size: 18px;
+                line-height: 1.2;
+            }
+
+            .heading span {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .search {
@@ -200,11 +267,15 @@ export class AimChatList extends LitElement {
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     /** Set when a long press opened the menu, so the click that ends it opens no chat. */
     #swallowClick = false;
+    #offAccounts: (() => void) | undefined;
 
     override willUpdate(changed: Map<string, unknown>) {
         if (changed.has('store')) {
             this.#unsubscribe?.();
+            this.#offAccounts?.();
             this.#unsubscribe = this.store ? chatActions(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            // The header's dot follows the account's connection.
+            this.#offAccounts = this.store ? accountsState(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -212,13 +283,44 @@ export class AimChatList extends LitElement {
         super.disconnectedCallback();
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
+        this.#offAccounts?.();
+        this.#offAccounts = undefined;
         this.#cancelPress();
+    }
+
+    /**
+     * "Chats", the account, and its badge. On a phone, where the rail may be
+     * out of view, the dot is the only standing sign of a dropped connection;
+     * a click opens the account's menu, as the rail's badge does.
+     */
+    #title() {
+        const acc = this.acc;
+        const a = this.store ? accountsState(this.store) : null;
+        const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
+        const tone = stateTone(state, enabled, known);
+        const words = stateText(state, enabled, known);
+        return html`<div class="title">
+            <button
+                class="badge-btn"
+                title=${`${acc} \u2014 ${words}`}
+                @click=${(e: MouseEvent) => {
+                    const r = (e.currentTarget as Element).getBoundingClientRect();
+                    if (this.store) openMenu(this.store, 'account', { acc }, { x: r.left, y: r.bottom + 4 }, { title: acc, subtitle: words });
+                }}
+            >
+                <aim-avatar style="--size:32px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
+                <span class="state state--${tone}"></span>
+                <span class="sr-only">Accounts</span>
+            </button>
+            <span class="heading"><strong>Chats</strong><span>${acc}</span></span>
+        </div>`;
     }
 
     override render() {
         const rows = this.#filtered();
         return html`
             <header>
+                ${this.acc ? this.#title() : nothing}
                 <label class="sr-only" for="chat-filter">Filter conversations</label>
                 <input
                     id="chat-filter"

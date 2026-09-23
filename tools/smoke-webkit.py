@@ -326,6 +326,11 @@ SCREENS = [
         ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
+    ('voice note', 1100, 720, [
+        OPEN_PAVEL,
+        ('a voice note draws as a player', f"{ROWS}.some((r) => r.shadowRoot.querySelector('aim-voice-note'))"),
+        ('with its length, and a round play button', f"(() => {{ const v = {ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).shadowRoot; const b = v.querySelector('.play').getBoundingClientRect(); return v.querySelector('.time').textContent.trim() === '0:07' && b.width === 36 && b.height === 36; }})()"),
+    ]),
     ('phone', 380, 720, [
         f"{LIST}.querySelectorAll('li button')[0].click()",
         ('one pane: the list gives way to the chat', f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).display === 'none'"),

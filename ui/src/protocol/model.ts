@@ -267,6 +267,19 @@ export interface Attachment {
     /** The **thumbnail's** size, as XEP-0264 defines those attributes. */
     thumb_width: number;
     thumb_height: number;
+    /** `voice` or `video_note` for a recorded note, '' for any other file. */
+    kind?: string;
+    /** A note's length, in milliseconds. */
+    duration?: number;
+}
+
+/**
+ * A voice note: marked as one, or -- from a client that does not mark them --
+ * audio that knows its length. `MessageAttachment.qml`'s test, so both
+ * clients draw the same rows as players.
+ */
+export function isVoiceNote(a: Pick<Attachment, 'kind' | 'mime' | 'type' | 'duration'>): boolean {
+    return a.kind === 'voice' || ((a.type === 'audio' || a.mime.startsWith('audio/')) && (a.duration ?? 0) > 0);
 }
 
 /**

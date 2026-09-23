@@ -318,6 +318,10 @@ export class TackyApi {
             thumb?: string;
             thumbWidth?: number;
             thumbHeight?: number;
+            /** `voice` for a recorded note; the backend marks the share with it. */
+            kind?: 'voice' | 'video_note';
+            /** The note's length in milliseconds. */
+            duration?: number;
         },
     ): void {
         this.backend.notify('message', 'sendFile', {
@@ -330,6 +334,7 @@ export class TackyApi {
             thumb: share.thumb ?? '',
             'thumb-width': share.thumbWidth ?? 0,
             'thumb-height': share.thumbHeight ?? 0,
+            ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
         });
     }
 
@@ -579,9 +584,14 @@ export class TackyApi {
         this.backend.notify('log', 'setnativelevel', { level });
     }
 
-    /** What the native loggers are set to; an error means there are none here. */
-    logGetNativeLevel(): Promise<string> {
-        return this.backend.request<string>('log', 'getnativelevel', {});
+    /**
+     * What one native logger is set to; an error means there are none here.
+     * `source` is required (jlog.tcl answers "-source is required" without
+     * it), and libdatachannel is the one every a/v build has -- the one the
+     * Qt client asks about too.
+     */
+    logGetNativeLevel(source = 'libdatachannel'): Promise<string> {
+        return this.backend.request<string>('log', 'getnativelevel', { source });
     }
 
     /** Put a line of the frontend's own into the backend's log. */

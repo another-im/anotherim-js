@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { VoiceRecorder } from '../state/voice-recorder.js';
 
 /** The strip over the field: what is being answered, or that an edit is up. */
 export interface ComposerBanner {
@@ -76,6 +77,10 @@ export class AimComposer extends LitElement {
                 overflow-y: auto;
             }
 
+            textarea[hidden] {
+                display: none;
+            }
+
             textarea:focus-visible {
                 border-color: var(--accent);
                 outline: none;
@@ -99,6 +104,75 @@ export class AimComposer extends LitElement {
             .send:disabled {
                 opacity: 0.45;
                 cursor: default;
+            }
+
+            /* The voice note: the mic in place of Send, and the bar that
+               replaces the text box while it records. */
+            .mic {
+                position: relative;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                display: grid;
+                place-items: center;
+                flex: 0 0 auto;
+                touch-action: none;
+            }
+
+            .mic--on {
+                background: var(--negative);
+            }
+
+            .mic .ring {
+                position: absolute;
+                inset: -4px;
+                border-radius: 50%;
+                border: 3px solid var(--negative);
+                opacity: 0.5;
+                transform: scale(var(--level, 1));
+                pointer-events: none;
+            }
+
+            .recording {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 9px 14px;
+                border-radius: 20px;
+                background: var(--field);
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .recording .dot {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                background: var(--negative);
+                flex: 0 0 auto;
+            }
+
+            .recording .time {
+                color: var(--text-primary);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .recording .hint {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .voice-error {
+                margin: 0 var(--gutter) 6px;
+                color: var(--negative);
+                font-size: var(--font-size-small);
             }
 
             .attach {
@@ -276,6 +350,17 @@ export class AimComposer extends LitElement {
     /** The OMEMO padlock, or null where there is none to draw (a room, or not known yet). */
     @property({ attribute: false }) lock: ComposerLock | null = null;
 
+    /** Offer the mic when there is nothing to send and a recorder exists. */
+    @property({ type: Boolean }) voice = false;
+
+    @state() private rec: { since: number; level: number; locked: boolean } | null = null;
+
+    @state() private voiceError = '';
+
+    #recorder: VoiceRecorder | null = null;
+    #tick: ReturnType<typeof setInterval> | undefined;
+    #pressedAt = 0;
+
     @state() private draft = '';
 
     #pressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -299,7 +384,9 @@ export class AimComposer extends LitElement {
 
     override render() {
         const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing);
+        const mic = this.voice && !this.editing && !canSend && !this.disabled;
         return html`${this.#banner()} ${this.#tray()}
+            ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             <form
             @submit=${this.#onSubmit}
             @dragover=${this.#onDragOver}
@@ -312,7 +399,9 @@ export class AimComposer extends LitElement {
             <button class="attach" type="button" ?disabled=${this.disabled} title="Attach a file" @click=${this.#pick}>
                 ${icon('attachFile')}<span class="sr-only">Attach a file</span>
             </button>
+            ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
+                ?hidden=${!!this.rec}
                 id="draft"
                 rows="1"
                 placeholder=${this.placeholder}
@@ -322,10 +411,128 @@ export class AimComposer extends LitElement {
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
-            <button class="send" type="submit" ?disabled=${this.disabled || !canSend} title="Send">
+            ${mic || this.rec ? this.#micButton() : html`<button class="send" type="submit" ?disabled=${this.disabled || !canSend} title="Send">
                 ${icon('send')}<span class="sr-only">Send</span>
-            </button>
+            </button>`}
         </form>`;
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#recorder?.cancel();
+        clearInterval(this.#tick);
+    }
+
+    #recordingBar(r: { since: number; locked: boolean }) {
+        const secs = Math.floor((Date.now() - r.since) / 1000);
+        return html`<div class="recording" role="status">
+            <span class="dot"></span>
+            <span class="time">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
+            <span class="hint">${r.locked ? 'Recording' : 'Release to send, slide away to cancel'}</span>
+            ${r.locked
+                ? html`<button class="btn btn--quiet" type="button" @click=${() => this.#stopVoice(false)}>Cancel</button>`
+                : nothing}
+        </div>`;
+    }
+
+    /**
+     * Hold to record, release to send, slide off (or Esc) to cancel -- the
+     * mic of `ChatPage.qml`. A tap too short to be a note locks the
+     * recording instead, for a mouse or a keyboard, and the same button then
+     * sends it.
+     */
+    #micButton() {
+        const on = !!this.rec;
+        const level = this.rec ? 1 + this.rec.level * 0.35 : 1;
+        return html`<button
+            class="mic ${on ? 'mic--on' : ''}"
+            type="button"
+            title=${on ? (this.rec?.locked ? 'Send the voice note' : 'Recording') : 'Hold to record a voice note'}
+            @pointerdown=${this.#micDown}
+            @pointerup=${this.#micUp}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key === 'Escape' && this.rec) {
+                    e.stopPropagation();
+                    void this.#stopVoice(false);
+                }
+            }}
+            @click=${(e: MouseEvent) => {
+                // A keyboard press (detail 0) toggles: start locked, then send.
+                if (e.detail !== 0) return;
+                if (this.rec) void this.#stopVoice(true);
+                else void this.#startVoice(true);
+            }}
+        >
+            ${on ? html`<span class="ring" style="--level:${level}"></span>` : nothing}
+            ${icon(on && this.rec?.locked ? 'send' : 'mic')}<span class="sr-only">Voice note</span>
+        </button>`;
+    }
+
+    #micDown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        if (this.rec?.locked) return;
+        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        this.#pressedAt = Date.now();
+        void this.#startVoice(false);
+    };
+
+    #micUp = (e: PointerEvent) => {
+        const held = Date.now() - this.#pressedAt;
+        this.#pressedAt = 0;
+        if (!this.rec) return;
+        // Released away from the button: the slide that cancels. The pointer
+        // is captured, so this is where it ended, not where it left.
+        const r = (e.currentTarget as Element).getBoundingClientRect();
+        const off = e.clientX < r.left - 24 || e.clientX > r.right + 24 || e.clientY < r.top - 24 || e.clientY > r.bottom + 24;
+        if (off && !this.rec.locked) {
+            void this.#stopVoice(false);
+            return;
+        }
+        if (this.rec.locked) {
+            void this.#stopVoice(true);
+            return;
+        }
+        if (held < 400) {
+            this.rec = { ...this.rec, locked: true };
+            return;
+        }
+        void this.#stopVoice(true);
+    };
+
+    async #startVoice(locked: boolean) {
+        this.voiceError = '';
+        const recorder = new VoiceRecorder();
+        this.#recorder = recorder;
+        recorder.onLevel = (level) => {
+            if (this.rec) this.rec = { ...this.rec, level };
+        };
+        this.rec = { since: Date.now(), level: 0, locked };
+        this.#tick = setInterval(() => this.requestUpdate(), 500);
+        try {
+            await recorder.start();
+        } catch (err) {
+            this.voiceError = err instanceof Error ? err.message : String(err);
+            this.#reset();
+        }
+    }
+
+    async #stopVoice(send: boolean) {
+        const recorder = this.#recorder;
+        if (!recorder) return;
+        if (!send) {
+            recorder.cancel();
+            this.#reset();
+            return;
+        }
+        const note = await recorder.stop();
+        this.#reset();
+        if (note) this.#fire('voice-note', note);
+    }
+
+    #reset() {
+        clearInterval(this.#tick);
+        this.#recorder = null;
+        this.rec = null;
     }
 
     #banner() {

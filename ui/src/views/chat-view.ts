@@ -16,6 +16,7 @@ import { asDate, shortJid } from './format.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { canRecord } from '../state/voice-recorder.js';
 import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
@@ -781,6 +782,9 @@ export class AimChatView extends LitElement {
             ?editing=${!!d.editing}
             .tray=${d.tray}
             .lock=${this.#lock()}
+            ?voice=${canRecord()}
+            @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
+                store.sendVoice(e.detail.blob, e.detail.durationMs)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
             @compose=${() => drafts(store).send(this.acc, chat.jid)}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}

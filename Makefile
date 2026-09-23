@@ -222,9 +222,9 @@ bundle-windows:
 # * src/http.rs -- uploads and attachments from the shell, not the page, so
 #   no upload server has to send CORS headers for tauri://localhost (the
 #   other half of what did not work);
-# * rtc-mv builds receive-only on Apple until an AVFoundation camera exists:
-#   the branch that says so (rtc-mv `macos-ninja-make`) is not on its master
-#   yet, and until it is, `make -C ../another-tacky lib` fails at rtc-mv.
+# * rtc-mv builds receive-only on Apple until an AVFoundation camera exists
+#   (rtc-mv 7e6e2f1, pinned by another-rtc): it used to name a camera file
+#   that was never written, which failed the whole a/v build there.
 #
 # MACOS_TARGET is aarch64-apple-darwin (Apple silicon) or x86_64-apple-darwin;
 # a universal binary needs libtacky.a for both, which another-tacky does not

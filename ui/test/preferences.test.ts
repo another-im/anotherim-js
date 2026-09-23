@@ -34,7 +34,7 @@ describe('Preferences', () => {
             ['getfile', {}],
             ['setlevel', { level: 'debug' }],
             ['setnativelevel', { level: 'debug' }],
-            ['getnativelevel', {}],
+            ['getnativelevel', { source: 'libdatachannel' }],
         ]);
         expect(transport.calls('media', 'backend')).toHaveLength(1);
         transport.answer('media', 'backend', 'webrtc');
