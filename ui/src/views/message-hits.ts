@@ -3,8 +3,10 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { messageBody } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { MessageSearch, searchSnippet, type SearchHit, type SearchState } from '../state/message-search.js';
+import { chatRowStyles } from './chat-row-styles.js';
 import { shortJid, stamp } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import './avatar.js';
 
 /** Long enough that a burst of typing is one search (`MessageHits.qml`). */
 const DEBOUNCE_MS = 150;
@@ -13,86 +15,25 @@ const DEBOUNCE_MS = 150;
  * The message half of the list's search: `MessageHits.qml`, at the foot of
  * the conversation list so one scroll carries both halves.
  *
+ * A hit is drawn as the chat it came from -- the chat list's own row
+ * (chat-row-styles.ts), with the message where the newest-message preview
+ * would be and the matched words marked -- so the two halves of the search
+ * read as one list rather than a list with a different list under it.
+ *
  * A hit is a pointer to a message, not chat content: clicking it opens the
- * chat. The jump to the message itself belongs to the chat page (see
- * `open`), which is where the Qt client does it too.
+ * chat and jumps to the message (see `open`), as `ChatPage.qml`'s `jumpTo`
+ * does for the Qt client.
  */
 @customElement('aim-message-hits')
 export class AimMessageHits extends LitElement {
     static override styles = [
         sharedStyles,
+        chatRowStyles,
         css`
             /* Rows of the list's own scroller, and nothing at all while
                there is nothing to show. */
             :host {
                 display: contents;
-            }
-
-            .section {
-                padding: 10px var(--gutter) 4px;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-            }
-
-            button.hit {
-                display: flex;
-                flex-direction: column;
-                gap: 2px;
-                width: 100%;
-                padding: 8px var(--gutter);
-                text-align: left;
-                border-bottom: var(--hairline-width) solid var(--hairline);
-            }
-
-            button.hit:hover {
-                background: var(--menu-hover);
-            }
-
-            .top {
-                display: flex;
-                gap: 6px;
-                align-items: baseline;
-                width: 100%;
-                min-width: 0;
-            }
-
-            .who {
-                flex: 0 1 auto;
-                max-width: 50%;
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .chat {
-                flex: 1 1 auto;
-                min-width: 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .when {
-                flex: 0 0 auto;
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-            }
-
-            .snippet {
-                display: block;
-                width: 100%;
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .snippet b {
-                color: var(--accent-deep);
             }
 
             .status {
@@ -183,29 +124,44 @@ export class AimMessageHits extends LitElement {
 
     #hit(h: SearchHit) {
         const runs = searchSnippet(messageBody(h), h.content?.matches ?? []);
-        return html`<button class="hit" @click=${() => void this.#open(h)}>
-            <span class="top">
-                <span class="who">${this.#author(h)}</span>
-                <span class="chat">${this.#chatLabel(h.chat_jid)}</span>
+        const chat = this.#chat(h.chat_jid);
+        const name = this.#chatLabel(h.chat_jid);
+        const who = this.#author(h);
+        return html`<button class="row hit" @click=${() => void this.#open(h)}>
+            <aim-avatar .acc=${this.acc} .jid=${chat?.jid ?? h.chat_jid} .name=${name} ?room=${this.#isRoom(h)}></aim-avatar>
+            <span class="who">
+                <span class="name">${name}</span>
+                <span class="preview"
+                    >${who ? `${who}: ` : ''}${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}</span
+                >
+            </span>
+            <span class="side">
                 <span class="when">${stamp(h.timestamp)}</span>
             </span>
-            <span class="snippet">${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}</span>
         </button>`;
     }
 
     /**
-     * Who said it. "You" for our own; a room's occupant by the nick after the
-     * slash; a 1:1 peer by the chat's own name. Qt asks `author get` per
-     * result chat for the resolver's names; this makes do with what the row
-     * and the list already know.
+     * The chat list's preview rule (`messagePreview`) over a hit: our own
+     * messages say "You:", a room's the nick after the slash, and a 1:1
+     * peer's nothing, since the row is already named after them.
      */
     #author(h: SearchHit): string {
         if (h.is_outgoing || h.from_jid === this.acc) return 'You';
+        if (!this.#isRoom(h)) return '';
         const from = h.from_jid ?? '';
         const slash = from.indexOf('/');
+        return h.nick || (slash >= 0 ? from.slice(slash + 1) : '');
+    }
+
+    /**
+     * A room the list knows is one by its entry; one it does not is one by
+     * the `?join` a room's chat JID carries. The sender's resource says
+     * nothing: a peer's full JID and an occupant's look the same.
+     */
+    #isRoom(h: SearchHit): boolean {
         const chat = this.#chat(h.chat_jid);
-        if (slash >= 0 || chat?.groupchat) return h.nick || from.slice(slash + 1) || from;
-        return chat?.name || h.nick || from || h.chat_jid;
+        return chat ? chat.groupchat : h.chat_jid.endsWith('?join');
     }
 
     /** The list's name for the chat a hit came from; the rest show as their JID. */
@@ -219,11 +175,6 @@ export class AimMessageHits extends LitElement {
         return chats.find((c) => c.jid === jid) ?? chats.find((c) => c.jid === `${jid}?join`);
     }
 
-    /**
-     * Open the hit's chat. Jumping to the message inside it, with the matched
-     * characters marked, is the chat page's (`ChatPage.qml` `jumpTo`), which
-     * is handed nothing from here yet.
-     */
     /**
      * Open the hit's chat and land on the message with its match marked, as
      * `ChatPage.jumpTo` does for a hit from the list: the same two calls the

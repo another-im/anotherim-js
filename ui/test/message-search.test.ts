@@ -168,7 +168,7 @@ describe('<aim-message-hits>', () => {
         transport.answer('message', 'search', {
             messages: [
                 hit(2, 'pavel@another.im', 'duck'),
-                hit(1, 'room@muc', 'ducks', { from_jid: 'room@muc/mira' }),
+                hit(1, 'room@muc?join', 'ducks', { from_jid: 'room@muc/mira' }),
                 hit(0, 'mira@x', 'duct', { is_outgoing: true }),
             ],
             complete: false,
@@ -179,12 +179,21 @@ describe('<aim-message-hits>', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.section')!.textContent).toBe('Messages');
-        expect([...root.querySelectorAll('.who')].map((w) => w.textContent)).toEqual([
-            'pavel@another.im',
-            'mira',
-            'You',
-        ]);
-        expect(root.querySelector('.snippet b')!.textContent).toBe('duc');
+        // The chat list's row: the chat's picture and name, the time in the
+        // corner, and the message as the preview line with the match marked
+        // and the author before it as the list previews a room's or our own.
+        const rows = [...root.querySelectorAll('button.row.hit')];
+        expect(rows).toHaveLength(3);
+        for (const row of rows) {
+            expect(row.querySelector('aim-avatar')).toBeTruthy();
+            expect(row.querySelector('.when')).toBeTruthy();
+        }
+        expect(rows.map((r) => r.querySelector('.name')!.textContent)).toEqual(['pavel', 'room', 'mira']);
+        expect(rows.map((r) => r.querySelector('.preview')!.textContent)).toEqual(['duck', 'mira: ducks', 'You: duct']);
+        expect(rows[0]!.querySelector('aim-avatar')!.getAttribute('room')).toBeNull();
+        expect(rows[1]!.querySelector('aim-avatar')!.hasAttribute('room')).toBe(true);
+        expect(root.querySelector('.preview b')!.textContent).toBe('duc');
+        expect(rows[0]!.querySelector('.when')!.textContent).not.toBe('');
         // The cursor was 0, so there is nothing to load.
         expect(root.querySelector('.load-more')).toBeNull();
         el.remove();

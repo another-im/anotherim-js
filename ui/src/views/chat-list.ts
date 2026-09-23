@@ -7,6 +7,7 @@ import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { shortJid, stamp } from './format.js';
 import { icon } from './icon.js';
 import { openMenu } from './menus.js';
+import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './requests-card.js';
@@ -36,6 +37,7 @@ const LONG_PRESS_MS = 500;
 export class AimChatList extends LitElement {
     static override styles = [
         sharedStyles,
+        chatRowStyles,
         css`
             :host {
                 display: flex;
@@ -144,112 +146,11 @@ export class AimChatList extends LitElement {
                 padding: 0;
             }
 
-            .section {
-                padding: 10px var(--gutter) 4px;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-            }
-
-            li button {
-                display: flex;
-                gap: 10px;
-                width: 100%;
-                padding: 9px var(--gutter);
-                text-align: left;
-                align-items: center;
-                border-bottom: var(--hairline-width) solid var(--hairline);
-            }
-
-            li button:hover {
-                background: var(--menu-hover);
-            }
-
-            li[aria-current='true'] button {
+            /* The rows themselves are chat-row-styles.ts, shared with the
+               message hits under them; the open chat's tint is this list's
+               alone. */
+            li[aria-current='true'] button.row {
                 background: var(--selection);
-            }
-
-            /* Spans, so they sit inside a <button>; a block of their own is
-               what lets the ellipsis below apply at all. */
-            .who {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .name {
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            /* The Tk list's room-state styling (ConversationsPage.qml
-               titleColor): a failed join is an error, a room we were
-               dropped from is warned about, one not joined is dimmed, and
-               one on its way in is dimmed and italic. */
-            .name--error {
-                color: var(--negative);
-            }
-
-            .name--disconnected {
-                color: var(--warning);
-            }
-
-            .name--idle,
-            .name--joining {
-                color: var(--text-dim);
-            }
-
-            .name--joining {
-                font-style: italic;
-            }
-
-            .preview {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .side {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-end;
-                gap: 3px;
-                flex: 0 0 auto;
-            }
-
-            .when {
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-            }
-
-            /* Says why the row sits above chats that spoke more recently. */
-            .marks {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                color: var(--text-dim);
-            }
-
-            .badge {
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                border-radius: 9px;
-                background: var(--accent);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                display: grid;
-                place-items: center;
-            }
-
-            .badge--mention {
-                background: var(--negative);
             }
 
             .empty {
@@ -369,6 +270,7 @@ export class AimChatList extends LitElement {
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button
+                class="row"
                 @click=${() => {
                     if (this.#swallowClick) {
                         this.#swallowClick = false;
