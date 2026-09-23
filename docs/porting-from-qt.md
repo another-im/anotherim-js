@@ -601,6 +601,80 @@ Qt never calls `muc configGet`; the JS API has `mucConfigGet`, unused.
 ### E5. Bookmarks — covered by B1 and E1
 Join, leave, force join, rename, remove.
 
+### E6. MUC3 channels — size L
+Persistent group chats without presence: the ProtoXEP in
+`another-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide
+contract in `MUC3.md` (§2 is the Tacky surface, §3 the client rules). Written
+against §2 in parallel with the Qt client's `Muc3Model`/`Muc3DetailsPage.qml`,
+so the frames below are §2's, not yet checked against the C++; where the two
+disagree, the C++ wins and this table is fixed.
+
+- **Behaviour:** a channel is a groupchat to everything else (author line,
+  mentions, no OMEMO padlock); its chat-list row carries `kind: "muc3"`
+  (`ChatEntry.kind`, `chat` | `muc` | `muc3`) and a "Channel" badge, in the
+  list and in the chat header. The header and row menus offer **Channel
+  details…** in place of Room details… and **Leave channel…**. The details
+  page: subject (moderators edit it), the metadata chips (Open / Invite only,
+  Password, Hides addresses / Addresses visible, Temporary), the one-line
+  notice "Not encrypted: this channel hides members' addresses" for
+  `anonymity == semi`, a You card (nick, role, affiliation, your PID), the
+  member list ordered owner > admin > member then by nick, each with their
+  affiliation, a non-default role, and "Muted until …" / "Member until …"
+  from `role_expires` / `affiliation_expires`; a hidden JID shows `id <PID>`.
+  The member menu follows the XEP's §7.4: an admin acts on those below them
+  (Mute…, Unmute, Make moderator…, Make participant, Make member, Remove…,
+  Ban…), only an owner has Make admin…, only a moderator has Who is this? on a
+  hidden PID, nobody acts on themselves. Mute, Ban, Make moderator and Make
+  admin open the page's own dialog: a reason line and an expiry picker (1
+  hour, 1 day, 1 week, Forever) that becomes an ISO-8601 UTC `expires`
+  (`2026-09-14T18:00:00Z`; Forever sends none). Owners get Configure channel…
+  over the XEP-0045 owner form, drawn by `<aim-data-form>`. §7.3 events are a
+  transient line over the feed (six seconds, never a message row); a `muc3
+  <Invite>` is a confirm dialog whose Join is `muc3 join`. The join sheet asks
+  `muc3 probe` once an address is plausible and says "Channel (persistent)"
+  or "Room"; the join itself stays the bookmark (E1), Tacky decides.
+- **Frames** (every one a request; `jid` is the channel's bare JID, never
+  `?join`):
+  - Reads, from Tacky's registry: `muc3 info {acc, jid}` → `{jid, name,
+    subject, members, open, history, anonymity, password_protected, lifetime,
+    seq, my_id, my_nick, my_affiliation, my_role, encrypted}`; `muc3 members
+    {acc, jid}` → `[{id, jid, nick, affiliation, role, role_expires,
+    affiliation_expires}]` (`jid` empty when hidden).
+  - Back to the server: `muc3 refreshInfo {acc, jid}` (answered by `<Info>`),
+    `muc3 refreshMembers {acc, jid}` (answered by `<Members>`), `muc3 probe
+    {acc, jid}` → 1/0.
+  - Moderation: `muc3 role {acc, jid, target, value, expires?, reason?}`,
+    `muc3 affiliation {acc, jid, target, value, expires?, reason?}` -- `target`
+    is the member's real JID when shown, else their PID as the list gave it;
+    a mute is `role` with `value:"visitor"` and an `expires`, a ban
+    `affiliation` with `value:"outcast"`; `muc3 nick {acc, jid, nick}`; `muc3
+    subject {acc, jid, subject}`; `muc3 invite {acc, jid, to, reason?}`; `muc3
+    whois {acc, jid, id}` → `{id, jid}`; `muc3 leave {acc, jid}`; `muc3 join
+    {acc, jid, nick?, password?}`.
+  - Configuration: `muc3 configGet {acc, jid}` → the wire form; `muc3
+    configSet {acc, jid, form}` with the same form, `type:"submit"` and each
+    field's `value` replaced by the answer (as `muc configSet -form` takes it).
+  - Events `muc3 … {acc, jid}`: `Joined {seq}` → re-read both; `Left` →
+    clear; `Info {…info}` → patch; `Members` → re-read the list; `Subject
+    {subject}`; `Event {seq, kind, target, target_jid, value, expires, actor,
+    reason, body}` → re-read the list, patch the subject for `kind:"subject"`,
+    show the line; `Invite {from, reason, name}`; `Error {condition, text}` →
+    the page's error line and a toast. Re-read on connected.
+- **Files:** `state/muc3-channel.ts` (`Muc3Channel` per sheet; `Muc3Channels`
+  per store: info cache, notices, invites), `views/muc3.ts` (menus, invite
+  dialog, error toast), `views/muc3-details.ts` (sheet `muc3-details`
+  `{acc, jid}`), `views/muc3-notice.ts` (over the feed, drawn by
+  `chat-view.ts`), `protocol/mock/muc3.ts`; the channel row and history are
+  in `mock/fixtures.ts`. Tests `test/muc3-channel.test.ts`,
+  `test/muc3-details.test.ts`; smoke screens "channel details", "channel
+  member menu", "channel chat".
+- **Open against §2:** every method is sent as a request (an error reply is
+  the refusal); `target` is the bare PID with no `id:` prefix; `configSet`
+  sends the filled form under `form` alone (no `values`). If the Qt client
+  chose otherwise, change these three here.
+- **Status:** done on `muc-v3`, against the mock; unverified against Tacky's
+  `muc3` module, which is being written in parallel.
+
 ---
 
 ## F. OMEMO
