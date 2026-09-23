@@ -321,7 +321,7 @@ inspection.
 1. **Toolchain.** `rustup target add wasm32-unknown-unknown` — **done**. No
    browser can dial a TCP XMPP port, so a browser account's service must offer
    RFC 7395 WebSocket; that is a deployment fact, not a task.
-2. **Storage crate builds for wasm.** **Done 2026-09-18** (README.md §10.27):
+2. **Storage crate builds for wasm.** **Done 2026-09-18** (ROBOTS.md §10.27):
    the SQLite backend is behind a default-on `sqlite` feature and the
    chat-history vocabulary moved to `another-persistent-storage/src/history.rs`.
 3. **Session over a browser WebSocket.** **Done 2026-09-18.** A second driver
@@ -329,10 +329,10 @@ inspection.
    `runner.rs` and sharing `src/api.rs` with it, rather than the new crate
    planned here — the `web-sys` isolation that would have justified one does
    not apply under `emcc`, and a separate crate would have duplicated ~800
-   lines of transport-independent FFI glue (README.md §10.31).
+   lines of transport-independent FFI glue (ROBOTS.md §10.31).
 4. ~~**Browser storage backend.**~~ **Not needed.** SQLite compiles under
    `emcc` and runs — file-backed, WAL and all — so the browser reuses the whole
-   storage crate, history SQL included (README.md §10.30). Persistence is now
+   storage crate, history SQL included (ROBOTS.md §10.30). Persistence is now
    a filesystem choice (IDBFS + an explicit `FS.syncfs`), not a second
    backend.
 5. **Tacky under Emscripten — the crux.** **Done.** The event loop was spiked
@@ -345,7 +345,7 @@ inspection.
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
    `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are
    now unreachable from a browser rather than pending. The crypto under
-   `aomemo` is LibreSSL's libcrypto, the tree's library (README.md §10.41),
+   `aomemo` is LibreSSL's libcrypto, the tree's library (ROBOTS.md §10.41),
    configured again for wasm by `worker/Makefile`.
 
    `aomemo` was the one that had to be compiled, because nothing in a browser
@@ -403,7 +403,7 @@ inspection.
 
 ## Four things learned by running it
 
-The first two belong upstream, and are recorded in README.md §9:
+The first two belong upstream, and are recorded in ROBOTS.md §9:
 
 - **The archive's symbols must not be exported.** `libtacky.a` carries tdom's
   bundled expat, so the binary exported 69 `XML_*` symbols, and
@@ -429,7 +429,7 @@ The first two belong upstream, and are recorded in README.md §9:
 ## Decisions
 
 - **Tacky in the browser is the target** (user, 2026-09-17), recorded in
-  README.md §10.16. The thin Rust+JS shape is the fallback, not the
+  ROBOTS.md §10.16. The thin Rust+JS shape is the fallback, not the
   destination.
 - **The Tauri shell embeds `libtacky.a`** (user, 2026-09-18) rather than
   reimplementing the protocol surface in Rust — the reasoning is README.md §1's:

@@ -113,6 +113,10 @@ function mockUploadHost(): Plugin {
 // No framework plugin: lit is plain web components and esbuild compiles the
 // decorators straight from tsconfig.
 export default defineConfig({
+    // Relative, so the same build serves at the root of a host and under a
+    // path such as the rig's /app (index.html, the manifest and the worker
+    // URL are all written relative to the page already).
+    base: './',
     plugins: [mockUploadHost(), serviceWorkerPlugin()],
     build: {
         target: 'es2022',

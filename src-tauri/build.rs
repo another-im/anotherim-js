@@ -1,6 +1,6 @@
 //! Find `another-tacky` and link its archive.
 //!
-//! The rule is the one both other clients already follow (README.md §10.20):
+//! The rule is the one both other clients already follow (ROBOTS.md §10.20):
 //! look for `../another-tacky` beside this checkout, overridable with
 //! `$TACKY_ROOT`. Nothing is vendored.
 
@@ -29,7 +29,13 @@ fn main() {
     // another-tacky names the Windows archive apart (`make win-lib` writes
     // dist/libtacky-win.a, cross-built with MinGW), as another-im-qt's
     // CMakeLists reads it; every other platform's is dist/libtacky.a.
-    let lib_name = if target_os == "windows" { "tacky-win" } else { "tacky" };
+    let lib_name = match target_os.as_str() {
+        "windows" => "tacky-win",
+        // android.mk's cross-built archive (`make -f android.mk libtacky-android`,
+        // arm64-v8a, API 30), the one the Qt apk links too.
+        "android" => "tacky-android",
+        _ => "tacky",
+    };
     let lib_file = format!("lib{lib_name}.a");
     println!("cargo:rerun-if-changed={}", archive.join(&lib_file).display());
     println!("cargo:rerun-if-env-changed=ANOTHERIM_KEEP_TACKY_RUST");
@@ -79,13 +85,36 @@ fn main() {
         for fw in ["CoreFoundation", "Security", "SystemConfiguration"] {
             println!("cargo:rustc-link-lib=framework={fw}");
         }
+    } else if target_os == "android" {
+        // bionic: no librt or libpthread apart from libc, and libdatachannel's
+        // C++ runtime is the NDK's libc++, linked statically so the apk needs
+        // no libc++_shared.so beside the application library. liblog is where
+        // bionic puts __android_log_write, which the archive's SQLCipher logs
+        // through (the Qt CMakeLists names it for the same reason).
+        for lib in ["dl", "z", "m", "log"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
+        // As linker arguments rather than `static=`: rustc wants to see a
+        // `static=` archive on its own search path, and these live in the
+        // NDK's sysroot, which the NDK's clang knows and rustc does not.
+        // They come after the archive on the command line, which is where
+        // libtacky's C++ references are resolved from.
+        for lib in ["c++_static", "c++abi"] {
+            println!("cargo:rustc-link-arg=-l{lib}");
+        }
+        // The archive and this crate (`profile.release.debug = 1`) carry
+        // debug information that made the library 230 MB; the apk wants
+        // none of it, and gradle's own strip step does not run over a
+        // library the rust plugin symlinks in. The dynamic symbols the
+        // activity loads by name are not touched by --strip-all.
+        println!("cargo:rustc-link-arg=-Wl,--strip-all");
     } else {
         for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
     }
 
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+    if matches!(target_os.as_str(), "linux" | "android") {
         // Keep the archive's C symbols out of the dynamic symbol table.
         //
         // Without this the process segfaults during GTK startup, before
@@ -140,8 +169,12 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
     use std::collections::BTreeSet;
     use std::process::Command;
 
+    // Linux only: the tools below are the host's binutils, which will not
+    // relink aarch64 objects. On Android both halves are built by the one
+    // toolchain of docker/tauri-android.Dockerfile, the case the archive
+    // links as it is.
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    if !matches!(os.as_str(), "linux" | "android") || std::env::var_os("ANOTHERIM_KEEP_TACKY_RUST").is_some() {
+    if os != "linux" || std::env::var_os("ANOTHERIM_KEEP_TACKY_RUST").is_some() {
         return None;
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").ok()?).join("tacky");

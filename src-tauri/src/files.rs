@@ -101,7 +101,12 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
 #[tauri::command]
 pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    // Android has no downloads folder to ask the path API for; the app's own
+    // data directory is where a file it wrote can be found again.
+    let dir = match app.path().download_dir() {
+        Ok(d) => d,
+        Err(e) => app.path().app_data_dir().map(|d| d.join("Downloads")).map_err(|_| e.to_string())?,
+    };
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = fresh(&dir, &name);
     std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;

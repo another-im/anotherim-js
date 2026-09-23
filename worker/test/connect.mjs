@@ -7,7 +7,7 @@
  * another-xmpp-session/src/browser, and SQLite underneath the ack gate.
  *
  * The peer is another-xmpp-session's own `FakePeer`, spawned by this test on
- * loopback (README.md 8: never an installed server). It is the same peer the
+ * loopback (ROBOTS.md 8: never an installed server). It is the same peer the
  * desktop runner's 21 tests use, which is the point: one peer, two drivers, so
  * a difference between them is a difference in the driver rather than in what
  * it was tested against.

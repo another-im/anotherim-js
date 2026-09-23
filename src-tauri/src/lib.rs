@@ -24,6 +24,22 @@
 //! in the Tauri shell that is `AppHandle::emit`, which is `Send` and does not
 //! re-enter -- and return.
 
+// The application itself, with the `desktop` feature (the name predates
+// Android: it means "the Tauri app", on any platform). Without it this crate
+// is the libtacky binding alone, which is what the tests exercise.
+#[cfg(feature = "desktop")]
+pub mod app;
+#[cfg(feature = "desktop")]
+mod files;
+#[cfg(feature = "desktop")]
+mod http;
+#[cfg(feature = "desktop")]
+mod notify;
+#[cfg(feature = "desktop")]
+mod push_crypto;
+#[cfg(feature = "desktop")]
+mod unifiedpush;
+
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;

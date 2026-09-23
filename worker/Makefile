@@ -82,7 +82,7 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 # (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
 # nothing in it is a double ratchet). Four layers, bottom up:
 #
-#   libcrypto     LibreSSL, the tree's crypto library (README.md 10.41), from
+#   libcrypto     LibreSSL, the tree's crypto library (ROBOTS.md 10.41), from
 #                 the tarball build.mk pins, configured again for wasm through
 #                 its cmake tree: only the crypto target, no apps, no tests,
 #                 no assembly (there is no wasm assembly to choose).
