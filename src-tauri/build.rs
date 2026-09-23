@@ -19,19 +19,25 @@ fn main() {
             "another-tacky not found (need embed/tacky.h and dist/libtacky.a).\n\
              Clone and build it beside this repo:\n    \
              git clone --recursive https://dev.narayana.im/another-im/another-tacky.git\n    \
-             make -C another-tacky lib\n\
+             make -C another-tacky lib        (win-lib on Windows: dist/libtacky-win.a)\n\
              A checkout elsewhere is named with $TACKY_ROOT."
         )
     });
 
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let archive = root.join("dist");
-    println!("cargo:rerun-if-changed={}", archive.join("libtacky.a").display());
+    // another-tacky names the Windows archive apart (`make win-lib` writes
+    // dist/libtacky-win.a, cross-built with MinGW), as another-im-qt's
+    // CMakeLists reads it; every other platform's is dist/libtacky.a.
+    let lib_name = if target_os == "windows" { "tacky-win" } else { "tacky" };
+    let lib_file = format!("lib{lib_name}.a");
+    println!("cargo:rerun-if-changed={}", archive.join(&lib_file).display());
     println!("cargo:rerun-if-env-changed=ANOTHERIM_KEEP_TACKY_RUST");
     // The archive as built, or a copy whose Rust half keeps to itself; see
     // `hide_rust`.
-    let dir = hide_rust(&archive.join("libtacky.a")).unwrap_or(archive);
+    let dir = hide_rust(&archive.join(&lib_file)).unwrap_or(archive);
     println!("cargo:rustc-link-search=native={}", dir.display());
-    println!("cargo:rustc-link-lib=static=tacky");
+    println!("cargo:rustc-link-lib=static={lib_name}");
 
     // What the archive itself reaches for, the same set anotherim-qt's
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
@@ -39,8 +45,23 @@ fn main() {
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
     // -- the Qt client gets that from its own link driver and a Rust binary
     // does not, which is why stdc++ is named here.
-    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    if target_os == "macos" {
+    if target_os == "windows" {
+        // The MinGW archive, so the shell has to be Rust's x86_64-pc-windows-gnu
+        // (the Makefile's bundle-windows says why). No libdl, no librt, and no
+        // -lz: another-zippy's merge folds zlib into the archive. What is left
+        // is the import libraries another-im-qt's CMakeLists names for the
+        // same archive (its WIN32 block, found by diffing the archive's
+        // undefined symbols against each library): winsock and the crypto
+        // and network APIs LibreSSL, libcurl and the Rust std reach for,
+        // winpthread for the backend thread, ntdll for the Rust std's direct
+        // Nt* calls, and MinGW's libstdc++ for libdatachannel.
+        for lib in [
+            "ws2_32", "crypt32", "netapi32", "userenv", "iphlpapi", "bcrypt", "ncrypt", "winpthread", "ssp",
+            "ntdll", "stdc++",
+        ] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
+    } else if target_os == "macos" {
         // No libdl or librt there (both are in libSystem), and the C++ runtime
         // is libc++. The frameworks are what another-im-qt names for the same
         // archive (its CMakeLists.txt APPLE block) and the TLS stacks need:
@@ -198,6 +219,13 @@ fn tacky_root() -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|p| complete(p))
 }
 
+/// The header and the archive for the target platform: `libtacky-win.a` for
+/// Windows (another-tacky's `win-lib`), `libtacky.a` everywhere else.
 fn complete(root: &Path) -> bool {
-    root.join("embed").join("tacky.h").is_file() && root.join("dist").join("libtacky.a").is_file()
+    let lib = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        "libtacky-win.a"
+    } else {
+        "libtacky.a"
+    };
+    root.join("embed").join("tacky.h").is_file() && root.join("dist").join(lib).is_file()
 }
