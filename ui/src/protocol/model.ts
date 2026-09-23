@@ -569,14 +569,23 @@ export interface AccountInfo {
     enabled: boolean;
     resource?: string;
     password?: string;
-    host?: string;
-    port?: string;
     /**
-     * The RFC 7395 WebSocket endpoint the backend dials instead of the
-     * domain's TCP port; "" means TCP. In a browser it is the only way to
-     * connect, so the sign-in form asks for it (README.md §6 row 16).
+     * The RFC 7395 WebSocket endpoint the backend dials instead of any TCP
+     * one; "" means none. In a browser it is the only way to connect, so
+     * the sign-in form asks for it (README.md §6 row 16).
      */
     websocket_url?: string;
+    /**
+     * A TCP endpoint named by hand (schema v8), for a server whose XMPP
+     * host is not its domain: the host dialled in place of the domain ("" for
+     * none), its port (a number; null or absent for the default, 5222 or
+     * 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning
+     * STARTTLS. The URL above outranks them; with all of them unset the
+     * backend looks the domain up (SRV) and falls back to the domain.
+     */
+    host?: string;
+    port?: number | null;
+    tls?: string;
 }
 
 /**

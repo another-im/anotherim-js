@@ -8,6 +8,7 @@ import { InviteCode } from '../state/invite.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import './account-rail.js';
+import type { SignInDetail } from './add-account.js';
 import './add-account.js';
 import './app-lock.js';
 import './backend-notice.js';
@@ -227,8 +228,7 @@ export class AimAppShell extends LitElement {
                       .store=${this.store}
                       .mode=${this.sheetMode}
                       .error=${this.sheetError}
-                      @sign-in=${(e: CustomEvent<{ acc: string; password: string; websocketUrl: string }>) =>
-                          this.#signIn(e.detail)}
+                      @sign-in=${(e: CustomEvent<SignInDetail>) => this.#signIn(e.detail)}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
@@ -347,8 +347,8 @@ export class AimAppShell extends LitElement {
         this.sheet = 'none';
     }
 
-    #signIn({ acc, password, websocketUrl }: { acc: string; password: string; websocketUrl: string }) {
-        this.store.signIn(acc, password, websocketUrl);
+    #signIn({ acc, password, websocketUrl, server }: SignInDetail) {
+        this.store.signIn(acc, password, websocketUrl, server);
         // Both writes are notifies, so there is nothing to await: the outcome
         // shows up as a connection state on the rail or an error in the banner.
         this.#closeSheet();

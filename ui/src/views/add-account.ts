@@ -5,6 +5,15 @@ import { Registration } from '../state/registration.js';
 import type { AimDataForm } from './data-form.js';
 import { sharedStyles } from './shared-styles.js';
 import './data-form.js';
+import type { SignInServer } from '../state/store.js';
+
+/** What the `sign-in` event carries: the credentials and where the server is (`Store.signIn`). */
+export interface SignInDetail {
+    acc: string;
+    password: string;
+    websocketUrl: string;
+    server?: SignInServer;
+}
 
 /**
  * Adding an account: either sign in with a JID and password, or ask a server
@@ -12,10 +21,14 @@ import './data-form.js';
  *
  * The sign-in half is Converse's `loginform` reduced to what our backend takes
  * -- `account.add {acc, password}` then `account.enable {acc}`, both notifies,
- * exactly as `AccountsModel::add` does it (`Store.signIn`). Under "Advanced"
- * sits the WebSocket URL (RFC 7395): the endpoint the backend dials instead
- * of the domain's TCP port, and in a browser the only way to connect, since
- * the page has no socket to offer. Because they are notifies there is
+ * exactly as `AccountsModel::add` does it (`Store.signIn`). Under "Custom
+ * server" sit a host to dial in place of the domain, its port and whether
+ * TLS is STARTTLS or from the first byte, for a server whose XMPP host is
+ * not its domain and that the domain's DNS does not point at; under
+ * "Advanced" below them the WebSocket URL (RFC 7395), which outranks the
+ * host and is, in a browser, the only way to connect, since the page has no
+ * socket to offer. All left empty, the backend looks the domain up (SRV)
+ * and falls back to the domain itself. Because they are notifies there is
  * no reply to wait for: success looks like `conn <State> connected` and failure
  * like `conn <AuthError>`, both of which land on the rail and the banner. So
  * this sheet closes on submit and says nothing about the outcome, rather than
@@ -123,6 +136,23 @@ export class AimAddAccount extends LitElement {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
+
+            .server-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+
+            select {
+                width: 100%;
+                margin-bottom: 14px;
+                padding: 9px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
         `,
     ];
 
@@ -136,8 +166,12 @@ export class AimAddAccount extends LitElement {
     @state() private jid = '';
     @state() private password = '';
     @state() private websocketUrl = '';
-    /** The advanced section is folded until asked for: most accounts need nothing there. */
+    /** Both folds are closed until asked for: most accounts need nothing in either. */
+    @state() private customServer = false;
     @state() private advanced = false;
+    @state() private serverHost = '';
+    @state() private serverPort = '';
+    @state() private directTls = false;
     @state() private host = '';
     @state() private registerUrl = '';
     @state() private registerAdvanced = false;
@@ -235,6 +269,57 @@ export class AimAddAccount extends LitElement {
             <button
                 type="button"
                 class="disclosure"
+                id="custom-server"
+                aria-expanded=${this.customServer ? 'true' : 'false'}
+                aria-controls="custom-server-fields"
+                @click=${() => (this.customServer = !this.customServer)}
+            >
+                ${this.customServer ? 'Hide custom server' : 'Custom server'}
+            </button>
+            ${this.customServer
+                ? html`<div id="custom-server-fields">
+                      <label for="server-host">Host</label>
+                      <input
+                          id="server-host"
+                          type="text"
+                          inputmode="url"
+                          autocomplete="off"
+                          placeholder="xmpp.example.org"
+                          .value=${this.serverHost}
+                          @input=${(e: Event) => (this.serverHost = (e.target as HTMLInputElement).value)}
+                      />
+                      <div class="server-row">
+                          <div>
+                              <label for="server-port">Port</label>
+                              <input
+                                  id="server-port"
+                                  type="number"
+                                  inputmode="numeric"
+                                  min="1"
+                                  max="65535"
+                                  placeholder=${this.directTls ? '5223' : '5222'}
+                                  .value=${this.serverPort}
+                                  @input=${(e: Event) => (this.serverPort = (e.target as HTMLInputElement).value)}
+                              />
+                          </div>
+                          <div>
+                              <label for="server-tls">Encryption</label>
+                              <select
+                                  id="server-tls"
+                                  .value=${this.directTls ? 'direct' : 'starttls'}
+                                  @change=${(e: Event) => (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
+                              >
+                                  <option value="starttls" ?selected=${!this.directTls}>STARTTLS</option>
+                                  <option value="direct" ?selected=${this.directTls}>Direct TLS</option>
+                              </select>
+                          </div>
+                      </div>
+                      <p class="hint">Optional. Leave empty to find the server from the domain.</p>
+                  </div>`
+                : nothing}
+            <button
+                type="button"
+                class="disclosure"
                 id="advanced"
                 aria-expanded=${this.advanced ? 'true' : 'false'}
                 aria-controls="advanced-fields"
@@ -254,7 +339,7 @@ export class AimAddAccount extends LitElement {
                           .value=${this.websocketUrl}
                           @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
                       />
-                      <p class="hint">Optional. Leave empty to connect to the server directly.</p>
+                      <p class="hint">Optional. Used instead of the host above when given.</p>
                   </div>`
                 : nothing}
             <div class="actions">
@@ -355,13 +440,18 @@ export class AimAddAccount extends LitElement {
 
     #onSignIn(e: Event) {
         e.preventDefault();
-        this.dispatchEvent(
-            new CustomEvent('sign-in', {
-                detail: { acc: this.jid.trim(), password: this.password, websocketUrl: this.websocketUrl.trim() },
-                bubbles: true,
-                composed: true,
-            }),
-        );
+        const detail: SignInDetail = {
+            acc: this.jid.trim(),
+            password: this.password,
+            websocketUrl: this.websocketUrl.trim(),
+            server: {
+                host: this.serverHost.trim(),
+                // "" is 0: the default port, which the placeholder shows.
+                port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
+                directTls: this.directTls,
+            },
+        };
+        this.dispatchEvent(new CustomEvent('sign-in', { detail, bubbles: true, composed: true }));
     }
 
     #onAskServer(e: Event) {

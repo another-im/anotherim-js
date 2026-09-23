@@ -780,15 +780,59 @@ describe('<aim-add-account>', () => {
         el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         expect(seen).toEqual([
-            { acc: 'me@another.im', password: 'hunter2', websocketUrl: 'wss://another.im/xmpp-websocket' },
+            {
+                acc: 'me@another.im',
+                password: 'hunter2',
+                websocketUrl: 'wss://another.im/xmpp-websocket',
+                server: { host: '', port: 0, directTls: false },
+            },
         ]);
     });
 
-    it('sends an empty URL when Advanced was never opened', async () => {
+    it('sends an empty URL and no server when neither fold was opened', async () => {
         const el = await mount(document.createElement('aim-add-account'));
         const seen: unknown[] = [];
         el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '' }]);
+        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '', server: { host: '', port: 0, directTls: false } }]);
+    });
+
+    it('folds the custom server: host, port and encryption ride with the sign-in, the port placeholder follows the mode', async () => {
+        const el = await mount(document.createElement('aim-add-account'));
+        const root = el.shadowRoot!;
+        expect(root.querySelector('#server-host')).toBeNull();
+
+        (root.querySelector('#custom-server') as HTMLButtonElement).click();
+        await el.updateComplete;
+        const port = root.querySelector('#server-port') as HTMLInputElement;
+        expect(port.placeholder).toBe('5222');
+        const tls = root.querySelector('#server-tls') as HTMLSelectElement;
+        tls.value = 'direct';
+        tls.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(port.placeholder).toBe('5223');
+
+        const type = (id: string, value: string) => {
+            const input = root.querySelector(id) as HTMLInputElement;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+        };
+        type('#jid', 'me@another.im');
+        type('#pw', 'hunter2');
+        type('#server-host', ' xmpp.another.im ');
+        type('#server-port', '15223');
+        await el.updateComplete;
+
+        const seen: unknown[] = [];
+        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(seen).toEqual([
+            {
+                acc: 'me@another.im',
+                password: 'hunter2',
+                websocketUrl: '',
+                server: { host: 'xmpp.another.im', port: 15223, directTls: true },
+            },
+        ]);
     });
 });

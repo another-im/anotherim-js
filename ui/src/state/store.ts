@@ -119,6 +119,14 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  */
 export const CANNOT_CALL = 'This contact cannot take a call right now.';
 
+/** The TCP endpoint the sign-in sheet may name beside the JID (see `Store.signIn`). */
+export interface SignInServer {
+    host?: string;
+    /** 0 or absent: the default (5222, or 5223 under direct TLS). */
+    port?: number;
+    directTls?: boolean;
+}
+
 export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
@@ -302,12 +310,23 @@ export class Store {
      * `websocketUrl`, when given, is stored as the account's `websocket_url`:
      * the RFC 7395 endpoint the backend dials instead of the domain's TCP
      * port. In a browser it is the only way to connect at all, so the sign-in
-     * sheet asks for it. Empty is left out rather than sent, so re-adding an
-     * account keeps the URL it already has.
+     * sheet asks for it. `server` names a TCP endpoint by hand -- a host in
+     * place of the domain, its port, direct TLS instead of STARTTLS -- for
+     * the desktop shell, where the backend can dial one. Each is left out
+     * rather than sent when empty or default, so re-adding an account keeps
+     * the settings it already has.
      */
-    signIn(acc: string, password: string, websocketUrl = ''): void {
+    signIn(acc: string, password: string, websocketUrl = '', server: SignInServer = {}): void {
+        const fields: Parameters<TackyApi['accountAdd']>[0] = { acc, password };
         const url = websocketUrl.trim();
-        this.api.accountAdd(url ? { acc, password, websocket_url: url } : { acc, password });
+        if (url) fields.websocket_url = url;
+        const host = server.host?.trim() ?? '';
+        if (host) fields.host = host;
+        // The backend refuses a port outside 1..65535; 0 is the sheet's "not given".
+        if (server.port && server.port >= 1 && server.port <= 65535) fields.port = server.port;
+        // An unset column already means STARTTLS, so only direct TLS is a setting.
+        if (server.directTls) fields.tls = 'direct';
+        this.api.accountAdd(fields);
         this.api.accountEnable(acc);
     }
 

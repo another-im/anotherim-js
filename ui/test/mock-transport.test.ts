@@ -176,6 +176,50 @@ describe('Store against the mock', () => {
         await backend.stop();
     });
 
+    it('keeps an account\'s custom server, refuses a bad port, and "" clears each column', async () => {
+        const backend = await boot();
+        const api = new TackyApi(backend);
+        let info = await api.accountGet(ACCOUNT);
+        expect([info.host, info.port, info.tls]).toEqual(['', null, '']);
+
+        api.accountAdd({ acc: ACCOUNT, password: 'pw', host: 'xmpp.another.im', port: 5223, tls: 'direct' });
+        info = await api.accountGet(ACCOUNT);
+        expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', 5223, 'direct']);
+
+        // A password-only add leaves them alone.
+        api.accountAdd({ acc: ACCOUNT, password: 'pw2' });
+        info = await api.accountGet(ACCOUNT);
+        expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', 5223, 'direct']);
+
+        api.accountSet(ACCOUNT, { port: '', tls: '' });
+        info = await api.accountGet(ACCOUNT);
+        expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', null, '']);
+        api.accountSet(ACCOUNT, { host: '' });
+        expect((await api.accountGet(ACCOUNT)).host).toBe('');
+
+        // What `account.tcl` says to a port that is not one.
+        api.accountSet(ACCOUNT, { port: 70000 });
+        await expect(api.accountGet(ACCOUNT)).resolves.toMatchObject({ port: null });
+        await backend.stop();
+    });
+
+    it('signs in with a custom server only when one was typed', async () => {
+        const backend = await boot();
+        const sent: unknown[][] = [];
+        const store = new Store(backend);
+        store.api.accountAdd = (fields) => void sent.push(['add', fields]);
+        store.api.accountEnable = () => undefined;
+        store.signIn('me@another.im', 'pw', '', { host: ' ', port: 0, directTls: false });
+        store.signIn('me@another.im', 'pw', '', { host: ' xmpp.another.im ', port: 5223, directTls: true });
+        store.signIn('me@another.im', 'pw', 'wss://another.im/ws', { port: 70000, directTls: true });
+        expect(sent).toEqual([
+            ['add', { acc: 'me@another.im', password: 'pw' }],
+            ['add', { acc: 'me@another.im', password: 'pw', host: 'xmpp.another.im', port: 5223, tls: 'direct' }],
+            ['add', { acc: 'me@another.im', password: 'pw', websocket_url: 'wss://another.im/ws', tls: 'direct' }],
+        ]);
+        await backend.stop();
+    });
+
     it('signs in with a URL only when one was typed', async () => {
         const backend = await boot();
         const sent: unknown[][] = [];

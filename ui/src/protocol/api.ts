@@ -61,15 +61,17 @@ export class TackyApi {
 
     /**
      * A notify: no reply comes, and a bad password is reported as `conn AuthError`.
-     * `websocket_url` is the account's RFC 7395 endpoint (see `AccountInfo`);
-     * leave it out to keep whatever the account has.
+     * `websocket_url` is the account's RFC 7395 endpoint and `host`, `port`
+     * and `tls` its hand-named TCP one (see `AccountInfo`); leave each out to
+     * keep whatever the account has.
      */
     accountAdd(fields: {
         acc: string;
         username?: string;
         password?: string;
         host?: string;
-        port?: string;
+        port?: number;
+        tls?: string;
         websocket_url?: string;
     }): void {
         this.backend.notify('account', 'add', { ...fields });
@@ -77,10 +79,15 @@ export class TackyApi {
 
     /**
      * Change stored settings of an existing account: the same columns `add`
-     * takes, without creating or enabling anything. `websocket_url: ''` puts
-     * the account back on TCP. A notify, like `add`.
+     * takes, without creating or enabling anything. An empty string clears a
+     * column: `websocket_url: ''` drops the URL, `host: ''` and `port: ''`
+     * go back to the domain and its default port, `tls: ''` to STARTTLS. A
+     * notify, like `add`.
      */
-    accountSet(acc: string, fields: { password?: string; websocket_url?: string }): void {
+    accountSet(
+        acc: string,
+        fields: { password?: string; websocket_url?: string; host?: string; port?: number | ''; tls?: string },
+    ): void {
         this.backend.notify('account', 'set', { acc, ...fields });
     }
 

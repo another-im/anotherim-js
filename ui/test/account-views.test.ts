@@ -104,6 +104,10 @@ describe('the account settings sheet', () => {
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
         const root = el.shadowRoot!;
         expect(root.querySelector('.next-connect')).toBeFalsy();
+        // The URL sits under the Advanced fold, closed for an account without one.
+        expect(root.querySelector('#websocket-url')).toBeNull();
+        root.querySelector<HTMLButtonElement>('#advanced')!.click();
+        await el.updateComplete;
         const url = root.querySelector<HTMLInputElement>('#websocket-url')!;
         url.value = 'wss://another.im/ws';
         url.dispatchEvent(new Event('input'));
@@ -112,6 +116,29 @@ describe('the account settings sheet', () => {
         root.querySelector<HTMLButtonElement>('.save')!.click();
         await wait(30);
         expect((await store.api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/ws');
+        await backend.stop();
+    });
+
+    it('saves the custom server: host, port and direct TLS reach the account row', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('account-settings', { acc: ACCOUNT });
+        await wait(30);
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
+        const root = el.shadowRoot!;
+        const host = root.querySelector<HTMLInputElement>('#host')!;
+        host.value = 'xmpp.another.im';
+        host.dispatchEvent(new Event('input'));
+        const tls = root.querySelector<HTMLSelectElement>('#tls')!;
+        tls.value = 'direct';
+        tls.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        // The port's placeholder follows the mode: direct TLS is 5223 by convention.
+        expect(root.querySelector<HTMLInputElement>('#port')!.placeholder).toBe('5223');
+        expect(root.querySelector('.next-connect')).toBeTruthy();
+        root.querySelector<HTMLButtonElement>('.save')!.click();
+        await wait(30);
+        const info = await store.api.accountGet(ACCOUNT);
+        expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', null, 'direct']);
         await backend.stop();
     });
 

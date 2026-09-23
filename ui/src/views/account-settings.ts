@@ -158,6 +158,37 @@ export class AimAccountSettings extends LitElement {
                 border-color: var(--accent);
             }
 
+            .custom-server {
+                gap: 8px;
+            }
+
+            .server-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+
+            select {
+                width: 100%;
+                padding: 8px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            .disclosure {
+                justify-self: start;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                cursor: pointer;
+            }
+
             .nick {
                 display: flex;
                 align-items: center;
@@ -261,6 +292,12 @@ export class AimAccountSettings extends LitElement {
     /** What the reader typed; null for a field left alone, which follows the stored value. */
     @state() private password: string | null = null;
     @state() private websocketUrl: string | null = null;
+    @state() private host: string | null = null;
+    /** The port as typed; "" is the default. */
+    @state() private port: string | null = null;
+    @state() private directTls: boolean | null = null;
+    /** The WebSocket URL sits under a fold; it opens by itself for an account that has one. */
+    @state() private advanced = false;
     @state() private nick: string | null = null;
     @state() private editingNick = false;
     @state() private rev = 0;
@@ -294,6 +331,10 @@ export class AimAccountSettings extends LitElement {
         this.#settings = s;
         this.password = null;
         this.websocketUrl = null;
+        this.host = null;
+        this.port = null;
+        this.directTls = null;
+        this.advanced = false;
         this.nick = null;
         this.editingNick = false;
         const code = new DeviceLinkCode(this.store.backend, this.acc);
@@ -324,8 +365,17 @@ export class AimAccountSettings extends LitElement {
         return {
             password: this.password ?? s?.password ?? '',
             websocketUrl: this.websocketUrl ?? s?.websocketUrl ?? '',
+            host: this.host ?? s?.host ?? '',
+            port: this.port ?? (s && s.port > 0 ? String(s.port) : ''),
+            directTls: this.directTls ?? s?.directTls ?? false,
             nick: this.nick ?? s?.nick ?? '',
         };
+    }
+
+    /** The port field as a number: "" is 0, the default. */
+    get #portNumber(): number {
+        const t = this.#values.port.trim();
+        return t === '' ? 0 : Number(t);
     }
 
     /** Whether the credential or the endpoint differ, which is what waits for the next connect. */
@@ -333,7 +383,13 @@ export class AimAccountSettings extends LitElement {
         const s = this.#settings;
         if (!s) return false;
         const v = this.#values;
-        return v.password !== s.password || v.websocketUrl.trim() !== s.websocketUrl;
+        return (
+            v.password !== s.password ||
+            v.websocketUrl.trim() !== s.websocketUrl ||
+            v.host.trim() !== s.host ||
+            this.#portNumber !== s.port ||
+            v.directTls !== s.directTls
+        );
     }
 
     get #dirty(): boolean {
@@ -404,19 +460,73 @@ export class AimAccountSettings extends LitElement {
                             @input=${(e: Event) => (this.password = (e.target as HTMLInputElement).value)}
                         />
                     </label>
-                    <label class="field">
-                        <span class="caption">WebSocket URL</span>
-                        <input
-                            id="websocket-url"
-                            type="url"
-                            inputmode="url"
-                            autocomplete="off"
-                            placeholder="wss://example.com/xmpp-websocket"
-                            .value=${v.websocketUrl}
-                            @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
-                        />
-                        <span class="caption">Optional. Leave empty to connect to the server directly.</span>
-                    </label>
+                    <div class="field custom-server">
+                        <span class="caption">Custom server</span>
+                        <label class="field">
+                            <span class="caption">Host</span>
+                            <input
+                                id="host"
+                                type="text"
+                                inputmode="url"
+                                autocomplete="off"
+                                placeholder="xmpp.example.com"
+                                .value=${v.host}
+                                @input=${(e: Event) => (this.host = (e.target as HTMLInputElement).value)}
+                            />
+                        </label>
+                        <div class="server-row">
+                            <label class="field">
+                                <span class="caption">Port</span>
+                                <input
+                                    id="port"
+                                    type="number"
+                                    inputmode="numeric"
+                                    min="1"
+                                    max="65535"
+                                    placeholder=${v.directTls ? '5223' : '5222'}
+                                    .value=${v.port}
+                                    @input=${(e: Event) => (this.port = (e.target as HTMLInputElement).value)}
+                                />
+                            </label>
+                            <label class="field">
+                                <span class="caption">Encryption</span>
+                                <select
+                                    id="tls"
+                                    .value=${v.directTls ? 'direct' : 'starttls'}
+                                    @change=${(e: Event) => (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
+                                >
+                                    <option value="starttls" ?selected=${!v.directTls}>STARTTLS</option>
+                                    <option value="direct" ?selected=${v.directTls}>Direct TLS</option>
+                                </select>
+                            </label>
+                        </div>
+                        <span class="caption">Optional. Leave empty to find the server from the domain.</span>
+                    </div>
+                    <button
+                        type="button"
+                        class="disclosure"
+                        id="advanced"
+                        aria-expanded=${this.advanced || !!s.websocketUrl ? 'true' : 'false'}
+                        aria-controls="advanced-fields"
+                        @click=${() => (this.advanced = !(this.advanced || !!s.websocketUrl))}
+                    >
+                        ${this.advanced || !!s.websocketUrl ? 'Hide advanced' : 'Advanced'}
+                    </button>
+                    ${this.advanced || !!s.websocketUrl
+                        ? html`<label class="field" id="advanced-fields">
+                              <span class="caption">WebSocket URL</span>
+                              <input
+                                  id="websocket-url"
+                                  type="url"
+                                  inputmode="url"
+                                  autocomplete="off"
+                                  placeholder="wss://example.com/xmpp-websocket"
+                                  .value=${v.websocketUrl}
+                                  @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
+                              />
+                              <span class="caption">Optional. Used instead of the host above when given.</span>
+                          </label>`
+                        : nothing}
                     ${this.#connectionDirty
                         ? html`<p class="caption next-connect">Takes effect the next time this account connects.</p>`
                         : nothing}
@@ -547,7 +657,7 @@ export class AimAccountSettings extends LitElement {
 
     #save() {
         const v = this.#values;
-        this.#settings?.save(v.password, v.nick, v.websocketUrl.trim());
+        this.#settings?.save(v.password, v.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls);
     }
 }
 

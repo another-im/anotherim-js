@@ -2,13 +2,17 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 
 /**
- * The editable side of one account -- its stored password, its WebSocket
- * endpoint and its published nickname -- plus its own picture: the web twin
- * of `AccountSettings.cpp`, shared by every sheet that edits this account.
+ * The editable side of one account -- its stored password, where it
+ * connects (a hand-named host, port and TLS mode, or a WebSocket endpoint)
+ * and its published nickname -- plus its own picture: the web twin of
+ * `AccountSettings.cpp`, shared by every sheet that edits this account.
  *
  * Saving writes only what changed. The password goes out as `account add`,
- * which updates an account that already exists; the URL as `account set`,
- * trimmed, with "" meaning TCP. Both are notifies and neither reconnects:
+ * which updates an account that already exists; the endpoint as one
+ * `account set` carrying whichever of `websocket_url`, `host`, `port` and
+ * `tls` changed, trimmed, with "" meaning unset (the URL outranks the TCP
+ * endpoint; with nothing set the backend looks the domain up). Both are
+ * notifies and neither reconnects:
  * the running session keeps what it had until the next connect. The nick is
  * a request, and the one write worth waiting on, so the save is done when it
  * replies.
@@ -24,6 +28,9 @@ export class AccountSettings extends Observable {
     #store: Store;
     #password = '';
     #websocketUrl = '';
+    #host = '';
+    #port = 0;
+    #directTls = false;
     #nick = '';
     #status = '';
     #statusError = false;
@@ -61,6 +68,21 @@ export class AccountSettings extends Observable {
     /** The stored `websocket_url`, or "" when the account dials TCP. */
     get websocketUrl(): string {
         return this.#websocketUrl;
+    }
+
+    /** The stored `host`, or "" when the account dials its domain (or what SRV names). */
+    get host(): string {
+        return this.#host;
+    }
+
+    /** The stored `port`, or 0 for the default: 5222, or 5223 under direct TLS. */
+    get port(): number {
+        return this.#port;
+    }
+
+    /** Whether `tls` is `direct` (TLS from the first byte) rather than STARTTLS. */
+    get directTls(): boolean {
+        return this.#directTls;
     }
 
     get nick(): string {
@@ -109,6 +131,11 @@ export class AccountSettings extends Observable {
                 // An older backend's row has no `websocket_url`, which reads
                 // as "" -- TCP, which is what such a backend dials.
                 this.#websocketUrl = String(row.websocket_url ?? '');
+                // Likewise the TCP endpoint (schema v8): absent, null or ""
+                // is unset, and the port arrives as a number.
+                this.#host = String(row.host ?? '');
+                this.#port = portOf(row.port);
+                this.#directTls = row.tls === 'direct';
                 this.#password = String(row.password ?? '');
                 this.changed();
             },
@@ -117,14 +144,37 @@ export class AccountSettings extends Observable {
         this.#readNick();
     }
 
-    /** Write whatever differs from what was loaded. */
-    save(password: string, nick: string, websocketUrl: string = this.#websocketUrl): void {
+    /**
+     * Write whatever differs from what was loaded. The endpoint arguments
+     * left out keep their stored values; `port` 0 and `host` "" clear theirs.
+     */
+    save(
+        password: string,
+        nick: string,
+        websocketUrl: string = this.#websocketUrl,
+        host: string = this.#host,
+        port: number = this.#port,
+        directTls: boolean = this.#directTls,
+    ): void {
         const { api } = this.#store;
         let wrote = false;
+        // One `account set` for whatever part of the endpoint changed: the
+        // port as a number or "" for none; the mode as `direct` or "", since
+        // an unset column already means STARTTLS.
+        const fields: Parameters<typeof api.accountSet>[1] = {};
         const url = websocketUrl.trim();
-        if (url !== this.#websocketUrl) {
-            api.accountSet(this.acc, { websocket_url: url });
+        if (url !== this.#websocketUrl) fields.websocket_url = url;
+        const hostTrimmed = host.trim();
+        if (hostTrimmed !== this.#host) fields.host = hostTrimmed;
+        const portValue = portOf(port);
+        if (portValue !== this.#port) fields.port = portValue || '';
+        if (directTls !== this.#directTls) fields.tls = directTls ? 'direct' : '';
+        if (Object.keys(fields).length) {
+            api.accountSet(this.acc, fields);
             this.#websocketUrl = url;
+            this.#host = hostTrimmed;
+            this.#port = portValue;
+            this.#directTls = directTls;
             wrote = true;
         }
         if (password !== this.#password) {
@@ -277,4 +327,10 @@ async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     } finally {
         URL.revokeObjectURL(url);
     }
+}
+
+/** A stored or typed port as a number in 1..65535, or 0 for none/default. */
+function portOf(v: unknown): number {
+    const n = typeof v === 'number' ? v : Number(v ?? 0);
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 0;
 }

@@ -34,6 +34,10 @@ export class MockTransport implements Transport {
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
+    /** Each account's hand-named TCP endpoint (`host`, `port`, `tls` columns); absent means unset. */
+    #hosts = new Map<string, string>();
+    #ports = new Map<string, number>();
+    #tls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
     #calls = new Map<string, MockCall>();
@@ -226,10 +230,33 @@ export class MockTransport implements Transport {
 
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
     #storeAccountFields(acc: string, args: Args): void {
-        if (!('websocket_url' in args)) return;
-        const url = String(args.websocket_url ?? '').trim();
-        if (url) this.#websocketUrls.set(acc, url);
-        else this.#websocketUrls.delete(acc);
+        if ('websocket_url' in args) {
+            const url = String(args.websocket_url ?? '').trim();
+            if (url) this.#websocketUrls.set(acc, url);
+            else this.#websocketUrls.delete(acc);
+        }
+        if ('host' in args) {
+            const host = String(args.host ?? '').trim();
+            if (host) this.#hosts.set(acc, host);
+            else this.#hosts.delete(acc);
+        }
+        if ('port' in args) {
+            // `account.tcl` refuses anything but 1..65535 or ""; the mock
+            // does the same, so a bad port is caught here and not there.
+            const raw = args.port;
+            if (raw === '' || raw === null || raw === undefined) this.#ports.delete(acc);
+            else {
+                const n = Number(raw);
+                if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`Invalid port: ${String(raw)}`);
+                this.#ports.set(acc, n);
+            }
+        }
+        if ('tls' in args) {
+            const tls = String(args.tls ?? '');
+            if (tls !== '' && tls !== 'starttls' && tls !== 'direct') throw new Error(`Invalid tls: ${tls} (starttls or direct)`);
+            if (tls) this.#tls.set(acc, tls);
+            else this.#tls.delete(acc);
+        }
     }
 
     #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED {
@@ -263,6 +290,10 @@ export class MockTransport implements Transport {
                     resource: 'web',
                     password: this.#passwords.get(acc) ?? '',
                     websocket_url: this.#websocketUrls.get(acc) ?? '',
+                    // As `tackyd-json` encodes the row: the port a number or null.
+                    host: this.#hosts.get(acc) ?? '',
+                    port: this.#ports.get(acc) ?? null,
+                    tls: this.#tls.get(acc) ?? '',
                 };
             case 'account.add':
                 this.#accounts.add(acc);
