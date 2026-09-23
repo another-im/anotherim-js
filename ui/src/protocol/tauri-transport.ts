@@ -1,6 +1,6 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
 import { parseInbound } from './frames.js';
-import type { Transport } from './transport.js';
+import type { Transport, TransportFiles } from './transport.js';
 
 /** Tauri's `invoke`, narrowed to what this transport asks of it. */
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -28,6 +28,20 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 export class TauriTransport implements Transport {
     #unlisten: (() => void) | null = null;
     #invoke: Invoke | null = null;
+
+    /**
+     * The shell's `files.rs`: a picked file's bytes become a path under the
+     * app's cache the backend can open, and a file the backend wrote comes
+     * back the same way. `save` goes to the downloads folder, because the
+     * webview does not handle a download link by itself. Bytes travel as raw
+     * bodies with the name in a header, as `http.rs` takes its uploads.
+     */
+    readonly files: TransportFiles = {
+        put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),
+        scratch: (name) => this.#call<string>('file_scratch', { name }),
+        take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
+        save: (name, bytes) => this.#call<string>('file_save', bytes, { 'x-name': name }),
+    };
 
     /** True when the page is running inside a Tauri window. */
     static available(): boolean {
@@ -58,6 +72,11 @@ export class TauriTransport implements Transport {
         void this.#invoke?.('tacky_send', { frame: JSON.stringify(frame) }).catch((err: unknown) => {
             console.error('anotherim: tacky_send failed', err);
         });
+    }
+
+    async #call<T>(cmd: string, args: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return (await invoke(cmd, args, headers ? { headers } : undefined)) as T;
     }
 
     async stop(): Promise<void> {

@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { noticeFor, type Call } from '../state/calls.js';
+import { backupControl, type BackupControl } from '../state/backup.js';
+import { InviteCode } from '../state/invite.js';
 import './account-rail.js';
 import './add-account.js';
 import './app-lock.js';
@@ -14,8 +16,12 @@ import './chat-list.js';
 import './chat-view.js';
 import './overlays.js';
 import './incoming-call.js';
+import './welcome.js';
 import { openMenu } from './menus.js';
 import { dispatchShortcut } from './shortcuts.js';
+
+/** What the welcome screen's code button says until the backend has the command. */
+export const QR_LOGIN_UNAVAILABLE = 'Sign-in by code is not available yet';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -103,8 +109,20 @@ export class AimAppShell extends LitElement {
     @state() private snapshot!: AppState;
     @state() private sheet: 'none' | 'account' = 'none';
     @state() private sheetError = '';
+    /** The tab the add-account sheet opens on; the welcome screen has a button for each. */
+    @state() private sheetMode: 'signin' | 'register' = 'signin';
+    @state() private rev = 0;
 
     #unsubscribe: (() => void) | undefined;
+    #offConnected: (() => void) | undefined;
+    #offBackup: (() => void) | undefined;
+    #backup: BackupControl | undefined;
+    /**
+     * An invitation scanned before there was an account to accept it with
+     * (`xmpp:...?roster;preauth=`). Kept until the first session connects,
+     * then sent as `roster acceptInvite`, as the invite sheet would.
+     */
+    #pendingInvite = '';
 
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
@@ -118,12 +136,17 @@ export class AimAppShell extends LitElement {
             this.snapshot = s;
             this.dataset.pane = s.openChat ? 'chat' : 'list';
         });
+        this.#backup = backupControl(this.store);
+        this.#offBackup = this.#backup.subscribe(() => this.rev++);
+        this.#offConnected = this.store.onConnected((acc) => this.#acceptPendingInvite(acc));
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
         this.#unsubscribe?.();
+        this.#offBackup?.();
+        this.#offConnected?.();
     }
 
     override render() {
@@ -199,9 +222,11 @@ export class AimAppShell extends LitElement {
                         this.#openAttachment(e.detail.url, e.detail.mime)}
                 ></aim-chat-view>
             </div>
+            ${this.#welcome(s)}
             ${this.sheet === 'account'
                 ? html`<aim-add-account
                       .store=${this.store}
+                      .mode=${this.sheetMode}
                       .error=${this.sheetError}
                       @sign-in=${(e: CustomEvent<{ acc: string; password: string; websocketUrl: string }>) =>
                           this.#signIn(e.detail)}
@@ -244,8 +269,60 @@ export class AimAppShell extends LitElement {
         ></aim-call-card>`;
     }
 
-    #openSheet() {
+    /**
+     * The first run: an install the backend lists no account for, once it
+     * has said so (`accountsKnown`, so nothing flashes before the list lands).
+     * The gate has already had its say above -- a locked store shows the gate,
+     * not this. Every way in is an event; the shell does the signing in.
+     */
+    #welcome(s: AppState) {
+        if (!s.accountsKnown || s.accounts.length) return nothing;
+        const backup = this.#backup;
+        return html`<aim-welcome
+            ?busy=${backup?.busy ?? false}
+            .restoreError=${backup?.error ?? ''}
+            @open-account=${(e: CustomEvent<{ mode: 'signin' | 'register' }>) => this.#openSheet(e.detail.mode)}
+            @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
+            @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
+                void this.#restore(e.detail.file, e.detail.passphrase)}
+            @qr-login=${() => this.store.ui.toast(QR_LOGIN_UNAVAILABLE)}
+        ></aim-welcome>`;
+    }
+
+    #keepInvite(uri: string) {
+        this.#pendingInvite = uri;
+        // The account it will be accepted with does not exist yet.
+        this.#openSheet('signin');
+        this.store.ui.toast('Sign in first; the invitation is accepted once you are connected.', 4000);
+    }
+
+    #acceptPendingInvite(acc: string) {
+        const uri = this.#pendingInvite;
+        if (!uri) return;
+        this.#pendingInvite = '';
+        const code = new InviteCode(this.store.backend, acc);
+        const off = code.subscribe((st) => {
+            if (st.busy) return;
+            off();
+            if (st.accepted) this.store.ui.toast(`Contact request sent to ${st.accepted}.`);
+            else if (st.error) this.store.ui.toast(`The invitation could not be accepted: ${st.error}`, 5000);
+        });
+        code.accept(uri);
+    }
+
+    async #restore(file: File, passphrase: string) {
+        const summary = await this.#backup?.restore(file, passphrase);
+        // On success the accounts arrive through `storage <Imported>` and the
+        // welcome screen goes with them; a refusal shows on it, as `restoreError`.
+        if (summary) {
+            const n = summary.accounts.length;
+            this.store.ui.toast(n === 1 ? 'Restored 1 account from the backup.' : `Restored ${n} accounts from the backup.`);
+        }
+    }
+
+    #openSheet(mode: 'signin' | 'register' = 'signin') {
         this.sheet = 'account';
+        this.sheetMode = mode;
         this.sheetError = '';
     }
 

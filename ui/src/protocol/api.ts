@@ -2,6 +2,8 @@ import type { Backend } from './backend.js';
 import type {
     AccountInfo,
     AudioDevice,
+    BackupInfo,
+    BackupSummary,
     Bookmark,
     CallRow,
     CameraDevice,
@@ -138,6 +140,35 @@ export class TackyApi {
     /** Drop a pending migration; the store stays as it is. */
     storageCancelPending(): Promise<unknown> {
         return this.backend.request('storage', 'cancelPending', {});
+    }
+
+    // -- the backup file -----------------------------------------------
+
+    /*
+     * `path` is the backend's, never the page's: a `File` in a browser has no
+     * path, so the bytes cross through the transport's file bridge first
+     * (`TransportFiles`), and the path that comes back is what these take.
+     */
+
+    /** Write every store of the install to `path`, sealed with `passphrase`. */
+    storageExport(path: string, passphrase: string): Promise<BackupSummary> {
+        return this.backend.request<BackupSummary>('storage', 'export', { path, passphrase });
+    }
+
+    /** What a backup says about itself, without its passphrase. */
+    storageInspectBackup(path: string): Promise<BackupInfo> {
+        return this.backend.request<BackupInfo>('storage', 'inspectBackup', { path });
+    }
+
+    /**
+     * Restore a backup onto this install, which has to be fresh (plaintext,
+     * no accounts). The install ends up encrypted under `passphrase`; `pin`
+     * adds a second way to unlock it. Rejects with "incorrect passphrase",
+     * "storage already has accounts", "storage is not plaintext" and the
+     * file's own faults ("not a backup", "truncated").
+     */
+    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary> {
+        return this.backend.request<BackupSummary>('storage', 'import', pin ? { path, passphrase, pin } : { path, passphrase });
     }
 
     // -- chats and history ---------------------------------------------

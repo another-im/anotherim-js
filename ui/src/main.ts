@@ -42,9 +42,11 @@ function pickTransport(): Transport {
             return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
         default:
             // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
-            // starts the mock behind the storage gate, to work on it.
+            // starts the mock behind the storage gate, to work on it;
+            // `?fresh` starts it with no account, for the welcome screen.
             return new MockTransport({
                 storageStatus: new URLSearchParams(location.search).get('storage') ?? undefined,
+                accounts: new URLSearchParams(location.search).has('fresh') ? [] : undefined,
             });
     }
 }

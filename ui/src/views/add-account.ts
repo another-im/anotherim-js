@@ -131,7 +131,8 @@ export class AimAddAccount extends LitElement {
 
     @property({ type: String }) error = '';
 
-    @state() private mode: 'signin' | 'register' = 'signin';
+    /** Which tab is up. Settable, so the welcome screen's two buttons open the right one. */
+    @property({ type: String }) mode: 'signin' | 'register' = 'signin';
     @state() private jid = '';
     @state() private password = '';
     @state() private websocketUrl = '';

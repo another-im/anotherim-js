@@ -19,4 +19,36 @@ export interface Transport {
 
     /** Tear down. A transport that has stopped never calls `onFrame` again. */
     stop(): Promise<void>;
+
+    /**
+     * A way for bytes to cross into the backend's filesystem and back, for
+     * the calls that take a path -- a backup to restore, a backup written.
+     * Absent on a transport whose backend has no filesystem the page can
+     * reach; the views then say the feature is not in this build.
+     */
+    readonly files?: TransportFiles;
+}
+
+/**
+ * The backend's filesystem is not the page's: under Emscripten it is the
+ * worker's own tree, in the desktop shell it is the real disk behind a
+ * process boundary, and in a browser a `File` has bytes but no path at all.
+ * These three moves are all the page needs: leave a file where the backend
+ * will find it, name a place for the backend to write one, and fetch what it
+ * wrote. Paths are the backend's, opaque to the page, and the files are
+ * scratch -- `take` removes what it reads.
+ */
+export interface TransportFiles {
+    /** Write `bytes` where the backend can open them; the backend's path for them. */
+    put(name: string, bytes: Uint8Array): Promise<string>;
+    /** A path the backend may write a file called `name` to, for `take` later. */
+    scratch(name: string): Promise<string>;
+    /** The bytes the backend left at `path`, which is removed. */
+    take(path: string): Promise<Uint8Array>;
+    /**
+     * Hand a file to the user to keep, where the host has a better way than
+     * the page's own download (the desktop shell writes to the downloads
+     * folder). Resolves to where it went, for the notice.
+     */
+    save?(name: string, bytes: Uint8Array): Promise<string>;
 }

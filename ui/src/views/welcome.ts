@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, query, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -23,7 +23,9 @@ import { icon } from './icon.js';
  *   pasted before there is an account to accept it with; the shell decides
  *   whether to keep it for after the sign-in.
  * - `restore-backup` `{ file: File, passphrase: string }` -- an `.aimbak`
- *   archive and the passphrase that opens it.
+ *   archive and the passphrase that opens it. The restore itself is the
+ *   shell's; it reports back through the two properties: `busy` while the
+ *   backend works, `restoreError` when it refused.
  *
  * The scanner is the browser's own `BarcodeDetector` over a camera preview
  * (Chromium and Safari have it; Firefox does not, and neither does a desktop
@@ -174,7 +176,10 @@ export class AimWelcome extends LitElement {
     @state() private pasted = '';
     @state() private backupFile: File | null = null;
     @state() private passphrase = '';
-    @state() private restoreError = '';
+    /** What the last restore was refused for, in the backend's words; set by the owner. */
+    @property({ type: String }) restoreError = '';
+    /** True while a restore is running: the button says so and does not fire twice. */
+    @property({ type: Boolean }) busy = false;
 
     @query('video') private video!: HTMLVideoElement | null;
 
@@ -272,7 +277,7 @@ export class AimWelcome extends LitElement {
     }
 
     #restorePanel() {
-        const ready = !!this.backupFile && !!this.passphrase;
+        const ready = !!this.backupFile && !!this.passphrase && !this.busy;
         return html`<section id="restore-panel" class="panel restore-panel" aria-label="Restore from a backup">
             <p class="caption">A backup made by this application on another device, and the passphrase it was sealed with.</p>
             <form @submit=${this.#onRestore}>
@@ -303,7 +308,9 @@ export class AimWelcome extends LitElement {
                 </div>
                 ${this.restoreError ? html`<p class="error" role="alert">${this.restoreError}</p>` : nothing}
                 <div class="row-inline" style="justify-content: flex-end">
-                    <button class="btn restore-go" type="submit" ?disabled=${!ready}>Restore</button>
+                    <button class="btn restore-go" type="submit" ?disabled=${!ready}>
+                        ${this.busy ? 'Restoring…' : 'Restore'}
+                    </button>
                 </div>
             </form>
         </section>`;
@@ -331,6 +338,7 @@ export class AimWelcome extends LitElement {
 
     #onRestore = (e: Event) => {
         e.preventDefault();
+        if (this.busy) return;
         if (!this.backupFile || !this.passphrase) {
             // The button is disabled for this, but Enter in the field is not.
             this.restoreError = !this.backupFile

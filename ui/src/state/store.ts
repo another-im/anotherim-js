@@ -23,6 +23,12 @@ import { uploadAndSend, type PendingUpload } from './uploads.js';
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
     accounts: string[];
+    /**
+     * Whether `accounts` is the backend's answer rather than the initial
+     * empty list. The welcome screen is for an install with no account, and
+     * it must not flash on every start in the moment before the list lands.
+     */
+    accountsKnown: boolean;
     /** The account whose chats are shown. Empty before the first account arrives. */
     activeAccount: string;
     connState: Record<string, ConnState>;
@@ -135,6 +141,7 @@ export class Store {
     #uploadSeq = 0;
     #state: AppState = {
         accounts: [],
+        accountsKnown: false,
         activeAccount: '',
         connState: {},
         connError: {},
@@ -592,6 +599,12 @@ export class Store {
 
         this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
+        // A restored backup brings its accounts in one go and leaves the
+        // store encrypted: the list and the status are both stale.
+        this.#backend.on('storage', 'Imported', () => {
+            detach(this.#recheckStorage(), 'storage.status');
+            detach(this.#loadAccounts(), 'account.list');
+        });
 
         this.#backend.on('chatlist', 'Item', (args) => {
             if (str(args.acc) !== this.#state.activeAccount) return;
@@ -671,12 +684,12 @@ export class Store {
         const was = this.#state.activeAccount;
         // A removed account is not one to keep showing.
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts });
+            this.#patch({ accounts, accountsKnown: true });
             this.selectAccount(accounts[0] ?? '');
             return;
         }
         const activeAccount = was || accounts[0] || '';
-        this.#patch({ accounts, activeAccount });
+        this.#patch({ accounts, accountsKnown: true, activeAccount });
         if (activeAccount) await this.#reseed(activeAccount);
     }
 

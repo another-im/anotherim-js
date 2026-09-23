@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import type { StorageStatus } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { AimAppShell, QR_LOGIN_UNAVAILABLE } from '../src/views/app-shell.js';
+import type { AimWelcome } from '../src/views/welcome.js';
+import type { AimAddAccount } from '../src/views/add-account.js';
+
+/** The client booted as `main.ts` boots it, over a mock with these accounts. */
+async function boot(options: { accounts?: string[]; storageStatus?: StorageStatus } = {}) {
+    const transport = new MockTransport({ autoScript: false, ...options });
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    const store = new Store(backend);
+    const shell = new AimAppShell();
+    shell.store = store;
+    document.body.replaceChildren(shell);
+    await shell.updateComplete;
+    await backend.start();
+    await store.begin();
+    await shell.updateComplete;
+    return { transport, backend, store, shell };
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function settled(shell: AimAppShell, ms = 20) {
+    await wait(ms);
+    await shell.updateComplete;
+}
+
+const welcomeOf = (shell: AimAppShell) => shell.shadowRoot!.querySelector<AimWelcome>('aim-welcome');
+const sheetOf = (shell: AimAppShell) => shell.shadowRoot!.querySelector<AimAddAccount>('aim-add-account');
+
+/** A backup of the mock's one account, made on "another device". */
+async function backupFile(passphrase = 'correct horse'): Promise<File> {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const path = await backend.files!.scratch('phone.aimbak');
+    await store.api.storageExport(path, passphrase);
+    const bytes = await backend.files!.take(path);
+    await backend.stop();
+    return new File([bytes as BlobPart], 'phone.aimbak');
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe('the welcome screen in the shell', () => {
+    it('shows for an install with no account, and not for one with', async () => {
+        const fresh = await boot({ accounts: [] });
+        expect(fresh.store.state.accountsKnown).toBe(true);
+        expect(welcomeOf(fresh.shell)).not.toBeNull();
+        await fresh.backend.stop();
+
+        const populated = await boot();
+        expect(populated.store.state.accounts).toEqual([ACCOUNT]);
+        expect(welcomeOf(populated.shell)).toBeNull();
+        await populated.backend.stop();
+    });
+
+    it('stays behind the storage gate until the store opens', async () => {
+        const { shell, store, backend } = await boot({ accounts: [], storageStatus: 'locked' });
+        expect(shell.shadowRoot!.querySelector('aim-storage-gate')).not.toBeNull();
+        expect(welcomeOf(shell)).toBeNull();
+        await store.api.storageUnlock('hunter2');
+        await settled(shell, 30);
+        expect(shell.shadowRoot!.querySelector('aim-storage-gate')).toBeNull();
+        expect(welcomeOf(shell)).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('opens the add-account sheet on the tab asked for', async () => {
+        const { shell, backend } = await boot({ accounts: [] });
+        const welcome = welcomeOf(shell)!;
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.register')!.click();
+        await shell.updateComplete;
+        let sheet = sheetOf(shell)!;
+        await sheet.updateComplete;
+        expect(sheet.mode).toBe('register');
+        expect(sheet.shadowRoot!.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Register');
+
+        sheet.dispatchEvent(new CustomEvent('cancel-form', { bubbles: true, composed: true }));
+        await shell.updateComplete;
+        expect(sheetOf(shell)).toBeNull();
+
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.signin')!.click();
+        await shell.updateComplete;
+        sheet = sheetOf(shell)!;
+        await sheet.updateComplete;
+        expect(sheet.mode).toBe('signin');
+        expect(sheet.shadowRoot!.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Sign in');
+        await backend.stop();
+    });
+
+    it('restores a backup through the backend: a refusal shows on the screen, success takes it down', async () => {
+        const file = await backupFile();
+        const { shell, store, backend } = await boot({ accounts: [] });
+        const welcome = welcomeOf(shell)!;
+        const restore = (passphrase: string) =>
+            welcome.dispatchEvent(
+                new CustomEvent('restore-backup', { detail: { file, passphrase }, bubbles: true, composed: true }),
+            );
+
+        restore('wrong');
+        await settled(shell, 30);
+        expect(welcome.restoreError).toBe('incorrect passphrase');
+        expect(welcome.busy).toBe(false);
+        expect(welcome.shadowRoot!.querySelector('.restore-go')).toBeNull(); // the panel is folded; the error is a property
+        expect(store.state.accounts).toEqual([]);
+
+        restore('correct horse');
+        await settled(shell, 40);
+        expect(store.state.accounts).toEqual([ACCOUNT]);
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(welcomeOf(shell)).toBeNull();
+        expect(store.ui.state.toast).toBe('Restored 1 account from the backup.');
+        await backend.stop();
+    });
+
+    it('has one line for the sign-in code until the backend has the command', async () => {
+        const { shell, store, backend } = await boot({ accounts: [] });
+        welcomeOf(shell)!.dispatchEvent(
+            new CustomEvent('qr-login', { detail: { jid: 'me@x', token: 't', ua: 'u', mech: 'HT-SHA-256-NONE' }, bubbles: true, composed: true }),
+        );
+        expect(store.ui.state.toast).toBe(QR_LOGIN_UNAVAILABLE);
+        await backend.stop();
+    });
+
+    it('keeps an invitation until the first account connects, then accepts it', async () => {
+        const { shell, store, backend } = await boot({ accounts: [] });
+        const uri = 'xmpp:bob@example.org?roster;preauth=Q';
+        welcomeOf(shell)!.dispatchEvent(
+            new CustomEvent('invite', { detail: { jid: 'bob@example.org', token: 'Q', uri }, bubbles: true, composed: true }),
+        );
+        await shell.updateComplete;
+        // The sign-in sheet is what it needs first.
+        expect(sheetOf(shell)?.mode).toBe('signin');
+        store.signIn('me@example.org', 'pw');
+        // The mock connects half a second after `account enable`.
+        await settled(shell, 650);
+        expect(store.state.accounts).toEqual(['me@example.org']);
+        expect(store.ui.state.toast).toBe('Contact request sent to bob@example.org.');
+        expect(welcomeOf(shell)).toBeNull();
+        await backend.stop();
+    });
+});

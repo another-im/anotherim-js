@@ -22,6 +22,7 @@ use std::sync::{Mutex, OnceLock};
 
 use anotherim_tacky::Tacky;
 
+mod files;
 mod http;
 mod notify;
 mod push_crypto;
@@ -147,7 +148,7 @@ fn main() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

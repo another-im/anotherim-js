@@ -27,6 +27,8 @@
  *                  {type: 'stopped'}            a clean shutdown finished
  *   from the page  {type: 'frame', data}        one lenpipe frame
  *                  {type: 'stop'}               please shut down
+ *                  {type: 'file', id, op, ...}  move a file in or out (below)
+ *   to the page    {type: 'file', id, ...}      its answer
  */
 import createTacky from './tacky.mjs';
 
@@ -63,8 +65,57 @@ self.addEventListener('message', (ev) => {
         inbox.push(msg.data);
     } else if (msg?.type === 'stop') {
         globalThis.tackyStopRequested = true;
+    } else if (msg?.type === 'file') {
+        onFile(msg);
     }
 });
+
+/*
+ * The page's way to a path. Emscripten's tree is this worker's alone, and a
+ * `File` the page picked has bytes but no path the backend could open, so a
+ * backup to restore is written here first and `storage import` is given the
+ * result; a backup being made goes the other way, `storage export` writing
+ * where `scratch` said and `take` carrying the bytes back out.
+ *
+ * `/xfer` is memory, deliberately outside the IDBFS mount: what passes
+ * through is copied in and out again and has no business being persisted --
+ * a backup file left in IndexedDB would sit beside the very store it holds.
+ */
+const XFER = '/xfer';
+let fs = null;
+let fileSeq = 0;
+
+function onFile(msg) {
+    const reply = { type: 'file', id: msg.id };
+    try {
+        if (!fs) throw new Error('the backend is not up yet');
+        const name = String(msg.name ?? 'file').replace(/[^A-Za-z0-9._@-]/g, '_');
+        switch (msg.op) {
+            case 'put': {
+                reply.path = `${XFER}/${++fileSeq}-${name}`;
+                fs.writeFile(reply.path, new Uint8Array(msg.data));
+                break;
+            }
+            case 'scratch':
+                reply.path = `${XFER}/${++fileSeq}-${name}`;
+                break;
+            case 'take': {
+                const path = String(msg.path ?? '');
+                if (!path.startsWith(`${XFER}/`)) throw new Error('not a transfer path');
+                const data = fs.readFile(path);
+                fs.unlink(path);
+                reply.data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+                postMessage(reply, [reply.data]);
+                return;
+            }
+            default:
+                throw new Error(`unknown file op ${msg.op}`);
+        }
+    } catch (err) {
+        reply.error = err instanceof Error ? err.message : String(err);
+    }
+    postMessage(reply);
+}
 
 /*
  * Give the backend somewhere durable to keep its store.
@@ -111,6 +162,8 @@ async function mountStore(Module) {
 async function main() {
     const Module = await createTacky();
     const persistent = await mountStore(Module);
+    Module.FS.mkdir(XFER);
+    fs = Module.FS;
     // Read by the `tacky_syncfs` in src/tacky.c, so that the timer does no
     // work when there is nothing behind the filesystem.
     globalThis.tackyPersistent = persistent;

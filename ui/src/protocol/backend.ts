@@ -1,6 +1,6 @@
 import type { Args, EventFrame, InboundFrame, JsonValue } from './frames.js';
 import { isError, isEvent, isResult } from './frames.js';
-import type { Transport } from './transport.js';
+import type { Transport, TransportFiles } from './transport.js';
 
 /** A broadcast handler. `module` and `name` are the frame's, unbracketed. */
 export type EventHandler = (args: Record<string, JsonValue>, module: string, name: string) => void;
@@ -50,6 +50,11 @@ export class Backend {
     constructor(transport: Transport, options: { timeoutMs?: number } = {}) {
         this.#transport = transport;
         this.#timeoutMs = options.timeoutMs ?? Backend.DEFAULT_TIMEOUT_MS;
+    }
+
+    /** The transport's file bridge, when it has one (see `TransportFiles`). */
+    get files(): TransportFiles | undefined {
+        return this.#transport.files;
     }
 
     async start(): Promise<void> {

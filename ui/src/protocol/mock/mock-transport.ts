@@ -1,6 +1,6 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import type { ChatEntry, Message, MessageContent, StorageStatus } from '../model.js';
-import type { Transport } from '../transport.js';
+import type { Transport, TransportFiles } from '../transport.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
@@ -41,11 +41,41 @@ export class MockTransport implements Transport {
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
+    /** The transfer folder, by path: what `files.put` left and `storage.export` wrote. */
+    #xfer = new Map<string, Uint8Array>();
+    #xferSeq = 0;
 
-    constructor(options: { latencyMs?: number; autoScript?: boolean; storageStatus?: StorageStatus } = {}) {
+    /**
+     * The page's side of the file bridge, in memory. Paths are made up but
+     * behave: `put` is readable by `storage.import`, `storage.export` writes
+     * where `scratch` said, `take` empties the slot.
+     */
+    readonly files: TransportFiles = {
+        put: async (name, bytes) => {
+            const path = `/xfer/${++this.#xferSeq}-${name}`;
+            this.#xfer.set(path, bytes.slice());
+            return path;
+        },
+        scratch: async (name) => `/xfer/${++this.#xferSeq}-${name}`,
+        take: async (path) => {
+            const bytes = this.#xfer.get(path);
+            if (!bytes) throw new Error(`no such file ${path}`);
+            this.#xfer.delete(path);
+            return bytes;
+        },
+    };
+
+    constructor(
+        options: { latencyMs?: number; autoScript?: boolean; storageStatus?: StorageStatus; accounts?: string[] } = {},
+    ) {
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
         this.#storageStatus = options.storageStatus ?? 'plaintext';
+        // `accounts: []` is a fresh install, the one the welcome screen is for.
+        if (options.accounts) {
+            this.#accounts = new Set(options.accounts);
+            this.#enabled = new Set(options.accounts);
+        }
     }
 
     /** Move the store's state and tell the UI, as a finished migration would. */
@@ -58,15 +88,19 @@ export class MockTransport implements Transport {
         this.#onFrame = onFrame;
         // The real backend emits for already-known accounts as taco is built,
         // before anyone has asked it anything.
-        this.#later(() => {
-            this.#emit('account', 'Added', { acc: ACCOUNT });
-            this.#emit('account', 'Enabled', { acc: ACCOUNT });
-            this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connecting' });
-        });
-        this.#later(() => {
-            this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connected' });
-            for (const fn of mockStartups()) fn(this.#context('', { acc: ACCOUNT }));
-        }, 400);
+        for (const acc of this.#accounts) {
+            this.#later(() => {
+                this.#emit('account', 'Added', { acc });
+                if (!this.#enabled.has(acc)) return;
+                this.#emit('account', 'Enabled', { acc });
+                this.#emit('conn', 'State', { acc, state: 'connecting' });
+            });
+            this.#later(() => {
+                if (!this.#enabled.has(acc)) return;
+                this.#emit('conn', 'State', { acc, state: 'connected' });
+                for (const fn of mockStartups()) fn(this.#context('', { acc }));
+            }, 400);
+        }
         if (this.#autoScript) {
             this.#later(() => this.#incoming(), 6000);
             this.#later(() => this.#incomingCall(), 20000);
@@ -230,6 +264,51 @@ export class MockTransport implements Transport {
                 for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
                 this.#storageStatus = 'plaintext';
                 return null;
+
+            /*
+             * The backup file, in `storage.tcl`'s words: a locked store has no
+             * key to read its files with, and a restore wants a fresh install
+             * -- plaintext, no accounts -- and leaves it encrypted under the
+             * backup's passphrase. The "file" is JSON in the transfer folder,
+             * which stands in for the crate's format well enough to be refused
+             * as "not a backup" when it is something else.
+             */
+            case 'storage.export': {
+                if (this.#storageStatus === 'locked') throw new Error('storage is locked');
+                const passphrase = String(args.passphrase ?? '');
+                if (!passphrase) throw new Error('passphrase must not be empty');
+                const path = String(args.path ?? '');
+                if (!path) throw new Error('path must not be empty');
+                const accounts = [...this.#accounts];
+                const entries = [{ name: 'accounts.db', size: 40960 }, ...accounts.map((a) => ({ name: `${a}.axst`, size: 262144 }))];
+                const file: MockBackup = { aimbak: 1, created: Math.floor(Date.now() / 1000), passphrase, accounts, entries };
+                const bytes = new TextEncoder().encode(JSON.stringify(file));
+                this.#xfer.set(path, bytes);
+                const summary = { bytes: bytes.byteLength, accounts, entries };
+                this.#emit('storage', 'Exported', { bytes: summary.bytes, entries: entries.length, accounts });
+                return summary as unknown as JsonValue;
+            }
+            case 'storage.inspectBackup': {
+                const file = this.#backupAt(String(args.path ?? ''));
+                return { version: file.aimbak, created: file.created, entries: file.entries.length };
+            }
+            case 'storage.import': {
+                if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
+                if (this.#accounts.size) throw new Error('storage already has accounts');
+                const passphrase = String(args.passphrase ?? '');
+                if (!passphrase) throw new Error('passphrase must not be empty');
+                if ('pin' in args && !String(args.pin ?? '')) throw new Error('pin must not be empty');
+                const file = this.#backupAt(String(args.path ?? ''));
+                if (file.passphrase !== passphrase) throw new Error('incorrect passphrase');
+                for (const a of file.accounts) {
+                    this.#accounts.add(a);
+                    this.#enabled.add(a);
+                }
+                this.#storageStatus = 'unlocked';
+                const bytes = this.#xfer.get(String(args.path))?.byteLength ?? 0;
+                this.#emit('storage', 'Imported', { accounts: file.accounts });
+                return { bytes, accounts: file.accounts, entries: file.entries } as unknown as JsonValue;
+            }
 
             case 'chatlist.get':
                 return this.#sortedChats() as unknown as JsonValue;
@@ -620,6 +699,7 @@ export class MockTransport implements Transport {
                 unread_mentions: 0,
                 approved: true,
                 groups: [],
+                pinned: 0,
             };
             this.#chats.push(chat);
         }
@@ -627,6 +707,20 @@ export class MockTransport implements Transport {
         chat.last_message = tail;
         chat.unread += unread;
         this.#emit('chatlist', 'Item', { acc: ACCOUNT, item: chat as unknown as JsonValue });
+    }
+
+    /** The backup at a transfer path, or the crate's refusals. */
+    #backupAt(path: string): MockBackup {
+        const bytes = this.#xfer.get(path);
+        if (!bytes) throw new Error(`${path}: no such file`);
+        let file: Partial<MockBackup> | null = null;
+        try {
+            file = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MockBackup>;
+        } catch {
+            file = null;
+        }
+        if (!file || file.aimbak !== 1 || !Array.isArray(file.accounts)) throw new Error('not a backup file');
+        return file as MockBackup;
     }
 
     #sortedChats(): ChatEntry[] {
@@ -652,6 +746,15 @@ export class MockTransport implements Transport {
 
 const UNIMPLEMENTED = Symbol('unimplemented');
 
+/** What the mock writes for a `.aimbak`: enough to inspect, refuse and restore. */
+interface MockBackup {
+    aimbak: 1;
+    created: number;
+    passphrase: string;
+    accounts: string[];
+    entries: Array<{ name: string; size: number }>;
+}
+
 /** One scripted call and, once media is up, the peer that answers it. */
 interface MockCall {
     sid: string;
@@ -670,4 +773,3 @@ function origin(): string {
     return typeof location === 'undefined' ? 'http://localhost' : location.origin;
 }
 
-                pinned: 0,

@@ -422,6 +422,10 @@ export class AimPreferences extends LitElement {
                       ${action[status]}
                   </button>`
                 : nothing}
+            <p class="caption">
+                A backup is every account and message on this device in one encrypted file, for this device or another.
+            </p>
+            <button type="button" class="link backup" @click=${() => this.store.ui.open('backup')}>Back up…</button>
         </section>`;
     }
 
