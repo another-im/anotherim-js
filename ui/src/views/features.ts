@@ -15,3 +15,4 @@ import './contacts.js';
 import './rooms.js';
 import './notifications-sheet.js';
 import './calls.js';
+import './eesti/index.js';

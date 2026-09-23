@@ -70,6 +70,11 @@ export interface SsoHost {
      * host navigates away and finishes in `SsoLogin.resume` on the next load.
      */
     open(url: string, pending: PendingSignIn): Promise<string | null>;
+    /**
+     * Open the same page again, for a browser that never opened or opened
+     * somewhere else. Only where the page stays behind: the loopback host.
+     */
+    show?(url: string): Promise<void>;
     /** Stop listening; a sign-in abandoned leaves no port open. */
     cancel(): void;
     /** POST a JSON body, answering the status and the body as text. */
@@ -224,6 +229,9 @@ export function loopbackHost(load: () => Promise<Invoke> = tauriInvoke): SsoHost
             const i = await invoke();
             await i('sso_open', { url });
             return i<string>('sso_wait');
+        },
+        async show(url) {
+            await (await invoke())('sso_open', { url });
         },
         cancel() {
             void invoke()
@@ -414,6 +422,24 @@ export class SsoLogin extends Observable {
             return;
         }
         if (back !== null && run === this.#run) await this.handleCallback(back);
+    }
+
+    /** Whether "Open the sign-in page again" can do anything here. */
+    get canReopen(): boolean {
+        return this.#stage === 'browser' && !!this.#authorizeUrl && !!this.#host.show;
+    }
+
+    reopen(): void {
+        if (this.canReopen) void this.#host.show?.(this.#authorizeUrl).catch(() => undefined);
+    }
+
+    /**
+     * Refuse what the broker handed back -- a credential of a type this build
+     * cannot use (`AppController`'s `signedIn` hook) -- in the sign-in's own
+     * error line.
+     */
+    refuse(error: string): void {
+        this.#fail(error);
     }
 
     cancel(): void {

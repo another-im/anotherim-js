@@ -5,6 +5,8 @@ import { Registration } from '../state/registration.js';
 import type { AimDataForm } from './data-form.js';
 import { sharedStyles } from './shared-styles.js';
 import './data-form.js';
+import { edition } from '../edition.js';
+import { ssoLogin } from '../state/sso.js';
 
 /**
  * Adding an account: either sign in with a JID and password, or ask a server
@@ -116,6 +118,14 @@ export class AimAddAccount extends LitElement {
                 font: inherit;
                 font-size: var(--font-size-small);
                 cursor: pointer;
+            }
+
+            .sso {
+                display: flex;
+                justify-content: center;
+                margin-top: 14px;
+                padding-top: 12px;
+                border-top: var(--hairline-width) solid var(--hairline);
             }
 
             .hint {
@@ -260,7 +270,33 @@ export class AimAddAccount extends LitElement {
                 <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
                 <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>Sign in</button>
             </div>
+            ${this.#ssoLink()}
         </form>`;
+    }
+
+    /**
+     * The Estonian edition's second way in, beside the form and never instead
+     * of it (`AddAccountSheet.qml`'s `ssoSignInLink`): for a second account,
+     * or a device that already has one. The broker hands back a JID and a
+     * password and the edition adds it, so this sheet has nothing more to do
+     * and goes. Nothing at all in the plain edition.
+     */
+    #ssoLink() {
+        if (!edition.eesti || !this.store) return nothing;
+        const sso = ssoLogin(this.store);
+        return html`<div class="sso">
+            <button
+                type="button"
+                class="btn btn--quiet sso-link"
+                ?disabled=${sso.busy}
+                @click=${() => {
+                    void sso.start();
+                    this.#cancel();
+                }}
+            >
+                ${sso.busy ? 'Finish signing in in your browser\u2026' : 'Sign in with Estonian ID'}
+            </button>
+        </div>`;
     }
 
     #register() {

@@ -11,3 +11,4 @@ import './people.js';
 import './rooms.js';
 import './push.js';
 import './calls.js';
+import './eesti.js';

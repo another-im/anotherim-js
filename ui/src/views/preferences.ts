@@ -30,6 +30,8 @@ import {
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
+import { edition } from '../edition.js';
+import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { shortcut } from './shortcuts.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
@@ -286,6 +288,7 @@ export class AimPreferences extends LitElement {
             this.#storage.subscribe(bump),
             this.#lock.subscribe(bump),
             this.store.subscribe(bump),
+            this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
             onThemeChange(bump),
         );
     }
@@ -300,7 +303,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading="Preferences">
             <div class="body">
-                ${this.#images(p)} ${this.#appearance(p)} ${this.#localStorage()} ${this.#appLock()} ${this.#calls(p)}
+                ${this.#images(p)} ${this.#appearance(p)} ${edition.eesti ? this.#chats() : nothing} ${this.#localStorage()} ${this.#appLock()} ${this.#calls(p)}
                 ${this.#diagnostics(p)}
             </div>
         </aim-sheet>`;
@@ -383,6 +386,31 @@ export class AimPreferences extends LitElement {
      * which tacky runs at the next start before any account connects, and
      * the storage gate collects the passphrase there.
      */
+    /**
+     * The Estonian edition's contacts-first switch, `AppSettingsPage.qml`'s
+     * `contactsFirstBox`: on by default there, and what `presence-gate.ts`
+     * reads. The plain edition keeps its composer and shows no switch.
+     */
+    #chats() {
+        return html`<section class="chats">
+            <h3>Chats</h3>
+            <label class="check">
+                <input
+                    type="checkbox"
+                    class="contacts-first"
+                    .checked=${contactsFirst(this.store)}
+                    @change=${(e: Event) =>
+                        this.store.settings.set(CONTACTS_FIRST, (e.target as HTMLInputElement).checked ? '1' : '0')}
+                />
+                <span>Ask to be a contact before messaging</span>
+            </label>
+            <p class="caption">
+                A chat with someone who has not accepted you shows a contact request instead of a message box. Servers
+                that refuse messages from strangers make this the only way anyway.
+            </p>
+        </section>`;
+    }
+
     #localStorage() {
         const c = this.#storage!;
         const status = this.store.state.storageStatus;
