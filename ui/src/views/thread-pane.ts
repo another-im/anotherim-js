@@ -65,7 +65,10 @@ export class AimThreadPane extends LitElement {
                 display: block;
             }
 
+            /* Blocks, not inline spans: an ellipsis applies only to a box
+               with a width of its own, which the WebKit smoke checks. */
             .name {
+                display: block;
                 font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
@@ -73,6 +76,7 @@ export class AimThreadPane extends LitElement {
             }
 
             .subject {
+                display: block;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 white-space: nowrap;
@@ -108,6 +112,7 @@ export class AimThreadPane extends LitElement {
             }
 
             .root .body {
+                display: block;
                 color: var(--text-dim);
                 white-space: nowrap;
                 overflow: hidden;
