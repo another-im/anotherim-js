@@ -1,0 +1,133 @@
+# The Tauri desktop shell as a Flatpak: the backend from an archive of the
+# workspace's checkouts (tools/flatpak-sources.py, as the Qt client's
+# manifest does), the UI from a vendored node_modules, the shell from vendored
+# crates -- everything offline once flatpak-builder has fetched the sources
+# it is told about.
+#
+# The GNOME runtime rather than the KDE one: webkit2gtk-4.1 and libsoup3,
+# which Tauri links, are GNOME's to ship (org.gnome.Platform carries both).
+# 50, on freedesktop 25.08, whose rust-stable extension is the 1.98.1 the
+# workspace's containers pin; 48 was end-of-life when this was written.
+# runtime-version is a branch, not a version, so the commits it was built
+# against are recorded in flatpak/runtime.pin by check-runtime-pin.sh, as for
+# the Qt client, and flatpak/build.sh checks the pin before it builds.
+#
+# UNEXECUTED as of 2026-09-23: written beside the Qt manifest, which builds;
+# see PROJECT.md 10.48 for what was checked and what was not.
+
+app-id: im.another.desktop
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  # cargo, for the session and storage crates inside libtacky.a and for the
+  # shell itself.
+  - org.freedesktop.Sdk.Extension.rust-stable
+  # node, for vite: the UI is TypeScript and lit, bundled at build time.
+  - org.freedesktop.Sdk.Extension.node22
+command: anotherim
+
+finish-args:
+  - --share=network            # XMPP, uploads, downloads
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc                # X11 MIT-SHM
+  - --device=dri               # webkit renders on the GPU
+  - --socket=pulseaudio        # voice calls (rtc-ma: playback + mic capture)
+  # The camera for video calls: rtc-mv reads V4L2 devices directly, and the
+  # camera portal is not something a static Tcl extension speaks yet.
+  - --device=all
+  # Notifications go to the daemon, not the portal (src/notify.rs, zbus).
+  - --talk-name=org.freedesktop.Notifications
+  # The single-instance plugin and the UnifiedPush connector own the app's
+  # name on the session bus (src-tauri/dbus/im.another.desktop.service).
+  - --own-name=im.another.desktop
+  - --filesystem=xdg-download  # received and sent attachments
+
+# The archive and header are build-time only; the shell links them statically.
+cleanup:
+  - /lib/tacky
+
+modules:
+  # The backend, exactly as the Qt manifest builds it: the workspace's own
+  # `make -f build.mk libtacky` over the archived checkouts and the vendored
+  # crates. Both source files are written by ../../tools/flatpak-sources.py
+  # (flatpak/build.sh and check-pin.sh --sync run it) and are not committed.
+  - name: tacky
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/tacky/cargo
+        CARGO_NET_OFFLINE: 'true'
+      no-debuginfo: true
+    build-commands:
+      - make -f build.mk libtacky JOBS="$FLATPAK_BUILDER_N_JOBS"
+          CARGO_PROFILE=release BUILD_TYPE=Release
+          TACKY_FLAGS="ZIPPY_OFFLINE=1"
+      - install -Dm644 another-tacky/dist/libtacky.a /app/lib/tacky/dist/libtacky.a
+      - install -Dm644 another-tacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
+    sources:
+      - another-im-sources.json
+      - another-im-cargo-sources.json
+
+  # The shell: the UI bundled by vite from the vendored node_modules, then the
+  # Rust binary against the archive above and its own vendored crates
+  # (flatpak/cargo-sources.json, from src-tauri/Cargo.lock, committed;
+  # flatpak/node-modules.tar.gz, from ui/package-lock.json, not).
+  - name: anotherim
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/anotherim/cargo
+        CARGO_NET_OFFLINE: 'true'
+        TACKY_ROOT: /app/lib/tacky
+        # No prebuilt-binary downloads: esbuild and rollup ship their native
+        # halves as optional packages, which the vendored tree holds.
+        npm_config_offline: 'true'
+    build-commands:
+      # tsc twice and vite, as `make build` does (ui/package.json).
+      - cd ui && npm run build
+      # CHECK: tauri's build script wants gtk+-3.0, webkit2gtk-4.1,
+      # javascriptcoregtk-4.1 and libsoup-3.0 through pkg-config, all of
+      # which the GNOME sdk has; no tray, so no appindicator.
+      - cd src-tauri && cargo build --release --offline --features desktop
+      - install -Dm755 src-tauri/target/release/anotherim /app/bin/anotherim
+      - install -Dm644 src-tauri/icons/256x256.png
+          /app/share/icons/hicolor/256x256/apps/im.another.desktop.png
+      - install -Dm644 src-tauri/icons/128x128.png
+          /app/share/icons/hicolor/128x128/apps/im.another.desktop.png
+      - install -Dm644 src-tauri/icons/32x32.png
+          /app/share/icons/hicolor/32x32/apps/im.another.desktop.png
+      - install -Dm644 flatpak/im.another.desktop.desktop
+          /app/share/applications/im.another.desktop.desktop
+      - install -Dm644 flatpak/im.another.desktop.metainfo.xml
+          /app/share/metainfo/im.another.desktop.metainfo.xml
+      # The UnifiedPush activation service, with the sandboxed exec line.
+      - install -Dm644 flatpak/im.another.desktop.service
+          /app/share/dbus-1/services/im.another.desktop.service
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - .claude
+          - dist
+          - target
+          - flatpak/build-dir
+          - flatpak/repo
+          - flatpak/.flatpak-builder
+          - flatpak/another-im-src.tar.gz
+          - flatpak/node-modules.tar.gz
+          - ui/node_modules
+          - ui/dist
+          - src-tauri/target
+          - src-tauri/target-container
+          - src-tauri/gen
+          - worker/build
+      - type: archive
+        path: node-modules.tar.gz
+        dest: ui
+        strip-components: 0
+      - cargo-sources.json

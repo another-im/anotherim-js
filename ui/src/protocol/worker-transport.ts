@@ -5,7 +5,7 @@ import type { Transport } from './transport.js';
 
 /**
  * Frames to and from Tacky running under Emscripten in a Web Worker -- the
- * third embedding of the backend, beside `libtacky.a` in anotherim-qt and the
+ * third embedding of the backend, beside `libtacky.a` in another-im-qt and the
  * `tackyd-json` child process in anotherim-gtk.
  *
  * The worker is `ui/public/tacky/tacky-worker.js`, and the backend behind it

@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Build the Flatpak bundle into dist/.
+#
+#   flatpak/build.sh [--keep-repo]
+#
+# Settled here rather than left to the caller, so that anyone building from a
+# clean clone gets the same bundle: the backend sources are written from the
+# checkouts and the runtime pin is checked first, and
+# SOURCE_DATE_EPOCH is taken from the commit date and handed to
+# flatpak-builder. Left to itself flatpak-builder dates the build by the
+# manifest's *file mtime*, which is whenever the tree happened to be checked
+# out - so the same commit gives a different bundle on every machine.
+#
+# --keep-repo leaves flatpak/repo alone. By default it is rebuilt from scratch,
+# because an ostree repo that already holds a commit for this ref is a second
+# input nobody records.
+#
+# Companion to ../docker/in-image-tauri-appimage.sh. The Qt client's
+# flatpak/build.sh is this file's original; the two differ in names only.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+project=$(cd "$here/.." && pwd)
+cd "$project"
+
+manifest=flatpak/im.another.desktop.yml
+app_id=im.another.desktop
+
+keep_repo=0
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --keep-repo) keep_repo=1 ;;
+        *) echo "usage: flatpak/build.sh [--keep-repo]" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+die() { printf 'flatpak/build.sh: %s\n' "$*" >&2; exit 1; }
+
+command -v flatpak-builder >/dev/null || die "flatpak-builder is not on PATH"
+command -v flatpak >/dev/null || die "flatpak is not on PATH"
+
+version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
+[ -n "$version" ] || die "no version in src-tauri/tauri.conf.json"
+
+# The backend sources the manifest reads are written here, from the checkouts
+# beside this repo (check-pin.sh; tools/flatpak-sources.py in the workspace),
+# and so are the shell's vendored crates and the UI's node_modules tarball:
+# flatpak-builder cannot fetch any of them itself. The GNOME sdk, which the
+# manifest can only name by branch, is checked before the long build rather
+# than after.
+./flatpak/check-pin.sh --sync
+./flatpak/check-runtime-pin.sh
+
+# The commit date, matching ../docker/appimage-qt.sh. An explicit value in the
+# environment wins, which is what tools/repro-check.sh uses to hold two builds to one
+# value.
+if [ -z "${SOURCE_DATE_EPOCH-}" ]; then
+    SOURCE_DATE_EPOCH=$(git -C "$project" log -1 --format=%ct 2>/dev/null || true)
+    [ -n "$SOURCE_DATE_EPOCH" ] || die "no git commit to date the build by; set SOURCE_DATE_EPOCH"
+fi
+export SOURCE_DATE_EPOCH
+printf '==> SOURCE_DATE_EPOCH=%s (%s)\n' \
+    "$SOURCE_DATE_EPOCH" "$(date -u -d "@$SOURCE_DATE_EPOCH")" >&2
+
+if [ "$keep_repo" -eq 0 ]; then
+    rm -rf flatpak/repo
+fi
+
+# No --disable-updates, whatever another-tacky's own Makefile does: it stops
+# flatpak-builder refreshing an already-mirrored git repo, so a stale mirror
+# gets built while the right sources sit unread.
+flatpak-builder --force-clean --ccache \
+    --override-source-date-epoch="$SOURCE_DATE_EPOCH" \
+    --repo=flatpak/repo \
+    flatpak/build-dir "$manifest"
+
+# --runtime-repo is what lets `flatpak install` on the bundle go and fetch
+# org.kde.Platform; without it the install fails on a machine that has no KDE
+# runtime, which is most of them.
+mkdir -p dist
+out=dist/anotherim-$version-x86_64.flatpak
+rm -f "$out"
+flatpak build-bundle flatpak/repo "$out" "$app_id" \
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+sha256sum "$out"
+ls -l "$out"

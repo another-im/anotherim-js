@@ -19,3 +19,16 @@ src-tauri/target-container/
 # Editor and OS noise
 *.swp
 .DS_Store
+# flatpak-builder's state and the generated sources (flatpak/check-pin.sh --sync,
+# tools/flatpak-sources.py in the workspace). cargo-sources.json is committed.
+flatpak/.flatpak-builder/
+flatpak/build-dir/
+flatpak/repo/
+flatpak/another-im-src.tar.gz
+flatpak/another-im-sources.json
+flatpak/another-im-cargo-sources.json
+flatpak/node-modules.tar.gz
+*.flatpak
+
+# flatpak-builder run from the repository root leaves its state here.
+/.flatpak-builder/
