@@ -1,7 +1,21 @@
 # Build output
 ui/dist/
 ui/node_modules/
-src-tauri/gen/
+# Tauri's generated schemas are per build; the Android project under gen/android
+# is committed (cargo tauri android init made it once; docker/in-image-tauri-android.sh
+# builds it), all but gradle's own output and caches.
+src-tauri/gen/schemas/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/build/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/local.properties
+src-tauri/gen/android/app/.cxx/
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/app/src/main/assets/
+# Written by every `cargo tauri android build`: the version from
+# tauri.conf.json, and wry's Kotlin glue for the webview.
+src-tauri/gen/android/app/tauri.properties
+src-tauri/gen/android/app/src/main/java/im/another/desktop/generated/
 # The wasm build tree: an extracted copy of Tcl's source plus its objects.
 worker/build/
 # The web target's output. `make web` assembles dist/web from ui/ and
@@ -15,6 +29,7 @@ target/
 # The containerised bundle build keeps a tree of its own: that one is the
 # image's toolchain, this one is the host's, and the two must never mix.
 src-tauri/target-container/
+src-tauri/target-android/
 
 # Editor and OS noise
 *.swp

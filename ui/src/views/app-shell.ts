@@ -5,6 +5,8 @@ import { sharedStyles } from './shared-styles.js';
 import { noticeFor, type Call } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
+import { chatActions } from '../state/chat-actions.js';
+import { takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import './account-rail.js';
@@ -123,6 +125,13 @@ export class AimAppShell extends LitElement {
      * then sent as `roster acceptInvite`, as the invite sheet would.
      */
     #pendingInvite = '';
+    /**
+     * The page's `#xmpp:` deep link (`state/deep-link.ts`), taken from the
+     * location when the shell mounts and acted on once the backend has said
+     * what accounts there are: a sign-in code or an invitation goes the
+     * welcome screen's way, a chat or a room waits for a connected account.
+     */
+    #deepLink: DeepLink | null = null;
 
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
@@ -133,12 +142,17 @@ export class AimAppShell extends LitElement {
         window.addEventListener('keydown', this.#onKey);
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
+            if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
             this.snapshot = s;
             this.dataset.pane = s.openChat ? 'chat' : 'list';
         });
         this.#backup = backupControl(this.store);
         this.#offBackup = this.#backup.subscribe(() => this.rev++);
-        this.#offConnected = this.store.onConnected((acc) => this.#acceptPendingInvite(acc));
+        this.#offConnected = this.store.onConnected((acc) => {
+            this.#acceptPendingInvite(acc);
+            this.#followDeepLink(acc);
+        });
+        this.#deepLink = takeDeepLink();
     }
 
     override disconnectedCallback() {
@@ -311,6 +325,57 @@ export class AimAppShell extends LitElement {
         // The account it will be accepted with does not exist yet.
         this.#openSheet('signin');
         this.store.ui.toast('Sign in first; the invitation is accepted once you are connected.', 4000);
+    }
+
+    /**
+     * The deep link, once there is something to act on it with. With no
+     * account yet, a sign-in code signs in and an invitation is kept for
+     * the first session (as the welcome screen's own would be); a chat or a
+     * room is kept until an account connects. With accounts, a chat opens
+     * and a room is joined on the connected account.
+     */
+    #followDeepLink(acc: string | null) {
+        const link = this.#deepLink;
+        if (!link) return;
+        const s = this.store.state;
+        if (!s.accountsKnown) return;
+        if (link.kind === 'unknown') {
+            this.#deepLink = null;
+            this.store.ui.toast(`The link is not one this app can open: ${link.uri}`, 5000);
+            return;
+        }
+        if (!s.accounts.length) {
+            if (link.kind === 'login') {
+                this.#deepLink = null;
+                void this.#signInFromCode({ ...link.login, uri: link.uri });
+            } else if (link.kind === 'invite') {
+                this.#deepLink = null;
+                this.#keepInvite(link.uri);
+            }
+            // A chat or a room waits for the account the user is about to add.
+            return;
+        }
+        // A chat opens from the store alone; joining a room or accepting an
+        // invitation needs a connected account, which `onConnected` names.
+        if (link.kind === 'chat') {
+            this.#deepLink = null;
+            void this.store.openChat(link.jid);
+            return;
+        }
+        if (link.kind === 'login') {
+            this.#deepLink = null;
+            this.store.ui.toast('This device is already signed in; sign-in codes are for a fresh install.', 5000);
+            return;
+        }
+        if (!acc) return;
+        this.#deepLink = null;
+        if (link.kind === 'join') {
+            chatActions(this.store).joinRoom(acc, link.jid);
+            void this.store.openChat(link.jid);
+        } else {
+            this.#pendingInvite = link.uri;
+            this.#acceptPendingInvite(acc);
+        }
     }
 
     #acceptPendingInvite(acc: string) {

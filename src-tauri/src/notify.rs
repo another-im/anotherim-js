@@ -13,6 +13,10 @@
 //! and one thread listening for `ActionInvoked` on every notice at once.
 //! Elsewhere notify-rust shows a notice and nothing more.
 
+// Android has no D-Bus connector and shows no notices itself, so the code
+// behind them is unused there and says so once rather than per item.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -72,6 +76,9 @@ pub fn listen(app: AppHandle) {
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
+            // Desktop windows have a minimised state; Android's activity
+            // has neither the state nor the method.
+            #[cfg(not(target_os = "android"))]
             let _ = window.unminimize();
             let _ = window.show();
             let _ = window.set_focus();
@@ -85,7 +92,7 @@ pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod platform {
     use std::collections::HashMap;
 
@@ -181,7 +188,20 @@ mod platform {
     }
 }
 
-#[cfg(not(all(unix, not(target_os = "macos"))))]
+// Android: the system WebView cannot show a notification and neither can
+// this process without a Java side; nothing is shown, and nothing fails.
+#[cfg(target_os = "android")]
+mod platform {
+    pub fn show(_previous: Option<u32>, _title: &str, _body: &str) -> Result<Option<u32>, String> {
+        Ok(None)
+    }
+
+    pub fn close(_id: u32) {}
+
+    pub fn listen(_on: impl Fn(u32, bool) + Send + 'static) {}
+}
+
+#[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
 mod platform {
     pub fn show(_previous: Option<u32>, title: &str, body: &str) -> Result<Option<u32>, String> {
         notify_rust::Notification::new()

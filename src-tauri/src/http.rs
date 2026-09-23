@@ -59,7 +59,20 @@ fn client() -> Result<reqwest::Client, String> {
     static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> = std::sync::OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            reqwest::Client::builder()
+            let builder = reqwest::Client::builder();
+            // reqwest's root store is the platform's through
+            // rustls-platform-verifier, which on Android wants a JNI hand-off
+            // of the application context that this shell has no place to
+            // make; Mozilla's roots, compiled in, stand in for it there. The
+            // session's own TLS is the backend's affair and untouched by this.
+            #[cfg(target_os = "android")]
+            let builder = {
+                let mut roots = rustls::RootCertStore::empty();
+                roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+                let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+                builder.use_preconfigured_tls(config)
+            };
+            builder
                 .connect_timeout(Duration::from_secs(20))
                 .user_agent(concat!("another.im/", env!("CARGO_PKG_VERSION")))
                 // A slot or an attachment may move, but not off TLS: a

@@ -26,12 +26,12 @@ WEBDIST  := dist/web
 WEBPORT  ?= 8000
 
 # another-tacky, for libtacky.a. Beside this checkout by default, as both other
-# clients resolve it (README.md §10.20); $TACKY_ROOT overrides.
+# clients resolve it (ROBOTS.md §10.20); $TACKY_ROOT overrides.
 TACKY ?= ../another-tacky
 
 .PHONY: help ui-install dev build check test test-ui test-embed test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
-        app app-release bundle bundle-appimage bundle-windows bundle-macos clean distclean
+        app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -146,6 +146,20 @@ bundle: build
 ## bundle-appimage: the desktop app as a portable AppImage, built in a container
 bundle-appimage:
 	$(DOCKER_RUN) tauri docker/in-image-tauri-appimage.sh
+
+## bundle-android: the same app as an Android apk (arm64-v8a, API 30), built in
+## the tauri-android container over android.mk's libtacky-android.a. Signed
+## with the project key when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS /
+## _KEYSTORE_PASS are set (another-im-qt/release.env has them; the keystore
+## is mounted read-only, as another-im-qt/docker/android.sh mounts it).
+bundle-android:
+	@if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
+	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
+	    export ANOTHER_IM_RUN_MOUNTS="$$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
+	    $(DOCKER_RUN) tauri-android docker/in-image-tauri-android.sh; \
+	else \
+	    $(DOCKER_RUN) tauri-android docker/in-image-tauri-android.sh; \
+	fi
 
 # Windows, and why there is no container for it.
 #

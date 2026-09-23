@@ -16,6 +16,9 @@ license = "GPL-3.0-or-later"
 [lib]
 name = "anotherim_tacky"
 path = "src/lib.rs"
+# rlib for the binary and the tests, cdylib for Android, where the activity
+# loads the application as a shared library (`cargo tauri android`).
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "anotherim"
@@ -30,18 +33,19 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots"]
+# The same application on Android ("desktop" means the Tauri app; the name
+# predates the apk). Only what builds there: no single-instance plugin, no
+# notify-rust, no D-Bus.
 
 [dependencies]
 tauri = { version = "2", optional = true, features = [] }
-tauri-plugin-single-instance = { version = "2", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
 # Desktop notifications (src/notify.rs). The webview grants no Notification
 # permission, so the shell shows them: org.freedesktop.Notifications over
 # zbus on Linux, where a notice must be replaced, withdrawn and clicked;
 # notify-rust's show-only path elsewhere.
-notify-rust = { version = "4", optional = true }
 # XEP-0363 uploads and attachment downloads for the page (src/http.rs): from
 # here no server needs CORS headers for the window's tauri:// origin, which
 # WKWebView on macOS is strictest about. rustls on ring, with the platform's
@@ -63,8 +67,19 @@ aes-gcm = { version = "0.10", optional = true }
 rand = { version = "0.8", optional = true }
 base64 = { version = "0.22", optional = true }
 
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+[target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))'.dependencies]
 zbus = { version = "5", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
+
+# Desktop only: the plugin and notify-rust do not build for Android, and
+# neither has anything to do there (the activity is one; the system shows
+# notifications, or nothing does).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", optional = true }
+notify-rust = { version = "4", optional = true }
+
+# Android only: the HTTP client's root store (src/http.rs says why).
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-roots = { version = "1", optional = true }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }
