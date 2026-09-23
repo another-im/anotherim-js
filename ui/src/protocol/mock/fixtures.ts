@@ -307,6 +307,7 @@ export const CHATS: ChatEntry[] = [
         approved: true,
         groups: ['Duck pond'],
         pinned: 0,
+        callable: true,
     },
     {
         jid: 'tacky@conference.another.im',
@@ -337,6 +338,24 @@ export const CHATS: ChatEntry[] = [
         approved: true,
         groups: ['Duck pond'],
         pinned: 0,
+        callable: true,
+    },
+    // A contact on a text-only client: nothing online advertises the call
+    // features, so the row and the header offer no call.
+    {
+        jid: 'nadia@example.org',
+        name: 'Nadia',
+        source: 'roster',
+        subscription: 'both',
+        groupchat: false,
+        autojoin: false,
+        last_activity: NOW - 48 * HOUR,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        callable: false,
     },
 ];
 

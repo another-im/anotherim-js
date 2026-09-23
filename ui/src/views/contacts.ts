@@ -22,8 +22,10 @@ import './command-sheet.js';
 
 contribute('chat-row', 100, ({ chat }, store) => [
     { label: 'Open chat', icon: 'openInNew', run: () => void store.openChat(chat.jid) },
-    // A room's calls are its occupants', not the room's.
-    !chat.groupchat && { label: 'Start call', icon: 'call', run: () => store.startCall(chat.jid) },
+    // A room's calls are its occupants', not the room's; and a contact with
+    // nothing online that can take a call is not offered one that would ring
+    // out unanswered (`callable`, from the peer's caps).
+    !chat.groupchat && chat.callable === true && { label: 'Start call', icon: 'call', run: () => store.startCall(chat.jid) },
 ]);
 
 /*

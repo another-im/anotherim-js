@@ -948,12 +948,15 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Call buttons, for a contact only: a room has no one to ring. Disabled
-     * while a call with this contact is up, since the backend would refuse a
-     * second one anyway. Video only where the engine can do it.
+     * Call buttons, for a contact only: a room has no one to ring, and nor
+     * has a contact whose online resources advertise no call features
+     * (`callable`) -- a call to them would ring out for a minute and end
+     * unanswered, so none is offered. Disabled while a call with this
+     * contact is up, since the backend would refuse a second one anyway.
+     * Video only where the engine can do it.
      */
     #callButtons() {
-        if (!this.chat || this.chat.groupchat) return nothing;
+        if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
                 ${icon('call')}<span class="sr-only">Call</span>

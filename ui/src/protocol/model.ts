@@ -391,6 +391,16 @@ export interface ChatEntry {
      * optional only because a backend from before pins sends none.
      */
     pinned?: number;
+    /**
+     * Whether the peer can take a call right now: an online resource of a
+     * 1:1 contact advertises the Jingle call features (`taco_caps`). `false`
+     * for a room and a MUC PM, for a contact with nothing online, and while
+     * a resource's caps are still being resolved; the entry is re-emitted as
+     * `<Item>` when the value moves. A call offered regardless would ring
+     * out for a minute and end unanswered, so the call buttons follow it.
+     * Absent from a backend from before it, which reads as `false`.
+     */
+    callable?: boolean;
     acc?: string;
 }
 

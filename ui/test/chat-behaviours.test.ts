@@ -226,7 +226,9 @@ describe('pinned chats', () => {
         chatActions(store).pin(ACC, PAVEL);
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
-        expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([MIRA, PAVEL, ROOM]);
+        // The unpinned rest keeps its activity order: the room, then the
+        // fixture contact who has never spoken.
+        expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([MIRA, PAVEL, ROOM, 'nadia@example.org']);
         chatActions(store).unpin(ACC, MIRA);
         await settle();
         expect([place(MIRA), place(PAVEL)]).toEqual([0, 1]);

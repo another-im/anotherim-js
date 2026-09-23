@@ -615,6 +615,25 @@ describe('calls in the chat view', () => {
         expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
     });
 
+    // The entry's `callable` follows the peer's presence: the buttons come and
+    // go with it, and an entry without the field (an older backend) offers none.
+    it('offers a call only while the contact can take one', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.videoCalls = true;
+        el.chat = { ...contact, callable: false };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
+        el.chat = { ...contact, callable: true };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
+        const { callable: _absent, ...older } = contact;
+        el.chat = older;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
+    });
+
     it('has no one to ring in a room', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = room;
