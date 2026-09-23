@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.3.0" date="2026-09-23">
+      <description>
+        <p>
+          The shell follows the workspace's 0.3.0: a first-run screen with
+          sign-in, registration, linking a device by code and restoring a
+          backup; encrypted backups; Telegram through the gateway and
+          Matrix through the server; a directory, invites, forwarding,
+          stickers and voice messages; downloads bounded and attachments
+          typed after the security review. Packaged as another-im-tauri.
+        </p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-09-23">
       <description>
         <p>The first packaged build of the desktop shell.</p>

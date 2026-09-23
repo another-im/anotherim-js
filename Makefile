@@ -30,7 +30,7 @@ WEBPORT  ?= 8000
 TACKY ?= ../another-tacky
 
 .PHONY: help ui-install dev build check test test-ui test-embed test-worker \
-        worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean \
+        worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-windows bundle-macos clean distclean
 
 help:
@@ -108,6 +108,23 @@ webkit-smoke: build
 ## web-clean: drop dist/web
 web-clean:
 	rm -rf $(WEBDIST)
+
+# The web client as one file for a release page: dist/web under the product's
+# versioned name, dated by the checkout's commit and owned by nobody, so one
+# commit gives one archive (sw.js reads the same SOURCE_DATE_EPOCH). The
+# version is the UI package's; the shell's tauri.conf.json carries the same.
+WEB_VERSION = $(shell $(NODE) -p "require('./$(UI)/package.json').version")
+WEB_SDE     = $(shell git log -1 --format=%ct)
+WEBTAR      = dist/another-im-web-$(WEB_VERSION).tar.gz
+
+## web-tar: dist/web as dist/another-im-web-<version>.tar.gz (builds it first)
+web-tar:
+	test -f $(WEBDIST)/index.html || SOURCE_DATE_EPOCH=$(WEB_SDE) $(MAKE) web
+	rm -f $(WEBTAR)
+	tar --sort=name --mtime="@$(WEB_SDE)" --owner=0 --group=0 --numeric-owner \
+	    --transform 's,^web,another-im-web-$(WEB_VERSION),' \
+	    -C dist -cf - web | gzip -n > $(WEBTAR)
+	sha256sum $(WEBTAR)
 
 ## app: build the UI, then run the desktop window (debug)
 app: build

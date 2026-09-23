@@ -54,7 +54,11 @@ function serviceWorkerPlugin(): Plugin {
         },
         async closeBundle() {
             if (this.meta.watchMode) return;
-            await writeFile(join(outDir, 'sw.js'), await bundle(Date.now().toString(36)));
+            // The cache-bust is the build's moment, or SOURCE_DATE_EPOCH when a
+            // packaged build sets it, so one commit gives one sw.js.
+            const sde = Number(process.env.SOURCE_DATE_EPOCH);
+            const stamp = Number.isFinite(sde) && sde > 0 ? sde * 1000 : Date.now();
+            await writeFile(join(outDir, 'sw.js'), await bundle(stamp.toString(36)));
         },
     };
 }
