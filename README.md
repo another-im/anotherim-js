@@ -20,6 +20,7 @@ in-page   libtacky.a   Tcl 9 under Emscripten
 | Mock backend | **runs.** Answers the protocol in-page, including for methods it does not have |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus. [docs/push.md](docs/push.md) |
+| Estonian edition | **built.** `make build EDITION=eesti` (and `web`, `app`, `bundle`): the state sign-in beside the JID form -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
 | Browser backend (wasm) | **spiked, and it works.** Tcl 9.0.3 runs under Emscripten in a Web Worker without blocking it; `make test-worker`. Tacky on top of it is next |
 
 ## Why this shape
