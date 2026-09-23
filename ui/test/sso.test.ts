@@ -253,19 +253,19 @@ describe('SsoLogin', () => {
     });
 
     it('names the configured client', async () => {
-        edition.clientId = 'anotherim-js';
+        edition.clientId = 'another-im-js';
         const { store } = await newStore();
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);
         void sso.start();
         await flush();
         await flush();
-        expect(new URL(sso.authorizeUrl).searchParams.get('client_id')).toBe('anotherim-js');
+        expect(new URL(sso.authorizeUrl).searchParams.get('client_id')).toBe('another-im-js');
         f.answerWith(200, ACCOUNT);
         f.comeBack(`http://127.0.0.1:43123/callback?code=c&state=${f.host.lastPending!.state}`);
         await flush();
         await flush();
-        expect(JSON.parse(f.posts[0]!.body).client_id).toBe('anotherim-js');
+        expect(JSON.parse(f.posts[0]!.body).client_id).toBe('another-im-js');
     });
 
     it('shows the broker error from the redirect and trades nothing', async () => {

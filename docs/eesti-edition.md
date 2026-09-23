@@ -165,7 +165,7 @@ that today's broker cannot do:
    app client (`[app] client_id`, checked on both endpoints), so the web
    build uses `anotherim-qt` by default and shares its registration. If the
    broker learns several clients, build the web client with
-   `SSO_CLIENT_ID=anotherim-js` and register that id with only the web
+   `SSO_CLIENT_ID=another-im-js` and register that id with only the web
    redirect URI.
 
 And, outside the broker: a browser has no TCP, so an account made by a state
