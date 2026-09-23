@@ -67,7 +67,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('hides what a browser has no use for: the log file, native loggers, the media backend', async () => {
+    it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         const { backend, store, overlays } = await opened();
         await wait(30);
         store.ui.open('preferences');
@@ -82,7 +82,10 @@ describe('the preferences sheet', () => {
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
         expect(root.querySelector('.calls')).toBeTruthy();
-        expect(root.querySelector('.media-running')?.textContent).toContain('Built in');
+        // Not a choice: the shell is built for libwebrtc (ROBOTS.md §10.80).
+        expect(root.querySelector('.media-fixed')?.textContent).toContain('libwebrtc');
+        expect(root.querySelector('.media-running')).toBeFalsy();
+        expect(root.querySelectorAll('.calls .option').length).toBe(0);
         await backend.stop();
     });
 

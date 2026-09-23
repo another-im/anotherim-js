@@ -2,7 +2,9 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isVoiceNote, messageAttachments, messageBody } from '../protocol/model.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
+import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf, stamp } from './format.js';
 import { markup, markupStyles } from './markup.js';
@@ -568,6 +570,8 @@ export class AimMessageRow extends LitElement {
      */
     #attachment(a: Attachment) {
         const t = this.transfers[a.url];
+        // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
+        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${t}></aim-webxdc-card>`;
         if (a.type === 'image') return this.#picture(a, t);
         if (isVoiceNote(a)) {
             return html`<aim-voice-note

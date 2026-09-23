@@ -408,6 +408,11 @@ export class Store {
         return this.#attachments.full(url, mime);
     }
 
+    /** The bytes of an attachment, for a WebXDC app's zip (`state/webxdc.ts`). */
+    attachmentBytes(url: string): Promise<Uint8Array> {
+        return this.#attachments.bytes(url);
+    }
+
     /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */
     async refreshChats(): Promise<void> {
         const acc = this.#state.activeAccount;
@@ -606,7 +611,9 @@ export class Store {
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            if (a.type !== 'image' || !a.url) continue;
+            // Pictures, and WebXDC apps (their launcher wants the icon and the
+            // name inside the file); both under the policy.
+            if ((a.type !== 'image' && !a.webxdc) || !a.url) continue;
             this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
         }
     }

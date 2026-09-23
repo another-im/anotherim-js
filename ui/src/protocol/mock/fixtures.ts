@@ -214,6 +214,26 @@ export const HISTORY: Record<string, Message[]> = {
             forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
             content: text('The pond froze over last night.'),
         }),
+        // Newest: a WebXDC app (XEP-0491) pavel shared, the card with its
+        // Start and the launcher's line from the last update. The file behind the url is
+        // not served by the mock, so Start on `make dev` says so; the card
+        // itself is what the smoke looks at.
+        msg({
+            timestamp: NOW - 3 * MINUTE,
+            is_outgoing: false,
+            from_jid: 'pavel@another.im',
+            server_id: 'srv-xdc-1',
+            content: share({
+                url: 'https://share.another.im/pavel/poll.xdc',
+                name: 'Poll.xdc',
+                size: 48_213,
+                mime: 'application/webxdc+zip',
+                webxdc: '018fe972-ea89-7f4b-90f8-729b85b7f32d',
+                document: 'Lunch on Friday?',
+                summary: '3 votes',
+                serial: 3,
+            }),
+        }),
     ],
     /*
      * A MUC3 channel (MUC3.md §2): each row's author is `channel/nick` with

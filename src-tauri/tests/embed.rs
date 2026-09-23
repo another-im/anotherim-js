@@ -30,8 +30,10 @@ fn wait_for(rx: &mpsc::Receiver<String>, secs: u64, want: impl Fn(&str) -> bool)
 fn boot() -> (Tacky, mpsc::Receiver<String>) {
     let (tx, rx) = mpsc::channel();
     // `--transient 1` is what `bin/tackyd-json.tcl` is run with in a checkout:
-    // no store is written to disk, so the test leaves nothing behind.
-    let tacky = Tacky::new(&["--transient", "1"], move |frame| {
+    // no store is written to disk, so the test leaves nothing behind. A media
+    // backend has to be named (taco_type assumes none, ROBOTS.md §10.80);
+    // rtc is the one inside every archive, so no library is loaded here.
+    let tacky = Tacky::new(&["--transient", "1", "--media-backend", "rtc"], move |frame| {
         // The sink runs on the backend thread; a channel is the whole point.
         let _ = tx.send(frame.to_owned());
     })
@@ -94,7 +96,7 @@ fn refuses_a_frame_holding_a_nul() {
 #[test]
 fn a_panicking_sink_does_not_unwind_into_c() {
     let (tx, rx) = mpsc::channel();
-    let tacky = Tacky::new(&["--transient", "1"], move |frame| {
+    let tacky = Tacky::new(&["--transient", "1", "--media-backend", "rtc"], move |frame| {
         let _ = tx.send(frame.to_owned());
         panic!("the host's own bug");
     })

@@ -268,6 +268,7 @@ export function attachmentPreview(attachments: Attachment[]): string {
     // name is a timestamp the recorder made up.
     if (att.kind === 'voice') return 'Voice message';
     if (att.kind === 'video_note') return 'Video message';
+    if (att.webxdc) return `App: ${att.name || 'app'}`;
     if (att.type === 'image') return 'Photo';
     return att.name || 'File';
 }
@@ -315,6 +316,16 @@ export interface Attachment {
     kind?: string;
     /** A note's length, in milliseconds. */
     duration?: number;
+    /**
+     * XEP-0491 (WEBXDC.md §2): the WebXDC instance this attachment is, i.e.
+     * the message's `<thread/>`; '' or absent for any other file. With it
+     * ride the launcher's line as the store has it: the latest `document`
+     * and `summary` an update named, and the highest `serial` handed out.
+     */
+    webxdc?: string;
+    document?: string;
+    summary?: string;
+    serial?: number;
 }
 
 /**

@@ -89,9 +89,9 @@ describe('Settings', () => {
     it('writes as a notify and applies it at once', async () => {
         const { transport, backend } = await fakeBackend();
         const settings = new Settings(backend, new TackyApi(backend));
-        settings.set('media_backend', 'rtc');
-        expect(transport.calls('setting', 'set')[0]).toEqual([{ key: 'media_backend', value: 'rtc' }, undefined]);
-        expect(settings.get('media_backend')).toBe('rtc');
+        settings.set('log_level', 'info');
+        expect(transport.calls('setting', 'set')[0]).toEqual([{ key: 'log_level', value: 'info' }, undefined]);
+        expect(settings.get('log_level')).toBe('info');
     });
 });
 

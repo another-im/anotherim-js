@@ -107,15 +107,14 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - **Appearance:** palette chips plus "system"; "Show avatars in chats".
   - **Local storage:** encryption status and actions (A5).
   - **App lock:** set, change or remove PIN; relock timeout (A6).
-  - **Calls:** media backend Automatic / Built in (`rtc`) / libwebrtc (`webrtc`), with "Running now: …".
+  - **Calls:** no choice; the shell is built for libwebrtc and says so ("Calls run on libwebrtc"), see ROBOTS.md §10.80. (Until 2026-09-24 this was a picker over `media_backend`.)
   - **Diagnostics:** write log file; log level verbose, debug, info, warning, error, off (`none`); "Log WebRTC internals"; open the log folder or share the log.
 - **Qt files:** `AppSettingsPage.qml`, `AppSettingsWindow.qml`, `backend/AppSettings.{h,cpp}`, `backend/AppController.cpp` (log wiring).
 - **Frames:**
   - `setting get {key}` → string (`""` means never written: keep the default).
   - `setting set {key, value}` — notify, applied optimistically.
   - Event `setting Changed {key, value}`.
-  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `media_backend` (`""`|`rtc`|`webrtc`; `""` is a real value), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
-  - `media backend {}` → name of the backend actually running.
+  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
   - Log controls, sent after storage is ready:
     - `log setenabled {enabled:bool}`
     - `log getfile {}` → path, or `""` when logging to stderr
@@ -489,6 +488,13 @@ Archive and mute: **the Qt client has none**, so there is no gap.
   - `Calls.place` catches the `calls start` error reply (the backend's text, as `startFailed` carries it) and, where the page owns the media, reads `navigator.permissions` first so a microphone already refused rings nobody ("Microphone access is off for another.im."). Kept in `AppState.callNotices`, read with `noticeFor(state.callNotices, acc, jid)`, gone after `NOTICE_MS` (6 s) or `store.dismissCallNotice(acc, jid)`.
   - `<aim-call-notice .text .acc .jid>` (`views/call-notice.ts`) draws it and fires `dismiss-call-notice {acc, jid}`; it draws nothing while `text` is empty.
   - A `getUserMedia` refusal after the call has a sid is the card's "Call failed" line instead, in words (`mediaErrorText`), not a second notice.
+
+### C20. WebXDC apps (XEP-0491) — size L
+- **Qt behaviour** (`docs/webxdc.md`, `WEBXDC.md`): a `.xdc` attachment is a card (icon, name, `document · summary`, Start); Start unpacks the file and runs it in `WebxdcSheet` over a loopback origin the engine sandboxes by a CSP header; updates go out as `webxdc send`, come back as `webxdc <Update>`; `sendToChat` fills the composer and closes the app; a link out is asked about.
+- **Frames:** requests `webxdc self {acc, chat}` → `{addr, name, stable}`, `webxdc updates {acc, chat, instance, since, limit?}` → the update list (`serial`, `payload` as JSON text, `info`, `document`, `summary`, `sender`, `is_own`); notify `webxdc send {acc, chat, instance, payload?, info?, document?, summary?}`; event `webxdc Update {acc, jid, instance, update, document, summary, max_serial}`. The attachment carries `webxdc`, `document`, `summary`, `serial`; `message sendFile` takes `webxdc: 1` for a `.xdc` (the composer's upload path does not yet, see status). The Qt client also asks `webxdc extract` and `webxdc info`; the page has the bytes and reads the zip itself.
+- **JS:** done, differently for the frame. A browser page has one origin and an app must not have it, so `protocol/webxdc.ts` bundles `index.html` with every file inlined (the API first, a virtual filesystem for `fetch`) and the service worker serves it under `xdc/<id>/index.html` from the `anotherim-webxdc` cache with its own sandboxing policy (`sandbox allow-scripts …`, `connect-src 'none'`); the desktop shell serves the files as they are from `webxdc://localhost/<id>/` (`src-tauri/src/webxdc.rs`, `webxdc_mount`/`webxdc_unmount`). The frame talks to the host over postMessage only (`ready`/`init`, `listen`/`updates`, `sendUpdate`, `sendToChat`, `openLink`, `storage`).
+- **Files:** `state/webxdc.ts` (`webxdcApps(store)`: the cards' manifest cache, the run, the frame protocol, `<Update>` → `history.amendRows`), `views/webxdc-card.ts` (`<aim-webxdc-card>`, drawn by message-row.ts, fires `start-webxdc`; `useWebxdcInfos` as `usePlayback`), `views/webxdc.ts` (sheet `webxdc`), `protocol/zip.ts`, `protocol/webxdc.ts` (`readXdc`, `bundleXdc`, `WEBXDC_API`, `BUNDLE_CSP`), `protocol/mock/webxdc.ts`, the fixture app row at the end of pavel's chat; `Attachments.bytes`, `store.attachmentBytes`, `ChatHistory.amendRows`, the `extension` icon. Tests `test/webxdc.test.ts`; smoke screen "webxdc card".
+- **Status:** done against the mock and the fixtures. Not done: sending a `.xdc` from the composer as an app (`uploadAndSend` passes no `webxdc`; a browser `File` has no type for `.xdc`, so tacky's `attachment_mime` decides by name and the row comes back as an app, but with no `<thread/>` -- the instance needs `webxdc: 1` on `message sendFile`); the desktop scheme is unverified in a running window; an app on the mock cannot start (`make dev` serves no `.xdc`), so Start there reports the fetch error.
 
 Typing indicators and chat states: **the Qt client has none**, so there is no gap.
 

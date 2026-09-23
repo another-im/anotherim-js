@@ -24,7 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
-use crate::{files, http, notify, unifiedpush};
+use crate::{files, http, notify, unifiedpush, webxdc};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -91,14 +91,19 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// tacky's own store under `~/.config/tacky`, so the two desktop clients see
 /// one set of accounts instead of quietly keeping separate ones.
 ///
-/// No `-media` either, so it stays `native`: `libtacky.a` links libdatachannel
-/// and rtc-ma, so the backend does a call's media itself, exactly as it does
-/// for the Qt client, and the page only draws the card. The alternative --
-/// `-media remote`, the page owning an `RTCPeerConnection` as the browser
-/// build does -- needs a webview with WebRTC, and WebKitGTK's is compiled out
-/// of Debian's build (2.52: `getUserMedia` present, `RTCPeerConnection`
-/// undefined) and would need gst-plugins-bad in the AppImage besides.
-/// `anotherim -media remote` is there to try it on a webview that has it.
+/// The media backend is `webrtc`, and it is not a choice: this shell is
+/// built for libwebrtc (ROBOTS.md §10.80), as the Qt client is, so the
+/// backend does a call's media itself and the page only draws the card.
+/// [`media_args`] names the backend and the library, `libtacky_webrtc`
+/// beside the executable (where the AppImage and the Windows bundle put it;
+/// `libtacky_webrtc.so` by bare name on Android, where the activity has
+/// already loaded it) or in Tauri's resource directory. tacky refuses to
+/// start when the file is not there: a bundle without it is broken and says
+/// so, rather than running calls on `rtc`. There is no setting and no flag
+/// for it; the browser build's `remote` engine (the page owns the
+/// `RTCPeerConnection`) is the worker's, not this shell's -- WebKitGTK's
+/// WebRTC is compiled out of Debian's build (2.52: `getUserMedia` present,
+/// `RTCPeerConnection` undefined).
 ///
 /// Anything on our own command line is appended, so `--debug-level`,
 /// `--debug-file`, `--config-dir` and friends reach taco the way they reach
@@ -108,6 +113,54 @@ fn backend_args() -> Vec<String> {
     let mut args = vec!["-transient".to_owned(), "0".to_owned()];
     args.extend(std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG));
     args
+}
+
+/// The library's file name on this platform, as `webrtc.mk` and the
+/// packaging scripts stage it (`libtacky_webrtc-win.dll` is renamed on the
+/// way into the bundle).
+#[cfg(target_os = "windows")]
+const WEBRTC_LIB: &str = "libtacky_webrtc.dll";
+#[cfg(target_os = "macos")]
+const WEBRTC_LIB: &str = "libtacky_webrtc.dylib";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+const WEBRTC_LIB: &str = "libtacky_webrtc.so";
+
+/// `-media-backend webrtc -webrtc-lib <path>`, ahead of the command line so
+/// a `--webrtc-lib` given there (a developer's copy elsewhere) still wins.
+///
+/// On Android the name is bare: the loader finds it in the apk's jniLibs,
+/// and `MainActivity` has loaded it already so libwebrtc's Java half is
+/// initialised. Elsewhere the file is beside the executable, or, when Tauri
+/// bundled it as a resource, in the resource directory; when neither has
+/// it, the path beside the executable is passed anyway and tacky's "no
+/// library at ..." is the error the user sees.
+fn media_args(app: &AppHandle, args: &mut Vec<String>) {
+    let lib = webrtc_lib_path(app);
+    args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
+}
+
+#[cfg(target_os = "android")]
+fn webrtc_lib_path(_app: &AppHandle) -> String {
+    WEBRTC_LIB.to_owned()
+}
+
+#[cfg(not(target_os = "android"))]
+fn webrtc_lib_path(app: &AppHandle) -> String {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join(WEBRTC_LIB)));
+    if let Some(p) = &beside {
+        if p.exists() {
+            return p.to_string_lossy().into_owned();
+        }
+    }
+    if let Ok(dir) = app.path().resource_dir() {
+        let p = dir.join(WEBRTC_LIB);
+        if p.exists() {
+            return p.to_string_lossy().into_owned();
+        }
+    }
+    beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| WEBRTC_LIB.to_owned())
 }
 
 /// Where the backend keeps its store on Android: the app's own private
@@ -178,7 +231,11 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister])
+        .manage(webxdc::Apps::default())
+        // WebXDC apps' frames load from here (src/webxdc.rs): an origin of
+        // their own beside tauri://localhost.
+        .register_uri_scheme_protocol("webxdc", |ctx, request| webxdc::serve(ctx.app_handle(), request))
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, webxdc::webxdc_mount, webxdc::webxdc_unmount])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -204,6 +261,7 @@ pub fn run() {
             }
 
             let mut args = backend_args();
+            media_args(app.handle(), &mut args);
             android_dirs(app.handle(), &mut args)?;
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();
             let tacky = Tacky::new(&argv, |frame| {

@@ -212,6 +212,23 @@ export class Attachments {
         return src;
     }
 
+    /**
+     * The plain bytes behind an attachment, for a reader that is not the
+     * browser: a WebXDC app's zip (state/webxdc.ts). Cached like `full`,
+     * decrypted when the url carries a key, never capped -- the reader asked.
+     */
+    async bytes(url: string): Promise<Uint8Array> {
+        const secret = parseAesgcmUrl(url);
+        const httpUrl = secret?.url ?? url;
+        let bytes = await this.#cached(httpUrl);
+        if (!bytes) {
+            bytes = await httpGet(httpUrl, {});
+            await this.#store(httpUrl, bytes);
+        }
+        const plain = secret ? await decryptMedia(bytes, secret) : bytes;
+        return plain instanceof Uint8Array ? plain : new Uint8Array(plain);
+    }
+
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
     cancel(url: string): void {
         this.#aborts.get(url)?.abort();

@@ -10,7 +10,6 @@ import {
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
-    MEDIA_BACKEND,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -66,12 +65,6 @@ const TIMEOUT_OPTIONS = [
     { label: 'Only at start', value: -1 },
 ];
 
-const MEDIA_OPTIONS = [
-    { label: 'Automatic', value: '' },
-    { label: 'Built in', value: 'rtc' },
-    { label: 'libwebrtc', value: 'webrtc' },
-];
-
 /**
  * tacky's levels, less `fatal`: a log holding only what killed the process
  * has nothing to say about how it got there. The Qt and Tk clients offer the
@@ -85,12 +78,6 @@ const LEVEL_OPTIONS = [
     { label: 'Error', value: 'error' },
     { label: 'Off', value: 'none' },
 ];
-
-function backendLabel(name: string): string {
-    if (name === 'rtc') return 'Built in';
-    if (name === 'webrtc') return 'libwebrtc';
-    return name;
-}
 
 /**
  * The preferences that belong to the app rather than to an account:
@@ -498,20 +485,15 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Only where the backend does a call's media itself. With the `remote`
-     * engine the page holds the peer connection, and neither backend below
-     * is involved.
+     * Not a choice. The shell is built for libwebrtc and names it on every
+     * start (src-tauri/src/app.rs); with the browser's `remote` engine the
+     * page holds the peer connection and there is nothing to say.
      */
-    #calls(p: Preferences) {
+    #calls(_p: Preferences) {
         if (this.store.state.mediaEngine !== 'native') return nothing;
         return html`<section class="calls">
             <h3>Calls</h3>
-            <p class="caption">Media backend</p>
-            ${this.#options('media-backend', MEDIA_OPTIONS, p.get(MEDIA_BACKEND), (v) => p.set(MEDIA_BACKEND, v))}
-            <p class="caption">Automatic uses libwebrtc where this build carries it. Takes effect at the next start.</p>
-            ${p.activeMediaBackend
-                ? html`<p class="caption media-running">Running now: ${backendLabel(p.activeMediaBackend)}.</p>`
-                : nothing}
+            <p class="caption media-fixed">Calls run on libwebrtc.</p>
         </section>`;
     }
 

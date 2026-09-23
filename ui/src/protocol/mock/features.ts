@@ -12,3 +12,4 @@ import './rooms.js';
 import './muc3.js';
 import './push.js';
 import './calls.js';
+import './webxdc.js';

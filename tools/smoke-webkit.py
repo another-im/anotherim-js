@@ -239,6 +239,11 @@ SCREENS = [
         ('the pane sits over the chat with the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
     ]),
+    ('webxdc card', 1100, 720, [
+        OPEN_PAVEL,
+        ('the newest row is the app\'s card, with its name and the launcher\'s line', f"(() => {{ const c = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card'); if (!c) return false; const t = c.shadowRoot.textContent; return t.includes('Poll.xdc') && t.includes('Lunch on Friday?') && t.includes('3 votes'); }})()"),
+        ('and a Start button that is drawn', f"(() => {{ const b = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card').shadowRoot.querySelector('button.start'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
+    ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
