@@ -106,10 +106,55 @@ function mockUploadHost(): Plugin {
     };
 }
 
+/**
+ * A broker for `make dev EDITION=eesti`, and nothing else: the two endpoints
+ * of the SSO contract at `/mock-sso/`, which the edition's dev default points
+ * at (`src/edition.ts`). The state sign-in is a page round trip -- the tab
+ * leaves for the broker and comes back to itself -- so the stand-in has to be
+ * an HTTP server the tab can leave for, not a handler in the mock backend;
+ * `src/protocol/mock/sso-broker.ts` says why at more length. Dev only, like
+ * the upload host.
+ */
+function mockSsoBroker(): Plugin {
+    return {
+        name: 'anotherim-mock-sso',
+        apply: 'serve',
+        async configureServer(server) {
+            // Loaded here rather than imported at the top, so a build never
+            // evaluates the mock's fixtures.
+            const { MockBroker } = await import('./src/protocol/mock/sso-broker.js');
+            const broker = new MockBroker();
+            server.middlewares.use('/mock-sso', (req, res, next) => {
+                const url = new URL(req.url ?? '/', 'http://dev.invalid');
+                const chunks: Buffer[] = [];
+                req.on('data', (c: Buffer) => chunks.push(c));
+                req.on('end', () => {
+                    broker
+                        .handle(req.method ?? 'GET', url.pathname, url.searchParams, Buffer.concat(chunks).toString('utf8'))
+                        .then((reply) => {
+                            if (!reply) {
+                                next();
+                                return;
+                            }
+                            res.statusCode = reply.status;
+                            res.setHeader('Content-Type', reply.type);
+                            res.setHeader('Cache-Control', 'no-store');
+                            res.end(reply.body);
+                        })
+                        .catch((err: unknown) => {
+                            res.statusCode = 500;
+                            res.end(String(err));
+                        });
+                });
+            });
+        },
+    };
+}
+
 // No framework plugin: lit is plain web components and esbuild compiles the
 // decorators straight from tsconfig.
 export default defineConfig({
-    plugins: [mockUploadHost(), serviceWorkerPlugin()],
+    plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin()],
     build: {
         target: 'es2022',
         // The Tcl-under-Emscripten worker (plan stage 5) is loaded with
