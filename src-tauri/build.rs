@@ -26,7 +26,11 @@ fn main() {
 
     let archive = root.join("dist");
     println!("cargo:rerun-if-changed={}", archive.join("libtacky.a").display());
-    println!("cargo:rustc-link-search=native={}", archive.display());
+    println!("cargo:rerun-if-env-changed=ANOTHERIM_KEEP_TACKY_RUST");
+    // The archive as built, or a copy whose Rust half keeps to itself; see
+    // `hide_rust`.
+    let dir = hide_rust(&archive.join("libtacky.a")).unwrap_or(archive);
+    println!("cargo:rustc-link-search=native={}", dir.display());
     println!("cargo:rustc-link-lib=static=tacky");
 
     // What the archive itself reaches for, the same set anotherim-qt's
@@ -89,6 +93,99 @@ fn main() {
         // there is nothing to lose.
         println!("cargo:rustc-link-arg=-Wl,--exclude-libs,ALL");
     }
+}
+
+/// A copy of libtacky.a whose Rust objects are one object with every symbol
+/// local except those the archive's own C code calls.
+///
+/// The archive carries another-xmpp-ffi's Rust staticlib, and a staticlib
+/// carries a whole Rust std. This binary brings its own. When one toolchain
+/// built both the link works by luck -- the archive's std objects satisfy the
+/// binary's references and the second copy's twins are never pulled -- and
+/// when two did (the archive from the build container, this crate from the
+/// host), both copies are pulled and meet on the unmangled symbols:
+/// `duplicate symbol: rust_eh_personality`. Allowing the duplicates would
+/// leave two stds interposing on each other in one process, which is how a
+/// process segfaults. Making the archive's Rust local does neither: each std
+/// resolves to itself, and the one door between them stays what it was
+/// meant to be, the C functions libtacky's Tcl extensions call.
+///
+/// `ld -r` first, so the Rust objects' references to one another are resolved
+/// before they are made local; then `objcopy --keep-global-symbols` with the
+/// set the C members leave undefined. ELF only; anywhere else, or with any
+/// tool missing, the archive is linked as it is. `ANOTHERIM_KEEP_TACKY_RUST=1`
+/// skips it.
+fn hide_rust(archive: &Path) -> Option<PathBuf> {
+    use std::collections::BTreeSet;
+    use std::process::Command;
+
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if !matches!(os.as_str(), "linux" | "android") || std::env::var_os("ANOTHERIM_KEEP_TACKY_RUST").is_some() {
+        return None;
+    }
+    let out = PathBuf::from(std::env::var("OUT_DIR").ok()?).join("tacky");
+    let work = out.join("rust");
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&work).ok()?;
+
+    let run = |cmd: &mut Command| -> Option<String> {
+        let o = cmd.output().ok()?;
+        if !o.status.success() {
+            println!("cargo:warning=hiding libtacky's Rust: {:?} failed: {}", cmd, String::from_utf8_lossy(&o.stderr).trim());
+            return None;
+        }
+        Some(String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+
+    let members = run(Command::new("ar").arg("t").arg(archive))?;
+    let rust: Vec<&str> = members.lines().filter(|m| m.ends_with(".rcgu.o")).collect();
+    if rust.is_empty() {
+        return None;
+    }
+
+    // What the C half calls: undefined in some member that is not Rust.
+    let undefined = run(Command::new("nm").args(["-A", "-u", "--format=posix"]).arg(archive))?;
+    let mut wanted = BTreeSet::new();
+    for line in undefined.lines() {
+        // "archive[member]: sym U" or "archive:member: sym U"
+        let Some((who, rest)) = line.rsplit_once(": ") else { continue };
+        if who.contains(".rcgu.o") {
+            continue;
+        }
+        if let Some(sym) = rest.split_whitespace().next() {
+            wanted.insert(sym.to_owned());
+        }
+    }
+
+    run(Command::new("ar").arg("x").arg(archive).args(&rust).current_dir(&work))?;
+    let joined = out.join("tacky-rust.o");
+    run(Command::new("ld").arg("-r").arg("-o").arg(&joined).args(&rust).current_dir(&work))?;
+
+    let defined = run(Command::new("nm").args(["-g", "--defined-only", "--format=posix"]).arg(&joined))?;
+    let keep: Vec<&str> = defined
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .filter(|s| wanted.contains(*s))
+        .collect();
+    let keep_file = out.join("keep.txt");
+    std::fs::write(&keep_file, keep.join("\n")).ok()?;
+    let hidden = out.join("tacky-rust-local.o");
+    // And no COMDAT groups: the one there is (`DW.ref.rust_eh_personality`)
+    // would be merged with the binary's same-named group and discarded,
+    // leaving the now-local references pointing into nothing. A local
+    // symbol has nothing to be merged with, so its section stays its own.
+    run(Command::new("objcopy")
+        .arg("--remove-section=.group")
+        .arg(format!("--keep-global-symbols={}", keep_file.display()))
+        .arg(&joined)
+        .arg(&hidden))?;
+
+    let copy = out.join("libtacky.a");
+    std::fs::copy(archive, &copy).ok()?;
+    run(Command::new("ar").arg("d").arg(&copy).args(&rust))?;
+    run(Command::new("ar").arg("rs").arg(&copy).arg(&hidden))?;
+    let _ = std::fs::remove_dir_all(&work);
+    Some(out)
 }
 
 fn tacky_root() -> Option<PathBuf> {
