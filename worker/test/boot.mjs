@@ -117,6 +117,24 @@ check(
 );
 
 /*
+ * axcrypto, compiled in: the registration hashcash (mod_registry_pow) is
+ * solved natively here as on the desktop. A counter it finds must hash, by
+ * node's own SHA-256, to a digest ending in the label, and a difficulty-5
+ * stamp -- about a million digests -- must take seconds, not the minutes
+ * pure Tcl needed.
+ */
+check('axcrypto is the real extension, not the stand-in', !evalTcl('package require axcrypto').endsWith(' 0.0'), log.at(-1));
+{
+    const started = Date.now();
+    const out = evalTcl('set c [::axcrypto::hashcash_solve example.org 5bd3a 0 5000000]');
+    const counter = out.replace(/^ok /, '');
+    const { createHash } = await import('node:crypto');
+    const hex = createHash('sha256').update(`example.org${counter}`).digest('hex');
+    check('hashcash_solve finds a stamp the server accepts', /^\d+$/.test(counter) && hex.endsWith('5bd3a'), `${out} -> ${hex}`);
+    check('and finds a difficulty-5 one in seconds', Date.now() - started < 20_000, `${Date.now() - started}ms`);
+}
+
+/*
  * The frontier.
  *
  * Everything above works. What is left between here and a real backend in the
@@ -128,11 +146,7 @@ check(
  * appear here; the a/v extensions were already stubbed upstream. `acurl` and
  * the a/v three are not ports at all -- a browser has fetch and it has WebRTC.
  *
- * `axcrypto` is not a port at all either: it decrypts fpushEncrypted, and
- * that only ever arrives out-of-band of a live session, via APNs/FCM waking a
- * native process (ROADMAP-another-tacky.md #13) -- a browser has neither. Web
- * Push, if this client ever gets it, is a different protocol with its own
- * encryption (RFC 8291), not fpush's.
+ * `axcrypto` is compiled in now (checked above), for the hashcash.
  */
 const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'axst', 'axs', 'acurl', 'axcrypto', 'Thread'];
 

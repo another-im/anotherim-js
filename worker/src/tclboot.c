@@ -36,6 +36,7 @@
 extern int Axst_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
 extern int Aomemo_Init(Tcl_Interp *);
+extern int Axcrypto_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
@@ -52,6 +53,13 @@ static const struct {
      * the 0.0 the stand-in provided meant the opposite.
      */
     { "aomemo", Aomemo_Init },
+    /*
+     * The push envelope and the registration hashcash, over another-xmpp-
+     * ffi's crypto (RustCrypto, so it compiles here). Registering against a
+     * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
+     * Emscripten is far too slow to find a difficulty-5 stamp.
+     */
+    { "axcrypto", Axcrypto_Init },
 };
 
 static Tcl_Interp *interp = NULL;

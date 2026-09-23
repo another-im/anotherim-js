@@ -36,12 +36,12 @@
 # so it is no longer staged here. That is the whole of what retiring a stub
 # takes; nothing else in this file or in Tacky changed.
 #
-# `axcrypto` (2026-09-19) is a third kind of entry: not pending a port like
-# the two above, but permanent. It decrypts fpushEncrypted, which only ever
-# arrives via APNs/FCM waking a native process (ROADMAP-another-tacky.md #13)
-# -- there is no browser-side event to decrypt it for, so there is nothing to
-# port. It is here for the same load-order reason as the other two: taco_push
-# is one more module `lib/taco/taco.tcl` sources unconditionally.
+# `axcrypto` went the way aomemo did (2026-09-23). It was staged here as
+# permanent, on the reading that it only ever decrypts fpushEncrypted for a
+# native process an OS push woke; then the registration hashcash
+# (mod_registry_pow) moved into it too, and a browser registers accounts.
+# Its Rust half moved off aws-lc onto RustCrypto so it compiles under emcc,
+# and the extension is now registered from src/tacky.c.
 #
 # Every command in every stub here refuses. A stub that returned a plausible
 # value would turn a missing feature into corrupt state somewhere downstream
@@ -52,7 +52,6 @@ set dir [file dirname [info script]]
 foreach {pkg file} {
     acurl    acurl.tcl
     tclwuffs tclwuffs.tcl
-    axcrypto axcrypto.tcl
 } {
     package ifneeded $pkg 0.0 [list source [file join $dir $file]]
 }
