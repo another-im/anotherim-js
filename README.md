@@ -1,4 +1,4 @@
-# anotherim-js
+# another-im-js
 
 **One UI, two shells.** A web client for another.im, and the Tauri desktop app
 built from the same code. Both are hosts of the JSON protocol the Qt and GTK
@@ -178,9 +178,9 @@ wants its own store:
 
 ```sh
 ./src-tauri/target/debug/anotherim \
-    --config-dir ~/.config/anotherim-js \
-    --data-dir   ~/.local/share/anotherim-js \
-    --cache-dir  ~/.cache/anotherim-js
+    --config-dir ~/.config/another-im-js \
+    --data-dir   ~/.local/share/another-im-js \
+    --cache-dir  ~/.cache/another-im-js
 ```
 
 Anything on the command line is appended to taco's own options, so every flag

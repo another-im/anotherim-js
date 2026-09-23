@@ -168,7 +168,7 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
 EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/axst -I$(ATCL)/axs
-EXT_OBJS := $(BUILD)/axst.o $(BUILD)/axs.o $(BUILD)/aomemo.o
+EXT_OBJS := $(BUILD)/axst.o $(BUILD)/axs.o $(BUILD)/aomemo.o $(BUILD)/axcrypto.o
 # Everything aomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
 # of them.
@@ -302,6 +302,10 @@ $(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB)
 $(BUILD)/aomemo.o: $(ATCL)/aomemo/aomemo.c $(ATCL)/another_tcl.h \
                    $(OMEMO)/include/another_omemo.h $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(OMEMO)/include -c $< -o $@
+
+# axcrypto: its C half here, its Rust half (crypto.rs) in $(FFI_A).
+$(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/axcrypto -c $< -o $@
 
 $(BUILD)/axst.o: $(ATCL)/axst/axst.c $(ATCL)/axst/axst.h $(ATCL)/another_tcl.h \
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)

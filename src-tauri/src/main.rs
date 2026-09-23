@@ -135,9 +135,9 @@ fn main() {
         //
         // Running deliberately alongside another client is still possible, and
         // wants its own store rather than its own window:
-        //     anotherim --config-dir ~/.config/anotherim-js \
-        //               --data-dir ~/.local/share/anotherim-js \
-        //               --cache-dir ~/.cache/anotherim-js
+        //     anotherim --config-dir ~/.config/another-im-js \
+        //               --data-dir ~/.local/share/another-im-js \
+        //               --cache-dir ~/.cache/another-im-js
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();

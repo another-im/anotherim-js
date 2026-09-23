@@ -15,7 +15,7 @@ let tokenSeq = 0;
  */
 function nextToken(): string {
     const page = Math.random().toString(36).slice(2, 10);
-    return `anotherim_js-${page}-${++tokenSeq}`;
+    return `another-im-js-${page}-${++tokenSeq}`;
 }
 
 /**

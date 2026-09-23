@@ -1,4 +1,4 @@
-# anotherim-js — the web client and the Tauri desktop shell.
+# another-im-js — the web client and the Tauri desktop shell.
 #
 # npm is not on PATH on every machine that has node (Debian ships npm's sources
 # under /usr/share/nodejs without the wrapper), so it is addressed through node.
