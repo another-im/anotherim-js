@@ -96,9 +96,9 @@ test-ui:
 	cd $(UI) && $(NPM) test
 
 ## test-shell: the shell's plain-std modules (the SSO loopback), no libtacky needed
-# rustc rather than `cargo test --lib`: every test binary of the crate links
-# libtacky.a, and the shell's own logic should not wait on the backend archive
-# (or on its Rust std matching this toolchain's) to be tested.
+# rustc rather than `cargo test --lib`, which runs the same tests: every cargo
+# test binary of the crate links libtacky.a, and the shell's own logic should
+# not wait on the backend archive being built to be tested.
 test-shell:
 	mkdir -p $(TAURI)/target
 	rustc --edition 2024 --test $(TAURI)/src/loopback.rs -o $(TAURI)/target/loopback-test

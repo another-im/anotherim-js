@@ -102,7 +102,8 @@ As Qt's desktop does. The page asks the shell (`src-tauri/src/sso.rs`):
 
 The listener and the request parser are plain `std` in the library
 (`src-tauri/src/loopback.rs`); `make test-shell` runs their tests with rustc,
-since every cargo test binary of the crate links `libtacky.a`.
+needing neither the webview nor `libtacky.a`, and `cargo test --lib` runs
+the same ones where the archive is built.
 
 ### Browser: the page is its own redirect URI
 
@@ -195,9 +196,8 @@ and ignores both.
   flow is tested against fakes and the stand-in, whose checks follow
   `handlers.rs`.
 - The desktop flow end to end: the loopback listener is tested on
-  127.0.0.1 with a real socket, and `cargo check --features desktop` is clean
-  for both configs, but the binary does not link on the development host
-  (`libtacky.a` carries a Rust std of another toolchain), so no window has
+  127.0.0.1 with a real socket, and the binary builds with the commands in it
+  (both configs pass `cargo check --features desktop`), but no window has
   opened a system browser or run `sso_token`. The macOS and Windows openers
   are written, not run.
 - The bundles: `make bundle EDITION=eesti` has not been run; the overlay is
