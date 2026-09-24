@@ -4,7 +4,9 @@ import { messagePreview, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { byPin, chatActions, roomStatusLine } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
+import { voiceOf, voiceRowText } from '../state/group-calls.js';
 import { shortJid, stamp } from './format.js';
+import { isSecretChat, resourceOf, rowTone } from '../state/secret-chats.js';
 import { icon } from './icon.js';
 import { openMenu } from './menus.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -267,7 +269,9 @@ export class AimChatList extends LitElement {
     #row(c: ChatEntry) {
         const name = c.name || shortJid(c.jid);
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
-        const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
+        const tone = isSecretChat(c) ? `name--${rowTone(c)}` : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
+        // "N in voice" with the speaker, or a quiet voice channel's kind (GROUPCALLS.md §2.4).
+        const voice = c.groupchat ? voiceRowText(voiceOf(c).count, voiceOf(c).kind) : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button
                 class="row"
@@ -293,8 +297,11 @@ export class AimChatList extends LitElement {
                     <span class="title">
                         <span class="name ${tone}">${name}</span>
                         ${c.kind === 'muc3' ? html`<span class="kind" title="Channel">${icon('group', 11)}Channel</span>` : nothing}
+                        ${isSecretChat(c) ? html`<span class="kind kind--secret" title="Secret chat">${icon('lock', 11)}Secret</span>` : nothing}
                     </span>
-                    <span class="preview">${preview || c.jid}</span>
+                    <span class="preview">
+                        ${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}
+                    </span>
                 </span>
                 <span class="side">
                     <span class="marks">

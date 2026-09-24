@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { startSecretChat } from './secret-chat-flow.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -160,6 +161,9 @@ export class AimContactDetails extends LitElement {
                           ${rostered ? 'Ask to see their status' : 'Send contact request'}
                       </button>`
                     : nothing}
+                <button class="btn btn--quiet secret-chat" @click=${() => void startSecretChat(this.store, this.acc, this.jid)}>
+                    Start secret chat
+                </button>
             </section>
 
             <section class="card">

@@ -40,6 +40,10 @@ export interface ChannelInfo {
     my_role: string;
     /** Whether OMEMO could ever work here: `anonymity == none` (§5.5.4). */
     encrypted: boolean;
+    /** `muc3#voice`: `text` (default) or `voice`, a voice channel (GROUPCALLS.md §2.4). Optional: older backends and fixtures have none. */
+    voice?: 'text' | 'voice' | (string & {});
+    /** `muc3#voice-participants`: how many are in the channel's voice session. */
+    voice_count?: number;
 }
 
 /** `muc3 members`: one row of the member list; `jid` is '' when the channel hides it from us. */
@@ -222,6 +226,8 @@ export function readInfo(v: unknown): ChannelInfo | null {
         my_affiliation: str(d.my_affiliation, 'none'),
         my_role: str(d.my_role),
         encrypted: bool(d.encrypted),
+        voice: str(d.voice, 'text'),
+        voice_count: num(d.voice_count),
     };
 }
 
@@ -464,6 +470,11 @@ export class Muc3Channel {
     /** The same form back, its `value`s filled in. */
     configSet(form: JsonValue): Promise<unknown> {
         return this.#store.backend.request('muc3', 'configSet', { acc: this.#acc, jid: this.channel, form });
+    }
+
+    /** The owner's voice switch (GROUPCALLS.md §2.3): `muc3 configSet -voice text|voice`, a request; the refusal is shown. */
+    setVoice(voice: 'text' | 'voice'): void {
+        this.#action('Voice channel', 'configSet', { voice });
     }
 
     // -- internals ---------------------------------------------------------

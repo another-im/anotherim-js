@@ -404,7 +404,7 @@ export interface ChatEntry {
      * badge, the details page and the verbs. Absent from a backend from
      * before channels, which reads as `groupchat ? 'muc' : 'chat'`.
      */
-    kind?: 'chat' | 'muc' | 'muc3';
+    kind?: 'chat' | 'muc' | 'muc3' | 'secret';
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -451,6 +451,20 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
+    /**
+     * Voice (GROUPCALLS.md §2.3): a channel's `muc3#voice` kind (`text` by
+     * default, `voice` for a voice channel) and how many are in its voice
+     * session right now; absent from a backend without the module.
+     */
+    voice?: 'text' | 'voice' | (string & {});
+    voice_count?: number;
+    /**
+     * Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR
+     * session with one resource, its `jid` the peer's full JID; where the
+     * session stands and whether its fingerprint has been verified.
+     */
+    otr_state?: 'plaintext' | 'awaiting' | 'encrypted' | 'finished' | (string & {});
+    otr_trust?: 'untrusted' | 'verified' | (string & {});
     acc?: string;
 }
 

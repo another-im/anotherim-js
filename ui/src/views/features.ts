@@ -18,5 +18,7 @@ import './rooms.js';
 import './muc3.js';
 import './notifications-sheet.js';
 import './calls.js';
+import './group-call-view.js';
 import './threads.js';
 import './webxdc.js';
+import './secret-chat-actions.js';
