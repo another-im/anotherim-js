@@ -41,7 +41,8 @@ WEBPORT  ?= 8000
 # and dist/web-eesti -- so one can be built after the other without a clean.
 # EDITION is the switch the -eesti targets set for the recursive make; the UI
 # reads it as VITE_EDITION (ui/src/edition.ts). SSO_BROKER_URL, SSO_CLIENT_ID
-# and SSO_WEBSOCKET_URL, when set, are passed on the same way (VITE_SSO_*).
+# and SSO_WEBSOCKET_URL, when set, are passed on the same way (VITE_SSO_*), and
+# AUTH_PASSWORD, AUTH_MODERN and AUTH_SSO choose the ways in (below).
 # The desktop product is the base Tauri config with src-tauri/tauri.eesti.conf.json
 # merged over it: its own name, identifier, binary, UI tree and D-Bus service,
 # so the two install side by side.
@@ -58,6 +59,20 @@ UIENV += VITE_SSO_CLIENT_ID=$(SSO_CLIENT_ID)
 endif
 ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
+endif
+# Which ways in the build offers, each 1 or 0 and otherwise the edition's
+# default (plain: a password and a device-link code; eesti: the state sign-in
+# alone) -- ui/src/edition.ts, another-im-qt's ANOTHER_QT_AUTH_*:
+#     make build AUTH_SSO=1                    # the plain client with the state sign-in beside the form
+#     make build-eesti AUTH_PASSWORD=1         # the Estonian edition with the Jabber ID form folded back in
+ifneq ($(AUTH_PASSWORD),)
+UIENV += VITE_AUTH_PASSWORD=$(AUTH_PASSWORD)
+endif
+ifneq ($(AUTH_MODERN),)
+UIENV += VITE_AUTH_MODERN=$(AUTH_MODERN)
+endif
+ifneq ($(AUTH_SSO),)
+UIENV += VITE_AUTH_SSO=$(AUTH_SSO)
 endif
 # Where each edition's UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist

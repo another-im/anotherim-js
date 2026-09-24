@@ -14,10 +14,28 @@
  * compiled into both products, and what the plain one shows is exactly what
  * it showed before the edition existed. It is an object rather than a
  * constant so a test can build either product without a second bundle.
+ *
+ * Which ways in a build offers is a separate matter from which product it
+ * is (`edition.auth`, docs/eesti-edition.md "Which ways in a build offers"):
+ * the edition sets the defaults, and `VITE_AUTH_PASSWORD`, `VITE_AUTH_MODERN`
+ * and `VITE_AUTH_SSO` (make's `AUTH_PASSWORD=0|1` and friends) override each
+ * one -- another-im-qt's `ANOTHER_QT_AUTH_*` CMake variables.
  */
+
+/** The ways in, each a build-time switch. */
+export interface AuthMethods {
+    /** Normal auth: a Jabber ID and a password, and in-band registration (XEP-0077) with it. */
+    password: boolean;
+    /** Modern auth: signing this device in with a code from one already signed in (SASL2 + FAST, the device link). */
+    modern: boolean;
+    /** Gov.SSO: the state sign-in through the SSO broker (docs/eesti-edition.md). */
+    sso: boolean;
+}
 export interface Edition {
     /** The Estonian edition's switch; false in the plain client. */
     eesti: boolean;
+    /** Which ways in this build offers; the edition's defaults unless `VITE_AUTH_*` says otherwise. */
+    auth: AuthMethods;
     /**
      * The SSO agent this build was pointed at (`ANOTHER_QT_SSO_BROKER_URL`).
      * The `sso_broker_url` setting wins over it at run time (`SsoLogin.cpp`).
@@ -56,8 +74,39 @@ function defaultBroker(): string {
     return DEFAULT_BROKER;
 }
 
+/**
+ * The edition's ways in: the plain client is an XMPP client, a password and a
+ * device-link code; the Estonian edition signs in through the state and
+ * nothing else, by the user's decision (docs/eesti-edition.md).
+ */
+export function defaultAuth(eesti: boolean): AuthMethods {
+    return eesti ? { password: false, modern: false, sso: true } : { password: true, modern: true, sso: false };
+}
+
+/** `1`, `on`, `true`, `yes` switch a way in on; `0`, `off`, `false`, `no` off; anything else keeps the default. */
+export function authSwitch(value: unknown, dflt: boolean): boolean {
+    const v = String(value ?? '')
+        .trim()
+        .toLowerCase();
+    if (['1', 'on', 'true', 'yes'].includes(v)) return true;
+    if (['0', 'off', 'false', 'no'].includes(v)) return false;
+    return dflt;
+}
+
+function authFromEnv(eesti: boolean): AuthMethods {
+    const d = defaultAuth(eesti);
+    return {
+        password: authSwitch(env.VITE_AUTH_PASSWORD, d.password),
+        modern: authSwitch(env.VITE_AUTH_MODERN, d.modern),
+        sso: authSwitch(env.VITE_AUTH_SSO, d.sso),
+    };
+}
+
+const EESTI = env.VITE_EDITION === 'eesti';
+
 export const edition: Edition = {
-    eesti: env.VITE_EDITION === 'eesti',
+    eesti: EESTI,
+    auth: authFromEnv(EESTI),
     brokerUrl: defaultBroker(),
     clientId: String(env.VITE_SSO_CLIENT_ID ?? '').trim() || 'another-im-qt',
     websocketUrl: String(env.VITE_SSO_WEBSOCKET_URL ?? '').trim(),

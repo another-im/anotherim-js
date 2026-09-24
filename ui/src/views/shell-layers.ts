@@ -14,6 +14,8 @@ import type { AppState, Store } from '../state/store.js';
 export interface ShellLayerContext {
     store: Store;
     state: AppState;
+    /** The rail's "+": the add-account sheet, which the shell owns. */
+    openAddAccount: () => void;
 }
 
 export type ShellLayer = (ctx: ShellLayerContext) => TemplateResult | null;

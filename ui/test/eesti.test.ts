@@ -5,7 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
-import { edition } from '../src/edition.js';
+import { defaultAuth, edition } from '../src/edition.js';
 import { Store, type AppState } from '../src/state/store.js';
 import { contactsFirst, gateText, presenceGate, strangerBounced } from '../src/state/presence-gate.js';
 import { pkceChallenge, ssoLogin, type SsoHost } from '../src/state/sso.js';
@@ -18,6 +18,12 @@ import type { AimAddAccount } from '../src/views/add-account.js';
 const ACC = 'ann@another.im';
 const STRANGER = 'kadri.kask@another.im';
 const saved = { ...edition };
+
+/** Build one product with its default ways in (`edition.auth`); a test may then flip one. */
+function product(eesti: boolean, auth: Partial<typeof edition.auth> = {}): void {
+    edition.eesti = eesti;
+    edition.auth = { ...defaultAuth(eesti), ...auth };
+}
 
 afterEach(() => {
     Object.assign(edition, saved);
@@ -127,7 +133,7 @@ async function strangerPage() {
 
 describe('the gate in the chat page', () => {
     it('replaces a stranger’s composer in the Estonian edition, and sends the request', async () => {
-        edition.eesti = true;
+        product(true);
         const { backend, store, view, frames, gate } = await strangerPage();
         expect(contactsFirst(store)).toBe(true);
         expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
@@ -149,7 +155,7 @@ describe('the gate in the chat page', () => {
     });
 
     it('goes when the setting is off', async () => {
-        edition.eesti = true;
+        product(true);
         const { backend, store, view, gate } = await strangerPage();
         store.settings.set('contacts_first', '0');
         await view.updateComplete;
@@ -159,7 +165,7 @@ describe('the gate in the chat page', () => {
     });
 
     it('is not there in the plain edition, whatever the roster says', async () => {
-        edition.eesti = false;
+        product(false);
         const { backend, store, view, gate } = await strangerPage();
         expect(contactsFirst(store)).toBe(false);
         expect(gate()).toBeNull();
@@ -227,7 +233,7 @@ async function freshShell(before: (store: Store) => void = () => undefined) {
 
 describe('the edition in the shell', () => {
     it('draws the welcome screen with the state sign-in as the one way in', async () => {
-        edition.eesti = true;
+        product(true);
         const { backend, shell } = await freshShell();
         const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
         expect(welcome).not.toBeNull();
@@ -248,7 +254,7 @@ describe('the edition in the shell', () => {
     });
 
     it('signs in through the broker typed into the fold, and keeps it', async () => {
-        edition.eesti = true;
+        product(true);
         const opened: string[] = [];
         const host: SsoHost = {
             prepare: async () => 'http://127.0.0.1:1/callback',
@@ -303,7 +309,7 @@ describe('the edition in the shell', () => {
     });
 
     it('shows only the state sign-in in the add-account sheet, with the broker fold', async () => {
-        edition.eesti = true;
+        product(true);
         const { backend, store, shell } = await freshShell();
         shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
         await shell.updateComplete;
@@ -332,7 +338,7 @@ describe('the edition in the shell', () => {
     });
 
     it('shows none of it in the plain edition', async () => {
-        edition.eesti = false;
+        product(false);
         const { backend, store, shell } = await freshShell();
         expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
         shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
@@ -354,7 +360,7 @@ describe('the edition in the shell', () => {
     });
 
     it('offers the contacts-first switch in the Estonian Preferences', async () => {
-        edition.eesti = true;
+        product(true);
         const { backend, store, shell } = await freshShell();
         store.ui.open('preferences');
         await settle();
@@ -366,6 +372,92 @@ describe('the edition in the shell', () => {
         expect(box.getAttribute('aria-checked')).toBe('true');
         box.click();
         expect(store.settings.get('contacts_first')).toBe('0');
+        await backend.stop();
+    });
+});
+
+describe('the ways in, by build switch (edition.auth)', () => {
+    it('the plain client with gov.SSO on shows the state sign-in on its first run and starts it', async () => {
+        product(false, { sso: true });
+        const opened: string[] = [];
+        const host: SsoHost = {
+            prepare: async () => 'http://127.0.0.1:1/callback',
+            open: async (url) => {
+                opened.push(url);
+                return null;
+            },
+            cancel: () => undefined,
+            post: async () => ({ status: 500, text: '' }),
+        };
+        const { backend, shell } = await freshShell((s) => ssoLogin(s, host));
+        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        await welcome.updateComplete;
+        const ways = [...welcome.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className);
+        expect(ways.some((c) => c.includes('sso'))).toBe(true);
+        expect(ways.some((c) => c.includes('signin'))).toBe(true);
+        expect(ways.some((c) => c.includes('scan'))).toBe(true);
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('button.sso')!.click();
+        await settle();
+        expect(opened).toHaveLength(1);
+        expect(opened[0]).toContain('/v1/authorize?');
+        // And the add-account sheet keeps its form, with the state sign-in beside it.
+        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+        await shell.updateComplete;
+        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
+        await add.updateComplete;
+        expect(add.shadowRoot!.querySelector('#jid')).not.toBeNull();
+        expect(add.shadowRoot!.querySelector('.sso-link')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('the plain client without the password or the device link keeps only what is left', async () => {
+        product(false, { password: false, modern: false });
+        const { backend, shell } = await freshShell();
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        await welcome.updateComplete;
+        const ways = [...welcome.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className);
+        expect(ways.some((c) => c.includes('signin') || c.includes('register') || c.includes('scan'))).toBe(false);
+        expect(ways.some((c) => c.includes('restore'))).toBe(true);
+        // The sheet has no form and no state sign-in either: it says so.
+        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+        await shell.updateComplete;
+        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
+        await add.updateComplete;
+        expect(add.shadowRoot!.querySelector('#jid')).toBeNull();
+        expect(add.shadowRoot!.querySelector('.sso-link')).toBeNull();
+        expect(add.shadowRoot!.textContent).toContain('no way to add an account');
+        await backend.stop();
+    });
+
+    it('the Estonian edition with the password folded back in offers the XMPP account beside the state sign-in', async () => {
+        product(true, { password: true });
+        const { backend, shell } = await freshShell();
+        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
+        await welcome.updateComplete;
+        const root = welcome.shadowRoot!;
+        expect(root.querySelector('.sso')).not.toBeNull();
+        expect(root.querySelector('.xmpp')!.textContent!.trim()).toBe('Use an XMPP account');
+        root.querySelector<HTMLButtonElement>('.xmpp')!.click();
+        await shell.updateComplete;
+        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
+        await add.updateComplete;
+        expect(add.shadowRoot!.querySelector('#jid')).not.toBeNull();
+        expect(add.shadowRoot!.querySelector('.sso-link')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('the Estonian edition without gov.SSO leads with the Jabber ID', async () => {
+        product(true, { sso: false, password: true });
+        const { backend, store, shell } = await freshShell();
+        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
+        await welcome.updateComplete;
+        const root = welcome.shadowRoot!;
+        expect(root.querySelector('.sso')).toBeNull();
+        expect(root.querySelector('.custom-broker')).toBeNull();
+        expect(root.querySelector('.xmpp')!.textContent!.trim()).toBe('Sign in with a Jabber ID');
+        // No sign-in wiring either: the broker settings are never asked for.
+        expect(store.settings.has('sso_broker_url')).toBe(false);
         await backend.stop();
     });
 });
@@ -392,7 +484,7 @@ describe('a state sign-in, end to end on the mock', () => {
     }
 
     it('adds the account, signs it in and offers the profile screen', async () => {
-        edition.eesti = true;
+        product(true);
         edition.brokerUrl = 'http://localhost/mock-sso';
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, brokerHost(new MockBroker())));
         const frames: Array<[string, string, Args]> = [];
@@ -434,7 +526,7 @@ describe('a state sign-in, end to end on the mock', () => {
     });
 
     it('refuses a credential this build cannot use', async () => {
-        edition.eesti = true;
+        product(true);
         const host: SsoHost = {
             prepare: async () => 'http://127.0.0.1:1/callback',
             open: async (_url, pending) => `http://127.0.0.1:1/callback?code=c&state=${pending.state}`,

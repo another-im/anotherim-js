@@ -59,6 +59,39 @@ At run time the settings `sso_broker_url` and `sso_websocket_url` win over
 the build's values (`sso_broker_url` is the Qt client's own key; the desktop
 shell shares its store, so one setting serves both).
 
+## Which ways in a build offers
+
+The edition says which product this is; three build-time switches say which
+ways in it offers, and the edition only sets their defaults
+(`ui/src/edition.ts`, `edition.auth`; another-im-qt's `ANOTHER_QT_AUTH_*`
+are the same three):
+
+| make | Vite | what | plain default | eesti default |
+|---|---|---|---|---|
+| `AUTH_PASSWORD=1\|0` | `VITE_AUTH_PASSWORD` | normal auth: a Jabber ID and a password, and the in-band registration (XEP-0077) that makes one | on | off |
+| `AUTH_MODERN=1\|0` | `VITE_AUTH_MODERN` | modern auth: this device signed in with a code from one already signed in (SASL2 + FAST, the device link) | on | off |
+| `AUTH_SSO=1\|0` | `VITE_AUTH_SSO` | gov.SSO: the state sign-in through the broker (below) | off | on |
+
+Anything but `1`/`0` (`on`/`off`, `true`/`false`, `yes`/`no` are read too)
+keeps the default. What follows from each:
+
+- the plain first-run screen (`views/welcome.ts`) draws the Jabber ID pair
+  with the password, the scanner with the device link, the state sign-in
+  with gov.SSO, and the restore of a backup always (it is a way back, not a
+  way in);
+- the Estonian welcome screen leads with the state sign-in when it is on and
+  offers "Use an XMPP account" under it when the password is on too;
+- the add-account sheet is the form (with the state sign-in beside it when
+  both are on), or the state sign-in alone without the password, or a line
+  saying the build offers no way to add an account here;
+- the sign-in wiring (`views/eesti/index.ts`) follows `auth.sso`, not the
+  edition, so `make build AUTH_SSO=1` is a plain client that signs in through
+  the broker too.
+
+So `make build-eesti AUTH_PASSWORD=1` is the Estonian edition with the
+Jabber ID form folded back in, as the Qt client's Estonian edition has it,
+and the defaults are the two products described below.
+
 ## The one way in, and the custom broker
 
 The Estonian edition signs in through the state and nothing else. The

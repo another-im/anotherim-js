@@ -45,10 +45,11 @@ export interface SignInDetail {
  * same `sign-in` event the other half fires. The session is cancelled
  * whenever this sheet goes away, since tacky holds a connection open for it.
  *
- * In the Estonian edition (`edition.eesti`) neither half is shown: the sheet
- * is the state sign-in alone, with a custom broker address folded under it,
- * as `AddAccountSheet.qml` leads with under `App.ssoAvailable` -- and unlike
- * it, with no Jabber ID form folded anywhere (docs/eesti-edition.md).
+ * Which halves exist is the build's (`edition.auth`, docs/eesti-edition.md):
+ * without the password (the Estonian edition's default) neither is shown and
+ * the sheet is the state sign-in alone, with a custom broker address folded
+ * under it, as `AddAccountSheet.qml` leads with under `App.ssoAvailable`;
+ * with both on, the state sign-in stands beside the form.
  */
 @customElement('aim-add-account')
 export class AimAddAccount extends LitElement {
@@ -137,6 +138,14 @@ export class AimAddAccount extends LitElement {
                 font: inherit;
                 font-size: var(--font-size-small);
                 cursor: pointer;
+            }
+
+            .sso-beside {
+                display: flex;
+                justify-content: center;
+                margin-top: 14px;
+                padding-top: 12px;
+                border-top: var(--hairline-width) solid var(--hairline);
             }
 
             /* The Estonian edition's sheet: the state sign-in, and nothing to type but a broker. */
@@ -237,7 +246,7 @@ export class AimAddAccount extends LitElement {
 
     override willUpdate() {
         // The Estonian sheet redraws with the sign-in's stage and broker.
-        if (edition.eesti && this.store && !this.#ssoOff) this.#ssoOff = ssoLogin(this.store).subscribe(() => this.rev++);
+        if (edition.auth.sso && this.store && !this.#ssoOff) this.#ssoOff = ssoLogin(this.store).subscribe(() => this.rev++);
     }
 
     override disconnectedCallback() {
@@ -279,9 +288,10 @@ export class AimAddAccount extends LitElement {
     }
 
     override render() {
-        // The Estonian edition has one way in and this sheet shows only that:
-        // no Jabber ID, no password, no in-band registration (docs/eesti-edition.md).
-        if (edition.eesti) {
+        // A build without the password (the Estonian edition's default) has
+        // no Jabber ID, no password and no in-band registration to show: the
+        // sheet is the state sign-in alone (docs/eesti-edition.md).
+        if (!edition.auth.password) {
             return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
                 <h2>${t('Add an account')}</h2>
                 ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
@@ -415,7 +425,33 @@ export class AimAddAccount extends LitElement {
                 <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Cancel')}</button>
                 <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>${t('Sign in')}</button>
             </div>
+            ${this.#ssoBeside()}
         </form>`;
+    }
+
+    /**
+     * A build with both the password and gov.SSO on (`AUTH_SSO=1` on the plain
+     * client, `AUTH_PASSWORD=1` on the Estonian one): the state sign-in beside
+     * the form, as `AddAccountSheet.qml` folds the two together. The broker
+     * hands back a JID and a password and the edition adds the account, so
+     * the sheet goes once the browser is on its way.
+     */
+    #ssoBeside() {
+        if (!edition.auth.sso || !this.store) return nothing;
+        const sso = ssoLogin(this.store);
+        return html`<div class="sso-beside">
+            <button
+                type="button"
+                class="btn btn--quiet sso-link"
+                ?disabled=${sso.busy}
+                @click=${() => {
+                    void sso.start();
+                    this.#cancel();
+                }}
+            >
+                ${sso.busy ? t('Finish signing in in your browser, then come back here.') : t('Sign in with Estonian ID')}
+            </button>
+        </div>`;
     }
 
     /**
@@ -429,6 +465,14 @@ export class AimAddAccount extends LitElement {
      * browser is on its way this sheet has nothing more to do and goes.
      */
     #ssoOnly() {
+        if (!edition.auth.sso) {
+            return html`<div class="sso">
+                <p class="hint">${t('This build offers no way to add an account here.')}</p>
+                <div class="actions">
+                    <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Close')}</button>
+                </div>
+            </div>`;
+        }
         if (!this.store) return html`<p class="hint">${t('The state sign-in needs the backend.')}</p>`;
         const sso = ssoLogin(this.store);
         const custom = this.fold ?? sso.brokerUrl !== sso.defaultBrokerUrl;

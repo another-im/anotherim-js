@@ -30,11 +30,11 @@ import './profile-setup-sheet.js';
  * - the contacts-first gate in place of a stranger's composer (C18).
  */
 
-registerShellLayer(({ store, state }) => {
+registerShellLayer(({ store, state, openAddAccount }) => {
     if (!edition.eesti) return null;
     const phase = welcomePhase(state);
     if (phase === 'done') return null;
-    return html`<aim-eesti-welcome .store=${store} .phase=${phase}></aim-eesti-welcome>`;
+    return html`<aim-eesti-welcome .store=${store} .phase=${phase} .openAddAccount=${openAddAccount}></aim-eesti-welcome>`;
 });
 
 registerComposerGate(({ store, acc, chat, messages }) => {
@@ -48,12 +48,15 @@ registerComposerGate(({ store, acc, chat, messages }) => {
     ></aim-presence-gate>`;
 });
 
+// The sign-in itself follows the build's ways in, not the product: a plain
+// client built with AUTH_SSO=1 signs in through the broker from its own
+// first-run screen (`views/welcome.ts`), and takes the account the same way.
 onStoreOpen((store) => {
-    if (!edition.eesti) return;
+    if (!edition.auth.sso) return;
     wire(store);
     const sso = ssoLogin(store);
     void sso.refresh();
-    void store.settings.read(CONTACTS_FIRST).catch(() => '');
+    if (edition.eesti) void store.settings.read(CONTACTS_FIRST).catch(() => '');
     // A browser tab back from the broker finishes here, once the store can
     // take the account; the desktop shell is called back on its own port.
     if (!TauriTransport.available()) void sso.resume();

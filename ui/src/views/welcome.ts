@@ -6,6 +6,7 @@ import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { RESTORE_ACCEPT } from '../state/backup.js';
 import { t } from '../i18n/index.js';
+import { edition } from '../edition.js';
 
 /**
  * The first run: the "signin" phase of `WelcomeScreen.qml`, for a store that
@@ -18,6 +19,10 @@ import { t } from '../i18n/index.js';
  *
  * - `open-account` `{ mode: 'signin' | 'register' }` -- open the add-account
  *   sheet on that tab.
+ * - `sso-login` `{}` -- start the state sign-in (`state/sso.ts`); the button
+ *   is there when the build has gov.SSO on (`edition.auth.sso`), as the
+ *   Jabber ID pair is when it has the password on and the scanner when it
+ *   has the device link (`edition.auth`, docs/eesti-edition.md).
  * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code was
  *   scanned or pasted: sign in with the FAST token it carries
  *   (`protocol/xmpp-uri.ts`, `DeviceLoginUri`). `uri` is the text as it
@@ -226,9 +231,24 @@ export class AimWelcome extends LitElement {
             </div>
             <p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>
 
-            <button class="btn way signin" @click=${() => this.#openAccount('signin')}>${t('Sign in with a Jabber ID')}</button>
-            <button class="way secondary register" @click=${() => this.#openAccount('register')}>${t('Create a new account')}</button>
-            <button
+            ${edition.auth.sso
+                ? html`<button class="btn way sso" @click=${() => this.#emit('sso-login', {})}>
+                      ${t('Sign in with Estonian ID')}
+                  </button>`
+                : nothing}
+            ${edition.auth.password
+                ? html`<button
+                          class="${edition.auth.sso ? 'way secondary' : 'btn way'} signin"
+                          @click=${() => this.#openAccount('signin')}
+                      >
+                          ${t('Sign in with a Jabber ID')}
+                      </button>
+                      <button class="way secondary register" @click=${() => this.#openAccount('register')}>
+                          ${t('Create a new account')}
+                      </button>`
+                : nothing}
+            ${edition.auth.modern
+                ? html`<button
                 class="way secondary scan"
                 aria-expanded=${this.panel === 'scan' ? 'true' : 'false'}
                 aria-controls="scan-panel"
@@ -236,7 +256,8 @@ export class AimWelcome extends LitElement {
             >
                 ${icon('qrCode', 18)} ${t('Scan a QR code')}
             </button>
-            ${this.panel === 'scan' ? this.#scanPanel() : nothing}
+            ${this.panel === 'scan' ? this.#scanPanel() : nothing}`
+                : nothing}
             <button
                 class="way secondary restore"
                 aria-expanded=${this.panel === 'restore' ? 'true' : 'false'}

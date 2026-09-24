@@ -4,6 +4,7 @@ import type { AppState, Store } from '../../state/store.js';
 import { ssoLogin, type SsoLogin } from '../../state/sso.js';
 import { sharedStyles } from '../shared-styles.js';
 import { t } from '../../i18n/index.js';
+import { edition } from '../../edition.js';
 import logo from './anotherim-logo.svg';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
@@ -313,6 +314,9 @@ export class AimEestiWelcome extends LitElement {
 
     @property({ reflect: true }) phase: WelcomePhase = 'boot';
 
+    /** The add-account sheet, which lives in the shell: the Jabber ID way in, when the build has it. */
+    @property({ attribute: false }) openAddAccount: () => void = () => undefined;
+
     @state() private rev = 0;
 
     /**
@@ -397,25 +401,38 @@ export class AimEestiWelcome extends LitElement {
         else if (sso.stage === 'exchanging') status = t('Setting up your account…');
         else if (sso.error) status = sso.error;
         const failed = !busy && !!sso.error;
+        // What the build offers (edition.auth): the state sign-in leads when it
+        // is there; the Jabber ID sheet follows when the password is on, as
+        // "Use an XMPP account" in WelcomeScreen.qml, and leads when it is alone.
+        const { sso: withSso, password: withPassword } = edition.auth;
         return html`<div class="signin">
             <p class="blurb">${t('Messaging with the people you know, on servers no one owns.')}</p>
             <div class="grow"></div>
-            ${status ? html`<p class="status ${failed ? 'error' : ''}" role="status">${status}</p>` : nothing}
-            ${sso.canReopen
+            ${withSso && status ? html`<p class="status ${failed ? 'error' : ''}" role="status">${status}</p>` : nothing}
+            ${withSso && sso.canReopen
                 ? html`<button type="button" class="again" @click=${() => sso.reopen()}>
                       ${t('Open the sign-in page again')}
                   </button>`
                 : nothing}
-            <button
-                type="button"
-                class="wb primary sso"
-                ?disabled=${busy || !this.#brokerOk}
-                @click=${() => this.#startSso()}
-            >
-                ${t('Sign in with Estonian ID')}
-            </button>
-            <p class="caption">${t("Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.")}</p>
-            ${busy ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>${t('Cancel')}</button>` : this.#brokerFold()}
+            ${withSso
+                ? html`<button
+                          type="button"
+                          class="wb primary sso"
+                          ?disabled=${busy || !this.#brokerOk}
+                          @click=${() => this.#startSso()}
+                      >
+                          ${t('Sign in with Estonian ID')}
+                      </button>
+                      <p class="caption">${t("Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.")}</p>`
+                : nothing}
+            ${withSso && busy
+                ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>${t('Cancel')}</button>`
+                : html`${withSso ? this.#brokerFold() : nothing}
+                  ${withPassword
+                      ? html`<button type="button" class="wb ${withSso ? '' : 'primary'} xmpp" @click=${() => this.openAddAccount()}>
+                            ${withSso ? t('Use an XMPP account') : t('Sign in with a Jabber ID')}
+                        </button>`
+                      : nothing}`}
         </div>`;
     }
 

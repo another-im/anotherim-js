@@ -31,6 +31,7 @@ import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { shellLayers } from './shell-layers.js';
 import { edition } from '../edition.js';
+import { ssoLogin } from '../state/sso.js';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -272,7 +273,7 @@ export class AimAppShell extends LitElement {
 
     /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
     #layers(s: AppState) {
-        return shellLayers({ store: this.store, state: s });
+        return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
     }
 
     #rowMenu({ jid, x, y }: { jid: string; x: number; y: number }) {
@@ -315,8 +316,8 @@ export class AimAppShell extends LitElement {
     #welcome(s: AppState) {
         if (!s.accountsKnown || s.accounts.length) return nothing;
         // The Estonian edition has its own first screen (a shell layer,
-        // `eesti/welcome.ts`) and none of these ways in: the state sign-in is
-        // the only one there (docs/eesti-edition.md).
+        // `eesti/welcome.ts`); this one draws the ways in the build has
+        // (`edition.auth`, docs/eesti-edition.md).
         if (edition.eesti) return nothing;
         const backup = this.#backup;
         return html`<aim-welcome
@@ -327,6 +328,7 @@ export class AimAppShell extends LitElement {
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
             @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string }>) => void this.#signInFromCode(e.detail)}
+            @sso-login=${() => void ssoLogin(this.store).start()}
         ></aim-welcome>`;
     }
 
