@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -117,6 +118,13 @@ export default defineConfig({
     // path such as the rig's /app (index.html, the manifest and the worker
     // URL are all written relative to the page already).
     base: './',
+    // The About card's version is package.json's, read here rather than
+    // imported, so the page carries the number without bundling the file.
+    define: {
+        __APP_VERSION__: JSON.stringify(
+            (JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }).version,
+        ),
+    },
     plugins: [mockUploadHost(), serviceWorkerPlugin()],
     build: {
         target: 'es2022',

@@ -130,6 +130,7 @@ OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 ACCOUNT_SHEET = f"{OVERLAYS}.querySelector('aim-account-settings').shadowRoot"
 TRUST = f"{ACCOUNT_SHEET}.querySelector('aim-trust-list').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+PICKER = f"{PREFS}.querySelector('aim-palette-picker').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
@@ -372,14 +373,21 @@ SCREENS = [
     ]),
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('ten palette chips', f"{PREFS}.querySelectorAll('.chip').length === 10"),
-        ('each chip in its own colours', f"getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"duck\"]')).backgroundColor"),
-        ('the chosen option has its dot', f"{PREFS}.querySelector('[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('nine palette swatches, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 9 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
+        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"duck\"]')).backgroundColor"),
+        ('the swatches are round and 36px', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
+        ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
+        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
+        ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
+        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
+        ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
+        ('the swatches wrap without overflowing', f"(() => {{ const p = {PICKER}.querySelector('.swatches'); return p.scrollWidth <= p.clientWidth + 1; }})()"),
     ]),
     ('pin setup', 1100, 720, [
         "anotherim.store.ui.open('pin-setup', { mode: 'create' })",

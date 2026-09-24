@@ -4,13 +4,14 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
-import { currentPalette, followsSystem, followSystem } from '../src/state/theme.js';
+import { currentPalette, followsSystem, followSystem, systemPalette } from '../src/state/theme.js';
 import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import type { AimPalettePicker } from '../src/views/palette-picker.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened() {
@@ -44,11 +45,13 @@ describe('the preferences sheet', () => {
         menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        // A segmented control for the short lists, a select for the log's six levels.
         const checked = (group: string) =>
-            root.querySelector(`[data-group="${group}"] [aria-checked="true"]`)?.getAttribute('data-value');
+            root.querySelector(`.seg[data-group="${group}"] [aria-checked="true"]`)?.getAttribute('data-value');
         expect(checked('autofetch')).toBe('contacts');
         expect(checked('autofetch-max')).toBe('5242880');
-        expect(checked('log-level')).toBe('warning');
+        // happy-dom's select.value does not follow the options' selectedness; the attribute does.
+        expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
 
         root.querySelector<HTMLButtonElement>('[data-group="autofetch"] [data-value="never"]')!.click();
         root.querySelector<HTMLButtonElement>('[data-group="autofetch-max"] [data-value="0"]')!.click();
@@ -58,12 +61,20 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
         expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
 
-        const avatars = root.querySelector<HTMLInputElement>('.chat-avatars')!;
-        expect(avatars.checked).toBe(true);
-        avatars.checked = false;
-        avatars.dispatchEvent(new Event('change'));
+        const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
+        expect(avatars().getAttribute('role')).toBe('switch');
+        expect(avatars().getAttribute('aria-checked')).toBe('true');
+        avatars().click();
         await wait(20);
+        await el.updateComplete;
         expect(await store.api.settingGet('chat_avatars')).toBe('0');
+        expect(avatars().getAttribute('aria-checked')).toBe('false');
+
+        const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
+        level.value = 'debug';
+        level.dispatchEvent(new Event('change'));
+        await wait(20);
+        expect(await store.api.settingGet('log_level')).toBe('debug');
         await backend.stop();
     });
 
@@ -85,26 +96,73 @@ describe('the preferences sheet', () => {
         // Not a choice: the shell is built for libwebrtc (ROBOTS.md §10.80).
         expect(root.querySelector('.media-fixed')?.textContent).toContain('libwebrtc');
         expect(root.querySelector('.media-running')).toBeFalsy();
-        expect(root.querySelectorAll('.calls .option').length).toBe(0);
+        expect(root.querySelectorAll('.calls .seg, .calls select').length).toBe(0);
+        // The cards, in the order the Qt page has them.
+        expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
+            'Appearance',
+            'Chats',
+            'Calls',
+            'Privacy and security',
+            'Storage and backup',
+            'Diagnostics',
+            'About',
+        ]);
+        expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
         await backend.stop();
     });
 
-    it('picks a palette by hand, and back to the system', async () => {
+    it('picks a palette by hand: the pressed swatch, the name and the preview move; the switch goes back to the system', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        expect(root.querySelectorAll('.chip')).toHaveLength(10);
-        expect(root.querySelector('.chip[data-palette="system"]')?.getAttribute('aria-checked')).toBe('true');
-        root.querySelector<HTMLButtonElement>('.chip[data-palette="plum"]')!.click();
+        const picker = root.querySelector<AimPalettePicker>('aim-palette-picker')!;
+        await picker.updateComplete;
+        const pr = picker.shadowRoot!;
+        const pressed = () => [...pr.querySelectorAll('.swatch[aria-pressed="true"]')].map((b) => b.getAttribute('data-palette'));
+        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
+
+        // Nine swatches, one per palette, each a button drawn in its own colours and named.
+        const swatches = pr.querySelectorAll<HTMLButtonElement>('.swatch');
+        expect(swatches).toHaveLength(9);
+        for (const b of swatches) {
+            expect(b.tagName).toBe('BUTTON');
+            expect(b.getAttribute('data-theme')).toBe(b.getAttribute('data-palette'));
+        }
+        expect(pr.querySelector('.swatch[data-palette="wechat"]')?.getAttribute('aria-label')).toBe('WeChat');
+        expect(pr.querySelector('.swatch[data-palette="duck"]')?.getAttribute('aria-label')).toBe('Duck');
+        // Following the system: its palette is the pressed one, and the switch is on.
+        expect(followsSystem()).toBe(true);
+        expect(pressed()).toEqual([systemPalette()]);
+        expect(follow().getAttribute('aria-checked')).toBe('true');
+
+        pr.querySelector<HTMLButtonElement>('.swatch[data-palette="plum"]')!.click();
         await el.updateComplete;
+        await picker.updateComplete;
         expect(document.documentElement.dataset.theme).toBe('plum');
         expect(followsSystem()).toBe(false);
-        expect(root.querySelector('.chip[data-palette="plum"]')?.getAttribute('aria-checked')).toBe('true');
-        // Each chip is drawn in its own palette.
-        expect(root.querySelector('.chip[data-palette="duck"]')?.getAttribute('data-theme')).toBe('duck');
-        root.querySelector<HTMLButtonElement>('.chip[data-palette="system"]')!.click();
+        expect(pressed()).toEqual(['plum']);
+        expect(pr.querySelector('.name')?.textContent).toContain('Plum');
+        expect(pr.querySelector('.preview')?.getAttribute('data-theme')).toBe('plum');
+        expect(follow().getAttribute('aria-checked')).toBe('false');
+
+        pr.querySelector<HTMLButtonElement>('.swatch[data-palette="duck"]')!.click();
+        await picker.updateComplete;
+        expect(pressed()).toEqual(['duck']);
+        expect(currentPalette()).toBe('duck');
+
+        // The switch turns following back on, and the pressed swatch is the system's again.
+        follow().click();
+        await el.updateComplete;
+        await picker.updateComplete;
         expect(followsSystem()).toBe(true);
+        expect(pressed()).toEqual([systemPalette()]);
+        expect(follow().getAttribute('aria-checked')).toBe('true');
+        // And off again keeps the palette in force, by hand.
+        follow().click();
+        await el.updateComplete;
+        expect(followsSystem()).toBe(false);
+        expect(currentPalette()).toBe(systemPalette());
         await backend.stop();
     });
 

@@ -207,4 +207,45 @@ describe('the account settings sheet', () => {
         expect(list.jid).toBe(ACCOUNT);
         await backend.stop();
     });
+
+    it('is one column of cards: profile, account, encryption, link a device, the danger zone', async () => {
+        const { backend, store, overlays } = await opened();
+        accountsState(store);
+        store.ui.open('account-settings', { acc: ACCOUNT });
+        await wait(50);
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
+        const root = el.shadowRoot!;
+        expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
+            'Profile',
+            'Account',
+            'Encryption',
+            'Link a device',
+            'Danger zone',
+        ]);
+        // The trust list sits in the Encryption card, the picture in Profile.
+        expect(root.querySelector('.encryption aim-trust-list')).not.toBeNull();
+        expect(root.querySelector('.profile .picture .tap')).not.toBeNull();
+
+        // Disable from the danger zone, then Enable is offered.
+        const toggle = () => root.querySelector<HTMLButtonElement>('.toggle-enabled')!;
+        expect(toggle().textContent).toContain('Disable account');
+        toggle().click();
+        await wait(30);
+        await el.updateComplete;
+        expect(toggle().textContent).toContain('Enable account');
+        expect(accountsState(store).enabled(ACCOUNT)).toBe(false);
+
+        // Remove asks first, then drops the account and closes the sheet.
+        const removed: string[] = [];
+        backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
+        root.querySelector<HTMLButtonElement>('.remove-account')!.click();
+        await wait(10);
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'confirm' && d.text).toContain('This deletes its local cache.');
+        if (d.type === 'confirm') d.resolve(true);
+        await wait(30);
+        expect(removed).toEqual([ACCOUNT]);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        await backend.stop();
+    });
 });

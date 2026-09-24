@@ -74,11 +74,13 @@ export class AimSheet extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* --sheet-body lets a page of cards sit on the window colour. */
             .body {
                 flex: 1 1 auto;
                 min-height: 0;
                 overflow-y: auto;
                 padding: var(--pad, var(--gutter));
+                background: var(--sheet-body, transparent);
             }
 
             .actions {

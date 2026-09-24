@@ -1,6 +1,5 @@
-import { LitElement, css, html, nothing, unsafeCSS, type TemplateResult } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import themeCss from '../styles/theme.css?inline';
 import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
 import {
@@ -15,22 +14,14 @@ import {
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
-import {
-    PALETTES,
-    choosePalette,
-    currentPalette,
-    cyclePalette,
-    followSystem,
-    followsSystem,
-    onThemeChange,
-    systemPalette,
-    type Palette,
-} from '../state/theme.js';
+import { choosePalette, currentPalette, cyclePalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { shortcut } from './shortcuts.js';
 import { sharedStyles } from './shared-styles.js';
+import { actionRow, blockRow, card, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import './palette-picker.js';
 import './sheet.js';
 
 // Stored rather than announced, so asked for each time the store opens; the
@@ -45,8 +36,8 @@ contribute('app', 100, (_ctx, store) => [
 shortcut('Ctrl+T', () => cyclePalette());
 
 const AUTOFETCH_OPTIONS = [
-    { label: 'From everyone', value: 'everyone' },
-    { label: 'From contacts only', value: 'contacts' },
+    { label: 'Everyone', value: 'everyone' },
+    { label: 'Contacts', value: 'contacts' },
     { label: 'Never', value: 'never' },
 ];
 
@@ -81,174 +72,40 @@ const LEVEL_OPTIONS = [
 
 /**
  * The preferences that belong to the app rather than to an account:
- * `AppSettingsPage.qml`, as the `preferences` sheet. Each control writes as
- * it is picked, so there is no Save; an option's dot follows the setting
- * rather than the click, so a write that never lands leaves the row where it
- * was.
+ * `AppSettingsPage.qml`, as the `preferences` sheet. One column of cards
+ * (`settings-rows.ts`): Appearance, Chats, Calls, Privacy and security,
+ * Storage and backup, Diagnostics, About. Each control writes as it is
+ * picked, so there is no Save; a control follows the setting rather than
+ * the click, so a write that never lands leaves the row where it was.
  *
  * What does not apply in a browser is left out rather than shown dead: the
  * log file only in the desktop shell, the native WebRTC loggers only where
- * the backend has them, the media backend only where the backend does a
+ * the backend has them, the media engine only where the backend does a
  * call's media itself.
  */
 @customElement('aim-preferences')
 export class AimPreferences extends LitElement {
     static override styles = [
         sharedStyles,
-        // The palettes, so each chip can be drawn in its own colours: the
-        // document's stylesheet does not reach into a shadow root.
-        unsafeCSS(themeCss),
+        settingsStyles,
         css`
             :host {
                 display: contents;
             }
 
             aim-sheet {
-                --sheet-width: 520px;
-                --pad: 12px var(--gutter) var(--gutter);
+                --sheet-width: 640px;
+                --sheet-body: var(--background);
+                --pad: var(--gutter);
             }
 
-            .body {
-                display: grid;
-                gap: 12px;
-            }
-
-            section {
-                display: grid;
-                gap: 8px;
-                padding: 14px;
-                border-radius: 12px;
-                background: var(--surface);
-                border: var(--hairline-width) solid var(--hairline);
-            }
-
-            h3 {
-                margin: 0;
-                font-size: 17px;
-            }
-
-            .caption {
-                margin: 0;
-                font-size: var(--font-size-tiny);
-                color: var(--text-dim);
-            }
-
-            .rule {
-                height: 1px;
-                margin: 4px 0;
-                background: var(--hairline);
-            }
-
-            .options {
-                display: grid;
-                gap: 0;
-            }
-
-            .option {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                min-height: 34px;
-                padding: 0 6px;
-                border-radius: 8px;
-                text-align: left;
-            }
-
-            .option:hover {
-                background: var(--menu-hover);
-            }
-
-            .dot {
-                width: 18px;
-                height: 18px;
-                border-radius: 50%;
-                border: 1px solid var(--text-dim);
-                flex: 0 0 auto;
-            }
-
-            .option[aria-checked='true'] .dot {
-                border: 5px solid var(--accent);
-            }
-
-            .chips {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
-            }
-
-            .chip {
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                height: 36px;
-                padding: 0 10px;
-                border-radius: 10px;
-                background: var(--surface);
-                color: var(--text-primary);
-                border: 1px solid var(--hairline);
-            }
-
-            .chip[aria-checked='true'] {
-                border: 2px solid var(--accent);
-                padding: 0 9px;
-                font-weight: 600;
-            }
-
-            .swatch {
-                display: block;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                flex: 0 0 auto;
-            }
-
-            .swatch.accent {
-                background: var(--accent);
-            }
-
-            .swatch.bubble {
-                background: var(--bubble-out);
-                border: 1px solid var(--hairline);
-            }
-
-            label.check {
-                display: flex;
-                gap: 8px;
-                align-items: flex-start;
-                cursor: pointer;
-            }
-
-            label.check input {
-                margin: 3px 0 0;
-                flex: 0 0 auto;
-            }
-
-            .link {
-                justify-self: start;
-                padding: 4px 0;
-                color: var(--accent-deep);
-                font-weight: 600;
-            }
-
-            .link:disabled {
-                opacity: 0.5;
-                cursor: default;
-            }
-
-            .links {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 16px;
-            }
-
-            .error {
-                margin: 0;
-                color: var(--negative);
+            kbd {
+                font: inherit;
                 font-size: var(--font-size-small);
-            }
-
-            .path {
-                overflow-wrap: anywhere;
+                padding: 0 4px;
+                border-radius: 4px;
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
             }
         `,
     ];
@@ -286,83 +143,141 @@ export class AimPreferences extends LitElement {
         const p = this.#prefs;
         if (!p) return nothing;
         return html`<aim-sheet heading="Preferences">
-            <div class="body">
-                ${this.#images(p)} ${this.#appearance(p)} ${this.#localStorage()} ${this.#appLock()} ${this.#calls(p)}
-                ${this.#diagnostics(p)}
+            <div class="settings">
+                ${this.#appearance()} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
+                ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
     }
 
-    #options<T extends string | number>(
-        name: string,
-        options: ReadonlyArray<{ label: string; value: T }>,
-        current: T,
-        pick: (value: T) => void,
-    ): TemplateResult {
-        return html`<div class="options" role="radiogroup" data-group=${name}>
-            ${options.map(
-                (o) => html`<button
-                    type="button"
-                    class="option"
-                    role="radio"
-                    data-value=${String(o.value)}
-                    aria-checked=${o.value === current ? 'true' : 'false'}
-                    @click=${() => pick(o.value)}
-                >
-                    <span class="dot"></span><span>${o.label}</span>
-                </button>`,
-            )}
-        </div>`;
-    }
-
-    #images(p: Preferences) {
-        return html`<section class="images">
-            <h3>Images</h3>
-            <p class="caption">What may be fetched without asking. Shared by every account.</p>
-            ${this.#options('autofetch', AUTOFETCH_OPTIONS, p.get(AUTOFETCH), (v) => p.set(AUTOFETCH, v))}
-            <div class="rule"></div>
-            <p class="caption">Max image size</p>
-            ${this.#options('autofetch-max', MAX_OPTIONS, p.get(AUTOFETCH_MAX), (v) => p.set(AUTOFETCH_MAX, v))}
-            <p class="caption">A picture over the limit waits for a tap instead.</p>
-        </section>`;
-    }
-
-    #appearance(p: Preferences) {
+    /*
+     * The switch and the picker share one state: following the system is
+     * `chosen === null` in `state/theme.ts`, and picking a swatch is what
+     * ends it. Turning the switch off keeps the palette in force by hand,
+     * so the pick that follows is the reader's, not the clock's.
+     */
+    #appearance() {
         const follow = followsSystem();
-        const current = currentPalette();
-        const chip = (name: Palette | '') => {
-            const system = name === '';
-            const drawn = system ? systemPalette() : name;
-            const picked = system ? follow : !follow && current === name;
-            return html`<button
-                type="button"
-                class="chip"
-                role="radio"
-                data-theme=${drawn}
-                data-palette=${system ? 'system' : name}
-                aria-checked=${picked ? 'true' : 'false'}
-                @click=${() => (system ? followSystem() : choosePalette(name))}
-            >
-                <span class="swatch accent"></span><span class="swatch bubble"></span>
-                <span>${system ? 'system' : name}</span>
-            </button>`;
-        };
-        return html`<section class="appearance">
-            <h3>Appearance</h3>
-            <div class="chips" role="radiogroup" aria-label="Palette">${chip('')} ${PALETTES.map((n) => chip(n))}</div>
-            <p class="caption">Kept in this browser. Ctrl+T cycles through them.</p>
-            <div class="rule"></div>
-            <label class="check">
-                <input
-                    type="checkbox"
-                    class="chat-avatars"
-                    .checked=${p.get(CHAT_AVATARS) !== '0'}
-                    @change=${(e: Event) => p.set(CHAT_AVATARS, (e.target as HTMLInputElement).checked ? '1' : '0')}
-                />
-                <span>Show avatars in chats</span>
-            </label>
-            <p class="caption">One picture per run of messages from the same person.</p>
-        </section>`;
+        return card(
+            {
+                title: 'Appearance',
+                cls: 'appearance',
+                desc: html`Kept in this browser. <kbd>Ctrl+T</kbd> cycles the palettes.`,
+            },
+            [
+                toggleRow({
+                    title: 'Follow the system',
+                    subtitle: follow
+                        ? 'A light palette by day and a dark one by night, as the system asks.'
+                        : 'Pick a swatch below to choose by hand; turn this on to follow the system again.',
+                    checked: follow,
+                    cls: 'follow-system',
+                    onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
+                }),
+                blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+            ],
+        );
+    }
+
+    #chats(p: Preferences) {
+        return card({ title: 'Chats', cls: 'chats' }, [
+            toggleRow({
+                title: 'Show avatars in chats',
+                subtitle: 'One picture per run of messages from the same person.',
+                checked: p.get(CHAT_AVATARS) !== '0',
+                cls: 'chat-avatars',
+                onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            choiceRow({
+                title: 'Fetch images from',
+                subtitle: 'What may be fetched without asking. Shared by every account.',
+                name: 'autofetch',
+                options: AUTOFETCH_OPTIONS,
+                value: p.get(AUTOFETCH),
+                onPick: (v) => p.set(AUTOFETCH, v),
+            }),
+            choiceRow({
+                title: 'Largest image fetched',
+                subtitle: 'A picture over the limit waits for a tap instead.',
+                name: 'autofetch-max',
+                options: MAX_OPTIONS,
+                value: p.get(AUTOFETCH_MAX),
+                onPick: (v) => p.set(AUTOFETCH_MAX, v),
+            }),
+            actionRow({
+                title: 'Notifications…',
+                subtitle: 'What this browser may show, and push while the page is closed.',
+                cls: 'notifications',
+                onClick: () => this.store.ui.open('notifications'),
+            }),
+        ]);
+    }
+
+    /*
+     * Not a choice. The shell is built for libwebrtc and names it on every
+     * start (src-tauri/src/app.rs); with the browser's `remote` engine the
+     * page holds the peer connection and there is nothing to say.
+     */
+    #calls() {
+        if (this.store.state.mediaEngine !== 'native') return nothing;
+        return card({ title: 'Calls', cls: 'calls' }, [
+            infoRow({
+                label: 'Media engine',
+                subtitle: 'Calls run on libwebrtc.',
+                value: 'libwebrtc',
+                cls: 'media-fixed',
+            }),
+        ]);
+    }
+
+    #privacy() {
+        const lock = this.#lock!;
+        if (!pinSupported()) {
+            return card({ title: 'Privacy and security', cls: 'lock' }, [
+                infoRow({ label: 'App lock', value: 'Not available' }),
+                noteRow(
+                    'A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.',
+                ),
+            ]);
+        }
+        const set = lock.pinSet;
+        return card(
+            {
+                title: 'Privacy and security',
+                cls: 'lock',
+                desc: html`<span class="lock-status"
+                    >${set
+                        ? 'A PIN is asked for when another.im starts and after it has been out of sight for a while.'
+                        : 'No PIN. Anyone at this browser can open your chats.'}</span
+                >`,
+            },
+            [
+                actionRow({
+                    title: set ? 'Change PIN…' : 'Set a PIN…',
+                    subtitle: set ? undefined : 'Asked for before your chats are shown.',
+                    cls: 'set-pin',
+                    onClick: () => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' }),
+                }),
+                set
+                    ? choiceRow({
+                          title: 'Lock again after',
+                          name: 'lock-timeout',
+                          options: TIMEOUT_OPTIONS,
+                          value: lock.timeoutSeconds,
+                          control: 'select',
+                          onPick: (v) => lock.setTimeoutSeconds(v),
+                      })
+                    : nothing,
+                set
+                    ? actionRow({
+                          title: 'Remove PIN…',
+                          cls: 'remove-pin',
+                          danger: true,
+                          onClick: () => this.store.ui.open('pin-setup', { mode: 'remove' }),
+                      })
+                    : nothing,
+            ],
+        );
     }
 
     /*
@@ -370,16 +285,16 @@ export class AimPreferences extends LitElement {
      * which tacky runs at the next start before any account connects, and
      * the storage gate collects the passphrase there.
      */
-    #localStorage() {
+    #storageCard() {
         const c = this.#storage!;
         const status = this.store.state.storageStatus;
         const pending = status.startsWith('pending-');
-        const summary =
+        const value =
             status === ''
                 ? 'Checking…'
                 : status === 'plaintext' || status === 'pending-encrypt'
-                  ? 'Messages and accounts on this device are not encrypted.'
-                  : 'Messages and accounts on this device are encrypted.';
+                  ? 'Not encrypted'
+                  : 'Encrypted';
         const detail: Record<string, string> = {
             plaintext:
                 'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
@@ -394,26 +309,29 @@ export class AimPreferences extends LitElement {
             'pending-encrypt': 'Cancel pending encryption',
             'pending-decrypt': 'Cancel pending removal',
         };
-        return html`<section class="storage">
-            <h3>Local storage</h3>
-            <p class="storage-status">${summary}</p>
-            ${detail[status] ? html`<p class="caption">${detail[status]}</p>` : nothing}
-            ${c.error ? html`<p class="error" role="alert">${c.error}</p>` : nothing}
-            ${action[status]
-                ? html`<button
-                      type="button"
-                      class="link storage-action"
-                      ?disabled=${c.busy}
-                      @click=${() => void this.#storageAction(status, pending)}
-                  >
-                      ${action[status]}
-                  </button>`
-                : nothing}
-            <p class="caption">
-                A backup is every account and message on this device in one encrypted file, for this device or another.
-            </p>
-            <button type="button" class="link backup" @click=${() => this.store.ui.open('backup')}>Back up…</button>
-        </section>`;
+        return card({ title: 'Storage and backup', cls: 'storage' }, [
+            infoRow({
+                label: 'Messages and accounts on this device',
+                value: html`<span class="storage-status">${value}</span>`,
+                subtitle: detail[status],
+            }),
+            c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
+            action[status]
+                ? actionRow({
+                      title: action[status]!,
+                      cls: 'storage-action',
+                      danger: status === 'unlocked',
+                      disabled: c.busy,
+                      onClick: () => void this.#storageAction(status, pending),
+                  })
+                : nothing,
+            actionRow({
+                title: 'Back up…',
+                subtitle: 'Every account and message on this device in one encrypted file, for this device or another.',
+                cls: 'backup',
+                onClick: () => this.store.ui.open('backup'),
+            }),
+        ]);
     }
 
     async #storageAction(status: string, pending: boolean) {
@@ -437,123 +355,70 @@ export class AimPreferences extends LitElement {
         await (encrypt ? c.requestEncrypt() : c.requestDecrypt());
     }
 
-    #appLock() {
-        const lock = this.#lock!;
-        if (!pinSupported()) {
-            return html`<section class="lock">
-                <h3>App lock</h3>
-                <p class="caption">
-                    A PIN needs this page to be opened over https (or in the desktop app): the browser offers no
-                    way to hash it here.
-                </p>
-            </section>`;
-        }
-        const set = lock.pinSet;
-        return html`<section class="lock">
-            <h3>App lock</h3>
-            <p class="caption lock-status">
-                ${set
-                    ? 'A PIN is asked for when another.im starts and after it has been out of sight for a while.'
-                    : 'No PIN. Anyone at this browser can open your chats.'}
-            </p>
-            <div class="links">
-                <button
-                    type="button"
-                    class="link set-pin"
-                    @click=${() => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' })}
-                >
-                    ${set ? 'Change PIN…' : 'Set a PIN…'}
-                </button>
-                ${set
-                    ? html`<button
-                          type="button"
-                          class="link remove-pin"
-                          @click=${() => this.store.ui.open('pin-setup', { mode: 'remove' })}
-                      >
-                          Remove PIN…
-                      </button>`
-                    : nothing}
-            </div>
-            ${set
-                ? html`<div class="rule"></div>
-                      <p class="caption">Lock again after</p>
-                      ${this.#options('lock-timeout', TIMEOUT_OPTIONS, lock.timeoutSeconds, (v) =>
-                          lock.setTimeoutSeconds(v),
-                      )}`
-                : nothing}
-        </section>`;
-    }
-
-    /*
-     * Not a choice. The shell is built for libwebrtc and names it on every
-     * start (src-tauri/src/app.rs); with the browser's `remote` engine the
-     * page holds the peer connection and there is nothing to say.
-     */
-    #calls(_p: Preferences) {
-        if (this.store.state.mediaEngine !== 'native') return nothing;
-        return html`<section class="calls">
-            <h3>Calls</h3>
-            <p class="caption media-fixed">Calls run on libwebrtc.</p>
-        </section>`;
-    }
-
     #diagnostics(p: Preferences) {
         // A log file is only somewhere to open in the desktop shell; in a
         // browser the backend's filesystem is the page's own memory.
         const fileLog = TauriTransport.available();
-        return html`<section class="diagnostics">
-            <h3>Diagnostics</h3>
-            ${fileLog
-                ? html`<label class="check">
-                          <input
-                              type="checkbox"
-                              class="log-to-file"
-                              .checked=${p.get(LOG_TO_FILE) !== '0'}
-                              @change=${(e: Event) =>
-                                  p.set(LOG_TO_FILE, (e.target as HTMLInputElement).checked ? '1' : '0')}
-                          />
-                          <span>Write a log file</span>
-                      </label>
-                      <p class="caption">
-                          Turn this on, do the thing that goes wrong, then send the log with your report.
-                      </p>
-                      <div class="rule"></div>`
-                : nothing}
-            <p class="caption">Log level</p>
-            ${this.#options('log-level', LEVEL_OPTIONS, p.get(LOG_LEVEL), (v) => p.set(LOG_LEVEL, v))}
-            <p class="caption">
-                Debug and Verbose add every stanza the connection carries, message text included${fileLog
-                    ? ''
-                    : ", written to the browser's console"}.
-            </p>
-            ${p.nativeLogs
-                ? html`<label class="check">
-                          <input
-                              type="checkbox"
-                              class="log-native"
-                              .checked=${p.get(LOG_NATIVE) !== '0'}
-                              @change=${(e: Event) =>
-                                  p.set(LOG_NATIVE, (e.target as HTMLInputElement).checked ? '1' : '0')}
-                          />
-                          <span>Log WebRTC internals</span>
-                      </label>
-                      <p class="caption">For calls that will not connect. Very noisy, and it ignores the level above.</p>`
-                : nothing}
-            <div class="rule"></div>
-            <p class="caption">
-                The log holds who you talk to, and can hold what you said. Only send it to someone you trust.
-            </p>
-            ${p.logPath
-                ? html`<button
-                      type="button"
-                      class="link path"
-                      title="Copy the path"
-                      @click=${() => void this.store.ui.copy(p.logPath, 'Path copied')}
-                  >
-                      ${p.logPath}
-                  </button>`
-                : nothing}
-        </section>`;
+        return card(
+            {
+                title: 'Diagnostics',
+                cls: 'diagnostics',
+                desc: 'The log holds who you talk to, and can hold what you said. Only send it to someone you trust.',
+            },
+            [
+                fileLog
+                    ? toggleRow({
+                          title: 'Write a log file',
+                          subtitle: 'Turn this on, do the thing that goes wrong, then send the log with your report.',
+                          checked: p.get(LOG_TO_FILE) !== '0',
+                          cls: 'log-to-file',
+                          onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
+                      })
+                    : nothing,
+                choiceRow({
+                    title: 'Log level',
+                    subtitle: `Debug and Verbose add every stanza the connection carries, message text included${
+                        fileLog ? '' : ", written to the browser's console"
+                    }.`,
+                    name: 'log-level',
+                    options: LEVEL_OPTIONS,
+                    value: p.get(LOG_LEVEL),
+                    control: 'select',
+                    onPick: (v) => p.set(LOG_LEVEL, v),
+                }),
+                p.nativeLogs
+                    ? toggleRow({
+                          title: 'Log WebRTC internals',
+                          subtitle: 'For calls that will not connect. Very noisy, and it ignores the level above.',
+                          checked: p.get(LOG_NATIVE) !== '0',
+                          cls: 'log-native',
+                          onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
+                      })
+                    : nothing,
+                p.logPath
+                    ? infoRow({
+                          label: 'Log file',
+                          subtitle: 'Tap to copy the path.',
+                          value: p.logPath,
+                          mono: true,
+                          cls: 'path',
+                          title: 'Copy the path',
+                          onClick: () => void this.store.ui.copy(p.logPath, 'Path copied'),
+                      })
+                    : nothing,
+            ],
+        );
+    }
+
+    #about() {
+        return card({ title: 'About', cls: 'about' }, [
+            infoRow({ label: 'Version', value: __APP_VERSION__, cls: 'version', mono: true }),
+            infoRow({
+                label: 'Runs in',
+                value: TauriTransport.available() ? 'The desktop app' : 'This browser',
+                cls: 'runs-in',
+            }),
+        ]);
     }
 }
 

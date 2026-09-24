@@ -12,6 +12,8 @@ saves one PNG per screen for another-website's slideshows:
     tauri-linux-channel.png   1280x800, the channel, its badge and notices
     tauri-android-list.png     390x844, the chat list, one pane
     tauri-android-chat.png     390x844, a chat open on the phone
+    tauri-linux-preferences.png    1280x800, the Preferences sheet over the chat
+    tauri-android-preferences.png   390x844, the same on the phone, a full-screen sheet
 
 The picture is taken from the GTK window (Gdk.pixbuf_get_from_window) rather
 than WebKit's own snapshot: under broadway the snapshot path has aborted the
@@ -82,6 +84,7 @@ Gdk.Screen.get_default().set_resolution(96.0)
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OPEN = lambda i: f"{LIST}.querySelectorAll('li button')[{i}].click()"  # noqa: E731
+PREFERENCES = "anotherim.store.ui.open('preferences')"
 
 # (file, width, height, steps): a step is JS run in the page, then 700 ms to
 # settle; the rows are the mock's chats in list order.
@@ -90,6 +93,8 @@ SCREENS = [
     ('tauri-linux-channel.png', 1280, 800, [OPEN(2)]),
     ('tauri-android-list.png', 390, 844, []),
     ('tauri-android-chat.png', 390, 844, [OPEN(0)]),
+    ('tauri-linux-preferences.png', 1280, 800, [OPEN(0), PREFERENCES]),
+    ('tauri-android-preferences.png', 390, 844, [PREFERENCES]),
 ]
 
 
