@@ -14,6 +14,10 @@ export interface WireForm {
     title?: string;
     instructions?: string;
     fields: WireField[];
+    /** A result table's columns, `[{var type label}]` (XEP-0004 §3.4); empty or absent otherwise. */
+    reported?: Array<{ var?: string; type?: string; label?: string }>;
+    /** Its rows, each `[{var value}]`, `value` a list as every field's is (`values` from an older spelling). */
+    items?: Array<Array<{ var?: string; value?: string[]; values?: string[] }>>;
 }
 
 export interface WireField {
@@ -42,15 +46,16 @@ export function displayForm(
     wire: WireForm | null | undefined,
     media: Record<string, { type?: string; data?: string }> = {},
 ): { form: DataForm | null; media: Record<string, string> } {
-    if (!wire?.fields?.length) return { form: null, media: {} };
+    if (!wire || (!wire.fields?.length && !wire.reported?.length)) return { form: null, media: {} };
     const urls: Record<string, string> = {};
     let fixed = 0;
     const fields: FormField[] = [];
-    for (const f of wire.fields) {
+    for (const f of wire.fields ?? []) {
         const type = f.type || 'text-single';
         if (type === 'hidden') continue;
         const name = f.var || `_fixed${++fixed}`;
-        const inline = media[name];
+        // Keyed by the field's var; a var-less fixed field's image may come by its cid.
+        const inline = media[name] ?? (f.media?.cid ? media[f.media.cid] : undefined);
         if (f.media?.cid && inline?.data) {
             urls[f.media.cid] = `data:${inline.type || f.media.type || 'image/png'};base64,${inline.data}`;
         }
@@ -65,14 +70,33 @@ export function displayForm(
             ...(f.media ? { media: f.media } : {}),
         });
     }
+    const reported = (wire.reported ?? []).map((c) => ({
+        var: c.var ?? '',
+        ...(c.type ? { type: c.type } : {}),
+        ...(c.label ? { label: c.label } : {}),
+    }));
     return {
         form: {
+            ...(wire.type ? { type: wire.type } : {}),
             ...(wire.title ? { title: wire.title } : {}),
             ...(wire.instructions ? { instructions: wire.instructions } : {}),
             fields,
+            ...(reported.length
+                ? {
+                      reported,
+                      items: (wire.items ?? []).map((row) =>
+                          (row ?? []).map((c) => ({ var: c.var ?? '', values: [...(c.value ?? c.values ?? [])] })),
+                      ),
+                  }
+                : {}),
         },
         media: urls,
     };
+}
+
+/** A form nothing can be typed into: a `result`, which is the server's answer. */
+export function readOnlyForm(wire: WireForm | null | undefined): boolean {
+    return wire?.type === 'result';
 }
 
 /**
@@ -91,11 +115,22 @@ export function formValues(wire: WireForm | null | undefined, answers: Record<st
     return out;
 }
 
-/** Every required field answered (`FormRows::isComplete`); an empty form never is. */
+/**
+ * Every required field answered (`FormRows::isComplete`); an empty form
+ * never is, and a `result` form, with nothing to fill, always is. A required
+ * boolean counts only when ticked -- the same rule `<aim-data-form>` applies
+ * before it submits, so the two never disagree about the same form.
+ */
 export function formComplete(wire: WireForm | null | undefined, answers: Record<string, string[]>): boolean {
+    if (readOnlyForm(wire)) return true;
     const fields = (wire?.fields ?? []).filter((f) => f.type !== 'hidden');
     if (!fields.length) return false;
-    return fields.every((f) => !f.required || !f.var || (answers[f.var] ?? f.value ?? []).join('') !== '');
+    return fields.every((f) => {
+        if (!f.required || !f.var) return true;
+        const given = answers[f.var] ?? f.value ?? [];
+        if (f.type === 'boolean') return given[0] === '1' || given[0] === 'true';
+        return given.some((s) => s.trim() !== '');
+    });
 }
 
 /**

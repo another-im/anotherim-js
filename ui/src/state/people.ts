@@ -1,16 +1,10 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { formValues, type WireForm } from './forms.js';
+import { gateways, isGateway, serviceOf, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
 
-/** One service the account's domain lists (XEP-0030), as `search services` reports it. */
-export interface Service {
-    jid: string;
-    name: string;
-    category: string;
-    type: string;
-    features: string[];
-}
+export type { Service } from './gateways.js';
 
 /** One person a directory answered with. */
 export interface PersonHit {
@@ -41,9 +35,11 @@ const SEARCH_NS = 'jabber:iq:search';
  * The account's domain lists its services, and whatever answers
  * `jabber:iq:search` is a directory, whatever it calls itself -- ejabberd's
  * vjud, Prosody's mod_vjud, a personal-code component. Its own form is the
- * search. Gateways are the services of category `gateway`, reached through
- * their commands (`adhoc.ts`). Services are re-read on connect, since tacky
- * discovers them per session; a search is the user's doing, so it is not.
+ * search. Gateways are the services with a `gateway` identity (`gateways.ts`
+ * classifies them and reads their presence): a Telegram one is reached
+ * through its commands (`adhoc.ts`), a Matrix or SIP one by typing an
+ * address. Services are re-read on connect, since tacky discovers them per
+ * session; a search is the user's doing, so it is not.
  */
 export class PeopleSearch {
     #store: Store;
@@ -74,6 +70,8 @@ export class PeopleSearch {
                 this.#applyServices(Array.isArray(args.services) ? args.services : []);
             }),
             store.onConnected((acc) => acc === this.#acc && this.refreshServices()),
+            // A gateway's presence moving (locked, linked) redraws its row.
+            gateways(store).subscribe(() => this.#patch({})),
         ];
     }
 
@@ -85,8 +83,12 @@ export class PeopleSearch {
         return this.#state.services.filter((s) => (s.features ?? []).includes(SEARCH_NS));
     }
 
-    get gateways(): Service[] {
-        return this.#state.services.filter((s) => s.category === 'gateway');
+    /** The gateways among the services, classified, with the presence each shows. */
+    get gateways(): Gateway[] {
+        const known = gateways(this.#store).list(this.#acc);
+        return this.#state.services
+            .filter(isGateway)
+            .map((s) => known.find((g) => g.jid.toLowerCase() === s.jid.toLowerCase()) ?? classified(s));
     }
 
     subscribe(fn: (s: PeopleState) => void): () => void {
@@ -154,7 +156,8 @@ export class PeopleSearch {
     }
 
     #applyServices(list: JsonValue[]): void {
-        const services = list.map(service);
+        const services = list.map(serviceOf);
+        gateways(this.#store).apply(this.#acc, services);
         this.#patch({ services, servicesKnown: true });
         // The first directory is the one to search, unless one was picked.
         if (!this.#state.service && this.directories[0]) this.selectService(this.directories[0].jid);
@@ -175,14 +178,16 @@ export class PeopleSearch {
     }
 }
 
-function service(v: JsonValue): Service {
-    const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
+/** A gateway the directory has not classified yet (its presence unread). */
+function classified(s: Service): Gateway {
+    const id = s.identities.find((i) => i.category === 'gateway');
     return {
-        jid: String(m.jid ?? ''),
-        name: String(m.name ?? ''),
-        category: String(m.category ?? ''),
-        type: String(m.type ?? ''),
-        features: Array.isArray(m.features) ? m.features.map(String) : [],
+        ...s,
+        name: id?.name || s.name,
+        kind: id?.type || s.type,
+        commands: s.features.includes('http://jabber.org/protocol/commands'),
+        show: '',
+        status: '',
     };
 }
 

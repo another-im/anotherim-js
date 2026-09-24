@@ -1,13 +1,16 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
+import type { JsonValue } from '../protocol/frames.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { COMMANDS_NS, gateways, networkName } from '../state/gateways.js';
 import { menuItems } from './menus.js';
 import { startSecretChat } from './secret-chat-flow.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { icon } from './icon.js';
 import './avatar.js';
 import './sheet.js';
 
@@ -29,6 +32,12 @@ export function sharingNote(subscription = '', ask = ''): string {
  * Trust is written the moment it is picked (the trust list's business), and
  * nothing else here is editable, so there is nothing to save. Blind trust is
  * absent on purpose: it is the account's setting, not one conversation's.
+ *
+ * A peer behind the Matrix gateway is never asked for presence: the gateway
+ * grants none (matrix.tcl), so the button would wait for good. What they
+ * offer to do (XEP-0050) is read from their resources' caps -- or the
+ * service's disco#info for a contact that is a service -- and "Commands…"
+ * opens the command sheet on them when it includes commands.
  */
 @customElement('aim-contact-details')
 export class AimContactDetails extends LitElement {
@@ -79,6 +88,13 @@ export class AimContactDetails extends LitElement {
             .request {
                 justify-self: start;
             }
+
+            .commands {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                justify-self: start;
+            }
         `,
     ];
 
@@ -92,6 +108,9 @@ export class AimContactDetails extends LitElement {
 
     @state() private ownFingerprint = '';
 
+    /** What their resources (or the service) advertise; null until answered. */
+    @state() private features: string[] | null = null;
+
     #unsubscribe: Array<() => void> = [];
 
     override connectedCallback() {
@@ -99,11 +118,15 @@ export class AimContactDetails extends LitElement {
         this.snapshot = this.store.state;
         this.#unsubscribe = [
             this.store.subscribe((s) => (this.snapshot = s)),
+            gateways(this.store).subscribe(() => this.requestUpdate()),
             // Our own key arrives only once the account has connected, and a
             // reconnect may have minted a new one.
             this.store.onConnected((acc) => acc === this.acc && void this.#readOwn()),
+            this.store.onConnected((acc) => acc === this.acc && void this.#readFeatures()),
         ];
+        gateways(this.store).ensure(this.acc);
         void this.#readOwn();
+        void this.#readFeatures();
     }
 
     override disconnectedCallback() {
@@ -120,6 +143,36 @@ export class AimContactDetails extends LitElement {
         }
     }
 
+    /**
+     * The features behind the JID: a person's are on their resources (caps),
+     * a service's on its disco#info. Unknown stays unknown, not "none".
+     */
+    async #readFeatures() {
+        if (!this.acc || !this.jid) return;
+        try {
+            if (this.jid.includes('@')) {
+                const v = await this.store.backend.request<Record<string, JsonValue>>('presence', 'resources', {
+                    acc: this.acc,
+                    jid: this.jid,
+                });
+                const all = new Set<string>();
+                for (const p of Object.values(v ?? {})) {
+                    const client = (p as { client?: { features?: JsonValue[] } } | null)?.client;
+                    for (const f of client?.features ?? []) all.add(String(f));
+                }
+                this.features = [...all];
+            } else {
+                const v = await this.store.backend.request<{ features?: JsonValue[] }>('disco', 'info', {
+                    acc: this.acc,
+                    jid: this.jid,
+                });
+                this.features = (v?.features ?? []).map(String);
+            }
+        } catch {
+            // Nothing answered: the commands line says so.
+        }
+    }
+
     override render() {
         const s = this.snapshot;
         // The chat list's record is the roster's; the roster itself stands in
@@ -132,8 +185,12 @@ export class AimContactDetails extends LitElement {
         const rostered = entry ? entry.source === 'roster' : !!item;
         // Their presence is what lets messages through where the server
         // refuses strangers (docs/discovery.md); asking is the one thing to
-        // do here until they answer.
-        const canAsk = subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
+        // do here until they answer. A Matrix peer never answers: the
+        // gateway grants no presence, so the ask is not offered.
+        const via = gateways(this.store).ofPeer(this.acc, this.jid);
+        const matrix = via?.kind === 'matrix';
+        const canAsk = !matrix && subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
+        const offersCommands = this.features?.includes(COMMANDS_NS) ?? false;
         return html`<aim-sheet heading=${t('Contact details')}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
@@ -146,13 +203,21 @@ export class AimContactDetails extends LitElement {
                     <span>${t('Name')}</span>
                     <strong class="name ${name ? '' : 'unset'}">${name || t('Not set')}</strong>
                 </div>
+                ${via
+                    ? html`<div class="fact">
+                          <span>${t('Network')}</span>
+                          <strong class="network">${t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid })}</strong>
+                      </div>`
+                    : nothing}
                 <div class="rule"></div>
                 <div class="fact">
                     <strong class="standing">${rostered ? t('In your contacts') : t('Not in your contacts')}</strong>
                     <p class="caption sharing">
-                        ${rostered
-                            ? sharingNote(subscription, ask)
-                            : t('You have a conversation with them but have never added them.')}
+                        ${matrix
+                            ? t('Messages travel through the {network} gateway, which shares no status either way.', { network: networkName(via!.kind) })
+                            : rostered
+                              ? sharingNote(subscription, ask)
+                              : t('You have a conversation with them but have never added them.')}
                     </p>
                 </div>
                 ${canAsk
@@ -169,6 +234,22 @@ export class AimContactDetails extends LitElement {
             </section>
 
             ${this.#actions()}
+
+            <section class="card">
+                <h3>${t('Commands')}</h3>
+                ${offersCommands
+                    ? html`<button
+                          class="btn btn--quiet commands"
+                          @click=${() => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: name || this.jid })}
+                      >
+                          ${icon('terminal', 18)} ${t('Commands…')}
+                      </button>`
+                    : html`<p class="caption no-commands">
+                          ${this.features === null
+                              ? t('What they offer to do shows once they are online.')
+                              : t('They offer nothing to do from here.')}
+                      </p>`}
+            </section>
 
             <section class="card">
                 <h3>${t('Their devices')}</h3>

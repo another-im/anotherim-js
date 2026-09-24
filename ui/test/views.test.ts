@@ -114,6 +114,79 @@ describe('<aim-data-form>', () => {
         expect(incomplete).toEqual(['user', 'pw', 'tos']);
     });
 
+    it('draws list-multi as ticks, text-multi and jid-multi as blocks, a fixed field with its label, and desc', async () => {
+        const el = await mount(new AimDataForm());
+        el.form = {
+            fields: [
+                { type: 'fixed', label: 'QR code', required: false, value: ['Scan it', 'Or type the link'], options: [] },
+                {
+                    var: 'to',
+                    type: 'list-multi',
+                    label: 'Deliver to',
+                    required: false,
+                    value: ['online'],
+                    options: [
+                        { label: 'Online', value: 'online' },
+                        { label: 'Everyone', value: 'all' },
+                    ],
+                },
+                { var: 'body', type: 'text-multi', label: 'Body', desc: 'One paragraph per line.', required: true, value: [], options: [] },
+                { var: 'also', type: 'jid-multi', label: 'Also to', required: false, value: [], options: [] },
+            ],
+        };
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const fixed = root.querySelector('.fixed')!;
+        expect(fixed.querySelector('.label')!.textContent).toBe('QR code');
+        expect([...fixed.querySelectorAll('.prose')].map((p) => p.textContent)).toEqual(['Scan it', 'Or type the link']);
+        expect(root.querySelector('select#f-to')).toBeNull();
+        const ticks = root.querySelectorAll<HTMLInputElement>('#f-to input[type=checkbox]');
+        expect(ticks).toHaveLength(2);
+        expect(ticks[0]!.checked).toBe(true);
+        ticks[1]!.checked = true;
+        ticks[1]!.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(el.answers.to).toEqual(['online', 'all']);
+        expect(root.querySelector('#f-body + *, label[for=f-body] .desc')?.textContent).toBe('One paragraph per line.');
+        const also = root.querySelector<HTMLTextAreaElement>('textarea#f-also')!;
+        expect(also.placeholder).toBe('one address per line');
+        also.value = 'a@x\n b@x \n\n';
+        also.dispatchEvent(new Event('input'));
+        const body = root.querySelector<HTMLTextAreaElement>('textarea#f-body')!;
+        body.value = 'one\ntwo';
+        body.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(el.answers.also).toEqual(['a@x', 'b@x']);
+        expect(el.answers.body).toEqual(['one', 'two']);
+    });
+
+    it('draws a result form read-only: labels and values, the table, no controls', async () => {
+        const el = await mount(new AimDataForm());
+        el.form = {
+            type: 'result',
+            title: 'Done',
+            fields: [
+                { var: 'user', type: 'text-single', label: 'Username', required: true, value: ['ann'], options: [] },
+                { var: 'lang', type: 'list-single', label: 'Language', required: false, value: ['et'], options: [{ label: 'Eesti', value: 'et' }] },
+                { var: 'tos', type: 'boolean', label: 'Agreed', required: false, value: ['1'], options: [] },
+                { var: 'note', type: 'text-single', label: 'Note', required: false, value: [], options: [] },
+            ],
+            reported: [{ var: 'jid', label: 'Jabber ID' }],
+            items: [[{ var: 'jid', values: ['a@x'] }]],
+        };
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(el.isReadOnly).toBe(true);
+        expect(root.querySelector('input:not([hidden]), select, textarea')).toBeNull();
+        expect([...root.querySelectorAll('.answer .values')].map((v) => v.textContent)).toEqual(['ann', 'Eesti', 'Yes', 'Not set']);
+        expect(root.querySelector('.req')).toBeNull();
+        expect(root.querySelector('table.result td')!.textContent).toBe('a@x');
+        let submitted = 0;
+        el.addEventListener('submit-form', () => submitted++);
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(submitted).toBe(0);
+    });
+
     it('submits the answers once every required field is filled', async () => {
         const el = await mount(new AimDataForm());
         el.form = form;
