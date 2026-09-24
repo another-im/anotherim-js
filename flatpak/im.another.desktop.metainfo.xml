@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.12.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          The ways in are chosen when the client is built: normal auth (a Jabber
+          ID and a password), modern auth (a code from a device already signed
+          in) and gov.SSO (the state sign-in through the broker), each on or off
+          apart from the edition. The Estonian edition signs in only through the
+          state, with the SSO broker address changeable under its button, and is
+          built by its own make targets, never by default. The desktop shell
+          builds on macOS.
+        </p>
+      </description>
+    </release>
     <release version="0.11.0-alpha1" date="2026-09-24">
       <description>
         <p>
