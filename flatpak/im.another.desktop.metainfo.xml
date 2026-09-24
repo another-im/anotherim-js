@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.13.0-alpha1" date="2026-09-25">
+      <description>
+        <p>
+          A media browser for every chat: photos and videos, files, voice
+          messages and links, newest first and grouped by month, with a viewer
+          that steps through them. Encrypted files may be kept encrypted on
+          disk and decrypted only while shown (on by default), and the
+          preferences gain "auto-download only from your own server" and
+          "messages from strangers" (off by default). Saved messages and chat
+          wallpapers from the same day's work.
+        </p>
+      </description>
+    </release>
     <release version="0.12.0-alpha1" date="2026-09-24">
       <description>
         <p>
