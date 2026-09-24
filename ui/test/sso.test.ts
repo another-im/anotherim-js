@@ -193,6 +193,19 @@ function fakeHost() {
     };
 }
 
+/**
+ * Until the sign-in has reached the fake host's `open`: start() awaits the
+ * host's prepare and WebCrypto's digest first, and how many timer turns those
+ * take depends on the machine's load, so a fixed number of flushes flaked.
+ */
+async function opened(f: ReturnType<typeof fakeHost>): Promise<void> {
+    for (let i = 0; i < 200; i++) {
+        if (f.log.some((l) => l.startsWith('open '))) return;
+        await flush();
+    }
+    throw new Error(`the sign-in never opened the browser: ${JSON.stringify(f.log)}`);
+}
+
 async function newStore() {
     const { transport, backend } = await fakeBackend();
     return { transport, store: new Store(backend) };
@@ -214,8 +227,7 @@ describe('SsoLogin', () => {
         const got: SsoAccount[] = [];
         sso.onSignedIn((a) => got.push(a));
         const started = sso.start();
-        await flush();
-        await flush();
+        await opened(f);
         expect(sso.stage).toBe('browser');
         expect(sso.busy).toBe(true);
 
@@ -260,8 +272,7 @@ describe('SsoLogin', () => {
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);
         void sso.start();
-        await flush();
-        await flush();
+        await opened(f);
         expect(new URL(sso.authorizeUrl).searchParams.get('client_id')).toBe('another-im-js');
         f.answerWith(200, ACCOUNT);
         f.comeBack(`http://127.0.0.1:43123/callback?code=c&state=${f.host.lastPending!.state}`);
@@ -309,8 +320,7 @@ describe('SsoLogin', () => {
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);
         void sso.start();
-        await flush();
-        await flush();
+        await opened(f);
         expect(await sso.handleCallback('http://127.0.0.1:43123/callback?code=c0de&state=forged')).toBe(false);
         expect(sso.stage).toBe('browser');
         sso.cancel();
