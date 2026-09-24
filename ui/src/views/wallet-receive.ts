@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from '../state/store.js';
 import { errorText } from '../state/observable.js';
@@ -154,14 +155,14 @@ export class AimWalletReceive extends LitElement {
         const amount = this.#amount();
         if (this.amount.trim() && amount === null) {
             this.busy = false;
-            this.error = this.kind === 'lightning' ? 'Whole sats, please.' : 'An LTC amount with up to eight decimals, please.';
+            this.error = this.kind === 'lightning' ? t('Whole sats, please.') : t('An LTC amount with up to eight decimals, please.');
             return;
         }
         try {
             if (this.kind === 'lightning') {
                 if (amount === null || amount === 0n) {
                     this.busy = false;
-                    this.error = 'A Lightning invoice needs an amount.';
+                    this.error = t('A Lightning invoice needs an amount.');
                     return;
                 }
                 const inv = await this.#wallet.lnInvoice({ amount_msat: wireAmount(amount), memo: this.label.trim() || undefined });
@@ -206,12 +207,12 @@ export class AimWalletReceive extends LitElement {
     override render() {
         const w = this.#wallet;
         const kinds: Array<[ReceiveKind, string]> = [['onchain', 'Litecoin']];
-        if (w.mwebOn) kinds.push(['mweb', 'Litecoin private']);
+        if (w.mwebOn) kinds.push(['mweb', t('Litecoin private')]);
         if (w.lnBackend) kinds.push(['lightning', 'Lightning']);
         const r = this.received;
-        return html`<aim-sheet heading="Receive">
+        return html`<aim-sheet heading=${t('Receive')}>
             ${kinds.length > 1
-                ? html`<div class="kinds" role="group" aria-label="Kind">
+                ? html`<div class="kinds" role="group" aria-label=${t('Kind')}>
                       ${kinds.map(
                           ([k, label]) => html`<button type="button" data-kind=${k} aria-pressed=${this.kind === k ? 'true' : 'false'} @click=${() => this.#pick(k)}>
                               ${label}
@@ -221,19 +222,19 @@ export class AimWalletReceive extends LitElement {
                 : nothing}
             ${r
                 ? html`<div class="received" role="status">
-                      <strong>Received</strong>
+                      <strong>${t('Received')}</strong>
                       <span>${r.kind === 'lightning' ? formatSats(r.amount) : formatLtc(r.amount)}</span>
                   </div>`
                 : html`<form class="fields" @submit=${(e: Event) => (e.preventDefault(), void this.#make())}>
                           <div class="row-inline">
                               <div class="field">
-                                  <label class="top" for="receive-amount">Amount${this.kind === 'lightning' ? ' (sats)' : ' (LTC)'}</label>
+                                  <label class="top" for="receive-amount">${this.kind === 'lightning' ? t('Amount (sats)') : t('Amount (LTC)')}</label>
                                   <input
                                       id="receive-amount"
                                       type="text"
                                       inputmode="decimal"
                                       autocomplete="off"
-                                      placeholder=${this.kind === 'lightning' ? '1200' : 'optional'}
+                                      placeholder=${this.kind === 'lightning' ? '1200' : t('optional')}
                                       .value=${this.amount}
                                       @input=${(e: Event) => (this.amount = (e.target as HTMLInputElement).value)}
                                       @change=${() => void this.#make()}
@@ -242,12 +243,12 @@ export class AimWalletReceive extends LitElement {
                               ${this.kind === 'mweb'
                                   ? nothing
                                   : html`<div class="field">
-                                        <label class="top" for="receive-label">${this.kind === 'lightning' ? 'Memo' : 'Label'}</label>
+                                        <label class="top" for="receive-label">${this.kind === 'lightning' ? t('Memo') : t('Label')}</label>
                                         <input
                                             id="receive-label"
                                             type="text"
                                             autocomplete="off"
-                                            placeholder="optional"
+                                            placeholder=${t('optional')}
                                             .value=${this.label}
                                             @input=${(e: Event) => (this.label = (e.target as HTMLInputElement).value)}
                                             @change=${() => void this.#make()}
@@ -256,14 +257,14 @@ export class AimWalletReceive extends LitElement {
                           </div>
                       </form>
                       <div class="qr">
-                          ${this.uri ? html`<aim-qr-code .value=${this.kind === 'lightning' ? this.uri.toUpperCase() : this.uri}></aim-qr-code>` : this.busy ? 'Making a code…' : nothing}
+                          ${this.uri ? html`<aim-qr-code .value=${this.kind === 'lightning' ? this.uri.toUpperCase() : this.uri}></aim-qr-code>` : this.busy ? t('Making a code…') : nothing}
                       </div>
                       ${this.address ? html`<p class="text address">${this.address}</p>` : nothing}
                       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-                      ${this.kind === 'mweb' ? html`<p class="caption">A stealth address: safe to publish and reuse.</p>` : nothing}`}
-            <button slot="actions" class="btn btn--quiet fresh" ?disabled=${this.busy} @click=${this.#fresh}>New address</button>
-            <button slot="actions" class="btn copy" ?disabled=${!this.address} @click=${() => void this.store.ui.copy(this.address, 'Address copied')}>
-                Copy
+                      ${this.kind === 'mweb' ? html`<p class="caption">${t('A stealth address: safe to publish and reuse.')}</p>` : nothing}`}
+            <button slot="actions" class="btn btn--quiet fresh" ?disabled=${this.busy} @click=${this.#fresh}>${t('New address')}</button>
+            <button slot="actions" class="btn copy" ?disabled=${!this.address} @click=${() => void this.store.ui.copy(this.address, t('Address copied'))}>
+                ${t('Copy')}
             </button>
         </aim-sheet>`;
     }

@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { errorText } from '../state/observable.js';
@@ -43,18 +44,30 @@ onStoreOpen((store) => {
 
 /** "Money arrived: 0.5 LTC from pavel@…", "Receipt: paid" -- the line of a notice. */
 export function noticeText(n: PaymentNotice): string {
-    const who = n.jid ? ` ${n.direction === 'in' ? 'from' : 'to'} ${n.jid}` : '';
-    const amount = n.amount ? ` ${n.currency === 'BTC' ? formatSats(n.amount) : n.currency === 'LTC' ? formatLtc(n.amount) : String(n.amount)}` : '';
+    // The party as a phrase of its own ("from pavel@…"), so a sentence can take it or not.
+    const who = n.jid ? (n.direction === 'in' ? t('from {jid}', { jid: n.jid }) : t('to {jid}', { jid: n.jid })) : '';
+    const amount = n.amount ? (n.currency === 'BTC' ? formatSats(n.amount) : n.currency === 'LTC' ? formatLtc(n.amount) : String(n.amount)) : '';
     switch (n.type) {
         case 'incoming':
-            if (n.state === 'settled') return `Money arrived:${amount}${who}`;
-            if (n.state === 'pending') return `A payment${who} is on its way${amount ? `:${amount}` : ''}`;
-            if (n.state === 'failed') return `A payment${who} failed`;
-            return `A payment${who} could not be verified yet`;
-        case 'receipt':
-            return `Receipt${who}: ${n.state === 'settled' || n.state === '1' || n.state === 'true' ? 'paid' : n.state}${n.reference ? ` (${n.reference})` : ''}`;
+            if (n.state === 'settled') {
+                if (amount && who) return t('Money arrived: {amount} {who}', { amount, who });
+                if (amount) return t('Money arrived: {amount}', { amount });
+                return who ? t('Money arrived: {who}', { who }) : t('Money arrived');
+            }
+            if (n.state === 'pending') {
+                if (amount && who) return t('A payment {who} is on its way: {amount}', { amount, who });
+                if (amount) return t('A payment is on its way: {amount}', { amount });
+                return who ? t('A payment {who} is on its way', { who }) : t('A payment is on its way');
+            }
+            if (n.state === 'failed') return who ? t('A payment {who} failed', { who }) : t('A payment failed');
+            return who ? t('A payment {who} could not be verified yet', { who }) : t('A payment could not be verified yet');
+        case 'receipt': {
+            const state = n.state === 'settled' || n.state === '1' || n.state === 'true' ? t('paid') : n.state;
+            const line = who ? t('Receipt {who}: {state}', { who, state }) : t('Receipt: {state}', { state });
+            return `${line}${n.reference ? ` (${n.reference})` : ''}`;
+        }
         case 'paid':
-            return 'Paid; sending again';
+            return t('Paid; sending again');
         default:
             return '';
     }
@@ -243,34 +256,34 @@ export class AimPaymentSheet extends LitElement {
     override render() {
         const row = this.#row;
         if (!row) {
-            return html`<aim-sheet heading="Payment required">
-                <p class="caption settled" role="status">This request is settled or was dismissed.</p>
-                <button slot="actions" class="btn" @click=${this.#close}>Done</button>
+            return html`<aim-sheet heading=${t('Payment required')}>
+                <p class="caption settled" role="status">${t('This request is settled or was dismissed.')}</p>
+                <button slot="actions" class="btn" @click=${this.#close}>${t('Done')}</button>
             </aim-sheet>`;
         }
         const left = secondsUntil(row.expires, this.now);
         const pending = row.reason === 'payment-pending';
-        return html`<aim-sheet heading=${row.kind === 'iq-request' ? 'Invoice' : 'Payment required'}>
+        return html`<aim-sheet heading=${row.kind === 'iq-request' ? t('Invoice') : t('Payment required')}>
             ${row.text ? html`<p class="lead text">${row.text}</p>` : nothing}
             ${row.purpose ? html`<p class="purpose">${row.purpose}</p>` : nothing}
             ${row.description ? html`<p class="caption description">${row.description}</p>` : nothing}
             ${left >= 0
-                ? html`<p class="expires ${left < 120 ? 'soon' : ''}">${left === 0 ? 'Expired' : `Expires in ${countdown(left)}`}</p>`
+                ? html`<p class="expires ${left < 120 ? 'soon' : ''}">${left === 0 ? t('Expired') : t('Expires in {time}', { time: countdown(left) })}</p>`
                 : nothing}
-            ${row.paid && !pending ? html`<p class="state paid" role="status">Paid, retrying…</p>` : nothing}
+            ${row.paid && !pending ? html`<p class="state paid" role="status">${t('Paid, retrying…')}</p>` : nothing}
             ${pending
                 ? html`<p class="state pending" role="status">
-                      ${row.text || 'The service has not seen the payment yet.'}
-                      ${this.wait > 0 ? html`<br />Try again in ${countdown(this.wait)}.` : nothing}
+                      ${row.text || t('The service has not seen the payment yet.')}
+                      ${this.wait > 0 ? html`<br />${t('Try again in {time}.', { time: countdown(this.wait) })}` : nothing}
                   </p>`
                 : nothing}
             ${row.options.map((o, i) => this.#option(row, o, i))}
-            ${row.options.length ? nothing : html`<p class="caption">The service offered no way to pay.</p>`}
+            ${row.options.length ? nothing : html`<p class="caption">${t('The service offered no way to pay.')}</p>`}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             ${pending && row.paid
-                ? html`<button slot="actions" class="btn retry" ?disabled=${this.busy || this.wait > 0} @click=${() => this.#retryPaid(row)}>Retry</button>`
+                ? html`<button slot="actions" class="btn retry" ?disabled=${this.busy || this.wait > 0} @click=${() => this.#retryPaid(row)}>${t('Retry')}</button>`
                 : nothing}
-            <button slot="actions" class="btn btn--quiet dismiss" ?disabled=${this.busy} @click=${() => this.#dismiss(row)}>Dismiss</button>
+            <button slot="actions" class="btn btn--quiet dismiss" ?disabled=${this.busy} @click=${() => this.#dismiss(row)}>${t('Dismiss')}</button>
         </aim-sheet>`;
     }
 
@@ -282,18 +295,18 @@ export class AimPaymentSheet extends LitElement {
         return html`<div class="option" data-index=${i} data-kind=${o.kind}>
             <span class="label">${o.label || o.kind}</span>
             <div class="qr"><aim-qr-code .value=${o.qr || o.uri}></aim-qr-code></div>
-            ${amount ? html`<span class="amount">${amount}</span>` : html`<span class="amount dim">Any amount</span>`}
+            ${amount ? html`<span class="amount">${amount}</span>` : html`<span class="amount dim">${t('Any amount')}</span>`}
             <span class="to">${optionBeneficiary(o)}</span>
             <div class="acts">
                 ${canPay && !lnMissing
-                    ? html`<button class="btn pay" ?disabled=${this.busy || !!row.paid} @click=${() => this.#pay(row, o)}>Pay with wallet</button>`
+                    ? html`<button class="btn pay" ?disabled=${this.busy || !!row.paid} @click=${() => this.#pay(row, o)}>${t('Pay with wallet')}</button>`
                     : nothing}
-                ${lnMissing && canPay ? html`<span class="caption">Needs a Lightning backend in the wallet.</span>` : nothing}
+                ${lnMissing && canPay ? html`<span class="caption">${t('Needs a Lightning backend in the wallet.')}</span>` : nothing}
                 ${!payable(o)
-                    ? html`<button class="btn btn--quiet open" @click=${() => window.open(o.uri, '_blank', 'noopener')}>Open</button>`
+                    ? html`<button class="btn btn--quiet open" @click=${() => window.open(o.uri, '_blank', 'noopener')}>${t('Open')}</button>`
                     : nothing}
-                <button class="btn btn--quiet paid-elsewhere" ?disabled=${this.busy} @click=${() => this.#havePaid(row, o)}>I have paid…</button>
-                <button class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(o.uri, 'Copied')}>Copy</button>
+                <button class="btn btn--quiet paid-elsewhere" ?disabled=${this.busy} @click=${() => this.#havePaid(row, o)}>${t('I have paid…')}</button>
+                <button class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(o.uri, t('Copied'))}>${t('Copy')}</button>
             </div>
         </div>`;
     }
@@ -304,24 +317,27 @@ export class AimPaymentSheet extends LitElement {
         let amountMsat: number | undefined;
         if ((o.kind === 'lightning_address' || o.kind === 'lnurl') && !o.amount_msat) {
             const typed = await this.store.ui.prompt({
-                title: 'How much?',
-                text: `This method names no amount. Enter the sats to send to ${beneficiary}.`,
-                label: 'Amount (sats)',
-                confirm: 'Next',
+                title: t('How much?'),
+                text: t('This method names no amount. Enter the sats to send to {beneficiary}.', { beneficiary }),
+                label: t('Amount (sats)'),
+                confirm: t('Next'),
             });
             if (typed === null) return;
             const sats = Number(typed.replace(/\s+/g, ''));
             if (!Number.isInteger(sats) || sats <= 0) {
-                this.error = 'Whole sats, please.';
+                this.error = t('Whole sats, please.');
                 return;
             }
             amountMsat = sats * 1000;
         }
         // The Review of §0 rule 1: the amount and the beneficiary from the URI.
         const ok = await this.store.ui.confirm({
-            title: 'Pay with the wallet?',
-            text: `${amount || (amountMsat ? formatSats(amountMsat) : 'The amount the request names')} to ${beneficiary}. A payment cannot be taken back.`,
-            confirm: 'Pay',
+            title: t('Pay with the wallet?'),
+            text: t('{amount} to {beneficiary}. A payment cannot be taken back.', {
+                amount: amount || (amountMsat ? formatSats(amountMsat) : t('The amount the request names')),
+                beneficiary,
+            }),
+            confirm: t('Pay'),
         });
         if (!ok) return;
         this.busy = true;
@@ -337,10 +353,10 @@ export class AimPaymentSheet extends LitElement {
     async #havePaid(row: PaymentRequired, o: PaymentOption) {
         const kind = o.proof || 'reference';
         const ref = await this.store.ui.prompt({
-            title: 'I have paid',
-            text: `Enter the ${kind} the service will recognise for this payment.`,
-            label: kind === 'preimage' ? 'Preimage' : kind === 'txid' ? 'Transaction id' : 'Reference',
-            confirm: 'Send proof',
+            title: t('I have paid'),
+            text: t('Enter the {kind} the service will recognise for this payment.', { kind }),
+            label: kind === 'preimage' ? t('Preimage') : kind === 'txid' ? t('Transaction id') : t('Reference'),
+            confirm: t('Send proof'),
         });
         if (ref === null || !ref.trim()) return;
         this.busy = true;
@@ -475,7 +491,7 @@ export class AimPaymentNotice extends LitElement {
         if (!list.length || !this.store) return nothing;
         const p = payments(this.store);
         return html`${list.map(
-            (n) => html`<button class="line ${n.state === 'settled' ? 'settled' : ''}" role="status" title="Dismiss" @click=${() => p.dismissNotice(n)}>
+            (n) => html`<button class="line ${n.state === 'settled' ? 'settled' : ''}" role="status" title=${t('Dismiss')} @click=${() => p.dismissNotice(n)}>
                 <span>${noticeText(n)}</span>
             </button>`,
         )}`;

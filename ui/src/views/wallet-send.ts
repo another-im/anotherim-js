@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { formatLocale, t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { errorText } from '../state/observable.js';
 import {
@@ -202,12 +203,12 @@ export class AimWalletSend extends LitElement {
             this.estimate = null;
             this.fees = null;
             if (v.kind === 'unknown') {
-                this.error = 'Not a Litecoin address, a payment URI, a Lightning invoice or a Lightning Address.';
+                this.error = t('Not a Litecoin address, a payment URI, a Lightning invoice or a Lightning Address.');
                 this.busy = false;
                 return;
             }
             if (v.kind === 'bolt11' && v.expired) {
-                this.error = 'This invoice has expired.';
+                this.error = t('This invoice has expired.');
             }
             this.amount = this.#prefilled(v);
             this.step = 'form';
@@ -250,9 +251,9 @@ export class AimWalletSend extends LitElement {
         const v = this.parsed;
         if (!v) return null;
         if (this.#locked) return BigInt((v.kind === 'bolt11' ? v.amount_msat : v.amount) ?? 0);
-        const t = this.amount.trim();
-        if (!t) return null;
-        return this.#lightning ? parseSats(t) : parseLtc(t);
+        const typed = this.amount.trim();
+        if (!typed) return null;
+        return this.#lightning ? parseSats(typed) : parseLtc(typed);
     }
 
     #feeRate(): number | undefined {
@@ -283,16 +284,16 @@ export class AimWalletSend extends LitElement {
     /** What stops Review, or ''. */
     #problem(): string {
         const v = this.parsed;
-        if (!v) return 'Paste something first.';
+        if (!v) return t('Paste something first.');
         const amount = this.#amountValue();
-        if (amount === null) return this.#lightning ? 'Whole sats, please.' : 'An LTC amount with up to eight decimals, please.';
-        if (amount <= 0n) return 'The amount must be more than zero.';
-        if (v.kind === 'bolt11' && v.expired) return 'This invoice has expired.';
+        if (amount === null) return this.#lightning ? t('Whole sats, please.') : t('An LTC amount with up to eight decimals, please.');
+        if (amount <= 0n) return t('The amount must be more than zero.');
+        if (v.kind === 'bolt11' && v.expired) return t('This invoice has expired.');
         if (this.resolved) {
-            if (this.resolved.min_msat && amount < BigInt(this.resolved.min_msat)) return `At least ${formatSats(this.resolved.min_msat)}.`;
-            if (this.resolved.max_msat && amount > BigInt(this.resolved.max_msat)) return `At most ${formatSats(this.resolved.max_msat)}.`;
+            if (this.resolved.min_msat && amount < BigInt(this.resolved.min_msat)) return t('At least {amount}.', { amount: formatSats(this.resolved.min_msat) });
+            if (this.resolved.max_msat && amount > BigInt(this.resolved.max_msat)) return t('At most {amount}.', { amount: formatSats(this.resolved.max_msat) });
         }
-        if (this.#lightning && !this.#wallet.lnBackend) return 'No Lightning backend is set up in the wallet settings.';
+        if (this.#lightning && !this.#wallet.lnBackend) return t('No Lightning backend is set up in the wallet settings.');
         return '';
     }
 
@@ -376,10 +377,10 @@ export class AimWalletSend extends LitElement {
     }
 
     #input() {
-        return html`<aim-sheet heading="Send">
+        return html`<aim-sheet heading=${t('Send')}>
             <form @submit=${(e: Event) => (e.preventDefault(), void this.#validate())}>
                 <div class="field">
-                    <label class="top" for="send-text">Address, payment link or invoice</label>
+                    <label class="top" for="send-text">${t('Address, payment link or invoice')}</label>
                     <textarea
                         id="send-text"
                         autofocus
@@ -393,7 +394,7 @@ export class AimWalletSend extends LitElement {
                 ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             </form>
             <button slot="actions" class="btn next" ?disabled=${this.busy || !this.text.trim()} @click=${() => void this.#validate()}>
-                Next
+                ${t('Next')}
             </button>
         </aim-sheet>`;
     }
@@ -403,11 +404,11 @@ export class AimWalletSend extends LitElement {
             case 'onchain':
                 return 'Litecoin';
             case 'mweb':
-                return 'Litecoin · private send';
+                return t('Litecoin · private send');
             case 'bolt11':
-                return 'Lightning invoice';
+                return t('Lightning invoice');
             case 'lightning_address':
-                return 'Lightning Address';
+                return t('Lightning Address');
             case 'lnurl':
                 return 'LNURL';
             default:
@@ -437,26 +438,26 @@ export class AimWalletSend extends LitElement {
         const lightning = this.#lightning;
         const facts: TemplateResult[] = [];
         if (v.kind === 'bolt11') {
-            if (v.description) facts.push(html`<dt>For</dt><dd class="description">${v.description}</dd>`);
-            facts.push(html`<dt>To</dt><dd class="payee">${v.payee ?? ''}</dd>`);
-            if (v.expires) facts.push(html`<dt>Expires</dt><dd>${v.expired ? 'expired' : new Date(v.expires * 1000).toLocaleString()}</dd>`);
+            if (v.description) facts.push(html`<dt>${t('For')}</dt><dd class="description">${v.description}</dd>`);
+            facts.push(html`<dt>${t('To')}</dt><dd class="payee">${v.payee ?? ''}</dd>`);
+            if (v.expires) facts.push(html`<dt>${t('Expires')}</dt><dd>${v.expired ? t('expired') : new Date(v.expires * 1000).toLocaleString(formatLocale())}</dd>`);
         } else if (this.resolved) {
-            facts.push(html`<dt>Domain</dt><dd class="domain">${this.resolved.domain}</dd>`);
-            if (this.resolved.description) facts.push(html`<dt>Says</dt><dd class="description">${this.resolved.description}</dd>`);
-            facts.push(html`<dt>Range</dt><dd>${formatSats(this.resolved.min_msat)} – ${formatSats(this.resolved.max_msat)}</dd>`);
+            facts.push(html`<dt>${t('Domain')}</dt><dd class="domain">${this.resolved.domain}</dd>`);
+            if (this.resolved.description) facts.push(html`<dt>${t('Says')}</dt><dd class="description">${this.resolved.description}</dd>`);
+            facts.push(html`<dt>${t('Range')}</dt><dd>${formatSats(this.resolved.min_msat)} – ${formatSats(this.resolved.max_msat)}</dd>`);
         } else if (v.kind === 'onchain' && v.label) {
-            facts.push(html`<dt>Label</dt><dd class="label">${v.label}</dd>`);
+            facts.push(html`<dt>${t('Label')}</dt><dd class="label">${v.label}</dd>`);
         }
-        return html`<aim-sheet heading="Send">
+        return html`<aim-sheet heading=${t('Send')}>
             <span class="chip kind">${this.#kindLabel(v)}</span>
             <dl class="facts">
-                <dt>To</dt>
+                <dt>${t('To')}</dt>
                 <dd class="beneficiary">${this.#beneficiary(v)}</dd>
                 ${facts}
             </dl>
             <form @submit=${this.#review}>
                 <div class="field">
-                    <label class="top" for="send-amount">Amount${lightning ? ' (sats)' : ' (LTC)'}</label>
+                    <label class="top" for="send-amount">${lightning ? t('Amount (sats)') : t('Amount (LTC)')}</label>
                     <input
                         id="send-amount"
                         type="text"
@@ -470,18 +471,18 @@ export class AimWalletSend extends LitElement {
                         }}
                         @change=${() => void this.#estimate()}
                     />
-                    ${this.#locked ? html`<span class="caption">Fixed by the request.</span>` : nothing}
+                    ${this.#locked ? html`<span class="caption">${t('Fixed by the request.')}</span>` : nothing}
                 </div>
                 ${v.kind === 'onchain' ? this.#feeChoice() : nothing}
                 ${v.kind === 'onchain'
                     ? html`<div class="field">
-                          <label class="top" for="send-memo">Memo (kept on this device)</label>
+                          <label class="top" for="send-memo">${t('Memo (kept on this device)')}</label>
                           <input id="send-memo" type="text" autocomplete="off" .value=${this.memo} @input=${(e: Event) => (this.memo = (e.target as HTMLInputElement).value)} />
                       </div>`
                     : nothing}
                 ${this.resolved && this.resolved.comment_allowed > 0
                     ? html`<div class="field">
-                          <label class="top" for="send-comment">Comment (up to ${this.resolved.comment_allowed} characters)</label>
+                          <label class="top" for="send-comment">${tn('Comment (up to {n} character)', 'Comment (up to {n} characters)', this.resolved.comment_allowed)}</label>
                           <input
                               id="send-comment"
                               type="text"
@@ -492,24 +493,24 @@ export class AimWalletSend extends LitElement {
                           />
                       </div>`
                     : nothing}
-                ${v.kind === 'mweb' ? html`<p class="caption">A private send: the amount and the parties are not on the public chain.</p>` : nothing}
+                ${v.kind === 'mweb' ? html`<p class="caption">${t('A private send: the amount and the parties are not on the public chain.')}</p>` : nothing}
                 ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             </form>
-            <button slot="actions" class="btn btn--quiet back" @click=${() => this.#reset()}>Back</button>
-            <button slot="actions" class="btn review" ?disabled=${this.busy} @click=${this.#review}>Review</button>
+            <button slot="actions" class="btn btn--quiet back" @click=${() => this.#reset()}>${t('Back')}</button>
+            <button slot="actions" class="btn review" ?disabled=${this.busy} @click=${this.#review}>${t('Review')}</button>
         </aim-sheet>`;
     }
 
     #feeChoice() {
         const f = this.fees;
         const speeds: Array<[Speed, string]> = [
-            ['fast', 'Fast'],
-            ['normal', 'Normal'],
-            ['slow', 'Slow'],
+            ['fast', t('Fast')],
+            ['normal', t('Normal')],
+            ['slow', t('Slow')],
         ];
         return html`<div class="field">
-            <span>Fee</span>
-            <div class="speeds" role="group" aria-label="Fee">
+            <span>${t('Fee')}</span>
+            <div class="speeds" role="group" aria-label=${t('Fee')}>
                 ${speeds.map(
                     ([s, label]) => html`<button type="button" data-speed=${s} aria-pressed=${this.speed === s ? 'true' : 'false'} @click=${() => this.#pickSpeed(s)}>
                         <span>${label}</span>
@@ -518,7 +519,7 @@ export class AimWalletSend extends LitElement {
                 )}
             </div>
             ${this.estimate
-                ? html`<span class="caption estimate">Fee ${formatLtc(this.estimate.fee)} for ${this.estimate.vsize} vbytes.</span>`
+                ? html`<span class="caption estimate">${t('Fee {fee} for {vsize} vbytes.', { fee: formatLtc(this.estimate.fee), vsize: this.estimate.vsize })}</span>`
                 : nothing}
         </div>`;
     }
@@ -530,42 +531,42 @@ export class AimWalletSend extends LitElement {
         const fee = lightning ? null : v.kind === 'onchain' ? (this.estimate?.fee ?? null) : null;
         const total = fee === null ? null : amount + BigInt(fee);
         const sending = this.step === 'sending';
-        return html`<aim-sheet heading="Review" ?sticky=${sending}>
+        return html`<aim-sheet heading=${t('Review')} ?sticky=${sending}>
             <dl class="facts">
-                <dt>Amount</dt>
+                <dt>${t('Amount')}</dt>
                 <dd class="strong amount">${lightning ? formatSats(amount) : formatLtc(amount)}</dd>
-                <dt>Fee</dt>
-                <dd class="fee">${fee === null ? (lightning ? 'Set by the route' : 'Set by the engine') : formatLtc(fee)}</dd>
+                <dt>${t('Fee')}</dt>
+                <dd class="fee">${fee === null ? (lightning ? t('Set by the route') : t('Set by the engine')) : formatLtc(fee)}</dd>
                 ${total !== null
-                    ? html`<dt>Total</dt>
+                    ? html`<dt>${t('Total')}</dt>
                           <dd class="total">${formatLtc(total)}</dd>`
                     : nothing}
-                <dt>To</dt>
+                <dt>${t('To')}</dt>
                 <dd class="beneficiary">${this.#beneficiary(v)}</dd>
-                ${v.kind === 'bolt11' && v.description ? html`<dt>For</dt><dd>${v.description}</dd>` : nothing}
-                ${this.comment.trim() ? html`<dt>Comment</dt><dd>${this.comment.trim()}</dd>` : nothing}
+                ${v.kind === 'bolt11' && v.description ? html`<dt>${t('For')}</dt><dd>${v.description}</dd>` : nothing}
+                ${this.comment.trim() ? html`<dt>${t('Comment')}</dt><dd>${this.comment.trim()}</dd>` : nothing}
             </dl>
-            <p class="caption">Check the address: a payment cannot be taken back.</p>
+            <p class="caption">${t('Check the address: a payment cannot be taken back.')}</p>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            <button slot="actions" class="btn btn--quiet back" ?disabled=${sending} @click=${() => (this.step = 'form')}>Back</button>
-            <button slot="actions" class="btn confirm" ?disabled=${sending} @click=${this.#send}>${sending ? 'Sending…' : 'Send'}</button>
+            <button slot="actions" class="btn btn--quiet back" ?disabled=${sending} @click=${() => (this.step = 'form')}>${t('Back')}</button>
+            <button slot="actions" class="btn confirm" ?disabled=${sending} @click=${this.#send}>${sending ? t('Sending…') : t('Send')}</button>
         </aim-sheet>`;
     }
 
     #doneScreen() {
         const o = this.outcome!;
-        const what = o.kind === 'lightning' ? 'Preimage' : 'Transaction';
-        return html`<aim-sheet heading="Sent">
-            <p class="done" role="status">${o.amountText} sent</p>
+        const what = o.kind === 'lightning' ? t('Preimage') : t('Transaction');
+        return html`<aim-sheet heading=${t('Sent')}>
+            <p class="done" role="status">${t('{amount} sent', { amount: o.amountText })}</p>
             <dl class="facts">
-                <dt>Fee</dt>
+                <dt>${t('Fee')}</dt>
                 <dd>${o.feeText}</dd>
                 <dt>${what}</dt>
                 <dd class="proof">${o.proof}</dd>
             </dl>
-            <button slot="actions" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(o.proof, `${what} copied`)}>Copy</button>
+            <button slot="actions" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(o.proof, o.kind === 'lightning' ? t('Preimage copied') : t('Transaction copied'))}>${t('Copy')}</button>
             <button slot="actions" class="btn done-close" @click=${() => this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))}>
-                Done
+                ${t('Done')}
             </button>
         </aim-sheet>`;
     }

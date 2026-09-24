@@ -685,7 +685,7 @@ export class AimChatView extends LitElement {
         if (!store || !chat || !m) return;
         const row = payments(store).forMessage(this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
         if (row) store.ui.open('payment', { acc: row.acc, session: row.session });
-        else store.ui.toast('The payment request is no longer pending.');
+        else store.ui.toast(t('The payment request is no longer pending.'));
     }
 
     /**

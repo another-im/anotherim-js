@@ -796,8 +796,8 @@ export class AimMessageRow extends LitElement {
         if (server === 'failed') {
             // A service that wants paying first: the chip re-opens its invoice (WALLET.md §5).
             if (m.fail_reason === 'payment-required') {
-                return html`<button class="payment-required" title="Payment required" @click=${this.#paymentRequired}>
-                    Payment required
+                return html`<button class="payment-required" title=${t('Payment required')} @click=${this.#paymentRequired}>
+                    ${t('Payment required')}
                 </button>`;
             }
             return html`<span class="failed" title=${m.fail_reason ?? t('Not sent')}>!</span>`;

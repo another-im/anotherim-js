@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { errorText } from '../state/observable.js';
 import { payments, type PaymentOption, type PaymentRequired, type PaymentsController } from '../state/payments.js';
@@ -17,7 +18,7 @@ type Step = 'amount' | 'review' | 'sending' | 'done';
 /** "Send money…" on a 1:1's row and header, and on the contact's details. */
 function sendMoneyItem(acc: string, jid: string, store: Store) {
     return {
-        label: 'Send money…',
+        label: t('Send money…'),
         icon: 'send',
         run: () => store.ui.open('send-money', { acc, jid }),
     };
@@ -178,9 +179,9 @@ export class AimSendMoney extends LitElement {
     }
 
     #amountValue(): bigint | null {
-        const t = this.amount.trim();
-        if (!t) return null;
-        return this.currency === 'BTC' ? parseSats(t) : parseLtc(t);
+        const typed = this.amount.trim();
+        if (!typed) return null;
+        return this.currency === 'BTC' ? parseSats(typed) : parseLtc(typed);
     }
 
     #amountText(v: bigint): string {
@@ -192,7 +193,7 @@ export class AimSendMoney extends LitElement {
         e?.preventDefault();
         const amount = this.#amountValue();
         if (amount === null || amount <= 0n) {
-            this.error = this.currency === 'BTC' ? 'Whole sats, please.' : 'An LTC amount with up to eight decimals, please.';
+            this.error = this.currency === 'BTC' ? t('Whole sats, please.') : t('An LTC amount with up to eight decimals, please.');
             return;
         }
         this.busy = true;
@@ -213,9 +214,9 @@ export class AimSendMoney extends LitElement {
                     });
                     const option = optionFor(invoice.options, this.currency);
                     if (option) this.method = { option, via: 'invoice', invoice };
-                    else this.reason = `They offered no way to receive ${this.currency}.`;
+                    else this.reason = t('They offered no way to receive {currency}.', { currency: this.currency });
                 } catch (err) {
-                    this.reason = `They have not published a way to be paid, and asking did not work: ${errorText(err)}`;
+                    this.reason = t('They have not published a way to be paid, and asking did not work: {error}', { error: errorText(err) });
                 }
             }
         } finally {
@@ -264,20 +265,20 @@ export class AimSendMoney extends LitElement {
         const w = this.#wallet;
         const ready = w.state === 'ready';
         const btc = !!w.lnBackend;
-        return html`<aim-sheet heading=${`Send money to ${name}`}>
-            ${ready ? nothing : html`<p class="error" role="alert">${w.state === 'none' ? 'Set up the wallet first.' : 'The wallet is not ready.'}</p>`}
+        return html`<aim-sheet heading=${t('Send money to {name}', { name })}>
+            ${ready ? nothing : html`<p class="error" role="alert">${w.state === 'none' ? t('Set up the wallet first.') : t('The wallet is not ready.')}</p>`}
             <form @submit=${this.#review}>
                 ${btc
                     ? html`<div class="field">
-                          <span>Currency</span>
-                          <div class="currency" role="group" aria-label="Currency">
+                          <span>${t('Currency')}</span>
+                          <div class="currency" role="group" aria-label=${t('Currency')}>
                               <button type="button" data-currency="LTC" aria-pressed=${this.currency === 'LTC' ? 'true' : 'false'} @click=${() => (this.currency = 'LTC')}>Litecoin</button>
                               <button type="button" data-currency="BTC" aria-pressed=${this.currency === 'BTC' ? 'true' : 'false'} @click=${() => (this.currency = 'BTC')}>Lightning (BTC)</button>
                           </div>
                       </div>`
                     : nothing}
                 <div class="field">
-                    <label class="top" for="money-amount">Amount${this.currency === 'BTC' ? ' (sats)' : ' (LTC)'}</label>
+                    <label class="top" for="money-amount">${this.currency === 'BTC' ? t('Amount (sats)') : t('Amount (LTC)')}</label>
                     <input
                         id="money-amount"
                         type="text"
@@ -292,13 +293,13 @@ export class AimSendMoney extends LitElement {
                     />
                 </div>
                 <div class="field">
-                    <label class="top" for="money-memo">Memo</label>
-                    <input id="money-memo" type="text" autocomplete="off" placeholder="lunch" .value=${this.memo} @input=${(e: Event) => (this.memo = (e.target as HTMLInputElement).value)} />
+                    <label class="top" for="money-memo">${t('Memo')}</label>
+                    <input id="money-memo" type="text" autocomplete="off" placeholder=${t('lunch')} .value=${this.memo} @input=${(e: Event) => (this.memo = (e.target as HTMLInputElement).value)} />
                 </div>
                 ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             </form>
             <button slot="actions" class="btn review" ?disabled=${!ready || this.busy || !this.amount.trim()} @click=${this.#review}>
-                ${this.busy ? 'Asking…' : 'Review'}
+                ${this.busy ? t('Asking…') : t('Review')}
             </button>
         </aim-sheet>`;
     }
@@ -307,40 +308,40 @@ export class AimSendMoney extends LitElement {
         const amount = this.#amountValue() ?? 0n;
         const m = this.method;
         const sending = this.step === 'sending';
-        return html`<aim-sheet heading="Review" ?sticky=${sending}>
+        return html`<aim-sheet heading=${t('Review')} ?sticky=${sending}>
             <dl class="facts">
-                <dt>Amount</dt>
+                <dt>${t('Amount')}</dt>
                 <dd class="strong amount">${this.#amountText(amount)}</dd>
-                <dt>To</dt>
+                <dt>${t('To')}</dt>
                 <dd class="who">${name}${name !== this.jid ? html` <span class="dim">${this.jid}</span>` : nothing}</dd>
-                ${this.memo.trim() ? html`<dt>Memo</dt><dd>${this.memo.trim()}</dd>` : nothing}
+                ${this.memo.trim() ? html`<dt>${t('Memo')}</dt><dd>${this.memo.trim()}</dd>` : nothing}
             </dl>
             ${m
                 ? html`<div class="method" data-via=${m.via}>
                       <strong>${m.option.label || m.option.kind}</strong>
                       <span class="to">${optionBeneficiary(m.option)}</span>
-                      <span class="caption">${m.via === 'pep' ? 'From their published payment methods.' : 'An invoice they issued just now.'}</span>
+                      <span class="caption">${m.via === 'pep' ? t('From their published payment methods.') : t('An invoice they issued just now.')}</span>
                   </div>`
-                : html`<p class="none" role="alert">${this.reason || 'They offer no way to receive this.'}</p>`}
+                : html`<p class="none" role="alert">${this.reason || t('They offer no way to receive this.')}</p>`}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            <button slot="actions" class="btn btn--quiet back" ?disabled=${sending} @click=${() => (this.step = 'amount')}>Back</button>
-            <button slot="actions" class="btn confirm" ?disabled=${!m || sending} @click=${this.#send}>${sending ? 'Sending…' : 'Send'}</button>
+            <button slot="actions" class="btn btn--quiet back" ?disabled=${sending} @click=${() => (this.step = 'amount')}>${t('Back')}</button>
+            <button slot="actions" class="btn confirm" ?disabled=${!m || sending} @click=${this.#send}>${sending ? t('Sending…') : t('Send')}</button>
         </aim-sheet>`;
     }
 
     #doneScreen(name: string) {
         const r = this.result!;
         const amount = this.#amountValue() ?? 0n;
-        return html`<aim-sheet heading="Sent">
-            <p class="done" role="status">${this.#amountText(amount)} sent to ${name}</p>
-            <p class="caption">The proof went to them in the chat; their receipt will show there too.</p>
+        return html`<aim-sheet heading=${t('Sent')}>
+            <p class="done" role="status">${t('{amount} sent to {name}', { amount: this.#amountText(amount), name })}</p>
+            <p class="caption">${t('The proof went to them in the chat; their receipt will show there too.')}</p>
             <dl class="facts">
-                <dt>${r.proof_type === 'preimage' ? 'Preimage' : 'Transaction'}</dt>
+                <dt>${r.proof_type === 'preimage' ? t('Preimage') : t('Transaction')}</dt>
                 <dd class="proof">${r.proof}</dd>
             </dl>
-            <button slot="actions" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(r.proof, 'Copied')}>Copy</button>
+            <button slot="actions" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(r.proof, t('Copied'))}>${t('Copy')}</button>
             <button slot="actions" class="btn done-close" @click=${() => this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))}>
-                Done
+                ${t('Done')}
             </button>
         </aim-sheet>`;
     }
