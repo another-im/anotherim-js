@@ -100,25 +100,95 @@ below).
 
 ## Running it
 
-Node (20.19 or newer, Vite 7's floor) and npm are needed for the UI; the
-desktop app also needs Rust, `libwebkit2gtk-4.1-dev`, and `another-tacky`
-built beside this checkout.
+### From this clone
 
 ```sh
-make ui-install       # once
-make dev              # vite dev server, mock backend, http://localhost:5173
-make test             # UI tests, the Tauri shell's, and the wasm worker's
-make check            # tsc --noEmit
+git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-js.git
+cd another-im-js
+make deps       # the backend's checkout, the source tarballs, the UI's node modules
+make            # dist/web: the browser client, its backend compiled to wasm
+make test       # the UI's tests, the Tauri shell's, the wasm worker's five suites
 ```
 
-The web client — the UI with the wasm backend behind it, ready for any static
-server. `emcc` is needed for this one:
+`make deps` is the one target that touches the network. It fetches the
+nested `another-tacky` submodule -- `update = none` in `.gitmodules`, so a
+recursive clone skips it; it is only fetched when nothing else resolves the
+backend (below) -- with the backend's own submodules (the crates, the Tcl
+extensions, the ratchet; not its a/v stack, which the browser does not
+carry), then the Tcl, tcllib and LibreSSL source tarballs through
+another-tacky's own make, so the pins and checksums are its and there is one
+copy of each, and then the UI's node modules. `make` (or `make all`, or `make
+web`) is the browser client: Tcl 9, the extensions, the OMEMO ratchet over
+LibreSSL and the storage and session crates under `emcc`, the UI under vite,
+into `dist/web`, a static tree any server can serve. `make help` lists the
+rest; `make deps` and `make` are what a CI runs.
+
+What the machine needs: node 20.19 or newer (Vite 7's floor) and npm;
+Emscripten (`emcc`; Debian's `emscripten` package, 3.1.69, is what the build
+images carry, and the Makefile thaws its frozen cache into `worker/build/`
+by itself; emsdk works as it is); a Rust 1.85+ whose standard library has the
+`wasm32-unknown-emscripten` target -- `rustup target add
+wasm32-unknown-emscripten`, which a distribution's rustc cannot do, so a
+machine with only that one installs rustup's beside it and names it: `make
+WASM_CARGO=<cargo> WASM_RUSTC=<rustc>`, or the same two in the environment
+as `ANOTHER_IM_WASM_CARGO` and `ANOTHER_IM_WASM_RUSTC`, which is how the
+superproject's build images (docker/linux.Dockerfile there) say theirs and
+what the Makefile reads when they are set; cmake, curl and git. `make -C
+worker toolchain` (which `make deps` runs first) names what is missing and
+how to install it. The Rust on `PATH` builds the host binaries (the fake
+peer the connection suite dials, the Tauri shell) and must be the one that
+built `libtacky.a` when the shell is wanted.
+
+The backend is resolved in this order, in the Makefile and in
+`src-tauri/build.rs` alike: `TACKY_ROOT=<dir>` in the environment (or
+`TACKY=<dir>` on the make command line), else `../another-tacky` beside this
+checkout, else the nested `./another-tacky`. `DEPS=<dir>` and
+`LIBRESSL_DIR=<dir>` name where the source tarballs are or go (another-zippy's
+`DEPSDIR` and deps.mk's `LIBRESSL_BUILD`; the defaults are the backend's
+`_build/deps` and `_build/libressl`, which its own build fills too).
+
+The desktop app needs the backend's whole build -- `dist/libtacky.a`, which
+takes the a/v stack another-tacky keeps as a nested submodule of its own --
+plus Rust and `libwebkit2gtk-4.1-dev`:
 
 ```sh
-make web              # -> dist/web, a self-contained static tree (~19MB)
-make web-serve        # the same, served on http://localhost:8000
+git -C another-tacky submodule update --init --checkout another-rtc
+git -C another-tacky/another-rtc submodule update --init --recursive
+make -C another-tacky            # dist/libtacky.a (another-tacky/README.md, "From this clone")
+make app                         # builds ui/dist, then runs the Tauri window
+make test-embed                  # boots a real interpreter out of the archive
+```
+
+`make test` runs the embed test on its own once the archive is there, and
+says so when it is not. For UI work alone:
+
+```sh
+make dev              # vite dev server, mock backend, http://localhost:5173
+make check            # tsc --noEmit, then the language catalogues
+make web-serve        # dist/web, served on http://localhost:8000
 make web-smoke        # loads dist/web in headless Chromium and checks it boots
 ```
+
+### From the superproject
+
+The another-im superproject pins this repository beside `another-tacky` and
+drives the same Makefile from its root, inside its build containers, with the
+toolchain and the build trees it knows passed down (`build.mk`'s
+`JS_MAKE_VARS`: `CARGO`, `WASM_CARGO`, `WASM_RUSTC`, `WASM_TARGET_DIR`,
+`DEPS`, `LIBRESSL_DIR`), so nothing here is told twice:
+
+```sh
+make docker-shell                       # the linux image, the workspace at /src
+make -f build.mk another-im-js          # this Makefile's `web`, after the backend's floor
+make -f build.mk test-js                # `test`, after libtacky.a (so the embed test runs)
+make -f build.mk another-im-web         # `web-serve` on localhost:8000
+```
+
+There the backend resolves to `../another-tacky` and the nested submodule
+stays an empty directory; `make deps` finds nothing to fetch but the
+tarballs the superproject's own build has already left in `build-linux/deps`.
+`docker/in-image-tauri-appimage.sh` and `-android.sh` in the superproject are
+the containerised `bundle-*` targets below.
 
 `web-smoke` needs a Chromium on `PATH` (`CHROME=` names another). It is the
 only test that runs a browser, and it is there for the one seam nothing else
@@ -129,13 +199,6 @@ Emscripten output finds its `.wasm` and `.data` where the build put them.
 `tools/serve.py` exists because Python's `http.server` has no MIME type for
 `.wasm`, which costs you streaming compilation and a confusing console warning.
 `?backend=mock` falls back to the in-page stand-in.
-
-The desktop app:
-
-```sh
-make -C ../another-tacky lib     # produces dist/libtacky.a, if it is not there
-make app                         # builds ui/dist, then runs the Tauri window
-```
 
 `make app` rebuilds the UI first because the window loads `ui/dist` — there is
 no dev server behind it, deliberately. A vite build takes under a second, and a
@@ -279,8 +342,11 @@ src-tauri/              the desktop shell
   src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
+another-tacky/          the backend, as a nested submodule (`update = none`:
+                        fetched by `make deps` when there is none beside this
+                        checkout; empty under the superproject)
 worker/                 the browser backend
-  (../../another-tacky/another-tcl-libs/tclemnotify/
+  (another-tacky/another-tcl-libs/tclemnotify/
                         the Tcl notifier for Emscripten: sleep instead of
                         select -- ours, but not this client's, so it lives
                         with the other Tcl C code, inside another-tacky)

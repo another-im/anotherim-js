@@ -25,7 +25,12 @@ publish = false
 [workspace]
 
 [dependencies]
-# The session crate lives in another-tacky's workspace beside this checkout.
+# The session crate lives in another-tacky's workspace, beside this
+# repository in the superproject's layout, which is what this path says. A
+# clone of this repository alone has it as the nested submodule instead, so
+# the Makefile builds a copy of this manifest under build/peer with the path
+# resolved to wherever another-tacky was found (`make -C worker peer`); this
+# file stays the one `cargo` in this directory reads.
 another-xmpp-session = { path = "../../../another-tacky/another-xmpp-session" }
 
 [[bin]]

@@ -19,10 +19,19 @@ NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.sp
 PYTHON   ?= python3
 PORT     ?= 8099
 
-# another-tacky sits beside this checkout; the Tcl C extensions, the FFI
-# crate and the ratchet live inside it since 2026-09-24 (the crates in its
-# Cargo workspace, another-tacky/Cargo.toml).
+# another-tacky: the Tcl C extensions, the FFI crate and the ratchet live
+# inside it since 2026-09-24 (the crates in its Cargo workspace,
+# another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
+# this directory: TACKY_ROOT, else the checkout beside this repository (the
+# superproject's layout), else this repository's nested submodule. The root
+# Makefile passes its own answer down, so the two agree.
+ifneq ($(TACKY_ROOT),)
+TACKY    ?= $(TACKY_ROOT)
+else ifneq ($(wildcard ../../another-tacky/Makefile),)
 TACKY    ?= ../../another-tacky
+else
+TACKY    ?= ../another-tacky
+endif
 ATCL     ?= $(TACKY)/another-tcl-libs
 FFI      ?= $(TACKY)/another-xmpp-ffi
 OMEMO    ?= $(TACKY)/another-omemo
@@ -30,8 +39,9 @@ CARGO    ?= cargo
 # Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
 # somewhere the caller names (the container's build-linux/deps) when it was
-# not; LIBRESSL_DIR is build.mk's LIBRESSL_BUILD, and the tarball is fetched
-# below if nothing has put it there.
+# not; LIBRESSL_DIR is deps.mk's LIBRESSL_BUILD. What is not there is fetched
+# through another-tacky's own make (`deps` below): its pins, its checksums,
+# one copy of each.
 DEPS     ?= $(TACKY)/_build/deps
 LIBRESSL_DIR ?= $(TACKY)/_build/libressl
 TCL_TAR  := $(DEPS)/tcl9.0.3-src.tar.gz
@@ -39,7 +49,8 @@ BUILD    := build
 TCL_SRC  := $(BUILD)/tcl9.0.3
 TCL_OBJ  := $(BUILD)/tclwasm
 TCL_LIB  := $(TCL_OBJ)/libtcl9.0.a
-TCLLIB   := $(DEPS)/tcllib-2.0/modules
+TCLLIB_DIR := $(DEPS)/tcllib-2.0
+TCLLIB   := $(TCLLIB_DIR)/modules
 
 # The filesystem the interpreter sees, assembled here and preloaded into MEMFS.
 FS       := $(BUILD)/fs
@@ -59,24 +70,37 @@ FS       := $(BUILD)/fs
 # than a second implementation of it.
 #
 # The wasm archive may come from a Rust other than the host's: a distribution
-# rustc has no wasm32-unknown-emscripten std, so the containerised build hands
-# over a rustup toolchain as WASM_CARGO (and its rustc as WASM_RUSTC, since a
-# proxy off PATH would otherwise run the distribution's) with a target tree of
-# its own, WASM_TARGET_DIR, so the two compilers never invalidate one cargo
+# rustc has no wasm32-unknown-emscripten std, so the build images carry a
+# rustup toolchain beside it and name it in the environment --
+# ANOTHER_IM_WASM_CARGO, and ANOTHER_IM_WASM_RUSTC for its rustc, since a
+# proxy off PATH would otherwise run the distribution's (docker/linux.Dockerfile
+# in the superproject says why both). Those are the defaults of WASM_CARGO and
+# WASM_RUSTC here, so a `make` in such an image needs telling nothing; on a
+# machine with one Rust that has the target (`rustup target add
+# wasm32-unknown-emscripten`) they are that Rust. WASM_TARGET_DIR is a target
+# tree of the wasm compiler's own, so two compilers never invalidate one cargo
 # directory. Only this archive is built that way: the peer and the Tauri
 # shell's embed test are host binaries and must come from the same Rust as
 # libtacky.a, or two standard libraries meet in one link. Everything lands
 # where cargo puts it -- under $CARGO_TARGET_DIR when the caller set one, else
 # in the workspace's (another-tacky/target) and the peer's own target/.
 RUST_TGT := wasm32-unknown-emscripten
-WASM_CARGO      ?= $(CARGO)
-WASM_RUSTC      ?=
+WASM_CARGO      ?= $(if $(ANOTHER_IM_WASM_CARGO),$(ANOTHER_IM_WASM_CARGO),$(CARGO))
+WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
 RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/another-persistent-storage/src \
                           $(TACKY)/another-xmpp-session/src -name '*.rs' 2>/dev/null)
-PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fakepeer
+# The fake peer's manifest names the session crate by a path, and there are
+# two layouts to name it in (the checkout beside this repository, or its
+# nested submodule), so the manifest cargo builds is written into build/peer
+# from peer/Cargo.toml with the path resolved absolute (peer-manifest below).
+# Not a symlink: cargo checks a path dependency's workspace membership by
+# canonical path, so a crate reached through one is "not a member", and
+# `edition.workspace = true` is then inherited from the wrong root.
+PEER_DIR := $(BUILD)/peer
+PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/debug/fakepeer
 
 # ---------------------------------------------------------------------------
 # OMEMO.
@@ -97,11 +121,10 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
 #   aomemo.c      the Tcl extension, linked in beside axs and aps.
-# The version and checksum are build.mk's; keep them in step.
+# The version is another-tacky/deps.mk's (LIBRESSL_VER), whose rule fetches
+# the tarball, checksum and all; only the name is repeated here, for the paths.
 SSL_VER  := 4.3.2
 SSL_TAR  := $(LIBRESSL_DIR)/libressl-$(SSL_VER).tar.gz
-SSL_URL  := https://ftp.openbsd.org/pub/OpenBSD/LibreSSL/libressl-$(SSL_VER).tar.gz
-SSL_SHA256 := edf01aee24c65d69e6a9efcb9d44bcda682ff9d4f3bbbd95e794e1dfa90847b5
 SSL_SRC  := $(BUILD)/libressl-$(SSL_VER)
 SSL_OBJ  := $(BUILD)/libressl
 SSL_LIB  := $(SSL_OBJ)/crypto/libcrypto.a
@@ -131,6 +154,42 @@ EMBED_TCL := $(TACKY)/bin/tackyd-embed.tcl
 # rebuilds when the backend's scripts change rather than only when Tcl does.
 # `:=` throughout, so EMBED_TCL has to be set by here.
 STAGED_SRCS := $(shell find $(TACKY)/lib tcl -type f 2>/dev/null) $(EMBED_TCL)
+
+# Emscripten's cache, where its sysroot and its ports live (zlib, for Tcl).
+# Debian's emscripten keeps a prebuilt sysroot under /usr/share, read-only
+# and frozen (FROZEN_CACHE in its config), so `-sUSE_ZLIB=1` dies fetching
+# the port into it; and a user's own cache elsewhere starts empty, which is
+# the whole sysroot compiled again. So, unless the caller has set them (the
+# superproject's build images set EM_CONFIG, and docker/in-image-linux.sh
+# EM_CACHE), a cache that is not writable, or empty where a seed exists, is
+# replaced by a copy under build/ seeded from the distribution's, and a
+# frozen config by the same config thawed. Every rule that runs emcc waits
+# on EM_READY, the stamps of whichever of the two was needed.
+EM_SEED     ?= /usr/share/emscripten/cache
+EM_DEB_CONF ?= /usr/share/emscripten/.emscripten
+EM_READY    :=
+ifeq ($(EM_CACHE),)
+EM_CACHE_DEFAULT := $(shell em-config CACHE 2>/dev/null)
+ifeq ($(shell [ -n "$(EM_CACHE_DEFAULT)" ] && [ -w "$(EM_CACHE_DEFAULT)" ] && { [ -e "$(EM_CACHE_DEFAULT)/sysroot_install.stamp" ] || [ ! -e "$(EM_SEED)/sysroot_install.stamp" ]; } && echo ok),)
+export EM_CACHE := $(abspath $(BUILD)/.emcache)
+EM_READY += $(BUILD)/.emcache/.seeded
+endif
+endif
+ifeq ($(EM_CONFIG),)
+ifneq ($(shell grep -qs '^FROZEN_CACHE *= *True' $(EM_DEB_CONF) && echo frozen),)
+export EM_CONFIG := $(abspath $(BUILD)/emscripten.config)
+EM_READY += $(BUILD)/emscripten.config
+endif
+endif
+
+$(BUILD)/.emcache/.seeded:
+	mkdir -p $(@D)
+	if [ -e $(EM_SEED)/sysroot_install.stamp ]; then cp -a $(EM_SEED)/. $(@D)/; fi
+	touch $@
+
+$(BUILD)/emscripten.config: $(EM_DEB_CONF)
+	mkdir -p $(@D)
+	sed 's/^FROZEN_CACHE *=.*/FROZEN_CACHE = False/' $< > $@
 
 # Asyncify is what lets `vwait` hand the thread back to JavaScript; see
 # another-tcl-libs/tclemnotify/tclemnotify.c. Without it `emscripten_sleep` is
@@ -178,7 +237,7 @@ EXT_OBJS := $(BUILD)/aps.o $(BUILD)/axs.o $(BUILD)/aomemo.o $(BUILD)/axcrypto.o 
 # of them.
 OMEMO_LIBS := $(OMEMO_OBJS) $(LIBOMEMO_LIB) $(SSL_LIB)
 
-.PHONY: help all spike boot host rust peer test test-spike test-boot \
+.PHONY: help all spike boot host rust peer peer-manifest deps toolchain test test-spike test-boot \
         test-omemo test-connect test-host serve clean distclean fs
 
 help:
@@ -187,14 +246,42 @@ help:
 ## all: everything below
 all: spike boot host
 
+## deps: the source tarballs the build unpacks -- Tcl and tcllib into DEPS,
+##   LibreSSL into LIBRESSL_DIR -- fetched through another-tacky's own make
+##   when they are not there (the pins and checksums are its: another-zippy's
+##   for Tcl and tcllib, deps.mk's for LibreSSL); the toolchain is checked first
+deps: toolchain $(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR)
+
+## toolchain: say what is missing for a wasm build -- emcc, node, a Rust with the wasm32-unknown-emscripten std
+toolchain:
+	@command -v $(EMCC) >/dev/null 2>&1 || { \
+	    echo "emcc not found: Tcl and the crates are compiled to wasm with Emscripten."; \
+	    echo "    sudo apt install emscripten        # Debian/Ubuntu (3.1.69 is what the build images carry)"; \
+	    echo "    or emsdk (https://emscripten.org/docs/getting_started/), then EMCC=<path> if it is off PATH"; \
+	    exit 1; }
+	@command -v $(NODE) >/dev/null 2>&1 || { \
+	    echo "node not found: the UI is built and the suites run under node (20.19 or newer)."; \
+	    echo "    sudo apt install nodejs npm"; exit 1; }
+	@rustc="$(if $(WASM_RUSTC),$(WASM_RUSTC),rustc)"; \
+	 sysroot=$$("$$rustc" --print sysroot 2>/dev/null) && [ -d "$$sysroot/lib/rustlib/$(RUST_TGT)" ] || { \
+	    echo "no Rust standard library for $(RUST_TGT) ($$rustc: $${sysroot:-not found})."; \
+	    echo "    rustup target add $(RUST_TGT)      # for the Rust on PATH (a distribution rustc cannot; install rustup's beside it)"; \
+	    echo "    or name a toolchain that has it: WASM_CARGO=<cargo> WASM_RUSTC=<rustc>, or the same in the environment"; \
+	    echo "    as ANOTHER_IM_WASM_CARGO and ANOTHER_IM_WASM_RUSTC, which is how the build images say theirs"; \
+	    exit 1; }
+	@test -f $(TACKY)/bin/tackyd-embed.tcl || { \
+	    echo "another-tacky is not checked out at $(TACKY) (no bin/tackyd-embed.tcl)."; \
+	    echo "    make -C .. deps                    # fetches the nested submodule when nothing beside the repository resolves it"; \
+	    exit 1; }
+
 ## spike: the event-loop spike (build/spike.mjs + .wasm)
-spike: $(BUILD)/spike.mjs
+spike: toolchain $(BUILD)/spike.mjs
 
 ## boot: an interpreter with its script library, tcllib and Tacky's scripts
-boot: $(BUILD)/tclboot.mjs
+boot: toolchain $(BUILD)/tclboot.mjs
 
 ## host: the browser backend itself -- Tacky behind a postMessage pipe
-host: $(BUILD)/tacky.mjs
+host: toolchain $(BUILD)/tacky.mjs
 
 ## test: every exit test under node
 test: test-spike test-boot test-omemo test-connect test-host
@@ -225,15 +312,28 @@ peer: $(PEER_BIN)
 # Built for the host, not for wasm: it is the other end of the connection.
 # `another-xmpp-session`'s own `FakePeer`, which the desktop runner's tests use
 # too -- one peer, two drivers.
-$(PEER_BIN): peer/src/main.rs peer/Cargo.toml $(RUST_SRCS)
-	$(CARGO) build --manifest-path peer/Cargo.toml
+# The manifest under build/peer: peer/Cargo.toml with the session crate's
+# path and the binary's source made absolute, and the lockfile beside it (its
+# pins are the point, ROBOTS.md 9). Replaced only when it would differ, so a
+# rerun does not hand cargo a "changed" manifest; phony, so a TACKY that
+# moved is noticed. The cargo run it forces is a no-op when nothing changed.
+peer-manifest:
+	@mkdir -p $(PEER_DIR)
+	@sed -e 's|path = "\.\./\.\./\.\./another-tacky/|path = "$(abspath $(TACKY))/|' \
+	     -e 's|^path = "src/main.rs"|path = "$(abspath peer/src/main.rs)"|' peer/Cargo.toml > $(PEER_DIR)/Cargo.toml.tmp
+	@if cmp -s $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; then rm $(PEER_DIR)/Cargo.toml.tmp; \
+	 else mv $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; fi
+	@cmp -s peer/Cargo.lock $(PEER_DIR)/Cargo.lock || cp peer/Cargo.lock $(PEER_DIR)/Cargo.lock
+
+$(PEER_BIN): peer-manifest peer/src/main.rs $(RUST_SRCS)
+	$(CARGO) build --manifest-path $(PEER_DIR)/Cargo.toml
 
 ## serve: the same spike in a real Web Worker -- open the printed URL
 serve: $(BUILD)/spike.mjs
 	@echo "open http://localhost:$(PORT)/web/"
 	@$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1
 
-$(BUILD)/spike.mjs: src/spike.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js $(TCL_LIB)
+$(BUILD)/spike.mjs: src/spike.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createSpike $(INCLUDES) \
 	    src/spike.c $(NOTIFY)/tclemnotify.c $(TCL_LIB) -o $@
 
@@ -252,7 +352,7 @@ fs: $(FS)/.stamp
 # tree went stale the moment the backend changed underneath it -- and it did:
 # a boot report kept naming `xmpprw`, a package deleted upstream weeks
 # earlier, because the copy under build/ still had it.
-$(FS)/.stamp: $(TCL_SRC)/unix/configure $(STAGED_SRCS)
+$(FS)/.stamp: $(TCL_SRC)/unix/configure $(TCLLIB_DIR) $(STAGED_SRCS)
 	rm -rf $(FS)
 	mkdir -p $(FS)/tcl/tcllib $(FS)/tcl/wasm $(FS)/tcl/bin
 	cp -r $(TCL_SRC)/library $(FS)/tcl/library
@@ -262,20 +362,30 @@ $(FS)/.stamp: $(TCL_SRC)/unix/configure $(STAGED_SRCS)
 	cp $(EMBED_TCL) $(FS)/tcl/bin/
 	touch $@
 
+# The source tarballs, through another-tacky's own make: Tcl and tcllib are
+# another-zippy's (its DEPSDIR is told where DEPS is; it also unpacks and
+# patches tcllib there, which is the tree TCLLIB names), LibreSSL is deps.mk's
+# (LIBRESSL_BUILD likewise). The paths are handed over absolute, since the
+# sub-make runs in another-tacky/ and names its targets by them.
+# MAKEOVERRIDES is emptied for these so this Makefile's command-line
+# variables stay here: DEPS above is another-zippy's list of packages, and
+# a caller's DEPS=<dir> (build.mk's) would otherwise reach it through MAKEFLAGS.
+$(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR): MAKEOVERRIDES :=
+$(TCL_TAR) $(TCLLIB_DIR):
+	$(MAKE) -C $(TACKY) DEPSDIR=$(abspath $(DEPS)) $(abspath $@)
+
+$(SSL_TAR):
+	$(MAKE) -C $(TACKY) LIBRESSL_BUILD=$(abspath $(LIBRESSL_DIR)) $(abspath $@)
+
 # LibreSSL's libcrypto, for wasm.
 #
 # Its cmake tree knows Emscripten (it turns assembly off and skips what a page
 # has no use for), so this is the same configure as the desktop build's minus
 # apps and tests, and only the `crypto` target is built: aomemo needs no TLS.
-# The tarball is the desktop build's when it left one (build.mk's
-# LIBRESSL_BUILD), and fetched -- pinned by checksum -- when nothing did.
-$(SSL_TAR):
-	mkdir -p $(dir $@)
-	curl -sSLf -o $@.part $(SSL_URL)
-	echo "$(SSL_SHA256)  $@.part" | sha256sum -c -
-	mv $@.part $@
-
-$(SSL_LIB): $(SSL_TAR)
+# The tarball is the desktop build's when it left one (deps.mk's
+# LIBRESSL_BUILD), and fetched through it -- pinned by checksum -- when
+# nothing did.
+$(SSL_LIB): $(SSL_TAR) | $(EM_READY)
 	mkdir -p $(BUILD)
 	rm -rf $(SSL_SRC) $(SSL_OBJ)
 	tar -xzf $(SSL_TAR) -C $(BUILD)
@@ -288,43 +398,43 @@ $(SSL_LIB): $(SSL_TAR)
 # The ratchet. Its own cmake tree, which is portable as it stands -- the only
 # thing it is told is where the vendored protobuf-c headers are, the same thing
 # the root Makefile tells it for the desktop build.
-$(LIBOMEMO_LIB):
+$(LIBOMEMO_LIB): | $(EM_READY)
 	$(EMCMAKE) cmake -S $(LIBOMEMO_SRC) -B $(LIBOMEMO_OBJ) \
 	    -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 	    -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
 	    -DCMAKE_C_FLAGS="-O2 -fexceptions -I$(abspath $(PBC_SRC))"
 	cmake --build $(LIBOMEMO_OBJ) -j
 
-$(OMEMO_OBJDIR)/protobuf-c.o: $(PBC_SRC)/protobuf-c/protobuf-c.c
+$(OMEMO_OBJDIR)/protobuf-c.o: $(PBC_SRC)/protobuf-c/protobuf-c.c | $(EM_READY)
 	mkdir -p $(OMEMO_OBJDIR)
 	$(EMCC) $(EMFLAGS) -w -I$(PBC_SRC) -c $< -o $@
 
-$(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB)
+$(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB) | $(EM_READY)
 	mkdir -p $(OMEMO_OBJDIR)
 	$(EMCC) $(EMFLAGS) $(OMEMO_INCLUDES) -c $< -o $@
 
 $(BUILD)/aomemo.o: $(ATCL)/aomemo/aomemo.c $(ATCL)/another_tcl.h \
-                   $(OMEMO)/include/another_omemo.h $(TCL_LIB)
+                   $(OMEMO)/include/another_omemo.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(OMEMO)/include -c $< -o $@
 
 # aotr: the OTRv3 engine (otr.c, over the libcrypto already linked through
 # OMEMO_LIBS) and its Tcl glue, for secret chats in the browser.
-$(BUILD)/aotr.o: $(ATCL)/aotr/aotr.c $(ATCL)/aotr/otr.h $(ATCL)/another_tcl.h $(TCL_LIB)
+$(BUILD)/aotr.o: $(ATCL)/aotr/aotr.c $(ATCL)/aotr/otr.h $(ATCL)/another_tcl.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/aotr -c $< -o $@
 
-$(BUILD)/otr.o: $(ATCL)/aotr/otr.c $(ATCL)/aotr/otr.h $(SSL_LIB)
+$(BUILD)/otr.o: $(ATCL)/aotr/otr.c $(ATCL)/aotr/otr.h $(SSL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) -I$(ATCL)/aotr -I$(SSL_SRC)/include -c $< -o $@
 
 # axcrypto: its C half here, its Rust half (crypto.rs) in $(FFI_A).
-$(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB)
+$(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/axcrypto -c $< -o $@
 
 $(BUILD)/aps.o: $(ATCL)/aps/aps.c $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
-                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)
+                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 $(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
-                $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)
+                $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 ## rust: the FFI archive for wasm (storage half only, plain SQLite)
@@ -337,7 +447,7 @@ rust: $(FFI_A)
 # otherwise. Aborting is also the only honest answer in a browser backend:
 # there is no thread boundary for a panic to stop at, and a half-unwound
 # interpreter is worse than a dead one.
-$(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml
+$(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml | $(EM_READY)
 	cd $(FFI) && CARGO_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)) \
 	    $(if $(WASM_RUSTC),RUSTC=$(WASM_RUSTC)) RUSTFLAGS="-C panic=abort" \
 	    $(WASM_CARGO) rustc --target $(RUST_TGT) \
@@ -348,27 +458,24 @@ $(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
 $(BUILD)/tacky.mjs: src/tacky.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
-                    $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
+                    $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
-                      $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp
+                      $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
-# Tcl's own source, from the tarball another-zippy downloaded. Extracted rather than
-# used in place: that tree carries another-zippy's native .o files, and a second
-# architecture's objects must not land beside them.
+# Tcl's own source, from the tarball another-zippy downloaded (or fetches
+# above). Extracted rather than used in place: that tree carries another-zippy's
+# native .o files, and a second architecture's objects must not land beside
+# them.
 $(TCL_SRC)/unix/configure: $(TCL_TAR)
-	@test -f "$(TCL_TAR)" || { \
-	    echo "$(TCL_TAR) is missing. Fetch it with the backend's own build:"; \
-	    echo "    make -C $(TACKY) lib"; \
-	    echo "or name another-zippy's DEPSDIR: make DEPS=<dir>"; exit 1; }
 	mkdir -p $(BUILD)
 	tar -xzf $(TCL_TAR) -C $(BUILD)
 	touch $@
@@ -384,7 +491,7 @@ $(TCL_SRC)/unix/configure: $(TCL_TAR)
 #     notifier, which then wants sys/queue.h, which emscripten does not ship.
 #     The select notifier compiles, and either way it is replaced at runtime by
 #     $(NOTIFY)/tclemnotify.c.
-$(TCL_OBJ)/Makefile: $(TCL_SRC)/unix/configure
+$(TCL_OBJ)/Makefile: $(TCL_SRC)/unix/configure | $(EM_READY)
 	mkdir -p $(TCL_OBJ)
 	cd $(TCL_OBJ) && $(EMCONF) ../tcl9.0.3/unix/configure \
 	    --host=wasm32-unknown-emscripten \
@@ -392,7 +499,7 @@ $(TCL_OBJ)/Makefile: $(TCL_SRC)/unix/configure
 	    CFLAGS="-O2 -sUSE_ZLIB=1" LDFLAGS="-sUSE_ZLIB=1" \
 	    ac_cv_header_sys_epoll_h=no
 
-$(TCL_LIB): $(TCL_OBJ)/Makefile
+$(TCL_LIB): $(TCL_OBJ)/Makefile | $(EM_READY)
 	cd $(TCL_OBJ) && $(EMMAKE) $(MAKE) libtcl9.0.a
 
 ## clean: drop what we compile, keep the configured Tcl

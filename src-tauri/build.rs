@@ -2,7 +2,9 @@
 //!
 //! The rule is the one both other clients already follow (ROBOTS.md §10.20):
 //! look for `../another-tacky` beside this checkout, overridable with
-//! `$TACKY_ROOT`. Nothing is vendored.
+//! `$TACKY_ROOT`; a clone of this repository alone has it as the nested
+//! submodule `./another-tacky` instead (the Makefile resolves the same three,
+//! in the same order). Nothing is vendored.
 
 use std::path::{Path, PathBuf};
 
@@ -17,9 +19,9 @@ fn main() {
     let root = tacky_root().unwrap_or_else(|| {
         panic!(
             "another-tacky not found (need embed/tacky.h and dist/libtacky.a).\n\
-             Clone and build it beside this repo:\n    \
-             git clone --recursive https://dev.narayana.im/another-im/another-tacky.git\n    \
-             make -C another-tacky lib        (win-lib on Windows: dist/libtacky-win.a)\n\
+             Build it beside this repo, or as this repo's nested submodule:\n    \
+             make deps                        (fetches ./another-tacky when nothing beside resolves)\n    \
+             make -C another-tacky            (dist/libtacky.a; win-lib on Windows: dist/libtacky-win.a)\n\
              A checkout elsewhere is named with $TACKY_ROOT."
         )
     });
@@ -248,6 +250,10 @@ fn tacky_root() -> Option<PathBuf> {
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
         // src-tauri/ -> another-im-js/ -> the workspace holding the siblings.
         Some(manifest.join("..").join("..").join("another-tacky")),
+        // src-tauri/ -> another-im-js/another-tacky, the nested submodule of a
+        // clone alone (`make deps` fetches it; `make -C another-tacky` builds
+        // the archive).
+        Some(manifest.join("..").join("another-tacky")),
     ];
     candidates.into_iter().flatten().find(|p| complete(p))
 }

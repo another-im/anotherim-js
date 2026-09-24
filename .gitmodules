@@ -1,0 +1,5 @@
+[submodule "another-tacky"]
+	path = another-tacky
+	url = ssh://git@dev.narayana.im/another-im/another-tacky.git
+	branch = master
+	update = none

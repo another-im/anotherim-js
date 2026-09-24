@@ -89,33 +89,96 @@ UIDIST := $(UI)/$(UIDIST_NAME)
 # The recursive make behind every -eesti target.
 EESTI_MAKE = $(MAKE) EDITION=eesti
 
-# another-tacky, for libtacky.a. Beside this checkout by default, as both other
-# clients resolve it (ROBOTS.md §10.20); $TACKY_ROOT overrides.
+# another-tacky, the backend: its script tree and crates are what the worker
+# compiles to wasm, and its dist/libtacky.a is what the Tauri shell links.
+# Three places, the first that fits wins -- the rule another-tacky's own
+# Makefile has for another-rtc (its README.md, "From this clone"):
+#
+#   TACKY_ROOT=<dir>   a checkout anywhere: the Flatpak manifest's /app/lib/tacky
+#                      (src-tauri/build.rs reads the same name); TACKY= on the
+#                      command line says the same thing
+#   ../another-tacky   beside this checkout -- the superproject's layout, and
+#                      how the two other clients resolve it (ROBOTS.md §10.20)
+#   ./another-tacky    the nested submodule of a clone of this repository alone.
+#                      `update = none` in .gitmodules keeps a recursive clone
+#                      from fetching a second copy under the superproject;
+#                      `make deps` fetches it when nothing else resolves.
+#
+# The worker's Makefile resolves the same three from its own directory, and is
+# told this one's answer besides (WORKER_MAKE), so the two never disagree.
+ifneq ($(TACKY_ROOT),)
+TACKY ?= $(TACKY_ROOT)
+else ifneq ($(wildcard ../another-tacky/Makefile),)
 TACKY ?= ../another-tacky
+else
+TACKY ?= another-tacky
+endif
+WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(abspath $(TACKY))
 
-.PHONY: help ui-install dev build check i18n-extract i18n-check test test-ui test-shell test-embed test-worker \
+# The UI's node modules, as a file the targets that need them can depend on,
+# so `make` from a fresh clone installs them once and a later `make` does not
+# run npm at all. `ui-install` is the same thing by name.
+UI_MODULES := $(UI)/node_modules/.installed
+
+.PHONY: help all deps tacky-checkout ui-install dev build check i18n-extract i18n-check \
+        test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
         dev-eesti build-eesti web-eesti web-serve-eesti webkit-smoke-eesti web-tar-eesti \
         app-eesti app-release-eesti bundle-eesti bundle-windows-eesti bundle-macos-eesti
 
+# `make` alone is the browser client (README.md, "From this clone"); `make
+# help` lists the rest.
+.DEFAULT_GOAL := all
+
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
 
-## ui-install: install the UI's dependencies (once)
-ui-install:
+## all: the browser client, dist/web (the default)
+all: web
+
+## deps: what a build needs and the clone did not bring -- the nested
+##   another-tacky when nothing else resolves it, the Tcl, tcllib and LibreSSL
+##   source tarballs (fetched through another-tacky's own make, so the pins are
+##   its), and the UI's node modules. The one target that touches the network;
+##   it checks the toolchain first (emcc, node, a Rust with the wasm target).
+deps: tacky-checkout $(UI_MODULES)
+	$(WORKER_MAKE) deps
+
+# The nested submodule, fetched only when nothing else resolves TACKY: under
+# the superproject the same repository sits beside this one, and a checkout
+# named by TACKY_ROOT or TACKY is the caller's. another-tacky's own nested
+# another-rtc (the a/v stack, `update = none` there too) is not fetched: the
+# wasm backend does not carry calls' media, and `make app` says how to get it
+# when libtacky.a is wanted (another-tacky/README.md).
+tacky-checkout:
+	@if [ ! -f $(TACKY)/Makefile ]; then \
+	    if [ "$(TACKY)" = another-tacky ]; then \
+	        echo "==> fetching the nested another-tacky (nothing beside this checkout resolves it)"; \
+	        git submodule update --init --checkout another-tacky && \
+	        git -C another-tacky submodule update --init --recursive; \
+	    else \
+	        echo "$(TACKY) is not an another-tacky checkout (no Makefile there)."; exit 1; \
+	    fi; \
+	fi
+
+## ui-install: install the UI's dependencies (once; `make` does it too)
+ui-install: $(UI_MODULES)
+
+$(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 	cd $(UI) && $(NPM) install --no-audit --no-fund
+	touch $@
 
 ## dev: vite dev server against the in-page mock backend
-dev:
+dev: $(UI_MODULES)
 	cd $(UI) && $(UIENV) $(NPM) run dev
 
 ## build: type-check and build the UI into ui/dist
-build:
+build: $(UI_MODULES)
 	cd $(UI) && $(UIENV) $(NPM) run build -- --outDir $(UIDIST_NAME)
 
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
-check: i18n-check
+check: i18n-check $(UI_MODULES)
 	cd $(UI) && $(NPM) run check
 
 # The language packs (ui/src/i18n, docs/i18n.md). The extractor reads every
@@ -132,12 +195,21 @@ i18n-extract:
 i18n-check:
 	$(NODE) tools/i18n-extract.mjs --check $(if $(STRICT),--strict)
 
-## test: every test — the UI's, the Tauri shell's, and the wasm spike's
-test: test-ui test-shell test-embed test-worker
+## test: every test this clone can run -- the UI's, the Tauri shell's, the wasm
+##   worker's, and the embed test when $(TACKY)/dist/libtacky.a has been built
+test: test-ui test-shell test-worker test-embed-if-built
 
 ## test-ui: the UI's own tests (protocol, framing, components, a full boot)
-test-ui:
+test-ui: $(UI_MODULES)
 	cd $(UI) && $(NPM) test
+
+# The embed test wants the archive, which is another-tacky's whole build (its
+# `make`; the a/v stack included). A clone that only builds the browser client
+# has no reason to make it, so `test` runs the embed test when the archive is
+# there and says so when it is not; `make test-embed` insists.
+test-embed-if-built:
+	@if [ -f $(TACKY)/dist/libtacky.a ]; then $(MAKE) test-embed; else \
+	    echo "test-embed: skipped, $(TACKY)/dist/libtacky.a is not built (make -C $(TACKY), then make test-embed)"; fi
 
 ## test-shell: the shell's plain-std modules (the SSO loopback), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
@@ -154,25 +226,25 @@ test-embed: $(TACKY)/dist/libtacky.a
 
 ## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
 worker:
-	$(MAKE) -C $(WORKER) spike
+	$(WORKER_MAKE) spike
 
 ## worker-host: the backend itself, as wasm — Tacky behind a postMessage pipe
 worker-host:
-	$(MAKE) -C $(WORKER) host
+	$(WORKER_MAKE) host
 
 ## test-worker: the five worker suites (spike, boot, omemo, connect, host), under node
 test-worker:
-	$(MAKE) -C $(WORKER) test
+	$(WORKER_MAKE) test
 
 ## worker-serve: the same spike in a real Web Worker, in a browser
 worker-serve:
-	$(MAKE) -C $(WORKER) serve
+	$(WORKER_MAKE) serve
 
 # ---------------------------------------------------------------------------
 # The web client: the UI and the wasm backend, ready for any static server.
 
 ## web: build everything a static server needs, into dist/web
-web: worker-host
+web: worker-host $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
 	mkdir -p $(WEBDIST)/tacky
 	cp $(WORKER)/web/tacky-worker.js $(WORKER)/build/tacky.mjs \
@@ -368,18 +440,18 @@ bundle-macos-eesti:
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
 $(TACKY)/dist/libtacky.a:
-	@echo "$@ is missing. Build the backend beside this checkout:"; \
-	 echo "    make -C $(TACKY) lib"; \
-	 echo "A checkout elsewhere is named with \$$TACKY_ROOT."; \
+	@echo "$@ is missing. Build the backend (another-tacky/README.md, \"From this clone\"):"; \
+	 echo "    make -C $(TACKY)        # dist/libtacky.a; the a/v stack needs its nested another-rtc fetched first"; \
+	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1
 
 ## clean: drop build output of both editions, keep dependencies
 clean: web-clean
 	rm -rf $(UI)/dist $(UI)/dist-eesti dist/web-eesti
 	$(CARGO) clean --manifest-path $(TAURI)/Cargo.toml
-	$(MAKE) -C $(WORKER) clean
+	$(WORKER_MAKE) clean
 
 ## distclean: also drop node_modules and the wasm build tree
 distclean: clean
 	rm -rf $(UI)/node_modules
-	$(MAKE) -C $(WORKER) distclean
+	$(WORKER_MAKE) distclean
