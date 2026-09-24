@@ -187,7 +187,11 @@ export class AimThreadPane extends LitElement {
             th.history.subscribe((h) => (this.hist = h)),
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
+            store.settings.subscribe((key) => {
+                if (key === 'message_styling') this.rev++;
+            }),
         ];
+        void store.settings.read('message_styling').catch(() => '');
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -262,6 +266,7 @@ export class AimThreadPane extends LitElement {
             return html`<p class="blank">No replies in this thread yet.</p>`;
         }
         const rootTs = pane.root?.timestamp ?? 0;
+        const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -276,6 +281,7 @@ export class AimThreadPane extends LitElement {
                 .author=${from ? (names[from] ?? '') : ''}
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
                 ?showAvatar=${runEnd}
+                ?plain=${plain}
                 ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
             ></aim-message-row>`;
         });

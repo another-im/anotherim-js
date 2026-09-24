@@ -29,6 +29,13 @@ export interface Message {
     reactions: Record<string, { reactors: string[]; mine: boolean }>;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
+    /**
+     * XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present
+     * only when the shown text has a directive character and the sender did
+     * not send the `<unstyled/>` hint. `views/styled.ts` draws it; a row
+     * without it draws the plain body.
+     */
+    styled?: StyledBlock[];
     /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
     remote_status?: string;
@@ -94,7 +101,41 @@ export interface ThreadRow {
     root?: Message;
 }
 
-/** One XEP-0393 span, or a search mark: code points into the body. */
+/** The spans a styled run can carry: `*bold*`, `_italic_`, `~strike~`, `` `mono` ``. */
+export type StyledStyle = 'bold' | 'italic' | 'strike' | 'mono';
+
+/**
+ * One piece of a styled line: its text, the spans over it (outermost first;
+ * nested spans accumulate, a mono span's contents carry only `mono` and are
+ * not parsed), and whether it is a directive character. A directive is its
+ * own run with the styles of the span it opens or closes, so a client can
+ * dim it; the XEP recommends it stays visible.
+ */
+export interface StyledRun {
+    text: string;
+    styles: StyledStyle[];
+    marker: boolean;
+}
+
+/**
+ * One block of a styled body, as `styled_block` in tacky's typed table:
+ * a `plain` line of runs (`runs: []` for an empty line); a `quote` with the
+ * `>` markers removed, its `blocks` parsed again (so quotes nest) and
+ * `depth` 1 for the outermost; a `pre` block whose `text` is the lines
+ * between the fences (the fences are not in it -- the client draws the
+ * frame, which `fence` says), `lang` what followed the opening fence.
+ */
+export interface StyledBlock {
+    kind: 'plain' | 'quote' | 'pre';
+    runs?: StyledRun[];
+    blocks?: StyledBlock[];
+    depth?: number;
+    text?: string;
+    lang?: string;
+    fence?: boolean;
+}
+
+/** One legacy XEP-0393 span, or a search mark: code points into the body. */
 export interface TextRange {
     offset: number;
     length: number;

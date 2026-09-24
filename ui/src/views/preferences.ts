@@ -9,6 +9,7 @@ import {
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
+    MESSAGE_STYLING,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -144,7 +145,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading="Preferences">
             <div class="settings">
-                ${this.#appearance()} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -156,7 +157,7 @@ export class AimPreferences extends LitElement {
      * ends it. Turning the switch off keeps the palette in force by hand,
      * so the pick that follows is the reader's, not the clock's.
      */
-    #appearance() {
+    #appearance(p: Preferences) {
         const follow = followsSystem();
         return card(
             {
@@ -175,6 +176,14 @@ export class AimPreferences extends LitElement {
                     onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
                 }),
                 blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+                toggleRow({
+                    title: 'Render message styling',
+                    subtitle:
+                        'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
+                    checked: p.get(MESSAGE_STYLING) !== '0',
+                    cls: 'message-styling',
+                    onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
+                }),
             ],
         );
     }

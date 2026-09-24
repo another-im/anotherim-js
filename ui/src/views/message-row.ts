@@ -8,6 +8,7 @@ import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf, stamp } from './format.js';
 import { markup, markupStyles } from './markup.js';
+import { styled, styledStyles } from './styled.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
@@ -43,6 +44,7 @@ export class AimMessageRow extends LitElement {
     static override styles = [
         sharedStyles,
         markupStyles,
+        styledStyles,
         css`
             :host {
                 display: block;
@@ -346,6 +348,13 @@ export class AimMessageRow extends LitElement {
     /** The search hit's matched characters, when this row is the hit. */
     @property({ attribute: false }) marks: TextRange[] = [];
 
+    /**
+     * Draw the plain body even when the row carries `styled`: the reader's
+     * "Render message styling" preference, off. False by default, so a row
+     * nobody told anything renders what tacky parsed.
+     */
+    @property({ type: Boolean }) plain = false;
+
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
 
@@ -431,9 +440,19 @@ export class AimMessageRow extends LitElement {
         </div>`;
     }
 
+    /**
+     * The words. A row with `styled` (XEP-0393, parsed by tacky) draws the
+     * tree, directives dimmed; without it, or with the reader's preference
+     * off, the plain body as before. A search hit's marks index the legacy
+     * display body (`content.body`, directives removed), so a marked row
+     * draws that form too: the hit is what the reader jumped for.
+     */
     #body(m: Message) {
         const text = messageBody(m);
         if (!text) return nothing;
+        if (!this.plain && !this.marks.length && m.styled?.length) {
+            return html`<div class="body body--styled">${styled(m.styled)}</div>`;
+        }
         return html`<div class="body">${markup(text, m.content?.formatting ?? [], this.marks)}</div>`;
     }
 

@@ -9,6 +9,8 @@ import { Observable } from './observable.js';
 export const AUTOFETCH = 'attachment_autofetch';
 export const AUTOFETCH_MAX = 'attachment_autofetch_max';
 export const CHAT_AVATARS = 'chat_avatars';
+/** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
+export const MESSAGE_STYLING = 'message_styling';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -18,6 +20,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
     [CHAT_AVATARS]: '1',
+    [MESSAGE_STYLING]: '1',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',

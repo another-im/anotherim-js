@@ -382,10 +382,11 @@ export class AimChatView extends LitElement {
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             store.settings.subscribe((key) => {
-                if (key === 'chat_avatars') bump();
+                if (key === 'chat_avatars' || key === 'message_styling') bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
+        void store.settings.read('message_styling').catch(() => '');
     }
 
     #unsubscribeAll() {
@@ -609,6 +610,8 @@ export class AimChatView extends LitElement {
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
+        // "Render message styling", on unless the reader turned it off.
+        const plain = store ? store.settings.get('message_styling', '1') === '0' : false;
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
@@ -657,6 +660,7 @@ export class AimChatView extends LitElement {
                     ?highlighted=${highlight === m.timestamp}
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}
+                    ?plain=${plain}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : []}
                 ></aim-message-row>`,
             );
