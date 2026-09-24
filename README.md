@@ -98,6 +98,22 @@ notifier now carries Tacky itself: `worker/src/tacky.c`, with Tcl's script
 library, the extensions and the storage layer under `emcc` (stages 6 and 9
 below).
 
+**What "stored" means in the worker.** `worker/js/fsync.js` makes
+Emscripten's `fd_sync` a no-op (it is asynchronous and unwinds the whole
+stack on every SQLite commit), so the store lives in MEMFS/IDBFS and
+`tacky_persist_loop` in `worker/src/tacky.c` copies it to IndexedDB every
+5 s. A commit is therefore in the file at once and on disk only after the
+next copy. The storage crate knows this: on the Emscripten target its
+durability watermark -- what the session acks to the server with
+`<a h='N'/>` -- advances to a write only once that write is two periods
+(10 s) old, so an ack no longer goes out for stanzas a closed tab may not
+have kept (`another-persistent-storage/src/seq.rs`, "Hosts that cannot
+fsync"). It is a window, not a receipt: a persist loop later than that, or
+a sync IndexedDB refuses (a private window, site data blocked), still loses
+what was acked inside it. The end state is a watermark the loop advances
+itself after a successful `FS.syncfs`, through a storage call the FFI does
+not have yet.
+
 ## Running it
 
 ### From this clone
