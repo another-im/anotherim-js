@@ -35,6 +35,10 @@ export class AimRequestsCard extends LitElement {
             .row {
                 display: flex;
                 align-items: center;
+                /* The buttons keep their captions whole; a language whose
+                   Accept and Decline are long (Ukrainian, Lithuanian) wraps
+                   them under the name rather than crushing it to a sliver. */
+                flex-wrap: wrap;
                 gap: 10px;
                 padding: 10px var(--gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
@@ -43,7 +47,7 @@ export class AimRequestsCard extends LitElement {
 
             .who {
                 flex: 1;
-                min-width: 0;
+                min-width: 5em;
                 display: flex;
                 flex-direction: column;
             }
@@ -67,6 +71,7 @@ export class AimRequestsCard extends LitElement {
                 display: flex;
                 gap: 4px;
                 flex: 0 0 auto;
+                margin-left: auto;
             }
         `,
     ];

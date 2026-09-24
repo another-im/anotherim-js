@@ -115,9 +115,9 @@ web-serve: web
 web-smoke: web
 	CHROME=$(CHROME) $(NODE) tools/smoke-web.mjs $(WEBDIST)
 
-## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout
+## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) ui/dist
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) ui/dist
 
 ## web-clean: drop dist/web
 web-clean:
