@@ -25,7 +25,8 @@ publish = false
 [workspace]
 
 [dependencies]
-another-xmpp-session = { path = "../../../another-xmpp-session" }
+# The session crate lives in another-tacky's workspace beside this checkout.
+another-xmpp-session = { path = "../../../another-tacky/another-xmpp-session" }
 
 [[bin]]
 name = "fakepeer"
