@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Store } from '../src/state/store.js';
+import { linkState, notableFeatures } from '../src/state/transports.js';
+import { shortName } from '../src/views/transports-sheet.js';
+import '../src/views/transports-sheet.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const COMMANDS = 'http://jabber.org/protocol/commands';
+
+const GATEWAYS = [
+    {
+        jid: 'telegram.another.im',
+        name: 'Telegram',
+        category: 'gateway',
+        type: 'telegram',
+        features: [COMMANDS],
+        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+    },
+    {
+        jid: 'matrix.another.im',
+        name: 'Matrix',
+        category: 'gateway',
+        type: 'matrix',
+        features: [],
+        identities: [
+            { category: 'conference', type: 'text', name: 'Matrix rooms' },
+            { category: 'gateway', type: 'matrix', name: 'Matrix' },
+        ],
+    },
+    {
+        jid: 'sip.another.im',
+        name: 'Telephone',
+        category: 'gateway',
+        type: 'sip',
+        features: ['urn:xmpp:jingle:1'],
+        identities: [{ category: 'gateway', type: 'sip', name: 'Telephone' }],
+    },
+];
+
+const PRESENCE = (status: string, show = '') => ({ show, status, priority: 0, idle_since: 0, client: {} });
+
+describe('linkState', () => {
+    it('reads the Telegram gateway\'s presence, and says Matrix and SIP link nothing', () => {
+        expect(linkState({ kind: 'telegram', show: 'offline', status: '' })).toBe('Not linked');
+        expect(linkState({ kind: 'telegram', show: 'away', status: 'locked: unlock with your passphrase' })).toBe('Linked, locked');
+        expect(linkState({ kind: 'telegram', show: '', status: 'linked' })).toBe('Linked');
+        expect(linkState({ kind: 'telegram', show: '', status: '' })).toBe('');
+        expect(linkState({ kind: 'matrix', show: '', status: '' })).toBe('Nothing to link');
+        expect(linkState({ kind: 'sip', show: '', status: '' })).toBe('Nothing to link');
+        expect(linkState({ kind: 'irc', show: '', status: '' })).toBe('');
+    });
+
+    it('names the features a person would recognise, and the gateway verbs', () => {
+        expect(notableFeatures(['urn:xmpp:mam:2', COMMANDS, 'jabber:iq:privacy'])).toEqual(['Message archive', 'Commands']);
+        expect(['register', 'unlock', 'lock', 'unregister', 'other'].map((n) => shortName(n, 'Other thing'))).toEqual([
+            'Link…',
+            'Unlock…',
+            'Lock',
+            'Unlink',
+            'Other thing',
+        ]);
+    });
+});
+
+describe('<aim-transports-sheet>', () => {
+    async function mounted() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-transports-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        return { transport, store, el, root };
+    }
+
+    it('draws the server first, then a card per gateway with its icon, status, link state and actions', async () => {
+        const { transport, store, el, root } = await mounted();
+        // The server's card is asked for at once, with the services.
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
+        expect(transport.calls('disco', 'info')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
+        expect(transport.calls('adhoc', 'list')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
+        transport.answer('disco', 'info', {
+            identities: [{ category: 'server', type: 'im', name: 'ejabberd' }],
+            features: [COMMANDS, 'urn:xmpp:mam:2', 'jabber:iq:privacy'],
+        });
+        transport.answer('adhoc', 'list', [{ node: 'ping', name: 'Ping' }, { node: 'announce', name: 'Announce' }]);
+        await flush();
+        await el.updateComplete;
+        const server = root.querySelector('.card.server')!;
+        expect(server.querySelector('.l2')!.textContent).toBe('another.im');
+        expect(server.querySelector('.identities')!.textContent).toBe('ejabberd');
+        expect(server.querySelector('.features')!.textContent).toBe('Message archive · Commands · 3 features in all');
+        expect(server.querySelector('.commands')!.textContent).toContain('Server commands (2)');
+
+        transport.answer('search', 'services', GATEWAYS as never);
+        await flush();
+        await el.updateComplete;
+        const cards = [...root.querySelectorAll<HTMLElement>('.card.gateway')];
+        expect(cards.map((c) => c.dataset.kind)).toEqual(['telegram', 'matrix', 'sip']);
+        expect(cards.map((c) => c.querySelector('.head [data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
+        expect(cards.map((c) => c.querySelector('.l1')!.textContent)).toEqual(['Telegram', 'Matrix', 'Telephone']);
+        // The gateway with commands is asked for them; the others get New chat.
+        expect(transport.calls('adhoc', 'list').map(([a]) => a.jid)).toEqual(['another.im', 'telegram.another.im']);
+        expect(cards[1]!.querySelector('.new-chat')!.textContent!.trim()).toBe('New Matrix chat…');
+        expect(cards[1]!.querySelector('.chip')!.textContent).toBe('Nothing to link');
+        transport.answer('adhoc', 'list', [
+            { node: 'register', name: 'Link a Telegram account (QR code)', jid: 'telegram.another.im' },
+            { node: 'unlock', name: 'Unlock your Telegram session', jid: 'telegram.another.im' },
+            { node: 'lock', name: 'Lock your Telegram session', jid: 'telegram.another.im' },
+            { node: 'unregister', name: 'Unlink and log out of Telegram', jid: 'telegram.another.im' },
+        ]);
+        // Its presence says it is locked.
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('locked: unlock with your passphrase', 'away')]);
+        await flush();
+        await el.updateComplete;
+        const tg = root.querySelector<HTMLElement>('.card.gateway[data-kind=telegram]')!;
+        expect([...tg.querySelectorAll<HTMLElement>('.command')].map((b) => b.dataset.node)).toEqual(['register', 'unlock', 'lock', 'unregister']);
+        expect([...tg.querySelectorAll('.command')].map((b) => b.textContent!.trim())).toEqual(['Link…', 'Unlock…', 'Lock', 'Unlink']);
+        expect(tg.querySelector('.status')!.textContent).toBe('locked: unlock with your passphrase');
+        expect(tg.querySelector('.chip')!.textContent).toBe('Linked, locked');
+        expect(tg.querySelector('.chip')!.classList.contains('locked')).toBe(true);
+
+        tg.querySelector<HTMLButtonElement>('.command[data-node=unlock]')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'adhoc',
+            props: { acc: ACC, jid: 'telegram.another.im', name: 'Telegram', node: 'unlock' },
+        });
+        cards[2]!.querySelector<HTMLButtonElement>('.new-chat')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'sip' } });
+        server.querySelector<HTMLButtonElement>('.commands')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'another.im', name: 'another.im' } });
+        el.remove();
+    });
+
+    it('browses what a gateway lists: each item opens as a chat or joins the contacts', async () => {
+        const { transport, store, el, root } = await mounted();
+        transport.answer('search', 'services', GATEWAYS as never);
+        await flush();
+        await el.updateComplete;
+        const tg = root.querySelector<HTMLElement>('.card.gateway[data-kind=telegram]')!;
+        expect(tg.querySelector('.items')).toBeNull();
+        const browse = tg.querySelector<HTMLButtonElement>('.browse')!;
+        expect(browse.textContent).toContain('Browse your chats');
+        browse.click();
+        await el.updateComplete;
+        expect(transport.calls('disco', 'items')).toEqual([[{ acc: ACC, jid: 'telegram.another.im' }, expect.any(Number)]]);
+        expect(root.querySelector('.card.gateway[data-kind=telegram] .busy')).toBeTruthy();
+        transport.answer('disco', 'items', [
+            { jid: '100200300@telegram.another.im', name: 'Mari Kask', node: '' },
+            { jid: '-1001234567890@telegram.another.im', name: 'Tartu Tcl meetup', node: '' },
+            { jid: '', name: 'nothing', node: '' },
+        ]);
+        await flush();
+        await el.updateComplete;
+        const items = [...root.querySelectorAll<HTMLElement>('.card.gateway[data-kind=telegram] .items li')];
+        expect(items.map((li) => li.querySelector('.l1')!.textContent)).toEqual(['Mari Kask', 'Tartu Tcl meetup']);
+        expect(items[0]!.querySelector('.l2')!.textContent).toBe('100200300@telegram.another.im');
+
+        transport.sent = [];
+        items[0]!.querySelector<HTMLButtonElement>('.add')!.click();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '100200300@telegram.another.im', name: 'Mari Kask' }]]);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        items[1]!.querySelector<HTMLButtonElement>('.open')!.click();
+        expect(open).toHaveBeenCalledWith('-1001234567890@telegram.another.im');
+        expect(closed).toBe(1);
+
+        // Folded and unfolded again, the list is not re-asked; a gateway with nothing says so.
+        browse.click();
+        await el.updateComplete;
+        expect(root.querySelector('.card.gateway[data-kind=telegram] .items')).toBeNull();
+        browse.click();
+        await el.updateComplete;
+        expect(transport.calls('disco', 'items')).toHaveLength(0);
+        expect(root.querySelectorAll('.card.gateway[data-kind=telegram] .items li')).toHaveLength(2);
+        root.querySelector<HTMLButtonElement>('.card.gateway[data-kind=sip] .browse')!.click();
+        transport.event('disco', 'Empty', { acc: ACC, jid: 'sip.another.im', node: '', condition: 'feature-not-implemented' });
+        transport.answer('disco', 'items', []);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.card.gateway[data-kind=sip] .no-items')!.textContent!.trim()).toBe('Nothing listed (feature-not-implemented).');
+        root.querySelector<HTMLButtonElement>('.card.gateway[data-kind=matrix] .browse')!.click();
+        transport.answer('disco', 'items', []);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.card.gateway[data-kind=matrix] .no-items')!.textContent!.trim()).toBe('Nothing listed.');
+        el.remove();
+    });
+
+    it('says when the server reaches no other network', async () => {
+        const { transport, el, root } = await mounted();
+        transport.answer('search', 'services', [{ jid: 'conference.another.im', name: 'Rooms', category: 'conference', type: 'text', features: [] }]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.none')).toBeTruthy();
+        expect(root.querySelectorAll('.card.gateway')).toHaveLength(0);
+        el.remove();
+    });
+});

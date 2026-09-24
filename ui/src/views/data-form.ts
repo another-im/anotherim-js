@@ -15,17 +15,23 @@ import { sharedStyles } from './shared-styles.js';
  * - the **type-to-control mapping** is the Qt client's `DataForm.qml`, because
  *   that is what our backend's `form_field` rows mean:
  *
- *       fixed        -> the server's prose, no control
+ *       fixed        -> the server's prose (its label and every value), no control
  *       boolean      -> a tick, which carries its own label
  *       text-multi   -> a block, one value per line
+ *       jid-multi    -> a block too, one address per line
  *       list-single  -> a choice
- *       list-multi   -> ticks
+ *       list-multi   -> ticks, one per option
  *       text-private -> a password line
  *       anything     -> a line
  *
  * An unknown type is a line rather than an error: a form is the server's
  * questions, and refusing to draw one we do not recognise would lock the user
  * out of a server we could otherwise register with.
+ *
+ * A `type=result` form, or one handed over with `readonly`, is the server's
+ * answer rather than its questions: every field is drawn as its label and
+ * values, and a result table (`reported` + `items`, XEP-0004 §3.4) as a
+ * table. Nothing in it can be typed into.
  *
  * The component holds the answers and reports them; it never sends anything.
  * `submit` carries `{values: Record<string, string[]>}`, which is what the
@@ -111,6 +117,54 @@ export class AimDataForm extends LitElement {
                 background: var(--surface);
             }
 
+            .ticks {
+                display: grid;
+                gap: 6px;
+                margin: 0;
+                padding: 0;
+                border: 0;
+            }
+
+            .ticks .tick {
+                margin: 0;
+                padding: 0;
+                border: 0;
+            }
+
+            .values {
+                margin: 0;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            .values.unset {
+                color: var(--text-dim);
+            }
+
+            .table-wrap {
+                overflow-x: auto;
+                margin-bottom: 14px;
+            }
+
+            table.result {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: var(--font-size-small);
+            }
+
+            table.result th,
+            table.result td {
+                padding: 6px 8px;
+                text-align: left;
+                vertical-align: top;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            table.result th {
+                color: var(--text-dim);
+                font-weight: 600;
+            }
+
             .actions {
                 display: flex;
                 gap: 8px;
@@ -145,6 +199,13 @@ export class AimDataForm extends LitElement {
     @property({ type: Boolean }) bare = false;
 
     /**
+     * Draw the answers rather than ask for them: a completed stage's form,
+     * which the service has already taken. A `type=result` form is read-only
+     * whatever this says.
+     */
+    @property({ type: Boolean }) readonly = false;
+
+    /**
      * CAPTCHA pictures as data URLs, keyed by the field's `var` (what
      * `register <MediaReady>` names) or by its media `cid`.
      */
@@ -162,21 +223,65 @@ export class AimDataForm extends LitElement {
         return { ...this.values };
     }
 
+    /** Nothing here takes typing: a result, or a form already answered. */
+    get isReadOnly(): boolean {
+        return this.readonly || this.form?.type === 'result';
+    }
+
     override render() {
         if (!this.form) return nothing;
+        const fields = this.form.fields.filter((f) => f.type !== 'hidden');
         return html`
             <form @submit=${this.#onSubmit} novalidate>
                 ${this.form.title ? html`<h2 class="title">${this.form.title}</h2>` : nothing}
                 ${this.form.instructions ? html`<p class="instructions">${this.form.instructions}</p>` : nothing}
-                ${this.form.fields.map((f) => this.#field(f))}
-                ${this.bare
-                    ? html`<button type="submit" hidden></button>`
+                ${this.form.reported?.length ? this.#table(this.form.reported, this.form.items ?? []) : nothing}
+                ${fields.map((f) => (this.isReadOnly ? this.#answer(f) : this.#field(f)))}
+                ${this.bare || this.isReadOnly
+                    ? html`<button type="submit" hidden ?disabled=${this.isReadOnly}></button>`
                     : html`<div class="actions">
                           <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>Cancel</button>
                           <button type="submit" class="btn" ?disabled=${this.busy}>${this.submitLabel}</button>
                       </div>`}
             </form>
         `;
+    }
+
+    /** A result table: the `reported` columns as the header, an `items` row each. */
+    #table(reported: NonNullable<DataForm['reported']>, items: NonNullable<DataForm['items']>) {
+        return html`<div class="table-wrap">
+            <table class="result">
+                <thead>
+                    <tr>
+                        ${reported.map((c) => html`<th scope="col">${c.label || c.var}</th>`)}
+                    </tr>
+                </thead>
+                <tbody>
+                    ${items.map(
+                        (row) => html`<tr>
+                            ${reported.map((c) => html`<td>${(row.find((cell) => cell.var === c.var)?.values ?? []).join(', ')}</td>`)}
+                        </tr>`,
+                    )}
+                </tbody>
+            </table>
+        </div>`;
+    }
+
+    /** One field of a read-only form: its label and what it holds. */
+    #answer(f: FormField) {
+        if (control(f.type) === 'prose') return this.#field(f);
+        const values = fieldVar(f) ? (this.values[fieldVar(f)] ?? f.value) : f.value;
+        const shown = f.type === 'boolean' ? (truthy(values) ? 'Yes' : 'No') : this.#named(f, values).join('\n');
+        return html`<div class="field answer" data-var=${fieldVar(f)}>
+            ${this.#label(f, false)}
+            <p class="values ${shown ? '' : 'unset'}">${shown || 'Not set'}</p>
+        </div>`;
+    }
+
+    /** An option's label for its value, where the field has options. */
+    #named(f: FormField, values: string[]): string[] {
+        if (!f.options.length) return values;
+        return values.map((v) => f.options.find((o) => o.value === v)?.label ?? v);
     }
 
     #field(f: FormField) {
@@ -186,10 +291,15 @@ export class AimDataForm extends LitElement {
         switch (control(f.type)) {
             case 'prose': {
                 // A gateway's login QR code arrives as fixed text with an
-                // image beside it (XEP-0231 in an ad-hoc stage).
+                // image beside it (XEP-0231 in an ad-hoc stage). The label
+                // and every value are the server's words; all of them show.
                 const media = f.media ? this.media[f.media.cid] : undefined;
-                return html`${media ? html`<img class="media" src=${media} alt=${f.label || 'Image'} />` : nothing}
-                    <p class="prose">${f.value.join('\n')}</p>`;
+                return html`<div class="field fixed">
+                    ${f.label ? html`<span class="top label">${f.label}${this.#desc(f)}</span>` : nothing}
+                    ${media ? html`<img class="media" src=${media} alt=${f.label || 'Image'} />` : nothing}
+                    ${f.value.map((v) => html`<p class="prose">${v}</p>`)}
+                    ${!f.label && f.desc ? html`<small class="desc">${f.desc}</small>` : nothing}
+                </div>`;
             }
             case 'tick':
                 return html`<fieldset class="field tick">
@@ -201,7 +311,9 @@ export class AimDataForm extends LitElement {
                         @change=${(e: Event) =>
                             this.#set(f, (e.target as HTMLInputElement).checked ? ['1'] : ['0'])}
                     />
-                    <label for=${id(f)}>${f.label}${this.#desc(f)}</label>
+                    <label for=${id(f)}
+                        >${f.label}${f.required ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(f)}</label
+                    >
                 </fieldset>`;
             case 'block':
                 return html`<div class="field">
@@ -209,23 +321,51 @@ export class AimDataForm extends LitElement {
                     <textarea
                         id=${id(f)}
                         ?required=${f.required}
+                        placeholder=${f.type === 'jid-multi' ? 'one address per line' : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value).join('\n')}
                         @input=${(e: Event) =>
                             this.#set(
                                 f,
-                                (e.target as HTMLTextAreaElement).value.split('\n').filter((s) => s.trim() !== ''),
+                                (e.target as HTMLTextAreaElement).value
+                                    .split('\n')
+                                    .map((s) => s.trim())
+                                    .filter((s) => s !== ''),
                             )}
                     ></textarea>
                 </div>`;
-            case 'choice':
             case 'ticks': {
-                const multi = control(f.type) === 'ticks';
+                // One tick per option: what the header comment promises, and
+                // what a multiple <select> hides behind a modifier key.
+                const picked = new Set(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value);
+                return html`<div class="field">
+                    ${this.#label(f, false)}
+                    <fieldset class="ticks" id=${id(f)}>
+                        ${f.options.map(
+                            (o, i) => html`<div class="tick">
+                                <input
+                                    type="checkbox"
+                                    id="${id(f)}-${i}"
+                                    value=${o.value}
+                                    .checked=${picked.has(o.value)}
+                                    @change=${(e: Event) => {
+                                        const next = new Set(picked);
+                                        if ((e.target as HTMLInputElement).checked) next.add(o.value);
+                                        else next.delete(o.value);
+                                        this.#set(f, f.options.map((x) => x.value).filter((v) => next.has(v)));
+                                    }}
+                                />
+                                <label for="${id(f)}-${i}">${o.label}</label>
+                            </div>`,
+                        )}
+                    </fieldset>
+                </div>`;
+            }
+            case 'choice': {
                 const picked = new Set(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value);
                 return html`<div class="field">
                     ${this.#label(f)}
                     <select
                         id=${id(f)}
-                        ?multiple=${multi}
                         ?required=${f.required}
                         @change=${(e: Event) => this.#set(f, selected(e.target as HTMLSelectElement))}
                     >
@@ -254,10 +394,13 @@ export class AimDataForm extends LitElement {
         }
     }
 
-    #label(f: FormField) {
+    /** The label over a control; `forControl` false when there is no one control to point at. */
+    #label(f: FormField, forControl = true) {
         if (!f.label) return nothing;
-        return html`<label class="top" for=${id(f)}
-            >${f.label}${f.required ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(f)}</label
+        return html`<label class="top" for=${forControl ? id(f) : nothing}
+            >${f.label}${f.required && !this.isReadOnly ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(
+                f,
+            )}</label
         >`;
     }
 
@@ -273,6 +416,7 @@ export class AimDataForm extends LitElement {
 
     #onSubmit(e: Event) {
         e.preventDefault();
+        if (this.isReadOnly) return;
         const missing = (this.form?.fields ?? []).filter((f) => f.required && !answered(f, this.values));
         if (missing.length) {
             this.dispatchEvent(new CustomEvent('incomplete', { detail: { fields: missing }, bubbles: true }));
@@ -294,6 +438,7 @@ export function control(type: string): 'prose' | 'tick' | 'block' | 'choice' | '
         case 'boolean':
             return 'tick';
         case 'text-multi':
+        case 'jid-multi':
             return 'block';
         case 'list-single':
             return 'choice';

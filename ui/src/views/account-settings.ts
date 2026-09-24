@@ -511,6 +511,19 @@ export class AimAccountSettings extends LitElement {
                     controls: 'advanced-fields',
                     onClick: () => (this.advanced = !advanced),
                 }),
+                actionRow({
+                    title: 'Transports',
+                    subtitle: 'The networks this server reaches: Telegram, Matrix, telephone.',
+                    cls: 'transports',
+                    onClick: () => this.store.ui.open('transports', { acc: this.acc }),
+                }),
+                actionRow({
+                    title: 'Server commands',
+                    subtitle: `What ${domainOf(this.acc)} offers to do (XEP-0050).`,
+                    cls: 'server-commands',
+                    onClick: () =>
+                        this.store.ui.open('adhoc', { acc: this.acc, jid: domainOf(this.acc), name: domainOf(this.acc) }),
+                }),
                 advanced
                     ? fieldRow({
                           id: 'advanced-fields',
@@ -694,6 +707,12 @@ function confirmRemove(store: Store, acc: string): Promise<boolean> {
         confirm: 'Remove',
         danger: true,
     });
+}
+
+/** The account's own server, whose commands the Account card offers. */
+function domainOf(acc: string): string {
+    const at = acc.indexOf('@');
+    return at < 0 ? acc : acc.slice(at + 1);
 }
 
 /*

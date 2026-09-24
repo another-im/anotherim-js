@@ -1,8 +1,10 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
+import { gatewayIcon, gateways, networkName } from '../state/gateways.js';
 import { subscriptionRequests, type SubscriptionRequest } from '../state/requests.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 import './avatar.js';
 
 /**
@@ -10,6 +12,10 @@ import './avatar.js';
  * thing a stranger can send, shown with what they published about themselves
  * before anything is granted, and answered here -- a request has no row in
  * the list to answer it from until it is.
+ *
+ * A gateway the domain lists knocks too, once linked (it subscribes back so
+ * it can see when to deliver): that row wears the network's icon and its
+ * disco name, and says it is the gateway you linked rather than a stranger.
  *
  * Draws nothing at all while nobody is asking.
  */
@@ -67,6 +73,17 @@ export class AimRequestsCard extends LitElement {
                 gap: 4px;
                 flex: 0 0 auto;
             }
+
+            .network {
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                background: var(--field);
+                color: var(--accent);
+                flex: none;
+            }
         `,
     ];
 
@@ -78,12 +95,21 @@ export class AimRequestsCard extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#unsubscribe = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
+        const off = [
+            subscriptionRequests(this.store).subscribe(() => this.requestUpdate()),
+            gateways(this.store).subscribe(() => this.requestUpdate()),
+        ];
+        this.#unsubscribe = () => off.forEach((fn) => fn());
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#unsubscribe?.();
+    }
+
+    override willUpdate() {
+        // A knock from a gateway is told apart by the domain's service list.
+        if (this.acc && subscriptionRequests(this.store).rows(this.acc).length) gateways(this.store).ensure(this.acc);
     }
 
     override render() {
@@ -95,6 +121,22 @@ export class AimRequestsCard extends LitElement {
 
     #row(r: SubscriptionRequest) {
         const requests = subscriptionRequests(this.store);
+        const gateway = gateways(this.store).find(this.acc, r.jid);
+        if (gateway) {
+            const network = networkName(gateway.kind);
+            const title = gateway.name || network;
+            return html`<div class="row gateway" data-jid=${r.jid} data-kind=${gateway.kind}>
+                <span class="network">${icon(gatewayIcon(gateway.kind), 22)}</span>
+                <span class="who">
+                    <span class="name">${title}</span>
+                    <span class="sub">The ${network} gateway you linked asks to see your status.</span>
+                </span>
+                <span class="buttons">
+                    <button class="btn btn--quiet decline" @click=${() => requests.decline(this.acc, r.jid)}>Decline</button>
+                    <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, title)}>Accept</button>
+                </span>
+            </div>`;
+        }
         const title = r.name || r.jid;
         // Their own words when they gave any; else the address under a name,
         // or what the row is about when there is no name to put it under.

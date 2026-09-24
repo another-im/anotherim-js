@@ -208,4 +208,122 @@ describe('the new chat sheet', () => {
         expect(open).toHaveBeenCalledWith('bob@example.org');
         el.remove();
     });
+
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+    it('resolves a Matrix address through tacky, shows where it leads, and starts with matrix chat', async () => {
+        const { transport, el, open, type } = await mounted();
+        const root = el.shadowRoot!;
+        const start = root.querySelector<HTMLButtonElement>('.start')!;
+        await type('#new-chat-jid', '@alice:matrix.org');
+        expect(start.disabled).toBe(true);
+        expect(root.querySelector('.resolution')!.textContent).toContain('Looking up');
+        await wait(300);
+        expect(transport.calls('gateway', 'resolve')[0]![0]).toEqual({ acc: ACC, address: '@alice:matrix.org' });
+        transport.answer('gateway', 'resolve', {
+            kind: 'matrix',
+            jid: 'alice%matrix.org@matrix.another.im',
+            gateway: 'matrix.another.im',
+            label: 'Alice on Matrix',
+            ok: true,
+            error: '',
+        });
+        await flush();
+        await el.updateComplete;
+        const shown = root.querySelector('.resolution')!;
+        expect(shown.textContent).toContain('Alice on Matrix via matrix.another.im');
+        expect(shown.querySelector('[data-icon]')!.getAttribute('data-icon')).toBe('matrix');
+        expect(start.disabled).toBe(false);
+        // A Matrix peer is never a roster subscription: no tick to offer.
+        expect(root.querySelector('#new-chat-add')).toBeNull();
+
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await flush();
+        expect(transport.calls('roster', 'add')).toEqual([]);
+        expect(transport.calls('matrix', 'chat')[0]![0]).toEqual({ acc: ACC, id: '@alice:matrix.org' });
+        transport.answer('matrix', 'chat', 'alice%matrix.org@matrix.another.im');
+        await flush();
+        await flush();
+        expect(open).toHaveBeenCalledWith('alice%matrix.org@matrix.another.im');
+        expect(closed).toBe(1);
+        el.remove();
+    });
+
+    it('joins a Matrix room with matrix join, and says when there is no gateway', async () => {
+        const { transport, el, open, type } = await mounted();
+        const root = el.shadowRoot!;
+        await type('#new-chat-jid', '#tcl:matrix.org');
+        await wait(300);
+        transport.answer('gateway', 'resolve', { kind: 'matrix', jid: '', gateway: '', label: '', ok: 0, error: 'no-gateway' });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.resolution')!.textContent!.trim()).toBe('No Matrix gateway on this server.');
+        expect(root.querySelector('.resolution')!.classList.contains('bad')).toBe(true);
+        expect(root.querySelector<HTMLButtonElement>('.start')!.disabled).toBe(true);
+
+        // Another room, submitted before the debounce fired: asked at once.
+        await type('#new-chat-jid', '#tcl:matrix.example');
+        root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        expect(transport.calls('gateway', 'resolve')).toHaveLength(2);
+        expect(transport.calls('gateway', 'resolve')[1]![0].address).toBe('#tcl:matrix.example');
+        transport.answer('gateway', 'resolve', {
+            kind: 'matrix',
+            jid: 'tcl%matrix.example@matrix.another.im',
+            gateway: 'matrix.another.im',
+            label: '#tcl:matrix.example on Matrix',
+            ok: true,
+            error: '',
+        });
+        await flush();
+        await flush();
+        expect(transport.calls('matrix', 'join')[0]![0]).toEqual({ acc: ACC, id: '#tcl:matrix.example' });
+        transport.answer('matrix', 'join', 'tcl%matrix.example@matrix.another.im?join');
+        await flush();
+        await flush();
+        expect(open).toHaveBeenCalledWith('tcl%matrix.example@matrix.another.im?join');
+        el.remove();
+    });
+
+    it('takes a phone number to the SIP gateway as a roster item, and asks for a number when opened for SIP', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-new-chat-sheet');
+        el.store = store;
+        el.acc = ACC;
+        el.network = 'sip';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const root = el.shadowRoot!;
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New Telephone chat');
+        expect(root.querySelector('label.field span')!.textContent).toBe('Phone number');
+        const input = root.querySelector<HTMLInputElement>('#new-chat-jid')!;
+        expect(input.getAttribute('inputmode')).toBe('tel');
+        input.value = '+372 5550 0001';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.start')!.disabled).toBe(true);
+        await wait(300);
+        transport.answer('gateway', 'resolve', {
+            kind: 'sip',
+            jid: '+37255500001@sip.another.im',
+            gateway: 'sip.another.im',
+            label: '+372 5550 0001 by telephone',
+            ok: true,
+            error: '',
+        });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.resolution')!.textContent).toContain('+372 5550 0001 by telephone via sip.another.im');
+        const name = root.querySelector<HTMLInputElement>('#new-chat-name')!;
+        name.value = 'Mari';
+        name.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '+37255500001@sip.another.im', name: 'Mari' }]]);
+        expect(open).toHaveBeenCalledWith('+37255500001@sip.another.im');
+        el.remove();
+    });
 });

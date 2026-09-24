@@ -3,7 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { displayFormCache } from '../state/forms.js';
-import { PeopleSearch, type PeopleState, type PersonHit, type Service } from '../state/people.js';
+import { gatewayIcon, isLocked, networkName, type Gateway } from '../state/gateways.js';
+import { PeopleSearch, type PeopleState, type PersonHit } from '../state/people.js';
 import type { AimDataForm } from './data-form.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -17,7 +18,11 @@ import './sheet.js';
  * "Find people": `FindPeopleSheet.qml`. The directory's own search form
  * (XEP-0055, whatever fields the service asks), the people it answers with,
  * and the other ways in beside it -- an invitation to hand over in person,
- * and each gateway the domain lists, reached through its commands.
+ * and each gateway the domain lists, with its network's icon, the name its
+ * disco identity gives and its presence status text under it. A gateway
+ * with commands (Telegram) opens the command sheet, and shows "Unlock" while
+ * its status says it is locked; one without (Matrix, SIP) opens New chat set
+ * to that network, since it is reached by typing an address.
  *
  * Picking a person opens the chat and asks for their presence, which is what
  * starting a conversation with a stranger is here (docs/discovery.md).
@@ -55,6 +60,21 @@ export class AimFindPeopleSheet extends LitElement {
 
             .rows .icon {
                 color: var(--text-dim);
+            }
+
+            .rows li.with-side {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .rows li.with-side > .pick {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .rows .side {
+                flex: none;
             }
         `,
     ];
@@ -139,6 +159,15 @@ export class AimFindPeopleSheet extends LitElement {
                     </button>
                 </li>
                 ${search.gateways.map((g) => this.#gateway(g))}
+                <li>
+                    <button class="pick transports" @click=${() => this.#elsewhere('transports', {})}>
+                        ${icon('openInNew')}
+                        <span class="two">
+                            <span class="l1">Transports…</span>
+                            <span class="l2">Every network this server reaches, and what each lists</span>
+                        </span>
+                    </button>
+                </li>
             </ul>
         </aim-sheet>`;
     }
@@ -157,20 +186,44 @@ export class AimFindPeopleSheet extends LitElement {
         </li>`;
     }
 
-    #gateway(g: Service) {
-        const label = g.type === 'telegram' ? 'Telegram: link your account…' : `${g.name || g.jid} gateway…`;
-        return html`<li>
+    /**
+     * One gateway row. The title is the identity's name, or the network's
+     * when the service gave none; the subtitle its presence status text, else
+     * its JID. Where it leads depends on what it offers: commands, or an
+     * address to type.
+     */
+    #gateway(g: Gateway) {
+        const network = networkName(g.kind);
+        const title = g.name && g.name !== network ? `${g.name} (${network})…` : `${network}…`;
+        const locked = isLocked(g.status);
+        return html`<li class=${locked ? 'with-side' : ''}>
             <button
                 class="pick gateway"
-                @click=${() => this.#elsewhere('adhoc', { jid: g.jid, name: g.name })}
+                data-kind=${g.kind}
+                data-jid=${g.jid}
+                @click=${() => this.#openGateway(g)}
             >
-                ${icon('openInNew')}
+                ${icon(gatewayIcon(g.kind))}
                 <span class="two">
-                    <span class="l1">${label}</span>
-                    <span class="l2">${g.jid}</span>
+                    <span class="l1">${title}</span>
+                    <span class="l2 status">${g.status || g.jid}</span>
                 </span>
             </button>
+            ${locked
+                ? html`<button
+                      class="btn btn--quiet side unlock"
+                      title="Unlock your ${network} session"
+                      @click=${() => this.#elsewhere('adhoc', { jid: g.jid, name: g.name || network, node: 'unlock' })}
+                  >
+                      Unlock
+                  </button>`
+                : nothing}
         </li>`;
+    }
+
+    #openGateway(g: Gateway) {
+        if (g.commands) this.#elsewhere('adhoc', { jid: g.jid, name: g.name || networkName(g.kind) });
+        else this.#elsewhere('new-chat', { network: g.kind });
     }
 
     #submit = () => {
