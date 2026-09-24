@@ -6,6 +6,7 @@ import { backupControl, defaultBackupName, type BackupControl } from '../state/b
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { t } from '../i18n/index.js';
 import './sheet.js';
 
 /**
@@ -93,10 +94,10 @@ export class AimBackupSheet extends LitElement {
         const pick = (format: BackupFormat) => () => {
             if (!b.busy) this.format = format;
         };
-        return html`<aim-sheet heading="Back up">
+        return html`<aim-sheet heading=${t('Back up')}>
             <form id="backup" @submit=${this.#run}>
                 <fieldset class="field format">
-                    <legend class="top">What to write</legend>
+                    <legend class="top">${t('What to write')}</legend>
                     <label class="choice">
                         <input
                             id="backup-sealed"
@@ -106,7 +107,7 @@ export class AimBackupSheet extends LitElement {
                             ?disabled=${b.busy}
                             @change=${pick('sealed')}
                         />
-                        Encrypted backup (.aimbak)
+                        ${t('Encrypted backup (.aimbak)')}
                     </label>
                     <label class="choice">
                         <input
@@ -117,7 +118,7 @@ export class AimBackupSheet extends LitElement {
                             ?disabled=${b.busy}
                             @change=${pick('plain')}
                         />
-                        Portable document (.xml), for other XMPP software
+                        ${t('Portable document (.xml), for other XMPP software')}
                     </label>
                 </fieldset>
                 ${plain
@@ -129,22 +130,23 @@ export class AimBackupSheet extends LitElement {
                                   ?disabled=${b.busy}
                                   @change=${(e: Event) => (this.passwords = (e.target as HTMLInputElement).checked)}
                               />
-                              Include account passwords
+                              ${t('Include account passwords')}
                           </label>
                           <p class="caption">
-                              Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can
-                              import. It is not encrypted: anyone who gets the file can read everything in it, including your
-                              passwords unless they are left out.
+                              ${t(
+                                  'Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless they are left out.',
+                              )}
                           </p>`
                     : html`<p class="caption">
-                          Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase
-                          set here, on this device or another; there is no way to recover it if the passphrase is lost.
+                          ${t(
+                              'Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set here, on this device or another; there is no way to recover it if the passphrase is lost.',
+                          )}
                       </p>`}
-                ${b.available ? nothing : html`<p class="error" role="alert">Backups are not available in this build.</p>`}
+                ${b.available ? nothing : html`<p class="error" role="alert">${t('Backups are not available in this build.')}</p>`}
                 ${plain
                     ? nothing
                     : html`<div class="field">
-                              <label class="top" for="backup-passphrase">Passphrase</label>
+                              <label class="top" for="backup-passphrase">${t('Passphrase')}</label>
                               <input
                                   id="backup-passphrase"
                                   type="password"
@@ -155,7 +157,7 @@ export class AimBackupSheet extends LitElement {
                               />
                           </div>
                           <div class="field">
-                              <label class="top" for="backup-confirm">Repeat the passphrase</label>
+                              <label class="top" for="backup-confirm">${t('Repeat the passphrase')}</label>
                               <input
                                   id="backup-confirm"
                                   type="password"
@@ -166,31 +168,31 @@ export class AimBackupSheet extends LitElement {
                                   @input=${(e: Event) => (this.confirmation = (e.target as HTMLInputElement).value)}
                               />
                           </div>`}
-                ${mismatch ? html`<p class="caption mismatch">The two do not match yet.</p>` : nothing}
+                ${mismatch ? html`<p class="caption mismatch">${t('The two do not match yet.')}</p>` : nothing}
                 ${b.error ? html`<p class="error" role="alert">${b.error}</p>` : nothing}
                 ${b.busy
-                    ? html`<p class="caption progress" role="status">Writing ${defaultBackupName(new Date(), this.format)}…</p>`
+                    ? html`<p class="caption progress" role="status">${t('Writing {file}…', { file: defaultBackupName(new Date(), this.format) })}</p>`
                     : nothing}
             </form>
-            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>Cancel</button>
-            <button slot="actions" class="btn export" form="backup" type="submit" ?disabled=${!ok}>Back up</button>
+            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
+            <button slot="actions" class="btn export" form="backup" type="submit" ?disabled=${!ok}>${t('Back up')}</button>
         </aim-sheet>`;
     }
 
     #summary() {
         const b = this.#backup!;
         const r = b.result!;
-        const where = b.savedTo ? `Saved to ${b.savedTo}.` : 'Saved to your downloads.';
-        return html`<aim-sheet heading="Backed up">
+        const where = b.savedTo ? t('Saved to {path}.', { path: b.savedTo }) : t('Saved to your downloads.');
+        return html`<aim-sheet heading=${t('Backed up')}>
             <p class="result" role="status">
                 <strong>${b.savedAs || defaultBackupName(new Date(), this.format)}</strong>, ${sizeText(r.bytes)}. ${where}
                 ${r.accounts.length
                     ? html`<ul class="accounts">
                           ${r.accounts.map((a) => html`<li>${a}</li>`)}
                       </ul>`
-                    : html`<span class="caption">No account is in it.</span>`}
+                    : html`<span class="caption">${t('No account is in it.')}</span>`}
             </p>
-            <button slot="actions" class="btn" @click=${this.#close}>Done</button>
+            <button slot="actions" class="btn" @click=${this.#close}>${t('Done')}</button>
         </aim-sheet>`;
     }
 
@@ -210,9 +212,9 @@ export class AimBackupSheet extends LitElement {
 
 /** Bytes for a human: the unit that keeps the number short. */
 export function sizeText(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes < 1024) return t('{n} B', { n: bytes });
+    if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
+    return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1) });
 }
 
 registerSheet('backup', (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);

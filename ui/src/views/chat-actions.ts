@@ -6,6 +6,7 @@ import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
+import { t } from '../i18n/index.js';
 import './sheets/forward.js';
 import './sheets/message-xml.js';
 
@@ -77,9 +78,9 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
 
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
     const ok = await store.ui.confirm({
-        title: 'Delete message',
-        text: 'Delete this message? This cannot be undone.',
-        confirm: 'Delete',
+        title: t('Delete message'),
+        text: t('Delete this message? This cannot be undone.'),
+        confirm: t('Delete'),
         danger: true,
     });
     if (ok) store.api.messageRetract(acc, chat, m.timestamp);
@@ -98,21 +99,21 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
     const live = !m.retracted;
     const picked = pickedText();
     return [
-        live && { label: 'Reply', icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
+        live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
         live && {
-            label: 'Forward…',
+            label: t('Forward…'),
             icon: 'send',
             run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp }),
         },
-        !!picked && { label: 'Copy selection', icon: 'contentCopy', run: () => void store.ui.copy(picked) },
+        !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
         live && {
-            label: picked ? 'Copy message' : 'Copy',
+            label: picked ? t('Copy message') : t('Copy'),
             icon: 'contentCopy',
             run: () => void store.ui.copy(label(m)),
         },
         live &&
             !selection(store).has(m.timestamp) && {
-                label: 'Select',
+                label: t('Select'),
                 icon: 'check',
                 run: () => selection(store).toggle(m),
             },
@@ -120,18 +121,18 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
 });
 
 contribute('message', 200, ({ acc, chat, message: m }, store) => [
-    canEdit(m) && { label: 'Edit', icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
+    canEdit(m) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
     canDelete(m, chat) && {
-        label: 'Delete',
+        label: t('Delete'),
         danger: true,
         run: () => void confirmDelete(store, acc, chat.jid, m),
     },
 ]);
 
 contribute('message', 300, ({ acc, chat, message: m }, store) => [
-    canRetry(m) && { label: 'Retry', icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
+    canRetry(m) && { label: t('Retry'), icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
     canResendPlain(m) && {
-        label: 'Send without encryption',
+        label: t('Send without encryption'),
         icon: 'lockOpen',
         run: () => store.api.messageResend(acc, chat.jid, m.timestamp, true),
     },
@@ -145,16 +146,16 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
 contribute('message', 400, ({ message: m }, store) => {
     const atts = messageAttachments(m);
     return atts.flatMap((a, i) => {
-        const t = store.state.transfers[a.url];
-        const what = atts.length > 1 ? ` (${a.name || `file ${i + 1}`})` : '';
+        const tr = store.state.transfers[a.url];
+        const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
         return [
-            t?.state === 'done' && {
-                label: `Delete from cache${what}`,
+            tr?.state === 'done' && {
+                label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
                 separator: i === 0,
                 run: () => void store.uncacheAttachment(a.url),
             },
-            t?.state === 'active' && {
-                label: `Cancel download${what}`,
+            tr?.state === 'active' && {
+                label: what ? t('Cancel download ({what})', { what }) : t('Cancel download'),
                 icon: 'close',
                 separator: i === 0,
                 run: () => store.cancelDownload(a.url),
@@ -165,11 +166,11 @@ contribute('message', 400, ({ message: m }, store) => {
 
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
 contribute('message', 900, ({ acc, chat, message: m }, store) => [
-    { label: 'View XML', icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
+    { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
 ]);
 
 contribute('chat-header', 50, (_ctx, store) => [
-    { label: 'Search this chat', icon: 'search', run: () => chatSearch(store).open() },
+    { label: t('Search this chat'), icon: 'search', run: () => chatSearch(store).open() },
 ]);
 
 /** Ctrl+F searches the open chat; with none open the key is left to the list. */

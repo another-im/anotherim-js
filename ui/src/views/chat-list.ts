@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { byPin, chatActions, roomStatusLine } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { shortJid, stamp } from './format.js';
+import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { openMenu } from './menus.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -220,9 +221,9 @@ export class AimChatList extends LitElement {
             >
                 <aim-avatar style="--size:32px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
                 <span class="state state--${tone}"></span>
-                <span class="sr-only">Accounts</span>
+                <span class="sr-only">${t('Accounts')}</span>
             </button>
-            <span class="heading"><strong>Chats</strong><span>${acc}</span></span>
+            <span class="heading"><strong>${t('Chats')}</strong><span>${acc}</span></span>
         </div>`;
     }
 
@@ -231,12 +232,12 @@ export class AimChatList extends LitElement {
         return html`
             <header>
                 ${this.acc ? this.#title() : nothing}
-                <label class="sr-only" for="chat-filter">Filter conversations</label>
+                <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <input
                     id="chat-filter"
                     class="search"
                     type="search"
-                    placeholder="Search conversations"
+                    placeholder=${t('Search conversations')}
                     .value=${this.filter}
                     @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                     @keydown=${this.#filterKey}
@@ -245,13 +246,13 @@ export class AimChatList extends LitElement {
             <div class="scroll">
                 ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
                 ${rows.length
-                    ? html`${this.store && this.filter ? html`<div class="section">Chats</div>` : nothing}
+                    ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul>
                               ${rows.map((c) => this.#row(c))}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
-                      : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+                      : html`<p class="empty">${this.chats.length ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
@@ -292,13 +293,13 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name ${tone}">${name}</span>
-                        ${c.kind === 'muc3' ? html`<span class="kind" title="Channel">${icon('group', 11)}Channel</span>` : nothing}
+                        ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                     </span>
                     <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">
                     <span class="marks">
-                        ${c.pinned ? html`<span class="pin" title="Pinned">${icon('pushPin', 14)}</span>` : nothing}
+                        ${c.pinned ? html`<span class="pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         <span class="when">${stamp(c.last_activity)}</span>
                     </span>
                     ${c.unread

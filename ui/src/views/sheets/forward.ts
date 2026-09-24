@@ -5,6 +5,7 @@ import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
 import { shortJid } from '../format.js';
 import { registerSheet } from './registry.js';
+import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
 /**
@@ -66,7 +67,7 @@ export class AimForwardSheet extends LitElement {
 
     override render() {
         const targets = this.store.state.chats.filter((c) => c.jid !== this.chat);
-        return html`<aim-sheet heading="Forward to" style="--sheet-width: 380px">
+        return html`<aim-sheet heading=${t('Forward to')} style="--sheet-width: 380px">
             ${targets.length
                 ? html`<ul>
                       ${targets.map(
@@ -78,8 +79,8 @@ export class AimForwardSheet extends LitElement {
                           </li>`,
                       )}
                   </ul>`
-                : html`<p class="dim">No other chats yet.</p>`}
-            <button slot="actions" class="btn btn--quiet" @click=${this.close}>Cancel</button>
+                : html`<p class="dim">${t('No other chats yet.')}</p>`}
+            <button slot="actions" class="btn btn--quiet" @click=${this.close}>${t('Cancel')}</button>
         </aim-sheet>`;
     }
 

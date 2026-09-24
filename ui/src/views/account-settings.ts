@@ -9,6 +9,7 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, infoRow, noteRow, settingsStyles } from './settings-rows.js';
 import { shortJid } from './format.js';
+import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import './avatar.js';
 import './qr-code.js';
@@ -336,21 +337,21 @@ export class AimAccountSettings extends LitElement {
     override render() {
         const s = this.#settings;
         if (!s) return nothing;
-        return html`<aim-sheet heading="Account details">
+        return html`<aim-sheet heading=${t('Account details')}>
             <div class="settings">
                 ${this.#profileCard(s)} ${this.#accountCard(s)} ${this.#encryptionCard()} ${this.#linkDeviceCard()}
                 ${this.#dangerCard()}
             </div>
             <div class="actions" slot="actions">
                 <span class="status ${s.statusError ? 'error' : ''}" role="status">${s.status}</span>
-                <button type="button" class="btn btn--quiet cancel" @click=${() => this.done()}>Cancel</button>
+                <button type="button" class="btn btn--quiet cancel" @click=${() => this.done()}>${t('Cancel')}</button>
                 <button
                     type="button"
                     class="btn save"
                     ?disabled=${!this.#dirty || s.saving}
                     @click=${() => this.#save()}
                 >
-                    ${s.saving ? 'Saving' : 'Save'}
+                    ${s.saving ? t('Saving') : t('Save')}
                 </button>
             </div>
         </aim-sheet>`;
@@ -361,13 +362,13 @@ export class AimAccountSettings extends LitElement {
         const v = this.#values;
         const busy = s.avatarBusy;
         const hasAvatar = this.store.avatars.hashFor(this.acc, this.acc) !== '';
-        return card({ title: 'Profile', cls: 'profile', onSubmit: this.#submitNick }, [
+        return card({ title: t('Profile'), cls: 'profile', onSubmit: this.#submitNick }, [
             blockRow(
                 html`<div class="picture ${busy ? 'busy' : ''}">
                         <button
                             class="tap"
                             type="button"
-                            title="Choose a picture"
+                            title=${t('Choose a picture')}
                             ?disabled=${busy}
                             @click=${this.#choose}
                         >
@@ -379,19 +380,19 @@ export class AimAccountSettings extends LitElement {
                                   <button
                                       type="button"
                                       class="set-avatar"
-                                      title="Choose a picture"
+                                      title=${t('Choose a picture')}
                                       @click=${this.#choose}
                                   >
-                                      ${icon('image', 20)}<span class="sr-only">Choose a picture</span>
+                                      ${icon('image', 20)}<span class="sr-only">${t('Choose a picture')}</span>
                                   </button>
                                   ${hasAvatar
                                       ? html`<button
                                             type="button"
                                             class="remove-avatar"
-                                            title="Remove the picture"
+                                            title=${t('Remove the picture')}
                                             @click=${() => s.clearAvatar()}
                                         >
-                                            ${icon('close', 20)}<span class="sr-only">Remove the picture</span>
+                                            ${icon('close', 20)}<span class="sr-only">${t('Remove the picture')}</span>
                                         </button>`
                                       : nothing}
                               </div>`}
@@ -416,22 +417,22 @@ export class AimAccountSettings extends LitElement {
                     ${this.editingNick
                         ? html`<input
                               id="nick"
-                              aria-label="Your name"
-                              placeholder="Your name"
+                              aria-label=${t('Your name')}
+                              placeholder=${t('Your name')}
                               .value=${v.nick}
                               @input=${(e: Event) => (this.nick = (e.target as HTMLInputElement).value)}
                           />`
-                        : html`<span class="nick-text ${v.nick ? '' : 'unset'}">${v.nick || 'Not set'}</span>`}
-                    <span class="sub">Your name, as others see it.</span>
+                        : html`<span class="nick-text ${v.nick ? '' : 'unset'}">${v.nick || t('Not set')}</span>`}
+                    <span class="sub">${t('Your name, as others see it.')}</span>
                 </span>
                 <button
                     type="button"
                     class="pencil"
-                    title="Edit your name"
+                    title=${t('Edit your name')}
                     aria-pressed=${this.editingNick ? 'true' : 'false'}
                     @click=${this.#toggleNick}
                 >
-                    ${icon('edit', 20)}<span class="sr-only">Edit your name</span>
+                    ${icon('edit', 20)}<span class="sr-only">${t('Edit your name')}</span>
                 </button>
             </div>`,
         ]);
@@ -443,15 +444,15 @@ export class AimAccountSettings extends LitElement {
         const advanced = this.advanced || !!s.websocketUrl;
         return card(
             {
-                title: 'Account',
+                title: t('Account'),
                 cls: 'account',
                 onSubmit: this.#submit,
                 tail: html`<button type="submit" hidden></button>`,
             },
             [
-                infoRow({ label: 'XMPP address', value: html`<span class="jid">${this.acc}</span>` }),
+                infoRow({ label: t('XMPP address'), value: html`<span class="jid">${this.acc}</span>` }),
                 fieldRow({
-                    label: 'Password',
+                    label: t('Password'),
                     htmlFor: 'password',
                     control: html`<input
                         id="password"
@@ -462,10 +463,10 @@ export class AimAccountSettings extends LitElement {
                     />`,
                 }),
                 fieldRow({
-                    label: 'Custom server',
+                    label: t('Custom server'),
                     htmlFor: 'host',
                     cls: 'custom-server',
-                    hint: 'Optional. Leave empty to find the server from the domain.',
+                    hint: t('Optional. Leave empty to find the server from the domain.'),
                     control: html`<input
                             id="host"
                             type="text"
@@ -477,7 +478,7 @@ export class AimAccountSettings extends LitElement {
                         />
                         <div class="pair">
                             <label>
-                                <span class="label">Port</span>
+                                <span class="label">${t('Port')}</span>
                                 <input
                                     id="port"
                                     type="number"
@@ -490,7 +491,7 @@ export class AimAccountSettings extends LitElement {
                                 />
                             </label>
                             <label>
-                                <span class="label">Encryption</span>
+                                <span class="label">${t('Encryption')}</span>
                                 <select
                                     id="tls"
                                     .value=${v.directTls ? 'direct' : 'starttls'}
@@ -498,15 +499,15 @@ export class AimAccountSettings extends LitElement {
                                         (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
                                 >
                                     <option value="starttls" ?selected=${!v.directTls}>STARTTLS</option>
-                                    <option value="direct" ?selected=${v.directTls}>Direct TLS</option>
+                                    <option value="direct" ?selected=${v.directTls}>${t('Direct TLS')}</option>
                                 </select>
                             </label>
                         </div>`,
                 }),
                 actionRow({
                     id: 'advanced',
-                    title: 'Advanced',
-                    subtitle: 'A WebSocket endpoint, used instead of the host above.',
+                    title: t('Advanced'),
+                    subtitle: t('A WebSocket endpoint, used instead of the host above.'),
                     expanded: advanced,
                     controls: 'advanced-fields',
                     onClick: () => (this.advanced = !advanced),
@@ -514,9 +515,9 @@ export class AimAccountSettings extends LitElement {
                 advanced
                     ? fieldRow({
                           id: 'advanced-fields',
-                          label: 'WebSocket URL',
+                          label: t('WebSocket URL'),
                           htmlFor: 'websocket-url',
-                          hint: 'Optional. Used instead of the host above when given.',
+                          hint: t('Optional. Used instead of the host above when given.'),
                           control: html`<input
                               id="websocket-url"
                               type="url"
@@ -529,7 +530,7 @@ export class AimAccountSettings extends LitElement {
                       })
                     : nothing,
                 this.#connectionDirty
-                    ? noteRow('Takes effect the next time this account connects.', { cls: 'next-connect' })
+                    ? noteRow(t('Takes effect the next time this account connects.'), { cls: 'next-connect' })
                     : nothing,
             ],
         );
@@ -538,9 +539,9 @@ export class AimAccountSettings extends LitElement {
     #encryptionCard() {
         return card(
             {
-                title: 'Encryption',
+                title: t('Encryption'),
                 cls: 'encryption',
-                desc: "This device's OMEMO key, the account's other devices, and how far each is trusted.",
+                desc: t("This device's OMEMO key, the account's other devices, and how far each is trusted."),
             },
             [blockRow(html`<aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.acc} own></aim-trust-list>`)],
         );
@@ -557,27 +558,26 @@ export class AimAccountSettings extends LitElement {
         const { link, busy, error } = this.link;
         return card(
             {
-                title: 'Link a device',
+                title: t('Link a device'),
                 cls: 'link-device',
-                desc: 'Sign this account in on another device without typing the password there.',
+                desc: t('Sign this account in on another device without typing the password there.'),
             },
             [
                 link
                     ? blockRow(
                           html`<div class="qr"><aim-qr-code .value=${link.uri}></aim-qr-code></div>
-                              <label class="sr-only" for="link-device-uri">Device link</label>
+                              <label class="sr-only" for="link-device-uri">${t('Device link')}</label>
                               <input id="link-device-uri" class="link-text" type="text" readonly .value=${link.uri} />
                               <p class="link-note">
-                                  Scan this with the other device's another.im within five minutes; it signs in
-                                  without your password.
+                                  ${t("Scan this with the other device's another.im within five minutes; it signs in without your password.")}
                               </p>
                               <div class="link-row">
                                   <button
                                       type="button"
                                       class="btn btn--quiet copy-link"
-                                      @click=${() => this.store.ui.copy(link.uri, 'Link copied')}
+                                      @click=${() => this.store.ui.copy(link.uri, t('Link copied'))}
                                   >
-                                      Copy
+                                      ${t('Copy')}
                                   </button>
                                   <button
                                       type="button"
@@ -585,14 +585,14 @@ export class AimAccountSettings extends LitElement {
                                       ?disabled=${busy}
                                       @click=${() => this.#linkCode?.create()}
                                   >
-                                      New code
+                                      ${t('New code')}
                                   </button>
                               </div>`,
                           'link-code',
                       )
                     : actionRow({
-                          title: busy ? 'Asking the server…' : 'Link a device',
-                          subtitle: 'Shows a code for the other device to scan.',
+                          title: busy ? t('Asking the server…') : t('Link a device'),
+                          subtitle: t('Shows a code for the other device to scan.'),
                           cls: 'make-link',
                           disabled: busy,
                           onClick: () => this.#linkCode?.create(),
@@ -611,22 +611,22 @@ export class AimAccountSettings extends LitElement {
     #dangerCard() {
         const accounts = this.#accounts!;
         const enabled = accounts.enabled(this.acc);
-        return card({ title: 'Danger zone', cls: 'danger' }, [
+        return card({ title: t('Danger zone'), cls: 'danger' }, [
             actionRow({
-                title: enabled ? 'Disable account' : 'Enable account',
+                title: enabled ? t('Disable account') : t('Enable account'),
                 subtitle: enabled
-                    ? 'Stays on this device with its messages, but does not connect.'
-                    : 'Connects again the next time another.im starts, and now.',
+                    ? t('Stays on this device with its messages, but does not connect.')
+                    : t('Connects again the next time another.im starts, and now.'),
                 cls: 'toggle-enabled',
-                trailing: { button: enabled ? 'Disable' : 'Enable' },
+                trailing: { button: enabled ? t('Disable') : t('Enable') },
                 onClick: () => (enabled ? accounts.disable(this.acc) : accounts.enable(this.acc)),
             }),
             actionRow({
-                title: 'Remove account…',
-                subtitle: 'Deletes its local cache on this device. The account itself stays on the server.',
+                title: t('Remove account…'),
+                subtitle: t('Deletes its local cache on this device. The account itself stays on the server.'),
                 cls: 'remove-account',
                 danger: true,
-                trailing: { button: 'Remove' },
+                trailing: { button: t('Remove') },
                 onClick: () => void this.#remove(),
             }),
         ]);
@@ -689,9 +689,9 @@ registerSheet(
 /** Removing drops the account's local cache, so it is asked about first. */
 function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
-        title: 'Remove account',
-        text: `Remove ${acc}? This deletes its local cache.`,
-        confirm: 'Remove',
+        title: t('Remove account'),
+        text: t('Remove {acc}? This deletes its local cache.', { acc }),
+        confirm: t('Remove'),
         danger: true,
     });
 }
@@ -705,16 +705,16 @@ contribute('account', 100, ({ acc }, store) => {
     const enabled = accounts.enabled(acc);
     return [
         {
-            label: 'Account details…',
+            label: t('Account details…'),
             icon: 'edit',
             run: () => store.ui.open('account-settings', { acc }),
         },
         {
-            label: enabled ? 'Disable' : 'Enable',
+            label: enabled ? t('Disable') : t('Enable'),
             run: () => (enabled ? accounts.disable(acc) : accounts.enable(acc)),
         },
         {
-            label: 'Remove…',
+            label: t('Remove…'),
             icon: 'close',
             danger: true,
             separator: true,

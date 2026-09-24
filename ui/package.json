@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json && vite build",
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n:extract": "node ../tools/i18n-extract.mjs",
+    "i18n:check": "node ../tools/i18n-extract.mjs --check"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",

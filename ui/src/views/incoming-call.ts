@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices } from '../state/call-devices.js';
+import { t } from '../i18n/index.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -178,12 +179,15 @@ export class AimCallHost extends LitElement {
     }
 
     #dialog(c: Call, several: boolean) {
-        const lead = c.video ? 'Incoming video call from' : 'Incoming call from';
+        const lead = c.video ? t('Incoming video call from') : t('Incoming call from');
+        const label = c.video
+            ? t('Incoming video call from {peer}', { peer: c.peer })
+            : t('Incoming call from {peer}', { peer: c.peer });
         return html`<div
             class="dialog"
             role="alertdialog"
             aria-modal="true"
-            aria-label=${`${lead} ${c.peer}`}
+            aria-label=${label}
             tabindex="-1"
             data-sid=${c.sid}
             @click=${(e: Event) => e.stopPropagation()}
@@ -197,13 +201,13 @@ export class AimCallHost extends LitElement {
             <aim-avatar style="--size:56px" .acc=${c.acc} .jid=${c.peer} .name=${shortJid(c.peer)}></aim-avatar>
             <span class="lead">${lead}</span>
             <span class="peer" title=${c.peer}>${c.peer}</span>
-            ${several ? html`<span class="to">to ${c.acc}</span>` : nothing}
+            ${several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
             <div class="buttons">
                 <button class="cbtn answer" @click=${() => this.#answer(c)}>
-                    <span class="disc">${icon('call', 24)}</span><span>Answer</span>
+                    <span class="disc">${icon('call', 24)}</span><span>${t('Answer')}</span>
                 </button>
                 <button class="cbtn decline" @click=${() => this.#reject(c)}>
-                    <span class="disc">${icon('callEnd', 24)}</span><span>Decline</span>
+                    <span class="disc">${icon('callEnd', 24)}</span><span>${t('Decline')}</span>
                 </button>
             </div>
         </div>`;

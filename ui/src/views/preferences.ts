@@ -15,6 +15,7 @@ import {
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
 import { choosePalette, currentPalette, cyclePalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
@@ -29,31 +30,43 @@ import './sheet.js';
 onStoreOpen((store) => void preferences(store).refresh());
 
 contribute('app', 100, (_ctx, store) => [
-    { label: 'Preferences…', icon: 'edit', run: () => store.ui.open('preferences') },
+    { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
 ]);
 
 // Every window cycles the palettes, as `AppWindow.qml`'s Shortcut does.
 shortcut('Ctrl+T', () => cyclePalette());
 
+// Built at import time, which is fine: main.ts has the catalogue in force
+// before any view module is evaluated, and a new pick reloads the page.
 const AUTOFETCH_OPTIONS = [
-    { label: 'Everyone', value: 'everyone' },
-    { label: 'Contacts', value: 'contacts' },
-    { label: 'Never', value: 'never' },
+    { label: t('Everyone'), value: 'everyone' },
+    { label: t('Contacts'), value: 'contacts' },
+    { label: t('Never'), value: 'never' },
 ];
 
 const MAX_OPTIONS = [
-    { label: '1 MB', value: '1048576' },
-    { label: '5 MB', value: '5242880' },
-    { label: '25 MB', value: '26214400' },
-    { label: 'Unlimited', value: '0' },
+    { label: t('1 MB'), value: '1048576' },
+    { label: t('5 MB'), value: '5242880' },
+    { label: t('25 MB'), value: '26214400' },
+    { label: t('Unlimited'), value: '0' },
 ];
 
 const TIMEOUT_OPTIONS = [
-    { label: 'Leaving the app', value: 0 },
-    { label: '1 minute', value: 60 },
-    { label: '5 minutes', value: 300 },
-    { label: '15 minutes', value: 900 },
-    { label: 'Only at start', value: -1 },
+    { label: t('Leaving the app'), value: 0 },
+    { label: t('1 minute'), value: 60 },
+    { label: t('5 minutes'), value: 300 },
+    { label: t('15 minutes'), value: 900 },
+    { label: t('Only at start'), value: -1 },
+];
+
+/**
+ * "System default" first, then the seven languages each named in itself,
+ * never translated: a reader who cannot read the current language finds
+ * their own by its own name.
+ */
+const LANGUAGE_OPTIONS: ReadonlyArray<{ label: string; value: Language | '' }> = [
+    { label: t('System default'), value: '' },
+    ...SUPPORTED.map((l) => ({ label: LANGUAGE_NAMES[l], value: l })),
 ];
 
 /**
@@ -62,12 +75,12 @@ const TIMEOUT_OPTIONS = [
  * same six.
  */
 const LEVEL_OPTIONS = [
-    { label: 'Verbose', value: 'verbose' },
-    { label: 'Debug', value: 'debug' },
-    { label: 'Info', value: 'info' },
-    { label: 'Warning', value: 'warning' },
-    { label: 'Error', value: 'error' },
-    { label: 'Off', value: 'none' },
+    { label: t('Verbose'), value: 'verbose' },
+    { label: t('Debug'), value: 'debug' },
+    { label: t('Info'), value: 'info' },
+    { label: t('Warning'), value: 'warning' },
+    { label: t('Error'), value: 'error' },
+    { label: t('Off'), value: 'none' },
 ];
 
 /**
@@ -142,7 +155,7 @@ export class AimPreferences extends LitElement {
     override render() {
         const p = this.#prefs;
         if (!p) return nothing;
-        return html`<aim-sheet heading="Preferences">
+        return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
                 ${this.#appearance()} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
@@ -158,55 +171,81 @@ export class AimPreferences extends LitElement {
      */
     #appearance() {
         const follow = followsSystem();
+        // Markup inside a sentence: the placeholder is left unfilled and the
+        // translation split around it, so a language may put the key last.
+        const [beforeKey, afterKey] = t('{key} cycles the palettes.').split('{key}');
         return card(
             {
-                title: 'Appearance',
+                title: t('Appearance'),
                 cls: 'appearance',
-                desc: html`Kept in this browser. <kbd>Ctrl+T</kbd> cycles the palettes.`,
+                desc: html`${t('Kept in this browser.')} ${beforeKey}<kbd>Ctrl+T</kbd>${afterKey}`,
             },
             [
                 toggleRow({
-                    title: 'Follow the system',
+                    title: t('Follow the system'),
                     subtitle: follow
-                        ? 'A light palette by day and a dark one by night, as the system asks.'
-                        : 'Pick a swatch below to choose by hand; turn this on to follow the system again.',
+                        ? t('A light palette by day and a dark one by night, as the system asks.')
+                        : t('Pick a swatch below to choose by hand; turn this on to follow the system again.'),
                     checked: follow,
                     cls: 'follow-system',
                     onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
                 }),
                 blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+                choiceRow({
+                    title: t('Language'),
+                    subtitle: t('System default is {language}. The page reloads to change.', {
+                        language: LANGUAGE_NAMES[systemLanguage()],
+                    }),
+                    name: 'language',
+                    options: LANGUAGE_OPTIONS,
+                    value: storedLanguage() ?? '',
+                    control: 'select',
+                    onPick: (v) => this.#pickLanguage(v),
+                }),
             ],
         );
     }
 
+    /*
+     * Kept, then the page is reloaded rather than re-rendered: every template
+     * already on screen holds the strings it was given, and labels built at
+     * import time (the option lists above) would keep theirs. A reload is
+     * honest and instant; `main.ts` reads the pick before it imports a view.
+     */
+    #pickLanguage(v: Language | '') {
+        if (v === (storedLanguage() ?? '')) return;
+        chooseLanguage(v || null);
+        location.reload();
+    }
+
     #chats(p: Preferences) {
-        return card({ title: 'Chats', cls: 'chats' }, [
+        return card({ title: t('Chats'), cls: 'chats' }, [
             toggleRow({
-                title: 'Show avatars in chats',
-                subtitle: 'One picture per run of messages from the same person.',
+                title: t('Show avatars in chats'),
+                subtitle: t('One picture per run of messages from the same person.'),
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
             }),
             choiceRow({
-                title: 'Fetch images from',
-                subtitle: 'What may be fetched without asking. Shared by every account.',
+                title: t('Fetch images from'),
+                subtitle: t('What may be fetched without asking. Shared by every account.'),
                 name: 'autofetch',
                 options: AUTOFETCH_OPTIONS,
                 value: p.get(AUTOFETCH),
                 onPick: (v) => p.set(AUTOFETCH, v),
             }),
             choiceRow({
-                title: 'Largest image fetched',
-                subtitle: 'A picture over the limit waits for a tap instead.',
+                title: t('Largest image fetched'),
+                subtitle: t('A picture over the limit waits for a tap instead.'),
                 name: 'autofetch-max',
                 options: MAX_OPTIONS,
                 value: p.get(AUTOFETCH_MAX),
                 onPick: (v) => p.set(AUTOFETCH_MAX, v),
             }),
             actionRow({
-                title: 'Notifications…',
-                subtitle: 'What this browser may show, and push while the page is closed.',
+                title: t('Notifications…'),
+                subtitle: t('What this browser may show, and push while the page is closed.'),
                 cls: 'notifications',
                 onClick: () => this.store.ui.open('notifications'),
             }),
@@ -220,10 +259,10 @@ export class AimPreferences extends LitElement {
      */
     #calls() {
         if (this.store.state.mediaEngine !== 'native') return nothing;
-        return card({ title: 'Calls', cls: 'calls' }, [
+        return card({ title: t('Calls'), cls: 'calls' }, [
             infoRow({
-                label: 'Media engine',
-                subtitle: 'Calls run on libwebrtc.',
+                label: t('Media engine'),
+                subtitle: t('Calls run on libwebrtc.'),
                 value: 'libwebrtc',
                 cls: 'media-fixed',
             }),
@@ -233,34 +272,36 @@ export class AimPreferences extends LitElement {
     #privacy() {
         const lock = this.#lock!;
         if (!pinSupported()) {
-            return card({ title: 'Privacy and security', cls: 'lock' }, [
-                infoRow({ label: 'App lock', value: 'Not available' }),
+            return card({ title: t('Privacy and security'), cls: 'lock' }, [
+                infoRow({ label: t('App lock'), value: t('Not available') }),
                 noteRow(
-                    'A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.',
+                    t(
+                        'A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.',
+                    ),
                 ),
             ]);
         }
         const set = lock.pinSet;
         return card(
             {
-                title: 'Privacy and security',
+                title: t('Privacy and security'),
                 cls: 'lock',
                 desc: html`<span class="lock-status"
                     >${set
-                        ? 'A PIN is asked for when another.im starts and after it has been out of sight for a while.'
-                        : 'No PIN. Anyone at this browser can open your chats.'}</span
+                        ? t('A PIN is asked for when another.im starts and after it has been out of sight for a while.')
+                        : t('No PIN. Anyone at this browser can open your chats.')}</span
                 >`,
             },
             [
                 actionRow({
-                    title: set ? 'Change PIN…' : 'Set a PIN…',
-                    subtitle: set ? undefined : 'Asked for before your chats are shown.',
+                    title: set ? t('Change PIN…') : t('Set a PIN…'),
+                    subtitle: set ? undefined : t('Asked for before your chats are shown.'),
                     cls: 'set-pin',
                     onClick: () => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' }),
                 }),
                 set
                     ? choiceRow({
-                          title: 'Lock again after',
+                          title: t('Lock again after'),
                           name: 'lock-timeout',
                           options: TIMEOUT_OPTIONS,
                           value: lock.timeoutSeconds,
@@ -270,7 +311,7 @@ export class AimPreferences extends LitElement {
                     : nothing,
                 set
                     ? actionRow({
-                          title: 'Remove PIN…',
+                          title: t('Remove PIN…'),
                           cls: 'remove-pin',
                           danger: true,
                           onClick: () => this.store.ui.open('pin-setup', { mode: 'remove' }),
@@ -291,27 +332,29 @@ export class AimPreferences extends LitElement {
         const pending = status.startsWith('pending-');
         const value =
             status === ''
-                ? 'Checking…'
+                ? t('Checking…')
                 : status === 'plaintext' || status === 'pending-encrypt'
-                  ? 'Not encrypted'
-                  : 'Encrypted';
+                  ? t('Not encrypted')
+                  : t('Encrypted');
         const detail: Record<string, string> = {
-            plaintext:
+            plaintext: t(
                 'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
-            unlocked:
+            ),
+            unlocked: t(
                 'Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.',
-            'pending-encrypt': 'Encryption is set to be enabled the next time another.im starts.',
-            'pending-decrypt': 'Removing encryption is set to happen the next time another.im starts.',
+            ),
+            'pending-encrypt': t('Encryption is set to be enabled the next time another.im starts.'),
+            'pending-decrypt': t('Removing encryption is set to happen the next time another.im starts.'),
         };
         const action: Record<string, string> = {
-            plaintext: 'Encrypt local storage…',
-            unlocked: 'Remove encryption…',
-            'pending-encrypt': 'Cancel pending encryption',
-            'pending-decrypt': 'Cancel pending removal',
+            plaintext: t('Encrypt local storage…'),
+            unlocked: t('Remove encryption…'),
+            'pending-encrypt': t('Cancel pending encryption'),
+            'pending-decrypt': t('Cancel pending removal'),
         };
-        return card({ title: 'Storage and backup', cls: 'storage' }, [
+        return card({ title: t('Storage and backup'), cls: 'storage' }, [
             infoRow({
-                label: 'Messages and accounts on this device',
+                label: t('Messages and accounts on this device'),
                 value: html`<span class="storage-status">${value}</span>`,
                 subtitle: detail[status],
             }),
@@ -326,8 +369,8 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
             actionRow({
-                title: 'Back up…',
-                subtitle: 'Every account and message on this device in one encrypted file, for this device or another.',
+                title: t('Back up…'),
+                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
                 cls: 'backup',
                 onClick: () => this.store.ui.open('backup'),
             }),
@@ -344,11 +387,13 @@ export class AimPreferences extends LitElement {
         // passphrase is lost, the other gives up the protection.
         const encrypt = status === 'plaintext';
         const ok = await this.store.ui.confirm({
-            title: encrypt ? 'Encrypt local storage' : 'Remove encryption',
+            title: encrypt ? t('Encrypt local storage') : t('Remove encryption'),
             text: encrypt
-                ? 'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?'
-                : 'Local storage will be written back out as plaintext the next time another.im starts. Continue?',
-            confirm: 'Continue',
+                ? t(
+                      'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
+                  )
+                : t('Local storage will be written back out as plaintext the next time another.im starts. Continue?'),
+            confirm: t('Continue'),
             danger: !encrypt,
         });
         if (!ok) return;
@@ -361,25 +406,27 @@ export class AimPreferences extends LitElement {
         const fileLog = TauriTransport.available();
         return card(
             {
-                title: 'Diagnostics',
+                title: t('Diagnostics'),
                 cls: 'diagnostics',
-                desc: 'The log holds who you talk to, and can hold what you said. Only send it to someone you trust.',
+                desc: t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'),
             },
             [
                 fileLog
                     ? toggleRow({
-                          title: 'Write a log file',
-                          subtitle: 'Turn this on, do the thing that goes wrong, then send the log with your report.',
+                          title: t('Write a log file'),
+                          subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
                           checked: p.get(LOG_TO_FILE) !== '0',
                           cls: 'log-to-file',
                           onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
                       })
                     : nothing,
                 choiceRow({
-                    title: 'Log level',
-                    subtitle: `Debug and Verbose add every stanza the connection carries, message text included${
-                        fileLog ? '' : ", written to the browser's console"
-                    }.`,
+                    title: t('Log level'),
+                    subtitle: fileLog
+                        ? t('Debug and Verbose add every stanza the connection carries, message text included.')
+                        : t(
+                              "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
+                          ),
                     name: 'log-level',
                     options: LEVEL_OPTIONS,
                     value: p.get(LOG_LEVEL),
@@ -388,8 +435,8 @@ export class AimPreferences extends LitElement {
                 }),
                 p.nativeLogs
                     ? toggleRow({
-                          title: 'Log WebRTC internals',
-                          subtitle: 'For calls that will not connect. Very noisy, and it ignores the level above.',
+                          title: t('Log WebRTC internals'),
+                          subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
                           checked: p.get(LOG_NATIVE) !== '0',
                           cls: 'log-native',
                           onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
@@ -397,13 +444,13 @@ export class AimPreferences extends LitElement {
                     : nothing,
                 p.logPath
                     ? infoRow({
-                          label: 'Log file',
-                          subtitle: 'Tap to copy the path.',
+                          label: t('Log file'),
+                          subtitle: t('Tap to copy the path.'),
                           value: p.logPath,
                           mono: true,
                           cls: 'path',
-                          title: 'Copy the path',
-                          onClick: () => void this.store.ui.copy(p.logPath, 'Path copied'),
+                          title: t('Copy the path'),
+                          onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
                       })
                     : nothing,
             ],
@@ -411,11 +458,11 @@ export class AimPreferences extends LitElement {
     }
 
     #about() {
-        return card({ title: 'About', cls: 'about' }, [
-            infoRow({ label: 'Version', value: __APP_VERSION__, cls: 'version', mono: true }),
+        return card({ title: t('About'), cls: 'about' }, [
+            infoRow({ label: t('Version'), value: __APP_VERSION__, cls: 'version', mono: true }),
             infoRow({
-                label: 'Runs in',
-                value: TauriTransport.available() ? 'The desktop app' : 'This browser',
+                label: t('Runs in'),
+                value: TauriTransport.available() ? t('The desktop app') : t('This browser'),
                 cls: 'runs-in',
             }),
         ]);

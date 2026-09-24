@@ -1,0 +1,431 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    LANGUAGE_KEY,
+    LANGUAGE_NAMES,
+    SUPPORTED,
+    chooseLanguage,
+    currentLanguage,
+    detectLanguage,
+    formatLocale,
+    onLanguageChange,
+    preferredLanguage,
+    setLanguage,
+    storedLanguage,
+    t,
+    tn,
+} from '../src/i18n/index.js';
+import { callLength, clock, dayLabel, stamp } from '../src/views/format.js';
+
+/*
+ * The real catalogues are empty skeletons until a translator fills them, so
+ * the packs the runtime imports are replaced here with a few lines each. The
+ * runtime itself is not mocked: `setLanguage('ru')` goes through its own
+ * `import('./ru.json')`, which resolves to these.
+ */
+vi.mock('../src/i18n/ru.json', () => ({
+    default: {
+        Chats: 'Чаты',
+        Dismiss: '',
+        'Hello, {name}': '{name}, привет',
+        Today: 'Сегодня',
+        '{n} message': { one: '{n} сообщение', few: '{n} сообщения', many: '{n} сообщений', other: '{n} сообщения' },
+        '{n} file': { other: '{n} файлов' },
+        '{n} day': { one: '', few: '', many: '', other: '' },
+        '{h} h {m} min': '{h} ч {m} мин',
+    },
+}));
+vi.mock('../src/i18n/lv.json', () => ({
+    default: {
+        '{n} message': { zero: '{n} ziņu', one: '{n} ziņa', other: '{n} ziņas' },
+    },
+}));
+vi.mock('../src/i18n/lt.json', () => ({
+    default: {
+        '{n} message': { one: '{n} žinutė', few: '{n} žinutės', many: '{n} žinutės (many)', other: '{n} žinučių' },
+    },
+}));
+vi.mock('../src/i18n/et.json', () => ({
+    default: { Chats: 'Vestlused', Yesterday: 'Eile' },
+}));
+vi.mock('../src/i18n/fi.json', () => {
+    throw new Error('the fi pack is not here');
+});
+
+/** `navigator.languages` as a browser would report them. */
+function languages(list: string[]): () => void {
+    const nav = navigator as { languages: readonly string[] };
+    const before = Object.getOwnPropertyDescriptor(nav, 'languages');
+    Object.defineProperty(nav, 'languages', { value: list, configurable: true });
+    return () => {
+        if (before) Object.defineProperty(nav, 'languages', before);
+        else delete (nav as { languages?: unknown }).languages;
+    };
+}
+
+describe('i18n: the languages', () => {
+    it('names seven, each in itself', () => {
+        expect(SUPPORTED).toEqual(['en', 'et', 'lv', 'lt', 'uk', 'ru', 'fi']);
+        expect(SUPPORTED.map((l) => LANGUAGE_NAMES[l])).toEqual([
+            'English',
+            'Eesti',
+            'Latviešu',
+            'Lietuvių',
+            'Українська',
+            'Русский',
+            'Suomi',
+        ]);
+    });
+
+    it('detects the first of the browser\u2019s languages it speaks, by primary subtag', () => {
+        expect(detectLanguage(['et-EE', 'en'])).toBe('et');
+        expect(detectLanguage(['ru-UA'])).toBe('ru');
+        expect(detectLanguage(['en-US', 'et'])).toBe('en');
+        expect(detectLanguage(['de-DE', 'fr', 'uk-UA'])).toBe('uk');
+        expect(detectLanguage(['de-DE', 'fr'])).toBe('en');
+        expect(detectLanguage([])).toBe('en');
+        // What a system locale looks like when it leaks through unchanged.
+        expect(detectLanguage(['lt_LT.UTF-8'])).toBe('lt');
+        expect(detectLanguage(['LV'])).toBe('lv');
+    });
+});
+
+describe('i18n: the override', () => {
+    afterEach(() => {
+        chooseLanguage(null);
+    });
+
+    it('keeps a pick in this browser under one key, and "" or rubbish means the system', () => {
+        const restore = languages(['fi-FI']);
+        try {
+            expect(storedLanguage()).toBeNull();
+            expect(preferredLanguage()).toBe('fi');
+            chooseLanguage('ru');
+            expect(localStorage.getItem(LANGUAGE_KEY)).toBe('ru');
+            expect(storedLanguage()).toBe('ru');
+            expect(preferredLanguage()).toBe('ru');
+            chooseLanguage(null);
+            expect(localStorage.getItem(LANGUAGE_KEY)).toBeNull();
+            expect(preferredLanguage()).toBe('fi');
+            localStorage.setItem(LANGUAGE_KEY, 'tlh');
+            expect(storedLanguage()).toBeNull();
+            localStorage.setItem(LANGUAGE_KEY, '');
+            expect(storedLanguage()).toBeNull();
+        } finally {
+            restore();
+        }
+    });
+});
+
+describe('i18n: t() and the catalogue', () => {
+    afterEach(async () => {
+        await setLanguage('en');
+    });
+
+    it('is the identity in English, placeholders filled', async () => {
+        await setLanguage('en');
+        expect(currentLanguage()).toBe('en');
+        expect(t('Chats')).toBe('Chats');
+        expect(t('Hello, {name}', { name: 'Ann' })).toBe('Hello, Ann');
+        expect(t('{n} of {total}', { n: 3, total: 12 })).toBe('3 of 12');
+        // A placeholder with no value is left as written, not blanked.
+        expect(t('Hello, {name}')).toBe('Hello, {name}');
+        expect(t('Hello, {name}', { other: 'x' })).toBe('Hello, {name}');
+    });
+
+    it('looks the source up, falls back to it when the entry is missing or empty, fills after the lookup', async () => {
+        expect(await setLanguage('ru')).toBe('ru');
+        expect(t('Chats')).toBe('Чаты');
+        expect(t('Never seen')).toBe('Never seen');
+        expect(t('Dismiss')).toBe('Dismiss');
+        // The translation reorders the placeholder.
+        expect(t('Hello, {name}', { name: 'Аня' })).toBe('Аня, привет');
+    });
+
+    it('marks the document and tells the listeners; English is the default', async () => {
+        const heard: string[] = [];
+        const off = onLanguageChange((l) => heard.push(l));
+        await setLanguage('et');
+        expect(document.documentElement.lang).toBe('et');
+        expect(t('Chats')).toBe('Vestlused');
+        await setLanguage('en');
+        expect(document.documentElement.lang).toBe('en');
+        expect(t('Chats')).toBe('Chats');
+        off();
+        await setLanguage('et');
+        expect(heard).toEqual(['et', 'en']);
+    });
+
+    it('stays English when a pack fails to load, rather than failing to start', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            expect(await setLanguage('fi')).toBe('en');
+            expect(currentLanguage()).toBe('en');
+            expect(document.documentElement.lang).toBe('en');
+            expect(warn).toHaveBeenCalled();
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it('takes the pick, else the system, when called with no argument', async () => {
+        const restore = languages(['et-EE', 'en']);
+        try {
+            expect(await setLanguage()).toBe('et');
+            chooseLanguage('ru');
+            expect(await setLanguage()).toBe('ru');
+        } finally {
+            chooseLanguage(null);
+            restore();
+        }
+    });
+});
+
+describe('i18n: tn() and the plural rules', () => {
+    afterEach(async () => {
+        await setLanguage('en');
+    });
+
+    it('English: the singular for exactly one, the plural otherwise, {n} always at hand', async () => {
+        await setLanguage('en');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 message');
+        expect(tn('{n} message', '{n} messages', 0)).toBe('0 messages');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 messages');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 messages');
+        expect(tn('One file from {who}', '{n} files from {who}', 3, { who: 'Ann' })).toBe('3 files from Ann');
+    });
+
+    it('Russian: one / few / many by Intl.PluralRules', async () => {
+        await setLanguage('ru');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 сообщение');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 сообщения');
+        expect(tn('{n} message', '{n} messages', 5)).toBe('5 сообщений');
+        expect(tn('{n} message', '{n} messages', 11)).toBe('11 сообщений');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 сообщение');
+        expect(tn('{n} message', '{n} messages', 22)).toBe('22 сообщения');
+    });
+
+    it('Lithuanian: one / few / other, and the category Intl picks for 10', async () => {
+        await setLanguage('lt');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 žinutė');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 žinutės');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 žinutė');
+        const forms: Record<string, string> = { many: '10 žinutės (many)', other: '10 žinučių' };
+        const ten = new Intl.PluralRules('lt').select(10);
+        expect(['many', 'other']).toContain(ten);
+        expect(tn('{n} message', '{n} messages', 10)).toBe(forms[ten]);
+    });
+
+    it('Latvian has zero', async () => {
+        await setLanguage('lv');
+        expect(tn('{n} message', '{n} messages', 0)).toBe('0 ziņu');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 ziņa');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 ziņa');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 ziņas');
+        expect(tn('{n} message', '{n} messages', 10)).toBe('10 ziņu');
+    });
+
+    it('falls back within the entry to `other`, and to English when the entry is empty or missing', async () => {
+        await setLanguage('ru');
+        expect(tn('{n} file', '{n} files', 1)).toBe('1 файлов');
+        expect(tn('{n} day', '{n} days', 1)).toBe('1 day');
+        expect(tn('{n} day', '{n} days', 3)).toBe('3 days');
+        expect(tn('{n} chat', '{n} chats', 2)).toBe('2 chats');
+    });
+});
+
+describe('i18n: the formatters follow the language', () => {
+    afterEach(async () => {
+        await setLanguage('en');
+    });
+
+    it('uses the browser\u2019s own tag when it speaks the active language, else the bare language', async () => {
+        const restore = languages(['en-GB', 'et-EE']);
+        try {
+            await setLanguage('en');
+            expect(formatLocale()).toBe('en-GB');
+            await setLanguage('et');
+            expect(formatLocale()).toBe('et-EE');
+            await setLanguage('ru');
+            expect(formatLocale()).toBe('ru');
+        } finally {
+            restore();
+        }
+    });
+
+    it('stamps in the active locale, and translates Today / Yesterday and a call\u2019s length', async () => {
+        const nowMs = Date.UTC(2026, 8, 18, 12, 0, 0);
+        const now = new Date(nowMs);
+        const yesterday = new Date(nowMs - 86_400_000);
+        const restore = languages(['en-US']);
+        try {
+            await setLanguage('en');
+            expect(dayLabel(nowMs * 1000, now)).toBe('Today');
+            expect(dayLabel(yesterday.getTime() * 1000, now)).toBe('Yesterday');
+            expect(dayLabel(Date.UTC(2026, 8, 3, 12) * 1000, now)).toMatch(/September/);
+            expect(callLength(3_900_000)).toBe('1 h 05 min');
+            const enClock = clock(nowMs * 1000);
+            const enStamp = stamp(Date.UTC(2026, 7, 1, 12) * 1000, nowMs);
+            expect(enStamp).toMatch(/Aug/);
+
+            await setLanguage('ru');
+            expect(dayLabel(nowMs * 1000, now)).toBe('Сегодня');
+            // Not in the pack: English stays.
+            expect(dayLabel(yesterday.getTime() * 1000, now)).toBe('Yesterday');
+            expect(dayLabel(Date.UTC(2026, 8, 3, 12) * 1000, now)).toMatch(/сентября/);
+            expect(callLength(3_900_000)).toBe('1 ч 05 мин');
+            expect(stamp(Date.UTC(2026, 7, 1, 12) * 1000, nowMs)).toMatch(/авг/);
+            expect(clock(nowMs * 1000)).toMatch(/\d/);
+
+            await setLanguage('et');
+            expect(dayLabel(yesterday.getTime() * 1000, now)).toBe('Eile');
+            await setLanguage('en');
+            expect(clock(nowMs * 1000)).toBe(enClock);
+        } finally {
+            restore();
+        }
+    });
+});
+
+// ---------------------------------------------------------------------------
+// The extractor, on a fixture tree and on the real one.
+
+const TOOL = join(import.meta.dirname, '..', '..', 'tools', 'i18n-extract.mjs');
+
+function run(dir: string, ...flags: string[]) {
+    const r = spawnSync(process.execPath, [TOOL, '--src', join(dir, 'src'), '--catalogues', join(dir, 'i18n'), ...flags], {
+        encoding: 'utf8',
+    });
+    return { code: r.status, out: r.stdout + r.stderr };
+}
+
+const FIXTURE = `import { t, tn } from '../i18n/index.js';
+// A comment saying t('Not this one') is not a call.
+const text = "and a string holding t('nor this') is not either";
+const re = /t\\('nor this'\\)/;
+export const labels = [t('Chats'), t("Close"), t('It\\'s {name}', { name: 'x' })];
+export function count(n: number) {
+    return tn('{n} message', '{n} messages', n) + tn("One file", "Several files", n);
+}
+export const inTemplate = \`\${t('In a hole')} and \${tn('{n} chat', '{n} chats', 2)}\`;
+`;
+
+function fixture(extra = ''): string {
+    const dir = mkdtempSync(join(tmpdir(), 'i18n-'));
+    mkdirSync(join(dir, 'src', 'views'), { recursive: true });
+    mkdirSync(join(dir, 'src', 'vendor'));
+    mkdirSync(join(dir, 'i18n'));
+    writeFileSync(join(dir, 'src', 'views', 'a.ts'), FIXTURE + extra);
+    writeFileSync(join(dir, 'src', 'vendor', 'lib.ts'), "export const v = t('Vendored, skipped');\n");
+    writeFileSync(join(dir, 'src', 'types.d.ts'), "declare function t(s: string): string; const x = t('Declared, skipped');\n");
+    writeFileSync(join(dir, 'i18n', 'et.json'), JSON.stringify({ Chats: 'Vestlused', Old: 'vana', Close: '' }, null, 2));
+    writeFileSync(join(dir, 'i18n', 'ru.json'), '{}\n');
+    return dir;
+}
+
+describe('i18n: the extractor', () => {
+    const dirs: string[] = [];
+    afterEach(() => {
+        for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+    });
+
+    it('writes en.json from the sources: sorted keys, plurals as objects, nothing from comments, strings, vendor/ or .d.ts', () => {
+        const dir = fixture();
+        dirs.push(dir);
+        const { code, out } = run(dir);
+        expect(code).toBe(0);
+        const en = JSON.parse(readFileSync(join(dir, 'i18n', 'en.json'), 'utf8'));
+        expect(Object.keys(en)).toEqual(['Chats', 'Close', 'In a hole', "It's {name}", 'One file', '{n} chat', '{n} message']);
+        expect(en['{n} message']).toEqual({ one: '{n} message', other: '{n} messages' });
+        expect(en['One file']).toEqual({ one: 'One file', other: 'Several files' });
+        expect(en.Chats).toBe('');
+        expect(out).toContain('en.json written');
+        // et: Chats translated, Close empty, Old obsolete, five missing.
+        expect(out).toMatch(/et: 1 translated, 5 missing, 1 empty, 1 obsolete/);
+        expect(out).toContain('obsolete: "Old"');
+        expect(out).toMatch(/ru: 0 translated, 7 missing, 0 empty, 0 obsolete/);
+        // Running again changes nothing and says so.
+        expect(run(dir).out).toContain('en.json up to date');
+    });
+
+    it('reports a t() or tn() whose text is not a literal, with file:line, and fails on it', () => {
+        const dir = fixture(`const dyn = 'x';\nexport const bad = [t(dyn), t(\`tpl\`), tn('{n} a', plural, 2)];\n`);
+        dirs.push(dir);
+        const { code, out } = run(dir);
+        expect(code).toBe(1);
+        const lines = out.split('\n').filter((l) => l.includes('non-literal argument'));
+        expect(lines).toHaveLength(3);
+        expect(lines[0]).toMatch(/views[/\\]a\.ts:11: t\(\)/);
+        expect(lines[1]).toMatch(/a\.ts:11: t\(\)/);
+        expect(lines[2]).toMatch(/a\.ts:11: tn\(\)/);
+        // The literal calls on the same tree are still extracted.
+        expect(existsSync(join(dir, 'i18n', 'en.json'))).toBe(true);
+    });
+
+    it('--check writes nothing and fails on a stale en.json; --strict fails on missing and empty translations too', () => {
+        const dir = fixture();
+        dirs.push(dir);
+        expect(run(dir, '--check').code).toBe(1);
+        expect(existsSync(join(dir, 'i18n', 'en.json'))).toBe(false);
+        expect(run(dir).code).toBe(0);
+        expect(run(dir, '--check').code).toBe(0);
+        const strict = run(dir, '--check', '--strict');
+        expect(strict.code).toBe(1);
+        expect(strict.out).toContain('et.json: missing "In a hole"');
+        expect(strict.out).toContain('et.json: not translated: "Close"');
+        // A new string in the sources makes en.json stale until the extractor runs.
+        writeFileSync(join(dir, 'src', 'views', 'b.ts'), "export const x = t('Newer');\n");
+        const stale = run(dir, '--check');
+        expect(stale.code).toBe(1);
+        expect(stale.out).toContain('does not match the sources');
+        expect(stale.out).toContain('en.json STALE');
+    });
+
+    it('checks placeholders and shapes in a translation', () => {
+        const dir = fixture();
+        dirs.push(dir);
+        writeFileSync(
+            join(dir, 'i18n', 'ru.json'),
+            JSON.stringify({
+                "It's {name}": 'Это {nom}',
+                '{n} message': '{n} сообщений',
+                Chats: { one: 'x', other: 'y' },
+                '{n} chat': { one: '{n} чат', other: '{n} чатов' },
+            }),
+        );
+        const r = run(dir);
+        expect(r.code).toBe(1);
+        expect(r.out).toContain('ru.json: "It\'s {name}" names {nom}, which the English source has not');
+        expect(r.out).toContain('ru.json: "{n} message" is a plural in the sources but a plain string here');
+        expect(r.out).toContain('ru.json: "Chats" is a plain string in the sources but a plural object here');
+        // A wrong placeholder is a problem, not an untranslated entry: it still counts.
+        expect(r.out).toMatch(/ru: 2 translated/);
+    });
+
+    it('--fill adds the missing keys empty, with the language\u2019s plural categories; --prune drops the obsolete', () => {
+        const dir = fixture();
+        dirs.push(dir);
+        expect(run(dir, '--fill', '--prune').code).toBe(0);
+        const et = JSON.parse(readFileSync(join(dir, 'i18n', 'et.json'), 'utf8'));
+        expect(et.Old).toBeUndefined();
+        expect(et.Chats).toBe('Vestlused');
+        expect(et['In a hole']).toBe('');
+        expect(et['{n} message']).toEqual({ one: '', other: '' });
+        const ru = JSON.parse(readFileSync(join(dir, 'i18n', 'ru.json'), 'utf8'));
+        expect(ru['{n} message']).toEqual({ one: '', few: '', many: '', other: '' });
+        expect(Object.keys(ru)).toEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'i18n', 'en.json'), 'utf8'))));
+        const after = run(dir, '--check');
+        expect(after.code).toBe(0);
+        expect(after.out).toMatch(/et: 1 translated, 0 missing, 6 empty, 0 obsolete/);
+    });
+
+    it('passes on the real tree: en.json is current and every t() takes a literal', () => {
+        const r = spawnSync(process.execPath, [TOOL, '--check'], { encoding: 'utf8' });
+        expect(r.stdout + r.stderr).toContain('en.json up to date');
+        expect(r.status).toBe(0);
+    });
+});

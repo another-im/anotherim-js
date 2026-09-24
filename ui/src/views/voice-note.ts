@@ -2,6 +2,7 @@ import { LitElement, css, html } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * A voice note in a bubble: play/pause, a bar that seeks, and m:ss --
@@ -117,19 +118,19 @@ export class AimVoiceNote extends LitElement {
         return html`
             <button
                 class="play"
-                title=${this.playing ? 'Pause' : 'Play'}
+                title=${this.playing ? t('Pause') : t('Play')}
                 ?disabled=${loading}
                 @click=${this.#toggle}
             >
                 ${icon(this.playing ? 'pause' : 'playArrow', 20)}<span class="sr-only"
-                    >${this.playing ? 'Pause' : 'Play'} voice note</span
+                    >${this.playing ? t('Pause voice note') : t('Play voice note')}</span
                 >
             </button>
             <div class="track" @click=${this.#seek} role="presentation">
                 <div class="bar"><div class="fill" style="--at:${at}%"></div></div>
             </div>
             <span class="time">${this.failed || this.state === 'failed'
-                ? html`<span class="error">Failed</span>`
+                ? html`<span class="error">${t('Failed')}</span>`
                 : clock(this.playing || this.position ? this.position : total)}</span>
             <audio
                 preload="metadata"

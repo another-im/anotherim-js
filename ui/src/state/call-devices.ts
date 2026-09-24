@@ -3,6 +3,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { AudioDevice, CameraDevice, MediaEngine } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The microphone, the speaker and the camera: which one, and how loud.
@@ -216,7 +217,11 @@ export class CallDevices {
             return;
         }
         const by: Record<DeviceKind, DeviceOption[]> = { capture: [], playback: [], camera: [] };
-        const words: Record<DeviceKind, string> = { capture: 'Microphone', playback: 'Speaker', camera: 'Camera' };
+        const named: Record<DeviceKind, (n: number) => string> = {
+            capture: (n) => t('Microphone {n}', { n }),
+            playback: (n) => t('Speaker {n}', { n }),
+            camera: (n) => t('Camera {n}', { n }),
+        };
         for (const d of list) {
             const kind = browserKind(d.kind);
             // Before permission a browser may list a device with no id at
@@ -225,7 +230,7 @@ export class CallDevices {
             // under another name, and the picker has its own.
             if (!kind || !d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
             // Labels are empty until the page has been given a device.
-            by[kind].push({ id: d.deviceId, name: d.label || `${words[kind]} ${by[kind].length + 1}` });
+            by[kind].push({ id: d.deviceId, name: d.label || named[kind](by[kind].length + 1) });
         }
         for (const kind of ['capture', 'playback', 'camera'] as const) this.#patchEndpoint(kind, { devices: by[kind] });
     }

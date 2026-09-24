@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { formatLocale, t, tn } from '../i18n/index.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from '../state/store.js';
@@ -36,13 +37,13 @@ import './data-form.js';
 export function affiliationLabel(affiliation = ''): string {
     switch (affiliation) {
         case 'owner':
-            return 'Owner';
+            return t('Owner');
         case 'admin':
-            return 'Admin';
+            return t('Admin');
         case 'member':
-            return 'Member';
+            return t('Member');
         case 'outcast':
-            return 'Banned';
+            return t('Banned');
         default:
             return '';
     }
@@ -51,34 +52,42 @@ export function affiliationLabel(affiliation = ''): string {
 export function roleLabel(role = ''): string {
     switch (role) {
         case 'moderator':
-            return 'Moderator';
+            return t('Moderator');
         case 'participant':
-            return 'Participant';
+            return t('Participant');
         case 'visitor':
-            return 'Muted';
+            return t('Muted');
         default:
             return '';
     }
 }
 
 /** The one-line notice a semi-anonymous channel carries everywhere (MUC3.md §3). */
-export const SEMI_NOTICE = 'Not encrypted: this channel hides members’ addresses';
+export const SEMI_NOTICE = t('Not encrypted: this channel hides members’ addresses');
 
 /** An ISO instant as the page says it; the raw text when it will not parse. */
 export function untilText(iso: string): string {
     if (!iso) return '';
-    const t = new Date(iso);
-    return Number.isNaN(t.getTime()) ? iso : t.toLocaleString();
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(formatLocale());
 }
 
 /** What the header chips say about a channel's type (XEP §4.5). */
 export function infoChips(info: ChannelInfo): string[] {
-    const out = [info.open ? 'Open' : 'Invite only'];
-    if (info.password_protected) out.push('Password');
-    out.push(info.anonymity === 'semi' ? 'Hides addresses' : 'Addresses visible');
-    if (info.lifetime === 'temporary') out.push('Temporary');
+    const out = [info.open ? t('Open') : t('Invite only')];
+    if (info.password_protected) out.push(t('Password'));
+    out.push(info.anonymity === 'semi' ? t('Hides addresses') : t('Addresses visible'));
+    if (info.lifetime === 'temporary') out.push(t('Temporary'));
     return out;
 }
+
+/** The expiry picker's words, keyed by the choice `EXPIRY_CHOICES` names. */
+const EXPIRY_LABEL: Record<ExpiryChoice, string> = {
+    '1h': t('1 hour'),
+    '1d': t('1 day'),
+    '1w': t('1 week'),
+    forever: t('Forever'),
+};
 
 /** What a moderation dialog is asking for, and what to do with the answer. */
 interface Pending {
@@ -364,7 +373,7 @@ export class AimMuc3Details extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.#muc3 = new Muc3Channel(this.store, this.acc, this.jid);
-        this.#muc3.onActionFailed = (action, message) => this.store.ui.toast(`${action} failed: ${message}`, 5000);
+        this.#muc3.onActionFailed = (action, message) => this.store.ui.toast(t('{action} failed: {message}', { action, message }), 5000);
         this.channel = this.#muc3.state;
         this.#muc3.subscribe((s) => (this.channel = s));
         this.#muc3.refresh();
@@ -385,12 +394,12 @@ export class AimMuc3Details extends LitElement {
         const c = this.channel;
         const filter = this.filterMode ? this.filter.trim() : '';
         const shown = c.members.filter((m) => memberMatches(m, filter));
-        return html`<aim-sheet heading="Channel details">
-            <button slot="header" class="head-button find" title="Find someone" @click=${this.#openFilter}>
-                ${icon('search')}<span class="sr-only">Find someone</span>
+        return html`<aim-sheet heading=${t('Channel details')}>
+            <button slot="header" class="head-button find" title=${t('Find someone')} @click=${this.#openFilter}>
+                ${icon('search')}<span class="sr-only">${t('Find someone')}</span>
             </button>
-            <button slot="header" class="head-button channel-menu" title="Channel actions" @click=${this.#channelMenu}>
-                ${icon('moreHoriz')}<span class="sr-only">Channel actions</span>
+            <button slot="header" class="head-button channel-menu" title=${t('Channel actions')} @click=${this.#channelMenu}>
+                ${icon('moreHoriz')}<span class="sr-only">${t('Channel actions')}</span>
             </button>
 
             ${this.pending ? this.#pendingCard(this.pending) : nothing}
@@ -398,21 +407,21 @@ export class AimMuc3Details extends LitElement {
             ${c.error ? html`<p class="error" role="alert">${c.error}</p>` : nothing}
             ${this.filterMode
                 ? html`<div class="filter">
-                      <button class="head-button" title="Clear filter" @click=${this.#closeFilter}>${icon('close')}</button>
-                      <label class="sr-only" for="member-filter">Find someone in this channel</label>
+                      <button class="head-button" title=${t('Clear filter')} @click=${this.#closeFilter}>${icon('close')}</button>
+                      <label class="sr-only" for="member-filter">${t('Find someone in this channel')}</label>
                       <input
                           id="member-filter"
                           type="search"
-                          placeholder="Find someone in this channel"
+                          placeholder=${t('Find someone in this channel')}
                           .value=${this.filter}
                           @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
                           @keydown=${this.#filterKey}
                       />
-                      <span class="count">${shown.length} of ${c.members.length}</span>
+                      <span class="count">${t('{n} of {total}', { n: shown.length, total: c.members.length })}</span>
                   </div>`
                 : html`${this.#channelCard(muc3, c)} ${this.#youCard(muc3, c)}`}
             ${c.members.length
-                ? html`<div class="section">${filter ? `Members matching “${filter}”` : `Members · ${c.members.length}`}</div>`
+                ? html`<div class="section">${filter ? t('Members matching “{filter}”', { filter }) : `${t('Members')} · ${c.members.length}`}</div>`
                 : nothing}
             ${shown.map((m) => this.#member(muc3, m))}
             ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(c)}</p>`}
@@ -436,15 +445,15 @@ export class AimMuc3Details extends LitElement {
                     <span class="l1 channel-name">${title}</span>
                     <div class="jidline">
                         <span>${muc3.channel}</span>
-                        <button class="head-button copy" title="Copy channel address" @click=${() => this.store.ui.copy(muc3.channel, 'Address copied')}>
+                        <button class="head-button copy" title=${t('Copy channel address')} @click=${() => this.store.ui.copy(muc3.channel, t('Address copied'))}>
                             ${icon('contentCopy', 15)}
                         </button>
                     </div>
                     <div class="chips">
-                        <span class="chip chip--kind">${icon('group', 12)}Channel</span>
-                        <span class="chip chip--count">${n === 1 ? '1 member' : `${n} members`}</span>
-                        ${info ? infoChips(info).map((t) => html`<span class="chip chip--meta">${t}</span>`) : nothing}
-                        ${info ? nothing : html`<span class="chip chip--warn not-joined">Not joined</span>`}
+                        <span class="chip chip--kind">${icon('group', 12)}${t('Channel')}</span>
+                        <span class="chip chip--count">${tn('{n} member', '{n} members', n)}</span>
+                        ${info ? infoChips(info).map((chip) => html`<span class="chip chip--meta">${chip}</span>`) : nothing}
+                        ${info ? nothing : html`<span class="chip chip--warn not-joined">${t('Not joined')}</span>`}
                     </div>
                 </div>
             </div>
@@ -454,10 +463,10 @@ export class AimMuc3Details extends LitElement {
                 ${info?.subject
                     ? html`<p class="subject">${info.subject}</p>`
                     : html`<p class="caption no-subject">
-                          ${info ? 'No subject set.' : 'Nothing is known about this channel until you are in it.'}
+                          ${info ? t('No subject set.') : t('Nothing is known about this channel until you are in it.')}
                       </p>`}
                 ${info && moderator
-                    ? html`<button class="head-button edit-subject" title="Change subject" @click=${this.#changeSubject}>
+                    ? html`<button class="head-button edit-subject" title=${t('Change subject')} @click=${this.#changeSubject}>
                           ${icon('edit', 16)}
                       </button>`
                     : nothing}
@@ -473,16 +482,16 @@ export class AimMuc3Details extends LitElement {
         const affiliation = affiliationLabel(me?.affiliation);
         const role = roleLabel(me?.role);
         return html`<section class="card you-card">
-            <h3>You in this channel</h3>
+            <h3>${t('You in this channel')}</h3>
             <div class="me">
                 <aim-avatar .acc=${this.acc} .jid=${muc3.memberJid(info.my_nick)} .name=${info.my_nick}></aim-avatar>
-                <strong class="my-nick">${info.my_nick || '(no nickname)'}</strong>
+                <strong class="my-nick">${info.my_nick || t('(no nickname)')}</strong>
                 ${role ? html`<span class="chip my-role">${role}</span>` : nothing}
                 ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
-                <button class="head-button edit-nick" title="Change my nickname" @click=${this.#changeNick}>${icon('edit', 16)}</button>
+                <button class="head-button edit-nick" title=${t('Change my nickname')} @click=${this.#changeNick}>${icon('edit', 16)}</button>
             </div>
-            ${info.my_id ? html`<p class="caption my-id">Your id here: ${info.my_id}</p>` : nothing}
-            ${me?.role === 'visitor' ? html`<p class="caption">You are muted here and cannot speak.</p>` : nothing}
+            ${info.my_id ? html`<p class="caption my-id">${t('Your id here: {id}', { id: info.my_id })}</p>` : nothing}
+            ${me?.role === 'visitor' ? html`<p class="caption">${t('You are muted here and cannot speak.')}</p>` : nothing}
         </section>`;
     }
 
@@ -494,11 +503,11 @@ export class AimMuc3Details extends LitElement {
         const affiliation = affiliationLabel(m.affiliation);
         const role = m.role && m.role !== defaultRole(m.affiliation) ? roleLabel(m.role) : '';
         // Who they are where the channel says so, else the id it knows them by.
-        const second = m.jid || (m.id ? `id ${m.id}` : '');
+        const second = m.jid || (m.id ? t('id {id}', { id: m.id }) : '');
         const expiry = m.role_expires
-            ? `${m.role === 'visitor' ? 'Muted' : roleLabel(m.role)} until ${untilText(m.role_expires)}`
+            ? t('{what} until {when}', { what: m.role === 'visitor' ? t('Muted') : roleLabel(m.role), when: untilText(m.role_expires) })
             : m.affiliation_expires
-              ? `${affiliation || 'Member'} until ${untilText(m.affiliation_expires)}`
+              ? t('{what} until {when}', { what: affiliation || t('Member'), when: untilText(m.affiliation_expires) })
               : '';
         return html`<div
             class="member ${can ? 'can' : ''}"
@@ -514,7 +523,7 @@ export class AimMuc3Details extends LitElement {
                         ? html`<span class="chip ${m.affiliation === 'owner' ? 'chip--owner' : ''}">${affiliation}</span>`
                         : nothing}
                     ${role ? html`<span class="chip chip--role">${role}</span>` : nothing}
-                    ${self ? html`<span class="chip chip--self">You</span>` : nothing}
+                    ${self ? html`<span class="chip chip--self">${t('You')}</span>` : nothing}
                 </span>
                 ${second ? html`<span class="l2">${second}</span>` : nothing}
                 ${expiry ? html`<span class="l2 expires">${expiry}</span>` : nothing}
@@ -522,7 +531,7 @@ export class AimMuc3Details extends LitElement {
             ${can
                 ? html`<button
                       class="head-button member-menu"
-                      title="Actions for this member"
+                      title=${t('Actions for this member')}
                       @click=${(e: MouseEvent) => {
                           e.stopPropagation();
                           this.#memberMenu(m, below(e.currentTarget as Element));
@@ -535,9 +544,9 @@ export class AimMuc3Details extends LitElement {
     }
 
     #emptyText(c: ChannelState): string {
-        if (!c.info) return 'You are not in this channel, so nobody is listed.';
-        if (!c.members.length) return 'Nobody is listed yet.';
-        return 'Nobody in this channel matches that.';
+        if (!c.info) return t('You are not in this channel, so nobody is listed.');
+        if (!c.members.length) return t('Nobody is listed yet.');
+        return t('Nobody in this channel matches that.');
     }
 
     /** The reason-and-expiry dialog, drawn in the sheet where a prompt would be. */
@@ -546,7 +555,7 @@ export class AimMuc3Details extends LitElement {
             <h3 id="pending-title">${p.title}</h3>
             <p class="caption">${p.text}</p>
             <label class="field">
-                <span>Reason (optional)</span>
+                <span>${t('Reason (optional)')}</span>
                 <input
                     id="pending-reason"
                     type="text"
@@ -558,17 +567,17 @@ export class AimMuc3Details extends LitElement {
             </label>
             ${p.expiry
                 ? html`<label class="field">
-                      <span>For how long</span>
+                      <span>${t('For how long')}</span>
                       <select
                           id="pending-expiry"
                           @change=${(e: Event) => (this.pendingExpiry = (e.target as HTMLSelectElement).value as ExpiryChoice)}
                       >
-                          ${EXPIRY_CHOICES.map(([v, label]) => html`<option value=${v} ?selected=${v === this.pendingExpiry}>${label}</option>`)}
+                          ${EXPIRY_CHOICES.map(([v, label]) => html`<option value=${v} ?selected=${v === this.pendingExpiry}>${EXPIRY_LABEL[v] ?? label}</option>`)}
                       </select>
                   </label>`
                 : nothing}
             <div class="actions">
-                <button class="btn btn--quiet cancel" @click=${() => (this.pending = null)}>Cancel</button>
+                <button class="btn btn--quiet cancel" @click=${() => (this.pending = null)}>${t('Cancel')}</button>
                 <button class="btn confirm ${p.danger ? 'btn--danger' : ''}" @click=${this.#confirmPending}>${p.confirm}</button>
             </div>
         </section>`;
@@ -592,17 +601,17 @@ export class AimMuc3Details extends LitElement {
     /** The owner form, over `muc3 configGet` and back through `muc3 configSet`. */
     #configCard(muc3: Muc3Channel) {
         const wire = this.config;
-        if (wire === undefined) return html`<section class="card config"><p class="caption">Fetching the configuration…</p></section>`;
+        if (wire === undefined) return html`<section class="card config"><p class="caption">${t('Fetching the configuration…')}</p></section>`;
         const { form } = this.#displayForm(wire);
         return html`<section class="card config">
-            <h3>Configure channel</h3>
+            <h3>${t('Configure channel')}</h3>
             ${form
-                ? html`<aim-data-form .form=${form} bare submitLabel="Save" @submit-form=${() => this.#saveConfig(muc3)}></aim-data-form>`
-                : html`<p class="caption">The channel offers nothing to configure.</p>`}
+                ? html`<aim-data-form .form=${form} bare submitLabel=${t('Save')} @submit-form=${() => this.#saveConfig(muc3)}></aim-data-form>`
+                : html`<p class="caption">${t('The channel offers nothing to configure.')}</p>`}
             <div class="actions">
-                <button class="btn btn--quiet cancel-config" @click=${() => (this.config = null)}>Cancel</button>
+                <button class="btn btn--quiet cancel-config" @click=${() => (this.config = null)}>${t('Cancel')}</button>
                 <button class="btn save-config" ?disabled=${!form || this.configBusy} @click=${() => this.#saveConfig(muc3)}>
-                    ${this.configBusy ? 'Saving…' : 'Save'}
+                    ${this.configBusy ? t('Saving…') : t('Save')}
                 </button>
             </div>
         </section>`;
@@ -616,7 +625,7 @@ export class AimMuc3Details extends LitElement {
             },
             (err: unknown) => {
                 this.config = null;
-                this.store.ui.toast(`Configure failed: ${err instanceof Error ? err.message : String(err)}`, 5000);
+                this.store.ui.toast(t('Configure failed: {error}', { error: err instanceof Error ? err.message : String(err) }), 5000);
             },
         );
     }
@@ -636,12 +645,12 @@ export class AimMuc3Details extends LitElement {
             () => {
                 this.configBusy = false;
                 this.config = null;
-                this.store.ui.toast('Channel configured');
+                this.store.ui.toast(t('Channel configured'));
                 muc3.refreshInfo();
             },
             (err: unknown) => {
                 this.configBusy = false;
-                this.store.ui.toast(`Configure failed: ${err instanceof Error ? err.message : String(err)}`, 5000);
+                this.store.ui.toast(t('Configure failed: {error}', { error: err instanceof Error ? err.message : String(err) }), 5000);
             },
         );
     }
@@ -666,22 +675,22 @@ export class AimMuc3Details extends LitElement {
     #changeSubject = () => {
         const muc3 = this.#muc3!;
         void this.#ask({
-            title: 'Channel subject',
-            text: 'What this channel is about. Moderators may set it.',
-            label: 'Subject',
+            title: t('Channel subject'),
+            text: t('What this channel is about. Moderators may set it.'),
+            label: t('Subject'),
             value: this.channel.info?.subject ?? '',
             empty: true,
-        }).then((t) => t !== null && muc3.setSubject(t));
+        }).then((v) => v !== null && muc3.setSubject(v));
     };
 
     #changeNick = () => {
         const muc3 = this.#muc3!;
         void this.#ask({
-            title: 'Your nickname',
-            text: 'How this channel shows you. Your id stays the same, so mentions and history keep pointing at you.',
-            label: 'Nickname',
+            title: t('Your nickname'),
+            text: t('How this channel shows you. Your id stays the same, so mentions and history keep pointing at you.'),
+            label: t('Nickname'),
             value: this.channel.info?.my_nick ?? '',
-        }).then((t) => t && muc3.changeNick(t));
+        }).then((v) => v && muc3.changeNick(v));
     };
 
     /*
@@ -699,26 +708,29 @@ export class AimMuc3Details extends LitElement {
             ...below(e.currentTarget as Element),
             items: [
                 rank >= 1 && {
-                    label: 'Invite someone…',
+                    label: t('Invite someone…'),
                     icon: 'personAdd',
                     run: () =>
-                        void this.#ask({ title: `Invite to ${title}`, text: 'Their address:', label: 'Address' }).then(
-                            (t) => t && muc3.invite(bareJid(t)),
+                        void this.#ask({ title: t('Invite to {title}', { title }), text: t('Their address:'), label: t('Address') }).then(
+                            (v) => v && muc3.invite(bareJid(v)),
                         ),
                 },
-                me?.role === 'moderator' && { label: 'Change subject…', icon: 'edit', run: this.#changeSubject },
-                { label: 'Change my nickname…', run: this.#changeNick },
-                rank >= 3 && { label: 'Configure channel…', run: () => this.#configure(muc3) },
+                me?.role === 'moderator' && { label: t('Change subject…'), icon: 'edit', run: this.#changeSubject },
+                { label: t('Change my nickname…'), run: this.#changeNick },
+                rank >= 3 && { label: t('Configure channel…'), run: () => this.#configure(muc3) },
                 {
-                    label: 'Leave channel…',
+                    label: t('Leave channel…'),
                     danger: true,
                     separator: true,
                     run: () =>
                         void this.store.ui
                             .confirm({
-                                title: 'Leave channel',
-                                text: `Leave ${muc3.channel}? You will stop receiving its messages${rank >= 3 ? '; a channel keeps at least one owner' : ''}.`,
-                                confirm: 'Leave',
+                                title: t('Leave channel'),
+                                text:
+                                    rank >= 3
+                                        ? t('Leave {channel}? You will stop receiving its messages; a channel keeps at least one owner.', { channel: muc3.channel })
+                                        : t('Leave {channel}? You will stop receiving its messages.', { channel: muc3.channel }),
+                                confirm: t('Leave'),
                                 danger: true,
                             })
                             .then((ok) => ok && muc3.leave()),
@@ -736,26 +748,26 @@ export class AimMuc3Details extends LitElement {
         const items: Array<MenuItem | false> = [
             caps.role &&
                 m.role !== 'visitor' && {
-                    label: 'Mute…',
+                    label: t('Mute…'),
                     run: () =>
                         this.#openPending({
-                            title: `Mute ${who}`,
-                            text: 'They keep reading, but cannot speak until this runs out.',
-                            confirm: 'Mute',
+                            title: t('Mute {who}', { who }),
+                            text: t('They keep reading, but cannot speak until this runs out.'),
+                            confirm: t('Mute'),
                             expiry: true,
                             run: (why, expires) => muc3.mute(target, expires, why),
                         }),
                 },
-            caps.role && m.role === 'visitor' && { label: 'Unmute', run: () => muc3.unmute(target, m.affiliation) },
+            caps.role && m.role === 'visitor' && { label: t('Unmute'), run: () => muc3.unmute(target, m.affiliation) },
             caps.role &&
                 m.role !== 'moderator' && {
-                    label: 'Make moderator…',
+                    label: t('Make moderator…'),
                     run: () =>
                         this.#openPending(
                             {
-                                title: `Make ${who} a moderator`,
-                                text: 'A moderator may mute, ban and see hidden addresses.',
-                                confirm: 'Make moderator',
+                                title: t('Make {who} a moderator', { who }),
+                                text: t('A moderator may mute, ban and see hidden addresses.'),
+                                confirm: t('Make moderator'),
                                 expiry: true,
                                 run: (why, expires) => muc3.setRole(target, 'moderator', { expires, reason: why }),
                             },
@@ -764,20 +776,20 @@ export class AimMuc3Details extends LitElement {
                 },
             caps.role &&
                 m.role === 'moderator' && {
-                    label: 'Make participant',
+                    label: t('Make participant'),
                     run: () => muc3.setRole(target, 'participant'),
                 },
             caps.promote &&
                 m.affiliation !== 'admin' &&
                 m.affiliation !== 'owner' && {
-                    label: 'Make admin…',
+                    label: t('Make admin…'),
                     separator: true,
                     run: () =>
                         this.#openPending(
                             {
-                                title: `Make ${who} an admin`,
-                                text: 'An admin may manage members below them.',
-                                confirm: 'Make admin',
+                                title: t('Make {who} an admin', { who }),
+                                text: t('An admin may manage members below them.'),
+                                confirm: t('Make admin'),
                                 expiry: true,
                                 run: (why, expires) => muc3.setAffiliation(target, 'admin', { expires, reason: why }),
                             },
@@ -786,57 +798,57 @@ export class AimMuc3Details extends LitElement {
                 },
             caps.affiliation &&
                 m.affiliation !== 'member' && {
-                    label: 'Make member',
+                    label: t('Make member'),
                     run: () => muc3.setAffiliation(target, 'member'),
                 },
             caps.affiliation && {
-                label: 'Remove…',
+                label: t('Remove…'),
                 danger: true,
                 run: () =>
                     this.#openPending({
-                        title: `Remove ${who}`,
-                        text: 'They leave the channel and may be invited back.',
-                        confirm: 'Remove',
+                        title: t('Remove {who}', { who }),
+                        text: t('They leave the channel and may be invited back.'),
+                        confirm: t('Remove'),
                         danger: true,
                         expiry: false,
                         run: (why) => muc3.setAffiliation(target, 'none', { reason: why }),
                     }),
             },
             caps.affiliation && {
-                label: 'Ban…',
+                label: t('Ban…'),
                 danger: true,
                 run: () =>
                     this.#openPending({
-                        title: `Ban ${who}`,
-                        text: 'A ban keeps them out until it runs out, or for good.',
-                        confirm: 'Ban',
+                        title: t('Ban {who}', { who }),
+                        text: t('A ban keeps them out until it runs out, or for good.'),
+                        confirm: t('Ban'),
                         danger: true,
                         expiry: true,
                         run: (why, expires) => muc3.ban(target, { expires, reason: why }),
                     }),
             },
             caps.whois && {
-                label: 'Who is this?',
+                label: t('Who is this?'),
                 separator: true,
                 run: () =>
                     void muc3.whois(m.id).then(
                         (r) =>
                             void this.store.ui
-                                .confirm({ title: who, text: r.jid || 'The channel did not say.', confirm: 'Copy address' })
+                                .confirm({ title: who, text: r.jid || t('The channel did not say.'), confirm: t('Copy address') })
                                 .then((ok) => {
-                                    if (ok && r.jid) void this.store.ui.copy(r.jid, 'Address copied');
+                                    if (ok && r.jid) void this.store.ui.copy(r.jid, t('Address copied'));
                                 }),
-                        (err: Error) => this.store.ui.toast(`Who is this failed: ${err.message}`, 5000),
+                        (err: Error) => this.store.ui.toast(t('Who is this failed: {error}', { error: err.message }), 5000),
                     ),
             },
             !!m.jid && {
-                label: 'Copy address',
+                label: t('Copy address'),
                 icon: 'contentCopy',
                 separator: true,
-                run: () => void this.store.ui.copy(m.jid, 'Address copied'),
+                run: () => void this.store.ui.copy(m.jid, t('Address copied')),
             },
         ];
-        this.store.ui.menu({ ...at, title: who, subtitle: m.jid || (m.id ? `id ${m.id}` : undefined), items });
+        this.store.ui.menu({ ...at, title: who, subtitle: m.jid || (m.id ? t('id {id}', { id: m.id }) : undefined), items });
     }
 
     /**
@@ -856,11 +868,11 @@ export class AimMuc3Details extends LitElement {
             text: opts.text,
             label: opts.label,
             value: opts.value ?? '',
-            confirm: opts.confirm ?? 'OK',
+            confirm: opts.confirm ?? t('OK'),
         });
         if (answer === null) return null;
-        const t = answer.trim();
-        return t || opts.empty ? t : null;
+        const v = answer.trim();
+        return v || opts.empty ? v : null;
     }
 }
 

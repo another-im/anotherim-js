@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { InviteCode, type InviteState } from '../state/invite.js';
 import { registerSheet } from './sheets/registry.js';
@@ -87,24 +88,24 @@ export class AimInviteSheet extends LitElement {
 
     override render() {
         const s = this.invite;
-        return html`<aim-sheet heading="Invite a contact">
-            <p class="caption">Let them scan this, or send them the link. It works once.</p>
+        return html`<aim-sheet heading=${t('Invite a contact')}>
+            <p class="caption">${t('Let them scan this, or send them the link. It works once.')}</p>
             <div class="qr">
-                ${s.uri ? html`<aim-qr-code .value=${s.uri}></aim-qr-code>` : s.busy && !this.pasted ? 'Making a code…' : nothing}
+                ${s.uri ? html`<aim-qr-code .value=${s.uri}></aim-qr-code>` : s.busy && !this.pasted ? t('Making a code…') : nothing}
             </div>
-            <label class="sr-only" for="invite-link">Invitation link</label>
+            <label class="sr-only" for="invite-link">${t('Invitation link')}</label>
             <input id="invite-link" class="link" type="text" readonly .value=${s.uri} />
             <div class="buttons">
-                <button class="btn btn--quiet copy" ?disabled=${!s.uri} @click=${() => this.store.ui.copy(s.uri, 'Link copied')}>
-                    Copy link
+                <button class="btn btn--quiet copy" ?disabled=${!s.uri} @click=${() => this.store.ui.copy(s.uri, t('Link copied'))}>
+                    ${t('Copy link')}
                 </button>
-                <button class="btn btn--quiet new" ?disabled=${s.busy} @click=${() => this.#code?.create()}>New code</button>
+                <button class="btn btn--quiet new" ?disabled=${s.busy} @click=${() => this.#code?.create()}>${t('New code')}</button>
             </div>
 
             <div class="rule"></div>
 
             <form class="field" @submit=${this.#accept}>
-                <label class="top" for="invite-paste">Received an invitation?</label>
+                <label class="top" for="invite-paste">${t('Received an invitation?')}</label>
                 <span class="row-inline">
                     <input
                         id="invite-paste"
@@ -115,10 +116,10 @@ export class AimInviteSheet extends LitElement {
                         .value=${this.pasted}
                         @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
                     />
-                    <button class="btn accept" type="submit" ?disabled=${!this.pasted.trim() || s.busy}>Accept</button>
+                    <button class="btn accept" type="submit" ?disabled=${!this.pasted.trim() || s.busy}>${t('Accept')}</button>
                 </span>
             </form>
-            ${s.accepted ? html`<p class="caption accepted">Contact request sent to ${s.accepted}.</p>` : nothing}
+            ${s.accepted ? html`<p class="caption accepted">${t('Contact request sent to {jid}.', { jid: s.accepted })}</p>` : nothing}
             ${s.error ? html`<p class="error">${s.error}</p>` : nothing}
         </aim-sheet>`;
     }

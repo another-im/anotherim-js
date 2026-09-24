@@ -11,6 +11,7 @@
  * The level (0..1) is the RMS of the microphone signal, for the ring around
  * the button -- `media <RecordLevel>`'s role in the Qt client.
  */
+import { t } from '../i18n/index.js';
 
 export interface Recording {
     blob: Blob;
@@ -57,8 +58,8 @@ export class VoiceRecorder {
         } catch (err) {
             throw new Error(
                 err instanceof DOMException && err.name === 'NotAllowedError'
-                    ? 'Microphone access is off for another.im.'
-                    : 'No microphone could be opened.',
+                    ? t('Microphone access is off for another.im.')
+                    : t('No microphone could be opened.'),
             );
         }
         const type = pickType();

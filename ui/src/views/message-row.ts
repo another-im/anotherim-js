@@ -7,6 +7,7 @@ import './voice-note.js';
 import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf, stamp } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -413,26 +414,26 @@ export class AimMessageRow extends LitElement {
                     : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${m.reply_body && !m.retracted
-                    ? html`<button class="quote" title="Go to the message" @click=${this.#gotoReply}>
+                    ? html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
                           <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
                           <span class="what">${m.reply_body.split('\n')[0]}</span>
                       </button>`
                     : nothing}
                 ${m.retracted
-                    ? html`<div class="body retracted">This message was deleted</div>`
+                    ? html`<div class="body retracted">${t('This message was deleted')}</div>`
                     : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
                 ${this.threadReplies > 0 && !m.retracted
                     ? html`<button class="thread" @click=${this.#openThread}>
-                          ${this.threadReplies === 1 ? '1 reply in thread' : `${this.threadReplies} replies in thread`}
+                          ${tn('{n} reply in thread', '{n} replies in thread', this.threadReplies)}
                       </button>`
                     : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
-                        ? html`<span title="Encrypted with OMEMO">${icon('lock', 12)}</span>`
+                        ? html`<span title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`
                         : nothing}
-                    ${m.edited ? html`<span title="Edited">edited</span>` : nothing}
+                    ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
                 </div>
@@ -453,9 +454,10 @@ export class AimMessageRow extends LitElement {
      * the JID again), else the bare JID on its own.
      */
     #forwarded(m: Message) {
-        const when = m.forward_date ? `, ${stamp(m.forward_date * 1_000_000)}` : '';
+        const when = m.forward_date ? stamp(m.forward_date * 1_000_000) : '';
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
-        return html`<div class="forwarded">Forwarded from ${who}${when}</div>`;
+        const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        return html`<div class="forwarded">${line}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------
@@ -584,32 +586,32 @@ export class AimMessageRow extends LitElement {
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
     #attachment(a: Attachment) {
-        const t = this.transfers[a.url];
+        const tr = this.transfers[a.url];
         // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
-        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${t}></aim-webxdc-card>`;
-        if (a.type === 'image') return this.#picture(a, t);
+        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
+        if (a.type === 'image') return this.#picture(a, tr);
         if (isVoiceNote(a)) {
             return html`<aim-voice-note
-                .src=${t?.state === 'done' ? t.src : ''}
-                .state=${t?.state ?? ''}
+                .src=${tr?.state === 'done' ? tr.src : ''}
+                .state=${tr?.state ?? ''}
                 .duration=${a.duration ?? 0}
                 @want-load=${() => this.#load(a)}
             ></aim-voice-note>`;
         }
-        if (a.kind === 'video_note') return this.#videoNote(a, t);
+        if (a.kind === 'video_note') return this.#videoNote(a, tr);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
             <span class="dim">${size(a.size)}</span>
-            ${t?.state === 'done'
-                ? html`<a class="link" href=${t.src} download=${a.name || 'file'}>Save</a>`
-                : t?.state === 'active'
-                  ? html`<span class="dim">${percent(t)}</span>
+            ${tr?.state === 'done'
+                ? html`<a class="link" href=${tr.src} download=${a.name || 'file'}>${t('Save')}</a>`
+                : tr?.state === 'active'
+                  ? html`<span class="dim">${percent(tr)}</span>
                         <button class="link" @click=${() => this.#fire('cancel-download', { url: a.url })}>
-                            Cancel
+                            ${t('Cancel')}
                         </button>`
                   : html`<button class="link" @click=${() => this.#load(a)}>
-                        ${t?.state === 'failed' ? 'Retry' : 'Download'}
+                        ${tr?.state === 'failed' ? t('Retry') : t('Download')}
                     </button>`}
         </div>`;
     }
@@ -618,12 +620,12 @@ export class AimMessageRow extends LitElement {
      * A round video note, played in place once fetched, as the Qt client
      * plays one inside its bubble; a tap fetches it first.
      */
-    #videoNote(a: Attachment, t: Transfer | undefined) {
-        if (t?.state === 'done') {
-            return html`<video class="round" src=${t.src} controls playsinline preload="metadata"></video>`;
+    #videoNote(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state === 'done') {
+            return html`<video class="round" src=${tr.src} controls playsinline preload="metadata"></video>`;
         }
-        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${t?.state === 'active'}>
-            ${icon('playArrow', 32)}<span class="sr-only">Play video note</span>
+        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
+            ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
         </button>`;
     }
 
@@ -640,37 +642,37 @@ export class AimMessageRow extends LitElement {
      * The box is reserved from whichever size we know, so the bubble does not
      * jump when a later, larger copy lands in it.
      */
-    #picture(a: Attachment, t: Transfer | undefined) {
-        const ratio = aspect(t?.width || a.thumb_width, t?.height || a.thumb_height);
-        const shown = t?.state === 'done' ? t.src : a.thumb;
+    #picture(a: Attachment, tr: Transfer | undefined) {
+        const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
+        const shown = tr?.state === 'done' ? tr.src : a.thumb;
         if (shown) {
             return html`<img
                 class="shot"
                 src=${shown}
-                alt=${a.name || 'Attached image'}
+                alt=${a.name || t('Attached image')}
                 style=${ratio}
                 decoding="async"
                 loading="lazy"
-                title=${t?.state === 'done' ? 'Open' : a.name || 'Attached image'}
-                @click=${() => this.#open(a, t)}
+                title=${tr?.state === 'done' ? t('Open') : a.name || t('Attached image')}
+                @click=${() => this.#open(a, tr)}
             />
-            ${t?.state === 'active'
-                ? html`<progress .value=${t.loaded} .max=${t.total || 1}></progress>`
+            ${tr?.state === 'active'
+                ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>`
                 : nothing}`;
         }
-        if (t?.state === 'active') {
+        if (tr?.state === 'active') {
             return html`<div class="shot--waiting" style=${ratio}>
-                <span>${a.name || 'Image'}</span>
-                <progress .value=${t.loaded} .max=${t.total || 1}></progress>
+                <span>${a.name || t('Image')}</span>
+                <progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
             </div>`;
         }
         // `idle` and `failed` read the same to a reader: nothing is here yet
         // and a tap will get it. Only the words differ.
         return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#load(a)}>
             ${icon('image', 18)}
-            <span>${t?.state === 'failed' ? (t.error || 'Could not fetch it') : a.name || 'Image'}</span>
+            <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
-            <span class="link">${t?.state === 'failed' ? 'Try again' : 'Tap to load'}</span>
+            <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
         </button>`;
     }
 
@@ -682,8 +684,8 @@ export class AimMessageRow extends LitElement {
      * someone asked to see. The shell re-derives the original instead, from
      * bytes already in the cache.
      */
-    #open(a: Attachment, t: Transfer | undefined) {
-        if (t?.state !== 'done') {
+    #open(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state !== 'done') {
             this.#load(a);
             return;
         }
@@ -711,14 +713,14 @@ export class AimMessageRow extends LitElement {
                     ? html`<div class="body failed">${u.error}</div>`
                     : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
                 <div class="meta">
-                    <span>${u.error ? 'Upload failed' : `Uploading ${percent(u)}`}</span>
+                    <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error
                         ? html`<button class="link" @click=${() => this.#fire('retry-upload', { id: u.id })}>
-                              Retry
+                              ${t('Retry')}
                           </button>`
                         : nothing}
                     <button class="link" @click=${() => this.#cancelUpload(u)}>
-                        ${u.error ? 'Dismiss' : 'Cancel'}
+                        ${u.error ? t('Dismiss') : t('Cancel')}
                     </button>
                 </div>
             </div>
@@ -798,14 +800,14 @@ export class AimMessageRow extends LitElement {
                     Payment required
                 </button>`;
             }
-            return html`<span class="failed" title=${m.fail_reason ?? 'Not sent'}>!</span>`;
+            return html`<span class="failed" title=${m.fail_reason ?? t('Not sent')}>!</span>`;
         }
         if (server !== '') {
-            return html`<span title=${server === 'uploading' ? 'Uploading' : 'Sending'}>···</span>`;
+            return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        if (remote === 'read') return html`<span class="tick--read" title="Read">✓✓</span>`;
-        if (remote === 'delivered') return html`<span title="Delivered">✓✓</span>`;
-        return html`<span title="Sent">✓</span>`;
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>✓✓</span>`;
+        if (remote === 'delivered') return html`<span title=${t('Delivered')}>✓✓</span>`;
+        return html`<span title=${t('Sent')}>✓</span>`;
     }
 }
 

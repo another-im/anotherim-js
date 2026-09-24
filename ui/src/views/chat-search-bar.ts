@@ -4,6 +4,7 @@ import { chatSearch, type SearchState } from '../state/chat-search.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The bar that replaces the chat header while searching: the box, the
@@ -130,15 +131,15 @@ export class AimChatSearchBar extends LitElement {
     override render() {
         const search = chatSearch(this.store);
         const s = this.s;
-        return html`<button class="icon" title="Close search" @click=${() => search.close()}>
-                ${icon('close')}<span class="sr-only">Close search</span>
+        return html`<button class="icon" title=${t('Close search')} @click=${() => search.close()}>
+                ${icon('close')}<span class="sr-only">${t('Close search')}</span>
             </button>
             <label class="field">
                 ${icon('search', 16)}
-                <span class="sr-only">Search this chat</span>
+                <span class="sr-only">${t('Search this chat')}</span>
                 <input
                     type="text"
-                    placeholder="Search this chat"
+                    placeholder=${t('Search this chat')}
                     autocomplete="off"
                     .value=${s.query}
                     @input=${(e: Event) => search.setQuery((e.target as HTMLInputElement).value)}
@@ -148,24 +149,24 @@ export class AimChatSearchBar extends LitElement {
             ${s.remoteAvailable
                 ? html`<button
                       class="server"
-                      title="Also search the server's archive"
+                      title=${t("Also search the server's archive")}
                       aria-pressed=${s.server ? 'true' : 'false'}
                       @click=${() => search.toggleServer()}
                   >
-                      Server
+                      ${t('Server')}
                   </button>`
                 : nothing}
             <span class="count" role="status">${counter(s)}</span>
             <button
                 class="icon"
-                title="Previous match"
+                title=${t('Previous match')}
                 ?disabled=${!s.searched || !search.hasOlder}
                 @click=${() => search.older()}
             >
-                ${icon('keyboardArrowUp', 18)}<span class="sr-only">Previous match</span>
+                ${icon('keyboardArrowUp', 18)}<span class="sr-only">${t('Previous match')}</span>
             </button>
-            <button class="icon" title="Next match" ?disabled=${!search.hasNewer} @click=${() => search.newer()}>
-                ${icon('keyboardArrowDown', 18)}<span class="sr-only">Next match</span>
+            <button class="icon" title=${t('Next match')} ?disabled=${!search.hasNewer} @click=${() => search.newer()}>
+                ${icon('keyboardArrowDown', 18)}<span class="sr-only">${t('Next match')}</span>
             </button>`;
     }
 
@@ -191,7 +192,7 @@ export function counter(s: SearchState): string {
     if (s.searching && s.hitIndex < 0) return '…';
     if (s.failed) return '!';
     if (!s.searched) return '';
-    if (!s.hits.length) return 'none';
+    if (!s.hits.length) return t('none');
     const total = s.complete ? `${s.hits.length}` : `${s.hits.length}+`;
     return `${s.hitIndex + 1}/${total}`;
 }

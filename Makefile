@@ -29,7 +29,7 @@ WEBPORT  ?= 8000
 # clients resolve it (ROBOTS.md §10.20); $TACKY_ROOT overrides.
 TACKY ?= ../another-tacky
 
-.PHONY: help ui-install dev build check test test-ui test-embed test-worker \
+.PHONY: help ui-install dev build check i18n-extract i18n-check test test-ui test-embed test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean
 
@@ -48,9 +48,23 @@ dev:
 build:
 	cd $(UI) && $(NPM) run build
 
-## check: tsc --noEmit over the UI
-check:
+## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
+check: i18n-check
 	cd $(UI) && $(NPM) run check
+
+# The language packs (ui/src/i18n, docs/i18n.md). The extractor reads every
+# t('...') and tn('...', '...', n) in ui/src and rewrites en.json from them;
+# the check runs it read-only and fails when en.json is stale, a t() takes a
+# non-literal argument or a translation names a placeholder the source has
+# not. Missing translations are counted, not failed: `--strict` fails on
+# them, for the day the catalogues are filled.
+## i18n-extract: rewrite ui/src/i18n/en.json from the sources; report the other catalogues
+i18n-extract:
+	$(NODE) tools/i18n-extract.mjs
+
+## i18n-check: the same, read-only; fails on a stale en.json or an untranslatable call (STRICT=1: on missing translations too)
+i18n-check:
+	$(NODE) tools/i18n-extract.mjs --check $(if $(STRICT),--strict)
 
 ## test: every test — the UI's, the Tauri shell's, and the wasm spike's
 test: test-ui test-embed test-worker
@@ -101,9 +115,9 @@ web-serve: web
 web-smoke: web
 	CHROME=$(CHROME) $(NODE) tools/smoke-web.mjs $(WEBDIST)
 
-## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout
+## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) ui/dist
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) ui/dist
 
 ## web-clean: drop dist/web
 web-clean:

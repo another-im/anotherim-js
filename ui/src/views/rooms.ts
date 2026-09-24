@@ -1,4 +1,5 @@
 import { contribute } from './menus.js';
+import { t } from '../i18n/index.js';
 import './join-room-sheet.js';
 import './muc-details.js';
 
@@ -11,5 +12,5 @@ import './muc-details.js';
 
 contribute('app', 110, (_ctx, store) => {
     const acc = store.state.activeAccount;
-    return [{ label: 'Join room…', icon: 'group', disabled: !acc, run: () => store.ui.open('join-room', { acc }) }];
+    return [{ label: t('Join room…'), icon: 'group', disabled: !acc, run: () => store.ui.open('join-room', { acc }) }];
 });

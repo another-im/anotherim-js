@@ -26,6 +26,7 @@ import './overlays.js';
 import './incoming-call.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
+import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 
 /**
@@ -327,7 +328,7 @@ export class AimAppShell extends LitElement {
         try {
             await this.store.signInFromUri(uri);
         } catch (err) {
-            this.store.ui.toast(`Could not sign in with the code: ${reason(err)}`, 5000);
+            this.store.ui.toast(t('Could not sign in with the code: {reason}', { reason: reason(err) }), 5000);
         }
     }
 
@@ -335,7 +336,7 @@ export class AimAppShell extends LitElement {
         this.#pendingInvite = uri;
         // The account it will be accepted with does not exist yet.
         this.#openSheet('signin');
-        this.store.ui.toast('Sign in first; the invitation is accepted once you are connected.', 4000);
+        this.store.ui.toast(t('Sign in first; the invitation is accepted once you are connected.'), 4000);
     }
 
     /**
@@ -352,7 +353,7 @@ export class AimAppShell extends LitElement {
         if (!s.accountsKnown) return;
         if (link.kind === 'unknown') {
             this.#deepLink = null;
-            this.store.ui.toast(`The link is not one this app can open: ${link.uri}`, 5000);
+            this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
             return;
         }
         if (!s.accounts.length) {
@@ -377,7 +378,7 @@ export class AimAppShell extends LitElement {
         }
         if (link.kind === 'login') {
             this.#deepLink = null;
-            this.store.ui.toast('This device is already signed in; sign-in codes are for a fresh install.', 5000);
+            this.store.ui.toast(t('This device is already signed in; sign-in codes are for a fresh install.'), 5000);
             return;
         }
         if (!acc) return;
@@ -402,24 +403,24 @@ export class AimAppShell extends LitElement {
     #askDeepLink(link: DeepLink): Promise<boolean> {
         if (link.kind === 'join') {
             return this.store.ui.confirm({
-                title: `Join ${link.jid}?`,
-                text:
-                    `A link asks this app to join the room ${link.jid}. ` +
-                    'Joining tells the room and everyone in it your address, and shows you what they say. ' +
-                    'Join only if you know who runs it.',
-                confirm: 'Join room',
+                title: t('Join {jid}?', { jid: link.jid }),
+                text: t(
+                    'A link asks this app to join the room {jid}. Joining tells the room and everyone in it your address, and shows you what they say. Join only if you know who runs it.',
+                    { jid: link.jid },
+                ),
+                confirm: t('Join room'),
             });
         }
         if (link.kind === 'invite') {
             const who = invitationFromUri(link.uri)?.jid;
             if (!who) return Promise.resolve(false);
             return this.store.ui.confirm({
-                title: `Add ${who} as a contact?`,
-                text:
-                    `A link carries an invitation from ${who}. ` +
-                    'Accepting sends them a contact request with your address and lets them see when you are online. ' +
-                    'Continue only if you know who this is.',
-                confirm: 'Add contact',
+                title: t('Add {jid} as a contact?', { jid: who }),
+                text: t(
+                    'A link carries an invitation from {jid}. Accepting sends them a contact request with your address and lets them see when you are online. Continue only if you know who this is.',
+                    { jid: who },
+                ),
+                confirm: t('Add contact'),
             });
         }
         return Promise.resolve(true);
@@ -433,8 +434,8 @@ export class AimAppShell extends LitElement {
         const off = code.subscribe((st) => {
             if (st.busy) return;
             off();
-            if (st.accepted) this.store.ui.toast(`Contact request sent to ${st.accepted}.`);
-            else if (st.error) this.store.ui.toast(`The invitation could not be accepted: ${st.error}`, 5000);
+            if (st.accepted) this.store.ui.toast(t('Contact request sent to {jid}.', { jid: st.accepted }));
+            else if (st.error) this.store.ui.toast(t('The invitation could not be accepted: {error}', { error: st.error }), 5000);
         });
         code.accept(uri);
     }
@@ -445,7 +446,7 @@ export class AimAppShell extends LitElement {
         // welcome screen goes with them; a refusal shows on it, as `restoreError`.
         if (summary) {
             const n = summary.accounts.length;
-            this.store.ui.toast(n === 1 ? 'Restored 1 account from the backup.' : `Restored ${n} accounts from the backup.`);
+            this.store.ui.toast(tn('Restored {n} account from the backup.', 'Restored {n} accounts from the backup.', n));
         }
     }
 

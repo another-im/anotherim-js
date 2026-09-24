@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { CallLog, Message } from '../protocol/model.js';
 import { messageCall } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 import { callLength, clock } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -94,7 +95,7 @@ export class AimCallLogRow extends LitElement {
             <span class="when">${clock(m.timestamp)}</span>
             ${this.jid
                 ? html`<button class="again" ?disabled=${this.busy} @click=${() => this.#again(call)}>
-                      Call again
+                      ${t('Call again')}
                   </button>`
                 : nothing}
         </div>`;
@@ -123,20 +124,20 @@ export class AimCallLogRow extends LitElement {
 export function callLogText(call: CallLog): string {
     switch (call.state) {
         case 'ended':
-            return `${call.direction === 'out' ? 'Outgoing call' : 'Incoming call'} · ${callLength(call.duration_ms)}`;
+            return `${call.direction === 'out' ? t('Outgoing call') : t('Incoming call')} · ${callLength(call.duration_ms)}`;
         case 'missed':
-            return 'Missed call';
+            return t('Missed call');
         case 'unanswered':
-            return 'No answer';
+            return t('No answer');
         case 'declined':
-            return call.direction === 'out' ? 'Call declined by contact' : 'Call declined';
+            return call.direction === 'out' ? t('Call declined by contact') : t('Call declined');
         case 'failed':
-            return 'Call failed';
+            return t('Call failed');
         case 'other_device':
-            return 'Answered on another device';
+            return t('Answered on another device');
         default:
             // A state this client predates: the backend's reason, or the fact.
-            return call.reason || 'Call ended';
+            return call.reason || t('Call ended');
     }
 }
 

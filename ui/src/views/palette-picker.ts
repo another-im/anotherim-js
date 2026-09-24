@@ -4,6 +4,7 @@ import themeCss from '../styles/theme.css?inline';
 import { PALETTES, choosePalette, currentPalette, followsSystem, onThemeChange, type Palette } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /** The palette's name as a word: the identifiers are lower-case in `Theme.qml`. */
 export function paletteName(p: Palette): string {
@@ -152,7 +153,10 @@ export class AimPalettePicker extends LitElement {
 
     override render() {
         const current = currentPalette();
-        return html`<div class="swatches" role="group" aria-label="Palette">
+        // The name is marked up inside the sentence: the placeholder is left
+        // unfilled and the translation split around it (docs/i18n.md).
+        const [beforeName, afterName] = t('{palette}, the palette the system asks for').split('{palette}');
+        return html`<div class="swatches" role="group" aria-label=${t('Palette')}>
                 ${PALETTES.map(
                     (p) => html`<button
                         type="button"
@@ -169,12 +173,12 @@ export class AimPalettePicker extends LitElement {
                 )}
             </div>
             <p class="name">
-                <b>${paletteName(current)}</b>${followsSystem() ? ', the palette the system asks for' : ''}
+                ${followsSystem() ? beforeName : ''}<b>${paletteName(current)}</b>${followsSystem() ? afterName : ''}
             </p>
             <div class="preview" data-theme=${current} aria-hidden="true">
-                <span class="bubble in">Are you coming tonight?</span>
-                <span class="bubble out">On my way. Save me a seat.</span>
-                <span class="btn">Send</span>
+                <span class="bubble in">${t('Are you coming tonight?')}</span>
+                <span class="bubble out">${t('On my way. Save me a seat.')}</span>
+                <span class="btn">${t('Send')}</span>
             </div>`;
     }
 

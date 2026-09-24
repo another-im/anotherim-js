@@ -4,6 +4,7 @@ import type { Attachment, Transfer } from '../protocol/model.js';
 import type { XdcInfo } from '../state/webxdc.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * A WebXDC app in a bubble (XEP-0491, `MessageAttachment.qml`'s app card):
@@ -134,22 +135,22 @@ export class AimWebxdcCard extends LitElement {
         const a = this.attachment;
         if (!a) return nothing;
         const info = infos?.info(a.url);
-        const name = info?.name || a.name || 'App';
+        const name = info?.name || a.name || t('App');
         const line = [a.document ?? '', a.summary ?? ''].filter(Boolean).join(' · ');
-        const t = this.transfer;
-        const busy = t?.state === 'active';
-        const failed = t?.state === 'failed';
+        const tr = this.transfer;
+        const busy = tr?.state === 'active';
+        const failed = tr?.state === 'failed';
         return html`<div class="card" role="group" aria-label=${name}>
             <div class="icon">${info?.icon ? html`<img src=${info.icon} alt="" />` : icon('extension', 24)}</div>
             <div class="text">
                 <span class="name">${name}</span>
                 ${line ? html`<span class="line">${line}</span>` : nothing}
                 ${busy
-                    ? html`<span class="hint">Downloading…</span>`
+                    ? html`<span class="hint">${t('Downloading…')}</span>`
                     : failed
-                      ? html`<span class="hint hint--failed">${t?.error || 'Download failed'}</span>`
+                      ? html`<span class="hint hint--failed">${tr?.error || t('Download failed')}</span>`
                       : nothing}
-                <button class="btn start" @click=${this.#start}>${failed ? 'Retry' : 'Start'}</button>
+                <button class="btn start" @click=${this.#start}>${failed ? t('Retry') : t('Start')}</button>
             </div>
         </div>`;
     }

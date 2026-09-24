@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { PIN_LENGTH } from '../state/app-lock.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Six dots over a numeric keypad: `PinPad.qml`. Fills from taps and from the
@@ -133,7 +134,7 @@ export class AimPinPad extends LitElement {
     override render() {
         const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
         return html`
-            <div class="dots ${this.shaking ? 'shake' : ''}" aria-label=${`${this.entry.length} of ${this.length} digits`}>
+            <div class="dots ${this.shaking ? 'shake' : ''}" aria-label=${t('{n} of {total} digits', { n: this.entry.length, total: this.length })}>
                 ${Array.from({ length: this.length }, (_, i) => html`<span class=${i < this.entry.length ? 'on' : ''}></span>`)}
             </div>
             <div class="keys">
@@ -151,8 +152,8 @@ export class AimPinPad extends LitElement {
                 >
                     0
                 </button>
-                <button type="button" class="back" tabindex="-1" title="Backspace" @click=${() => this.pop()}>
-                    ${icon('backspace', 24)}<span class="sr-only">Backspace</span>
+                <button type="button" class="back" tabindex="-1" title=${t('Backspace')} @click=${() => this.pop()}>
+                    ${icon('backspace', 24)}<span class="sr-only">${t('Backspace')}</span>
                 </button>
             </div>
         `;

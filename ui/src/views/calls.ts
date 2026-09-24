@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import { t } from '../i18n/index.js';
 import { registerSheet } from './sheets/registry.js';
 import { shortcut } from './shortcuts.js';
 import { ringingCalls } from './incoming-call.js';
@@ -22,7 +23,7 @@ registerSheet('call', (props, { store }) => {
         const c = store.state.calls[sid];
         if (c && (c.state === 'ended' || c.state === 'failed')) store.callAction(sid, 'dismiss');
     };
-    return html`<aim-sheet heading=${peer ? `Call — ${peer}` : 'Call'} style="--sheet-width:440px" @close=${closing}>
+    return html`<aim-sheet heading=${peer ? t('Call — {peer}', { peer }) : t('Call')} style="--sheet-width:440px" @close=${closing}>
         <aim-call-view .store=${store} .sid=${sid}></aim-call-view>
     </aim-sheet>`;
 });

@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { subscriptionRequests, type SubscriptionRequest } from '../state/requests.js';
 import { sharedStyles } from './shared-styles.js';
@@ -34,6 +35,10 @@ export class AimRequestsCard extends LitElement {
             .row {
                 display: flex;
                 align-items: center;
+                /* The buttons keep their captions whole; a language whose
+                   Accept and Decline are long (Ukrainian, Lithuanian) wraps
+                   them under the name rather than crushing it to a sliver. */
+                flex-wrap: wrap;
                 gap: 10px;
                 padding: 10px var(--gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
@@ -42,7 +47,7 @@ export class AimRequestsCard extends LitElement {
 
             .who {
                 flex: 1;
-                min-width: 0;
+                min-width: 5em;
                 display: flex;
                 flex-direction: column;
             }
@@ -66,6 +71,7 @@ export class AimRequestsCard extends LitElement {
                 display: flex;
                 gap: 4px;
                 flex: 0 0 auto;
+                margin-left: auto;
             }
         `,
     ];
@@ -89,7 +95,7 @@ export class AimRequestsCard extends LitElement {
     override render() {
         const rows = subscriptionRequests(this.store).rows(this.acc);
         if (!rows.length) return nothing;
-        return html`<div class="label">Contact requests</div>
+        return html`<div class="label">${t('Contact requests')}</div>
             ${rows.map((r) => this.#row(r))}`;
     }
 
@@ -98,7 +104,7 @@ export class AimRequestsCard extends LitElement {
         const title = r.name || r.jid;
         // Their own words when they gave any; else the address under a name,
         // or what the row is about when there is no name to put it under.
-        const sub = r.status || (r.name ? r.jid : 'wants to be a contact');
+        const sub = r.status || (r.name ? r.jid : t('wants to be a contact'));
         return html`<div class="row" data-jid=${r.jid}>
             <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${title}></aim-avatar>
             <span class="who">
@@ -106,8 +112,8 @@ export class AimRequestsCard extends LitElement {
                 <span class="sub">${sub}</span>
             </span>
             <span class="buttons">
-                <button class="btn btn--quiet decline" @click=${() => requests.decline(this.acc, r.jid)}>Decline</button>
-                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, r.name)}>Accept</button>
+                <button class="btn btn--quiet decline" @click=${() => requests.decline(this.acc, r.jid)}>${t('Decline')}</button>
+                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, r.name)}>${t('Accept')}</button>
             </span>
         </div>`;
     }

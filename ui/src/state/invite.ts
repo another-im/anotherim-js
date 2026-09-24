@@ -1,5 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import { reason } from './reason.js';
+import { t } from '../i18n/index.js';
 
 export interface InviteState {
     /** The `xmpp:` URI of the code on show, or '' before one is made. */
@@ -44,7 +45,7 @@ export class InviteCode {
     create(): void {
         if (this.#state.busy) return;
         if (!this.#acc) {
-            this.#patch({ error: 'Not connected.' });
+            this.#patch({ error: t('Not connected.') });
             return;
         }
         this.#run(this.#backend.request<string>('roster', 'invite', { acc: this.#acc }), (uri) => ({ uri }));
@@ -54,7 +55,7 @@ export class InviteCode {
         const trimmed = uri.trim();
         if (!trimmed || this.#state.busy) return;
         if (!this.#acc) {
-            this.#patch({ error: 'Not connected.' });
+            this.#patch({ error: t('Not connected.') });
             return;
         }
         this.#run(

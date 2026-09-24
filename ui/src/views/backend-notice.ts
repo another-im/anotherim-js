@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { backendNotices, type BackendNotices } from '../state/notices.js';
 import { sharedStyles } from './shared-styles.js';
@@ -64,7 +65,7 @@ export class AimBackendNotice extends LitElement {
     override render() {
         const message = this.#notices?.message ?? '';
         if (!message) return nothing;
-        return html`<button type="button" role="alert" title="Dismiss" @click=${() => this.#notices?.dismiss()}>
+        return html`<button type="button" role="alert" title=${t('Dismiss')} @click=${() => this.#notices?.dismiss()}>
             ${message}
         </button>`;
     }

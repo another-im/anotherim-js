@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { SasEmoji } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -329,10 +330,10 @@ export class AimCallCard extends LitElement {
         if (this.encryption !== 'omemo') return nothing;
         const [cls, title] =
             this.trust === 'trusted'
-                ? ['', 'Encrypted end to end; verified with a trusted OMEMO key']
+                ? ['', t('Encrypted end to end; verified with a trusted OMEMO key')]
                 : this.trust === 'undecided'
-                  ? ['lock--unverified', 'Encrypted end to end; the OMEMO key is not verified yet']
-                  : ['lock--untrusted', `Encrypted end to end; the OMEMO key is ${this.trust || 'of unknown trust'}`];
+                  ? ['lock--unverified', t('Encrypted end to end; the OMEMO key is not verified yet')]
+                  : ['lock--untrusted', t('Encrypted end to end; the OMEMO key is {trust}', { trust: this.trust || t('of unknown trust') })];
         return html`<span class="lock ${cls}" title=${title} role="img" aria-label=${title}>${icon('lock', 14)}</span>`;
     }
 
@@ -344,7 +345,7 @@ export class AimCallCard extends LitElement {
     #sas() {
         if (!this.sas.length || (this.callState !== 'active' && this.callState !== 'connecting')) return nothing;
         const names = this.sas.map((e) => e.name).join(', ');
-        return html`<div class="sas" role="img" aria-label=${`Security emoji: ${names}`} title=${`Compare with ${shortJid(this.peer)}: ${names}`}>
+        return html`<div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names })} title=${t('Compare with {peer}: {names}', { peer: shortJid(this.peer), names })}>
             ${this.sas.map((e) => html`<span>${e.emoji}</span>`)}
         </div>`;
     }
@@ -353,45 +354,45 @@ export class AimCallCard extends LitElement {
         const incoming = this.direction === 'incoming';
         switch (this.callState) {
             case 'calling':
-                return 'Calling…';
+                return t('Calling…');
             case 'ringing':
-                return incoming ? 'Incoming call' : 'Ringing…';
+                return incoming ? t('Incoming call') : t('Ringing…');
             case 'connecting':
-                return incoming ? 'Connecting…' : 'Ringing…';
+                return incoming ? t('Connecting…') : t('Ringing…');
             case 'active':
                 return duration(Date.now() - this.startedAt);
             case 'ended':
-                return this.endedReason || 'Call ended';
+                return this.endedReason || t('Call ended');
             case 'failed':
-                return this.endedReason || 'Call failed';
+                return this.endedReason || t('Call failed');
         }
     }
 
     #actions() {
-        const hangup = this.#button('hangup', 'callEnd', 'Hang up');
-        const open = this.#button('expand', 'openInNew', 'Open the call');
+        const hangup = this.#button('hangup', 'callEnd', t('Hang up'));
+        const open = this.#button('expand', 'openInNew', t('Open the call'));
         if (this.callState === 'ringing' && this.direction === 'incoming') {
-            return html`${this.#button('accept', 'call', 'Accept')}${this.#button('reject', 'callEnd', 'Decline')}`;
+            return html`${this.#button('accept', 'call', t('Accept'))}${this.#button('reject', 'callEnd', t('Decline'))}`;
         }
         if (this.callState === 'active') {
             const mute = this.#button(
                 'mute',
                 this.muted ? 'micOff' : 'mic',
-                this.muted ? 'Unmute' : 'Mute',
+                this.muted ? t('Unmute') : t('Mute'),
                 this.muted,
             );
             const camera = this.video
                 ? this.#button(
                       'camera',
                       this.cameraOff ? 'videoCamOff' : 'videoCam',
-                      this.cameraOff ? 'Turn the camera on' : 'Turn the camera off',
+                      this.cameraOff ? t('Turn the camera on') : t('Turn the camera off'),
                       this.cameraOff,
                   )
                 : nothing;
             return html`${open}${mute}${camera}${hangup}`;
         }
         if (this.callState === 'ended' || this.callState === 'failed') {
-            return this.callable ? this.#button('again', 'call', 'Call again') : nothing;
+            return this.callable ? this.#button('again', 'call', t('Call again')) : nothing;
         }
         return html`${open}${hangup}`;
     }

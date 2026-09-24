@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { t, tn } from '../i18n/index.js';
 
 /*
  * The setting keys, and the record format, exactly as `AppLock.cpp` has them:
@@ -22,8 +23,8 @@ export const ITERATIONS = 100_000;
 
 /** "" when the code is acceptable, else why not (`AppLock::strengthProblem`). */
 export function strengthProblem(pin: string): string {
-    if (pin.length !== PIN_LENGTH) return `The PIN must be ${PIN_LENGTH} digits long.`;
-    if (!/^[0-9]+$/.test(pin)) return 'The PIN may contain digits only.';
+    if (pin.length !== PIN_LENGTH) return t('The PIN must be {n} digits long.', { n: PIN_LENGTH });
+    if (!/^[0-9]+$/.test(pin)) return t('The PIN may contain digits only.');
     /*
      * The rules behind the Eesti app's blacklist rather than the list itself
      * (000000 ... 999999, 123456), so 654321 and 012345 are caught too, and
@@ -39,7 +40,7 @@ export function strengthProblem(pin: string): string {
         if (cur !== (prev + 1) % 10) up = false;
         if (cur !== (prev + 9) % 10) down = false;
     }
-    if (same || up || down) return 'Please choose a less predictable PIN.';
+    if (same || up || down) return t('Please choose a less predictable PIN.');
     return '';
 }
 
@@ -221,7 +222,7 @@ export class AppLock extends Observable {
             return true;
         }
         if (this.retryAfter > 0) {
-            this.#setError(`Try again in ${seconds(this.retryAfter)}.`);
+            this.#setError(t('Try again in {wait}.', { wait: seconds(this.retryAfter) }));
             return false;
         }
         this.#checking = true;
@@ -246,10 +247,10 @@ export class AppLock extends Observable {
         const retryAt = wait ? now() + wait : 0;
         this.#setFailures(failures, retryAt);
         if (retryAt) {
-            this.#setError(`Wrong PIN. Try again in ${seconds(this.retryAfter)}.`);
+            this.#setError(t('Wrong PIN. Try again in {wait}.', { wait: seconds(this.retryAfter) }));
             this.#startTick();
         } else {
-            this.#setError('Wrong PIN.');
+            this.#setError(t('Wrong PIN.'));
         }
         return false;
     }
@@ -382,7 +383,7 @@ export class AppLock extends Observable {
 }
 
 function seconds(n: number): string {
-    return n === 1 ? '1 second' : `${n} seconds`;
+    return tn('{n} second', '{n} seconds', n);
 }
 
 export function appLock(store: Store): AppLock {

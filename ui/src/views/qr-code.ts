@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import { Ecc, QrCode } from '../vendor/qrcodegen.js';
 
 /**
@@ -38,7 +39,7 @@ export class AimQrCode extends LitElement {
             viewBox="0 0 ${total} ${total}"
             shape-rendering="crispEdges"
             role="img"
-            aria-label="QR code"
+            aria-label=${t('QR code')}
         >
             ${svg`<rect width="100%" height="100%" fill="#ffffff"></rect><path d=${d.path} fill="#000000"></path>`}
         </svg>`;

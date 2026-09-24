@@ -42,6 +42,15 @@ if '--shots' in args:
     shots = pathlib.Path(args[i + 1])
     shots.mkdir(parents=True, exist_ok=True)
     del args[i:i + 2]
+# --lang XX renders the screens in that language pack: a user script stores the
+# pick before the page's own scripts run, the way Preferences would have. The
+# checks that read English words off the screen are skipped then; what is being
+# looked at is the layout under longer words and another alphabet.
+lang = None
+if '--lang' in args:
+    i = args.index('--lang')
+    lang = args[i + 1]
+    del args[i:i + 2]
 root = pathlib.Path(args[0] if args else 'ui/dist').resolve()
 if not (root / 'index.html').exists():
     sys.exit(f'{root}/index.html is missing; run `make build` first')
@@ -252,7 +261,7 @@ SCREENS = [
     ]),
     ('requests card', 1100, 720, [
         ('a contact request sits over the list', f"{REQUESTS}.querySelectorAll('.row').length === 1"),
-        ('with Accept and Decline beside the name', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return a.left >= n.right && a.width > 0; }})()"),
+        ('with Accept and Decline beside the name, or under it when they are wide', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return (a.left >= n.right || a.top >= n.bottom - 1) && a.width > 0; }})()"),
     ]),
     ('message search', 1100, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
@@ -474,6 +483,10 @@ def run_screen(name, width, height, steps, query=''):
     win = Gtk.Window()
     win.set_default_size(width, height)
     view = WebKit2.WebView()
+    if lang:
+        view.get_user_content_manager().add_script(WebKit2.UserScript(
+            f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
     results = {}
@@ -493,8 +506,19 @@ def run_screen(name, width, height, steps, query=''):
             evaluate(PROBE, probed)
             return False
         step = queue.pop(0)
+        if lang and not isinstance(step, tuple) and ('textContent' in step or '[title=' in step or '[aria-label=' in step):
+            # An action that finds its button by its English caption cannot run
+            # in another language; the rest of the screen depends on it.
+            print(f' --   {name}: the remaining steps find a button by its English caption; skipped under --lang {lang}')
+            queue.clear()
+            GLib.timeout_add(50, next_step)
+            return False
         if isinstance(step, tuple):
             label, js = step
+            if lang and ('.includes(' in js or 'textContent' in js):
+                print(f' --   {name}: {label} (reads English; skipped under --lang {lang})')
+                GLib.timeout_add(50, next_step)
+                return False
             evaluate(f'String(!!({js}))', lambda v: (check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v), GLib.timeout_add(50, next_step)))
         else:
             evaluate(f'(() => {{ {step}; return "" }})()', lambda v: GLib.timeout_add(600, next_step))
@@ -511,15 +535,42 @@ def run_screen(name, width, height, steps, query=''):
         v.get_snapshot_finish(res).write_to_png(str(shots / f"{name.replace(' ', '-')}.png"))
         loop.quit()
 
-    def loaded(v, ev):
-        if ev == WebKit2.LoadEvent.FINISHED:
-            # The mock connects after 400ms and answers avatars 30ms after a mark.
+    # load-changed can report FINISHED more than once for one page (a
+    # service-worker or a hash change), and a poll timer must not touch the
+    # view once the screen is over: both used to abort the process.
+    started = [False]
+    alive = [True]
+
+    def poll_shell():
+        if alive[0]:
+            evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up)
+        return False
+
+    waited = [0]
+
+    def shell_up(v):
+        if not alive[0]:
+            return
+        if v == 'true' or waited[0] > 100:
             GLib.timeout_add(1500, next_step)
+        else:
+            waited[0] += 1
+            GLib.timeout_add(100, poll_shell)
+
+    def loaded(v, ev):
+        if ev == WebKit2.LoadEvent.FINISHED and not started[0]:
+            started[0] = True
+            # Boot is two stages (main.ts awaits the language pack, then
+            # imports boot.js), so wait for the shell to exist before the
+            # clock starts: the mock connects 400ms after that and answers
+            # avatars 30ms after a mark.
+            poll_shell()
 
     view.connect('load-changed', loaded)
     view.load_uri(base + query)
     GLib.timeout_add(30000, loop.quit)
     loop.run()
+    alive[0] = False
     win.destroy()
 
     try:

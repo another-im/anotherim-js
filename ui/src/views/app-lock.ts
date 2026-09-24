@@ -5,6 +5,7 @@ import { onStoreOpen } from '../state/store.js';
 import { appLock, type AppLock } from '../state/app-lock.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
+import { t, tn } from '../i18n/index.js';
 import type { AimPinPad } from './pin-pad.js';
 import './pin-pad.js';
 import './sheet.js';
@@ -136,18 +137,19 @@ export class AimAppLock extends LitElement {
         const lock = this.#lock;
         if (!lock || !lock.known || !lock.locked) return nothing;
         const wait = lock.retryAfter;
-        const error = wait > 0 ? `Try again in ${wait === 1 ? '1 second' : `${wait} seconds`}.` : lock.error;
-        return html`<div class="column" role="dialog" aria-modal="true" aria-label="Enter your PIN">
-            <h2>Enter your PIN</h2>
+        const error = wait > 0 ? tn('Try again in {n} second.', 'Try again in {n} seconds.', wait) : lock.error;
+        return html`<div class="column" role="dialog" aria-modal="true" aria-label=${t('Enter your PIN')}>
+            <h2>${t('Enter your PIN')}</h2>
             <p class="error" role="alert">${error}</p>
             <aim-pin-pad ?disabled=${wait > 0 || lock.checking} @completed=${this.#entered}></aim-pin-pad>
             <button type="button" class="forgot" @click=${() => (this.explaining = !this.explaining)}>
-                Forgot your PIN?
+                ${t('Forgot your PIN?')}
             </button>
             ${this.explaining
                 ? html`<p class="explain">
-                      The PIN protects this screen and nothing else can stand in for it. To start over, clear
-                      this site's data in the browser (or remove the app's data on this device) and sign in again.
+                      ${t(
+                          "The PIN protects this screen and nothing else can stand in for it. To start over, clear this site's data in the browser (or remove the app's data on this device) and sign in again.",
+                      )}
                   </p>`
                 : nothing}
         </div>`;
@@ -245,13 +247,13 @@ export class AimPinSetup extends LitElement {
     }
 
     override render() {
-        const title = this.mode === 'remove' ? 'Remove PIN' : this.mode === 'change' ? 'Change PIN' : 'Set a PIN';
+        const title = this.mode === 'remove' ? t('Remove PIN') : this.mode === 'change' ? t('Change PIN') : t('Set a PIN');
         const caption =
             this.step === 'verify'
-                ? 'Enter your current PIN.'
+                ? t('Enter your current PIN.')
                 : this.step === 'choose'
-                  ? 'Choose a new six-digit PIN.'
-                  : 'Enter the new PIN once more.';
+                  ? t('Choose a new six-digit PIN.')
+                  : t('Enter the new PIN once more.');
         const lock = appLock(this.store);
         return html`<aim-sheet heading=${title}>
             <div class="body">
@@ -259,7 +261,7 @@ export class AimPinSetup extends LitElement {
                 <p class="problem" role="alert">${this.problem}</p>
                 <aim-pin-pad ?disabled=${lock.checking || lock.retryAfter > 0} @completed=${this.#entered}></aim-pin-pad>
             </div>
-            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.done()}>Cancel</button>
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.done()}>${t('Cancel')}</button>
         </aim-sheet>`;
     }
 
@@ -295,7 +297,7 @@ export class AimPinSetup extends LitElement {
             return;
         }
         if (pin !== this.#first) {
-            this.problem = 'The two codes do not match. Start again.';
+            this.problem = t('The two codes do not match. Start again.');
             this.#first = '';
             this.step = 'choose';
             this.pad?.reject();
