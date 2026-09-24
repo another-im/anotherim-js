@@ -5,6 +5,8 @@ import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices } from '../state/call-devices.js';
 import { t } from '../i18n/index.js';
+import { groupCalls, voiceOf, type GroupCall } from '../state/group-calls.js';
+import { muc3Channels } from '../state/muc3-channel.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -136,26 +138,34 @@ export class AimCallHost extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @state() private snapshot!: AppState;
+    /** Bumped by the group-call and channel controllers: the voice rings are read from them. */
+    @state() private rev = 0;
 
-    #unsubscribe: (() => void) | undefined;
+    #unsubscribe: Array<() => void> = [];
     #shown = new Set<string>();
 
     override connectedCallback() {
         super.connectedCallback();
         usePlayback(callDevices(this.store));
         this.snapshot = this.store.state;
-        this.#unsubscribe = this.store.subscribe((s) => (this.snapshot = s));
+        this.#unsubscribe = [
+            this.store.subscribe((s) => (this.snapshot = s)),
+            groupCalls(this.store).subscribe(() => this.rev++),
+            muc3Channels(this.store).subscribe(() => this.rev++),
+        ];
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#unsubscribe?.();
+        for (const u of this.#unsubscribe) u();
+        this.#unsubscribe = [];
         usePlayback(null);
     }
 
     override render() {
         const ringing = ringingCalls(this.snapshot);
-        if (!ringing.length) return nothing;
+        const voice = ringingVoice(this.store);
+        if (!ringing.length && !voice.length) return nothing;
         const several = this.snapshot.accounts.length > 1;
         return html`<div class="scrim">
             ${repeat(
@@ -163,6 +173,53 @@ export class AimCallHost extends LitElement {
                 (c) => c.sid,
                 (c) => this.#dialog(c, several),
             )}
+            ${repeat(
+                voice,
+                (c) => `voice ${c.acc} ${c.jid}`,
+                (c) => this.#voiceDialog(c, several),
+            )}
+        </div>`;
+    }
+
+    /**
+     * Voice started in a small text channel (GROUPCALLS.md §2.4): the same
+     * dialog with Join and Ignore. Ignore only takes the dialog down -- the
+     * banner in the chat stays -- since nobody is declined by it; Esc is
+     * Ignore here, not a decline.
+     */
+    #voiceDialog(c: GroupCall, several: boolean) {
+        const gc = groupCalls(this.store);
+        const chat = this.snapshot.chats.find((x) => x.jid.replace(/\?join$/, '') === c.jid);
+        const name = chat?.name || shortJid(c.jid);
+        const who = c.by ? shortJid(c.by.replace(/\/.*$/, '')) : '';
+        const lead = who ? `${who} started voice in` : 'Voice started in';
+        return html`<div
+            class="dialog dialog--voice"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label=${`${lead} ${name}`}
+            tabindex="-1"
+            data-room=${c.jid}
+            @click=${(e: Event) => e.stopPropagation()}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                e.preventDefault();
+                gc.ignore(c.acc, c.jid);
+            }}
+        >
+            <aim-avatar style="--size:56px" .acc=${c.acc} .jid=${c.jid} .name=${name} room></aim-avatar>
+            <span class="lead">${lead}</span>
+            <span class="peer" title=${c.jid}>${name}</span>
+            <span class="to">${c.participants === 1 ? '1 in voice' : `${c.participants} in voice`}${several ? ` · ${c.acc}` : ''}</span>
+            <div class="buttons">
+                <button class="cbtn answer" @click=${() => void gc.join(c.acc, c.jid)}>
+                    <span class="disc">${icon('call', 24)}</span><span>Join</span>
+                </button>
+                <button class="cbtn decline" @click=${() => gc.ignore(c.acc, c.jid)}>
+                    <span class="disc">${icon('callEnd', 24)}</span><span>Ignore</span>
+                </button>
+            </div>
         </div>`;
     }
 
@@ -226,6 +283,29 @@ export class AimCallHost extends LitElement {
 /** The calls ringing at us, oldest first: one dialog each. */
 export function ringingCalls(s: Pick<AppState, 'calls'>): Call[] {
     return Object.values(s.calls).filter((c) => c.direction === 'incoming' && c.state === 'ringing');
+}
+
+/**
+ * The voice sessions that ring (`ringsForVoice`): `available`, not ignored,
+ * in a text channel of at most five members. The count is the channel's
+ * `muc3 info`; a XEP-0045 room's size is not known here, so it never rings.
+ */
+export function ringingVoice(store: Store): GroupCall[] {
+    const channels = muc3Channels(store);
+    const entry = (acc: string, jid: string) =>
+        acc === store.state.activeAccount ? store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === jid) : undefined;
+    // Only a channel is asked about (`muc3 info`); a room's size stays unknown.
+    const info = (acc: string, jid: string) => {
+        const e = entry(acc, jid);
+        return e && e.kind !== 'muc3' ? undefined : channels.infoFor(acc, jid);
+    };
+    return groupCalls(store).ringing(
+        (acc, jid) => info(acc, jid)?.members ?? 0,
+        (acc, jid) => {
+            const e = entry(acc, jid);
+            return e ? voiceOf(e).kind : info(acc, jid)?.voice ?? 'text';
+        },
+    );
 }
 
 declare global {

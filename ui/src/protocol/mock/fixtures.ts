@@ -470,8 +470,13 @@ export const CHATS: ChatEntry[] = [
         approved: true,
         groups: [],
         pinned: 0,
+        voice: 'text',
+        voice_count: 0,
     },
 ];
+// The voice channel (`lounge@channels.another.im`, mock/muc3.ts) is not
+// listed here: mock/groupcall.ts adds its row once the account connects, as
+// a `chatlist <Item>`, so the tests that count these rows keep their count.
 
 /**
  * Published avatars, by JID: the hash an `avatar <Update>` names and the

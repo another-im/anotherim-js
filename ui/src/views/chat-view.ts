@@ -11,6 +11,9 @@ import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { payments } from '../state/payments.js';
+import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
+import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
+import { muc3Channels } from '../state/muc3-channel.js';
 import type { PendingUpload } from '../state/uploads.js';
 import {
     QUICK_REACTIONS,
@@ -36,6 +39,9 @@ import './call-log-row.js';
 import './call-notice.js';
 import './muc3-notice.js';
 import './payment-sheet.js';
+import './secret-chat-bar.js';
+import './voice-panel.js';
+import './voice-banner.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -385,6 +391,9 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
+            secretChats(store).subscribe(bump),
+            groupCalls(store).subscribe(bump),
+            muc3Channels(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first') bump();
@@ -504,6 +513,8 @@ export class AimChatView extends LitElement {
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
             <aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>
+            <aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>
+            <aim-voice-panel .store=${this.store} .acc=${this.acc} .chat=${this.chat} ?videoCalls=${this.videoCalls}></aim-voice-panel>
             <div class="feed">
                 <div
                     class="scroll"
@@ -525,6 +536,7 @@ export class AimChatView extends LitElement {
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
+            <aim-voice-banner .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-voice-banner>
             ${this.#composer(name)}
             ${this.store && threads(this.store).pane
                 ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .chatName=${name}></aim-thread-pane>`
@@ -545,6 +557,7 @@ export class AimChatView extends LitElement {
                 <div class="title">
                     <div class="name">${name}</div>
                     ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
+                    ${isSecretChat(chat) ? html`<span class="kind" title="Secret chat">${icon('lock', 11)}Secret</span>` : nothing}
                 </div>
                 <div class="subject">${chat.jid}</div>
             </span>
@@ -871,8 +884,11 @@ export class AimChatView extends LitElement {
         const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
+        // A secret chat sends only while encrypted (GROUPCALLS.md §4.5); the reason takes the placeholder.
+        const rule = composerRule(chat, secretChats(store).stateOf(this.acc, chat.jid, chat));
         return html`<aim-composer
-            .placeholder=${t('Message {name}', { name })}
+            .placeholder=${rule.disabled ? rule.reason : t('Message {name}', { name })}
+            ?disabled=${rule.disabled}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -937,7 +953,8 @@ export class AimChatView extends LitElement {
     #lock(): ComposerLock | null {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat) return null;
+        // A secret chat is OTR's, not OMEMO's: no padlock to flip.
+        if (!store || !chat || chat.groupchat || isSecretChat(chat)) return null;
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known ? { on: s.enabled } : null;
     }
@@ -1023,6 +1040,7 @@ export class AimChatView extends LitElement {
      * Video only where the engine can do it.
      */
     #callButtons() {
+        if (this.chat?.groupchat && this.store && groupCallable(this.chat.kind, this.#anonymity(), false)) return this.#groupCallButtons();
         if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button class="icon" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
@@ -1033,6 +1051,49 @@ export class AimChatView extends LitElement {
                       ${icon('videoCam')}<span class="sr-only">${t('Video call')}</span>
                   </button>`
                 : nothing}`;
+    }
+
+    /**
+     * The group call's buttons (GROUPCALLS.md §3.1), for a channel whose
+     * members' addresses are visible: Join, emphasised, while someone else
+     * is in voice; the view while we are; else the plain call, with video
+     * where the page owns the media. Every press is `groupcall join` through
+     * the controller, which keeps the refusal for the banner.
+     */
+    #groupCallButtons() {
+        const store = this.store!;
+        const chat = this.chat!;
+        const gc = groupCalls(store);
+        const c = gc.get(this.acc, chat.jid);
+        if (inSession(c)) {
+            return html`<button class="icon icon--voice" title="Open the voice call" @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
+                ${icon('call')}<span class="sr-only">Open the voice call</span>
+            </button>`;
+        }
+        if (c?.state === 'available') {
+            return html`<button class="btn join-voice" title="Join the voice call" @click=${() => void gc.join(this.acc, chat.jid)}>
+                ${icon('call', 16)} Join
+            </button>`;
+        }
+        return html`<button class="icon group-call" title="Start a voice call" @click=${() => void gc.join(this.acc, chat.jid)}>
+                ${icon('call')}<span class="sr-only">Start a voice call</span>
+            </button>
+            ${this.videoCalls
+                ? html`<button class="icon group-video-call" title="Start a video call" @click=${() => void gc.join(this.acc, chat.jid, true)}>
+                      ${icon('videoCam')}<span class="sr-only">Start a video call</span>
+                  </button>`
+                : nothing}`;
+    }
+
+    /**
+     * What the channel says about its members' addresses (`muc3 info`'s
+     * `anonymity`); a XEP-0045 room's `muc_nonanonymous` feature is not
+     * something this client learns, so a room reads as unknown, and no
+     * group call is offered there (`groupCallable`'s third argument).
+     */
+    #anonymity(): string | undefined {
+        if (!this.store || !this.chat || this.chat.kind !== 'muc3') return undefined;
+        return muc3Channels(this.store).infoFor(this.acc, this.chat.jid)?.anonymity;
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */

@@ -35,6 +35,8 @@ interface Channel {
     lifetime: 'persistent' | 'temporary';
     seq: number;
     members: Member[];
+    /** `muc3#voice` (GROUPCALLS.md §2.4); the mock's `groupcall` keeps the count on the chat-list entry. */
+    voice: 'text' | 'voice';
 }
 
 const TEAM: Channel = {
@@ -46,6 +48,7 @@ const TEAM: Channel = {
     password_protected: false,
     lifetime: 'persistent',
     seq: 4821,
+    voice: 'text',
     members: [
         { id: MY_ID, jid: 'ann@another.im', nick: ME, affiliation: 'owner', role: 'moderator', role_expires: '', affiliation_expires: '' },
         { id: 'p9d8e7f6', jid: 'pavel@another.im', nick: 'pavel', affiliation: 'admin', role: 'moderator', role_expires: '', affiliation_expires: '' },
@@ -55,10 +58,34 @@ const TEAM: Channel = {
     ],
 };
 
+/**
+ * A second channel for the voice work (GROUPCALLS.md §2.4): non-anonymous,
+ * so the mesh has real JIDs and the header offers the call, and a voice
+ * channel by kind, so the voice panel has somewhere to show. The account
+ * owns it too, so the Voice channel switch has someone to flip it.
+ */
+export const VOICE_CHANNEL = 'lounge@channels.another.im';
+const LOUNGE: Channel = {
+    name: 'Lounge',
+    subject: 'Voice channel: drop in',
+    open: true,
+    history: true,
+    anonymity: 'none',
+    password_protected: false,
+    lifetime: 'persistent',
+    seq: 12,
+    voice: 'voice',
+    members: [
+        { id: MY_ID, jid: 'ann@another.im', nick: ME, affiliation: 'owner', role: 'moderator', role_expires: '', affiliation_expires: '' },
+        { id: 'p9d8e7f6', jid: 'pavel@another.im', nick: 'pavel', affiliation: 'member', role: 'participant', role_expires: '', affiliation_expires: '' },
+        { id: 'p3c4d5e6', jid: 'mira@example.org', nick: 'mira', affiliation: 'member', role: 'participant', role_expires: '', affiliation_expires: '' },
+    ],
+};
+
 function channelsOf(ctx: MockContext): Record<string, Channel> {
     let all = ctx.state.get('muc3') as Record<string, Channel> | undefined;
     if (!all) {
-        all = { [CHANNEL]: structuredClone(TEAM) };
+        all = { [CHANNEL]: structuredClone(TEAM), [VOICE_CHANNEL]: structuredClone(LOUNGE) };
         ctx.state.set('muc3', all);
     }
     return all;
@@ -82,7 +109,7 @@ function disclosed(c: Channel, m: Member): Member {
     return c.anonymity === 'semi' && !moderator && m.id !== MY_ID ? { ...m, jid: '' } : m;
 }
 
-function info(jid: string, c: Channel): Record<string, JsonValue> {
+function info(jid: string, c: Channel, ctx?: MockContext): Record<string, JsonValue> {
     const mine = me(c);
     return {
         jid,
@@ -100,6 +127,8 @@ function info(jid: string, c: Channel): Record<string, JsonValue> {
         my_affiliation: mine?.affiliation ?? 'none',
         my_role: mine?.role ?? '',
         encrypted: c.anonymity === 'none',
+        voice: c.voice,
+        voice_count: Number(ctx?.chats.find((x) => bare(x.jid) === jid)?.voice_count ?? 0),
     };
 }
 
@@ -131,7 +160,7 @@ function event(ctx: MockContext, jid: string, c: Channel, args: Record<string, J
 
 // -- reads ---------------------------------------------------------------
 
-mockHandler('muc3.info', (_args, ctx) => info(bare(ctx.jid), channel(ctx)));
+mockHandler('muc3.info', (_args, ctx) => info(bare(ctx.jid), channel(ctx), ctx));
 mockHandler('muc3.members', (_args, ctx) => {
     const c = channel(ctx);
     return c.members.map((m) => disclosed(c, m)) as unknown as JsonValue;
@@ -139,7 +168,7 @@ mockHandler('muc3.members', (_args, ctx) => {
 mockHandler('muc3.refreshInfo', (_args, ctx) => {
     const jid = bare(ctx.jid);
     const c = channel(ctx);
-    ctx.later(() => ctx.emit('muc3', 'Info', { acc: ctx.acc, ...info(jid, c) }), 100);
+    ctx.later(() => ctx.emit('muc3', 'Info', { acc: ctx.acc, ...info(jid, c, ctx) }), 100);
     return '';
 });
 mockHandler('muc3.refreshMembers', (_args, ctx) => {
@@ -170,6 +199,7 @@ mockHandler('muc3.join', (args, ctx) => {
             password_protected: false,
             lifetime: 'persistent',
             seq: 0,
+            voice: 'text',
             members: [{ id: MY_ID, jid: ctx.acc, nick: String(args.nick ?? ME), affiliation: 'owner', role: 'moderator', role_expires: '', affiliation_expires: '' }],
         };
         all[jid] = c;
@@ -338,6 +368,16 @@ mockHandler('muc3.configSet', (args, ctx) => {
     const jid = bare(ctx.jid);
     const c = channel(ctx);
     if (me(c).affiliation !== 'owner') throw new Error('forbidden');
+    // The voice switch (GROUPCALLS.md §2.3): `-voice text|voice` beside, or instead of, the form.
+    if (args.voice !== undefined) {
+        if (args.voice !== 'text' && args.voice !== 'voice') throw new Error('bad-request: voice is text or voice');
+        c.voice = args.voice;
+        const chat = ctx.chats.find((x) => bare(x.jid) === jid);
+        if (chat) {
+            chat.voice = c.voice;
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+        }
+    }
     const form = args.form as { fields?: Array<{ var?: string; value?: string[] }> } | undefined;
     const value = (v: string) => form?.fields?.find((f) => f.var === v)?.value?.[0];
     const whois = value('muc#roomconfig_whois');
@@ -352,6 +392,6 @@ mockHandler('muc3.configSet', (args, ctx) => {
     if (pw !== undefined) c.password_protected = pw === '1';
     const persistent = value('muc#roomconfig_persistentroom');
     if (persistent !== undefined) c.lifetime = persistent === '1' ? 'persistent' : 'temporary';
-    ctx.later(() => ctx.emit('muc3', 'Info', { acc: ctx.acc, ...info(jid, c) }), 100);
+    ctx.later(() => ctx.emit('muc3', 'Info', { acc: ctx.acc, ...info(jid, c, ctx) }), 100);
     return '';
 });

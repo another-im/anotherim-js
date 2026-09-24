@@ -124,6 +124,7 @@ check(
  * pure Tcl needed.
  */
 check('axcrypto is the real extension, not the stand-in', !evalTcl('package require axcrypto').endsWith(' 0.0'), log.at(-1));
+check('aotr is the real extension, not the stand-in', evalTcl('package require aotr').endsWith(' 0.1'), log.at(-1));
 {
     const started = Date.now();
     const out = evalTcl('set c [::axcrypto::hashcash_solve example.org 5bd3a 0 5000000]');

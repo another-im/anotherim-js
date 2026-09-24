@@ -81,6 +81,24 @@ export const chatRowStyles = css`
         font-style: italic;
     }
 
+    /* A secret chat's state (GROUPCALLS.md §4.5): waiting is warned about,
+       encrypted takes the accent, verified the positive, ended is dimmed. */
+    .name--awaiting {
+        color: var(--warning);
+    }
+
+    .name--encrypted {
+        color: var(--accent-deep);
+    }
+
+    .name--verified {
+        color: var(--positive);
+    }
+
+    .name--finished {
+        color: var(--text-dim);
+    }
+
     /* "Channel", beside a MUC3 row's name (MUC3.md §3): a small capsule
        that ellipsises with the name rather than pushing the stamp out. */
     .kind {
@@ -103,6 +121,15 @@ export const chatRowStyles = css`
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+
+    /* "N in voice" (GROUPCALLS.md §2.4): the speaker and the count lead the line. */
+    .preview .voice {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        color: var(--accent-deep);
+        font-weight: 600;
     }
 
     /* The run a search matched: bold alone is easy to lose in a dimmed line,
