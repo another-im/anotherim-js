@@ -20,8 +20,35 @@ in-page   libtacky.a   Tacky under Emscripten
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
-| Estonian edition | **built.** `make build-eesti` (and `web-eesti`, `app-eesti`, `bundle-eesti`; never built unless named; `AUTH_PASSWORD`, `AUTH_MODERN`, `AUTH_SSO` choose the ways in of either edition): the state sign-in as the one way in (no JID form; a custom broker address folded under the button) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
+| Estonian edition | **built.** `make build-eesti` (and `web-eesti`, `app-eesti`, `bundle-eesti`; never built unless named): a preset of the universal build -- the state's broker as `SSO_BROKER_URL` and `AUTH_SOURCES=sso`, so the welcome card has *Log in with SSO broker* alone (the broker changeable on the screen) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the Rust session and storage crates — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
+
+## Build-time knobs: `AUTH_SOURCES` and `MODULES`
+
+Two make variables shape a build, both passed down by the superproject's
+`make another-im-js` / `another-im-js-eesti` and read by vite as `VITE_*`
+(`ui/src/edition.ts`; another-im-qt takes the same two as CMake's
+`ANOTHER_QT_AUTH_SOURCES` and `ANOTHER_QT_MODULES`), since 2026-09-25:
+
+- **`AUTH_SOURCES`**: the sign-in buttons of the welcome card
+  (`ui/src/views/signin-card.ts`, the flow both clients share), a comma
+  list of `xmpp` (*Log in with Jabber* and *Create an account*: a username
+  on a chosen server -- `another.im` by default, *Another server…* for any
+  other -- a password, the in-band registration, the device-link code) and
+  `sso` (*Log in with SSO broker*: the sign-in through the build's broker,
+  `SSO_BROKER_URL`, with *Another broker…* on the screen the way the Jabber
+  screen chooses its server). **Both by default in every build.** The
+  Estonian product is `AUTH_SOURCES=sso` with the state's broker; there are
+  no `-eesti`-only screens any more, the `-eesti` targets are that preset.
+- **`MODULES`**: the optional feature areas, a comma list out of `calls`,
+  `wallet`, `transports`, `webxdc`, `threads`, `muc3`, `secret`,
+  `stickers`, `backup`, `lock` and `eesti`; **all by default**. A module
+  that is off is not registered and not bundled (`ui/src/views/features.ts`
+  imports it behind the `__MODULE_<NAME>__` define vite sets from the
+  list), and the shared views hide its buttons and sections (`modules` in
+  `edition.ts`). `stickers` names nothing in this client yet.
+
+    make build AUTH_SOURCES=xmpp,sso MODULES=calls,muc3,backup,lock
 
 ## Why this shape
 

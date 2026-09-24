@@ -1,48 +1,62 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
+import type { AppState, Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { RESTORE_ACCEPT } from '../state/backup.js';
 import { t } from '../i18n/index.js';
-import { edition } from '../edition.js';
+import { edition, modules } from '../edition.js';
+import logo from './anotherim-logo.svg';
+import './signin-card.js';
+
+/** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
+export type WelcomePhase = 'boot' | 'signin' | 'done';
 
 /**
- * The first run: the "signin" phase of `WelcomeScreen.qml`, for a store that
- * lists no account. The brand, the tagline, and the ways in.
+ * Which phase the window is in. The store has to have spoken first: the
+ * storage status and then the account list. A gating status is the storage
+ * gate's to draw (`StorageGate` pops over the welcome screen in Qt too), so
+ * the welcome screen steps aside for it.
+ */
+export function welcomePhase(s: AppState): WelcomePhase {
+    if (s.fatal) return 'done';
+    if (s.storageStatus === '') return 'boot';
+    if (s.storageBlocked) return 'done';
+    if (!s.accountsKnown) return 'boot';
+    return s.accounts.length === 0 ? 'signin' : 'done';
+}
+
+/** The website's pages the footer links to. */
+export const SITE = 'https://another.im';
+
+/**
+ * The first thing on screen: `WelcomeScreen.qml` for both products. The
+ * brand while the backend boots, then the sign-in card (`<aim-signin-card>`,
+ * the flow both clients share: the ways in as buttons, each a process
+ * screen with a Back arrow) for a store that lists no account, and gone the
+ * moment one connects. The host keeps it up while a sign-in it started is
+ * being watched (`sign-in-pending`), so the card can show the outcome.
  *
- * It owns nothing but its own panels: every way in ends in an event, and
- * whoever mounts it (the shell, when the account list is empty) does the
- * signing in and takes it down. Bubbling, composed `CustomEvent`s, all of
- * them, as `<aim-add-account>` fires `sign-in`:
+ * Under the card, the two ways that are not a way in: a code from a device
+ * that is signed in (or an invitation), and the restore of a backup. Both
+ * were here before the card and end in events the shell handles, bubbling
+ * and composed as the card's:
  *
- * - `open-account` `{ mode: 'signin' | 'register' }` -- open the add-account
- *   sheet on that tab.
- * - `sso-login` `{}` -- start the state sign-in (`state/sso.ts`); the button
- *   is there when the build has gov.SSO on (`edition.auth.sso`), as the
- *   Jabber ID pair is when it has the password on and the scanner when it
- *   has the device link (`edition.auth`, docs/eesti-edition.md).
  * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code was
- *   scanned or pasted: sign in with the FAST token it carries
- *   (`protocol/xmpp-uri.ts`, `DeviceLoginUri`). `uri` is the text as it
- *   came, which is what the backend's `account addFromUri` takes.
- * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation was scanned or
- *   pasted before there is an account to accept it with; the shell decides
- *   whether to keep it for after the sign-in.
+ *   scanned or pasted (`protocol/xmpp-uri.ts`, `DeviceLoginUri`); `uri` is
+ *   the text as it came, what `account addFromUri` takes.
+ * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation before there is an
+ *   account to accept it with; the shell keeps it for after the sign-in.
  * - `restore-backup` `{ file: File, passphrase: string }` -- an `.aimbak`
- *   archive and the passphrase that opens it, or a plain XEP-0227 `.xml`
- *   and the passphrase this device's storage is to be locked with. The
- *   restore itself is the shell's; it reports back through the two
- *   properties: `busy` while the backend works, `restoreError` when it
- *   refused.
+ *   archive and its passphrase, or a plain XEP-0227 `.xml` and a passphrase
+ *   to lock this device's storage with; `busy` and `restoreError` report back.
  *
- * The scanner is the browser's own `BarcodeDetector` over a camera preview
- * (Chromium and Safari have it; Firefox does not, and neither does a desktop
- * without a camera), so the same panel always carries a paste field, and
- * says so where there is nothing to scan with. The camera is released the
- * moment the panel folds or the element leaves the page: a preview nobody is
- * looking at keeps the camera light on.
+ * The Estonian product draws the same screen on its gradient (the state
+ * app's boot picture with our logo, docs/eesti-edition.md); the plain one on
+ * the page's background. Which buttons the card shows is `AUTH_SOURCES`, not
+ * the product (`edition.sources`).
  */
 @customElement('aim-welcome')
 export class AimWelcome extends LitElement {
@@ -50,85 +64,160 @@ export class AimWelcome extends LitElement {
         sharedStyles,
         formStyles,
         css`
-            /* Over the shell, under the sheets (10) and the lock (70): the
-               add-account sheet opens on top of this, the PIN pad on top of
-               everything. */
+            /* Over the shell, under the sheets (10) and the lock (70). */
             :host {
+                --welcome-ink: var(--text-primary);
                 position: fixed;
                 inset: 0;
                 z-index: 5;
-                display: grid;
-                place-items: center;
+                display: block;
                 overflow-y: auto;
-                padding: var(--gutter);
                 background: var(--background);
-                color: var(--text-primary);
+                color: var(--welcome-ink);
             }
 
-            .column {
-                display: grid;
-                gap: 12px;
-                width: min(360px, 100%);
+            :host([eesti]) {
+                --welcome-ink: #eeeeee;
+                background: linear-gradient(to bottom right, #014c8a, #00294c);
+            }
+
+            .safe {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                min-height: 100%;
+                padding: max(16px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom));
+                box-sizing: border-box;
+            }
+
+            .top {
+                display: flex;
+                justify-content: flex-end;
+                width: 100%;
+                font-size: var(--font-size-small);
+                opacity: 0.75;
+            }
+
+            .top b {
+                font-weight: 700;
             }
 
             .brand {
-                display: grid;
-                justify-items: center;
-                gap: 10px;
-                margin-bottom: 8px;
-                text-align: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                margin-top: 8vh;
+                transition: margin-top 420ms ease-in-out;
+            }
+
+            :host([phase='boot']) .brand {
+                margin-top: calc(50vh - 150px);
             }
 
             .brand img {
-                width: 96px;
-                height: 96px;
+                display: block;
+                width: min(30vw, 88px);
+                height: auto;
+                transition: width 420ms ease-in-out;
+                animation: breathe 700ms ease-out both;
+            }
+
+            :host([phase='boot']) .brand img {
+                width: min(42vw, 220px);
+            }
+
+            @keyframes breathe {
+                from {
+                    opacity: 0;
+                    transform: scale(0.92);
+                }
+
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .brand img {
+                    animation: none;
+                }
             }
 
             .wordmark {
                 margin: 0;
-                font-size: 19px;
+                font-family:
+                    'PT Sans Narrow', 'Roboto Condensed', 'Noto Sans Display Condensed', 'DejaVu Sans Condensed', 'Liberation Sans Narrow',
+                    sans-serif;
+                font-stretch: condensed;
                 font-weight: 700;
+                font-size: 19px;
                 letter-spacing: 0.5px;
             }
 
+            :host([phase='boot']) .wordmark {
+                font-size: 26px;
+            }
+
             .tagline {
-                margin: 0 0 16px;
-                color: var(--text-dim);
+                margin: 0;
+                max-width: 360px;
                 text-align: center;
+                font-size: 15px;
+                opacity: 0.85;
             }
 
-            .way {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 8px;
-                width: 100%;
-                min-height: 44px;
-                padding: 10px 14px;
-                border-radius: 22px;
-                font-weight: 600;
-            }
-
-            .way.secondary {
-                background: transparent;
-                border: var(--hairline-width) solid var(--accent);
+            /* The card: the screenshot's proportions, a surface with a hairline and a soft radius. */
+            .card {
+                width: min(420px, 100%);
+                margin-top: 24px;
+                padding: 20px;
+                box-sizing: border-box;
+                border-radius: 16px;
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
                 color: var(--text-primary);
+                box-shadow: var(--shadow-sheet);
             }
 
-            .way.secondary:hover {
-                background: var(--menu-hover);
+            .others {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px 18px;
+                width: min(420px, 100%);
+                margin-top: 14px;
             }
 
-            .way[aria-expanded='true'] {
-                background: var(--field);
+            .others .way {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--welcome-ink);
+                font: inherit;
+                font-size: var(--font-size-small);
+                text-decoration: underline;
+                cursor: pointer;
+                opacity: 0.85;
+            }
+
+            .others .way[aria-expanded='true'] {
+                opacity: 1;
+                font-weight: 600;
             }
 
             .panel {
                 display: grid;
                 gap: 10px;
+                width: min(420px, 100%);
+                margin-top: 12px;
                 padding: 14px;
+                box-sizing: border-box;
                 border-radius: 12px;
                 background: var(--surface);
+                color: var(--text-primary);
                 border: var(--hairline-width) solid var(--hairline);
             }
 
@@ -174,8 +263,37 @@ export class AimWelcome extends LitElement {
                 font: inherit;
                 color: var(--text-primary);
             }
+
+            .grow {
+                flex: 1;
+            }
+
+            footer {
+                display: flex;
+                gap: 18px;
+                margin-top: 24px;
+                font-size: var(--font-size-small);
+            }
+
+            footer a {
+                color: var(--welcome-ink);
+                opacity: 0.75;
+                text-decoration: none;
+            }
+
+            footer a:hover {
+                opacity: 1;
+                text-decoration: underline;
+            }
         `,
     ];
+
+    /** The store, handed to the card; without one the card only draws. */
+    @property({ attribute: false }) store: Store | null = null;
+    /** boot: the brand alone; signin: the card; the host takes the element down for `done`. */
+    @property({ type: String, reflect: true }) phase: WelcomePhase = 'signin';
+    /** Drawn on the Estonian gradient; the product's, `edition.eesti`, unless a test says. */
+    @property({ type: Boolean, reflect: true }) eesti = edition.eesti;
 
     /** The open panel, if any: one at a time, both fold when the other opens. */
     @state() private panel: 'scan' | 'restore' | null = null;
@@ -224,49 +342,51 @@ export class AimWelcome extends LitElement {
     }
 
     override render() {
-        return html`<div class="column" role="region" aria-label=${t('Welcome')}>
+        const boot = this.phase === 'boot';
+        return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
+            <div class="top">${boot ? nothing : html`<span><b>another.im</b> ${__APP_VERSION__}</span>`}</div>
             <div class="brand">
-                <img src="./icons/icon.svg" alt="" />
-                <h1 class="wordmark">another.im</h1>
+                <img src=${logo} alt="" />
+                <p class="wordmark">another.im</p>
             </div>
-            <p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>
-
-            ${edition.auth.sso
-                ? html`<button class="btn way sso" @click=${() => this.#emit('sso-login', {})}>
-                      ${t('Sign in with Estonian ID')}
-                  </button>`
-                : nothing}
-            ${edition.auth.password
-                ? html`<button
-                          class="${edition.auth.sso ? 'way secondary' : 'btn way'} signin"
-                          @click=${() => this.#openAccount('signin')}
-                      >
-                          ${t('Sign in with a Jabber ID')}
-                      </button>
-                      <button class="way secondary register" @click=${() => this.#openAccount('register')}>
-                          ${t('Create a new account')}
-                      </button>`
-                : nothing}
-            ${edition.auth.modern
-                ? html`<button
-                class="way secondary scan"
-                aria-expanded=${this.panel === 'scan' ? 'true' : 'false'}
-                aria-controls="scan-panel"
-                @click=${() => this.#toggle('scan')}
-            >
-                ${icon('qrCode', 18)} ${t('Scan a QR code')}
-            </button>
-            ${this.panel === 'scan' ? this.#scanPanel() : nothing}`
-                : nothing}
-            <button
-                class="way secondary restore"
-                aria-expanded=${this.panel === 'restore' ? 'true' : 'false'}
-                aria-controls="restore-panel"
-                @click=${() => this.#toggle('restore')}
-            >
-                ${t('Restore from a backup')}
-            </button>
-            ${this.panel === 'restore' ? this.#restorePanel() : nothing}
+            ${boot
+                ? nothing
+                : html`<p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>
+                      <div class="card">
+                          <aim-signin-card .store=${this.store}></aim-signin-card>
+                      </div>
+                      <div class="others">
+                          ${edition.auth.modern
+                              ? html`<button
+                                    type="button"
+                                    class="way scan"
+                                    aria-expanded=${this.panel === 'scan' ? 'true' : 'false'}
+                                    aria-controls="scan-panel"
+                                    @click=${() => this.#toggle('scan')}
+                                >
+                                    ${icon('qrCode', 14)} ${t('Scan a QR code')}
+                                </button>`
+                              : nothing}
+                          ${modules.backup
+                              ? html`<button
+                                    type="button"
+                                    class="way restore"
+                                    aria-expanded=${this.panel === 'restore' ? 'true' : 'false'}
+                                    aria-controls="restore-panel"
+                                    @click=${() => this.#toggle('restore')}
+                                >
+                                    ${t('Restore from a backup')}
+                                </button>`
+                              : nothing}
+                      </div>
+                      ${this.panel === 'scan' ? this.#scanPanel() : nothing}
+                      ${this.panel === 'restore' ? this.#restorePanel() : nothing}
+                      <div class="grow"></div>
+                      <footer>
+                          <a href="${SITE}/#about" target="_blank" rel="noopener noreferrer">${t('About')}</a>
+                          <a href="${SITE}/#source" target="_blank" rel="noopener noreferrer">${t('Source code')}</a>
+                          <a href="${SITE}/#privacy" target="_blank" rel="noopener noreferrer">${t('Privacy policy')}</a>
+                      </footer>`}
         </div>`;
     }
 
@@ -343,10 +463,6 @@ export class AimWelcome extends LitElement {
                 </div>
             </form>
         </section>`;
-    }
-
-    #openAccount(mode: 'signin' | 'register') {
-        this.#emit('open-account', { mode });
     }
 
     #toggle(which: 'scan' | 'restore') {

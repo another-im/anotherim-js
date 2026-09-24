@@ -50,6 +50,7 @@ import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './message-row.js';
 import './thread-pane.js';
+import { modules } from '../edition.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -580,7 +581,7 @@ export class AimChatView extends LitElement {
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
             <aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>
-            <aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>
+            ${modules.secret ? html`<aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>` : nothing}
             <aim-voice-panel .store=${this.store} .acc=${this.acc} .chat=${this.chat} ?videoCalls=${this.videoCalls}></aim-voice-panel>
             <div class="feed">
                 <div
@@ -607,9 +608,9 @@ export class AimChatView extends LitElement {
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
-            <aim-voice-banner .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-voice-banner>
+            ${modules.calls ? html`<aim-voice-banner .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-voice-banner>` : nothing}
             ${this.#composer(name)}
-            ${this.store && threads(this.store).pane
+            ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .chatName=${name}></aim-thread-pane>`
                 : nothing}
         `;
@@ -1115,6 +1116,8 @@ export class AimChatView extends LitElement {
      * Video only where the engine can do it.
      */
     #callButtons() {
+        // A build without the calls module has no call to start (MODULES=, edition.ts).
+        if (!modules.calls) return nothing;
         if (this.chat?.groupchat && this.store && groupCallable(this.chat.kind, this.#anonymity(), false)) return this.#groupCallButtons();
         if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();

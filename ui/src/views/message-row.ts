@@ -13,6 +13,7 @@ import { styled, styledStyles } from './styled.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
+import { modules } from '../edition.js';
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
@@ -461,7 +462,7 @@ export class AimMessageRow extends LitElement {
                     : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
-                ${this.threadReplies > 0 && !m.retracted
+                ${modules.threads && this.threadReplies > 0 && !m.retracted
                     ? html`<button class="thread" @click=${this.#openThread}>
                           ${tn('{n} reply in thread', '{n} replies in thread', this.threadReplies)}
                       </button>`
@@ -659,7 +660,7 @@ export class AimMessageRow extends LitElement {
     #attachment(a: Attachment) {
         const tr = this.transfers[a.url];
         // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
-        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
+        if (modules.webxdc && isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
         if (a.type === 'image') return this.#picture(a, tr);
         if (isVoiceNote(a)) {
             return html`<aim-voice-note

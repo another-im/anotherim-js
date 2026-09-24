@@ -5,11 +5,12 @@ import type { Args } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
-import { defaultAuth, edition } from '../src/edition.js';
+import { defaultAuth, edition, type AuthSource } from '../src/edition.js';
 import { Store, type AppState } from '../src/state/store.js';
 import { contactsFirst, gateText, presenceGate, strangerBounced } from '../src/state/presence-gate.js';
 import { pkceChallenge, ssoLogin, type SsoHost } from '../src/state/sso.js';
-import { welcomePhase } from '../src/views/eesti/welcome.js';
+import { welcomePhase } from '../src/views/welcome.js';
+import { brokerLabel, type AimSignInCard } from '../src/views/signin-card.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import '../src/views/features.js';
 import type { AimChatView } from '../src/views/chat-view.js';
@@ -19,10 +20,52 @@ const ACC = 'ann@another.im';
 const STRANGER = 'kadri.kask@another.im';
 const saved = { ...edition };
 
-/** Build one product with its default ways in (`edition.auth`); a test may then flip one. */
-function product(eesti: boolean, auth: Partial<typeof edition.auth> = {}): void {
+/**
+ * Build one product with its sign-in buttons (`AUTH_SOURCES`): the Estonian
+ * product's make targets pass `sso` alone, the plain one has both by
+ * default; a test may name any list.
+ */
+function product(eesti: boolean, sources: AuthSource[] = eesti ? ['sso'] : ['xmpp', 'sso']): void {
     edition.eesti = eesti;
-    edition.auth = { ...defaultAuth(eesti), ...auth };
+    edition.sources = sources;
+    edition.auth = defaultAuth(sources);
+}
+
+/** The welcome screen's sign-in card in a shell, rendered. */
+async function cardOf(shell: AimAppShell): Promise<AimSignInCard> {
+    const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+    await welcome.updateComplete;
+    const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
+    await card.updateComplete;
+    return card;
+}
+
+/** The add-account sheet's card, opened from the rail. */
+async function sheetCardOf(shell: AimAppShell): Promise<AimSignInCard> {
+    shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+    await shell.updateComplete;
+    const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
+    await add.updateComplete;
+    const card = add.shadowRoot!.querySelector('aim-signin-card')!;
+    await card.updateComplete;
+    return card;
+}
+
+const ways = (card: AimSignInCard) => [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className);
+
+/** Pick "Another broker…" in the broker screen's chooser, which reveals the address field. */
+async function chooseOtherBroker(card: AimSignInCard) {
+    const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+    choice.value = '*';
+    choice.dispatchEvent(new Event('change'));
+    await card.updateComplete;
+}
+
+async function typeInto(card: AimSignInCard, selector: string, value: string) {
+    const field = card.shadowRoot!.querySelector<HTMLInputElement>(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    await card.updateComplete;
 }
 
 afterEach(() => {
@@ -235,21 +278,27 @@ describe('the edition in the shell', () => {
     it('draws the welcome screen with the state sign-in as the one way in', async () => {
         product(true);
         const { backend, shell } = await freshShell();
-        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
         expect(welcome).not.toBeNull();
         await welcome.updateComplete;
         expect(welcome.phase).toBe('signin');
-        const root = welcome.shadowRoot!;
-        expect(root.querySelector('.sso')!.textContent!.trim()).toBe('Sign in with Estonian ID');
-        expect(root.querySelector<HTMLImageElement>('.brand img')!.getAttribute('src')).toMatch(/svg/);
-        // No Jabber ID anywhere: not a button, not a sheet.
-        expect(root.querySelector('.xmpp')).toBeNull();
-        expect(root.textContent).not.toContain('XMPP');
+        expect(welcome.hasAttribute('eesti')).toBe(true);
+        expect(welcome.shadowRoot!.querySelector<HTMLImageElement>('.brand img')!.getAttribute('src')).toMatch(/svg/);
+        const card = await cardOf(shell);
+        expect(ways(card)).toHaveLength(1);
+        expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Log in with SSO broker');
+        // No Jabber anywhere: not a button, not a sign-up link, not a sheet.
+        expect(card.shadowRoot!.querySelector('.jabber')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.register')).toBeNull();
         expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
-        // The broker fold is closed while the build's address stands.
-        const toggle = root.querySelector<HTMLButtonElement>('.custom-broker')!;
-        expect(toggle.textContent!.trim()).toBe('Use custom SSO broker address');
-        expect(root.querySelector('.broker-field')).toBeNull();
+        // The broker screen: the chooser names the build's broker while its address stands.
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Log in with SSO broker');
+        const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+        expect(choice.value).toBe(edition.brokerUrl);
+        expect(choice.options[0]!.textContent).toBe(brokerLabel(edition.brokerUrl));
+        expect(card.shadowRoot!.querySelector('#broker')).toBeNull();
         await backend.stop();
     });
 
@@ -266,44 +315,41 @@ describe('the edition in the shell', () => {
             post: async () => ({ status: 500, text: '' }),
         };
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, host));
-        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
-        await welcome.updateComplete;
-        const root = welcome.shadowRoot!;
-        root.querySelector<HTMLButtonElement>('.custom-broker')!.click();
-        await welcome.updateComplete;
-        const field = root.querySelector<HTMLInputElement>('.broker-field')!;
+        const card = await cardOf(shell);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        await chooseOtherBroker(card);
+        const field = card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!;
         expect(field.placeholder).toBe(edition.brokerUrl);
         expect(field.value).toBe(edition.brokerUrl);
         // Plain http to somewhere else would carry the password in clear: the button waits.
-        field.value = 'http://rig.example';
-        field.dispatchEvent(new Event('input'));
-        await welcome.updateComplete;
-        expect(field.getAttribute('aria-invalid')).toBe('true');
-        expect(root.querySelector<HTMLButtonElement>('.sso')!.disabled).toBe(true);
-        field.value = 'https://rig.example/ ';
-        field.dispatchEvent(new Event('input'));
-        await welcome.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.sso')!.disabled).toBe(false);
-        root.querySelector<HTMLButtonElement>('.sso')!.click();
+        await typeInto(card, '#broker', 'http://rig.example');
+        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.getAttribute('aria-invalid')).toBe('true');
+        expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(true);
+        await typeInto(card, '#broker', 'https://rig.example/ ');
+        expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(false);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
         await settle();
         expect(store.settings.get('sso_broker_url')).toBe('https://rig.example');
         expect(opened).toHaveLength(1);
         expect(opened[0]!.startsWith('https://rig.example/v1/authorize?')).toBe(true);
-        // A fresh welcome screen finds the fold open on that address.
+        // A fresh card finds "Another broker…" chosen, with that address.
         ssoLogin(store).cancel();
-        const again = document.createElement('aim-eesti-welcome');
+        const again = document.createElement('aim-signin-card');
         again.store = store;
-        again.phase = 'signin';
+        again.stage = 'sso';
         document.body.append(again);
         await again.updateComplete;
-        expect(again.shadowRoot!.querySelector('.custom-broker')!.textContent!.trim()).toBe('Use the default SSO broker');
-        expect(again.shadowRoot!.querySelector<HTMLInputElement>('.broker-field')!.value).toBe('https://rig.example');
-        // "Use the default SSO broker" puts the build's address back, for good.
-        again.shadowRoot!.querySelector<HTMLButtonElement>('.custom-broker')!.click();
+        expect(again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!.value).toBe('*');
+        expect(again.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.value).toBe('https://rig.example');
+        // Choosing the build's broker again puts its address back, for good.
+        const choice = again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+        choice.value = edition.brokerUrl;
+        choice.dispatchEvent(new Event('change'));
         await again.updateComplete;
         expect(store.settings.get('sso_broker_url')).toBe('');
         expect(ssoLogin(store).brokerUrl).toBe(edition.brokerUrl);
-        expect(again.shadowRoot!.querySelector('.broker-field')).toBeNull();
+        expect(again.shadowRoot!.querySelector('#broker')).toBeNull();
         again.remove();
         await backend.stop();
     });
@@ -311,42 +357,31 @@ describe('the edition in the shell', () => {
     it('shows only the state sign-in in the add-account sheet, with the broker fold', async () => {
         product(true);
         const { backend, store, shell } = await freshShell();
-        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
-        await shell.updateComplete;
-        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
-        await add.updateComplete;
-        const root = add.shadowRoot!;
-        expect(root.querySelector('#jid')).toBeNull();
-        expect(root.querySelector('#pw')).toBeNull();
-        expect(root.querySelector('[role=tablist]')).toBeNull();
-        expect(root.textContent).not.toContain('Register');
-        expect(root.querySelector('.sso-link')!.textContent!.trim()).toBe('Sign in with Estonian ID');
-        root.querySelector<HTMLButtonElement>('.custom-broker')!.click();
-        await add.updateComplete;
-        const field = root.querySelector<HTMLInputElement>('#broker')!;
-        expect(field.placeholder).toBe(edition.brokerUrl);
-        field.value = 'http://rig.example';
-        field.dispatchEvent(new Event('input'));
-        await add.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.sso-link')!.disabled).toBe(true);
-        field.value = 'http://localhost:8080/sso';
-        field.dispatchEvent(new Event('input'));
-        await add.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.sso-link')!.disabled).toBe(false);
+        const card = await sheetCardOf(shell);
+        expect(card.closable).toBe(true);
+        expect(ways(card)).toHaveLength(1);
+        expect(card.shadowRoot!.querySelector('.jabber')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.register')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Log in with SSO broker');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        await chooseOtherBroker(card);
+        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.placeholder).toBe(edition.brokerUrl);
+        await typeInto(card, '#broker', 'http://rig.example');
+        expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(true);
+        await typeInto(card, '#broker', 'http://localhost:8080/sso');
+        expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(false);
         expect(store.settings.get('sso_broker_url')).toBe('');
         await backend.stop();
     });
 
-    it('shows none of it in the plain edition', async () => {
-        product(false);
+    it('shows none of it in the plain product built with the Jabber way alone', async () => {
+        product(false, ['xmpp']);
         const { backend, store, shell } = await freshShell();
-        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
-        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
-        await shell.updateComplete;
-        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
-        await add.updateComplete;
-        expect(add.shadowRoot!.querySelector('.sso-link')).toBeNull();
-        expect(add.shadowRoot!.textContent).not.toContain('Estonian');
+        expect(shell.shadowRoot!.querySelector('aim-welcome')!.hasAttribute('eesti')).toBe(false);
+        const card = await sheetCardOf(shell);
+        expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
+        expect(card.shadowRoot!.textContent).not.toContain('SSO');
         // Nor was a sign-in made, or its settings asked for.
         expect(store.settings.has('sso_broker_url')).toBe(false);
         store.ui.open('preferences');
@@ -377,8 +412,8 @@ describe('the edition in the shell', () => {
 });
 
 describe('the ways in, by build switch (edition.auth)', () => {
-    it('the plain client with gov.SSO on shows the state sign-in on its first run and starts it', async () => {
-        product(false, { sso: true });
+    it('the plain client offers the broker sign-in beside the Jabber one and starts it', async () => {
+        product(false, ['xmpp', 'sso']);
         const opened: string[] = [];
         const host: SsoHost = {
             prepare: async () => 'http://127.0.0.1:1/callback',
@@ -390,74 +425,88 @@ describe('the ways in, by build switch (edition.auth)', () => {
             post: async () => ({ status: 500, text: '' }),
         };
         const { backend, shell } = await freshShell((s) => ssoLogin(s, host));
-        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
-        await welcome.updateComplete;
-        const ways = [...welcome.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className);
-        expect(ways.some((c) => c.includes('sso'))).toBe(true);
-        expect(ways.some((c) => c.includes('signin'))).toBe(true);
-        expect(ways.some((c) => c.includes('scan'))).toBe(true);
-        welcome.shadowRoot!.querySelector<HTMLButtonElement>('button.sso')!.click();
+        expect(welcome.hasAttribute('eesti')).toBe(false);
+        const card = await cardOf(shell);
+        expect(ways(card).map((c) => c.split(' ').at(-1))).toEqual(['jabber', 'sso']);
+        expect(welcome.shadowRoot!.querySelector('.others .scan')).not.toBeNull();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
         await settle();
         expect(opened).toHaveLength(1);
         expect(opened[0]).toContain('/v1/authorize?');
-        // And the add-account sheet keeps its form, with the state sign-in beside it.
-        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
-        await shell.updateComplete;
-        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
-        await add.updateComplete;
-        expect(add.shadowRoot!.querySelector('#jid')).not.toBeNull();
-        expect(add.shadowRoot!.querySelector('.sso-link')).not.toBeNull();
+        // The way out while the browser has the person, and the same two buttons in the sheet.
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('.sso-cancel')).not.toBeNull();
+        ssoLogin(shell.store).cancel();
+        const sheet = await sheetCardOf(shell);
+        expect(ways(sheet).map((c) => c.split(' ').at(-1))).toEqual(['jabber', 'sso']);
         await backend.stop();
     });
 
-    it('the plain client without the password or the device link keeps only what is left', async () => {
-        product(false, { password: false, modern: false });
+    it('the plain client with no source keeps only what is not a way in', async () => {
+        product(false, []);
         const { backend, shell } = await freshShell();
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
-        await welcome.updateComplete;
-        const ways = [...welcome.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className);
-        expect(ways.some((c) => c.includes('signin') || c.includes('register') || c.includes('scan'))).toBe(false);
-        expect(ways.some((c) => c.includes('restore'))).toBe(true);
-        // The sheet has no form and no state sign-in either: it says so.
-        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
-        await shell.updateComplete;
-        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
-        await add.updateComplete;
-        expect(add.shadowRoot!.querySelector('#jid')).toBeNull();
-        expect(add.shadowRoot!.querySelector('.sso-link')).toBeNull();
-        expect(add.shadowRoot!.textContent).toContain('no way to add an account');
+        const card = await cardOf(shell);
+        expect(ways(card)).toEqual([]);
+        expect(card.shadowRoot!.textContent).toContain('no way to add an account');
+        expect(welcome.shadowRoot!.querySelector('.others .scan')).toBeNull();
+        expect(welcome.shadowRoot!.querySelector('.others .restore')).not.toBeNull();
+        const sheet = await sheetCardOf(shell);
+        expect(sheet.shadowRoot!.textContent).toContain('no way to add an account');
         await backend.stop();
     });
 
-    it('the Estonian edition with the password folded back in offers the XMPP account beside the state sign-in', async () => {
-        product(true, { password: true });
+    it('the Estonian product built with the Jabber way too offers both', async () => {
+        product(true, ['xmpp', 'sso']);
         const { backend, shell } = await freshShell();
-        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
-        await welcome.updateComplete;
-        const root = welcome.shadowRoot!;
-        expect(root.querySelector('.sso')).not.toBeNull();
-        expect(root.querySelector('.xmpp')!.textContent!.trim()).toBe('Use an XMPP account');
-        root.querySelector<HTMLButtonElement>('.xmpp')!.click();
-        await shell.updateComplete;
-        const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
-        await add.updateComplete;
-        expect(add.shadowRoot!.querySelector('#jid')).not.toBeNull();
-        expect(add.shadowRoot!.querySelector('.sso-link')).not.toBeNull();
+        const card = await cardOf(shell);
+        expect(ways(card).map((c) => c.split(' ').at(-1))).toEqual(['jabber', 'sso']);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('#username')).not.toBeNull();
+        expect(card.shadowRoot!.querySelector('.suffix')!.textContent).toBe('@another.im');
         await backend.stop();
     });
 
-    it('the Estonian edition without gov.SSO leads with the Jabber ID', async () => {
-        product(true, { sso: false, password: true });
+    it('the Estonian product without the sso source leads with Jabber and never asks for the broker', async () => {
+        product(true, ['xmpp']);
         const { backend, store, shell } = await freshShell();
-        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
-        await welcome.updateComplete;
-        const root = welcome.shadowRoot!;
-        expect(root.querySelector('.sso')).toBeNull();
-        expect(root.querySelector('.custom-broker')).toBeNull();
-        expect(root.querySelector('.xmpp')!.textContent!.trim()).toBe('Sign in with a Jabber ID');
+        const card = await cardOf(shell);
+        expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.jabber')!.textContent!.trim()).toBe('Log in with Jabber');
         // No sign-in wiring either: the broker settings are never asked for.
         expect(store.settings.has('sso_broker_url')).toBe(false);
+        await backend.stop();
+    });
+
+    it('another broker, typed on the screen, is the one signed in through and is kept', async () => {
+        product(false, ['sso']);
+        const opened: string[] = [];
+        const host: SsoHost = {
+            prepare: async () => 'http://127.0.0.1:1/callback',
+            open: async (url) => {
+                opened.push(url);
+                return null;
+            },
+            cancel: () => undefined,
+            post: async () => ({ status: 500, text: '' }),
+        };
+        const { backend, store, shell } = await freshShell((s) => ssoLogin(s, host));
+        const card = await cardOf(shell);
+        expect(ways(card).map((c) => c.split(' ').at(-1))).toEqual(['sso']);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Log in with SSO broker');
+        await chooseOtherBroker(card);
+        await typeInto(card, '#broker', 'https://sso.ptr.another.im');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
+        await settle();
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.startsWith('https://sso.ptr.another.im/v1/authorize?')).toBe(true);
+        expect(store.settings.get('sso_broker_url')).toBe('https://sso.ptr.another.im');
         await backend.stop();
     });
 });
@@ -493,9 +542,10 @@ describe('a state sign-in, end to end on the mock', () => {
             frames.push([m, n, a ?? {}]);
             notify(m, n, a);
         });
-        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
-        await welcome.updateComplete;
-        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        const card = await cardOf(shell);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
         await settle();
         const sso = ssoLogin(store);
         expect(sso.stage).toBe('done');
@@ -508,7 +558,7 @@ describe('a state sign-in, end to end on the mock', () => {
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]);
         // And the welcome screen has made way for the account.
         await shell.updateComplete;
-        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
+        expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         await overlays.updateComplete;
         const sheet = overlays.shadowRoot!.querySelector('aim-profile-setup')!;

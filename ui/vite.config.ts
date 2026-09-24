@@ -158,6 +158,28 @@ function mockSsoBroker(): Plugin {
 
 // No framework plugin: lit is plain web components and esbuild compiles the
 // decorators straight from tsconfig.
+/*
+ * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
+ * comma list out of ALL_MODULES (src/edition.ts keeps the same list), all of
+ * them when unset. Each becomes a literal `__MODULE_<NAME>__` boolean, so
+ * `if (__MODULE_WALLET__) await import('./wallet.js')` is either the import
+ * or nothing, and the bundle has no wallet in it when it is off.
+ */
+const ALL_MODULES = ['calls', 'wallet', 'transports', 'webxdc', 'threads', 'muc3', 'secret', 'stickers', 'backup', 'lock', 'eesti'];
+function moduleDefines(value: string | undefined): Record<string, string> {
+    const text = (value ?? '').trim();
+    const wanted =
+        !text || text.toLowerCase() === 'all'
+            ? ALL_MODULES
+            : text
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean);
+    const out: Record<string, string> = {};
+    for (const name of ALL_MODULES) out[`__MODULE_${name.toUpperCase()}__`] = wanted.includes(name) ? 'true' : 'false';
+    return out;
+}
+
 export default defineConfig({
     // Relative, so the same build serves at the root of a host and under a
     // path such as the rig's /app (index.html, the manifest and the worker
@@ -169,6 +191,7 @@ export default defineConfig({
         __APP_VERSION__: JSON.stringify(
             (JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }).version,
         ),
+        ...moduleDefines(process.env.VITE_MODULES),
     },
     plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin()],
     build: {

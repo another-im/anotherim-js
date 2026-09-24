@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeBackend } from './fake-transport.js';
+import { Store } from '../src/state/store.js';
 import type {
     Attachment,
     CallLogDirection,
@@ -829,84 +831,94 @@ describe('calls in the chat view', () => {
 });
 
 describe('<aim-add-account>', () => {
-    it('folds the WebSocket URL under Advanced and sends it with the sign-in', async () => {
+    /** The sheet's card on the Jabber screen, with a store whose sign-in is a spy. */
+    async function jabber() {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        vi.spyOn(store, 'signIn').mockImplementation(() => undefined);
         const el = await mount(document.createElement('aim-add-account'));
-        const root = el.shadowRoot!;
-        expect(root.querySelector('#ws')).toBeNull();
-
-        (root.querySelector('#advanced') as HTMLButtonElement).click();
+        el.store = store;
+        el.stage = 'jabber';
         await el.updateComplete;
-        const ws = root.querySelector('#ws') as HTMLInputElement;
-        expect(ws).not.toBeNull();
-        expect(ws.placeholder).toBe('wss://example.org/xmpp-websocket');
-
+        const card = el.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        const root = card.shadowRoot!;
         const type = (id: string, value: string) => {
             const input = root.querySelector(id) as HTMLInputElement;
             input.value = value;
             input.dispatchEvent(new Event('input'));
         };
-        type('#jid', 'me@another.im ');
-        type('#pw', 'hunter2');
-        type('#ws', ' wss://another.im/xmpp-websocket ');
-        await el.updateComplete;
+        const submit = () => root.querySelector('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        return { el, card, root, store, type, submit };
+    }
 
-        const seen: unknown[] = [];
-        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(seen).toEqual([
-            {
-                acc: 'me@another.im',
-                password: 'hunter2',
-                websocketUrl: 'wss://another.im/xmpp-websocket',
-                server: { host: '', port: 0, directTls: false },
-            },
-        ]);
+    it('is the sign-in card in a sheet, with a Back that closes it', async () => {
+        const el = await mount(document.createElement('aim-add-account'));
+        const card = el.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        expect(card.closable).toBe(true);
+        const closed: unknown[] = [];
+        el.addEventListener('cancel-form', () => closed.push(1));
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
+        expect(closed).toHaveLength(1);
     });
 
-    it('sends an empty URL and no server when neither fold was opened', async () => {
-        const el = await mount(document.createElement('aim-add-account'));
-        const seen: unknown[] = [];
-        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
-        el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '', server: { host: '', port: 0, directTls: false } }]);
+    it('folds the WebSocket URL under the connection settings and sends it with the sign-in', async () => {
+        const { el, card, root, store, type, submit } = await jabber();
+        expect(root.querySelector('#ws')).toBeNull();
+        (root.querySelector('.custom-server') as HTMLButtonElement).click();
+        await card.updateComplete;
+        const ws = root.querySelector('#ws') as HTMLInputElement;
+        expect(ws).not.toBeNull();
+        expect(ws.placeholder).toBe('wss://example.org/xmpp-websocket');
+        type('#username', 'me@another.im ');
+        type('#pw', 'hunter2');
+        type('#ws', ' wss://another.im/xmpp-websocket ');
+        await card.updateComplete;
+        submit();
+        expect(store.signIn).toHaveBeenCalledWith('me@another.im', 'hunter2', 'wss://another.im/xmpp-websocket', {
+            host: '',
+            port: 0,
+            directTls: false,
+        });
+        expect(el.stage).toBe('jabber');
+    });
+
+    it('sends the chosen server as the JID’s domain, an empty URL and no host when the fold was not opened', async () => {
+        const { card, root, store, type, submit } = await jabber();
+        submit();
+        // Nothing typed: nothing sent.
+        expect(store.signIn).not.toHaveBeenCalled();
+        type('#username', 'me');
+        type('#pw', 'hunter2');
+        await card.updateComplete;
+        submit();
+        expect(store.signIn).toHaveBeenCalledWith('me@another.im', 'hunter2', '', { host: '', port: 0, directTls: false });
+        expect(root.querySelector('.suffix')!.textContent).toBe('@another.im');
     });
 
     it('folds the custom server: host, port and encryption ride with the sign-in, the port placeholder follows the mode', async () => {
-        const el = await mount(document.createElement('aim-add-account'));
-        const root = el.shadowRoot!;
+        const { card, root, store, type, submit } = await jabber();
         expect(root.querySelector('#server-host')).toBeNull();
-
-        (root.querySelector('#custom-server') as HTMLButtonElement).click();
-        await el.updateComplete;
+        (root.querySelector('.custom-server') as HTMLButtonElement).click();
+        await card.updateComplete;
         const port = root.querySelector('#server-port') as HTMLInputElement;
         expect(port.placeholder).toBe('5222');
         const tls = root.querySelector('#server-tls') as HTMLSelectElement;
         tls.value = 'direct';
         tls.dispatchEvent(new Event('change'));
-        await el.updateComplete;
+        await card.updateComplete;
         expect(port.placeholder).toBe('5223');
-
-        const type = (id: string, value: string) => {
-            const input = root.querySelector(id) as HTMLInputElement;
-            input.value = value;
-            input.dispatchEvent(new Event('input'));
-        };
-        type('#jid', 'me@another.im');
+        type('#username', 'me@another.im');
         type('#pw', 'hunter2');
         type('#server-host', ' xmpp.another.im ');
         type('#server-port', '15223');
-        await el.updateComplete;
-
-        const seen: unknown[] = [];
-        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(seen).toEqual([
-            {
-                acc: 'me@another.im',
-                password: 'hunter2',
-                websocketUrl: '',
-                server: { host: 'xmpp.another.im', port: 15223, directTls: true },
-            },
-        ]);
+        await card.updateComplete;
+        submit();
+        expect(store.signIn).toHaveBeenCalledWith('me@another.im', 'hunter2', '', {
+            host: 'xmpp.another.im',
+            port: 15223,
+            directTls: true,
+        });
     });
 });

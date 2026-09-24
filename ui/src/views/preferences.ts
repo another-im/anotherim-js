@@ -30,7 +30,7 @@ import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLangua
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
-import { edition } from '../edition.js';
+import { edition, modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { shortcut } from './shortcuts.js';
 import { sharedStyles } from './shared-styles.js';
@@ -186,7 +186,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
-                ${this.#appearance(p)} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${modules.lock ? this.#privacy() : nothing} ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -492,12 +492,14 @@ export class AimPreferences extends LitElement {
                       onClick: () => void this.#storageAction(status, pending),
                   })
                 : nothing,
-            actionRow({
-                title: t('Back up…'),
-                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
-                cls: 'backup',
-                onClick: () => this.store.ui.open('backup'),
-            }),
+            modules.backup
+                ? actionRow({
+                      title: t('Back up…'),
+                      subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                      cls: 'backup',
+                      onClick: () => this.store.ui.open('backup'),
+                  })
+                : nothing,
         ]);
     }
 

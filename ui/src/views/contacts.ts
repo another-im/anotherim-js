@@ -9,7 +9,6 @@ import './new-chat-sheet.js';
 import './invite-sheet.js';
 import './contact-details.js';
 import './find-people-sheet.js';
-import './transports-sheet.js';
 import './command-sheet.js';
 
 /*
