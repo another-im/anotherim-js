@@ -3,6 +3,7 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
+import { openSavedMessages } from '../state/self-chat.js';
 import { contribute } from './menus.js';
 import './new-chat-sheet.js';
 import './invite-sheet.js';
@@ -129,6 +130,12 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
 contribute('app', 100, (_ctx, store) => {
     const acc = store.state.activeAccount;
     return [{ label: t('New chat\u2026'), icon: 'add', disabled: !acc, run: () => store.ui.open('new-chat', { acc }) }];
+});
+
+// Saved messages: the chat with oneself (STORAGE.md §6.3), right after New chat.
+contribute('app', 105, (_ctx, store) => {
+    const acc = store.state.activeAccount;
+    return [{ label: t('Saved messages'), icon: 'bookmark', disabled: !acc, run: () => void openSavedMessages(store) }];
 });
 
 // Join room... sits between these two, from rooms.ts.

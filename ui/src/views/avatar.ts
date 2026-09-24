@@ -1,6 +1,7 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { hueOf, initial } from './format.js';
+import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
@@ -72,6 +73,15 @@ export class AimAvatar extends LitElement {
                 border-radius: 25%;
             }
 
+            /* A mark in place of a face: Saved messages' bookmark. */
+            .shape--mark {
+                background: var(--accent, hsl(var(--hue) 45% 62%));
+            }
+            .shape--mark svg {
+                width: 55%;
+                height: 55%;
+                fill: currentColor;
+            }
             .shape--picture {
                 background: var(--surface);
                 box-shadow: inset 0 0 0 var(--hairline-width) var(--hairline);
@@ -103,6 +113,9 @@ export class AimAvatar extends LitElement {
 
     @property({ type: Boolean }) room = false;
 
+    /** An icon drawn instead of a picture or an initial (`views/icons.ts`). */
+    @property({ type: String }) mark: IconName | '' = '';
+
     override connectedCallback() {
         super.connectedCallback();
         live.add(this);
@@ -115,6 +128,9 @@ export class AimAvatar extends LitElement {
 
     override render() {
         const label = this.name || this.jid;
+        if (this.mark) {
+            return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
+        }
         const src = this.src || (this.acc && source ? source.src(this.acc, this.jid) : '');
         return html`<div
             class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"

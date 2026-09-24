@@ -476,6 +476,12 @@ export interface ChatEntry {
      */
     last_message?: Message;
     /**
+     * `1` on the chat with one's own bare JID -- Saved messages (STORAGE.md
+     * §6.2), labelled by the client without comparing JIDs. Absent from a
+     * backend from before it, so `state/self-chat.ts` keeps the comparison.
+     */
+    self?: number | boolean;
+    /**
      * The chat's 1-based place among the chats pinned to the top of the
      * list, 0 for the rest (`chatlist pin` / `unpin`). Kept per device in
      * the account's settings, so it never arrives from another client;

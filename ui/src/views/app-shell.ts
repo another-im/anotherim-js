@@ -7,6 +7,7 @@ import { noticeFor, type Call } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
+import { withSelfRow } from '../state/self-chat.js';
 import { takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { threads } from '../state/threads.js';
@@ -190,7 +191,10 @@ export class AimAppShell extends LitElement {
         }
 
         const error = s.connError[s.activeAccount];
-        const chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        // Saved messages before its first message: a row the backend has not
+        // made yet (state/self-chat.ts).
+        const chats = withSelfRow(s.chats, s.activeAccount, s.openChat);
+        const chat = chats.find((c) => c.jid === s.openChat) ?? null;
         const calls = Object.values(s.calls).filter((c) => c.acc === s.activeAccount);
         const here = calls.find((c) => c.peer === s.openChat) ?? null;
         const elsewhere = calls.filter((c) => c !== here);
@@ -218,7 +222,7 @@ export class AimAppShell extends LitElement {
                 <aim-chat-list
                     .store=${this.store}
                     .acc=${s.activeAccount}
-                    .chats=${s.chats}
+                    .chats=${chats}
                     .selected=${s.openChat}
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}

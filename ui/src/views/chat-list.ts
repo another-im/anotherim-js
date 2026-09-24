@@ -8,6 +8,7 @@ import { voiceOf, voiceRowText } from '../state/group-calls.js';
 import { shortJid, stamp } from './format.js';
 import { t } from '../i18n/index.js';
 import { isSecretChat, resourceOf, rowTone } from '../state/secret-chats.js';
+import { isSelfChat } from '../state/self-chat.js';
 import { icon } from './icon.js';
 import { openMenu } from './menus.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -268,7 +269,8 @@ export class AimChatList extends LitElement {
     }
 
     #row(c: ChatEntry) {
-        const name = c.name || shortJid(c.jid);
+        const self = isSelfChat(c, this.acc);
+        const name = self ? t('Saved messages') : c.name || shortJid(c.jid);
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
         const tone = isSecretChat(c) ? `name--${rowTone(c)}` : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         // "N in voice" with the speaker, or a quiet voice channel's kind (GROUPCALLS.md §2.4).
@@ -293,7 +295,7 @@ export class AimChatList extends LitElement {
                 @pointerup=${() => this.#cancelPress()}
                 @pointercancel=${() => this.#cancelPress()}
             >
-                <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
                 <span class="who">
                     <span class="title">
                         <span class="name ${tone}">${name}</span>

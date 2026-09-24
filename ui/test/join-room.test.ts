@@ -134,8 +134,9 @@ describe('the app menu', () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
-        expect(menuItems('app', {}, store).map((i) => i.label).slice(0, 4)).toEqual([
+        expect(menuItems('app', {}, store).map((i) => i.label).slice(0, 5)).toEqual([
             'New chat…',
+            'Saved messages',
             'Join room…',
             'Find people…',
             'Invite a contact…',

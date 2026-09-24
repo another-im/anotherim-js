@@ -12,6 +12,7 @@ import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { payments } from '../state/payments.js';
 import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
+import { isSelfChat } from '../state/self-chat.js';
 import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
 import { muc3Channels } from '../state/muc3-channel.js';
 import type { PendingUpload } from '../state/uploads.js';
@@ -487,9 +488,10 @@ export class AimChatView extends LitElement {
         if (!this.chat) {
             return html`<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
-        const name = this.chat.name || shortJid(this.chat.jid);
+        const self = isSelfChat(this.chat, this.acc);
+        const name = self ? t('Saved messages') : this.chat.name || shortJid(this.chat.jid);
         return html`
-            <header>${this.#header(name)}</header>
+            <header>${this.#header(name, self)}</header>
             ${this.call
                 ? html`<aim-call-card
                       .acc=${this.acc}
@@ -547,20 +549,21 @@ export class AimChatView extends LitElement {
 
     // -- header ----------------------------------------------------------
 
-    #header(name: string) {
+    // Saved messages (STORAGE.md §6.3): the bookmark for a face, no line under the name.
+    #header(name: string, self = false) {
         const store = this.store;
         const sel = store ? selection(store) : null;
         if (store && sel?.count) return this.#selectionHeader(store);
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
-        return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat}></aim-avatar>
+        return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
             <span class="who">
                 <div class="title">
                     <div class="name">${name}</div>
                     ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                     ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                 </div>
-                <div class="subject">${chat.jid}</div>
+                ${self ? nothing : html`<div class="subject">${chat.jid}</div>`}
             </span>
             ${this.#callButtons()}
             ${store
