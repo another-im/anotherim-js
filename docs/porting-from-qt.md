@@ -913,3 +913,57 @@ of them is sent by the page yet (`protocol/api.ts` has no method for any):
 - XEP-0447/0448 shares are read and sent; nothing changes on the wire for a
   host, the attachment rows look the same. XEP-0490 read points are published
   from `markDisplayed` and applied from siblings without any new frame.
+
+## W. Wallet and payments (WALLET.md, branch `wallet-ltc`)
+
+The Litecoin light wallet, Lightning through a backend the user already has,
+MWEB, and the ProtoXEP *Payment Required* (`urn:xmpp:payment:0`) with the
+PubSub node for money between contacts. The Qt models are `backend/Wallet`
+and `backend/Payments` (`PaymentRequests` + `PaymentRequest`), written in
+the same wave; the frames below are the contract's (WALLET.md §3.2, §3.3),
+which both sides build against. When the C++ and this section disagree, the
+contract's §8 decides.
+
+### W1. The wallet — size L
+- **Qt behaviour:** `WalletSheet.qml` (app menu → Wallet): `none` offers
+  Create (twelve words shown once behind a "written down" tick) and Restore;
+  `locked` an Unlock; `ready` the balance card with its sync line, Receive,
+  Send, the history, and the settings (publish switch + access, Lightning
+  Address, Lightning backend form with Connect, MWEB switch with its warning,
+  Electrum server, Show recovery phrase behind the app lock, Remove with a
+  typed word). `WalletReceiveSheet.qml`: kind toggle, amount/label, the QR of
+  the URI, the address with Copy, a BOLT11 for Lightning, "Received" on a
+  matching event. `WalletSendSheet.qml`: one paste field → `validate` → the
+  form adapts; fee choice; Review with amount, fee, total and the
+  beneficiary **from the parsed URI**; Send; the result with Copy.
+- **Frames** (module `wallet`, **no `acc`**: the wallet is the install's):
+  - `status {}` → `{state: none|locked|ready, available?, network, has_seed, height, synced, server, ln_backend: ""|lndhub|lnd, mweb}`; `available: 0` means Tacky runs without an engine and the feature hides.
+  - `create {words?: 24}` → `{mnemonic}`; `restore {mnemonic, passphrase?}`; `unlock {}`; `lock {}`; `remove {}`; `mnemonic {}` → `{mnemonic}`; `xpub {}` → `{xpub, zpub, descriptor, fingerprint}`. No `secret` from the client: the component supplies it.
+  - `balance {}` → `{onchain: {confirmed, unconfirmed}, mweb: {…}, lightning?: {msat, available}}` (litoshi; msat for `lightning`).
+  - `receive {kind?: onchain|mweb, amount?, label?, fresh?: 1}` → `{address, kind, index, uri}`.
+  - `validate {text}` → `{kind: onchain|mweb|bolt11|lightning_address|lnurl|unknown, …}` (the fields of WALLET.md §2.4).
+  - `estimate {address, amount, fee_rate?, subtract_fee?: 1}` → `{fee, fee_rate, vsize, amount, change}`; `fees {}` → `{fast, normal, slow, relay}`.
+  - `send {address, amount?, fee_rate?, subtract_fee?: 1, memo?, confirmed: 1}` → `{txid, fee, amount, raw}`; `address` may be a `litecoin:` URI, whose amount wins when `amount` is absent.
+  - `history {limit?, before?, kind?}` → `{items: [tx…]}`; `tx {txid}` → one `tx`; `verify {proof_type, proof, uri, amount?}` → `{state, reference, amount, settled_at}`.
+  - `lnConfigure {backend: lndhub|lnd|none, url?, login?, password?, macaroon?, cert?}`; `lnStatus {}` → `{backend, connected, balance_msat, alias?, node_id?, error?}`; `lnInvoice {amount_msat, memo?, expiry?}` → `{bolt11, payment_hash, expires}`; `lnDecode {bolt11}`; `lnResolve {address}` → `{callback, min_msat, max_msat, metadata, description, comment_allowed, domain, identifier?}`; `lnPay {invoice? | address?, amount_msat?, comment?, max_fee_msat?, confirmed: 1}` → `{payment_hash, preimage, amount_msat, fee_msat, bolt11}`; `lnLookup {payment_hash}`.
+  - `mwebStatus {}` → `{enabled, synced, height, peers, utxos}`; `mwebEnable {on: 0|1}`; `mwebReceive {amount?}` → `{address, index, uri}`; `mwebSend {address, amount, fee_rate?, confirmed: 1}` → `{txid, fee, kind: mweb|pegout}`; `mwebPegin {amount, fee_rate?, confirmed: 1}` → `{txid, fee}`; `mwebCoins {}` → `{coins: […]}`.
+  - **`send`, `lnPay`, `mwebSend`, `mwebPegin` always carry `confirmed: 1`** (WALLET.md §0 rule 1): the only caller is a Review screen. Tacky refuses without it.
+  - Events (bare names, brackets accepted): `State {state, server, server_error?}`, `Sync {height, synced}`, `Balance {…}`, `Tx {tx}` (inserts or replaces by txid; `tx.amount` is msat when `tx.kind` is `lightning`), `AddressUsed {address, index}`, `LnState {backend, connected, balance_msat, error?}`, `LnPaid {payment_hash, preimage, amount_msat, memo, settled_at}`, `MwebSync {height, synced, peers}`. Re-read (`status`, then `balance`, `history {limit: 50}`, `lnStatus` and `mwebStatus` as the state allows) on `conn State connected` and on `State ready`.
+- **Settings** (tacky's `setting` table): `payment.publish` (0/1), `payment.publish_access` (`presence`|`open`), `payment.lightning_address`, `wallet.electrum_server` (`host:port:s`), `wallet.mweb` (0/1).
+- **Formatting:** LTC with up to eight decimals trimmed (`0.5 LTC`, `0.00012 LTC`), Lightning in whole sats with the msat dropped (`1 200 sats`); the thousands separator and the unit gap are a no-break space. `parseLtc` is decimal-string arithmetic over `BigInt`, never a float.
+- **JS:** `state/wallet.ts` (`WalletController`, `store.feature('wallet')`, one method per frame with the contract's names; `formatLtc`, `formatSats`, `parseLtc`, `parseSats`), `views/wallet.ts` (sheet `wallet`), `views/wallet-receive.ts` (sheet `wallet-receive`, props `{kind?}`), `views/wallet-send.ts` (sheet `wallet-send`, props `{text?}`); mock `protocol/mock/wallet.ts`; tests `test/wallet.test.ts`, `test/wallet-views.test.ts`.
+- **Status:** done, against the contract; the Qt side is stream Q's and the backend stream T's, both written in parallel. Not verified against a live engine. The QR scanner on Send is not in the browser (Qt has `QrScanner`).
+
+### W2. Payment required, and money between contacts — size L
+- **Qt behaviour:** `PaymentSheet.qml`, opened on `payment <Required>`: the `<text/>`, purpose, description, an expiry countdown; the options as cards in the service's order, each with its label, the amount and beneficiary parsed from the URI (never the label), a QR (`qr` text, else the URI), *Pay with wallet* when the wallet is ready and the kind is payable, *Open* (external handler) plus *I have paid…* → a reference → `retry -proof_type reference`; *Dismiss*. "Paid, retrying" after `pay`; a `payment-pending` refusal re-opens with the wait; a receipt closes it with a toast. `SendMoneySheet.qml` (contact details / chat header → Send money…): amount + currency + memo → Review with the method the peer offered → `payment send -confirmed 1`. In the chat, `<Incoming>` and `<Receipt>` are a notice line, and a failed row with `fail_reason payment-required` wears a "Payment required" chip that re-opens the sheet.
+- **Frames** (module `payment`, per account):
+  - `list {acc}` → `[{session, kind, jid, chat, id, text, purpose, description, expires, reason, retry_after, options: [{uri, label, proof, qr, …validate fields}], received}]`; re-read on `conn State connected`.
+  - `pay {acc, session, uri, comment?, amount_msat?, confirmed: 1}` → `{proof_type, proof, txid?, payment_hash?, preimage?}`.
+  - `retry {acc, session, proof_type, proof}` → `{}`; `dismiss {acc, session}` → `{}`.
+  - `requestInvoice {acc, to, service, target?, amount?, currency?: LTC|BTC, memo?}` → the invoice dict as in `list` (joins the rows with `kind iq-request`).
+  - `methods {acc, jid}` → `{options: […], updated}`; `publish {acc, enable?: 0|1, access?: presence|open}` → `{}`; `receipts {acc, limit?}` → `[{session, jid, reference, settled, direction, amount?, currency?, memo?}]`.
+  - `send {acc, to, amount, currency: LTC|BTC, memo?, confirmed: 1}` → `{session, proof_type, proof, option}`.
+  - **`pay` and `send` always carry `confirmed: 1`.**
+  - Events: `Required {acc, session, kind: message|presence|iq|offer, jid, chat, id, text, purpose, description, expires, reason, retry_after, options}` (a second one for a listed session replaces the row: the `payment-pending` wait), `Paid {session, proof_type, proof}`, `Receipt {session, jid, reference, settled, direction}` (drops the row), `Incoming {session, jid, proof_type, proof, state, amount, currency}`, `Methods {jid, options}`.
+- **JS:** `state/payments.ts` (`PaymentsController`, `store.feature('payments')`; rows, a notice feed, `forMessage` for the chip), `views/payment-sheet.ts` (sheet `payment`, props `{acc, session}`; auto-opened from `onStoreOpen` for the active account; `<aim-payment-notice>` for the chat page; the receipt toast), `views/send-money.ts` (sheet `send-money`, props `{acc, jid}`; Review stands on the PEP item and sends with `payment send`, or on an invoice asked for now with `requestInvoice … service transfer` and pays it with `payment pay`, so no second invoice is minted; greyed with the reason when the peer offers nothing), `contribute('contact-details', …)` (a new menu name drawn as buttons on the contact's details sheet), the chip in `views/message-row.ts` (`payment-required` event) and its handler in `views/chat-view.ts`; tests `test/payments.test.ts`, `test/wallet-views.test.ts`.
+- **Status:** done, against the contract. The chip matches the row's `own_id`/`origin_id`/`server_id` to the invoice's `id`, else the chat's newest invoice.

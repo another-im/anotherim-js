@@ -139,6 +139,29 @@ fn media_args(app: &AppHandle, args: &mut Vec<String>) {
     args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
 }
 
+/// The wallet engine's file name (WALLET.md §3.1).
+#[cfg(target_os = "windows")]
+const WALLET_ENGINE: &str = "awd.exe";
+#[cfg(not(target_os = "windows"))]
+const WALLET_ENGINE: &str = "awd";
+
+/// `-wallet-daemon <path>` when `awd` is beside the executable or among the
+/// bundled resources; without it tacky reports no wallet and the UI hides
+/// the feature. Only the binary is named: tacky puts the engine's data
+/// under the profile's config directory itself.
+#[cfg(not(target_os = "android"))]
+fn wallet_args(app: &AppHandle, args: &mut Vec<String>) {
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(WALLET_ENGINE)));
+    let in_resources = app.path().resource_dir().ok().map(|d| d.join(WALLET_ENGINE));
+    if let Some(p) = [beside, in_resources].into_iter().flatten().find(|p| p.exists()) {
+        args.splice(2..2, ["-wallet-daemon".to_owned(), p.to_string_lossy().into_owned()]);
+    }
+}
+
+/// An apk carries no separate executable the backend could spawn.
+#[cfg(target_os = "android")]
+fn wallet_args(_app: &AppHandle, _args: &mut Vec<String>) {}
+
 #[cfg(target_os = "android")]
 fn webrtc_lib_path(_app: &AppHandle) -> String {
     WEBRTC_LIB.to_owned()
@@ -263,6 +286,7 @@ pub fn run() {
 
             let mut args = backend_args();
             media_args(app.handle(), &mut args);
+            wallet_args(app.handle(), &mut args);
             android_dirs(app.handle(), &mut args)?;
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();
             let tacky = Tacky::new(&argv, |frame| {

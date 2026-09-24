@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { menuItems } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -162,6 +163,8 @@ export class AimContactDetails extends LitElement {
                     : nothing}
             </section>
 
+            ${this.#actions()}
+
             <section class="card">
                 <h3>Their devices</h3>
                 <p class="caption">Compare a key with them over another channel before trusting it.</p>
@@ -175,6 +178,17 @@ export class AimContactDetails extends LitElement {
                     : html`<p class="caption">This device gets its key once the account has connected.</p>`}
             </section>
         </aim-sheet>`;
+    }
+
+    /** What features offer to do with this contact (`contribute('contact-details', …)`): "Send money…", say. */
+    #actions() {
+        const items = menuItems('contact-details', { acc: this.acc, jid: this.jid }, this.store);
+        if (!items.length) return nothing;
+        return html`<section class="card actions">
+            ${items.map(
+                (i) => html`<button class="btn btn--quiet action" ?disabled=${i.disabled} @click=${() => i.run()}>${i.label}</button>`,
+            )}
+        </section>`;
     }
 }
 

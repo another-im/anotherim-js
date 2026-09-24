@@ -20,3 +20,8 @@ import './notifications-sheet.js';
 import './calls.js';
 import './threads.js';
 import './webxdc.js';
+import './wallet.js';
+import './wallet-receive.js';
+import './wallet-send.js';
+import './payment-sheet.js';
+import './send-money.js';

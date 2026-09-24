@@ -180,6 +180,16 @@ export class AimMessageRow extends LitElement {
                 color: var(--negative);
             }
 
+            .payment-required {
+                padding: 1px 8px;
+                border-radius: 10px;
+                background: var(--negative);
+                color: var(--text-on-accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                white-space: nowrap;
+            }
+
             .reactions {
                 display: flex;
                 flex-wrap: wrap;
@@ -552,6 +562,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-thread', { ts: this.message.timestamp });
     }
 
+    #paymentRequired = (e: Event) => {
+        e.stopPropagation();
+        if (this.message) this.#fire('payment-required', { ts: this.message.timestamp });
+    };
+
     #fire(name: string, detail: unknown) {
         this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
     }
@@ -777,6 +792,12 @@ export class AimMessageRow extends LitElement {
         const server = m.server_status ?? '';
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
+            // A service that wants paying first: the chip re-opens its invoice (WALLET.md §5).
+            if (m.fail_reason === 'payment-required') {
+                return html`<button class="payment-required" title="Payment required" @click=${this.#paymentRequired}>
+                    Payment required
+                </button>`;
+            }
             return html`<span class="failed" title=${m.fail_reason ?? 'Not sent'}>!</span>`;
         }
         if (server !== '') {

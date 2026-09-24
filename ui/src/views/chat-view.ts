@@ -10,6 +10,7 @@ import { omemoChats } from '../state/omemo-chat.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
+import { payments } from '../state/payments.js';
 import type { PendingUpload } from '../state/uploads.js';
 import {
     QUICK_REACTIONS,
@@ -33,6 +34,7 @@ import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
 import './muc3-notice.js';
+import './payment-sheet.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './message-row.js';
@@ -498,6 +500,7 @@ export class AimChatView extends LitElement {
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
+            <aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>
             <div class="feed">
                 <div
                     class="scroll"
@@ -510,6 +513,7 @@ export class AimChatView extends LitElement {
                         if (this.store && m) void threads(this.store).open(m);
                     }}
                     @swipe-reply=${this.#onSwipeReply}
+                    @payment-required=${(e: CustomEvent<{ ts: number }>) => this.#paymentRequired(e.detail.ts)}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
@@ -667,6 +671,20 @@ export class AimChatView extends LitElement {
             out.push(html`<aim-message-row .upload=${u}></aim-message-row>`);
         }
         return out;
+    }
+
+    /**
+     * The "Payment required" chip on a failed row: the invoice the service
+     * sent back for it, else the newest one for this chat (WALLET.md §5).
+     */
+    #paymentRequired(ts: number) {
+        const store = this.store;
+        const chat = this.chat;
+        const m = this.#find(ts);
+        if (!store || !chat || !m) return;
+        const row = payments(store).forMessage(this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
+        if (row) store.ui.open('payment', { acc: row.acc, session: row.session });
+        else store.ui.toast('The payment request is no longer pending.');
     }
 
     /**
