@@ -145,6 +145,8 @@ not have yet.
 
 ### From this clone
 
+On the wire this client is `another.im (Js)`: the XMPP resource and XEP-0388 software name the backend is started with (`-client-name`; `worker/web/tacky-worker.js` for the browser, `src-tauri/src/app.rs` for the shell), plus `-client-form`: `web` in a browser, `pc` in the desktop shell, `phone` on Android -- the XEP-0030 identity type in its caps, drawn as a desktop, phone or globe glyph beside a contact's resources on the contact details sheet (another-tacky/README.md).
+
 ```sh
 git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-js.git
 cd another-im-js

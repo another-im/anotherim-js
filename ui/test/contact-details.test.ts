@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { sharingNote } from '../src/views/contact-details.js';
+import { deviceGlyph, sharingNote } from '../src/views/contact-details.js';
 import '../src/views/contacts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -115,12 +115,21 @@ describe('<aim-contact-details>', () => {
         expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
         expect(q('.no-commands')!.textContent).toContain('once they are online');
         transport.answer('presence', 'resources', {
-            phone: { show: '', status: '', priority: 0, idle_since: 0, client: { features: ['urn:xmpp:jingle:1'] } },
-            desk: { show: '', status: '', priority: 5, idle_since: 0, client: { features: ['http://jabber.org/protocol/commands'] } },
+            phone: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: { features: ['urn:xmpp:jingle:1'] } },
+            desk: { show: '', status: '', priority: 5, idle_since: 0, client_form: 'pc', client: { features: ['http://jabber.org/protocol/commands'] } },
         });
         await flush();
         await el.updateComplete;
         expect(q('.no-commands')).toBeNull();
+        // Each online resource, with the glyph its client identity type earns:
+        // a phone for phone/tablet, a globe for web, a desktop otherwise.
+        const devices = [...el.shadowRoot!.querySelectorAll('.device')];
+        expect(devices.map((d) => d.textContent?.trim())).toEqual(['phone', 'desk']);
+        expect(deviceGlyph('phone')).toBe('smartphone');
+        expect(deviceGlyph('tablet')).toBe('smartphone');
+        expect(deviceGlyph('web')).toBe('globe');
+        expect(deviceGlyph('pc')).toBe('desktop');
+        expect(deviceGlyph('')).toBe('desktop');
         q('.commands')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({
             kind: 'adhoc',

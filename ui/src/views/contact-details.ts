@@ -6,6 +6,24 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { COMMANDS_NS, gateways, networkName } from '../state/gateways.js';
 import { menuItems } from './menus.js';
+
+/**
+ * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
+ * web; another-tacky's `client_form`): a desktop, a phone, a globe; a
+ * desktop for anything unknown.
+ */
+export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
+    switch (form) {
+        case 'phone':
+        case 'tablet':
+        case 'handheld':
+            return 'smartphone';
+        case 'web':
+            return 'globe';
+        default:
+            return 'desktop';
+    }
+}
 import { startSecretChat } from './secret-chat-flow.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -69,6 +87,24 @@ export class AimContactDetails extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            .fact > strong.devices {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px 12px;
+                white-space: normal;
+            }
+
+            .device {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .device svg {
+                flex: none;
+                color: var(--text-dim);
+            }
+
             .fact > strong {
                 display: block;
                 font-weight: normal;
@@ -110,6 +146,8 @@ export class AimContactDetails extends LitElement {
 
     /** What their resources (or the service) advertise; null until answered. */
     @state() private features: string[] | null = null;
+    /** Their online resources and the device form their caps say (another-tacky's `presence resources`, `client_form`). */
+    @state() private devices: { resource: string; form: string }[] = [];
 
     #unsubscribe: Array<() => void> = [];
 
@@ -156,11 +194,14 @@ export class AimContactDetails extends LitElement {
                     jid: this.jid,
                 });
                 const all = new Set<string>();
-                for (const p of Object.values(v ?? {})) {
-                    const client = (p as { client?: { features?: JsonValue[] } } | null)?.client;
-                    for (const f of client?.features ?? []) all.add(String(f));
+                const devices: { resource: string; form: string }[] = [];
+                for (const [resource, p] of Object.entries(v ?? {})) {
+                    const entry = p as { client?: { features?: JsonValue[] }; client_form?: JsonValue } | null;
+                    for (const f of entry?.client?.features ?? []) all.add(String(f));
+                    devices.push({ resource, form: String(entry?.client_form ?? '') });
                 }
                 this.features = [...all];
+                this.devices = devices;
             } else {
                 const v = await this.store.backend.request<{ features?: JsonValue[] }>('disco', 'info', {
                     acc: this.acc,
@@ -203,6 +244,16 @@ export class AimContactDetails extends LitElement {
                     <span>${t('Name')}</span>
                     <strong class="name ${name ? '' : 'unset'}">${name || t('Not set')}</strong>
                 </div>
+                ${this.devices.length
+                    ? html`<div class="fact devices">
+                          <span>${t('Online on')}</span>
+                          <strong class="devices">${this.devices.map(
+                              (d) => html`<span class="device" title=${d.resource}
+                                      >${icon(deviceGlyph(d.form), 14)}${d.resource}</span
+                                  >`,
+                          )}</strong>
+                      </div>`
+                    : nothing}
                 ${via
                     ? html`<div class="fact">
                           <span>${t('Network')}</span>

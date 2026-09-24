@@ -131,6 +131,7 @@ mockHandler('presence.resources', (args): JsonValue => {
                 status: '',
                 priority: 5,
                 idle_since: 0,
+                client_form: 'pc',
                 client: { name: 'another.im', version: '0.6', features: [COMMANDS, 'urn:xmpp:jingle:1'] },
             },
         };
