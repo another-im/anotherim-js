@@ -24,8 +24,8 @@
     "bundle": {
         "active": true,
         "targets": [
-            "deb",
-            "appimage"
+            "app",
+            "dmg"
         ],
         "android": {
             "minSdkVersion": 30
