@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.10.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          Seven languages in the browser and Tauri client: Estonian, Latvian, Lithuanian, Ukrainian, Russian
+          and Finnish beside English, picked from the device's locale or in
+          the preferences. A Litecoin wallet with Lightning and MWEB, and money
+          between contacts through the payment-required flow. The server side
+          of this release moves the message archive to FoundationDB and adds
+          the mail server and the mail transport (e-mail as conversations).
+        </p>
+      </description>
+    </release>
     <release version="0.6.0-alpha1" date="2026-09-24">
       <description>
         <p>
