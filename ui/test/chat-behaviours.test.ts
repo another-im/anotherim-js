@@ -1,0 +1,646 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import type { ChatEntry, Message } from '../src/protocol/model.js';
+import { messagePreview } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
+import { chatActions } from '../src/state/chat-actions.js';
+import { drafts } from '../src/state/drafts.js';
+import { nthChat, stepChat } from '../src/state/keys.js';
+import { selection } from '../src/state/selection.js';
+import { Store } from '../src/state/store.js';
+import { newestOwnEditable } from '../src/views/chat-actions.js';
+import { menuItems } from '../src/views/menus.js';
+import { REPLY_COMMIT_PX } from '../src/views/message-row.js';
+import { dispatchShortcut } from '../src/views/shortcuts.js';
+import '../src/views/features.js';
+import '../src/views/chat-list.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/message-row.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimComposer } from '../src/views/composer.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+const MIRA = 'mira@example.org';
+const ROOM = 'tacky@conference.another.im';
+
+async function mount<T extends HTMLElement>(el: T): Promise<T> {
+    document.body.appendChild(el);
+    await (el as HTMLElement & { updateComplete?: Promise<unknown> }).updateComplete;
+    return el;
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
+    return {
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        ...over,
+    };
+}
+
+function row(over: Partial<Message>): Message {
+    return {
+        timestamp: 1,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'hello' },
+        ...over,
+    };
+}
+
+/** A store on the fake transport whose active account is ACC and whose list holds `chats`. */
+async function seeded(chats: ChatEntry[] = CHATS) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', chats as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    transport.sent = [];
+    return { transport, backend, store };
+}
+
+/** The chat page on the mock, as the shell draws it, with every notify kept. */
+async function page(jid = PAVEL) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(jid);
+    const sent: Array<[string, string, Args]> = [];
+    const notify = backend.notify.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        notify(m, n, a);
+    });
+    const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+        view.transfers = s.transfers;
+        view.uploads = s.uploads;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    await mount(view);
+    const composer = async () => {
+        await view.updateComplete;
+        const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        return c;
+    };
+    const rows = () => [...view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')];
+    const rowOf = (ts: number) => rows().find((r) => r.message?.timestamp === ts)!;
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+    };
+    return { store, view, frames, composer, rows, rowOf, done };
+}
+
+const key = (el: Element, key: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true, ...init });
+    el.dispatchEvent(e);
+    return e;
+};
+
+function touch(el: Element, type: string, x: number, y = 100, extra: PointerEventInit = {}) {
+    el.dispatchEvent(
+        new PointerEvent(type, {
+            pointerType: 'touch',
+            pointerId: 7,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+            ...extra,
+        }),
+    );
+}
+
+// -- pins -------------------------------------------------------------------
+
+describe('pinned chats', () => {
+    it('pins and unpins as chatlist notifies, byte for byte as ChatListModel does', async () => {
+        const { transport, store } = await seeded();
+        chatActions(store).pin(ACC, PAVEL);
+        chatActions(store).unpin(ACC, ROOM);
+        expect(transport.sent).toEqual([
+            ['chatlist', 'pin', { acc: ACC, jid: PAVEL }],
+            ['chatlist', 'unpin', { acc: ACC, jid: ROOM }],
+        ]);
+    });
+
+    it('orders the pinned run first, in pin order, under either sort', async () => {
+        const { store } = await seeded();
+        const rows = [
+            chat({ jid: 'z@x', name: 'Zed', last_activity: 9 }),
+            chat({ jid: 'b@x', name: 'Bea', last_activity: 5, pinned: 2 }),
+            chat({ jid: 'a@x', name: 'Ann', last_activity: 1 }),
+            chat({ jid: 'q@x', name: 'Quinn', last_activity: 3, pinned: 1 }),
+        ];
+        const actions = chatActions(store);
+        expect(actions.ordered(rows).map((c) => c.jid)).toEqual(['q@x', 'b@x', 'z@x', 'a@x']);
+        actions.setSort('name');
+        expect(actions.ordered(rows).map((c) => c.jid)).toEqual(['q@x', 'b@x', 'a@x', 'z@x']);
+        // The search box narrows the same rows, in the same order.
+        actions.setFilter('e');
+        expect(actions.visible(rows).map((c) => c.jid)).toEqual(['b@x', 'z@x']);
+    });
+
+    it('offers Pin chat on the row menu and the header menu, and Unpin once pinned', async () => {
+        const { transport, store } = await seeded();
+        const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
+        const rowLabels = menuItems('chat-row', { acc: ACC, chat: pavel }, store).map((i) => i.label);
+        expect(rowLabels).toContain('Pin chat');
+        const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
+        expect(header.map((i) => i.label)).toEqual(['Search this chat', 'Threads…', 'Details…', 'Pin chat', 'Send money…']);
+        header.find((i) => i.label === 'Pin chat')!.run();
+        expect(transport.sent).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);
+        const pinned = { ...pavel, pinned: 1 };
+        const again = menuItems('chat-row', { acc: ACC, chat: pinned }, store);
+        expect(again.map((i) => i.label)).toContain('Unpin chat');
+        expect(again.map((i) => i.label)).not.toContain('Pin chat');
+        again.find((i) => i.label === 'Unpin chat')!.run();
+        expect(transport.sent.at(-1)).toEqual(['chatlist', 'unpin', { acc: ACC, jid: PAVEL }]);
+    });
+
+    it('draws the pinned rows first with the pin glyph', async () => {
+        const { store } = await seeded([
+            chat({ jid: 'z@x', name: 'Zed', last_activity: 9 }),
+            chat({ jid: 'a@x', name: 'Ann', last_activity: 1, pinned: 1 }),
+        ]);
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        await mount(el);
+        const items = [...el.shadowRoot!.querySelectorAll('li')];
+        expect(items.map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual(['Ann', 'Zed']);
+        expect(items[0]!.querySelector('.pin svg')?.getAttribute('data-icon')).toBe('pushPin');
+        expect(items[1]!.querySelector('.pin')).toBeNull();
+        el.remove();
+    });
+
+    it('the mock keeps the pin order and re-emits every row whose place moved', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const place = (jid: string) => store.state.chats.find((c) => c.jid === jid)?.pinned ?? -1;
+        expect(store.state.chats.every((c) => c.pinned === 0)).toBe(true);
+        chatActions(store).pin(ACC, MIRA);
+        chatActions(store).pin(ACC, PAVEL);
+        await settle();
+        expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
+        // The unpinned rest keeps its activity order: the room, the channel,
+        // then the fixture contact who has never spoken.
+        expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([
+            MIRA,
+            PAVEL,
+            ROOM,
+            'team@channels.another.im',
+            'nadia@example.org',
+        ]);
+        chatActions(store).unpin(ACC, MIRA);
+        await settle();
+        expect([place(MIRA), place(PAVEL)]).toEqual([0, 1]);
+        await backend.stop();
+    });
+});
+
+// -- the keys ---------------------------------------------------------------
+
+describe('chat keys', () => {
+    const rows = [chat({ jid: 'a@x' }), chat({ jid: 'b@x' }), chat({ jid: 'c@x' })];
+
+    it('steps with a wrap at both ends, and lands on an end with no current chat', () => {
+        expect(stepChat(rows, 'a@x', 1)?.jid).toBe('b@x');
+        expect(stepChat(rows, 'c@x', 1)?.jid).toBe('a@x');
+        expect(stepChat(rows, 'a@x', -1)?.jid).toBe('c@x');
+        expect(stepChat(rows, '', 1)?.jid).toBe('a@x');
+        expect(stepChat(rows, '', -1)?.jid).toBe('c@x');
+        expect(stepChat([], '', 1)).toBeNull();
+    });
+
+    it('opens the nth as listed and nothing off the end', () => {
+        expect(nthChat(rows, 0)?.jid).toBe('a@x');
+        expect(nthChat(rows, 2)?.jid).toBe('c@x');
+        expect(nthChat(rows, 3)).toBeNull();
+    });
+
+    it('Ctrl+Tab and Ctrl+Shift+Tab cycle the list in display order, pins first', async () => {
+        const { transport, store } = await seeded([
+            chat({ jid: 'z@x', name: 'Zed', last_activity: 9 }),
+            chat({ jid: 'b@x', name: 'Bea', last_activity: 5 }),
+            chat({ jid: 'p@x', name: 'Pin', last_activity: 1, pinned: 1 }),
+        ]);
+        const opened: string[] = [];
+        vi.spyOn(store, 'openChat').mockImplementation(async (jid: string) => {
+            opened.push(jid);
+        });
+        const ctrlTab = (shift: boolean) =>
+            dispatchShortcut(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: shift, cancelable: true }), store);
+        expect(ctrlTab(false)).toBe(true);
+        expect(opened).toEqual(['p@x']);
+        // The store is mocked, so the "current" chat stays unset: backward lands on the last row.
+        expect(ctrlTab(true)).toBe(true);
+        expect(opened).toEqual(['p@x', 'b@x']);
+        // Alt+2 is the second row as listed.
+        expect(dispatchShortcut(new KeyboardEvent('keydown', { key: '2', altKey: true, cancelable: true }), store)).toBe(true);
+        expect(opened).toEqual(['p@x', 'b@x', 'z@x']);
+        // Off the end the key is left alone.
+        expect(dispatchShortcut(new KeyboardEvent('keydown', { key: '9', altKey: true, cancelable: true }), store)).toBe(false);
+        // The search box narrows what the digits reach.
+        chatActions(store).setFilter('bea');
+        expect(dispatchShortcut(new KeyboardEvent('keydown', { key: '1', altKey: true, cancelable: true }), store)).toBe(true);
+        expect(opened.at(-1)).toBe('b@x');
+        expect(transport.sent).toEqual([]);
+    });
+
+    it('wraps from the open chat to the next one in the list', async () => {
+        const { store } = await seeded([chat({ jid: 'a@x', last_activity: 2 }), chat({ jid: 'b@x', last_activity: 1 })]);
+        const opened: string[] = [];
+        vi.spyOn(store, 'openChat').mockImplementation(async (jid: string) => {
+            opened.push(jid);
+        });
+        // The chat list's filter typed in the box reaches the controller.
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        await mount(el);
+        const input = el.shadowRoot!.querySelector<HTMLInputElement>('#chat-filter')!;
+        input.value = 'b@';
+        input.dispatchEvent(new Event('input'));
+        expect(chatActions(store).filter).toBe('b@');
+        dispatchShortcut(new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, cancelable: true }), store);
+        expect(opened).toEqual(['b@x']);
+        el.remove();
+    });
+});
+
+// -- previews and forwards --------------------------------------------------
+
+describe('chat list previews', () => {
+    it('marks a forward before the cut, and names a note for what it is', () => {
+        const fwd = row({ is_outgoing: true, forward_author: 'Mira', content: { type: 'text', body: 'x'.repeat(80) } });
+        const text = messagePreview(fwd, false);
+        expect(text.startsWith('You: Forwarded: xxx')).toBe(true);
+        expect(text.endsWith('…')).toBe(true);
+        const note = (kind: string) =>
+            row({
+                content: {
+                    type: 'media',
+                    caption: '',
+                    attachments: [{ url: 'u', path: '', type: 'audio', name: '1695.ogg', size: 1, mime: 'audio/ogg', thumb: '', thumb_width: 0, thumb_height: 0, kind }],
+                },
+            } as Partial<Message>);
+        expect(messagePreview(note('voice'), false)).toBe('Voice message');
+        expect(messagePreview(note('video_note'), false)).toBe('Video message');
+        // A tombstone and a call are never marked as forwards.
+        expect(messagePreview(row({ retracted: true, forward_author: 'Mira', content: undefined }), false)).toBe('Message deleted');
+    });
+});
+
+describe('a forwarded message names its author', () => {
+    it('uses the row\'s name, and the bare JID when tacky had none', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ forward_author: 'Mira', forward_from: MIRA, forward_date: 1_700_000_000 });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toMatch(/^Forwarded from Mira, /);
+        el.message = row({ forward_from: MIRA });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toBe(`Forwarded from ${MIRA}`);
+        // The page's better name for that JID wins over the row's.
+        el.forwardAuthor = 'You';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toBe('Forwarded from You');
+    });
+
+    it('resolves a forward_from through the same names as a reply header, in the chat page', async () => {
+        const { transport, store } = await seeded();
+        const opened = store.openChat(PAVEL);
+        transport.answer('message', 'history', [
+            row({ timestamp: 5, is_outgoing: true, forward_from: PAVEL }),
+            row({ timestamp: 6, is_outgoing: false, forward_from: ACC }),
+            row({ timestamp: 7, is_outgoing: false, forward_author: 'Someone', forward_from: PAVEL }),
+        ] as never);
+        await opened;
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = ACC;
+        view.chat = store.state.chats.find((c) => c.jid === PAVEL)!;
+        view.messages = store.state.messages;
+        await mount(view);
+        transport.answer('author', 'get', { [PAVEL]: 'Pavel' });
+        await flush();
+        await view.updateComplete;
+        const rows = [...view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')];
+        await Promise.all(rows.map((r) => r.updateComplete));
+        const text = (ts: number) =>
+            rows.find((r) => r.message?.timestamp === ts)!.shadowRoot!.querySelector('.forwarded')?.textContent;
+        expect(text(5)).toBe('Forwarded from Pavel');
+        expect(text(6)).toBe('Forwarded from You');
+        // tacky's own name wins when it had one.
+        expect(text(7)).toBe('Forwarded from Someone');
+        view.remove();
+    });
+});
+
+// -- swipe to reply -----------------------------------------------------------
+
+describe('swipe to reply', () => {
+    it('answers the message when a touch drags the bubble left past the commit, and not short of it', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 9 });
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('swipe-reply', (e) => asked.push((e as CustomEvent).detail));
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        touch(bubble, 'pointerdown', 200);
+        touch(bubble, 'pointermove', 200 - REPLY_COMMIT_PX + 10);
+        touch(bubble, 'pointerup', 200 - REPLY_COMMIT_PX + 10);
+        expect(asked).toEqual([]);
+        touch(bubble, 'pointerdown', 200);
+        touch(bubble, 'pointermove', 180);
+        await el.updateComplete;
+        expect(el.hasAttribute('swiping')).toBe(true);
+        touch(bubble, 'pointermove', 200 - REPLY_COMMIT_PX - 5);
+        await el.updateComplete;
+        // The row follows the finger, capped a little past the commit.
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.row')!.style.getPropertyValue('--pull')).toBe(
+            String(REPLY_COMMIT_PX + 5),
+        );
+        touch(bubble, 'pointerup', 200 - REPLY_COMMIT_PX - 5);
+        await el.updateComplete;
+        expect(asked).toEqual([{ ts: 9 }]);
+        expect(el.hasAttribute('swiping')).toBe(false);
+    });
+
+    it('stands down for a vertical drag, a rightward one, a mouse, and a tombstone', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 9 });
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('swipe-reply', (e) => asked.push((e as CustomEvent).detail));
+        const bubble = el.shadowRoot!.querySelector('.bubble')!;
+        // Scrolling: the first clear movement is downward, so a later leftward pull is ignored.
+        touch(bubble, 'pointerdown', 200, 100);
+        touch(bubble, 'pointermove', 200, 130);
+        touch(bubble, 'pointermove', 100, 130);
+        touch(bubble, 'pointerup', 100, 130);
+        // Rightward.
+        touch(bubble, 'pointerdown', 100);
+        touch(bubble, 'pointermove', 200);
+        touch(bubble, 'pointerup', 200);
+        // A mouse drag is text selection.
+        touch(bubble, 'pointerdown', 200, 100, { pointerType: 'mouse' });
+        touch(bubble, 'pointermove', 100, 100, { pointerType: 'mouse' });
+        touch(bubble, 'pointerup', 100, 100, { pointerType: 'mouse' });
+        expect(asked).toEqual([]);
+        el.message = row({ timestamp: 9, retracted: true, content: undefined });
+        await el.updateComplete;
+        touch(bubble, 'pointerdown', 200);
+        touch(bubble, 'pointermove', 100);
+        touch(bubble, 'pointerup', 100);
+        expect(asked).toEqual([]);
+    });
+
+    it('puts up the reply banner in the chat page', async () => {
+        const { rowOf, composer, done } = await page();
+        const theirs = HISTORY[PAVEL]![0]!;
+        const bubble = rowOf(theirs.timestamp).shadowRoot!.querySelector('.bubble')!;
+        touch(bubble, 'pointerdown', 200);
+        touch(bubble, 'pointermove', 100);
+        touch(bubble, 'pointerup', 100);
+        const c = await composer();
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        await done();
+    });
+});
+
+// -- the composer's keys --------------------------------------------------------
+
+describe('the composer keys', () => {
+    it('asks to edit the newest own message on Up in an empty field, and takes the key only when answered', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        const area = el.shadowRoot!.querySelector('textarea')!;
+        let asked = 0;
+        el.addEventListener('edit-newest', () => asked++);
+        expect(key(area, 'ArrowUp').defaultPrevented).toBe(false);
+        expect(asked).toBe(1);
+        el.addEventListener('edit-newest', (e) => e.preventDefault());
+        expect(key(area, 'ArrowUp').defaultPrevented).toBe(true);
+        // With words in the field the caret moves as ever.
+        area.value = 'some words';
+        area.dispatchEvent(new Event('input'));
+        key(area, 'ArrowUp');
+        expect(asked).toBe(2);
+    });
+
+    it('cancels an edit on Down from the last line only, and Escape drops the banner', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        el.editing = true;
+        el.banner = { title: 'Editing message', body: '', cancel: 'Cancel edit' };
+        el.value = 'first line\nlast line';
+        await el.updateComplete;
+        const area = el.shadowRoot!.querySelector('textarea')!;
+        let cancelled = 0;
+        el.addEventListener('cancel-banner', () => cancelled++);
+        area.setSelectionRange(3, 3);
+        expect(key(area, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(cancelled).toBe(0);
+        area.setSelectionRange(area.value.length, area.value.length);
+        expect(key(area, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(cancelled).toBe(1);
+        const esc = key(area, 'Escape');
+        expect(esc.defaultPrevented).toBe(true);
+        expect(cancelled).toBe(2);
+        // Escape with nothing up is left alone, for whoever else wants it.
+        el.banner = null;
+        await el.updateComplete;
+        expect(key(area, 'Escape').defaultPrevented).toBe(false);
+        expect(cancelled).toBe(2);
+    });
+
+    it('does not fire Down while not editing', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        let cancelled = 0;
+        el.addEventListener('cancel-banner', () => cancelled++);
+        key(el.shadowRoot!.querySelector('textarea')!, 'ArrowDown');
+        expect(cancelled).toBe(0);
+    });
+});
+
+describe('newestOwnEditable', () => {
+    it('skips tombstones and call rows, and gives nothing off the tail', () => {
+        const rows = [
+            row({ timestamp: 1, is_outgoing: true, content: { type: 'text', body: 'older' } }),
+            row({ timestamp: 2, is_outgoing: false }),
+            row({ timestamp: 3, is_outgoing: true, retracted: true, content: undefined }),
+            row({ timestamp: 4, is_outgoing: true, content: { type: 'call', state: 'ended', direction: 'out' } }),
+        ];
+        expect(newestOwnEditable(rows, true)?.timestamp).toBe(1);
+        expect(newestOwnEditable(rows, false)).toBeNull();
+        expect(newestOwnEditable([rows[1]!], true)).toBeNull();
+    });
+});
+
+describe('the chat page keys', () => {
+    const newestOwn = [...HISTORY[PAVEL]!]
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .find((m) => m.is_outgoing && !m.retracted && m.content?.type !== 'call')!;
+
+    it('Up picks up the newest own message; Down puts it back; Escape leaves a reply', async () => {
+        const { store, composer, done } = await page();
+        let c = await composer();
+        const area = () => c.shadowRoot!.querySelector('textarea')!;
+        key(area(), 'ArrowUp');
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(newestOwn.timestamp);
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
+        expect(area().value).toBe((newestOwn.content as { body: string }).body);
+        // Down from the end of the (one-line) correction cancels it.
+        area().setSelectionRange(area().value.length, area().value.length);
+        key(area(), 'ArrowDown');
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        expect(c.shadowRoot!.querySelector('.banner')).toBeNull();
+        expect(area().value).toBe('');
+        // Escape drops a reply; with none the key goes on to the window.
+        drafts(store).replyTo(ACC, PAVEL, HISTORY[PAVEL]![0]!);
+        c = await composer();
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        expect(key(area(), 'Escape').defaultPrevented).toBe(true);
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+        c = await composer();
+        expect(key(area(), 'Escape').defaultPrevented).toBe(false);
+        await done();
+    });
+
+    it('Down after an edit begun from the menu gives back the draft it displaced', async () => {
+        const { store, composer, done } = await page();
+        drafts(store).setText(ACC, PAVEL, 'half a thought');
+        drafts(store).edit(ACC, PAVEL, newestOwn);
+        const c = await composer();
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.setSelectionRange(area.value.length, area.value.length);
+        key(area, 'ArrowDown');
+        await composer();
+        expect(drafts(store).get(ACC, PAVEL)).toMatchObject({ editing: 0, text: 'half a thought' });
+        // Up with words in the field is the caret's, not an edit.
+        key(area, 'ArrowUp');
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        await done();
+    });
+
+    it('Up does nothing while the window is off the tail', async () => {
+        const { transport, store } = await seeded();
+        const opened = store.openChat(PAVEL);
+        transport.answer('message', 'history', [row({ timestamp: 5, is_outgoing: true })] as never);
+        await opened;
+        // A jump whose slice does not hold the anchor replaces the window and leaves the tail behind.
+        store.history.gotoTimestamp(1);
+        transport.answer('message', 'goto', { anchor: 1, messages: [row({ timestamp: 1, is_outgoing: true })] } as never);
+        await flush();
+        expect(store.history.state.atTail).toBe(false);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = ACC;
+        view.chat = store.state.chats.find((c) => c.jid === PAVEL)!;
+        view.messages = store.state.messages;
+        await mount(view);
+        const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        expect(key(c.shadowRoot!.querySelector('textarea')!, 'ArrowUp').defaultPrevented).toBe(false);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        view.remove();
+    });
+});
+
+// -- the selection bar ------------------------------------------------------------
+
+describe('the selection bar', () => {
+    const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && !m.retracted)!;
+    const theirs = HISTORY[PAVEL]![0]!;
+    const buttons = (view: AimChatView) =>
+        [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button')].map((b) => b.title);
+
+    it('offers Edit and Delete for one own message, and Edit starts the edit', async () => {
+        const { store, view, frames, composer, done } = await page();
+        selection(store).toggle(own);
+        await view.updateComplete;
+        expect(buttons(view)).toEqual(expect.arrayContaining(['Edit', 'Delete']));
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Edit"]')!.click();
+        const c = await composer();
+        expect(selection(store).count).toBe(0);
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(own.timestamp);
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
+        // Delete asks first, then retracts.
+        selection(store).toggle(own);
+        await view.updateComplete;
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
+        await settle();
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message? This cannot be undone.');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await settle();
+        expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        await done();
+    });
+
+    it('folds both for another\'s message, for a tombstone, and Delete in a room', async () => {
+        const { store, view, done } = await page();
+        selection(store).toggle(theirs);
+        await view.updateComplete;
+        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Edit']));
+        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Delete']));
+        selection(store).clear();
+        const gone = HISTORY[PAVEL]!.find((m) => m.retracted)!;
+        selection(store).toggle({ ...gone, is_outgoing: true });
+        await view.updateComplete;
+        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Edit']));
+        await done();
+        const room = await page(ROOM);
+        const mine = { ...HISTORY[ROOM]!.at(-1)!, is_outgoing: true };
+        selection(room.store).toggle(mine);
+        await room.view.updateComplete;
+        expect(buttons(room.view)).toEqual(expect.arrayContaining(['Edit']));
+        expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Delete']));
+        await room.done();
+    });
+});

@@ -229,7 +229,7 @@ describe('the edition in the shell', () => {
     it('draws the welcome screen with the state sign-in as the one way in', async () => {
         edition.eesti = true;
         const { backend, shell } = await freshShell();
-        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
         expect(welcome).not.toBeNull();
         await welcome.updateComplete;
         expect(welcome.phase).toBe('signin');
@@ -260,7 +260,7 @@ describe('the edition in the shell', () => {
             post: async () => ({ status: 500, text: '' }),
         };
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, host));
-        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
         await welcome.updateComplete;
         const root = welcome.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.custom-broker')!.click();
@@ -285,7 +285,7 @@ describe('the edition in the shell', () => {
         expect(opened[0]!.startsWith('https://rig.example/v1/authorize?')).toBe(true);
         // A fresh welcome screen finds the fold open on that address.
         ssoLogin(store).cancel();
-        const again = document.createElement('aim-welcome');
+        const again = document.createElement('aim-eesti-welcome');
         again.store = store;
         again.phase = 'signin';
         document.body.append(again);
@@ -334,7 +334,7 @@ describe('the edition in the shell', () => {
     it('shows none of it in the plain edition', async () => {
         edition.eesti = false;
         const { backend, store, shell } = await freshShell();
-        expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
+        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
         shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
         await shell.updateComplete;
         const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
@@ -362,10 +362,9 @@ describe('the edition in the shell', () => {
         await overlays.updateComplete;
         const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
         await prefs.updateComplete;
-        const box = prefs.shadowRoot!.querySelector<HTMLInputElement>('.contacts-first')!;
-        expect(box.checked).toBe(true);
-        box.checked = false;
-        box.dispatchEvent(new Event('change'));
+        const box = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first')!;
+        expect(box.getAttribute('aria-checked')).toBe('true');
+        box.click();
         expect(store.settings.get('contacts_first')).toBe('0');
         await backend.stop();
     });
@@ -402,7 +401,7 @@ describe('a state sign-in, end to end on the mock', () => {
             frames.push([m, n, a ?? {}]);
             notify(m, n, a);
         });
-        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        const welcome = shell.shadowRoot!.querySelector('aim-eesti-welcome')!;
         await welcome.updateComplete;
         welcome.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await settle();
@@ -417,7 +416,7 @@ describe('a state sign-in, end to end on the mock', () => {
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]);
         // And the welcome screen has made way for the account.
         await shell.updateComplete;
-        expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
+        expect(shell.shadowRoot!.querySelector('aim-eesti-welcome')).toBeNull();
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         await overlays.updateComplete;
         const sheet = overlays.shadowRoot!.querySelector('aim-profile-setup')!;

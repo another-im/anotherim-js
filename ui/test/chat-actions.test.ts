@@ -132,21 +132,33 @@ describe('the row menu', () => {
 
     it('offers a contact the contact verbs and a stranger the way in', async () => {
         const { store } = await seeded();
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).toEqual([
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
             'Open chat',
             'Start call',
+            'Pin chat',
             'Rename…',
             'Remove…',
             'Refresh avatar',
             'Copy address',
         ]);
-        expect(labels(store, chat({ jid: 'p@x', source: 'free' }))).toEqual([
+        expect(labels(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
             'Open chat',
             'Start call',
+            'Pin chat',
             'Add to contacts',
             'Refresh avatar',
             'Copy address',
         ]);
+    });
+
+    // A peer none of whose online resources can take a call -- a text-only
+    // client, nothing online, an older backend that sends no `callable` -- is
+    // not offered one that would ring out unanswered.
+    it('withholds the call from a contact who cannot take one', async () => {
+        const { store } = await seeded();
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).not.toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).not.toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toContain('Start call');
     });
 
     it('offers a room the bookmark verbs, with Join ticked when it autojoins', async () => {
@@ -154,6 +166,7 @@ describe('the row menu', () => {
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks' });
         expect(labels(store, room)).toEqual([
             'Open chat',
+            'Pin chat',
             'Join',
             'Force join request',
             'Edit name…',
@@ -215,7 +228,7 @@ describe('the row menu', () => {
         const { store } = await seeded();
         const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        const items = menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', source: 'roster' }) }, store);
+        const items = menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', source: 'roster', callable: true }) }, store);
         items.find((i) => i.label === 'Start call')!.run();
         items.find((i) => i.label === 'Open chat')!.run();
         expect(call).toHaveBeenCalledWith('p@x');

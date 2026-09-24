@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 import type { SsoProfile } from './sso.js';
 import { Observable, errorText } from './observable.js';
 
@@ -156,7 +157,7 @@ export class ProfileSetup extends Observable {
 
     /** A picture that could not be read. Nothing was sent. */
     photoUnreadable(why: string): void {
-        this.#setError(why || 'Could not read that picture');
+        this.#setError(why || t('Could not read that picture'));
     }
 
     dropPhoto(): void {
@@ -175,7 +176,7 @@ export class ProfileSetup extends Observable {
     save(): void {
         const acc = this.#acc;
         if (!acc) {
-            this.#setError('Not connected.');
+            this.#setError(t('Not connected.'));
             return;
         }
         if (this.busy) return;
@@ -217,7 +218,7 @@ export class ProfileSetup extends Observable {
         for (const w of work) {
             w.then(
                 () => this.#finishOne(run, ''),
-                (err: unknown) => this.#finishOne(run, errorText(err) || 'Could not save'),
+                (err: unknown) => this.#finishOne(run, errorText(err) || t('Could not save')),
             );
         }
     }

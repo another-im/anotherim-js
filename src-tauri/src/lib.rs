@@ -5,7 +5,7 @@
 //! another-im-qt (links `libtacky.a` in process), anotherim-gtk (spawns
 //! `tackyd-json`) and the browser worker (Tacky under Emscripten, planned).
 //! None of them reimplements Tacky's ~230 methods of business logic; they
-//! exchange the frames of PROJECT.md §4.5 and nothing else.
+//! exchange the frames of README.md §4.5 and nothing else.
 //!
 //! # The threading contract, and what this type does about it
 //!
@@ -24,9 +24,28 @@
 //! in the Tauri shell that is `AppHandle::emit`, which is `Send` and does not
 //! re-enter -- and return.
 
-/// The loopback redirect of a state sign-in: plain `std`, here rather than in
-/// the binary so its tests need no webview (`src/sso.rs` is its front).
+// The application itself, with the `desktop` feature (the name predates
+// Android: it means "the Tauri app", on any platform). Without it this crate
+// is the libtacky binding alone, which is what the tests exercise.
+#[cfg(feature = "desktop")]
+pub mod app;
+#[cfg(feature = "desktop")]
+mod files;
+#[cfg(feature = "desktop")]
+mod http;
+#[cfg(feature = "desktop")]
+mod notify;
+#[cfg(feature = "desktop")]
+mod push_crypto;
+#[cfg(feature = "desktop")]
+mod unifiedpush;
+#[cfg(feature = "desktop")]
+mod webxdc;
+// The loopback redirect of a state sign-in: plain `std`, here rather than
+// behind the feature so its tests need no webview (`src/sso.rs` is its front).
 pub mod loopback;
+#[cfg(feature = "desktop")]
+mod sso;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

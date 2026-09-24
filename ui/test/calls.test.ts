@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { Store } from '../src/state/store.js';
+import { CANNOT_CALL, Store } from '../src/state/store.js';
 
 /*
  * The page's half of a call, without a browser: a fake `RTCPeerConnection`
@@ -94,6 +94,16 @@ class FakePeerConnection {
     }
 }
 
+/**
+ * The chat list the stub answers with: whom the store may ring. Pavel has
+ * a Jingle-capable client online; Nadia is on a text-only one.
+ */
+const CHATS: JsonValue = [
+    { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 2, callable: true },
+    { jid: 'p@x', name: 'P', source: 'roster', last_activity: 1, callable: true },
+    { jid: 'nadia@example.test', name: 'Nadia', source: 'roster', last_activity: 0, callable: false },
+];
+
 /** Records every frame and answers the tokened ones. */
 class StubTransport implements Transport {
     sent: OutboundFrame[] = [];
@@ -137,6 +147,8 @@ class StubTransport implements Transport {
                 result = '';
                 break;
             case 'chatlist.get':
+                result = CHATS;
+                break;
             case 'roster.get':
                 result = [];
                 break;
@@ -546,6 +558,40 @@ describe('the verification verdict', () => {
         expect(transport.notifies('calls', 'localDescription')).toEqual([]);
     });
 
+    it('takes the emoji from <Security>, with the verdict as it stands, and from a list row', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]!.sas).toEqual([]);
+        transport.emit('calls', 'Security', {
+            acc: ACC,
+            sid,
+            encryption: 'none',
+            device: '',
+            fingerprint: '',
+            trust: '',
+            sas: [0, 63],
+            sas_emoji: ['\u{1F436}', '\u{1F4CC}'],
+            sas_names: ['Dog', 'Pin'],
+            dtls_local: 'AA:BB',
+            dtls_remote: 'CC:DD',
+        });
+        expect(calls()[sid]).toMatchObject({
+            encryption: 'none',
+            trust: '',
+            sas: [
+                { emoji: '\u{1F436}', name: 'Dog' },
+                { emoji: '\u{1F4CC}', name: 'Pin' },
+            ],
+        });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'omemo', device: 1, fingerprint: '', trust: 'trusted', sas: [1], sas_emoji: ['x'], sas_names: ['Cat'] });
+        expect(calls()[sid]).toMatchObject({ encryption: 'omemo', trust: 'trusted', sas: [{ emoji: 'x', name: 'Cat' }] });
+
+        eng.seed(ACC, [
+            { sid: 'r', peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: false, video_remote: false, encryption: 'none', omemo_trust: '', sas: [2], sas_emoji: ['y'], sas_names: ['Lion'] },
+        ]);
+        expect(calls()['r']!.sas).toEqual([{ emoji: 'y', name: 'Lion' }]);
+    });
+
     it('survives the state changes that follow it', async () => {
         const { transport, eng, calls } = await engine();
         const sid = await eng.start(ACC, 'pavel@example.test');
@@ -579,6 +625,42 @@ describe('the store', () => {
         store.startCall('pavel@example.test', true);
         await settle();
         expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 0 });
+    });
+
+    // A peer the list says cannot take a call is not rung, from either path:
+    // `startCall` (a logged call's "Call again") and the card's own "again".
+    // The chat is told instead, as for a start the backend refused.
+    it('refuses to ring a peer the list says cannot take a call', async () => {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        expect(store.peerCallable(ACC, 'pavel@example.test')).toBe(true);
+        expect(store.peerCallable(ACC, 'nadia@example.test')).toBe(false);
+        expect(store.peerCallable(ACC, 'nobody@example.test')).toBe(false);
+        expect(store.peerCallable('other@example.test', 'pavel@example.test')).toBe(false);
+
+        store.startCall('nadia@example.test');
+        await settle();
+        expect(transport.sent.filter((f) => f[1] === 'start')).toEqual([]);
+        expect(store.state.callNotices).toEqual({ [`${ACC}\nnadia@example.test`]: CANNOT_CALL });
+
+        // A call that ended, then the peer's entry moves to not callable.
+        store.startCall('pavel@example.test');
+        await settle();
+        const sid = Object.keys(store.state.calls)[0]!;
+        expect(sid).toBeTruthy();
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        transport.emit('chatlist', 'Item', {
+            acc: ACC,
+            item: { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 3, callable: false },
+        });
+        store.callAction(sid, 'again');
+        await settle();
+        expect(transport.sent.filter((f) => f[1] === 'start')).toHaveLength(1);
+        expect(store.state.calls[sid]?.state).toBe('ended');
+        expect(store.state.callNotices[`${ACC}\npavel@example.test`]).toBe(CANNOT_CALL);
     });
 
     it('routes the card actions and keeps the calls in its state', async () => {

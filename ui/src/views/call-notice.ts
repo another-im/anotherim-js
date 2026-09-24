@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -54,7 +55,7 @@ export class AimCallNotice extends LitElement {
 
     override render() {
         if (!this.text) return nothing;
-        return html`<button role="status" title="Dismiss" @click=${this.#dismiss}>${this.text}</button>`;
+        return html`<button role="status" title=${t('Dismiss')} @click=${this.#dismiss}>${this.text}</button>`;
     }
 
     #dismiss() {

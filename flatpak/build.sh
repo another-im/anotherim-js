@@ -79,7 +79,7 @@ flatpak-builder --force-clean --ccache \
 # org.kde.Platform; without it the install fails on a machine that has no KDE
 # runtime, which is most of them.
 mkdir -p dist
-out=dist/anotherim-$version-x86_64.flatpak
+out=dist/another-im-tauri-$version-x86_64.flatpak
 rm -f "$out"
 flatpak build-bundle flatpak/repo "$out" "$app_id" \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo

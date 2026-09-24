@@ -52,6 +52,11 @@ class BootTransport extends FakeTransport {
             },
             'video.enumerateCameras': [{ id: '/dev/video0', name: 'Integrated Camera', facing: 0 }],
             'audio.getVolume': 0.8,
+            // Whom the store may ring: the list says these two can take a call.
+            'chatlist.get': [
+                { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1, callable: true },
+                { jid: 'p@x', name: 'P', source: 'roster', last_activity: 0, callable: true },
+            ],
         };
         const key = `${module}.${method}`;
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
@@ -140,10 +145,31 @@ describe('<aim-call-card>, the parts calls added', () => {
         expect(el.shadowRoot!.querySelector('.lock')!.textContent!.trim()).toBe('');
     });
 
-    it('offers "Call again" once the call is over', async () => {
+    it('draws the SAS emoji while the call is up, with the names to read aloud in the title', async () => {
+        const el = await mount(new AimCallCard());
+        el.peer = 'pavel@another.im';
+        el.callState = 'active';
+        el.sas = [
+            { emoji: '\u{1F436}', name: 'Dog' },
+            { emoji: '\u{1F4CC}', name: 'Pin' },
+        ];
+        await el.updateComplete;
+        const sas = el.shadowRoot!.querySelector('.sas')!;
+        expect(sas.textContent!.replace(/\s+/g, '')).toBe('\u{1F436}\u{1F4CC}');
+        expect(sas.getAttribute('title')).toBe('Compare with pavel: Dog, Pin');
+        el.callState = 'ended';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.sas')).toBeNull();
+    });
+
+    it('offers "Call again" once the call is over, to a peer who can take one', async () => {
         for (const state of ['ended', 'failed'] as const) {
             const el = await mount(new AimCallCard());
             el.callState = state;
+            await el.updateComplete;
+            // Until the view says the peer is callable, there is nothing to press.
+            expect(el.shadowRoot!.querySelector('.action--again')).toBeNull();
+            el.callable = true;
             await el.updateComplete;
             let action = '';
             el.addEventListener('call-action', (e) => (action = (e as CustomEvent).detail.action));
@@ -336,6 +362,26 @@ describe('the call view', () => {
         const actions = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
         expect(actions).toEqual(['again', 'dismiss']);
         void store;
+    });
+
+    // The peer's entry moving to not callable (they went offline, which is
+    // often why the call is over) takes "Call again" away; the list saying
+    // so again brings it back.
+    it('offers "Call again" only while the list says the peer can take one', async () => {
+        const { transport, el } = await bare();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
+        await el.updateComplete;
+        const actions = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
+        expect(actions()).toEqual(['again', 'dismiss']);
+        const pavel = { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 };
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: false } });
+        await flush();
+        await el.updateComplete;
+        expect(actions()).toEqual(['dismiss']);
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: true } });
+        await flush();
+        await el.updateComplete;
+        expect(actions()).toEqual(['again', 'dismiss']);
     });
 
     it('closes when its call goes, and dismisses a finished call on Esc', async () => {

@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Ui } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
 
@@ -125,10 +126,10 @@ export class AimFingerprint extends LitElement {
     override render() {
         const groups = fingerprintGroups(this.value);
         if (!groups.length) return nothing;
-        return html`<button type="button" title="Copy the fingerprint" @click=${this.#copy}>
+        return html`<button type="button" title=${t('Copy the fingerprint')} @click=${this.#copy}>
             <span class="groups">${groups.map((g) => html`<span>${g}</span>`)}</span>
             <span class="caption"
-                ><strong>OMEMO fingerprint</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
+                ><strong>${t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
             >
         </button>`;
     }
@@ -138,7 +139,7 @@ export class AimFingerprint extends LitElement {
         this.dispatchEvent(
             new CustomEvent('copy-fingerprint', { detail: { text: spaced }, bubbles: true, composed: true }),
         );
-        void this.ui?.copy(spaced, 'Fingerprint copied');
+        void this.ui?.copy(spaced, t('Fingerprint copied'));
     }
 }
 

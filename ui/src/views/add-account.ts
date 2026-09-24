@@ -4,9 +4,19 @@ import type { Store } from '../state/store.js';
 import { Registration } from '../state/registration.js';
 import type { AimDataForm } from './data-form.js';
 import { sharedStyles } from './shared-styles.js';
+import { t } from '../i18n/index.js';
 import './data-form.js';
 import { edition } from '../edition.js';
 import { ssoLogin } from '../state/sso.js';
+import type { SignInServer } from '../state/store.js';
+
+/** What the `sign-in` event carries: the credentials and where the server is (`Store.signIn`). */
+export interface SignInDetail {
+    acc: string;
+    password: string;
+    websocketUrl: string;
+    server?: SignInServer;
+}
 
 /**
  * Adding an account: either sign in with a JID and password, or ask a server
@@ -14,10 +24,14 @@ import { ssoLogin } from '../state/sso.js';
  *
  * The sign-in half is Converse's `loginform` reduced to what our backend takes
  * -- `account.add {acc, password}` then `account.enable {acc}`, both notifies,
- * exactly as `AccountsModel::add` does it (`Store.signIn`). Under "Advanced"
- * sits the WebSocket URL (RFC 7395): the endpoint the backend dials instead
- * of the domain's TCP port, and in a browser the only way to connect, since
- * the page has no socket to offer. Because they are notifies there is
+ * exactly as `AccountsModel::add` does it (`Store.signIn`). Under "Custom
+ * server" sit a host to dial in place of the domain, its port and whether
+ * TLS is STARTTLS or from the first byte, for a server whose XMPP host is
+ * not its domain and that the domain's DNS does not point at; under
+ * "Advanced" below them the WebSocket URL (RFC 7395), which outranks the
+ * host and is, in a browser, the only way to connect, since the page has no
+ * socket to offer. All left empty, the backend looks the domain up (SRV)
+ * and falls back to the domain itself. Because they are notifies there is
  * no reply to wait for: success looks like `conn <State> connected` and failure
  * like `conn <AuthError>`, both of which land on the rail and the banner. So
  * this sheet closes on submit and says nothing about the outcome, rather than
@@ -170,6 +184,23 @@ export class AimAddAccount extends LitElement {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
+
+            .server-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+
+            select {
+                width: 100%;
+                margin-bottom: 14px;
+                padding: 9px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
         `,
     ];
 
@@ -178,12 +209,17 @@ export class AimAddAccount extends LitElement {
 
     @property({ type: String }) error = '';
 
-    @state() private mode: 'signin' | 'register' = 'signin';
+    /** Which tab is up. Settable, so the welcome screen's two buttons open the right one. */
+    @property({ type: String }) mode: 'signin' | 'register' = 'signin';
     @state() private jid = '';
     @state() private password = '';
     @state() private websocketUrl = '';
-    /** The advanced section is folded until asked for: most accounts need nothing there. */
+    /** Both folds are closed until asked for: most accounts need nothing in either. */
+    @state() private customServer = false;
     @state() private advanced = false;
+    @state() private serverHost = '';
+    @state() private serverPort = '';
+    @state() private directTls = false;
     @state() private host = '';
     @state() private registerUrl = '';
     @state() private registerAdvanced = false;
@@ -246,14 +282,14 @@ export class AimAddAccount extends LitElement {
         // The Estonian edition has one way in and this sheet shows only that:
         // no Jabber ID, no password, no in-band registration (docs/eesti-edition.md).
         if (edition.eesti) {
-            return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
-                <h2>Add an account</h2>
+            return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
+                <h2>${t('Add an account')}</h2>
                 ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
                 ${this.#ssoOnly()}
             </div>`;
         }
-        return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
-            <h2>Add an account</h2>
+        return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
+            <h2>${t('Add an account')}</h2>
             <div class="tabs" role="tablist">
                 <button
                     class="tab"
@@ -261,7 +297,7 @@ export class AimAddAccount extends LitElement {
                     aria-selected=${this.mode === 'signin' ? 'true' : 'false'}
                     @click=${() => (this.mode = 'signin')}
                 >
-                    Sign in
+                    ${t('Sign in')}
                 </button>
                 <button
                     class="tab"
@@ -269,7 +305,7 @@ export class AimAddAccount extends LitElement {
                     aria-selected=${this.mode === 'register' ? 'true' : 'false'}
                     @click=${() => (this.mode = 'register')}
                 >
-                    Register
+                    ${t('Register')}
                 </button>
             </div>
             ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
@@ -279,7 +315,7 @@ export class AimAddAccount extends LitElement {
 
     #signin() {
         return html`<form @submit=${this.#onSignIn}>
-            <label for="jid">Jabber ID</label>
+            <label for="jid">${t('Jabber ID')}</label>
             <input
                 id="jid"
                 type="email"
@@ -290,7 +326,7 @@ export class AimAddAccount extends LitElement {
                 .value=${this.jid}
                 @input=${(e: Event) => (this.jid = (e.target as HTMLInputElement).value)}
             />
-            <label for="pw">Password</label>
+            <label for="pw">${t('Password')}</label>
             <input
                 id="pw"
                 type="password"
@@ -302,16 +338,67 @@ export class AimAddAccount extends LitElement {
             <button
                 type="button"
                 class="disclosure"
+                id="custom-server"
+                aria-expanded=${this.customServer ? 'true' : 'false'}
+                aria-controls="custom-server-fields"
+                @click=${() => (this.customServer = !this.customServer)}
+            >
+                ${this.customServer ? t('Hide custom server') : t('Custom server')}
+            </button>
+            ${this.customServer
+                ? html`<div id="custom-server-fields">
+                      <label for="server-host">${t('Host')}</label>
+                      <input
+                          id="server-host"
+                          type="text"
+                          inputmode="url"
+                          autocomplete="off"
+                          placeholder="xmpp.example.org"
+                          .value=${this.serverHost}
+                          @input=${(e: Event) => (this.serverHost = (e.target as HTMLInputElement).value)}
+                      />
+                      <div class="server-row">
+                          <div>
+                              <label for="server-port">${t('Port')}</label>
+                              <input
+                                  id="server-port"
+                                  type="number"
+                                  inputmode="numeric"
+                                  min="1"
+                                  max="65535"
+                                  placeholder=${this.directTls ? '5223' : '5222'}
+                                  .value=${this.serverPort}
+                                  @input=${(e: Event) => (this.serverPort = (e.target as HTMLInputElement).value)}
+                              />
+                          </div>
+                          <div>
+                              <label for="server-tls">${t('Encryption')}</label>
+                              <select
+                                  id="server-tls"
+                                  .value=${this.directTls ? 'direct' : 'starttls'}
+                                  @change=${(e: Event) => (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
+                              >
+                                  <option value="starttls" ?selected=${!this.directTls}>STARTTLS</option>
+                                  <option value="direct" ?selected=${this.directTls}>${t('Direct TLS')}</option>
+                              </select>
+                          </div>
+                      </div>
+                      <p class="hint">${t('Optional. Leave empty to find the server from the domain.')}</p>
+                  </div>`
+                : nothing}
+            <button
+                type="button"
+                class="disclosure"
                 id="advanced"
                 aria-expanded=${this.advanced ? 'true' : 'false'}
                 aria-controls="advanced-fields"
                 @click=${() => (this.advanced = !this.advanced)}
             >
-                ${this.advanced ? 'Hide advanced' : 'Advanced'}
+                ${this.advanced ? t('Hide advanced') : t('Advanced')}
             </button>
             ${this.advanced
                 ? html`<div id="advanced-fields">
-                      <label for="ws">WebSocket URL</label>
+                      <label for="ws">${t('WebSocket URL')}</label>
                       <input
                           id="ws"
                           type="url"
@@ -321,12 +408,12 @@ export class AimAddAccount extends LitElement {
                           .value=${this.websocketUrl}
                           @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
                       />
-                      <p class="hint">Optional. Leave empty to connect to the server directly.</p>
+                      <p class="hint">${t('Optional. Used instead of the host above when given.')}</p>
                   </div>`
                 : nothing}
             <div class="actions">
-                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
-                <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>Sign in</button>
+                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Cancel')}</button>
+                <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>${t('Sign in')}</button>
             </div>
         </form>`;
     }
@@ -342,7 +429,7 @@ export class AimAddAccount extends LitElement {
      * browser is on its way this sheet has nothing more to do and goes.
      */
     #ssoOnly() {
-        if (!this.store) return html`<p class="hint">The state sign-in needs the backend.</p>`;
+        if (!this.store) return html`<p class="hint">${t('The state sign-in needs the backend.')}</p>`;
         const sso = ssoLogin(this.store);
         const custom = this.fold ?? sso.brokerUrl !== sso.defaultBrokerUrl;
         const typed = this.brokerText ?? sso.brokerUrl;
@@ -366,21 +453,21 @@ export class AimAddAccount extends LitElement {
         return html`<div class="sso">
             ${!busy && sso.error ? html`<p class="error">${sso.error}</p>` : nothing}
             <button type="button" class="btn sso-link" ?disabled=${busy || !ok} @click=${start}>
-                ${busy ? 'Signing in\u2026' : 'Sign in with Estonian ID'}
+                ${busy ? t('Signing in…') : t('Sign in with Estonian ID')}
             </button>
-            <p class="caption">Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.</p>
+            <p class="caption">${t("Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.")}</p>
             ${busy
-                ? html`<p class="status" role="status">Finish signing in in your browser, then come back here.</p>`
+                ? html`<p class="status" role="status">${t('Finish signing in in your browser, then come back here.')}</p>`
                 : html`<button
                           type="button"
                           class="disclosure custom-broker"
                           aria-expanded=${custom ? 'true' : 'false'}
                           @click=${toggle}
                       >
-                          ${custom ? 'Use the default SSO broker' : 'Use custom SSO broker address'}
+                          ${custom ? t('Use the default SSO broker') : t('Use custom SSO broker address')}
                       </button>
                       ${custom
-                          ? html`<label for="broker">SSO broker address</label>
+                          ? html`<label for="broker">${t('SSO broker address')}</label>
                                 <input
                                     id="broker"
                                     type="url"
@@ -397,27 +484,26 @@ export class AimAddAccount extends LitElement {
                                     }}
                                 />
                                 <p class="hint">
-                                    The server that signs you in and hands out the account. Leave empty for the
-                                    default.
+                                    ${t('The server that signs you in and hands out the account. Leave empty for the default.')}
                                 </p>`
                           : nothing}`}
             <div class="actions">
                 ${busy
                     ? html`<button type="button" class="btn btn--quiet sso-cancel" @click=${() => sso.cancel()}>
-                          Cancel sign-in
+                          ${t('Cancel sign-in')}
                       </button>`
                     : nothing}
-                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Close</button>
+                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Close')}</button>
             </div>
         </div>`;
     }
 
     #register() {
         const reg = this.#registration;
-        if (!reg) return html`<p class="hint">Registration needs the backend.</p>`;
+        if (!reg) return html`<p class="hint">${t('Registration needs the backend.')}</p>`;
         const busy = reg.busy;
         return html`<form class="register-server" @submit=${this.#onAskServer}>
-                <label for="host">Server</label>
+                <label for="host">${t('Server')}</label>
                 <input
                     id="host"
                     type="text"
@@ -436,10 +522,10 @@ export class AimAddAccount extends LitElement {
                     aria-expanded=${this.registerAdvanced ? 'true' : 'false'}
                     @click=${() => (this.registerAdvanced = !this.registerAdvanced)}
                 >
-                    ${this.registerAdvanced ? 'Hide advanced' : 'Advanced'}
+                    ${this.registerAdvanced ? t('Hide advanced') : t('Advanced')}
                 </button>
                 ${this.registerAdvanced
-                    ? html`<label for="register-ws">WebSocket URL</label>
+                    ? html`<label for="register-ws">${t('WebSocket URL')}</label>
                           <input
                               id="register-ws"
                               type="url"
@@ -450,14 +536,14 @@ export class AimAddAccount extends LitElement {
                               .value=${this.registerUrl}
                               @input=${(e: Event) => (this.registerUrl = (e.target as HTMLInputElement).value)}
                           />
-                          <p class="hint">The account keeps it. Leave empty to connect to the server directly.</p>`
+                          <p class="hint">${t('The account keeps it. Leave empty to connect to the server directly.')}</p>`
                     : nothing}
                 ${reg.form
                     ? nothing
                     : html`<p class="hint status">${this.#blurb(reg)}</p>
                           <div class="actions">
-                              <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
-                              <button type="submit" class="btn" ?disabled=${busy || !this.host.trim()}>Continue</button>
+                              <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Cancel')}</button>
+                              <button type="submit" class="btn" ?disabled=${busy || !this.host.trim()}>${t('Continue')}</button>
                           </div>`}
             </form>
             ${reg.error ? html`<p class="error register-error" role="alert">${reg.error}</p>` : nothing}
@@ -470,15 +556,15 @@ export class AimAddAccount extends LitElement {
                           .form=${reg.form}
                           .media=${reg.media}
                           ?busy=${busy}
-                          submitLabel=${reg.state === 'submitting' ? 'Creating\u2026' : 'Create account'}
+                          submitLabel=${reg.state === 'submitting' ? t('Creating…') : t('Create account')}
                           @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => {
                               this.formProblem = '';
                               reg.submit(e.detail.values);
                           }}
                           @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
-                              (this.formProblem = `Still to answer: ${e.detail.fields
-                                  .map((f) => f.label || 'a required field')
-                                  .join(', ')}.`)}
+                              (this.formProblem = t('Still to answer: {fields}.', {
+                                  fields: e.detail.fields.map((f) => f.label || t('a required field')).join(', '),
+                              }))}
                           @cancel-form=${this.#cancel}
                       ></aim-data-form>
                       <button
@@ -487,29 +573,34 @@ export class AimAddAccount extends LitElement {
                           ?disabled=${busy}
                           @click=${() => reg.retry(this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.answers)}
                       >
-                          Refresh form
+                          ${t('Refresh form')}
                       </button>`
                 : nothing}`;
     }
 
     #blurb(reg: Registration): string {
-        if (reg.state === 'connecting') return `Asking ${reg.host} what it needs\u2026`;
+        if (reg.state === 'connecting') return t('Asking {host} what it needs…', { host: reg.host });
         if (reg.state === 'registered' && !reg.registeredJid) {
-            return 'The account was created, but the server never asked for a username, so it could not be added here.';
+            return t('The account was created, but the server never asked for a username, so it could not be added here.');
         }
-        if (reg.state === 'registered') return `Created ${reg.registeredJid}. Signing in\u2026`;
-        return 'Name a server to sign up with. Not every server hands out accounts.';
+        if (reg.state === 'registered') return t('Created {jid}. Signing in…', { jid: reg.registeredJid });
+        return t('Name a server to sign up with. Not every server hands out accounts.');
     }
 
     #onSignIn(e: Event) {
         e.preventDefault();
-        this.dispatchEvent(
-            new CustomEvent('sign-in', {
-                detail: { acc: this.jid.trim(), password: this.password, websocketUrl: this.websocketUrl.trim() },
-                bubbles: true,
-                composed: true,
-            }),
-        );
+        const detail: SignInDetail = {
+            acc: this.jid.trim(),
+            password: this.password,
+            websocketUrl: this.websocketUrl.trim(),
+            server: {
+                host: this.serverHost.trim(),
+                // "" is 0: the default port, which the placeholder shows.
+                port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
+                directTls: this.directTls,
+            },
+        };
+        this.dispatchEvent(new CustomEvent('sign-in', { detail, bubbles: true, composed: true }));
     }
 
     #onAskServer(e: Event) {

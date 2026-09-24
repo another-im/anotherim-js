@@ -1,8 +1,10 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { RoomDiscovery, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
+import { probeChannel } from '../state/muc3-channel.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -64,6 +66,18 @@ export class AimJoinRoomSheet extends LitElement {
                 font-size: var(--font-size-small);
                 flex: 0 0 auto;
             }
+
+            /* What the typed address turned out to be, under the Room box. */
+            .kind-hint {
+                display: block;
+                margin: -8px 0 10px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .kind-hint--channel {
+                color: var(--accent);
+            }
         `,
     ];
 
@@ -77,7 +91,11 @@ export class AimJoinRoomSheet extends LitElement {
     @state() private service = '';
     @state() private found!: DiscoveryState;
 
+    /** What `muc3 probe` said of the typed address: a channel, a room, or nothing yet. */
+    @state() private probed: { jid: string; channel: boolean } | null = null;
+
     #discovery: RoomDiscovery | undefined;
+    #probeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Typed into the nick box, so the default arriving late must not overwrite it. */
     #nickTouched = false;
 
@@ -95,16 +113,46 @@ export class AimJoinRoomSheet extends LitElement {
         this.#discovery.requestDefaultNick();
     }
 
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        clearTimeout(this.#probeTimer);
+    }
+
+    /**
+     * Once an address is plausible, ask whether it speaks MUC3 (MUC3.md §3:
+     * "Channel (persistent)" vs "Room"), a moment after the last keystroke.
+     * Tacky decides the join either way; this only says what will happen.
+     */
+    #probe(target: string) {
+        clearTimeout(this.#probeTimer);
+        if (!plausibleJid(target)) {
+            this.probed = null;
+            return;
+        }
+        if (this.probed?.jid === target) return;
+        this.#probeTimer = setTimeout(() => {
+            void probeChannel(this.store.backend, this.acc, target).then((channel) => {
+                if (bareJid(this.room) === target) this.probed = { jid: target, channel };
+            });
+        }, 300);
+    }
+
+    /** The hint's words, for tests. */
+    static kindLabel(channel: boolean): string {
+        return channel ? t('Channel (persistent)') : t('Room');
+    }
+
     override render() {
         // The bookmark verbs are keyed by the bare room, so a pasted `?join`
         // or resource goes in without it.
         const target = bareJid(this.room);
+        const probed = this.probed?.jid === target ? this.probed : null;
         const ok = plausibleJid(target) && this.nick.trim() !== '';
         const f = this.found;
-        return html`<aim-sheet heading="Join room">
+        return html`<aim-sheet heading=${t('Join room')}>
             <form id="join-room" @submit=${this.#join}>
                 <label class="field">
-                    <span>Room</span>
+                    <span>${t('Room')}</span>
                     <input
                         id="join-room-jid"
                         type="text"
@@ -112,15 +160,23 @@ export class AimJoinRoomSheet extends LitElement {
                         autocomplete="off"
                         placeholder="room@conference.example.com"
                         .value=${this.room}
-                        @input=${(e: Event) => (this.room = (e.target as HTMLInputElement).value)}
+                        @input=${(e: Event) => {
+                            this.room = (e.target as HTMLInputElement).value;
+                            this.#probe(bareJid(this.room));
+                        }}
                     />
                 </label>
+                ${probed
+                    ? html`<span class="kind-hint ${probed.channel ? 'kind-hint--channel' : ''}"
+                          >${AimJoinRoomSheet.kindLabel(probed.channel)}</span
+                      >`
+                    : nothing}
                 <label class="field">
-                    <span>Nickname</span>
+                    <span>${t('Nickname')}</span>
                     <input
                         id="join-room-nick"
                         type="text"
-                        placeholder="how the room sees you"
+                        placeholder=${t('how the room sees you')}
                         .value=${this.nick}
                         @input=${(e: Event) => {
                             this.#nickTouched = true;
@@ -129,19 +185,19 @@ export class AimJoinRoomSheet extends LitElement {
                     />
                 </label>
                 <label class="field">
-                    <span>Password</span>
+                    <span>${t('Password')}</span>
                     <input
                         id="join-room-password"
                         type="password"
                         autocomplete="off"
-                        placeholder="only if the room asks"
+                        placeholder=${t('only if the room asks')}
                         .value=${this.password}
                         @input=${(e: Event) => (this.password = (e.target as HTMLInputElement).value)}
                     />
                 </label>
             </form>
             <form class="field" @submit=${this.#discover}>
-                <label class="top" for="join-room-service">Service</label>
+                <label class="top" for="join-room-service">${t('Service')}</label>
                 <span class="row-inline">
                     <input
                         id="join-room-service"
@@ -151,7 +207,7 @@ export class AimJoinRoomSheet extends LitElement {
                         @input=${(e: Event) => (this.service = (e.target as HTMLInputElement).value)}
                     />
                     <button class="btn btn--quiet discover" type="submit" ?disabled=${f.loading || !this.service.trim()}>
-                        ${f.loading ? '…' : 'Discover'}
+                        ${f.loading ? '…' : t('Discover')}
                     </button>
                 </span>
             </form>
@@ -162,17 +218,17 @@ export class AimJoinRoomSheet extends LitElement {
                       </ul>`
                     : html`<p class="hint">${this.#hint(f)}</p>`}
             </div>
-            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>Cancel</button>
-            <button slot="actions" class="btn join" form="join-room" type="submit" ?disabled=${!ok}>Join</button>
+            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
+            <button slot="actions" class="btn join" form="join-room" type="submit" ?disabled=${!ok}>${t('Join')}</button>
         </aim-sheet>`;
     }
 
     /** Standing in for the list: nothing asked yet, a service with none, or one that would not say. */
     #hint(f: DiscoveryState): string {
-        if (f.loading) return `Asking ${this.service.trim()} …`;
-        if (f.error) return `Couldn't list rooms.\n${f.error}`;
-        if (f.loaded) return 'That service lists no rooms.';
-        return 'Type a room address, or Discover what a service hosts.';
+        if (f.loading) return t('Asking {service} …', { service: this.service.trim() });
+        if (f.error) return `${t("Couldn't list rooms.")}\n${f.error}`;
+        if (f.loaded) return t('That service lists no rooms.');
+        return t('Type a room address, or Discover what a service hosts.');
     }
 
     /** Picking a room fills the box rather than joining: the nick and password above still apply. */

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../../state/store.js';
 import { ssoLogin, type SsoLogin } from '../../state/sso.js';
 import { sharedStyles } from '../shared-styles.js';
+import { t } from '../../i18n/index.js';
 import logo from './anotherim-logo.svg';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
@@ -39,8 +40,8 @@ export function welcomePhase(s: AppState): WelcomePhase {
  * `to bottom right` is that line exactly, since it puts the other two corners
  * on the midpoint.
  */
-@customElement('aim-welcome')
-export class AimWelcome extends LitElement {
+@customElement('aim-eesti-welcome')
+export class AimEestiWelcome extends LitElement {
     static override styles = [
         sharedStyles,
         css`
@@ -392,17 +393,17 @@ export class AimWelcome extends LitElement {
         const sso = this.#sso!;
         const busy = sso.busy;
         let status = '';
-        if (sso.stage === 'browser') status = 'Finish signing in in your browser, then come back here.';
-        else if (sso.stage === 'exchanging') status = 'Setting up your account…';
+        if (sso.stage === 'browser') status = t('Finish signing in in your browser, then come back here.');
+        else if (sso.stage === 'exchanging') status = t('Setting up your account…');
         else if (sso.error) status = sso.error;
         const failed = !busy && !!sso.error;
         return html`<div class="signin">
-            <p class="blurb">Messaging with the people you know, on servers no one owns.</p>
+            <p class="blurb">${t('Messaging with the people you know, on servers no one owns.')}</p>
             <div class="grow"></div>
             ${status ? html`<p class="status ${failed ? 'error' : ''}" role="status">${status}</p>` : nothing}
             ${sso.canReopen
                 ? html`<button type="button" class="again" @click=${() => sso.reopen()}>
-                      Open the sign-in page again
+                      ${t('Open the sign-in page again')}
                   </button>`
                 : nothing}
             <button
@@ -411,10 +412,10 @@ export class AimWelcome extends LitElement {
                 ?disabled=${busy || !this.#brokerOk}
                 @click=${() => this.#startSso()}
             >
-                Sign in with Estonian ID
+                ${t('Sign in with Estonian ID')}
             </button>
-            <p class="caption">Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.</p>
-            ${busy ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>Cancel</button>` : this.#brokerFold()}
+            <p class="caption">${t("Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.")}</p>
+            ${busy ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>${t('Cancel')}</button>` : this.#brokerFold()}
         </div>`;
     }
 
@@ -433,7 +434,7 @@ export class AimWelcome extends LitElement {
                 aria-expanded=${this.#customBroker ? 'true' : 'false'}
                 @click=${() => this.#toggleBroker()}
             >
-                ${this.#customBroker ? 'Use the default SSO broker' : 'Use custom SSO broker address'}
+                ${this.#customBroker ? t('Use the default SSO broker') : t('Use custom SSO broker address')}
             </button>
             ${this.#customBroker
                 ? html`<input
@@ -443,7 +444,7 @@ export class AimWelcome extends LitElement {
                           autocomplete="off"
                           autocapitalize="off"
                           spellcheck="false"
-                          aria-label="SSO broker address"
+                          aria-label=${t('SSO broker address')}
                           aria-invalid=${this.#brokerOk ? 'false' : 'true'}
                           placeholder=${sso.defaultBrokerUrl}
                           .value=${this.#typed}
@@ -452,7 +453,7 @@ export class AimWelcome extends LitElement {
                               if (e.key === 'Enter') this.#startSso();
                           }}
                       />
-                      <p class="hint">The server that signs you in and hands out the account. Leave empty for the default.</p>`
+                      <p class="hint">${t('The server that signs you in and hands out the account. Leave empty for the default.')}</p>`
                 : nothing}
         </div>`;
     }
@@ -460,6 +461,6 @@ export class AimWelcome extends LitElement {
 
 declare global {
     interface HTMLElementTagNameMap {
-        'aim-welcome': AimWelcome;
+        'aim-eesti-welcome': AimEestiWelcome;
     }
 }

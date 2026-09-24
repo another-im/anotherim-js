@@ -10,9 +10,16 @@
 //! client's, like the Qt client's through libcurl.
 //!
 //! The body travels as raw IPC bytes, the rest as IPC headers (`x-method`,
-//! `x-url`, `x-id`, `x-headers` as JSON). Progress goes out as
-//! `http://progress` events keyed by the id; the response body comes back as
-//! raw bytes.
+//! `x-url`, `x-id`, `x-headers` as JSON, and optionally `x-max-bytes` and
+//! `x-timeout-ms`). Progress goes out as `http://progress` events keyed by
+//! the id; the response body comes back as raw bytes.
+//!
+//! This is not a general HTTP client for the page, and refuses to be one:
+//! only GET and PUT, only `https://`, only the request headers XEP-0363 lets
+//! a slot demand, no redirect off https, and a response is read into memory
+//! only up to a limit the page names. The remote end of every request here
+//! is a host that a *message* chose, so what it declares about itself --
+//! a Content-Length above all -- is a claim, not a size to allocate.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -26,6 +33,22 @@ use tokio::sync::oneshot;
 const PROGRESS_EVENT: &str = "http://progress";
 /// A progress event per this many bytes at most; enough for a bar.
 const PROGRESS_STEP: u64 = 64 * 1024;
+/// How much of a response is buffered when the page names no limit. The
+/// body is held whole, here and then again in the page, so this is a
+/// memory budget rather than a file-size policy; the page's own cap for
+/// automatic fetches is far below it.
+const DEFAULT_MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// The most a page may ask for. Above this the buffering design itself is
+/// the wrong tool, whatever the reader tapped.
+const HARD_MAX_BYTES: u64 = 1024 * 1024 * 1024;
+/// A request's whole life -- connect, headers, body -- when the page names
+/// no timeout. The page cancels on its own timer; this is the backstop for
+/// the case where that message never arrives.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+const HARD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// The request headers a XEP-0363 slot may name for its PUT, plus the type
+/// of what goes up. `Host`, `Content-Length` and the rest stay ours.
+const ALLOWED_HEADERS: [&str; 4] = ["authorization", "cookie", "expires", "content-type"];
 
 #[derive(Default)]
 pub struct Transfers {
@@ -36,9 +59,35 @@ pub(crate) fn client() -> Result<reqwest::Client, String> {
     static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> = std::sync::OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            reqwest::Client::builder()
+            let builder = reqwest::Client::builder();
+            // reqwest's root store is the platform's through
+            // rustls-platform-verifier, which on Android wants a JNI hand-off
+            // of the application context that this shell has no place to
+            // make; Mozilla's roots, compiled in, stand in for it there. The
+            // session's own TLS is the backend's affair and untouched by this.
+            #[cfg(target_os = "android")]
+            let builder = {
+                let mut roots = rustls::RootCertStore::empty();
+                roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+                let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+                builder.use_preconfigured_tls(config)
+            };
+            builder
                 .connect_timeout(Duration::from_secs(20))
                 .user_agent(concat!("another.im/", env!("CARGO_PKG_VERSION")))
+                // A slot or an attachment may move, but not off TLS: a
+                // redirect to `http://` would send the upload's Authorization
+                // or the attachment's bytes in the clear, and from this
+                // process no browser mixed-content rule stands in the way.
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    if attempt.previous().len() >= 10 {
+                        attempt.error("too many redirects")
+                    } else if attempt.url().scheme() != "https" {
+                        attempt.error("redirected off https")
+                    } else {
+                        attempt.follow()
+                    }
+                }))
                 .build()
                 .map_err(|e| format!("no HTTP client: {e}"))
         })
@@ -59,6 +108,41 @@ fn header<'a>(req: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
         .map_err(|_| format!("{name} is not text"))
 }
 
+/// An optional numeric header; absent, empty or `0` means "the default".
+fn number(req: &Request<'_>, name: &str) -> Result<Option<u64>, String> {
+    match req.headers().get(name) {
+        None => Ok(None),
+        Some(v) => {
+            let text = v.to_str().map_err(|_| format!("{name} is not text"))?.trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            let n: u64 = text.parse().map_err(|_| format!("{name} is not a number"))?;
+            Ok((n > 0).then_some(n))
+        }
+    }
+}
+
+/// What the page asked for, checked against what the shell will do.
+struct Limits {
+    max_bytes: u64,
+    timeout: Duration,
+}
+
+impl Limits {
+    fn read(req: &Request<'_>) -> Result<Self, String> {
+        Ok(Self {
+            max_bytes: number(req, "x-max-bytes")?.unwrap_or(DEFAULT_MAX_BYTES).min(HARD_MAX_BYTES),
+            timeout: number(req, "x-timeout-ms")?.map_or(DEFAULT_TIMEOUT, Duration::from_millis).min(HARD_TIMEOUT),
+        })
+    }
+}
+
+/// The one message the page maps to "too large"; keep its first word.
+fn too_large(limit: u64) -> String {
+    format!("too large: more than {limit} bytes")
+}
+
 #[tauri::command]
 pub async fn http_request(app: AppHandle, request: Request<'_>, transfers: State<'_, Transfers>) -> Result<Response, String> {
     let method = header(&request, "x-method")?.to_owned();
@@ -72,13 +156,25 @@ pub async fn http_request(app: AppHandle, request: Request<'_>, transfers: State
         InvokeBody::Raw(bytes) => bytes.clone(),
         InvokeBody::Json(_) => Vec::new(),
     };
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("only http and https".into());
+    let limits = Limits::read(&request)?;
+    // XEP-0363 names https for both of a slot's urls, and an attachment url
+    // is only ever one of those. Plain http from here would carry the bytes
+    // -- and the reader's address -- in the clear with nothing to say so.
+    if !url.starts_with("https://") {
+        return Err("only https".into());
+    }
+    let method = match method.as_str() {
+        "GET" => reqwest::Method::GET,
+        "PUT" => reqwest::Method::PUT,
+        _ => return Err("only GET and PUT".into()),
+    };
+    if let Some(name) = headers.keys().find(|k| !ALLOWED_HEADERS.contains(&k.to_ascii_lowercase().as_str())) {
+        return Err(format!("header {name} not allowed"));
     }
 
     let (cancel_tx, cancel_rx) = oneshot::channel();
     transfers.cancel.lock().map_err(|_| "lock poisoned")?.insert(id.clone(), cancel_tx);
-    let work = run(app, method, url, id.clone(), headers, body);
+    let work = run(app, method, url, id.clone(), headers, body, limits);
     let out = tokio::select! {
         r = work => r,
         _ = cancel_rx => Err("cancelled".to_owned()),
@@ -98,15 +194,17 @@ pub fn http_cancel(id: String, transfers: State<'_, Transfers>) {
 
 async fn run(
     app: AppHandle,
-    method: String,
+    method: reqwest::Method,
     url: String,
     id: String,
     headers: HashMap<String, String>,
     body: Vec<u8>,
+    limits: Limits,
 ) -> Result<Vec<u8>, String> {
     let client = client()?;
-    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| "bad method")?;
-    let mut req = client.request(method.clone(), &url);
+    // The whole exchange, body included: a server that trickles bytes for
+    // ever is otherwise a connection this process keeps open for ever.
+    let mut req = client.request(method.clone(), &url).timeout(limits.timeout);
     for (k, v) in &headers {
         req = req.header(k, v);
     }
@@ -129,12 +227,25 @@ async fn run(
     if !status.is_success() {
         return Err(format!("HTTP {} {}", status.as_u16(), status.canonical_reason().unwrap_or("")).trim().to_owned());
     }
+    let limit = limits.max_bytes;
     let total = resp.content_length().unwrap_or(0);
+    // The header is the server's word. Refused when it is over the limit,
+    // and never the size of an allocation beyond it: a `Content-Length` of
+    // a few exabytes is otherwise an abort in the allocator before a single
+    // byte has arrived, and the page's own cap only sees progress events.
+    if total > limit {
+        return Err(too_large(limit));
+    }
     let progress = Progress::new(app, id, total);
-    let mut out = Vec::with_capacity(total as usize);
+    let mut out = Vec::with_capacity(total.min(limit) as usize);
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| describe(&e))?;
+        // A body that outgrows its header, or a chunked one with no header
+        // at all, stops here rather than at the end of memory.
+        if out.len() as u64 + chunk.len() as u64 > limit {
+            return Err(too_large(limit));
+        }
         out.extend_from_slice(&chunk);
         progress.add(chunk.len() as u64);
     }

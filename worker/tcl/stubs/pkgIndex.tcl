@@ -28,7 +28,7 @@
 # another-tacky/lib/stubs -- went the way acurl did: the worker starts taco
 # with `-media remote`, calls.tcl then hands the SDP to the page instead of
 # to libdatachannel, and the upstream stubs stay in place with nothing
-# reaching them (PROJECT.md 10.36).
+# reaching them (ROBOTS.md 10.36).
 #
 # `aomemo` was the third, and was always the odd one out: it is the ratchet,
 # and nothing in a browser replaces it. It is now compiled -- OpenSSL,
@@ -45,7 +45,7 @@
 #
 # Every command in every stub here refuses. A stub that returned a plausible
 # value would turn a missing feature into corrupt state somewhere downstream
-# (PROJECT.md 2.4) -- an OMEMO stub that "encrypted" by returning the
+# (ROBOTS.md 2.4) -- an OMEMO stub that "encrypted" by returning the
 # plaintext is the example that writes itself, and the reason that one had to
 # become real rather than better.
 set dir [file dirname [info script]]

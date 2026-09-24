@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anotherim_tacky::loopback::Loopback;
+use crate::loopback::Loopback;
 use tauri::State;
 use tokio::sync::oneshot;
 

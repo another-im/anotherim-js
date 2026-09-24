@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { edition } from '../edition.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Signing in with an Estonian identity: `backend/SsoLogin.{h,cpp}`.
@@ -137,7 +138,7 @@ export function isAllowedBroker(url: string): boolean {
 
 /** The message a refused broker address gets, `SsoLogin::setBrokerUrl`'s. */
 export const BROKER_NOT_ALLOWED =
-    'The SSO broker address must start with https:// - the sign-in would otherwise send your new account\u2019s password in clear.';
+    'The SSO broker address must start with https:// - the sign-in would otherwise send your new account’s password in clear.';
 
 /** A broker address as the setting holds it: trimmed, without its trailing slashes. */
 export function normaliseBroker(url: string): string {
@@ -210,13 +211,15 @@ export function readToken(status: number, text: string): SsoAccount {
     if (status < 200 || status >= 300) {
         const desc = typeof o.error_description === 'string' ? o.error_description : '';
         const code = typeof o.error === 'string' ? o.error : '';
-        throw new SsoError(desc || code || (status ? `The sign-in service answered ${status}.` : 'The sign-in service could not be reached.'));
+        throw new SsoError(
+            desc || code || (status ? t('The sign-in service answered {status}.', { status }) : t('The sign-in service could not be reached.')),
+        );
     }
     const cred = (o.credential && typeof o.credential === 'object' ? o.credential : {}) as Record<string, unknown>;
     const jid = str(o.jid);
     const secret = str(cred.secret);
     const type = str(cred.type);
-    if (!jid || !secret || !type) throw new SsoError('The sign-in service answered without an account.');
+    if (!jid || !secret || !type) throw new SsoError(t('The sign-in service answered without an account.'));
     // The rest of the answer is the person; the credential is not kept here.
     const profile: SsoProfile = {
         display_name: str(o.display_name),
@@ -419,7 +422,7 @@ export class SsoLogin extends Observable {
     setBrokerUrl(url: string): boolean {
         const v = normaliseBroker(url);
         if (v && !isAllowedBroker(v)) {
-            this.#setError(BROKER_NOT_ALLOWED);
+            this.#setError(t('The SSO broker address must start with https:// - the sign-in would otherwise send your new account’s password in clear.'));
             return false;
         }
         this.#store.settings.set(SETTING, v);
@@ -441,13 +444,13 @@ export class SsoLogin extends Observable {
         // WebCrypto exists only in a secure context; over plain http there is
         // no SHA-256 to make the challenge with, so say so rather than fail later.
         if (!globalThis.crypto?.subtle) {
-            this.#fail('Signing in with Estonian ID needs a secure page (https).');
+            this.#fail(t('Signing in with Estonian ID needs a secure page (https).'));
             return;
         }
         // A broker in force from the build or an older setting never went
         // through setBrokerUrl, so it is checked here, before a page is shown.
         if (!isAllowedBroker(this.#broker)) {
-            this.#fail(`The SSO broker ${this.#broker} is not an https address; refusing to sign in over plain http.`);
+            this.#fail(t('The SSO broker {broker} is not an https address; refusing to sign in over plain http.', { broker: this.#broker }));
             return;
         }
         const state = randomUrlSafe(16);
@@ -456,7 +459,7 @@ export class SsoLogin extends Observable {
         try {
             redirectUri = await this.#host.prepare(state);
         } catch {
-            if (run === this.#run) this.#fail('Could not open a local port for the browser to come back to.');
+            if (run === this.#run) this.#fail(t('Could not open a local port for the browser to come back to.'));
             return;
         }
         if (run !== this.#run) return;
@@ -549,7 +552,7 @@ export class SsoLogin extends Observable {
         if (!pending?.state) {
             // Back from a sign-in this tab did not start, or one whose storage
             // was cleared on the way: nothing to check the state against.
-            this.#fail('That sign-in could not be finished here. Start it again.');
+            this.#fail(t('That sign-in could not be finished here. Start it again.'));
             return true;
         }
         this.#pending = pending;
@@ -557,7 +560,7 @@ export class SsoLogin extends Observable {
         if (await this.handleCallback(back)) return true;
         // Ours by the query, not by the state: a stale or forged return.
         this.#pending = null;
-        this.#fail('That sign-in could not be finished here. Start it again.');
+        this.#fail(t('That sign-in could not be finished here. Start it again.'));
         return true;
     }
 

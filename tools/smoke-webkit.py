@@ -23,8 +23,8 @@ to 96 before the window exists.
 
     python3 tools/smoke-webkit.py [--shots DIR] [--edition plain|eesti] [ui/dist]
 
-`--edition` says which product the dist was built as (`make build
-EDITION=...`): both run every screen below, and each adds its own -- the
+`--edition` says which product the dist was built as (`make build` or
+`make build-eesti`): both run every screen below, and each adds its own -- the
 Estonian edition's welcome screen, sign-in, profile sheet and presence gate,
 or the plain edition's proof that none of those appear.
 
@@ -54,6 +54,15 @@ if '--edition' in args:
     del args[i:i + 2]
 if edition not in ('plain', 'eesti'):
     sys.exit(f'--edition is plain or eesti, not {edition}')
+# --lang XX renders the screens in that language pack: a user script stores the
+# pick before the page's own scripts run, the way Preferences would have. The
+# checks that read English words off the screen are skipped then; what is being
+# looked at is the layout under longer words and another alphabet.
+lang = None
+if '--lang' in args:
+    i = args.index('--lang')
+    lang = args[i + 1]
+    del args[i:i + 2]
 root = pathlib.Path(args[0] if args else 'ui/dist').resolve()
 if not (root / 'index.html').exists():
     sys.exit(f'{root}/index.html is missing; run `make build` first')
@@ -114,9 +123,11 @@ PROBE = r"""
                 out.bad.push(`${tag} has no size`);
             if (tag === 'img' && cs.display !== 'none')
                 out.imgs.push({ ok: el.complete && el.naturalWidth > 0, src: (el.getAttribute('src') || '').slice(0, 40) });
-            if (tag === 'svg' && el.classList.contains('icon') && el.offsetParent !== null) {
+            // An <svg> has no offsetParent, so an icon inside a hidden subtree
+            // (the list at phone width) is told apart by having no boxes.
+            if (tag === 'svg' && el.classList.contains('icon') && el.getClientRects().length) {
                 out.icons++;
-                if (r.width <= 0) out.bad.push('icon without a size');
+                if (r.width <= 0) out.bad.push('icon without a size: ' + (el.getAttribute('data-icon') || '?') + ' in ' + (el.getRootNode().host ? el.getRootNode().host.tagName.toLowerCase() : 'document'));
             }
             // Text that should ellipsise but spills out of its box instead.
             if (cs.textOverflow === 'ellipsis' && cs.display.startsWith('inline') && el.textContent.trim())
@@ -140,6 +151,7 @@ OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 ACCOUNT_SHEET = f"{OVERLAYS}.querySelector('aim-account-settings').shadowRoot"
 TRUST = f"{ACCOUNT_SHEET}.querySelector('aim-trust-list').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+PICKER = f"{PREFS}.querySelector('aim-palette-picker').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
@@ -164,7 +176,8 @@ CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
-        ('three rows', f"{LIST}.querySelectorAll('li').length === 3"),
+        ('five rows, the channel among them', f"{LIST}.querySelectorAll('li').length === 5"),
+        ('the channel wears its badge', f"{LIST}.querySelectorAll('li .kind').length === 1"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
@@ -235,7 +248,23 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
-        ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 2"),
+        ('every other chat is a target', f"{OVERLAYS}.querySelector('aim-forward-sheet').shadowRoot.querySelectorAll('li').length === 4"),
+    ]),
+    ('threads sheet', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })",
+        ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
+    ]),
+    ('thread pane', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        ('the pane sits over the chat with the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
+        ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
+    ]),
+    ('webxdc card', 1100, 720, [
+        OPEN_PAVEL,
+        ('the newest row is the app\'s card, with its name and the launcher\'s line', f"(() => {{ const c = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card'); if (!c) return false; const t = c.shadowRoot.textContent; return t.includes('Poll.xdc') && t.includes('Lunch on Friday?') && t.includes('3 votes'); }})()"),
+        ('and a Start button that is drawn', f"(() => {{ const b = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card').shadowRoot.querySelector('button.start'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
     ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
@@ -244,12 +273,12 @@ SCREENS = [
     ]),
     ('requests card', 1100, 720, [
         ('a contact request sits over the list', f"{REQUESTS}.querySelectorAll('.row').length === 1"),
-        ('with Accept and Decline beside the name', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return a.left >= n.right && a.width > 0; }})()"),
+        ('with Accept and Decline beside the name, or under it when they are wide', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return (a.left >= n.right || a.top >= n.bottom - 1) && a.width > 0; }})()"),
     ]),
     ('message search', 1100, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
         ('hits are listed under the chats', f"{HITS}.querySelectorAll('button.hit').length > 0"),
-        ('with the match in bold', f"{HITS}.querySelector('.snippet b') !== null"),
+        ('with the match in bold', f"{HITS}.querySelector('.preview b') !== null"),
     ]),
     ('room details', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -262,6 +291,26 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+    ]),
+    ('channel details', 1100, 720, [
+        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
+        ('every member is listed', f"{sheet('aim-muc3-details')}.querySelectorAll('.member').length === 5"),
+        ('the semi-anonymity notice is there', f"{sheet('aim-muc3-details')}.querySelector('.semi').textContent.includes('hides members')"),
+        ('a timed mute says until when', f"!!{sheet('aim-muc3-details')}.querySelector('[data-nick=bob] .expires')"),
+        ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc3-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+    ]),
+    ('channel member menu', 1100, 720, [
+        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
+        f"{sheet('aim-muc3-details')}.querySelector('[data-nick=mira] .member-menu').click()",
+        ('the menu offers the moderation verbs', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
+        ('the mute dialog carries a reason line and the expiry picker', f"!!{sheet('aim-muc3-details')}.querySelector('#pending-reason') && {sheet('aim-muc3-details')}.querySelectorAll('#pending-expiry option').length === 4"),
+    ]),
+    ('channel chat', 1100, 720, [
+        f"[...{LIST}.querySelectorAll('li button')].find((b) => b.querySelector('.kind')).click()",
+        ('the header wears the badge', f"!!{CHAT}.querySelector('header .kind')"),
+        ('the semi-anonymity line is over the feed', f"{CHAT}.querySelector('aim-muc3-notice').shadowRoot.querySelector('.semi').textContent.includes('hides members')"),
+        ('no padlock for a channel', f"!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
@@ -345,14 +394,21 @@ SCREENS = [
     ]),
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('ten palette chips', f"{PREFS}.querySelectorAll('.chip').length === 10"),
-        ('each chip in its own colours', f"getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PREFS}.querySelector('.chip[data-palette=\"duck\"]')).backgroundColor"),
-        ('the chosen option has its dot', f"{PREFS}.querySelector('[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('nine palette swatches, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 9 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
+        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"duck\"]')).backgroundColor"),
+        ('the swatches are round and 36px', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
+        ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
+        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
+        ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
+        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
+        ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
+        ('the swatches wrap without overflowing', f"(() => {{ const p = {PICKER}.querySelector('.swatches'); return p.scrollWidth <= p.clientWidth + 1; }})()"),
     ]),
     ('pin setup', 1100, 720, [
         "anotherim.store.ui.open('pin-setup', { mode: 'create' })",
@@ -371,12 +427,55 @@ SCREENS = [
         ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
+    ('wallet', 1100, 720, [
+        "anotherim.store.ui.open('wallet')",
+        "",
+        ('the balance card shows the mock\'s balance', f"{sheet('aim-wallet-sheet')}.querySelector('.balance .main').textContent.startsWith('1.25')"),
+        ('the sync line names the height', f"{sheet('aim-wallet-sheet')}.querySelector('.sync').textContent.includes('height')"),
+        ('three history rows, each with a glyph that has a size', f"(() => {{ const rows = [...{sheet('aim-wallet-sheet')}.querySelectorAll('.tx')]; return rows.length === 3 && rows.every((r) => r.querySelector('.glyph svg').getBoundingClientRect().width > 0); }})()"),
+        ('the memo ellipsises in a block box, not inline', f"getComputedStyle({sheet('aim-wallet-sheet')}.querySelector('.tx .l2')).display === 'block'"),
+        ('the settings cards are all there', f"['.publish', '.lightning', '.mweb', '.electrum', '.keys'].every((c) => !!{sheet('aim-wallet-sheet')}.querySelector(c))"),
+    ]),
+    ('wallet receive', 1100, 720, [
+        "anotherim.store.ui.open('wallet-receive')",
+        "",
+        ('the code is drawn, square, and fills its white box', f"(() => {{ const q = {sheet('aim-wallet-receive')}.querySelector('aim-qr-code'); const r = q.getBoundingClientRect(); return q.shadowRoot.querySelector('path').getAttribute('d').length > 100 && Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
+        ('the address is under it, in one piece', f"{sheet('aim-wallet-receive')}.querySelector('.address').textContent.startsWith('ltc1q')"),
+    ]),
+    ('wallet send', 1100, 720, [
+        "anotherim.store.ui.open('wallet-send', { text: 'litecoin:ltc1qd8kqz2ghzn9k2cf2rz7t3t3w8snhkv3q3l2xqd?amount=0.5&label=Shop' })",
+        "",
+        ('the form adapts to the parsed URI: kind, beneficiary, a locked amount', f"(() => {{ const r = {sheet('aim-wallet-send')}; return r.querySelector('.kind').textContent === 'Litecoin' && r.querySelector('.beneficiary').textContent.startsWith('ltc1q') && r.querySelector('#send-amount').readOnly; }})()"),
+        ('three fee speeds side by side', f"(() => {{ const b = [...{sheet('aim-wallet-send')}.querySelectorAll('.speeds button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
+        f"{sheet('aim-wallet-send')}.querySelector('.review').click()",
+        ('the Review names amount, fee, total and the beneficiary from the URI', f"(() => {{ const r = {sheet('aim-wallet-send')}; return ['.amount', '.fee', '.total', '.beneficiary'].every((c) => r.querySelector('.facts ' + c) && r.querySelector('.facts ' + c).textContent.length > 0); }})()"),
+    ]),
+    ('payment required', 1100, 720, [
+        "anotherim.backend.notify('mock', 'paymentRequired', {})",
+        "",
+        ('the sheet opened by itself on the <Required>', f"!!{OVERLAYS}.querySelector('aim-payment-sheet')"),
+        ('two option cards, in the service\'s order', f"(() => {{ const c = [...{sheet('aim-payment-sheet')}.querySelectorAll('.option')]; return c.length === 2 && c[0].dataset.kind === 'bolt11' && c[1].dataset.kind === 'unknown'; }})()"),
+        ('each card draws its code with a size', f"[...{sheet('aim-payment-sheet')}.querySelectorAll('.option aim-qr-code')].every((q) => q.getBoundingClientRect().width > 80)"),
+        ('the countdown is running', f"/^Expires in \\d+:\\d\\d$/.test({sheet('aim-payment-sheet')}.querySelector('.expires').textContent.trim())"),
+        ('the SEPA card offers Open and I have paid', f"(() => {{ const c = {sheet('aim-payment-sheet')}.querySelector('.option[data-index=\"1\"]'); return !!c.querySelector('.open') && !!c.querySelector('.paid-elsewhere'); }})()"),
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the chip is a sized button on the failed row', f"(() => {{ const chip = {ROWS}.map((r) => r.shadowRoot.querySelector('.payment-required')).find(Boolean); return !!chip && chip.getBoundingClientRect().width > 0; }})()"),
+    ]),
+    ('send money', 1100, 720, [
+        "anotherim.store.ui.open('send-money', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        f"(() => {{ const i = {sheet('aim-send-money')}.querySelector('#money-amount'); i.value = '0.5'; i.dispatchEvent(new Event('input')); }})()",
+        f"{sheet('aim-send-money')}.querySelector('.review').click()",
+        "",
+        ('the Review shows the method Pavel published', f"(() => {{ const m = {sheet('aim-send-money')}.querySelector('.method'); return !!m && m.dataset.via === 'pep' && m.querySelector('.to').textContent.startsWith('ltcmweb1'); }})()"),
+        ('and Send is live', f"!{sheet('aim-send-money')}.querySelector('.confirm').disabled"),
+    ]),
 ]
 
 # The Estonian edition's screens (docs/eesti-edition.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
 # by removing it.
-WELCOME = f"{SHELL}.querySelector('aim-welcome').shadowRoot"
+WELCOME = f"{SHELL}.querySelector('aim-eesti-welcome').shadowRoot"
 FORGET_ACCOUNT = "anotherim.store.api.accountRemove('ann@another.im')"
 STRANGER = "kadri.kask@another.im"
 MEET_STRANGER = f"anotherim.backend.notify('mock', 'stranger', {{}}); setTimeout(() => anotherim.store.openChat('{STRANGER}'), 100)"
@@ -390,8 +489,8 @@ OPEN_PROFILE = ("const p = anotherim.store.feature('profile-setup'); p.loadProfi
 EESTI_SCREENS = [
     ('eesti welcome', 1100, 720, [
         FORGET_ACCOUNT,
-        ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-welcome'); const r = w.getBoundingClientRect(); return w.phase === 'signin' && r.width === innerWidth && r.height === innerHeight; }})()"),
-        ('in the Eesti gradient', f"getComputedStyle({SHELL}.querySelector('aim-welcome')).backgroundImage.includes('linear-gradient')"),
+        ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-eesti-welcome'); const r = w.getBoundingClientRect(); return w.phase === 'signin' && r.width === innerWidth && r.height === innerHeight; }})()"),
+        ('in the Eesti gradient', f"getComputedStyle({SHELL}.querySelector('aim-eesti-welcome')).backgroundImage.includes('linear-gradient')"),
         ('the logo is drawn', f"(() => {{ const i = {WELCOME}.querySelector('.brand img'); return i.naturalWidth > 0 && i.offsetWidth === 132; }})()"),
         ('Estonian ID is the one way in, the broker fold under it', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const b = {WELCOME}.querySelector('.custom-broker').getBoundingClientRect(); return a.height === 52 && b.top > a.bottom && {WELCOME}.querySelector('.xmpp') === null; }})()"),
         ('and they say what they do', f"{WELCOME}.querySelector('.sso').textContent.trim() === 'Sign in with Estonian ID' && {WELCOME}.querySelector('.custom-broker').textContent.trim() === 'Use custom SSO broker address'"),
@@ -457,7 +556,7 @@ EESTI_SCREENS = [
     ('eesti preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences')",
         f"{PREFS}.querySelector('.chats').scrollIntoView()",
-        ('the contacts-first switch, on', f"{PREFS}.querySelector('.contacts-first').checked === true"),
+        ('the contacts-first switch, on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true'"),
     ]),
 ]
 
@@ -474,7 +573,7 @@ PLAIN_SCREENS = [
     ]),
     ('plain edition', 1100, 720, [
         FORGET_ACCOUNT,
-        ('no welcome screen with no account', f"{SHELL}.querySelector('aim-welcome') === null"),
+        ('no welcome screen with no account', f"{SHELL}.querySelector('aim-eesti-welcome') === null"),
         f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
         ('the add-account sheet has no state sign-in', f"{ADD}.querySelector('.sso-link') === null && !{ADD}.textContent.includes('Estonian')"),
     ]),
@@ -503,6 +602,10 @@ def run_screen(name, width, height, steps, query=''):
     win = Gtk.Window()
     win.set_default_size(width, height)
     view = WebKit2.WebView()
+    if lang:
+        view.get_user_content_manager().add_script(WebKit2.UserScript(
+            f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
     results = {}
@@ -522,8 +625,19 @@ def run_screen(name, width, height, steps, query=''):
             evaluate(PROBE, probed)
             return False
         step = queue.pop(0)
+        if lang and not isinstance(step, tuple) and ('textContent' in step or '[title=' in step or '[aria-label=' in step):
+            # An action that finds its button by its English caption cannot run
+            # in another language; the rest of the screen depends on it.
+            print(f' --   {name}: the remaining steps find a button by its English caption; skipped under --lang {lang}')
+            queue.clear()
+            GLib.timeout_add(50, next_step)
+            return False
         if isinstance(step, tuple):
             label, js = step
+            if lang and ('.includes(' in js or 'textContent' in js):
+                print(f' --   {name}: {label} (reads English; skipped under --lang {lang})')
+                GLib.timeout_add(50, next_step)
+                return False
             evaluate(f'String(!!({js}))', lambda v: (check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v), GLib.timeout_add(50, next_step)))
         else:
             evaluate(f'(() => {{ {step}; return "" }})()', lambda v: GLib.timeout_add(600, next_step))
@@ -540,15 +654,42 @@ def run_screen(name, width, height, steps, query=''):
         v.get_snapshot_finish(res).write_to_png(str(shots / f"{name.replace(' ', '-')}.png"))
         loop.quit()
 
-    def loaded(v, ev):
-        if ev == WebKit2.LoadEvent.FINISHED:
-            # The mock connects after 400ms and answers avatars 30ms after a mark.
+    # load-changed can report FINISHED more than once for one page (a
+    # service-worker or a hash change), and a poll timer must not touch the
+    # view once the screen is over: both used to abort the process.
+    started = [False]
+    alive = [True]
+
+    def poll_shell():
+        if alive[0]:
+            evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up)
+        return False
+
+    waited = [0]
+
+    def shell_up(v):
+        if not alive[0]:
+            return
+        if v == 'true' or waited[0] > 100:
             GLib.timeout_add(1500, next_step)
+        else:
+            waited[0] += 1
+            GLib.timeout_add(100, poll_shell)
+
+    def loaded(v, ev):
+        if ev == WebKit2.LoadEvent.FINISHED and not started[0]:
+            started[0] = True
+            # Boot is two stages (main.ts awaits the language pack, then
+            # imports boot.js), so wait for the shell to exist before the
+            # clock starts: the mock connects 400ms after that and answers
+            # avatars 30ms after a mark.
+            poll_shell()
 
     view.connect('load-changed', loaded)
     view.load_uri(base + query)
     GLib.timeout_add(30000, loop.quit)
     loop.run()
+    alive[0] = False
     win.destroy()
 
     try:

@@ -21,6 +21,10 @@
 //! P-256 secret and auth for RFC 8291, the X25519 secret for the envelope,
 //! the distributor's token and endpoint, and which tag is which account.
 
+// Android has no D-Bus connector and shows no notices itself, so the code
+// behind them is unused there and says so once rather than per item.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -212,7 +216,7 @@ fn on_unregistered(app: &AppHandle, token: &str) {
     let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod platform {
     use std::collections::HashMap;
 
@@ -329,7 +333,7 @@ mod platform {
     }
 }
 
-#[cfg(not(all(unix, not(target_os = "macos"))))]
+#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
 mod platform {
     // UnifiedPush's D-Bus spec is a Linux one; elsewhere there is no
     // distributor and these say so.

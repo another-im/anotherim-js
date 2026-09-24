@@ -1,8 +1,8 @@
 {
   "name": "@another-im/another-im-js-ui",
   "private": true,
-  "version": "0.1.0",
-  "description": "The browser client's UI: the third host of Tacky's JSON protocol",
+  "version": "0.10.0-alpha1",
+  "description": "The browser client's UI: one host of Tacky's JSON protocol",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json && vite build",
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n:extract": "node ../tools/i18n-extract.mjs",
+    "i18n:check": "node ../tools/i18n-extract.mjs --check"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",

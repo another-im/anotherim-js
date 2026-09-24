@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 
@@ -133,7 +134,7 @@ export class AimDataForm extends LitElement {
     @property({ attribute: false }) form: DataForm | null = null;
 
     /** Text on the confirming button; the caller names what it does. */
-    @property({ type: String }) submitLabel = 'Submit';
+    @property({ type: String }) submitLabel = t('Submit');
 
     @property({ type: Boolean }) busy = false;
 
@@ -172,7 +173,7 @@ export class AimDataForm extends LitElement {
                 ${this.bare
                     ? html`<button type="submit" hidden></button>`
                     : html`<div class="actions">
-                          <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>Cancel</button>
+                          <button type="button" class="btn btn--quiet" @click=${this.#onCancel}>${t('Cancel')}</button>
                           <button type="submit" class="btn" ?disabled=${this.busy}>${this.submitLabel}</button>
                       </div>`}
             </form>
@@ -188,7 +189,7 @@ export class AimDataForm extends LitElement {
                 // A gateway's login QR code arrives as fixed text with an
                 // image beside it (XEP-0231 in an ad-hoc stage).
                 const media = f.media ? this.media[f.media.cid] : undefined;
-                return html`${media ? html`<img class="media" src=${media} alt=${f.label || 'Image'} />` : nothing}
+                return html`${media ? html`<img class="media" src=${media} alt=${f.label || t('Image')} />` : nothing}
                     <p class="prose">${f.value.join('\n')}</p>`;
             }
             case 'tick':
@@ -239,7 +240,7 @@ export class AimDataForm extends LitElement {
                 const media = f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
                 return html`<div class="field">
                     ${this.#label(f)}
-                    ${media ? html`<img class="media" src=${media} alt=${f.label || 'CAPTCHA'} />` : nothing}
+                    ${media ? html`<img class="media" src=${media} alt=${f.label || t('CAPTCHA')} />` : nothing}
                     <input
                         type=${inputType(f.type)}
                         id=${id(f)}
@@ -257,7 +258,7 @@ export class AimDataForm extends LitElement {
     #label(f: FormField) {
         if (!f.label) return nothing;
         return html`<label class="top" for=${id(f)}
-            >${f.label}${f.required ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(f)}</label
+            >${f.label}${f.required ? html`<span class="req" title=${t('required')}>*</span>` : nothing}${this.#desc(f)}</label
         >`;
     }
 

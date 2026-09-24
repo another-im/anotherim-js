@@ -7,6 +7,7 @@
  * Keep this file in step with that table. Where a type here is wider than the
  * table (an unknown-but-present field), it is marked.
  */
+import { t, tn } from '../i18n/index.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -37,8 +38,24 @@ export interface Message {
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;
+    /**
+     * XEP-0421 occupant id -- in a MUC3 channel the sender's PID (MUC3.md
+     * §2), the stable key a nick change does not move. Absent elsewhere.
+     */
+    occupant_id?: string;
     nick?: string;
     own_id?: string;
+    /** The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by. */
+    server_id?: string;
+    origin_id?: string;
+    /**
+     * XEP-0201: the thread this row is in, `""` (or absent) on the chat's
+     * timeline, and the thread that one branched from. The clients page a
+     * scope at a time (`message history … thread`), so a row's thread is
+     * the window's; the field matters where an event crosses scopes.
+     */
+    thread?: string;
+    thread_parent?: string;
     /**
      * The XEP-0461 target, as tacky resolved it from its own row: one line of
      * the quoted body and who wrote it (`""` for a reply to ourselves). Absent
@@ -55,6 +72,27 @@ export interface Message {
      */
     forward_author?: string;
     forward_date?: number;
+    /**
+     * The original author's bare JID on its own. `forward_author` is the name
+     * tacky had for them (roster name, else this JID again); a view with a
+     * better name for the JID may prefer its own.
+     */
+    forward_from?: string;
+}
+
+/**
+ * One XEP-0201 thread of a chat, as `message threads` lists them: newest
+ * activity first, the root's row when it is stored (`root_ts` 0 and no `root`
+ * for a thread another client opened under an id of its own).
+ */
+export interface ThreadRow {
+    thread: string;
+    parent: string;
+    count: number;
+    first_ts: number;
+    last_ts: number;
+    root_ts: number;
+    root?: Message;
 }
 
 /** One XEP-0393 span, or a search mark: code points into the body. */
@@ -202,30 +240,38 @@ export function messageAttachments(m: Message): Attachment[] {
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
-    if (m.retracted) text = 'Message deleted';
+    if (m.retracted) text = t('Message deleted');
     else if (call) text = callPreview(call);
     else {
         text = messageBody(m);
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
     }
     text = text.replace(/\s+/g, ' ').trim();
+    // A forward is marked before the cut, so the mark survives it. Words
+    // rather than an arrow glyph, for the same reason the icons are SVG.
+    if (text && !call && !m.retracted && (m.forward_author || m.forward_from)) text = t('Forwarded: {text}', { text });
     if ([...text].length > limit) text = [...text].slice(0, limit - 1).join('') + '\u2026';
     // A call is not said by anyone; the row's name already says who with.
     let who = '';
     if (!call) {
-        if (m.is_outgoing) who = 'You';
+        if (m.is_outgoing) who = t('You');
         else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
     }
-    return who && text ? `${who}: ${text}` : text;
+    return who && text ? t('{who}: {text}', { who, text }) : text;
 }
 
 /** A caption-less attachment list: "Photo", the file's name, or a count. */
 export function attachmentPreview(attachments: Attachment[]): string {
     if (attachments.length === 0) return '';
-    if (attachments.length > 1) return `${attachments.length} attachments`;
+    if (attachments.length > 1) return tn('{n} attachment', '{n} attachments', attachments.length);
     const att = attachments[0]!;
-    if (att.type === 'image') return 'Photo';
-    return att.name || 'File';
+    // A note is named for what it is, never for the file behind it: its
+    // name is a timestamp the recorder made up.
+    if (att.kind === 'voice') return t('Voice message');
+    if (att.kind === 'video_note') return t('Video message');
+    if (att.webxdc) return t('App: {name}', { name: att.name || t('app') });
+    if (att.type === 'image') return t('Photo');
+    return att.name || t('File');
 }
 
 /** How a logged call went, in the words `<aim-call-log-row>` uses, short. */
@@ -233,17 +279,17 @@ function callPreview(call: CallLog): string {
     const glyph = call.video ? '\u{1f4f9}' : '\u260e';
     switch (call.state) {
         case 'missed':
-            return `${glyph} Missed call`;
+            return `${glyph} ${t('Missed call')}`;
         case 'unanswered':
-            return `${glyph} No answer`;
+            return `${glyph} ${t('No answer')}`;
         case 'declined':
-            return `${glyph} ${call.direction === 'out' ? 'Call declined by contact' : 'Call declined'}`;
+            return `${glyph} ${call.direction === 'out' ? t('Call declined by contact') : t('Call declined')}`;
         case 'failed':
-            return `${glyph} Call failed`;
+            return `${glyph} ${t('Call failed')}`;
         case 'other_device':
-            return `${glyph} Answered on another device`;
+            return `${glyph} ${t('Answered on another device')}`;
         default:
-            return `${glyph} ${call.direction === 'out' ? 'Outgoing call' : 'Incoming call'}`;
+            return `${glyph} ${call.direction === 'out' ? t('Outgoing call') : t('Incoming call')}`;
     }
 }
 
@@ -271,6 +317,16 @@ export interface Attachment {
     kind?: string;
     /** A note's length, in milliseconds. */
     duration?: number;
+    /**
+     * XEP-0491 (WEBXDC.md §2): the WebXDC instance this attachment is, i.e.
+     * the message's `<thread/>`; '' or absent for any other file. With it
+     * ride the launcher's line as the store has it: the latest `document`
+     * and `summary` an update named, and the highest `serial` handed out.
+     */
+    webxdc?: string;
+    document?: string;
+    summary?: string;
+    serial?: number;
 }
 
 /**
@@ -342,6 +398,14 @@ export interface ChatEntry {
     jid: string;
     name?: string;
     groupchat: boolean;
+    /**
+     * What kind of conversation the row is (MUC3.md §2): `muc3` for a
+     * persistent channel, `muc` for a XEP-0045 room, `chat` for anyone else.
+     * A channel is still a `groupchat` for rendering; `kind` only picks the
+     * badge, the details page and the verbs. Absent from a backend from
+     * before channels, which reads as `groupchat ? 'muc' : 'chat'`.
+     */
+    kind?: 'chat' | 'muc' | 'muc3';
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -371,6 +435,23 @@ export interface ChatEntry {
      * from (see {@link messagePreview}) without a history call per row.
      */
     last_message?: Message;
+    /**
+     * The chat's 1-based place among the chats pinned to the top of the
+     * list, 0 for the rest (`chatlist pin` / `unpin`). Kept per device in
+     * the account's settings, so it never arrives from another client;
+     * optional only because a backend from before pins sends none.
+     */
+    pinned?: number;
+    /**
+     * Whether the peer can take a call right now: an online resource of a
+     * 1:1 contact advertises the Jingle call features (`taco_caps`). `false`
+     * for a room and a MUC PM, for a contact with nothing online, and while
+     * a resource's caps are still being resolved; the entry is re-emitted as
+     * `<Item>` when the value moves. A call offered regardless would ring
+     * out for a minute and end unanswered, so the call buttons follow it.
+     * Absent from a backend from before it, which reads as `false`.
+     */
+    callable?: boolean;
     acc?: string;
 }
 
@@ -472,6 +553,20 @@ export interface CallRow {
     encryption?: string;
     /** The sealing device's trust (`undecided|trusted|...`) when `encryption` is `omemo`. */
     omemo_trust?: string;
+    /**
+     * The short authentication string once both DTLS fingerprints are known
+     * (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the
+     * emoji and names they stand for, in order. Empty before.
+     */
+    sas?: number[];
+    sas_emoji?: string[];
+    sas_names?: string[];
+}
+
+/** One emoji of a call's SAS, as the two ends read it aloud. */
+export interface SasEmoji {
+    emoji: string;
+    name: string;
 }
 
 /**
@@ -539,14 +634,39 @@ export interface AccountInfo {
     enabled: boolean;
     resource?: string;
     password?: string;
-    host?: string;
-    port?: string;
     /**
-     * The RFC 7395 WebSocket endpoint the backend dials instead of the
-     * domain's TCP port; "" means TCP. In a browser it is the only way to
-     * connect, so the sign-in form asks for it (PROJECT.md §6 row 16).
+     * The RFC 7395 WebSocket endpoint the backend dials instead of any TCP
+     * one; "" means none. In a browser it is the only way to connect, so
+     * the sign-in form asks for it (README.md §6 row 16).
      */
     websocket_url?: string;
+    /**
+     * A TCP endpoint named by hand (schema v8), for a server whose XMPP
+     * host is not its domain: the host dialled in place of the domain ("" for
+     * none), its port (a number; null or absent for the default, 5222 or
+     * 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning
+     * STARTTLS. The URL above outranks them; with all of them unset the
+     * backend looks the domain up (SRV) and falls back to the domain.
+     */
+    host?: string;
+    port?: number | null;
+    tls?: string;
+}
+
+/**
+ * What `account linkDevice` answers: a FAST token (XEP-0484) the server
+ * issued for a device that does not exist yet, bound to a user agent id made
+ * for it and to `mech`; `ws` is the account's WebSocket endpoint, '' on TCP.
+ * `uri` is the same five as an `xmpp:` link (`protocol/xmpp-uri.ts`,
+ * `DeviceLoginUri`), which is what the QR code shows.
+ */
+export interface DeviceLink {
+    jid: string;
+    token: string;
+    ua: string;
+    mech: string;
+    ws: string;
+    uri: string;
 }
 
 /** The states `conn <State>` reports. Anything else is treated as `waiting`. */
@@ -568,6 +688,34 @@ export type StorageStatus =
     | 'pending-encrypt'
     | 'pending-decrypt'
     | (string & {});
+
+/** Which file `storage export` writes: the XEP-0227 document sealed under a passphrase (`.aimbak`), or plain (`.xml`). */
+export type BackupFormat = 'sealed' | 'plain';
+
+/**
+ * What a backup file says about itself before a passphrase is asked for
+ * (`storage inspectBackup`). `created` is unix seconds. `version` is 1 for a
+ * 0.3.x `.aimbak` (`entries` its stores), 2 for a sealed XEP-0227 document
+ * and 0 for a plain one (`entries` their accounts); `encrypted` says whether
+ * a passphrase opens it and `format` names it.
+ */
+export interface BackupInfo {
+    version: number;
+    created: number;
+    entries: number;
+    encrypted?: boolean;
+    format?: 'aimbak1' | 'pie-sealed' | 'pie' | (string & {});
+}
+
+/** A backup written or restored (`storage export` / `storage import`). */
+export interface BackupSummary {
+    /** The size of the file. */
+    bytes: number;
+    /** The account JIDs it carries. */
+    accounts: string[];
+    /** One per store inside: the accounts store and each account's own. */
+    entries: Array<{ name?: string; size: number }>;
+}
 
 /**
  * The states that hold the UI back, as `StorageController::gating` has them.

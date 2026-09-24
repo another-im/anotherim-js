@@ -1,7 +1,7 @@
 import { AVATARS } from './fixtures.js';
 
 /**
- * A stand-in for the SSO broker, for `make dev EDITION=eesti` and the tests:
+ * A stand-in for the SSO broker, for `make dev-eesti` and the tests:
  * the two endpoints the client uses, checked the way another-server's
  * sso-broker checks them (`handlers.rs`), with GovSSO's method chooser
  * reduced to one button.

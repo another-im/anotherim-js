@@ -214,6 +214,69 @@ export const HISTORY: Record<string, Message[]> = {
             forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
             content: text('The pond froze over last night.'),
         }),
+        // Newest: a WebXDC app (XEP-0491) pavel shared, the card with its
+        // Start and the launcher's line from the last update. The file behind the url is
+        // not served by the mock, so Start on `make dev` says so; the card
+        // itself is what the smoke looks at.
+        msg({
+            timestamp: NOW - 3 * MINUTE,
+            is_outgoing: false,
+            from_jid: 'pavel@another.im',
+            server_id: 'srv-xdc-1',
+            content: share({
+                url: 'https://share.another.im/pavel/poll.xdc',
+                name: 'Poll.xdc',
+                size: 48_213,
+                mime: 'application/webxdc+zip',
+                webxdc: '018fe972-ea89-7f4b-90f8-729b85b7f32d',
+                document: 'Lunch on Friday?',
+                summary: '3 votes',
+                serial: 3,
+            }),
+        }),
+    ],
+    /*
+     * A MUC3 channel (MUC3.md §2): each row's author is `channel/nick` with
+     * the PID as `occupant_id`, exactly as a room row is stored, which is
+     * what lets the chat page draw a channel with the room code unchanged.
+     */
+    'team@channels.another.im': [
+        msg({
+            timestamp: NOW - 18 * HOUR,
+            is_outgoing: false,
+            from_jid: 'team@channels.another.im/pavel',
+            occupant_id: 'p9d8e7f6',
+            content: text('The channel facade is up on channels.another.im'),
+        }),
+        msg({
+            timestamp: NOW - 18 * HOUR + 7 * MINUTE,
+            is_outgoing: true,
+            server_status: 'delivered',
+            from_jid: 'team@channels.another.im/ann',
+            occupant_id: 'p1a0b2c3',
+            content: text('Joining without presence works from the Tauri shell'),
+        }),
+        msg({
+            timestamp: NOW - 18 * HOUR + 14 * MINUTE,
+            is_outgoing: false,
+            from_jid: 'team@channels.another.im/mira',
+            occupant_id: 'p3c4d5e6',
+            content: text('Members list paged fine with 40 rows'),
+        }),
+        msg({
+            timestamp: NOW - 18 * HOUR + 21 * MINUTE,
+            is_outgoing: false,
+            from_jid: 'team@channels.another.im/bob',
+            occupant_id: 'p7f3a91c',
+            content: text('can someone unmute me'),
+        }),
+        msg({
+            timestamp: NOW - 18 * HOUR + 28 * MINUTE,
+            is_outgoing: false,
+            from_jid: 'team@channels.another.im/pavel',
+            occupant_id: 'p9d8e7f6',
+            content: text('After the sprint, bob'),
+        }),
     ],
     'mira@example.org': [
         msg({
@@ -234,7 +297,42 @@ export const HISTORY: Record<string, Message[]> = {
             timestamp: NOW - 25 * HOUR,
             is_outgoing: true,
             server_status: '',
+            own_id: 'oid-mallard',
+            origin_id: 'oid-mallard',
             content: text('Lovely. Is that the mallard?'),
+        }),
+        /*
+         * XEP-0201 (THREADS.md §2): a thread opened from the message above,
+         * under its id. Each reply names the root the way tacky sends one --
+         * a reply to it, quote and all -- and is out of the timeline's scope,
+         * so `message history … thread:""` leaves these two out and the
+         * thread pane pages them by `thread`.
+         */
+        msg({
+            timestamp: NOW - 24 * HOUR,
+            is_outgoing: false,
+            nick: 'Mira',
+            from_jid: 'mira@example.org',
+            thread: 'oid-mallard',
+            reply_to_ts: NOW - 25 * HOUR,
+            reply_body: 'Lovely. Is that the mallard?',
+            reply_author_jid: '',
+            reply_id: 'oid-mallard',
+            reply_to: '',
+            content: text('It is. He comes by every morning.'),
+        }),
+        msg({
+            timestamp: NOW - 23 * HOUR,
+            is_outgoing: true,
+            server_status: '',
+            own_id: 'oid-tomorrow',
+            thread: 'oid-mallard',
+            reply_to_ts: NOW - 25 * HOUR,
+            reply_body: 'Lovely. Is that the mallard?',
+            reply_author_jid: '',
+            reply_id: 'oid-mallard',
+            reply_to: '',
+            content: text('Then I know where to be tomorrow.'),
         }),
     ],
     'tacky@conference.another.im': [
@@ -306,6 +404,8 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 0,
         approved: true,
         groups: ['Duck pond'],
+        pinned: 0,
+        callable: true,
     },
     {
         jid: 'tacky@conference.another.im',
@@ -320,6 +420,7 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 1,
         approved: true,
         groups: [],
+        pinned: 0,
     },
     {
         jid: 'mira@example.org',
@@ -334,6 +435,41 @@ export const CHATS: ChatEntry[] = [
         unread_mentions: 0,
         approved: true,
         groups: ['Duck pond'],
+        pinned: 0,
+        callable: true,
+    },
+    // A contact on a text-only client: nothing online advertises the call
+    // features, so the row and the header offer no call.
+    {
+        jid: 'nadia@example.org',
+        name: 'Nadia',
+        source: 'roster',
+        subscription: 'both',
+        groupchat: false,
+        autojoin: false,
+        last_activity: NOW - 48 * HOUR,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        callable: false,
+    },
+    {
+        jid: 'team@channels.another.im',
+        name: 'Team',
+        source: 'bookmarks',
+        kind: 'muc3',
+        room_state: 'joined',
+        groupchat: true,
+        autojoin: true,
+        last_activity: NOW - 18 * HOUR + 28 * MINUTE,
+        last_message: tail('team@channels.another.im'),
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
     },
 ];
 

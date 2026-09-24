@@ -3,6 +3,9 @@
     "productName": "another.im eesti",
     "identifier": "im.another.desktop.eesti",
     "mainBinaryName": "anotherim-eesti",
+    "build": {
+        "frontendDist": "../ui/dist-eesti"
+    },
     "app": {
         "windows": [
             {

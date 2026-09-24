@@ -4,7 +4,7 @@
  * `aomemo` was the last stub in this build, and the only one that had to
  * become real rather than become a browser API: a page has WebRTC and it has
  * `fetch`, and it has nothing at all that is a double ratchet. Underneath this
- * file are OpenSSL's libcrypto, libomemo-c (libsignal-protocol-c) and
+ * file are LibreSSL's libcrypto, libomemo-c (libsignal-protocol-c) and
  * another-omemo, all compiled for wasm32 and linked into the same binary as
  * Tcl and SQLite.
  *

@@ -27,6 +27,41 @@ describe('AccountSettings', () => {
     it('reads the password, the WebSocket URL (missing is TCP) and the nick', async () => {
         const { s } = await loaded();
         expect([s.password, s.websocketUrl, s.nick]).toEqual(['old', '', 'Me']);
+        // An older backend's row has no endpoint columns: the domain is dialled.
+        expect([s.host, s.port, s.directTls]).toEqual(['', 0, false]);
+    });
+
+    it('reads the custom server: the port a number or null, tls direct or not', async () => {
+        const { s } = await loaded({ host: 'xmpp.a', port: 5223 as unknown as string, tls: 'direct' });
+        expect([s.host, s.port, s.directTls]).toEqual(['xmpp.a', 5223, true]);
+        const { s: t } = await loaded({ host: 'xmpp.a', port: null as unknown as string, tls: '' });
+        expect([t.host, t.port, t.directTls]).toEqual(['xmpp.a', 0, false]);
+    });
+
+    it('writes the custom server in one account set, each key only when it changed', async () => {
+        const { transport, s } = await loaded({ host: 'xmpp.a', port: 5222 as unknown as string });
+        s.save('old', 'Me', '', ' xmpp.b ', 5223, true);
+        expect(transport.calls('account', 'set').map(([a]) => a)).toEqual([
+            { acc: ACC, host: 'xmpp.b', port: 5223, tls: 'direct' },
+        ]);
+        expect(transport.calls('account', 'add')).toHaveLength(0);
+        expect([s.host, s.port, s.directTls]).toEqual(['xmpp.b', 5223, true]);
+        expect(s.status).toBe('Saved');
+
+        // The three-argument save leaves the TCP endpoint alone; a URL goes
+        // beside a host change in the same write.
+        s.save('old', 'Me', 'wss://b/ws');
+        expect(transport.calls('account', 'set').at(-1)![0]).toEqual({ acc: ACC, websocket_url: 'wss://b/ws' });
+
+        // Back to the domain: "" clears the host and the port, "" the mode.
+        s.save('old', 'Me', 'wss://b/ws', '', 0, false);
+        expect(transport.calls('account', 'set').at(-1)![0]).toEqual({ acc: ACC, host: '', port: '', tls: '' });
+        expect([s.host, s.port, s.directTls]).toEqual(['', 0, false]);
+
+        // Nothing changed: nothing sent.
+        const before = transport.calls('account', 'set').length;
+        s.save('old', 'Me', 'wss://b/ws', '', 0, false);
+        expect(transport.calls('account', 'set')).toHaveLength(before);
     });
 
     it('writes only what changed: the URL trimmed with account set, the password with account add', async () => {

@@ -3,7 +3,7 @@
  * the pipe a Web Worker will use.
  *
  * Node has no Worker here and needs none. `postMessage` is not what is under
- * test -- the three globals below are exactly what ui/public/tacky/tacky-worker.js
+ * test -- the three globals below are exactly what worker/web/tacky-worker.js
  * installs, so this drives the same code the page does with the last hop
  * replaced by a function call. What *is* under test is everything that hop
  * cannot fake: lenpipe reassembly in C, the pulled queue, dispatch from a Tcl
@@ -121,7 +121,7 @@ check(
 
 /*
  * Every token must be answered, including one the backend cannot serve
- * (PROJECT.md §4.5). A browser tab is not a Qt process: an unanswered token is
+ * (README.md §4.5). A browser tab is not a Qt process: an unanswered token is
  * a promise that never settles, and the UI's Backend times out and calls it a
  * backend bug. So an error has to come back as a frame.
  */

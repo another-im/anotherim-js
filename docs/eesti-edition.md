@@ -2,8 +2,8 @@
 
 The same application built as a second product, as another-im-qt builds
 `another-im-qt` and `another-im-qt-eesti` from one tree (`ANOTHER_QT_ESTONIAN`,
-another-im-qt `docs/android-features.md`). Here the switch is one Vite
-variable.
+another-im-qt `docs/android-features.md`). Here the switch is a set of
+`-eesti` make targets over one Vite variable.
 
 | | plain | eesti |
 |---|---|---|
@@ -22,23 +22,36 @@ smoke screens hold it to that.
 
 ## Building each product
 
+The edition is chosen by target, never by a variable on the command line:
+every ordinary target builds the plain client, and the same name with
+`-eesti` builds the Estonian edition. Nothing builds the Estonian edition
+unless one of those is named, and the superproject's release targets build
+only the plain browser client and desktop shell (the Estonian product of the
+release is the Qt client's, `another-im-eesti`).
+
 ```sh
 make build                   # plain UI into ui/dist
-make build EDITION=eesti     # the Estonian UI into ui/dist
-make web EDITION=eesti       # the web client, dist/web
-make dev EDITION=eesti       # vite dev server, mock backend, stand-in broker
-make app EDITION=eesti       # the desktop window (debug), as the Eesti product
-make bundle EDITION=eesti    # .deb and AppImage of "another.im eesti"
-make bundle-macos EDITION=eesti
-make webkit-smoke EDITION=eesti
+make build-eesti             # the Estonian UI into ui/dist-eesti
+make web-eesti               # the Estonian web client, dist/web-eesti
+make web-tar-eesti           # ... as dist/another-im-web-eesti-<version>.tar.gz
+make dev-eesti               # vite dev server, mock backend, stand-in broker
+make app-eesti               # the desktop window (debug), as the Eesti product
+make bundle-eesti            # .deb and AppImage of "another.im eesti"
+make bundle-macos-eesti
+make webkit-smoke-eesti
 ```
 
-`EDITION` is `plain` (the default) or `eesti`; anything else stops make.
+The two editions keep apart on disk (`ui/dist` and `ui/dist-eesti`,
+`dist/web` and `dist/web-eesti`; the Eesti Tauri overlay names
+`../ui/dist-eesti` as its `frontendDist`), so one can be built after the
+other without a clean. Inside the Makefile the `-eesti` targets run a
+recursive make with `EDITION=eesti`, which the UI reads as `VITE_EDITION`
+(`ui/src/edition.ts`); that variable is the mechanism, not the interface.
 Three more variables are passed to the UI when set, as `VITE_SSO_*`:
 
 | make | Vite | default | what |
 |---|---|---|---|
-| `SSO_BROKER_URL` | `VITE_SSO_BROKER_URL` | `https://sso.gosplan.ee` (in `make dev`: the stand-in at `/mock-sso`) | the broker, as Qt's `ANOTHER_QT_SSO_BROKER_URL` |
+| `SSO_BROKER_URL` | `VITE_SSO_BROKER_URL` | `https://sso.gosplan.ee` (in `make dev-eesti`: the stand-in at `/mock-sso`) | the broker, as Qt's `ANOTHER_QT_SSO_BROKER_URL` |
 | `SSO_CLIENT_ID` | `VITE_SSO_CLIENT_ID` | `another-im-qt` | the `client_id` the broker knows this client by |
 | `SSO_WEBSOCKET_URL` | `VITE_SSO_WEBSOCKET_URL` | none | the RFC 7395 endpoint a browser account made by a state sign-in dials |
 
@@ -150,7 +163,7 @@ https, or `localhost`. Over plain http the button says so instead of failing.
 
 ### `make dev`: a stand-in broker
 
-`make dev EDITION=eesti` points the page at `/mock-sso` on the dev server,
+`make dev-eesti` points the page at `/mock-sso` on the dev server,
 which `ui/src/protocol/mock/sso-broker.ts` answers (`apply: 'serve'`, so no
 build carries it): `/v1/authorize` checked as the broker checks it, one
 button for GovSSO's chooser, and `/v1/token` with PKCE, `redirect_uri`
@@ -235,7 +248,7 @@ and ignores both.
   (both configs pass `cargo check --features desktop`), but no window has
   opened a system browser or run `sso_token`. The macOS and Windows openers
   are written, not run.
-- The bundles: `make bundle EDITION=eesti` has not been run; the overlay is
+- The bundles: `make bundle-eesti` has not been run; the overlay is
   checked by tauri-build parsing it (`TAURI_CONFIG`), not by a built `.deb`.
 - The browser round trip against the wasm backend, and the CORS setup of
   item 2 above.

@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -37,6 +38,13 @@ export interface HistoryState {
     acc: string;
     chat: string;
     groupchat: boolean;
+    /**
+     * The XEP-0201 scope this window pages (THREADS.md §3): `""` the chat's
+     * timeline without its threads' rows, an id one thread. Every page is
+     * asked for in it, a live row from another scope is not this window's,
+     * and a tail in another scope leaves this window's own where it was.
+     */
+    thread: string;
     messages: Message[];
     atTail: boolean;
     /** A catch-up bracket for this chat is open. */
@@ -68,6 +76,7 @@ const EMPTY: HistoryState = {
     acc: '',
     chat: '',
     groupchat: false,
+    thread: '',
     messages: [],
     atTail: true,
     catchupBusy: false,
@@ -123,13 +132,13 @@ export class ChatHistory {
      *
      * Resolves when the first page has landed (or failed).
      */
-    open(acc: string, chat: string, groupchat: boolean, online = false): Promise<void> {
+    open(acc: string, chat: string, groupchat: boolean, online = false, thread = ''): Promise<void> {
         this.#cancelAll();
         clearTimeout(this.#fade);
         this.#failed.clear();
         this.#tailTs = 0;
         this.#markedRead = 0;
-        this.#patch({ ...EMPTY, acc, chat, groupchat, online }, true);
+        this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
         // up still learns it is online.
@@ -171,8 +180,9 @@ export class ChatHistory {
 
     /** Land on a message by its stamp -- a search hit, which the store has. */
     gotoTimestamp(ts: number, source: 'local' | 'remote' = 'local'): void {
+        const thread = this.#state.thread;
         this.#goto((tag) =>
-            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source }),
+            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source, thread }),
         );
     }
 
@@ -185,12 +195,14 @@ export class ChatHistory {
             return;
         }
         const replyId = m.reply_id;
+        const thread = this.#state.thread;
         this.#goto((tag) =>
             this.#api.messageGotoReply(this.#state.acc, this.#state.chat, {
                 reply_id: replyId,
                 reply_to: m.reply_to ?? '',
                 limit: PAGE,
                 tag,
+                thread,
             }),
         );
     }
@@ -228,12 +240,15 @@ export class ChatHistory {
     }
 
     async #issue(dir: Exclude<HistoryDir, 'goto'>): Promise<void> {
-        const { acc, chat, messages } = this.#state;
+        const { acc, chat, messages, thread } = this.#state;
         if (!acc || !chat || this.#inflight.has(dir)) return;
         this.#clearFailure(dir);
-        const opts: { limit: number; tag: string; before?: number; after?: number } = {
+        // Always named: this client draws a thread apart from the timeline,
+        // so a page is one or the other (THREADS.md §3).
+        const opts: { limit: number; tag: string; thread: string; before?: number; after?: number } = {
             limit: PAGE,
             tag: this.#tag(dir),
+            thread,
         };
         if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
         if (dir === 'new' || dir === 'catchup') opts.after = messages.at(-1)?.timestamp ?? 0;
@@ -326,7 +341,7 @@ export class ChatHistory {
         this.#failed.add(dir);
         const why = err instanceof Error ? err.message : String(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
-        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || 'Could not load' });
+        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || t('Could not load') });
         this.#syncLoading();
     }
 
@@ -389,14 +404,18 @@ export class ChatHistory {
         const ts = num(args.timestamp);
         switch (name) {
             case 'New': {
-                if (!this.#state.atTail || this.#state.catchupBusy) return;
                 const m = args.message as unknown as Message | undefined;
+                // A row of another scope is not this window's (the threads
+                // controller hears it for the count it moves).
+                if (m && !this.#inScope(m)) return;
+                if (!this.#state.atTail || this.#state.catchupBusy) return;
                 if (m) this.#apply([m]);
                 return;
             }
             case 'Edited': {
                 // An edit re-sends the whole row; the upsert redraws it.
                 const m = args.message as unknown as Message | undefined;
+                if (m && !this.#inScope(m)) return;
                 if (m) this.#apply([m]);
                 return;
             }
@@ -419,6 +438,11 @@ export class ChatHistory {
                 this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined }));
                 return;
             case 'Tail':
+                // The event names the scope of the chat's newest message: a
+                // tail in another scope leaves this window's own newest where
+                // it was, so the last in-scope tail stands. An older backend
+                // sends no scope, and every tail counts, as before.
+                if (args.thread !== undefined && str(args.thread) !== this.#state.thread) return;
                 this.#tailTs = ts;
                 if (!this.#state.atTail && this.#state.messages.length && this.#newest() === ts) {
                     this.#patch({ atTail: true });
@@ -427,6 +451,11 @@ export class ChatHistory {
             default:
                 return;
         }
+    }
+
+    /** A row belongs in this window when its thread is the window's; absent reads as the timeline. */
+    #inScope(m: Message): boolean {
+        return (m.thread ?? '') === this.#state.thread;
     }
 
     /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */
@@ -486,6 +515,22 @@ export class ChatHistory {
         if (messages === this.#state.messages) return;
         this.#patch({ messages }, true);
         if (fresh.length) this.#hooks.onInserted?.(fresh);
+    }
+
+    /**
+     * Rewrite the rows `fn` returns a new value for, in place, for a feature
+     * whose event names no row but a thing rows carry (a WebXDC instance's
+     * state on an attachment, WEBXDC.md §4). `fn` answers null to leave a
+     * row as it is.
+     */
+    amendRows(fn: (m: Message) => Message | null): void {
+        let changed = false;
+        const messages = this.#state.messages.map((m) => {
+            const next = fn(m);
+            if (next && next !== m) changed = true;
+            return next ?? m;
+        });
+        if (changed) this.#patch({ messages }, true);
     }
 
     #patchRow(ts: number, fn: (m: Message) => Message): void {

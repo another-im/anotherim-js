@@ -28,6 +28,14 @@ export interface HttpOptions {
     onProgress?: (p: Progress) => void;
     signal?: AbortSignal;
     timeoutMs?: number;
+    /**
+     * The most a GET may bring back, in bytes; `0` or absent is the
+     * transport's own default. In the browser the caller enforces its cap
+     * from progress events, which is as early as an XHR lets it; the shell
+     * is told outright, so it refuses a Content-Length above this before
+     * anything is allocated for it.
+     */
+    maxBytes?: number;
 }
 
 /**
@@ -82,7 +90,7 @@ async function viaShell(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = 0 }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
     const id = `t${Date.now().toString(36)}-${++transferSeq}`;
@@ -103,7 +111,17 @@ async function viaShell(
     signal?.addEventListener('abort', cancel, { once: true });
     try {
         const out = await invoke<ArrayBuffer>('http_request', bytes, {
-            headers: { 'x-method': method, 'x-url': url, 'x-id': id, 'x-headers': JSON.stringify(headers) },
+            headers: {
+                'x-method': method,
+                'x-url': url,
+                'x-id': id,
+                'x-headers': JSON.stringify(headers),
+                // The shell's own limits, so a stalled or oversized transfer
+                // ends there even if this page's timer or cap never gets to
+                // say so.
+                'x-max-bytes': String(maxBytes > 0 ? Math.floor(maxBytes) : 0),
+                'x-timeout-ms': String(timeoutMs),
+            },
         });
         return method === 'GET' ? out : null;
     } catch (err) {

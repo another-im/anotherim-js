@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { AdhocCommand, actionLabel, type AdhocState } from '../state/adhoc.js';
 import { displayFormCache, formComplete } from '../state/forms.js';
@@ -109,11 +110,11 @@ export class AimCommandSheet extends LitElement {
                         ></aim-data-form>`
                       : nothing}
                   ${c.notes.map((n) => html`<p class="note note--${n.type}">${n.body}</p>`)}
-                  ${c.busy ? html`<p class="busy">Working…</p>` : nothing}`
+                  ${c.busy ? html`<p class="busy">${t('Working…')}</p>` : nothing}`
                 : html`${!c.commands.length && !c.busy
-                          ? html`<p class="caption nothing">This service offers nothing to do.</p>`
+                          ? html`<p class="caption nothing">${t('This service offers nothing to do.')}</p>`
                           : nothing}
-                      ${c.busy && !c.commands.length ? html`<p class="busy">Asking ${this.jid}…</p>` : nothing}
+                      ${c.busy && !c.commands.length ? html`<p class="busy">${t('Asking {service}…', { service: this.jid })}</p>` : nothing}
                       <ul class="rows">
                           ${c.commands.map(
                               (cmd) => html`<li>
@@ -124,14 +125,14 @@ export class AimCommandSheet extends LitElement {
                           )}
                       </ul>`}
             ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
-            ${this.incomplete ? html`<p class="error">Fill in the required fields first.</p>` : nothing}
+            ${this.incomplete ? html`<p class="error">${t('Fill in the required fields first.')}</p>` : nothing}
 
             <button
                 slot="actions"
                 class="btn btn--quiet dismiss"
                 @click=${() => (executing ? this.#adhoc?.cancel() : this.#close())}
             >
-                ${executing ? 'Cancel' : 'Close'}
+                ${executing ? t('Cancel') : t('Close')}
             </button>
             <span slot="actions" class="spacer"></span>
             ${executing

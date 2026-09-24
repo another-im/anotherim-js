@@ -158,6 +158,10 @@ describe('<aim-chat-list>', () => {
                 last_message: {
                     ...CHATS[0]!.last_message!,
                     is_outgoing: true,
+                    // A plain message: the fixture's tail is a forward, which
+                    // the preview would mark as one.
+                    forward_author: undefined,
+                    forward_from: undefined,
                     content: { type: 'text', body: 'see you' },
                 },
             },
@@ -443,6 +447,23 @@ describe('<aim-chat-view>', () => {
         expect(row.message).toBe(calls[0]);
     });
 
+    // The row's "Call again" hangs on its jid, and the jid is handed over
+    // only while the entry says the peer can take a call -- the same flag
+    // that shows the header's buttons, so nothing rings out to no answer.
+    it('gives a call row nobody to ring back while the contact cannot take a call', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.chat = { ...chat, callable: false };
+        el.messages = HISTORY[chat.jid]!;
+        await el.updateComplete;
+        const row = el.shadowRoot!.querySelector('aim-call-log-row')!;
+        expect(row.jid).toBe('');
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.again')).toBeNull();
+        el.chat = { ...chat, callable: true };
+        await el.updateComplete;
+        expect(row.jid).toBe(chat.jid);
+    });
+
     it('reports what was typed into the composer', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = chat;
@@ -592,6 +613,7 @@ describe('calls in the chat view', () => {
         cameraOff: false,
         encryption: 'none',
         trust: '',
+        sas: [],
         startedAt: 0,
         endedReason: '',
         warning: '',
@@ -609,6 +631,25 @@ describe('calls in the chat view', () => {
         el.videoCalls = true;
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
+    });
+
+    // The entry's `callable` follows the peer's presence: the buttons come and
+    // go with it, and an entry without the field (an older backend) offers none.
+    it('offers a call only while the contact can take one', async () => {
+        const el = await mount(document.createElement('aim-chat-view'));
+        el.videoCalls = true;
+        el.chat = { ...contact, callable: false };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
+        el.chat = { ...contact, callable: true };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
+        const { callable: _absent, ...older } = contact;
+        el.chat = older;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
     });
 
     it('has no one to ring in a room', async () => {
@@ -740,15 +781,59 @@ describe('<aim-add-account>', () => {
         el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         expect(seen).toEqual([
-            { acc: 'me@another.im', password: 'hunter2', websocketUrl: 'wss://another.im/xmpp-websocket' },
+            {
+                acc: 'me@another.im',
+                password: 'hunter2',
+                websocketUrl: 'wss://another.im/xmpp-websocket',
+                server: { host: '', port: 0, directTls: false },
+            },
         ]);
     });
 
-    it('sends an empty URL when Advanced was never opened', async () => {
+    it('sends an empty URL and no server when neither fold was opened', async () => {
         const el = await mount(document.createElement('aim-add-account'));
         const seen: unknown[] = [];
         el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '' }]);
+        expect(seen).toEqual([{ acc: '', password: '', websocketUrl: '', server: { host: '', port: 0, directTls: false } }]);
+    });
+
+    it('folds the custom server: host, port and encryption ride with the sign-in, the port placeholder follows the mode', async () => {
+        const el = await mount(document.createElement('aim-add-account'));
+        const root = el.shadowRoot!;
+        expect(root.querySelector('#server-host')).toBeNull();
+
+        (root.querySelector('#custom-server') as HTMLButtonElement).click();
+        await el.updateComplete;
+        const port = root.querySelector('#server-port') as HTMLInputElement;
+        expect(port.placeholder).toBe('5222');
+        const tls = root.querySelector('#server-tls') as HTMLSelectElement;
+        tls.value = 'direct';
+        tls.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(port.placeholder).toBe('5223');
+
+        const type = (id: string, value: string) => {
+            const input = root.querySelector(id) as HTMLInputElement;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+        };
+        type('#jid', 'me@another.im');
+        type('#pw', 'hunter2');
+        type('#server-host', ' xmpp.another.im ');
+        type('#server-port', '15223');
+        await el.updateComplete;
+
+        const seen: unknown[] = [];
+        el.addEventListener('sign-in', (e) => seen.push((e as CustomEvent).detail));
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(seen).toEqual([
+            {
+                acc: 'me@another.im',
+                password: 'hunter2',
+                websocketUrl: '',
+                server: { host: 'xmpp.another.im', port: 15223, directTls: true },
+            },
+        ]);
     });
 });

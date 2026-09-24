@@ -1,0 +1,67 @@
+import type { Backend } from '../protocol/backend.js';
+import type { DeviceLink } from '../protocol/model.js';
+import { reason } from './reason.js';
+
+export interface DeviceLinkState {
+    /** The code on show, or null before one is made or after it was dropped. */
+    link: DeviceLink | null;
+    busy: boolean;
+    error: string;
+}
+
+/**
+ * The "Link a device" corner of the account sheet: one `account linkDevice`
+ * at a time, its answer kept until the sheet lets go of it.
+ *
+ * The request is slow for a request -- the backend opens a second session
+ * under the account's password and waits for the server's token (XEP-0484
+ * FAST, bound to a user agent id made for the new device) -- and it fails in
+ * words meant for the reader: no password stored, sign-in refused, no FAST on
+ * this server, timed out. They are shown as they came.
+ *
+ * `reset` drops the code from view, nothing more. The token it carried is
+ * already the server's business: it stays valid there until it is used or
+ * expires, whatever this side forgets, so the sheet closing is not a revoke.
+ */
+export class DeviceLinkCode {
+    #backend: Backend;
+    #acc: string;
+    #state: DeviceLinkState = { link: null, busy: false, error: '' };
+    #listeners = new Set<(s: DeviceLinkState) => void>();
+    /** Bumped by `reset`, so an answer to a code nobody wants any more is dropped. */
+    #gen = 0;
+
+    constructor(backend: Backend, acc: string) {
+        this.#backend = backend;
+        this.#acc = acc;
+    }
+
+    get state(): DeviceLinkState {
+        return this.#state;
+    }
+
+    subscribe(fn: (s: DeviceLinkState) => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    create(): void {
+        if (this.#state.busy) return;
+        const gen = this.#gen;
+        this.#patch({ busy: true, error: '', link: null });
+        this.#backend.request<DeviceLink>('account', 'linkDevice', { acc: this.#acc }).then(
+            (link) => gen === this.#gen && this.#patch({ busy: false, link }),
+            (err: unknown) => gen === this.#gen && this.#patch({ busy: false, error: reason(err) }),
+        );
+    }
+
+    reset(): void {
+        this.#gen++;
+        this.#patch({ link: null, busy: false, error: '' });
+    }
+
+    #patch(part: Partial<DeviceLinkState>): void {
+        this.#state = { ...this.#state, ...part };
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}

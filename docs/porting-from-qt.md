@@ -5,8 +5,10 @@ client does. This file is the map: how a feature is added to the JS UI, and,
 feature by feature, what the Qt client does and which frames it uses to do it
 -- taken from the C++, since QML reaches the backend only through the models.
 
-The Qt tree may have uncommitted work of a parallel session (forwarding, voice
-notes); features marked **WIP** below follow that work and may still move.
+The Qt tree has uncommitted work of a parallel session (`ForwardSheet.qml`,
+`backend/VoiceRecorder.*` are untracked there as of 2026-09-23); features
+marked **WIP** below follow that work and may still move. Their JS side is
+done and on master.
 
 ## How a feature is added
 
@@ -46,6 +48,9 @@ Rules the port keeps:
   backend (`protocol/mock/`) answers what the dev server needs.
 - The frames are the Qt client's, byte for byte. When this file and the C++
   disagree, the C++ wins and this file is fixed.
+- Every string a person reads goes through `t()` / `tn()` from
+  `src/i18n/index.ts`, and stays English in the source; `docs/i18n.md` says
+  what to wrap, what not to, and how the catalogues are checked.
 
 ## What the Qt client does, and the frames
 
@@ -89,7 +94,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - Nick: `nick set {acc, nick}` as a request; the save counts as done when it replies.
   - Events: `nick Changed {acc, jid}` → re-issue `nick get` when `jid == acc`. Also re-read on `conn State connected`.
 - **JS:** missing. The rail's "Settings" button emits `open-settings`, which nothing handles. `accountGet`, `nickGet` and `accountSet` exist in the API but are unused.
-- **Status:** done. `views/account-settings.ts` (sheet `account-settings`, props `{acc}`) over `state/account-settings.ts`; opened from the rail's account menu. Save writes only what changed and closes the sheet once `nick set` replies, as the Qt page closes on `saved()`. The OMEMO part is `<aim-trust-list own>` (F1).
+- **Status:** done. `views/account-settings.ts` (sheet `account-settings`, props `{acc}`) over `state/account-settings.ts`; opened from the rail's account menu. Save writes only what changed and closes the sheet once `nick set` replies, as the Qt page closes on `saved()`. The OMEMO part is `<aim-trust-list own>` (F1). The sheet also carries "Link a device": `account linkDevice {acc}` (a request; `state/device-link.ts`) answers `{jid, token, ua, mech, ws, uri}` and the `uri` is drawn as a QR code with its text and Copy; the code leaves view with the sheet, the token stays valid server-side until used or expired. The other end is the welcome screen's scanner: its `qr-login` event carries the scanned text as `uri`, and the shell calls `Store.signInFromUri` (`account addFromUri {uri}` → JID, then `account enable`); a refusal is a toast. Since 0.6.1 the page is one column of cards from `views/settings-rows.ts` (Profile, Account, Encryption, Link a device, Danger zone -- the rail menu's Disable/Enable and Remove, here too), the same card and row kinds as Preferences and as the Qt client's settings pages.
 
 ### A2. Avatar publish and remove — size S–M
 - **Qt behaviour:** pick an image, crop it square, scale to 128×128, encode as PNG, publish. Progress text comes from the backend. Remove unpublishes. No success message: the new picture arriving via `avatar <Update>` is the confirmation.
@@ -108,15 +113,14 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - **Appearance:** palette chips plus "system"; "Show avatars in chats".
   - **Local storage:** encryption status and actions (A5).
   - **App lock:** set, change or remove PIN; relock timeout (A6).
-  - **Calls:** media backend Automatic / Built in (`rtc`) / libwebrtc (`webrtc`), with "Running now: …".
+  - **Calls:** no choice; the shell is built for libwebrtc and says so ("Calls run on libwebrtc"), see ROBOTS.md §10.80. (Until 2026-09-24 this was a picker over `media_backend`.)
   - **Diagnostics:** write log file; log level verbose, debug, info, warning, error, off (`none`); "Log WebRTC internals"; open the log folder or share the log.
 - **Qt files:** `AppSettingsPage.qml`, `AppSettingsWindow.qml`, `backend/AppSettings.{h,cpp}`, `backend/AppController.cpp` (log wiring).
 - **Frames:**
   - `setting get {key}` → string (`""` means never written: keep the default).
   - `setting set {key, value}` — notify, applied optimistically.
   - Event `setting Changed {key, value}`.
-  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `media_backend` (`""`|`rtc`|`webrtc`; `""` is a real value), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
-  - `media backend {}` → name of the backend actually running.
+  - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
   - Log controls, sent after storage is ready:
     - `log setenabled {enabled:bool}`
     - `log getfile {}` → path, or `""` when logging to stderr
@@ -126,7 +130,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `state/attachments.ts` reads the two autofetch keys, but nothing lets the user change them.
   - The log level can be set only from a URL parameter or the console (`main.ts`).
   - No preferences view, no `setting Changed` listener, and none of the other keys.
-- **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18).
+- **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18). Since 0.6.1 the sheet is one column of cards from `views/settings-rows.ts` -- Appearance, Chats, Calls, Privacy and security, Storage and backup, Diagnostics, About (the version, from `package.json` at build time) -- in a few fixed row kinds (toggle, choice as segmented control or select, action, info, field, note); the palette chooser is `<aim-palette-picker>`: one round swatch per palette in its own colours, the one in force ringed with a check, the name and a two-bubble preview under it, with a "Follow the system" switch above.
 
 ### A4. Registration (in-band sign-up) — size M
 - **Qt behaviour:** enter a server → "Asking X what it needs…" → a data form, with CAPTCHA images when present → Register → on success the account is added and signed in with the form's username and password.
@@ -192,7 +196,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `POST <broker>/v1/token {grant_type:authorization_code, client_id, code, code_verifier, redirect_uri}`
   - Default broker: `https://sso.gosplan.ee`.
 - **JS:** missing. In a browser this would need a redirect page rather than a loopback listener.
-- **Status:** done, Estonian edition only (`VITE_EDITION=eesti`, `make … EDITION=eesti`; [eesti-edition.md](eesti-edition.md)). `state/sso.ts` is `SsoLogin.cpp`: S256, the authorize URL in Qt's parameter order, the redirect checked against our state, the token body field for field, `error_description` verbatim, a non-`password` credential refused. The redirect is the host's: the desktop shell listens on 127.0.0.1 (`src-tauri/src/sso.rs` over `src/loopback.rs`) and does the token POST itself, since the broker sends no CORS headers; a browser tab is its own redirect URI (`<page>?sso=callback`), the verifier in sessionStorage across the trip, which a deployment must register with the broker and allow CORS for. The welcome screen (`views/eesti/welcome.ts`) and a link under the add-account form start it; `views/eesti/index.ts` adds and enables the account and offers D6. `client_id` is `another-im-qt` unless `VITE_SSO_CLIENT_ID` says otherwise, `sso_websocket_url` gives a browser account its endpoint. `make dev EDITION=eesti` signs in through a stand-in broker (`protocol/mock/sso-broker.ts`).
+- **Status:** done, Estonian edition only (the `-eesti` make targets; [eesti-edition.md](eesti-edition.md)). `state/sso.ts` is `SsoLogin.cpp`: S256, the authorize URL in Qt's parameter order, the redirect checked against our state, the token body field for field, `error_description` verbatim, a non-`password` credential refused. The redirect is the host's: the desktop shell listens on 127.0.0.1 (`src-tauri/src/sso.rs` over `src/loopback.rs`) and does the token POST itself, since the broker sends no CORS headers; a browser tab is its own redirect URI (`<page>?sso=callback`), the verifier in sessionStorage across the trip, which a deployment must register with the broker and allow CORS for. The welcome screen (`views/eesti/welcome.ts`) and the add-account sheet, which in this edition shows the state sign-in alone, start it; `views/eesti/index.ts` adds and enables the account and offers D6. `client_id` is `another-im-qt` unless `VITE_SSO_CLIENT_ID` says otherwise, `sso_websocket_url` gives a browser account its endpoint. `make dev-eesti` signs in through a stand-in broker (`protocol/mock/sso-broker.ts`).
 
 ### A8. Account rail actions — size S
 - **Qt behaviour:**
@@ -284,7 +288,13 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 
 ### B5. Contact-request card — see D2.
 
-Pins, archive and mute: **the Qt client has none**, so there is no gap.
+### B5. Pinned chats and the list's keys — size S
+- **Qt behaviour (be07459):** "Pin chat" / "Unpin chat" on the row menu and the chat header's menu. Pinned rows sort first, in pin order, under either sort, with a pin glyph. Ctrl+Tab / Ctrl+Shift+Tab step through the list as shown (wrapping), Alt+1..Alt+9 open its first nine rows; the search box narrows what both reach.
+- **Qt files:** `ChatRowMenu.qml`, `ConversationsPage.qml`, `ShellWindow.qml`, `backend/ChatListModel.cpp` (`pinChat`, `unpinChat`, `lessThan`), `backend/ChatListFilter.cpp` (`lessThan`, `stepRow`).
+- **Frames:** `chatlist pin {acc, jid}` and `chatlist unpin {acc, jid}` as notifies (they reply, but with nothing the `<Item>` events do not say). Every `chat_entry` carries `pinned`: its 1-based place in the pinned run, 0 otherwise; every row whose place moved is re-emitted. Device-local (tacky's `chatlist_pinned` setting).
+- **Status:** done. `chatActions.pin/unpin`, `byPin` ahead of either sort in `ordered()`, the glyph in `chat-list.ts`, the entry in `contacts.ts` on both menus. The keys are `state/keys.ts` (`stepChat`, `nthChat`, `ChatKeys`) bound in `views/chat-keys.ts` through the shell's existing `dispatchShortcut`; the list's filter now lives in `chatActions.filter` so the keys walk the rows the reader sees. A browser may keep Ctrl+Tab and Alt+digit for its own tabs; the desktop shell delivers them.
+
+Archive and mute: **the Qt client has none**, so there is no gap.
 
 ---
 
@@ -322,20 +332,20 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - Row fields: `reply_body`, `reply_author_jid`, `reply_id`, `reply_to`.
   - Jump: `message gotoReply {acc, chat, limit:50, tag:"<chat>/goto", reply_id, reply_to}` → `{anchor, messages}`. `anchor == 0` means not found. When the anchor is not already on screen, replace the window with `messages`.
 - **JS:** partial. It shows "in reply to <time>" from `reply_to_ts` only. No reply action, no `reply_to_ts` on send, no preview, no jump.
-- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. Deviation: in a room the banner names the author, not the room as Qt's does.
+- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. A touch that drags the bubble left past 48 px (`replyCommit`) answers it too (`swipe-reply` in `message-row.ts`); a mouse drag stays text selection. Deviation: in a room the banner names the author, not the room as Qt's does.
 
 ### C3. Edit own message — size S
 - **Qt behaviour:** "Edit" on your own non-retracted rows puts the body in the composer with an "Editing message" banner; sending sends an edit. The bubble shows "edited".
 - **Frames:** `message edit {acc, chat, timestamp, body}` — notify. The result arrives as `message Edited {message}`.
 - **Qt files:** `ChatBubble.qml`, `ChatPage.qml` (`startEdit`), `backend/ChatSession.cpp`, `backend/ChatModel.cpp`.
 - **JS:** partial. It renders the `edited` flag and handles `<Edited>`, but there is no UI to edit.
-- **Status:** done: Edit on own non-retracted rows, "Editing message" banner, the displaced draft stashed and given back (`state/drafts.ts`).
+- **Status:** done: Edit on own non-retracted rows (bubble menu and selection bar), "Editing message" banner, the displaced draft stashed and given back (`state/drafts.ts`). Composer keys as in be07459: Up in an empty field edits our newest editable message (`newestOwnEditable`, nothing while the window is off the tail), Down on the last line of an edit cancels it and restores the stash, Escape cancels the edit, else the reply. Down reads lines as typed, not as wrapped, which a textarea cannot report.
 
 ### C4. Delete (retract) — size S
 - **Qt behaviour:** "Delete" on your own non-retracted messages, 1:1 chats only (hidden in rooms). A confirm dialog: "Delete this message? This cannot be undone." The tombstone reads "This message was deleted".
 - **Frames:** `message retract {acc, chat, timestamp}` → `message Retracted`.
 - **JS:** partial. It renders the tombstone but has no action.
-- **Status:** done: own, non-retracted, 1:1 only; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
+- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.
@@ -358,7 +368,18 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt files:** `ForwardSheet.qml` (WIP, untracked), `ChatPage.qml`, `ChatBubble.qml`, `backend/ChatModel.cpp` (`forward`), plus the roles `ForwardAuthorRole` and `ForwardDateRole`.
 - **Frames:** `message forward {acc, chat, timestamp, to:<target jid>}` — notify. Row fields: `forward_author` (string) and `forward_date` (seconds).
 - **JS:** missing.
-- **Status:** done: "Forward…" opens sheet kind `forward` (the other chats), which sends `message forward {acc, chat, timestamp, to}`; the bubble reads "Forwarded from %1, %2" from `forward_author` / `forward_date` (seconds).
+- **Status:** done: "Forward…" opens sheet kind `forward` (the other chats), which sends `message forward {acc, chat, timestamp, to}`; the bubble reads "Forwarded from %1, %2" from `forward_author` / `forward_date` (seconds), and for a row with only `forward_from` the JID goes through the same names as a reply header ("You" for our own). The list previews a forward as "Forwarded: …" and a note as "Voice message" / "Video message" (e95c821).
+
+### C9. Threads (XEP-0201) — size M
+- **Qt behaviour:** "Reply in thread" (or "Open thread" once the message roots one) on the bubble menu; a root row draws "%n replies in thread", which opens the thread; the chat header's menu offers "Threads…", a sheet of every thread of the chat. A thread opens in a chat window of its own (`AppWindows.thread`, a `FullScreenSheet` on mobile) with the root pinned above the replies; its composer sends into the thread, replies inside it name their own target, and the quote of the root itself is not drawn. The timeline pages without the threads' rows. THREADS.md at the workspace root is the contract.
+- **Qt files:** `ChatPage.qml` (`openThread`, `showThread`, `threadRootStrip`, the `threadsEntry`), `ChatBubble.qml` (`threadEntry`, `threadChip`), `ThreadsSheet.qml`, `ChatWindow.qml`, `AppWindows.qml`, `backend/ChatModel.{h,cpp}` (`thread`, `threadParent`, the roles `thread`/`threadParent`/`threadReplies`/`replyToTs`, `threads()`, `refreshThreads`, `requestThreadId` → `threadIdReady`, `threadActivity`), `backend/ChatSession.{h,cpp}`, `backend/AppController.cpp` (`threadFor`).
+- **Frames:**
+  - Every page is scoped: `message history {…, thread:""}` on the timeline, `thread:<id>` in a thread window; `goto`/`gotoReply` the same. A `<New>`/`<Edited>` whose `message.thread` is not the window's scope is dropped (the timeline then re-asks the list); a `<Tail>` carries `thread` and one in another scope is ignored.
+  - `message threads {acc, chat}` → `[{thread, parent, count, first_ts, last_ts, root_ts, root?}]`, newest activity first; `root` is the root's message row when stored.
+  - `message threadId {acc, chat, timestamp}` → `{thread, parent}`; `thread` is `""` for a message with no id yet, which opens nothing.
+  - Send: `message send {acc, chat, body, thread, thread_parent?, reply_to_ts?}`. Row fields: `thread`, `thread_parent` (`""` on the timeline), and `server_id`/`origin_id`/`own_id`, one of which is the id of the thread the row roots.
+- **JS:** `state/threads.ts` (`threads(store)`: the list, `countFor`, `open`/`openPane`/`close`, the pane's own text and reply, `send`; a second `ChatHistory` scoped on the thread), `views/thread-pane.ts` (`<aim-thread-pane>`, drawn by `chat-view.ts` over the page while a pane is open: the whole width on a phone, a right column from 960 px), `views/threads.ts` (the menu entries, the `threads` sheet), `message-row.ts` (`threadReplies` → `.thread`, `open-thread`), `state/history.ts` (the `thread` scope on `open`, pages, `<New>`/`<Edited>`/`<Tail>`).
+- **Status:** done. Deviation: the pane's composer has no tray (files go to the timeline's composer); the pane's menu offers Reply, Forward…, Copy and View XML, not Edit/Delete/Retry.
 
 ### C8. Message markup (XEP-0393 spans) — size S
 - **Qt behaviour:** draws `content.formatting` spans (`bold`, `italic`, `overstrike`, `monospace`, `preformatted`, `quote`) over the body, which already has its styling characters removed. Offsets count Unicode code points. Search matches are drawn as an extra `match` span. No link detection.
@@ -473,6 +494,13 @@ Pins, archive and mute: **the Qt client has none**, so there is no gap.
   - `Calls.place` catches the `calls start` error reply (the backend's text, as `startFailed` carries it) and, where the page owns the media, reads `navigator.permissions` first so a microphone already refused rings nobody ("Microphone access is off for another.im."). Kept in `AppState.callNotices`, read with `noticeFor(state.callNotices, acc, jid)`, gone after `NOTICE_MS` (6 s) or `store.dismissCallNotice(acc, jid)`.
   - `<aim-call-notice .text .acc .jid>` (`views/call-notice.ts`) draws it and fires `dismiss-call-notice {acc, jid}`; it draws nothing while `text` is empty.
   - A `getUserMedia` refusal after the call has a sid is the card's "Call failed" line instead, in words (`mediaErrorText`), not a second notice.
+
+### C20. WebXDC apps (XEP-0491) — size L
+- **Qt behaviour** (`docs/webxdc.md`, `WEBXDC.md`): a `.xdc` attachment is a card (icon, name, `document · summary`, Start); Start unpacks the file and runs it in `WebxdcSheet` over a loopback origin the engine sandboxes by a CSP header; updates go out as `webxdc send`, come back as `webxdc <Update>`; `sendToChat` fills the composer and closes the app; a link out is asked about.
+- **Frames:** requests `webxdc self {acc, chat}` → `{addr, name, stable}`, `webxdc updates {acc, chat, instance, since, limit?}` → the update list (`serial`, `payload` as JSON text, `info`, `document`, `summary`, `sender`, `is_own`); notify `webxdc send {acc, chat, instance, payload?, info?, document?, summary?}`; event `webxdc Update {acc, jid, instance, update, document, summary, max_serial}`. The attachment carries `webxdc`, `document`, `summary`, `serial`; `message sendFile` takes `webxdc: 1` for a `.xdc` (the composer's upload path does not yet, see status). The Qt client also asks `webxdc extract` and `webxdc info`; the page has the bytes and reads the zip itself.
+- **JS:** done, differently for the frame. A browser page has one origin and an app must not have it, so `protocol/webxdc.ts` bundles `index.html` with every file inlined (the API first, a virtual filesystem for `fetch`) and the service worker serves it under `xdc/<id>/index.html` from the `anotherim-webxdc` cache with its own sandboxing policy (`sandbox allow-scripts …`, `connect-src 'none'`); the desktop shell serves the files as they are from `webxdc://<id>.localhost/`, one origin per app instance, with the same `sandbox` directive in every response (`src-tauri/src/webxdc.rs`, `webxdc_mount`/`webxdc_unmount`); the frame carries the sandbox as an attribute in both hosts. The frame talks to the host over postMessage only (`ready`/`init`, `listen`/`updates`, `sendUpdate`, `sendToChat`, `openLink`, `storage`).
+- **Files:** `state/webxdc.ts` (`webxdcApps(store)`: the cards' manifest cache, the run, the frame protocol, `<Update>` → `history.amendRows`), `views/webxdc-card.ts` (`<aim-webxdc-card>`, drawn by message-row.ts, fires `start-webxdc`; `useWebxdcInfos` as `usePlayback`), `views/webxdc.ts` (sheet `webxdc`), `protocol/zip.ts`, `protocol/webxdc.ts` (`readXdc`, `bundleXdc`, `WEBXDC_API`, `BUNDLE_CSP`), `protocol/mock/webxdc.ts`, the fixture app row at the end of pavel's chat; `Attachments.bytes`, `store.attachmentBytes`, `ChatHistory.amendRows`, the `extension` icon. Tests `test/webxdc.test.ts`; smoke screen "webxdc card".
+- **Status:** done against the mock and the fixtures. Not done: sending a `.xdc` from the composer as an app (`uploadAndSend` passes no `webxdc`; a browser `File` has no type for `.xdc`, so tacky's `attachment_mime` decides by name and the row comes back as an app, but with no `<thread/>` -- the instance needs `webxdc: 1` on `message sendFile`); the desktop scheme is unverified in a running window; an app on the mock cannot start (`make dev` serves no `.xdc`), so Start there reports the fetch error.
 
 Typing indicators and chat states: **the Qt client has none**, so there is no gap.
 
@@ -596,6 +624,80 @@ Qt never calls `muc configGet`; the JS API has `mucConfigGet`, unused.
 ### E5. Bookmarks — covered by B1 and E1
 Join, leave, force join, rename, remove.
 
+### E6. MUC3 channels — size L
+Persistent group chats without presence: the ProtoXEP in
+`another-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide
+contract in `MUC3.md` (§2 is the Tacky surface, §3 the client rules). Written
+against §2 in parallel with the Qt client's `Muc3Model`/`Muc3DetailsPage.qml`,
+so the frames below are §2's, not yet checked against the C++; where the two
+disagree, the C++ wins and this table is fixed.
+
+- **Behaviour:** a channel is a groupchat to everything else (author line,
+  mentions, no OMEMO padlock); its chat-list row carries `kind: "muc3"`
+  (`ChatEntry.kind`, `chat` | `muc` | `muc3`) and a "Channel" badge, in the
+  list and in the chat header. The header and row menus offer **Channel
+  details…** in place of Room details… and **Leave channel…**. The details
+  page: subject (moderators edit it), the metadata chips (Open / Invite only,
+  Password, Hides addresses / Addresses visible, Temporary), the one-line
+  notice "Not encrypted: this channel hides members' addresses" for
+  `anonymity == semi`, a You card (nick, role, affiliation, your PID), the
+  member list ordered owner > admin > member then by nick, each with their
+  affiliation, a non-default role, and "Muted until …" / "Member until …"
+  from `role_expires` / `affiliation_expires`; a hidden JID shows `id <PID>`.
+  The member menu follows the XEP's §7.4: an admin acts on those below them
+  (Mute…, Unmute, Make moderator…, Make participant, Make member, Remove…,
+  Ban…), only an owner has Make admin…, only a moderator has Who is this? on a
+  hidden PID, nobody acts on themselves. Mute, Ban, Make moderator and Make
+  admin open the page's own dialog: a reason line and an expiry picker (1
+  hour, 1 day, 1 week, Forever) that becomes an ISO-8601 UTC `expires`
+  (`2026-09-14T18:00:00Z`; Forever sends none). Owners get Configure channel…
+  over the XEP-0045 owner form, drawn by `<aim-data-form>`. §7.3 events are a
+  transient line over the feed (six seconds, never a message row); a `muc3
+  <Invite>` is a confirm dialog whose Join is `muc3 join`. The join sheet asks
+  `muc3 probe` once an address is plausible and says "Channel (persistent)"
+  or "Room"; the join itself stays the bookmark (E1), Tacky decides.
+- **Frames** (every one a request; `jid` is the channel's bare JID, never
+  `?join`):
+  - Reads, from Tacky's registry: `muc3 info {acc, jid}` → `{jid, name,
+    subject, members, open, history, anonymity, password_protected, lifetime,
+    seq, my_id, my_nick, my_affiliation, my_role, encrypted}`; `muc3 members
+    {acc, jid}` → `[{id, jid, nick, affiliation, role, role_expires,
+    affiliation_expires}]` (`jid` empty when hidden).
+  - Back to the server: `muc3 refreshInfo {acc, jid}` (answered by `<Info>`),
+    `muc3 refreshMembers {acc, jid}` (answered by `<Members>`), `muc3 probe
+    {acc, jid}` → 1/0.
+  - Moderation: `muc3 role {acc, jid, target, value, expires?, reason?}`,
+    `muc3 affiliation {acc, jid, target, value, expires?, reason?}` -- `target`
+    is the member's real JID when shown, else their PID as the list gave it;
+    a mute is `role` with `value:"visitor"` and an `expires`, a ban
+    `affiliation` with `value:"outcast"`; `muc3 nick {acc, jid, nick}`; `muc3
+    subject {acc, jid, subject}`; `muc3 invite {acc, jid, to, reason?}`; `muc3
+    whois {acc, jid, id}` → `{id, jid}`; `muc3 leave {acc, jid}`; `muc3 join
+    {acc, jid, nick?, password?}`.
+  - Configuration: `muc3 configGet {acc, jid}` → the wire form; `muc3
+    configSet {acc, jid, form}` with the same form, `type:"submit"` and each
+    field's `value` replaced by the answer (as `muc configSet -form` takes it).
+  - Events `muc3 … {acc, jid}`: `Joined {seq}` → re-read both; `Left` →
+    clear; `Info {…info}` → patch; `Members` → re-read the list; `Subject
+    {subject}`; `Event {seq, kind, target, target_jid, value, expires, actor,
+    reason, body}` → re-read the list, patch the subject for `kind:"subject"`,
+    show the line; `Invite {from, reason, name}`; `Error {condition, text}` →
+    the page's error line and a toast. Re-read on connected.
+- **Files:** `state/muc3-channel.ts` (`Muc3Channel` per sheet; `Muc3Channels`
+  per store: info cache, notices, invites), `views/muc3.ts` (menus, invite
+  dialog, error toast), `views/muc3-details.ts` (sheet `muc3-details`
+  `{acc, jid}`), `views/muc3-notice.ts` (over the feed, drawn by
+  `chat-view.ts`), `protocol/mock/muc3.ts`; the channel row and history are
+  in `mock/fixtures.ts`. Tests `test/muc3-channel.test.ts`,
+  `test/muc3-details.test.ts`; smoke screens "channel details", "channel
+  member menu", "channel chat".
+- **Open against §2:** every method is sent as a request (an error reply is
+  the refusal); `target` is the bare PID with no `id:` prefix; `configSet`
+  sends the filled form under `form` alone (no `values`). If the Qt client
+  chose otherwise, change these three here.
+- **Status:** done on `muc-v3`, against the mock; unverified against Tacky's
+  `muc3` module, which is being written in parallel.
+
 ---
 
 ## F. OMEMO
@@ -697,7 +799,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 
 ## I. Avatars (fetching and display)
 
-### I1. AvatarController logic — size S; being built in JS right now
+### I1. AvatarController logic — size S
 - **Qt behaviour:** the first time any view asks for a JID's hash, it sends `avatar visible {acc, jid}` once for that pair. The `?join` suffix is stripped, but a MUC occupant keeps its `/nick` resource. `invisible` is never sent.
   - Hashes arrive only as `avatar Update {acc, jid, hash}`; `hash == ""` means removed.
   - The bytes come from `avatar data {acc, hash}` → base64 of whatever was published, never resized (type must be sniffed).
@@ -706,12 +808,8 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
   - Display: a circle with the picture on a neutral surface, otherwise a gradient disc with the first letter.
   - Refresh: `avatar refresh {acc, jid}`.
 - **Qt files:** `Avatar.qml`, `backend/AvatarController.{h,cpp}`, `backend/AvatarImageProvider.cpp` (image URL `image://avatar/<acc>/<jid>/<hash>`), `backend/AvatarSink.h`.
-- **JS:** **partial, WIP in progress.** `state/avatars.ts` mirrors this logic (`visible`, `Update`, `data`, a `data:` URL with MIME sniffing, `refresh`, `reset`), and `<aim-avatar .acc>` is being wired into the list, chat header, rail and call card. Still missing:
-  - bubble avatars (C14)
-  - occupant avatars (E2)
-  - the "Refresh avatar" row action (B1)
-  - calling `reset()` on backend restart (not seen wired)
-  - publish (A2)
+- **JS:** partial at the time. `state/avatars.ts` mirrored this logic (`visible`, `Update`, `data`, a `data:` URL with MIME sniffing, `refresh`, `reset`), and `<aim-avatar .acc>` was being wired into the list, chat header, rail and call card.
+- **Status:** done. Bubble avatars are C14's, occupant avatars E2's (`muc-details.ts` asks for `room@muc/nick`), "Refresh avatar" is on the row menu (`views/common-actions.ts` → `store.avatars.refresh`), publish is A2's. `reset()` exists and nothing calls it: neither backend restarts under the page (the worker does not come back, and the shell's backend lives as long as the window), so there is no event to hang it on.
 
 ---
 
@@ -762,7 +860,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 | Ctrl+V (composer) | Paste files or image | `ChatPage.qml` |
 | Digits, Backspace | PIN pad | `PinPad.qml` |
 
-**JS:** Enter/Shift+Enter send and paste-to-attach exist. Everything else is missing.
+**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), the PIN pad's digits and Backspace (A6), and Esc where Qt has it -- the call view, the incoming-call dialog, chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
 
 ---
 
@@ -797,7 +895,8 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 ## O. Frames the iOS port added to the backend (2026-09-23)
 
 Not the Qt client's, so not in the surface above, but a browser page has the
-same needs at `pagehide`/`visibilitychange` and on `online`/`offline`:
+same needs at `pagehide`/`visibilitychange` and on `online`/`offline`. None
+of them is sent by the page yet (`protocol/api.ts` has no method for any):
 
 - `conn suspend {acc?}` / `conn resume {acc?}` / `conn networkChanged {acc?}`
   / `conn setActive {active:0|1, acc?}` — notifies or requests; with no `acc`
@@ -820,3 +919,57 @@ same needs at `pagehide`/`visibilitychange` and on `online`/`offline`:
 - XEP-0447/0448 shares are read and sent; nothing changes on the wire for a
   host, the attachment rows look the same. XEP-0490 read points are published
   from `markDisplayed` and applied from siblings without any new frame.
+
+## W. Wallet and payments (WALLET.md, branch `wallet-ltc`)
+
+The Litecoin light wallet, Lightning through a backend the user already has,
+MWEB, and the ProtoXEP *Payment Required* (`urn:xmpp:payment:0`) with the
+PubSub node for money between contacts. The Qt models are `backend/Wallet`
+and `backend/Payments` (`PaymentRequests` + `PaymentRequest`), written in
+the same wave; the frames below are the contract's (WALLET.md §3.2, §3.3),
+which both sides build against. When the C++ and this section disagree, the
+contract's §8 decides.
+
+### W1. The wallet — size L
+- **Qt behaviour:** `WalletSheet.qml` (app menu → Wallet): `none` offers
+  Create (twelve words shown once behind a "written down" tick) and Restore;
+  `locked` an Unlock; `ready` the balance card with its sync line, Receive,
+  Send, the history, and the settings (publish switch + access, Lightning
+  Address, Lightning backend form with Connect, MWEB switch with its warning,
+  Electrum server, Show recovery phrase behind the app lock, Remove with a
+  typed word). `WalletReceiveSheet.qml`: kind toggle, amount/label, the QR of
+  the URI, the address with Copy, a BOLT11 for Lightning, "Received" on a
+  matching event. `WalletSendSheet.qml`: one paste field → `validate` → the
+  form adapts; fee choice; Review with amount, fee, total and the
+  beneficiary **from the parsed URI**; Send; the result with Copy.
+- **Frames** (module `wallet`, **no `acc`**: the wallet is the install's):
+  - `status {}` → `{state: none|locked|ready, available?, network, has_seed, height, synced, server, ln_backend: ""|lndhub|lnd, mweb}`; `available: 0` means Tacky runs without an engine and the feature hides.
+  - `create {words?: 24}` → `{mnemonic}`; `restore {mnemonic, passphrase?}`; `unlock {}`; `lock {}`; `remove {}`; `mnemonic {}` → `{mnemonic}`; `xpub {}` → `{xpub, zpub, descriptor, fingerprint}`. No `secret` from the client: the component supplies it.
+  - `balance {}` → `{onchain: {confirmed, unconfirmed}, mweb: {…}, lightning?: {msat, available}}` (litoshi; msat for `lightning`).
+  - `receive {kind?: onchain|mweb, amount?, label?, fresh?: 1}` → `{address, kind, index, uri}`.
+  - `validate {text}` → `{kind: onchain|mweb|bolt11|lightning_address|lnurl|unknown, …}` (the fields of WALLET.md §2.4).
+  - `estimate {address, amount, fee_rate?, subtract_fee?: 1}` → `{fee, fee_rate, vsize, amount, change}`; `fees {}` → `{fast, normal, slow, relay}`.
+  - `send {address, amount?, fee_rate?, subtract_fee?: 1, memo?, confirmed: 1}` → `{txid, fee, amount, raw}`; `address` may be a `litecoin:` URI, whose amount wins when `amount` is absent.
+  - `history {limit?, before?, kind?}` → `{items: [tx…]}`; `tx {txid}` → one `tx`; `verify {proof_type, proof, uri, amount?}` → `{state, reference, amount, settled_at}`.
+  - `lnConfigure {backend: lndhub|lnd|none, url?, login?, password?, macaroon?, cert?}`; `lnStatus {}` → `{backend, connected, balance_msat, alias?, node_id?, error?}`; `lnInvoice {amount_msat, memo?, expiry?}` → `{bolt11, payment_hash, expires}`; `lnDecode {bolt11}`; `lnResolve {address}` → `{callback, min_msat, max_msat, metadata, description, comment_allowed, domain, identifier?}`; `lnPay {invoice? | address?, amount_msat?, comment?, max_fee_msat?, confirmed: 1}` → `{payment_hash, preimage, amount_msat, fee_msat, bolt11}`; `lnLookup {payment_hash}`.
+  - `mwebStatus {}` → `{enabled, synced, height, peers, utxos}`; `mwebEnable {on: 0|1}`; `mwebReceive {amount?}` → `{address, index, uri}`; `mwebSend {address, amount, fee_rate?, confirmed: 1}` → `{txid, fee, kind: mweb|pegout}`; `mwebPegin {amount, fee_rate?, confirmed: 1}` → `{txid, fee}`; `mwebCoins {}` → `{coins: […]}`.
+  - **`send`, `lnPay`, `mwebSend`, `mwebPegin` always carry `confirmed: 1`** (WALLET.md §0 rule 1): the only caller is a Review screen. Tacky refuses without it.
+  - Events (bare names, brackets accepted): `State {state, server, server_error?}`, `Sync {height, synced}`, `Balance {…}`, `Tx {tx}` (inserts or replaces by txid; `tx.amount` is msat when `tx.kind` is `lightning`), `AddressUsed {address, index}`, `LnState {backend, connected, balance_msat, error?}`, `LnPaid {payment_hash, preimage, amount_msat, memo, settled_at}`, `MwebSync {height, synced, peers}`. Re-read (`status`, then `balance`, `history {limit: 50}`, `lnStatus` and `mwebStatus` as the state allows) on `conn State connected` and on `State ready`.
+- **Settings** (tacky's `setting` table): `payment.publish` (0/1), `payment.publish_access` (`presence`|`open`), `payment.lightning_address`, `wallet.electrum_server` (`host:port:s`), `wallet.mweb` (0/1).
+- **Formatting:** LTC with up to eight decimals trimmed (`0.5 LTC`, `0.00012 LTC`), Lightning in whole sats with the msat dropped (`1 200 sats`); the thousands separator and the unit gap are a no-break space. `parseLtc` is decimal-string arithmetic over `BigInt`, never a float.
+- **JS:** `state/wallet.ts` (`WalletController`, `store.feature('wallet')`, one method per frame with the contract's names; `formatLtc`, `formatSats`, `parseLtc`, `parseSats`), `views/wallet.ts` (sheet `wallet`), `views/wallet-receive.ts` (sheet `wallet-receive`, props `{kind?}`), `views/wallet-send.ts` (sheet `wallet-send`, props `{text?}`); mock `protocol/mock/wallet.ts`; tests `test/wallet.test.ts`, `test/wallet-views.test.ts`.
+- **Status:** done, against the contract; the Qt side is stream Q's and the backend stream T's, both written in parallel. Not verified against a live engine. The QR scanner on Send is not in the browser (Qt has `QrScanner`).
+
+### W2. Payment required, and money between contacts — size L
+- **Qt behaviour:** `PaymentSheet.qml`, opened on `payment <Required>`: the `<text/>`, purpose, description, an expiry countdown; the options as cards in the service's order, each with its label, the amount and beneficiary parsed from the URI (never the label), a QR (`qr` text, else the URI), *Pay with wallet* when the wallet is ready and the kind is payable, *Open* (external handler) plus *I have paid…* → a reference → `retry -proof_type reference`; *Dismiss*. "Paid, retrying" after `pay`; a `payment-pending` refusal re-opens with the wait; a receipt closes it with a toast. `SendMoneySheet.qml` (contact details / chat header → Send money…): amount + currency + memo → Review with the method the peer offered → `payment send -confirmed 1`. In the chat, `<Incoming>` and `<Receipt>` are a notice line, and a failed row with `fail_reason payment-required` wears a "Payment required" chip that re-opens the sheet.
+- **Frames** (module `payment`, per account):
+  - `list {acc}` → `[{session, kind, jid, chat, id, text, purpose, description, expires, reason, retry_after, options: [{uri, label, proof, qr, …validate fields}], received}]`; re-read on `conn State connected`.
+  - `pay {acc, session, uri, comment?, amount_msat?, confirmed: 1}` → `{proof_type, proof, txid?, payment_hash?, preimage?}`.
+  - `retry {acc, session, proof_type, proof}` → `{}`; `dismiss {acc, session}` → `{}`.
+  - `requestInvoice {acc, to, service, target?, amount?, currency?: LTC|BTC, memo?}` → the invoice dict as in `list` (joins the rows with `kind iq-request`).
+  - `methods {acc, jid}` → `{options: […], updated}`; `publish {acc, enable?: 0|1, access?: presence|open}` → `{}`; `receipts {acc, limit?}` → `[{session, jid, reference, settled, direction, amount?, currency?, memo?}]`.
+  - `send {acc, to, amount, currency: LTC|BTC, memo?, confirmed: 1}` → `{session, proof_type, proof, option}`.
+  - **`pay` and `send` always carry `confirmed: 1`.**
+  - Events: `Required {acc, session, kind: message|presence|iq|offer, jid, chat, id, text, purpose, description, expires, reason, retry_after, options}` (a second one for a listed session replaces the row: the `payment-pending` wait), `Paid {session, proof_type, proof}`, `Receipt {session, jid, reference, settled, direction}` (drops the row), `Incoming {session, jid, proof_type, proof, state, amount, currency}`, `Methods {jid, options}`.
+- **JS:** `state/payments.ts` (`PaymentsController`, `store.feature('payments')`; rows, a notice feed, `forMessage` for the chip), `views/payment-sheet.ts` (sheet `payment`, props `{acc, session}`; auto-opened from `onStoreOpen` for the active account; `<aim-payment-notice>` for the chat page; the receipt toast), `views/send-money.ts` (sheet `send-money`, props `{acc, jid}`; Review stands on the PEP item and sends with `payment send`, or on an invoice asked for now with `requestInvoice … service transfer` and pays it with `payment pay`, so no second invoice is minted; greyed with the reason when the peer offers nothing), `contribute('contact-details', …)` (a new menu name drawn as buttons on the contact's details sheet), the chip in `views/message-row.ts` (`payment-required` event) and its handler in `views/chat-view.ts`; tests `test/payments.test.ts`, `test/wallet-views.test.ts`.
+- **Status:** done, against the contract. The chip matches the row's `own_id`/`origin_id`/`server_id` to the invoice's `id`, else the chat's newest invoice.

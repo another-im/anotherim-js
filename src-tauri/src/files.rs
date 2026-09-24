@@ -1,0 +1,114 @@
+//! Files between the webview and the backend's disk, for the calls that take
+//! a path (`storage export`, `storage import`, `storage inspectBackup`).
+//!
+//! The webview's `<input type=file>` yields bytes and a name, never a path,
+//! and the backend opens paths and nothing else -- so a file picked in the
+//! page is written to a transfer folder here and the backend is handed the
+//! result (`file_put`), and one the backend wrote is read back out and
+//! removed (`file_scratch` names the place, `file_take` collects). `file_save`
+//! is the last step of a backup: the bytes land in the user's downloads
+//! folder, which is where a browser would have put them, since the webview
+//! has no download handling of its own.
+//!
+//! Bodies are raw (`InvokeBody::Raw`), as `http.rs` takes them: a backup is
+//! megabytes, and JSON-encoding those as an array of numbers is not a
+//! serious way to move them.
+
+use std::path::{Path, PathBuf};
+
+use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{AppHandle, Manager};
+
+const XFER: &str = "xfer";
+
+fn header<'a>(req: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
+    req.headers()
+        .get(name)
+        .ok_or_else(|| format!("{name} missing"))?
+        .to_str()
+        .map_err(|_| format!("{name} is not text"))
+}
+
+fn body(req: &Request<'_>) -> Vec<u8> {
+    match req.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(_) => Vec::new(),
+    }
+}
+
+/// A file name the page chose, made safe to join: no separators, no dot
+/// paths, nothing the shell would trip over.
+fn clean(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@') { c } else { '_' })
+        .collect();
+    let trimmed = cleaned.trim_matches('.');
+    if trimmed.is_empty() { "file".to_owned() } else { trimmed.to_owned() }
+}
+
+fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(XFER);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// A path under `dir` for `name` that nothing occupies yet.
+fn fresh(dir: &Path, name: &str) -> PathBuf {
+    let name = clean(name);
+    let first = dir.join(&name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name.as_str(), ""),
+    };
+    (2..).map(|n| dir.join(format!("{stem}-{n}{ext}"))).find(|p| !p.exists()).expect("an unused name")
+}
+
+/// Leave the request's bytes where the backend can open them; the path.
+#[tauri::command]
+pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    let name = header(&request, "x-name")?.to_owned();
+    let path = fresh(&xfer_dir(&app)?, &name);
+    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// A path the backend may write `name` to, for `file_take` later.
+#[tauri::command]
+pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {
+    Ok(fresh(&xfer_dir(&app)?, &name).to_string_lossy().into_owned())
+}
+
+/// The bytes the backend left at `path`, which is removed. Only the transfer
+/// folder is readable this way: the webview is not to be handed the disk.
+#[tauri::command]
+pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
+    let dir = xfer_dir(&app)?;
+    let path = PathBuf::from(path);
+    if path.parent() != Some(dir.as_path()) {
+        return Err("not a transfer path".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let _ = std::fs::remove_file(&path);
+    Ok(Response::new(bytes))
+}
+
+/// Write the request's bytes to the downloads folder under `x-name`, never
+/// over an existing file; where they went.
+#[tauri::command]
+pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    let name = header(&request, "x-name")?.to_owned();
+    // Android has no downloads folder to ask the path API for; the app's own
+    // data directory is where a file it wrote can be found again.
+    let dir = match app.path().download_dir() {
+        Ok(d) => d,
+        Err(e) => app.path().app_data_dir().map(|d| d.join("Downloads")).map_err(|_| e.to_string())?,
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = fresh(&dir, &name);
+    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}

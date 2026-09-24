@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -54,7 +55,11 @@ function serviceWorkerPlugin(): Plugin {
         },
         async closeBundle() {
             if (this.meta.watchMode) return;
-            await writeFile(join(outDir, 'sw.js'), await bundle(Date.now().toString(36)));
+            // The cache-bust is the build's moment, or SOURCE_DATE_EPOCH when a
+            // packaged build sets it, so one commit gives one sw.js.
+            const sde = Number(process.env.SOURCE_DATE_EPOCH);
+            const stamp = Number.isFinite(sde) && sde > 0 ? sde * 1000 : Date.now();
+            await writeFile(join(outDir, 'sw.js'), await bundle(stamp.toString(36)));
         },
     };
 }
@@ -107,7 +112,7 @@ function mockUploadHost(): Plugin {
 }
 
 /**
- * A broker for `make dev EDITION=eesti`, and nothing else: the two endpoints
+ * A broker for `make dev-eesti`, and nothing else: the two endpoints
  * of the SSO contract at `/mock-sso/`, which the edition's dev default points
  * at (`src/edition.ts`). The state sign-in is a page round trip -- the tab
  * leaves for the broker and comes back to itself -- so the stand-in has to be
@@ -154,6 +159,17 @@ function mockSsoBroker(): Plugin {
 // No framework plugin: lit is plain web components and esbuild compiles the
 // decorators straight from tsconfig.
 export default defineConfig({
+    // Relative, so the same build serves at the root of a host and under a
+    // path such as the rig's /app (index.html, the manifest and the worker
+    // URL are all written relative to the page already).
+    base: './',
+    // The About card's version is package.json's, read here rather than
+    // imported, so the page carries the number without bundling the file.
+    define: {
+        __APP_VERSION__: JSON.stringify(
+            (JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }).version,
+        ),
+    },
     plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin()],
     build: {
         target: 'es2022',

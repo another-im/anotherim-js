@@ -5,6 +5,7 @@ import { encodeAvatar } from '../../state/account-settings.js';
 import { profileSetup, type ProfileSetup } from '../../state/profile-setup.js';
 import { registerSheet } from '../sheets/registry.js';
 import { sharedStyles } from '../shared-styles.js';
+import { t } from '../../i18n/index.js';
 import { formStyles } from '../form-styles.js';
 import '../sheet.js';
 
@@ -114,27 +115,27 @@ export class AimProfileSetup extends LitElement {
     override render() {
         const p = this.#profile;
         if (!p) return nothing;
-        return html`<aim-sheet heading="This is you">
+        return html`<aim-sheet heading=${t('This is you')}>
             <input type="file" accept="image/*" @change=${this.#picked} />
-            <button type="button" class="photo" title="Choose a picture" @click=${this.#choose}>
-                ${p.hasPhoto ? html`<img alt="" src=${p.photoSource} />` : html`<span>No picture</span>`}
+            <button type="button" class="photo" title=${t('Choose a picture')} @click=${this.#choose}>
+                ${p.hasPhoto ? html`<img alt="" src=${p.photoSource} />` : html`<span>${t('No picture')}</span>`}
             </button>
             <div class="photo-actions">
                 <button type="button" class="btn btn--quiet pick" @click=${this.#choose}>
-                    ${p.hasPhoto ? 'Change picture' : 'Choose a picture'}
+                    ${p.hasPhoto ? t('Change picture') : t('Choose a picture')}
                 </button>
                 ${p.hasPhoto
                     ? html`<button type="button" class="btn btn--quiet drop" @click=${() => p.dropPhoto()}>
-                          No picture
+                          ${t('No picture')}
                       </button>`
                     : nothing}
             </div>
             ${p.photoOrigin === 'broker'
-                ? html`<p class="caption centre broker">Your document photo, from the identity documents register.</p>`
+                ? html`<p class="caption centre broker">${t('Your document photo, from the identity documents register.')}</p>`
                 : nothing}
 
             <label class="field">
-                <span>Name</span>
+                <span>${t('Name')}</span>
                 <input
                     type="text"
                     class="name"
@@ -143,7 +144,7 @@ export class AimProfileSetup extends LitElement {
                     @input=${(e: Event) => (p.displayName = (e.target as HTMLInputElement).value)}
                 />
             </label>
-            <p class="caption">As the state's sign-in stated it. Your contacts see this name.</p>
+            <p class="caption">${t("As the state's sign-in stated it. Your contacts see this name.")}</p>
 
             <label class="tick">
                 <input
@@ -152,21 +153,20 @@ export class AimProfileSetup extends LitElement {
                     .checked=${p.listed}
                     @change=${(e: Event) => (p.listed = (e.target as HTMLInputElement).checked)}
                 />
-                <span>List me in the directory</span>
+                <span>${t('List me in the directory')}</span>
             </label>
             <p class="caption">
-                Listed, anyone on this service can find you by name and see your picture. Unlisted, only people you
-                accept can, and others need an invitation from you.
+                ${t('Listed, anyone on this service can find you by name and see your picture. Unlisted, only people you accept can, and others need an invitation from you.')}
             </p>
             ${p.error ? html`<p class="error" role="alert">${p.error}</p>` : nothing}
 
             <div class="actions" slot="actions">
                 <button type="button" class="btn btn--quiet later" ?disabled=${p.busy} @click=${() => this.done()}>
-                    Later
+                    ${t('Later')}
                 </button>
                 <span class="spacer"></span>
                 <button type="button" class="btn save" ?disabled=${p.busy} @click=${() => p.save()}>
-                    ${p.busy ? 'Saving…' : 'Save'}
+                    ${p.busy ? t('Saving…') : t('Save')}
                 </button>
             </div>
         </aim-sheet>`;

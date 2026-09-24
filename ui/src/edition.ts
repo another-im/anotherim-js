@@ -3,7 +3,7 @@
  * `ANOTHER_QT_ESTONIAN` (CMakeLists.txt) as a Vite variable.
  *
  * - **plain** (the default): a Jabber ID and a password, nothing else;
- * - **eesti** (`VITE_EDITION=eesti`, `make build EDITION=eesti`): "Sign in
+ * - **eesti** (`VITE_EDITION=eesti`, which the `-eesti` make targets set): "Sign in
  *   with Estonian ID" through the SSO broker as the only way in (no Jabber ID
  *   form, a custom broker address folded under the button), the Eesti
  *   welcome screen, the profile screen after a state sign-in and the
@@ -45,7 +45,7 @@ export const DEFAULT_BROKER = 'https://sso.gosplan.ee';
 
 /**
  * The dev server's own stand-in broker (`vite.config.ts`, `mockSsoBroker`),
- * which `make dev EDITION=eesti` signs in through unless a broker is named.
+ * which `make dev-eesti` signs in through unless a broker is named.
  */
 export const DEV_BROKER_PATH = '/mock-sso';
 

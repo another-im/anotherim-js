@@ -8,7 +8,7 @@ import { nowUs } from './fixtures.js';
  * The Estonian edition's corner of the mock: the frames the profile screen
  * writes (`vcard get/setName/clearName`, `nick publish`; `avatar publish` is
  * the accounts mock's), and a stranger to meet the contacts-first gate. The
- * broker is not the backend, so it is not here: `make dev EDITION=eesti`
+ * broker is not the backend, so it is not here: `make dev-eesti`
  * signs in through `mock/sso-broker.ts`, which the Vite server answers.
  */
 

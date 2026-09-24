@@ -2,10 +2,13 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { messagePreview, type ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { chatActions, roomStatusLine } from '../state/chat-actions.js';
+import { byPin, chatActions, roomStatusLine } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { shortJid, stamp } from './format.js';
+import { t } from '../i18n/index.js';
+import { icon } from './icon.js';
 import { openMenu } from './menus.js';
+import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './requests-card.js';
@@ -35,6 +38,7 @@ const LONG_PRESS_MS = 500;
 export class AimChatList extends LitElement {
     static override styles = [
         sharedStyles,
+        chatRowStyles,
         css`
             :host {
                 display: flex;
@@ -143,104 +147,11 @@ export class AimChatList extends LitElement {
                 padding: 0;
             }
 
-            .section {
-                padding: 10px var(--gutter) 4px;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-            }
-
-            li button {
-                display: flex;
-                gap: 10px;
-                width: 100%;
-                padding: 9px var(--gutter);
-                text-align: left;
-                align-items: center;
-                border-bottom: var(--hairline-width) solid var(--hairline);
-            }
-
-            li button:hover {
-                background: var(--menu-hover);
-            }
-
-            li[aria-current='true'] button {
+            /* The rows themselves are chat-row-styles.ts, shared with the
+               message hits under them; the open chat's tint is this list's
+               alone. */
+            li[aria-current='true'] button.row {
                 background: var(--selection);
-            }
-
-            /* Spans, so they sit inside a <button>; a block of their own is
-               what lets the ellipsis below apply at all. */
-            .who {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .name {
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            /* The Tk list's room-state styling (ConversationsPage.qml
-               titleColor): a failed join is an error, a room we were
-               dropped from is warned about, one not joined is dimmed, and
-               one on its way in is dimmed and italic. */
-            .name--error {
-                color: var(--negative);
-            }
-
-            .name--disconnected {
-                color: var(--warning);
-            }
-
-            .name--idle,
-            .name--joining {
-                color: var(--text-dim);
-            }
-
-            .name--joining {
-                font-style: italic;
-            }
-
-            .preview {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .side {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-end;
-                gap: 3px;
-                flex: 0 0 auto;
-            }
-
-            .when {
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-            }
-
-            .badge {
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                border-radius: 9px;
-                background: var(--accent);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                display: grid;
-                place-items: center;
-            }
-
-            .badge--mention {
-                background: var(--negative);
             }
 
             .empty {
@@ -310,9 +221,9 @@ export class AimChatList extends LitElement {
             >
                 <aim-avatar style="--size:32px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
                 <span class="state state--${tone}"></span>
-                <span class="sr-only">Accounts</span>
+                <span class="sr-only">${t('Accounts')}</span>
             </button>
-            <span class="heading"><strong>Chats</strong><span>${acc}</span></span>
+            <span class="heading"><strong>${t('Chats')}</strong><span>${acc}</span></span>
         </div>`;
     }
 
@@ -321,27 +232,27 @@ export class AimChatList extends LitElement {
         return html`
             <header>
                 ${this.acc ? this.#title() : nothing}
-                <label class="sr-only" for="chat-filter">Filter conversations</label>
+                <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <input
                     id="chat-filter"
                     class="search"
                     type="search"
-                    placeholder="Search conversations"
+                    placeholder=${t('Search conversations')}
                     .value=${this.filter}
-                    @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+                    @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                     @keydown=${this.#filterKey}
                 />
             </header>
             <div class="scroll">
                 ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
                 ${rows.length
-                    ? html`${this.store && this.filter ? html`<div class="section">Chats</div>` : nothing}
+                    ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul>
                               ${rows.map((c) => this.#row(c))}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
-                      : html`<p class="empty">${this.chats.length ? 'Nothing matches.' : 'No conversations yet.'}</p>`}
+                      : html`<p class="empty">${this.chats.length ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
@@ -360,6 +271,7 @@ export class AimChatList extends LitElement {
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
             <button
+                class="row"
                 @click=${() => {
                     if (this.#swallowClick) {
                         this.#swallowClick = false;
@@ -379,11 +291,17 @@ export class AimChatList extends LitElement {
             >
                 <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                 <span class="who">
-                    <span class="name ${tone}">${name}</span>
+                    <span class="title">
+                        <span class="name ${tone}">${name}</span>
+                        ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
+                    </span>
                     <span class="preview">${preview || c.jid}</span>
                 </span>
                 <span class="side">
-                    <span class="when">${stamp(c.last_activity)}</span>
+                    <span class="marks">
+                        ${c.pinned ? html`<span class="pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
+                        <span class="when">${stamp(c.last_activity)}</span>
+                    </span>
                     ${c.unread
                         ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''}"
                               >${c.unread > 99 ? '99+' : c.unread}</span
@@ -394,11 +312,23 @@ export class AimChatList extends LitElement {
         </li>`;
     }
 
+    /**
+     * With a store the rows are the controller's `visible`, so the keys that
+     * step through the list (`state/keys.ts`) walk the same rows; without one
+     * the list orders and narrows them itself.
+     */
     #filtered(): ChatEntry[] {
-        const rows = this.store ? chatActions(this.store).ordered(this.chats) : this.chats;
+        if (this.store) return chatActions(this.store).visible(this.chats);
         const q = this.filter.trim().toLowerCase();
-        if (!q) return rows;
-        return rows.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        if (!q) return [...this.chats].sort(byPin);
+        return [...this.chats]
+            .sort(byPin)
+            .filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+    }
+
+    #setFilter(text: string) {
+        this.filter = text;
+        if (this.store) chatActions(this.store).setFilter(text);
     }
 
     /** Esc empties the box before it does anything else (`ConversationsPage.qml`). */
@@ -406,7 +336,7 @@ export class AimChatList extends LitElement {
         if (e.key !== 'Escape' || !this.filter) return;
         e.stopPropagation();
         e.preventDefault();
-        this.filter = '';
+        this.#setFilter('');
     };
 
     /** The row menu, `ChatRowMenu.qml`: the room's status under its title. */

@@ -1,6 +1,7 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, Message, MessageContent, StorageStatus } from '../model.js';
-import type { Transport } from '../transport.js';
+import type { ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
+import type { Transport, TransportFiles } from '../transport.js';
+import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
@@ -33,6 +34,10 @@ export class MockTransport implements Transport {
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
+    /** Each account's hand-named TCP endpoint (`host`, `port`, `tls` columns); absent means unset. */
+    #hosts = new Map<string, string>();
+    #ports = new Map<string, number>();
+    #tls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
     #calls = new Map<string, MockCall>();
@@ -41,11 +46,50 @@ export class MockTransport implements Transport {
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
+    /** Whether the pretend server issues FAST tokens; off, `account.linkDevice` fails as it does against one that does not. */
+    #fastTokens: boolean;
+    /** The transfer folder, by path: what `files.put` left and `storage.export` wrote. */
+    #xfer = new Map<string, Uint8Array>();
+    #xferSeq = 0;
 
-    constructor(options: { latencyMs?: number; autoScript?: boolean; storageStatus?: StorageStatus } = {}) {
+    /**
+     * The page's side of the file bridge, in memory. Paths are made up but
+     * behave: `put` is readable by `storage.import`, `storage.export` writes
+     * where `scratch` said, `take` empties the slot.
+     */
+    readonly files: TransportFiles = {
+        put: async (name, bytes) => {
+            const path = `/xfer/${++this.#xferSeq}-${name}`;
+            this.#xfer.set(path, bytes.slice());
+            return path;
+        },
+        scratch: async (name) => `/xfer/${++this.#xferSeq}-${name}`,
+        take: async (path) => {
+            const bytes = this.#xfer.get(path);
+            if (!bytes) throw new Error(`no such file ${path}`);
+            this.#xfer.delete(path);
+            return bytes;
+        },
+    };
+
+    constructor(
+        options: {
+            latencyMs?: number;
+            autoScript?: boolean;
+            storageStatus?: StorageStatus;
+            accounts?: string[];
+            fastTokens?: boolean;
+        } = {},
+    ) {
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
         this.#storageStatus = options.storageStatus ?? 'plaintext';
+        this.#fastTokens = options.fastTokens ?? true;
+        // `accounts: []` is a fresh install, the one the welcome screen is for.
+        if (options.accounts) {
+            this.#accounts = new Set(options.accounts);
+            this.#enabled = new Set(options.accounts);
+        }
     }
 
     /** Move the store's state and tell the UI, as a finished migration would. */
@@ -58,15 +102,19 @@ export class MockTransport implements Transport {
         this.#onFrame = onFrame;
         // The real backend emits for already-known accounts as taco is built,
         // before anyone has asked it anything.
-        this.#later(() => {
-            this.#emit('account', 'Added', { acc: ACCOUNT });
-            this.#emit('account', 'Enabled', { acc: ACCOUNT });
-            this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connecting' });
-        });
-        this.#later(() => {
-            this.#emit('conn', 'State', { acc: ACCOUNT, state: 'connected' });
-            for (const fn of mockStartups()) fn(this.#context('', { acc: ACCOUNT }));
-        }, 400);
+        for (const acc of this.#accounts) {
+            this.#later(() => {
+                this.#emit('account', 'Added', { acc });
+                if (!this.#enabled.has(acc)) return;
+                this.#emit('account', 'Enabled', { acc });
+                this.#emit('conn', 'State', { acc, state: 'connecting' });
+            });
+            this.#later(() => {
+                if (!this.#enabled.has(acc)) return;
+                this.#emit('conn', 'State', { acc, state: 'connected' });
+                for (const fn of mockStartups()) fn(this.#context('', { acc }));
+            }, 400);
+        }
         if (this.#autoScript) {
             this.#later(() => this.#incoming(), 6000);
             this.#later(() => this.#incomingCall(), 20000);
@@ -126,12 +174,89 @@ export class MockTransport implements Transport {
         };
     }
 
+    /*
+     * `account.linkDevice`, in the real backend's words for each refusal. The
+     * real one opens a second session and waits for the server's token; here
+     * the token is minted on the spot, under a user agent id nobody has, and
+     * the URI is the one the QR code shows. Nothing is remembered about it:
+     * `addFromUri` takes any well-formed link, as the real one stores what it
+     * is given and finds out on connect.
+     */
+    #linkDevice(acc: string): DeviceLink {
+        if (!this.#accounts.has(acc)) throw new Error(`Account doesn't exist: ${acc}`);
+        if (!this.#passwords.get(acc)) throw new Error('Account holds no password: linking a device needs one');
+        if (!this.#fastTokens) {
+            throw new Error(
+                'the server offers no FAST token for HT-SHA-256-NONE (XEP-0484); the device cannot be linked this way',
+            );
+        }
+        const bytes = crypto.getRandomValues(new Uint8Array(48));
+        const hex = [...bytes.subarray(32)].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const link = {
+            jid: acc,
+            token: btoa(String.fromCharCode(...bytes.subarray(0, 32))),
+            // A UUID's shape, as the real backend's GenUserAgentId makes it;
+            // not `crypto.randomUUID`, which an insecure dev origin lacks.
+            ua: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
+            mech: 'HT-SHA-256-NONE',
+            ws: this.#websocketUrls.get(acc) ?? '',
+        };
+        return { ...link, uri: deviceLoginUri(link) };
+    }
+
+    /*
+     * `account.addFromUri`: the linked-device add. The account holds no
+     * password -- the token stands in for it -- and its `websocket_url` is
+     * the link's `ws`. Refusals are `LoginUri parse`'s, word for word, so a
+     * sheet tested here says the same against the real backend.
+     */
+    #addFromUri(text: string): string {
+        const uri = parseXmppUri(text);
+        if (!uri) throw new Error('not an xmpp: URI');
+        if (uri.action !== 'login') {
+            throw new Error(`not a device sign-in link (query type is "${uri.action}", not login)`);
+        }
+        if (!uri.jid.includes('@')) throw new Error('the link names no account');
+        for (const key of ['token', 'ua', 'mech']) {
+            if (!uri.params[key]) throw new Error(`the link is missing its ${key}`);
+        }
+        const acc = uri.jid;
+        this.#accounts.add(acc);
+        this.#passwords.delete(acc);
+        this.#storeAccountFields(acc, { websocket_url: uri.params.ws ?? '' });
+        this.#emit('account', 'Added', { acc });
+        return acc;
+    }
+
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
     #storeAccountFields(acc: string, args: Args): void {
-        if (!('websocket_url' in args)) return;
-        const url = String(args.websocket_url ?? '').trim();
-        if (url) this.#websocketUrls.set(acc, url);
-        else this.#websocketUrls.delete(acc);
+        if ('websocket_url' in args) {
+            const url = String(args.websocket_url ?? '').trim();
+            if (url) this.#websocketUrls.set(acc, url);
+            else this.#websocketUrls.delete(acc);
+        }
+        if ('host' in args) {
+            const host = String(args.host ?? '').trim();
+            if (host) this.#hosts.set(acc, host);
+            else this.#hosts.delete(acc);
+        }
+        if ('port' in args) {
+            // `account.tcl` refuses anything but 1..65535 or ""; the mock
+            // does the same, so a bad port is caught here and not there.
+            const raw = args.port;
+            if (raw === '' || raw === null || raw === undefined) this.#ports.delete(acc);
+            else {
+                const n = Number(raw);
+                if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`Invalid port: ${String(raw)}`);
+                this.#ports.set(acc, n);
+            }
+        }
+        if ('tls' in args) {
+            const tls = String(args.tls ?? '');
+            if (tls !== '' && tls !== 'starttls' && tls !== 'direct') throw new Error(`Invalid tls: ${tls} (starttls or direct)`);
+            if (tls) this.#tls.set(acc, tls);
+            else this.#tls.delete(acc);
+        }
     }
 
     #call(module: string, method: string, args: Args): JsonValue | typeof UNIMPLEMENTED {
@@ -165,6 +290,10 @@ export class MockTransport implements Transport {
                     resource: 'web',
                     password: this.#passwords.get(acc) ?? '',
                     websocket_url: this.#websocketUrls.get(acc) ?? '',
+                    // As `tackyd-json` encodes the row: the port a number or null.
+                    host: this.#hosts.get(acc) ?? '',
+                    port: this.#ports.get(acc) ?? null,
+                    tls: this.#tls.get(acc) ?? '',
                 };
             case 'account.add':
                 this.#accounts.add(acc);
@@ -175,6 +304,10 @@ export class MockTransport implements Transport {
             case 'account.set':
                 this.#storeAccountFields(acc, args);
                 return null;
+            case 'account.linkDevice':
+                return this.#linkDevice(acc) as unknown as JsonValue;
+            case 'account.addFromUri':
+                return this.#addFromUri(String(args.uri ?? ''));
             case 'account.enable':
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
@@ -231,6 +364,69 @@ export class MockTransport implements Transport {
                 this.#storageStatus = 'plaintext';
                 return null;
 
+            /*
+             * The backup file, in `storage.tcl`'s words: a locked store has no
+             * key to read its files with, and a restore wants a fresh install
+             * -- plaintext, no accounts -- and leaves it encrypted under the
+             * backup's passphrase. The "file" is JSON in the transfer folder,
+             * which stands in for the crate's format well enough to be refused
+             * as "not a backup" when it is something else.
+             */
+            case 'storage.export': {
+                if (this.#storageStatus === 'locked') throw new Error('storage is locked');
+                const format = String(args.format ?? 'sealed');
+                if (format !== 'sealed' && format !== 'plain') throw new Error('format must be sealed or plain');
+                const passphrase = String(args.passphrase ?? '');
+                if (format === 'sealed' && !passphrase) throw new Error('passphrase must not be empty');
+                const path = String(args.path ?? '');
+                if (!path) throw new Error('path must not be empty');
+                const accounts = [...this.#accounts];
+                const entries = [{ name: 'accounts.db', size: 40960 }, ...accounts.map((a) => ({ name: `${a}.aps`, size: 262144 }))];
+                const file: MockBackup = {
+                    aimbak: format === 'sealed' ? 2 : 0,
+                    format: format === 'sealed' ? 'pie-sealed' : 'pie',
+                    created: Math.floor(Date.now() / 1000),
+                    passphrase: format === 'sealed' ? passphrase : '',
+                    passwords: args.passwords !== false,
+                    accounts,
+                    entries,
+                };
+                const bytes = new TextEncoder().encode(
+                    format === 'plain' ? `<?xml version='1.0'?><!--mock-->${JSON.stringify(file)}` : JSON.stringify(file),
+                );
+                this.#xfer.set(path, bytes);
+                const summary = { bytes: bytes.byteLength, accounts, entries };
+                this.#emit('storage', 'Exported', { bytes: summary.bytes, entries: entries.length, accounts, format });
+                return summary as unknown as JsonValue;
+            }
+            case 'storage.inspectBackup': {
+                const file = this.#backupAt(String(args.path ?? ''));
+                return {
+                    version: file.aimbak,
+                    created: file.created,
+                    entries: file.aimbak === 1 ? file.entries.length : file.accounts.length,
+                    encrypted: file.aimbak !== 0,
+                    format: file.format,
+                };
+            }
+            case 'storage.import': {
+                if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
+                if (this.#accounts.size) throw new Error('storage already has accounts');
+                const passphrase = String(args.passphrase ?? '');
+                if (!passphrase) throw new Error('passphrase must not be empty');
+                if ('pin' in args && !String(args.pin ?? '')) throw new Error('pin must not be empty');
+                const file = this.#backupAt(String(args.path ?? ''));
+                if (file.aimbak !== 0 && file.passphrase !== passphrase) throw new Error('incorrect passphrase');
+                for (const a of file.accounts) {
+                    this.#accounts.add(a);
+                    this.#enabled.add(a);
+                }
+                this.#storageStatus = 'unlocked';
+                const bytes = this.#xfer.get(String(args.path))?.byteLength ?? 0;
+                this.#emit('storage', 'Imported', { accounts: file.accounts });
+                return { bytes, accounts: file.accounts, entries: file.entries } as unknown as JsonValue;
+            }
+
             case 'chatlist.get':
                 return this.#sortedChats() as unknown as JsonValue;
             case 'roster.get':
@@ -245,7 +441,11 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'message.send':
-                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') });
+                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') }, {
+                    ...(args.thread ? { thread: String(args.thread) } : {}),
+                    ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
+                    ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
+                });
                 return null;
 
             /*
@@ -453,7 +653,7 @@ export class MockTransport implements Transport {
     // -- the moving parts ----------------------------------------------
 
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
-    #outgoing(jid: string, content: MessageContent): void {
+    #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}): void {
         const timestamp = nowUs();
         const row: Message = {
             timestamp,
@@ -464,7 +664,9 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             server_status: 'pending',
+            own_id: `own-${timestamp}`,
             content,
+            ...extra,
         };
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 0);
@@ -620,6 +822,7 @@ export class MockTransport implements Transport {
                 unread_mentions: 0,
                 approved: true,
                 groups: [],
+                pinned: 0,
             };
             this.#chats.push(chat);
         }
@@ -627,6 +830,24 @@ export class MockTransport implements Transport {
         chat.last_message = tail;
         chat.unread += unread;
         this.#emit('chatlist', 'Item', { acc: ACCOUNT, item: chat as unknown as JsonValue });
+    }
+
+    /** The backup at a transfer path, or the crate's refusals. */
+    #backupAt(path: string): MockBackup {
+        const bytes = this.#xfer.get(path);
+        if (!bytes) throw new Error(`${path}: no such file`);
+        let file: Partial<MockBackup> | null = null;
+        try {
+            // A plain document is the JSON behind an XML prologue, as far as the mock goes.
+            const text = new TextDecoder().decode(bytes).replace(/^<\?xml[^>]*>(<!--mock-->)?/, '');
+            file = JSON.parse(text) as Partial<MockBackup>;
+        } catch {
+            file = null;
+        }
+        if (!file || ![0, 1, 2].includes(file.aimbak as number) || !Array.isArray(file.accounts)) {
+            throw new Error('not a backup: neither a sealed file nor an XML document');
+        }
+        return file as MockBackup;
     }
 
     #sortedChats(): ChatEntry[] {
@@ -654,6 +875,21 @@ export class MockTransport implements Transport {
 }
 
 const UNIMPLEMENTED = Symbol('unimplemented');
+
+/**
+ * What the mock writes for a backup: enough to inspect, refuse and restore.
+ * `aimbak` is the crate's version: 2 sealed, 0 a plain document (1 is the
+ * 0.3.x file, which the mock never writes but would inspect).
+ */
+interface MockBackup {
+    aimbak: 0 | 1 | 2;
+    format: 'aimbak1' | 'pie-sealed' | 'pie';
+    created: number;
+    passphrase: string;
+    passwords: boolean;
+    accounts: string[];
+    entries: Array<{ name: string; size: number }>;
+}
 
 /** One scripted call and, once media is up, the peer that answers it. */
 interface MockCall {

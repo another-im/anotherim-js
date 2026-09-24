@@ -1,7 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { menuItems } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -10,11 +12,11 @@ import './sheet.js';
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
-    if (subscription === 'both') return "You can each see the other's status.";
-    if (subscription === 'to') return 'You see their status. They cannot see yours.';
-    if (subscription === 'from') return 'They see your status. You cannot see theirs.';
-    if (ask === 'subscribe') return 'Waiting for them to approve your request.';
-    return "Neither of you can see the other's status.";
+    if (subscription === 'both') return t("You can each see the other's status.");
+    if (subscription === 'to') return t('You see their status. They cannot see yours.');
+    if (subscription === 'from') return t('They see your status. You cannot see theirs.');
+    if (ask === 'subscribe') return t('Waiting for them to approve your request.');
+    return t("Neither of you can see the other's status.");
 }
 
 /**
@@ -131,25 +133,25 @@ export class AimContactDetails extends LitElement {
         // refuses strangers (docs/discovery.md); asking is the one thing to
         // do here until they answer.
         const canAsk = subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
-        return html`<aim-sheet heading="Contact details">
+        return html`<aim-sheet heading=${t('Contact details')}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
             <section class="card">
                 <div class="fact">
-                    <span>XMPP address</span>
+                    <span>${t('XMPP address')}</span>
                     <strong class="jid">${this.jid}</strong>
                 </div>
                 <div class="fact">
-                    <span>Name</span>
-                    <strong class="name ${name ? '' : 'unset'}">${name || 'Not set'}</strong>
+                    <span>${t('Name')}</span>
+                    <strong class="name ${name ? '' : 'unset'}">${name || t('Not set')}</strong>
                 </div>
                 <div class="rule"></div>
                 <div class="fact">
-                    <strong class="standing">${rostered ? 'In your contacts' : 'Not in your contacts'}</strong>
+                    <strong class="standing">${rostered ? t('In your contacts') : t('Not in your contacts')}</strong>
                     <p class="caption sharing">
                         ${rostered
                             ? sharingNote(subscription, ask)
-                            : 'You have a conversation with them but have never added them.'}
+                            : t('You have a conversation with them but have never added them.')}
                     </p>
                 </div>
                 ${canAsk
@@ -157,24 +159,37 @@ export class AimContactDetails extends LitElement {
                           class="btn request"
                           @click=${() => chatActions(this.store).addContact(this.acc, this.jid, name)}
                       >
-                          ${rostered ? 'Ask to see their status' : 'Send contact request'}
+                          ${rostered ? t('Ask to see their status') : t('Send contact request')}
                       </button>`
                     : nothing}
             </section>
 
+            ${this.#actions()}
+
             <section class="card">
-                <h3>Their devices</h3>
-                <p class="caption">Compare a key with them over another channel before trusting it.</p>
+                <h3>${t('Their devices')}</h3>
+                <p class="caption">${t('Compare a key with them over another channel before trusting it.')}</p>
                 <aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
 
             <section class="card">
-                <h3>This device</h3>
+                <h3>${t('This device')}</h3>
                 ${this.ownFingerprint
                     ? html`<aim-fingerprint .value=${this.ownFingerprint}></aim-fingerprint>`
-                    : html`<p class="caption">This device gets its key once the account has connected.</p>`}
+                    : html`<p class="caption">${t('This device gets its key once the account has connected.')}</p>`}
             </section>
         </aim-sheet>`;
+    }
+
+    /** What features offer to do with this contact (`contribute('contact-details', …)`): "Send money…", say. */
+    #actions() {
+        const items = menuItems('contact-details', { acc: this.acc, jid: this.jid }, this.store);
+        if (!items.length) return nothing;
+        return html`<section class="card actions">
+            ${items.map(
+                (i) => html`<button class="btn btn--quiet action" ?disabled=${i.disabled} @click=${() => i.run()}>${i.label}</button>`,
+            )}
+        </section>`;
     }
 }
 

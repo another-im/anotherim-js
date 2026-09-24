@@ -1,8 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Store } from '../state/store.js';
+import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
+import { t } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -103,6 +104,55 @@ export class AimCallView extends LitElement {
                 color: var(--negative);
             }
 
+            /* The verdict and the SAS (state/calls.ts): the lock's word, then
+               the seven emoji with their names under them, and the sentence
+               that says what to do with them. */
+            .verdict {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                margin-top: 6px;
+                font-size: var(--font-size-small);
+                color: var(--positive);
+            }
+
+            .verdict--unverified {
+                color: var(--warning);
+            }
+
+            .verdict--untrusted {
+                color: var(--negative);
+            }
+
+            .sas {
+                display: flex;
+                justify-content: center;
+                gap: 10px;
+                margin-top: 10px;
+            }
+
+            .sas span {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                font-size: 28px;
+                line-height: 1.1;
+            }
+
+            .sas small {
+                font-size: var(--font-size-tiny, 11px);
+                color: var(--text-dim);
+            }
+
+            .compare {
+                margin-top: 6px;
+                max-width: 36ch;
+                text-align: center;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
             .why {
                 color: var(--warning);
                 font-size: var(--font-size-small);
@@ -161,6 +211,8 @@ export class AimCallView extends LitElement {
     @property() sid = '';
 
     @state() private call: Call | null = null;
+    /** The peer's `callable` as the list has it now; "Call again" hangs on it. */
+    @state() private callable = false;
     @state() private devices!: DevicesState;
     @state() private tick = 0;
 
@@ -172,11 +224,8 @@ export class AimCallView extends LitElement {
         super.connectedCallback();
         const d = callDevices(this.store);
         this.devices = d.state;
-        this.call = this.store.state.calls[this.sid] ?? null;
-        this.#unsubscribe = [
-            d.subscribe((s) => (this.devices = s)),
-            this.store.subscribe((s) => (this.call = s.calls[this.sid] ?? null)),
-        ];
+        this.#read(this.store.state);
+        this.#unsubscribe = [d.subscribe((s) => (this.devices = s)), this.store.subscribe((s) => this.#read(s))];
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
         void d.refresh();
@@ -219,9 +268,41 @@ export class AimCallView extends LitElement {
             <span class="peer" title=${c.peer}>${c.peer}</span>
             <div class="status ${c.state === 'failed' ? 'status--failed' : ''}">${callWindowStatus(c)}</div>
             ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
+            ${terminal ? nothing : this.#security(c)}
             ${terminal ? nothing : this.#devices(c)}
             <div class="buttons">${this.#buttons(c, terminal)}</div>
         `;
+    }
+
+    /**
+     * What the call's security amounts to, in words and pictures. The lock's
+     * word says how the peer's DTLS fingerprint reached us -- sealed with an
+     * OMEMO key the user trusts, with one not yet verified, or not sealed at
+     * all -- and the emoji are the short authentication string both ends
+     * derive from the two fingerprints: read aloud and compared, they catch
+     * a fingerprint swapped on the way whatever the seal.
+     */
+    #security(c: Call) {
+        const verdict =
+            c.encryption !== 'omemo'
+                ? nothing
+                : c.trust === 'trusted'
+                  ? html`<div class="verdict">${icon('lock', 14)} ${t('Verified with a trusted OMEMO key')}</div>`
+                  : c.trust === 'undecided'
+                    ? html`<div class="verdict verdict--unverified">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is not verified yet')}</div>`
+                    : html`<div class="verdict verdict--untrusted">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is {trust}', { trust: c.trust || t('of unknown trust') })}</div>`;
+        if (!c.sas.length) return verdict;
+        return html`${verdict}
+            <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}>
+                ${c.sas.map((e) => html`<span>${e.emoji}<small>${e.name}</small></span>`)}
+            </div>
+            <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>`;
+    }
+
+    #read(s: AppState) {
+        const c = s.calls[this.sid] ?? null;
+        this.call = c;
+        this.callable = c ? this.store.peerCallable(c.acc, c.peer) : false;
     }
 
     /**
@@ -235,7 +316,7 @@ export class AimCallView extends LitElement {
         const cameraRow = c.video || camera.devices.length > 0;
         return html`<div class="devices">
             <aim-audio-level-row
-                label="Microphone"
+                label=${t('Microphone')}
                 liveIcon="mic"
                 mutedIcon="micOff"
                 .devices=${capture.devices}
@@ -249,7 +330,7 @@ export class AimCallView extends LitElement {
                 @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('capture', e.detail.id)}
             ></aim-audio-level-row>
             <aim-audio-level-row
-                label="Speaker"
+                label=${t('Speaker')}
                 .devices=${playback.devices}
                 .deviceId=${playback.id}
                 .volume=${playback.volume}
@@ -262,7 +343,7 @@ export class AimCallView extends LitElement {
             ></aim-audio-level-row>
             ${cameraRow
                 ? html`<aim-audio-level-row
-                      label="Camera"
+                      label=${t('Camera')}
                       liveIcon="videoCam"
                       .devices=${camera.devices}
                       .deviceId=${camera.id}
@@ -278,20 +359,20 @@ export class AimCallView extends LitElement {
     #buttons(c: Call, terminal: boolean) {
         const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
         return html`
-            ${terminal ? this.#button('again', 'call', 'Call again', 'positive') : nothing}
+            ${terminal && this.callable ? this.#button('again', 'call', t('Call again'), 'positive') : nothing}
             ${!terminal && c.video
                 ? this.#button(
                       'camera',
                       c.cameraOff ? 'videoCamOff' : 'videoCam',
-                      c.cameraOff ? 'Camera on' : 'Camera off',
+                      c.cameraOff ? t('Camera on') : t('Camera off'),
                       c.cameraOff ? '' : 'positive',
                   )
                 : nothing}
             ${terminal
-                ? this.#button('dismiss', 'close', 'Close', '')
+                ? this.#button('dismiss', 'close', t('Close'), '')
                 : ringingIn
-                  ? this.#button('reject', 'callEnd', 'Decline', 'negative')
-                  : this.#button('hangup', 'callEnd', 'Hang up', 'negative')}
+                  ? this.#button('reject', 'callEnd', t('Decline'), 'negative')
+                  : this.#button('hangup', 'callEnd', t('Hang up'), 'negative')}
         `;
     }
 
@@ -314,17 +395,17 @@ export class AimCallView extends LitElement {
 export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'>, now = Date.now()): string {
     switch (c.state) {
         case 'calling':
-            return 'Calling…';
+            return t('Calling…');
         case 'ringing':
-            return c.direction === 'incoming' ? 'Incoming call' : 'Ringing…';
+            return c.direction === 'incoming' ? t('Incoming call') : t('Ringing…');
         case 'connecting':
-            return 'Connecting…';
+            return t('Connecting…');
         case 'active':
-            return c.startedAt ? `Connected · ${duration(now - c.startedAt)}` : 'Connected';
+            return c.startedAt ? t('Connected · {time}', { time: duration(now - c.startedAt) }) : t('Connected');
         case 'ended':
-            return 'Call ended';
+            return t('Call ended');
         case 'failed':
-            return 'Call failed';
+            return t('Call failed');
     }
 }
 

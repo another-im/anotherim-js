@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { displayFormCache } from '../state/forms.js';
@@ -86,10 +87,10 @@ export class AimFindPeopleSheet extends LitElement {
         const search = this.#search!;
         const dirs = search.directories;
         const { form, media } = this.#display(s.form);
-        return html`<aim-sheet heading="Find people">
+        return html`<aim-sheet heading=${t('Find people')}>
             ${dirs.length > 1
                 ? html`<label class="field">
-                      <span>Directory</span>
+                      <span>${t('Directory')}</span>
                       <select
                           id="directory"
                           @change=${(e: Event) => search.selectService((e.target as HTMLSelectElement).value)}
@@ -100,7 +101,7 @@ export class AimFindPeopleSheet extends LitElement {
                 : nothing}
             ${s.servicesKnown && !dirs.length
                 ? html`<p class="caption no-directory">
-                      This service has no directory. Ask for an invitation, or type an address under New chat.
+                      ${t('This service has no directory. Ask for an invitation, or type an address under New chat.')}
                   </p>`
                 : nothing}
             ${form
@@ -112,16 +113,16 @@ export class AimFindPeopleSheet extends LitElement {
                               search.search(e.detail.values)}
                       ></aim-data-form>
                       <div class="search-row">
-                          ${s.busy ? html`<span class="busy">Searching…</span>` : nothing}
-                          <button class="btn search" ?disabled=${s.busy} @click=${this.#submit}>Search</button>
+                          ${s.busy ? html`<span class="busy">${t('Searching…')}</span>` : nothing}
+                          <button class="btn search" ?disabled=${s.busy} @click=${this.#submit}>${t('Search')}</button>
                       </div>`
                 : s.service && s.busy
-                  ? html`<p class="caption">Asking ${s.service}…</p>`
+                  ? html`<p class="caption">${t('Asking {service}…', { service: s.service })}</p>`
                   : nothing}
             ${s.error ? html`<p class="error">${s.error}</p>` : nothing}
             ${s.searched && !s.results.length
                 ? html`<p class="caption no-results">
-                      Nobody by that name is listed. They may be unlisted: ask them for an invitation.
+                      ${t('Nobody by that name is listed. They may be unlisted: ask them for an invitation.')}
                   </p>`
                 : nothing}
             ${s.results.length
@@ -135,7 +136,7 @@ export class AimFindPeopleSheet extends LitElement {
                 <li>
                     <button class="pick invite" @click=${() => this.#elsewhere('invite', {})}>
                         ${icon('qrCode')}
-                        <span class="two"><span class="l1">Invite someone in person…</span></span>
+                        <span class="two"><span class="l1">${t('Invite someone in person…')}</span></span>
                     </button>
                 </li>
                 ${search.gateways.map((g) => this.#gateway(g))}
@@ -158,7 +159,7 @@ export class AimFindPeopleSheet extends LitElement {
     }
 
     #gateway(g: Service) {
-        const label = g.type === 'telegram' ? 'Telegram: link your account…' : `${g.name || g.jid} gateway…`;
+        const label = g.type === 'telegram' ? t('Telegram: link your account…') : t('{name} gateway…', { name: g.name || g.jid });
         return html`<li>
             <button
                 class="pick gateway"

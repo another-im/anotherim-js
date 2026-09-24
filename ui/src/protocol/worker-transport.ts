@@ -1,14 +1,15 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
 import { parseInbound } from './frames.js';
 import { encodeFrame, FrameReader } from './lenpipe.js';
-import type { Transport } from './transport.js';
+import type { Transport, TransportFiles } from './transport.js';
 
 /**
- * Frames to and from Tacky running under Emscripten in a Web Worker -- the
- * third embedding of the backend, beside `libtacky.a` in another-im-qt and the
- * `tackyd-json` child process in anotherim-gtk.
+ * Frames to and from Tacky running under Emscripten in a Web Worker -- one
+ * embedding of the backend beside `libtacky.a` (another-im-qt, the Tauri
+ * shell) and the `tackyd-json` daemon on a server.
  *
- * The worker is `ui/public/tacky/tacky-worker.js`, and the backend behind it
+ * The worker is `worker/web/tacky-worker.js` (copied to `dist/web/tacky/` by
+ * `make web`), and the backend behind it
  * is `another-tacky/bin/tackyd-embed.tcl` -- the same entry point the Qt
  * client's linked copy uses, sourced unchanged. The contract:
  *
@@ -16,7 +17,12 @@ import type { Transport } from './transport.js';
  * - every other message is `{type: 'frame', data: <lenpipe text>}`;
  * - a fatal error is `{type: 'fatal', message}`, after which nothing arrives;
  * - `{type: 'stop'}` asks for a clean shutdown, answered with
- *   `{type: 'stopped'}`.
+ *   `{type: 'stopped'}`;
+ * - `{type: 'file', id, op, ...}` moves a file across (`TransportFiles`):
+ *   `put {name, data}` and `scratch {name}` answer `{path}`, `take {path}`
+ *   answers `{data}`, any of them `{error}` instead. The worker's tree is
+ *   Emscripten's, which the page cannot see, and a `File` picked in the page
+ *   has no path the backend could open -- this is how a backup gets in and out.
  *
  * Messages may batch, so the reader is incremental.
  */
@@ -29,6 +35,19 @@ export class WorkerTransport implements Transport {
     #reader = new FrameReader();
     #onFrame: ((frame: InboundFrame) => void) | null = null;
     #stopped: (() => void) | null = null;
+    #fileSeq = 0;
+    #fileWaits = new Map<number, { resolve: (msg: FileReply) => void; reject: (err: Error) => void }>();
+
+    readonly files: TransportFiles = {
+        put: async (name, bytes) => {
+            // A copy, so the caller's buffer survives the transfer.
+            const data = bytes.slice().buffer;
+            const reply = await this.#file({ op: 'put', name, data }, [data]);
+            return reply.path ?? '';
+        },
+        scratch: async (name) => (await this.#file({ op: 'scratch', name })).path ?? '',
+        take: async (path) => new Uint8Array((await this.#file({ op: 'take', path })).data ?? new ArrayBuffer(0)),
+    };
 
     constructor(url: URL) {
         this.#url = url;
@@ -64,6 +83,9 @@ export class WorkerTransport implements Transport {
                     case 'frame':
                         this.#onFrames(msg.data ?? '');
                         break;
+                    case 'file':
+                        this.#onFile(msg as unknown as FileReply);
+                        break;
                     default:
                         break;
                 }
@@ -97,6 +119,26 @@ export class WorkerTransport implements Transport {
         this.#worker = null;
         this.#onFrame = null;
         this.#stopped = null;
+        for (const w of this.#fileWaits.values()) w.reject(new Error('the backend worker stopped'));
+        this.#fileWaits.clear();
+    }
+
+    #file(msg: { op: string; name?: string; path?: string; data?: ArrayBuffer }, transfer: Transferable[] = []): Promise<FileReply> {
+        const worker = this.#worker;
+        if (!worker) return Promise.reject(new Error('the backend worker is not running'));
+        const id = ++this.#fileSeq;
+        return new Promise<FileReply>((resolve, reject) => {
+            this.#fileWaits.set(id, { resolve, reject });
+            worker.postMessage({ type: 'file', id, ...msg }, transfer);
+        });
+    }
+
+    #onFile(msg: FileReply): void {
+        const wait = this.#fileWaits.get(msg.id);
+        if (!wait) return;
+        this.#fileWaits.delete(msg.id);
+        if (msg.error) wait.reject(new Error(msg.error));
+        else wait.resolve(msg);
     }
 
     #onFrames(data: string): void {
@@ -104,4 +146,12 @@ export class WorkerTransport implements Transport {
             this.#onFrame?.(parseInbound(text));
         }
     }
+}
+
+/** The worker's answer to one file message. */
+interface FileReply {
+    id: number;
+    path?: string;
+    data?: ArrayBuffer;
+    error?: string;
 }

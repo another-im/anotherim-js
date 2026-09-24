@@ -28,12 +28,12 @@
  *
  * There is no `load` here and there never will be: the Makefile configures Tcl
  * with --disable-load, and a wasm binary is one module. So rather than
- * registering a static package and reaching it through `load {} Axst`, the
+ * registering a static package and reaching it through `load {} Aps`, the
  * init function is simply called -- it ends in `Tcl_PkgProvide`, which is all
- * `package require axst` needs to be satisfied. One fewer moving part, and the
+ * `package require aps` needs to be satisfied. One fewer moving part, and the
  * failure mode is a link error instead of a runtime one.
  */
-extern int Axst_Init(Tcl_Interp *);
+extern int Aps_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
 extern int Aomemo_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
@@ -42,7 +42,7 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "axst", Axst_Init },
+    { "aps", Aps_Init },
     { "axs", Axs_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an

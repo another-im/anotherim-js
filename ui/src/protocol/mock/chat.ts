@@ -36,7 +36,10 @@ function around(all: Message[], date: number, limit: number) {
 }
 
 mockHandler('message.history', (args, ctx) => {
-    const all = rows(ctx);
+    // The XEP-0201 scope, as the store pages it: absent every row, "" the
+    // timeline, an id one thread.
+    const all =
+        args.thread === undefined ? rows(ctx) : rows(ctx).filter((m) => (m.thread ?? '') === String(args.thread));
     const limit = Number(args.limit ?? 50);
     if (args.before !== undefined) {
         const older = all.filter((m) => m.timestamp < Number(args.before));
@@ -55,6 +58,34 @@ mockHandler('message.gotoReply', (args, ctx) => {
     const target = all.find((m) => m.own_id && m.own_id === args.reply_id);
     if (!target) return { messages: [], anchor: '' };
     return around(all, target.timestamp, Number(args.limit ?? 50));
+});
+
+/** `message threads`: the chat's threads, newest activity first, roots resolved by own_id. */
+mockHandler('message.threads', (_args, ctx) => {
+    const all = rows(ctx);
+    const byThread = new Map<string, Message[]>();
+    for (const m of all) if (m.thread) (byThread.get(m.thread) ?? byThread.set(m.thread, []).get(m.thread)!).push(m);
+    return [...byThread.entries()]
+        .map(([thread, ms]) => {
+            const root = all.find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread);
+            return {
+                thread,
+                parent: ms[0]?.thread_parent ?? '',
+                count: ms.length,
+                first_ts: ms[0]!.timestamp,
+                last_ts: ms.at(-1)!.timestamp,
+                root_ts: root?.timestamp ?? 0,
+                ...(root ? { root } : {}),
+            };
+        })
+        .sort((a, b) => b.last_ts - a.last_ts) as unknown as JsonValue;
+});
+
+/** `message threadId`: the id a reply would name (THREADS.md §2), and the row's own thread. */
+mockHandler('message.threadId', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    if (!m) return { thread: '', parent: '' };
+    return { thread: m.server_id || m.origin_id || m.own_id || `mock-${m.timestamp}`, parent: m.thread ?? '' };
 });
 
 mockHandler('message.cancel', () => null);
@@ -159,6 +190,10 @@ function sentAgain(args: Record<string, unknown>, ctx: MockContext) {
 mockHandler('message.resend', sentAgain);
 mockHandler('message.retryUpload', sentAgain);
 
+function forwardName(jid: string): string {
+    return ROSTER.find((r) => r.jid === jid)?.name || jid;
+}
+
 /** Stored in the target with the forward header, as tacky's `forward` does. */
 mockHandler('message.forward', (args, ctx) => {
     const m = row(ctx, args.timestamp);
@@ -174,7 +209,10 @@ mockHandler('message.forward', (args, ctx) => {
         reply_to_ts: 0,
         reactions: {},
         server_status: '',
-        forward_author: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0],
+        // As tacky flattens the header: the roster name when it has one,
+        // else the JID again, with the JID on its own beside it.
+        forward_author: forwardName(m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!),
+        forward_from: m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!,
         forward_date: Math.floor(m.timestamp / 1_000_000),
         content: m.content,
     };

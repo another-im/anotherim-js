@@ -9,7 +9,6 @@ import { Observable } from './observable.js';
 export const AUTOFETCH = 'attachment_autofetch';
 export const AUTOFETCH_MAX = 'attachment_autofetch_max';
 export const CHAT_AVATARS = 'chat_avatars';
-export const MEDIA_BACKEND = 'media_backend';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -19,7 +18,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
     [CHAT_AVATARS]: '1',
-    [MEDIA_BACKEND]: '',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -27,13 +25,10 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
 
 const KEYS = Object.keys(DEFAULTS);
 
-/** The media backends a build may carry, plus "" for tacky's own choice. */
-export const MEDIA_BACKENDS = ['', 'rtc', 'webrtc'] as const;
-
 /**
- * What Preferences shows beyond the settings themselves -- which media
- * backend is running now, where the log goes, whether this backend has
- * native loggers at all -- and the log wiring `AppController` does: the
+ * What Preferences shows beyond the settings themselves -- where the log
+ * goes, whether this backend has native loggers at all -- and the log wiring
+ * `AppController` does: the
  * three log switches are pushed to the backend when the store opens and
  * again whenever one changes.
  *
@@ -42,7 +37,6 @@ export const MEDIA_BACKENDS = ['', 'rtc', 'webrtc'] as const;
  */
 export class Preferences extends Observable {
     #store: Store;
-    #activeMediaBackend = '';
     #logPath = '';
     /** null until asked; false where `log getnativelevel` errors (no native loggers). */
     #nativeLogs: boolean | null = null;
@@ -65,20 +59,11 @@ export class Preferences extends Observable {
 
     /** A setting's value, or tacky's default for one never written. */
     get(key: string): string {
-        const s = this.#store.settings;
-        // `media_backend` is the one key where "" is a real value (automatic).
-        if (key === MEDIA_BACKEND) return s.has(key) ? s.get(key) : '';
-        return s.get(key, DEFAULTS[key] ?? '');
+        return this.#store.settings.get(key, DEFAULTS[key] ?? '');
     }
 
     set(key: string, value: string): void {
-        if (key === MEDIA_BACKEND && !(MEDIA_BACKENDS as readonly string[]).includes(value)) return;
         this.#store.settings.set(key, value);
-    }
-
-    /** What the setting resolved to, which only the backend knows; "" when it did not say. */
-    get activeMediaBackend(): string {
-        return this.#activeMediaBackend;
     }
 
     /** The file the log is written to, or "" when it goes to stderr only. */
@@ -99,13 +84,6 @@ export class Preferences extends Observable {
         this.#applyLogLevel();
         this.#applyLogNative();
         this.changed();
-        api.mediaBackend().then(
-            (name) => {
-                this.#activeMediaBackend = typeof name === 'string' ? name : '';
-                this.changed();
-            },
-            () => undefined,
-        );
         api.logGetNativeLevel().then(
             () => {
                 this.#nativeLogs = true;

@@ -9,10 +9,23 @@ import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
+import { threads } from '../state/threads.js';
+import { payments } from '../state/payments.js';
 import type { PendingUpload } from '../state/uploads.js';
-import { QUICK_REACTIONS, canResendPlain, canRetry, retry, viewXml } from './chat-actions.js';
+import {
+    QUICK_REACTIONS,
+    canDelete,
+    canEdit,
+    canResendPlain,
+    canRetry,
+    confirmDelete,
+    newestOwnEditable,
+    retry,
+    viewXml,
+} from './chat-actions.js';
 import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
-import { asDate, shortJid } from './format.js';
+import { asDate, dayLabel, shortJid } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -21,10 +34,13 @@ import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
+import './muc3-notice.js';
+import './payment-sheet.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './message-row.js';
+import './thread-pane.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -50,6 +66,7 @@ export class AimChatView extends LitElement {
         sharedStyles,
         css`
             :host {
+                position: relative;
                 display: flex;
                 flex-direction: column;
                 flex: 1;
@@ -82,7 +99,15 @@ export class AimChatView extends LitElement {
                 display: block;
             }
 
+            .title {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+            }
+
             .name {
+                min-width: 0;
                 font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
@@ -95,6 +120,21 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* "Channel" beside a MUC3 chat's name, as on its list row. */
+            .kind {
+                flex: 0 0 auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                padding: 0 5px;
+                border: 1px solid var(--accent);
+                border-radius: 8px;
+                color: var(--accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+                line-height: 1.4;
             }
 
             .count {
@@ -344,6 +384,7 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             authors(store).subscribe(bump),
+            threads(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first') bump();
@@ -434,7 +475,7 @@ export class AimChatView extends LitElement {
 
     override render() {
         if (!this.chat) {
-            return html`<div class="blank"><p>Pick a conversation to start reading.</p></div>`;
+            return html`<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const name = this.chat.name || shortJid(this.chat.jid);
         return html`
@@ -443,6 +484,7 @@ export class AimChatView extends LitElement {
                 ? html`<aim-call-card
                       .acc=${this.acc}
                       .peer=${this.call.peer}
+                      ?callable=${this.chat.callable === true}
                       .callState=${this.call.state}
                       .direction=${this.call.direction}
                       ?muted=${this.call.muted}
@@ -460,6 +502,8 @@ export class AimChatView extends LitElement {
                   ></aim-call-card>`
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
+            <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
+            <aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>
             <div class="feed">
                 <div
                     class="scroll"
@@ -467,6 +511,12 @@ export class AimChatView extends LitElement {
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @open-thread=${(e: CustomEvent<{ ts: number }>) => {
+                        const m = this.#find(e.detail.ts);
+                        if (this.store && m) void threads(this.store).open(m);
+                    }}
+                    @swipe-reply=${this.#onSwipeReply}
+                    @payment-required=${(e: CustomEvent<{ ts: number }>) => this.#paymentRequired(e.detail.ts)}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
@@ -476,6 +526,9 @@ export class AimChatView extends LitElement {
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
             ${this.#composer(name)}
+            ${this.store && threads(this.store).pane
+                ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .chatName=${name}></aim-thread-pane>`
+                : nothing}
         `;
     }
 
@@ -489,24 +542,29 @@ export class AimChatView extends LitElement {
         const chat = this.chat!;
         return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat}></aim-avatar>
             <span class="who">
-                <div class="name">${name}</div>
+                <div class="title">
+                    <div class="name">${name}</div>
+                    ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
+                </div>
                 <div class="subject">${chat.jid}</div>
             </span>
             ${this.#callButtons()}
             ${store
-                ? html`<button class="icon" title="Search this chat" @click=${() => chatSearch(store).open()}>
-                      ${icon('search')}<span class="sr-only">Search this chat</span>
+                ? html`<button class="icon" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
+                      ${icon('search')}<span class="sr-only">${t('Search this chat')}</span>
                   </button>`
                 : nothing}
-            <button class="icon" title="Conversation details" @click=${this.#details}>
-                ${icon('moreHoriz')}<span class="sr-only">Details</span>
+            <button class="icon" title=${t('Conversation details')} @click=${this.#details}>
+                ${icon('moreHoriz')}<span class="sr-only">${t('Details')}</span>
             </button>`;
     }
 
     /**
      * "%n selected", and what can be done to them: Copy for any number,
      * the rest for exactly one -- there is no answering two messages at
-     * once. Every action ends the selection that offered it.
+     * once. Edit and Delete under the same folds as the bubble menu's, so a
+     * long press reaches both without it. Every action ends the selection
+     * that offered it.
      */
     #selectionHeader(store: Store) {
         const sel = selection(store);
@@ -519,21 +577,25 @@ export class AimChatView extends LitElement {
         };
         const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
             html`<button class="icon" title=${label} @click=${run}>${icon(name)}<span class="sr-only">${label}</span></button>`;
-        return html`${button('Clear selection', 'close', () => sel.clear())}
-            <span class="count" role="status">${sel.count} selected</span>
+        return html`${button(t('Clear selection'), 'close', () => sel.clear())}
+            <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
             ${lone && !lone.retracted
-                ? button('Reply', 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
+                ? button(t('Reply'), 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
                 : nothing}
-            ${lone && canRetry(lone) ? button('Retry', 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
+            ${lone && canEdit(lone) ? button(t('Edit'), 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
+            ${lone && canDelete(lone, chat)
+                ? button(t('Delete'), 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
+                : nothing}
+            ${lone && canRetry(lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
             ${lone && canResendPlain(lone)
                 ? button(
-                      'Send without encryption',
+                      t('Send without encryption'),
                       'lockOpen',
                       act((m) => store.api.messageResend(this.acc, chat.jid, m.timestamp, true)),
                   )
                 : nothing}
-            ${lone ? button('View XML', 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
-            ${button('Copy', 'contentCopy', () => {
+            ${lone ? button(t('View XML'), 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
+            ${button(t('Copy'), 'contentCopy', () => {
                 const text = sel.text();
                 sel.clear();
                 void store.ui.copy(text);
@@ -546,7 +608,7 @@ export class AimChatView extends LitElement {
         const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
-            return html`<p class="blank">No messages here yet.</p>`;
+            return html`<p class="blank">${t('No messages here yet.')}</p>`;
         }
         const store = this.store;
         const chat = this.chat!;
@@ -556,6 +618,7 @@ export class AimChatView extends LitElement {
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
+        const th = store ? threads(store) : null;
         const out = [];
         let lastDay = '';
         const list = this.messages;
@@ -575,7 +638,7 @@ export class AimChatView extends LitElement {
                     html`<aim-call-log-row
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${chat.groupchat ? '' : chat.jid}
+                        .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
                     ></aim-call-log-row>`,
                 );
@@ -593,9 +656,11 @@ export class AimChatView extends LitElement {
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}
+                    .forwardAuthor=${this.#forwardAuthor(m, names)}
                     .avatarAcc=${this.acc}
                     .avatarJid=${avatars ? from : ''}
                     ?showAvatar=${runEnd}
+                    .threadReplies=${th ? th.countFor(m) : 0}
                     ?highlighted=${highlight === m.timestamp}
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}
@@ -611,11 +676,36 @@ export class AimChatView extends LitElement {
         return out;
     }
 
+    /**
+     * The "Payment required" chip on a failed row: the invoice the service
+     * sent back for it, else the newest one for this chat (WALLET.md §5).
+     */
+    #paymentRequired(ts: number) {
+        const store = this.store;
+        const chat = this.chat;
+        const m = this.#find(ts);
+        if (!store || !chat || !m) return;
+        const row = payments(store).forMessage(this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
+        if (row) store.ui.open('payment', { acc: row.acc, session: row.session });
+        else store.ui.toast(t('The payment request is no longer pending.'));
+    }
+
+    /**
+     * Who a forward is from, when the row only has a JID: tacky's name wins,
+     * and a bare JID goes through the same lookup as a reply header.
+     */
+    #forwardAuthor(m: Message, names: Record<string, string>): string {
+        if (m.forward_author || !m.forward_from) return '';
+        const jid = m.forward_from;
+        if (jid === this.acc) return t('You');
+        return names[jid] || jid;
+    }
+
     /** "You" for our own words, else the name tacky resolved, else the JID. */
     #replyAuthor(m: Message, names: Record<string, string>): string {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === this.acc) return 'You';
+        if (!jid || jid === this.acc) return t('You');
         return names[jid] || jid;
     }
 
@@ -629,12 +719,12 @@ export class AimChatView extends LitElement {
         if (!h || !this.store || h.olderExhausted) return nothing;
         const failed = !!h.loadError;
         if (!h.loadingOlder && !failed) return nothing;
-        const text = failed ? h.loadError : h.online ? 'Loading' : 'Offline';
+        const text = failed ? h.loadError : h.online ? t('Loading') : t('Offline');
         const retry = () => this.store?.history.retry();
         return html`<div class="older" role="status">
             ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}
             <span class="why">${text}</span>
-            ${failed ? html`<button class="retry" @click=${retry}>Retry</button>` : nothing}
+            ${failed ? html`<button class="retry" @click=${retry}>${t('Retry')}</button>` : nothing}
         </div>`;
     }
 
@@ -643,8 +733,8 @@ export class AimChatView extends LitElement {
         const h = this.hist;
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
-        return html`<button class="latest" title="Jump to the latest message" @click=${this.#toLatest}>
-            ${icon('keyboardArrowDown', 22)}<span class="sr-only">Jump to the latest message</span>
+        return html`<button class="latest" title=${t('Jump to the latest message')} @click=${this.#toLatest}>
+            ${icon('keyboardArrowDown', 22)}<span class="sr-only">${t('Jump to the latest message')}</span>
         </button>`;
     }
 
@@ -748,6 +838,12 @@ export class AimChatView extends LitElement {
         });
     }
 
+    /** A finger dragged the bubble far enough: the same as Reply on its menu. */
+    #onSwipeReply(e: CustomEvent<{ ts: number }>) {
+        const m = this.#find(e.detail.ts);
+        if (this.store && this.chat && m && !m.retracted) drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+    }
+
     #onToggleSelect(e: CustomEvent<{ ts: number }>) {
         const m = this.#find(e.detail.ts);
         if (this.store && m) selection(this.store).toggle(m);
@@ -765,7 +861,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat!;
         if (!store) {
             return html`<aim-composer
-                .placeholder=${`Message ${name}`}
+                .placeholder=${t('Message {name}', { name })}
                 @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
                 @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
             ></aim-composer>`;
@@ -776,7 +872,7 @@ export class AimChatView extends LitElement {
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
         return html`<aim-composer
-            .placeholder=${`Message ${name}`}
+            .placeholder=${t('Message {name}', { name })}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -787,6 +883,7 @@ export class AimChatView extends LitElement {
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
             @compose=${() => drafts(store).send(this.acc, chat.jid)}
+            @edit-newest=${this.#onEditNewest}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
@@ -802,6 +899,21 @@ export class AimChatView extends LitElement {
     }
 
     /**
+     * Up in an empty field: our newest message that can still be corrected
+     * goes into the field as an edit. `preventDefault` tells the composer
+     * the key was taken; with nothing to edit it moves the caret as ever.
+     */
+    #onEditNewest(e: Event) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const own = newestOwnEditable(this.messages, this.hist?.atTail ?? true);
+        if (!own) return;
+        e.preventDefault();
+        drafts(store).edit(this.acc, chat.jid, own);
+    }
+
+    /**
      * "Editing message", or "Reply to …" with one line of the target. In a
      * room the reply names the person rather than the room, which Qt's
      * banner does not; a room's name says nothing about whom one answers.
@@ -811,14 +923,14 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return null;
         const d = drafts(store).get(this.acc, chat.jid);
-        if (d.editing) return { title: 'Editing message', body: '', cancel: 'Cancel edit' };
+        if (d.editing) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
         if (!d.reply) return null;
         let who = name;
-        if (d.reply.outgoing) who = 'You';
+        if (d.reply.outgoing) who = t('You');
         else if (chat.groupchat && d.reply.author) {
             who = authors(store).name(this.acc, chat.jid, d.reply.author).split('/').pop() || name;
         }
-        return { title: `Reply to ${who}`, body: d.reply.body.split('\n')[0] ?? '', cancel: 'Cancel reply' };
+        return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 
     /** The padlock: a 1:1 only, and drawn only once the chat's state is known. */
@@ -840,7 +952,7 @@ export class AimChatView extends LitElement {
             y: at.y,
             items: [
                 {
-                    label: 'OMEMO keys…',
+                    label: t('OMEMO keys…'),
                     icon: 'fingerprint',
                     run: () => store.ui.open('contact-details', { acc: this.acc, jid: chat.jid }),
                 },
@@ -903,19 +1015,22 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Call buttons, for a contact only: a room has no one to ring. Disabled
-     * while a call with this contact is up, since the backend would refuse a
-     * second one anyway. Video only where the engine can do it.
+     * Call buttons, for a contact only: a room has no one to ring, and nor
+     * has a contact whose online resources advertise no call features
+     * (`callable`) -- a call to them would ring out for a minute and end
+     * unanswered, so none is offered. Disabled while a call with this
+     * contact is up, since the backend would refuse a second one anyway.
+     * Video only where the engine can do it.
      */
     #callButtons() {
-        if (!this.chat || this.chat.groupchat) return nothing;
+        if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
-        return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
-                ${icon('call')}<span class="sr-only">Call</span>
+        return html`<button class="icon" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
+                ${icon('call')}<span class="sr-only">${t('Call')}</span>
             </button>
             ${this.videoCalls
-                ? html`<button class="icon" title="Video call" ?disabled=${busy} @click=${() => this.#startCall(true)}>
-                      ${icon('videoCam')}<span class="sr-only">Video call</span>
+                ? html`<button class="icon" title=${t('Video call')} ?disabled=${busy} @click=${() => this.#startCall(true)}>
+                      ${icon('videoCam')}<span class="sr-only">${t('Video call')}</span>
                   </button>`
                 : nothing}`;
     }
@@ -957,18 +1072,6 @@ function topRow(el: HTMLElement): { ts: string; offset: number } | null {
         if (row.offsetTop + row.offsetHeight > top) return { ts: row.dataset.ts ?? '', offset: row.offsetTop - top };
     }
     return null;
-}
-
-const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-
-function dayLabel(ts: number): string {
-    const d = asDate(ts);
-    const then = d.toDateString();
-    const now = new Date();
-    if (then === now.toDateString()) return 'Today';
-    now.setDate(now.getDate() - 1);
-    if (then === now.toDateString()) return 'Yesterday';
-    return dayFormat.format(d);
 }
 
 declare global {

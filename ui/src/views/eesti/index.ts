@@ -1,5 +1,6 @@
 import { html } from 'lit';
 import { edition } from '../../edition.js';
+import { t } from '../../i18n/index.js';
 import { onStoreOpen, type Store } from '../../state/store.js';
 import { ssoLogin, type SsoAccount } from '../../state/sso.js';
 import { profileSetup } from '../../state/profile-setup.js';
@@ -33,7 +34,7 @@ registerShellLayer(({ store, state }) => {
     if (!edition.eesti) return null;
     const phase = welcomePhase(state);
     if (phase === 'done') return null;
-    return html`<aim-welcome .store=${store} .phase=${phase}></aim-welcome>`;
+    return html`<aim-eesti-welcome .store=${store} .phase=${phase}></aim-eesti-welcome>`;
 });
 
 registerComposerGate(({ store, acc, chat, messages }) => {
@@ -79,7 +80,7 @@ function wire(store: Store): void {
 function signedIn(store: Store, account: SsoAccount): void {
     const sso = ssoLogin(store);
     if (account.type !== 'password') {
-        sso.refuse(`The sign-in service returned a ${account.type} credential, which this build cannot use yet.`);
+        sso.refuse(t('The sign-in service returned a {type} credential, which this build cannot use yet.', { type: account.type }));
         return;
     }
     // A browser account has no TCP to dial, so it is given the WebSocket

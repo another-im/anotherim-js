@@ -1,0 +1,313 @@
+//! The Tauri application, desktop and Android alike.
+//!
+//! It is a *pipe*, not a client: the window holds the same UI a browser loads
+//! from `ui/`, and this process links `libtacky.a` and moves JSON frames
+//! between the two. Nothing here knows what a roster or a message is, which is
+//! the whole point -- Tacky's ~230 methods of business logic stay where they
+//! are (README.md §1).
+//!
+//! ```text
+//!  webview (ui/)  --invoke("tacky_send", frame)-->  this process
+//!                 <--emit("tacky://frame") -------
+//!                                                  |
+//!                                   tacky_send / tacky_emit (embed/tacky.h)
+//!                                                  v
+//!                                              libtacky.a
+//! ```
+
+//! On Android the same `run` is the activity's entry point
+//! (`tauri::mobile_entry_point`): the window is the system WebView, the
+//! backend runs in-process from `libtacky-android.a` exactly as it does on
+//! the desktop, and what has no meaning there -- one instance per session,
+//! D-Bus notifications, the UnifiedPush connector -- is compiled out.
+
+use std::sync::{Mutex, OnceLock};
+
+use crate::Tacky;
+use crate::{files, http, notify, sso, unifiedpush, webxdc};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// The event every backend frame arrives on in the webview.
+const FRAME_EVENT: &str = "tacky://frame";
+
+/// Print every frame in both directions when `$ANOTHERIM_TRACE` is set.
+///
+/// The webview's own console is inside the window and awkward to read while
+/// the backend is being brought up; this puts both halves of the conversation
+/// on the terminal, in order, which is how the protocol is actually debugged.
+fn tracing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
+}
+
+/// The running backend, once the app has one.
+struct Backend(Mutex<Option<Tacky>>);
+
+/// Set once, so the emit callback -- which fires on the backend thread, and
+/// can fire before `Tacky::new` has even returned -- has somewhere to put a
+/// frame without borrowing anything from the app's setup closure.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Queue one frame for the backend.
+///
+/// Returns an error string rather than panicking, because the only ways this
+/// fails are a frame holding a NUL and a backend that never started, and both
+/// belong in the UI's console rather than in a crash.
+#[tauri::command]
+fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> {
+    let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+    let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
+    if tracing() {
+        eprintln!("-> {frame}");
+    }
+    if tacky.send(&frame) {
+        Ok(())
+    } else {
+        Err("frame holds a NUL byte".to_owned())
+    }
+}
+
+/// Answer once the backend exists.
+///
+/// The webview calls this before sending anything. It says nothing about
+/// whether the *interpreter* has finished booting -- `tacky_create` returns as
+/// soon as requests can be queued, and queued requests are processed in order
+/// once it is up, so there is nothing to wait for beyond this.
+#[tauri::command]
+fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
+    let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+    Ok(guard.is_some())
+}
+
+/// What taco is constructed with.
+///
+/// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
+/// defaults to **1**, which puts every store in a temporary directory that
+/// vanishes with the process -- so a desktop app started without it looks like
+/// it works and then forgets the account, the roster and every message. The Qt
+/// client passes the same pair for the same reason (`AppController.cpp`).
+///
+/// No `-config-dir` either, also following the Qt client: with none, taco uses
+/// tacky's own store under `~/.config/tacky`, so the two desktop clients see
+/// one set of accounts instead of quietly keeping separate ones.
+///
+/// The media backend is `webrtc`, and it is not a choice: this shell is
+/// built for libwebrtc (ROBOTS.md §10.80), as the Qt client is, so the
+/// backend does a call's media itself and the page only draws the card.
+/// [`media_args`] names the backend and the library, `libtacky_webrtc`
+/// beside the executable (where the AppImage and the Windows bundle put it;
+/// `libtacky_webrtc.so` by bare name on Android, where the activity has
+/// already loaded it) or in Tauri's resource directory. tacky refuses to
+/// start when the file is not there: a bundle without it is broken and says
+/// so, rather than running calls on `rtc`. There is no setting and no flag
+/// for it; the browser build's `remote` engine (the page owns the
+/// `RTCPeerConnection`) is the worker's, not this shell's -- WebKitGTK's
+/// WebRTC is compiled out of Debian's build (2.52: `getUserMedia` present,
+/// `RTCPeerConnection` undefined).
+///
+/// Anything on our own command line is appended, so `--debug-level`,
+/// `--debug-file`, `--config-dir` and friends reach taco the way they reach
+/// `tackyd-json`. They come last deliberately: snit applies options in order,
+/// so `anotherim --transient 1` still gets a throwaway session.
+fn backend_args() -> Vec<String> {
+    let mut args = vec!["-transient".to_owned(), "0".to_owned()];
+    args.extend(std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG));
+    args
+}
+
+/// The library's file name on this platform, as `webrtc.mk` and the
+/// packaging scripts stage it (`libtacky_webrtc-win.dll` is renamed on the
+/// way into the bundle).
+#[cfg(target_os = "windows")]
+const WEBRTC_LIB: &str = "libtacky_webrtc.dll";
+#[cfg(target_os = "macos")]
+const WEBRTC_LIB: &str = "libtacky_webrtc.dylib";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+const WEBRTC_LIB: &str = "libtacky_webrtc.so";
+
+/// `-media-backend webrtc -webrtc-lib <path>`, ahead of the command line so
+/// a `--webrtc-lib` given there (a developer's copy elsewhere) still wins.
+///
+/// On Android the name is bare: the loader finds it in the apk's jniLibs,
+/// and `MainActivity` has loaded it already so libwebrtc's Java half is
+/// initialised. Elsewhere the file is beside the executable, or, when Tauri
+/// bundled it as a resource, in the resource directory; when neither has
+/// it, the path beside the executable is passed anyway and tacky's "no
+/// library at ..." is the error the user sees.
+fn media_args(app: &AppHandle, args: &mut Vec<String>) {
+    let lib = webrtc_lib_path(app);
+    args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
+}
+
+/// The wallet engine's file name (WALLET.md §3.1).
+#[cfg(target_os = "windows")]
+const WALLET_ENGINE: &str = "awd.exe";
+#[cfg(not(target_os = "windows"))]
+const WALLET_ENGINE: &str = "awd";
+
+/// `-wallet-daemon <path>` when `awd` is beside the executable or among the
+/// bundled resources; without it tacky reports no wallet and the UI hides
+/// the feature. Only the binary is named: tacky puts the engine's data
+/// under the profile's config directory itself.
+#[cfg(not(target_os = "android"))]
+fn wallet_args(app: &AppHandle, args: &mut Vec<String>) {
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(WALLET_ENGINE)));
+    let in_resources = app.path().resource_dir().ok().map(|d| d.join(WALLET_ENGINE));
+    if let Some(p) = [beside, in_resources].into_iter().flatten().find(|p| p.exists()) {
+        args.splice(2..2, ["-wallet-daemon".to_owned(), p.to_string_lossy().into_owned()]);
+    }
+}
+
+/// An apk carries no separate executable the backend could spawn.
+#[cfg(target_os = "android")]
+fn wallet_args(_app: &AppHandle, _args: &mut Vec<String>) {}
+
+#[cfg(target_os = "android")]
+fn webrtc_lib_path(_app: &AppHandle) -> String {
+    WEBRTC_LIB.to_owned()
+}
+
+#[cfg(not(target_os = "android"))]
+fn webrtc_lib_path(app: &AppHandle) -> String {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join(WEBRTC_LIB)));
+    if let Some(p) = &beside {
+        if p.exists() {
+            return p.to_string_lossy().into_owned();
+        }
+    }
+    if let Ok(dir) = app.path().resource_dir() {
+        let p = dir.join(WEBRTC_LIB);
+        if p.exists() {
+            return p.to_string_lossy().into_owned();
+        }
+    }
+    beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| WEBRTC_LIB.to_owned())
+}
+
+/// Where the backend keeps its store on Android: the app's own private
+/// directories, named outright. Tacky's `appdirs` derives its directories
+/// from `$HOME` and the XDG variables, and an Android process has neither;
+/// the Qt client has the same three directories set by its Java side.
+/// Elsewhere nothing is added and the desktop's `~/.config/tacky` stands.
+#[cfg(target_os = "android")]
+fn android_dirs(app: &AppHandle, args: &mut Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let data = app.path().app_data_dir()?;
+    let cache = app.path().app_cache_dir()?;
+    for (flag, dir) in [("-config-dir", data.join("config")), ("-data-dir", data.join("data")), ("-cache-dir", cache)] {
+        std::fs::create_dir_all(&dir)?;
+        args.push(flag.to_owned());
+        args.push(dir.to_string_lossy().into_owned());
+    }
+    // For whatever else in the backend reaches for a home.
+    // SAFETY: called from the setup closure before the backend thread exists.
+    unsafe { std::env::set_var("HOME", &data) };
+    Ok(())
+}
+
+#[cfg(not(target_os = "android"))]
+fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    Ok(())
+}
+
+/// How the D-Bus service file (dbus/) starts the app for a push.
+const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
+
+fn started_for_a_push() -> bool {
+    std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
+}
+
+/// The application. On Android this is what the activity calls.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    http::init();
+    let builder = tauri::Builder::default();
+    // One window, however many times the app is launched. Not on Android,
+    // where the system runs one activity anyway and the plugin does not build.
+    #[cfg(not(target_os = "android"))]
+    let builder = builder
+        // One window, however many times the app is launched.
+        //
+        // Two reasons, and the second is the serious one. A second window is
+        // never what was wanted from a chat client -- but more than that, two
+        // instances sharing `~/.config/tacky` would connect as the *same* full
+        // JID, because taco keeps a stable per-account resource (`tacky.<hex>`)
+        // in that store. The server then kicks one session, the loser
+        // reconnects, and the two clients knock each other off the server
+        // indefinitely: `stream error: conflict`, then `undefined-condition`.
+        // Focusing the window that already exists is what stops that.
+        //
+        // Running deliberately alongside another client is still possible, and
+        // wants its own store rather than its own window:
+        //     anotherim --config-dir ~/.config/another-im-js \
+        //               --data-dir ~/.local/share/another-im-js \
+        //               --cache-dir ~/.cache/another-im-js
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }));
+    builder
+        .manage(Backend(Mutex::new(None)))
+        .manage(notify::Notices::default())
+        .manage(http::Transfers::default())
+        .manage(webxdc::Apps::default())
+        .manage(sso::Sso::default())
+        // WebXDC apps' frames load from here (src/webxdc.rs): one origin per
+        // app instance, `webxdc://<id>.localhost`, apart from tauri://localhost
+        // and from one another.
+        .register_uri_scheme_protocol("webxdc", |ctx, request| webxdc::serve(ctx.app_handle(), request))
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, webxdc::webxdc_mount, webxdc::webxdc_unmount, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
+        .setup(|app| {
+            // Publish the handle before starting the backend: the emit callback
+            // may fire during `tacky_create`, and a frame that arrives before
+            // the handle is set would otherwise be dropped.
+            let _ = APP.set(app.handle().clone());
+            notify::listen(app.handle().clone());
+            app.manage(unifiedpush::UnifiedPush::load(app.handle()));
+            unifiedpush::serve(app.handle().clone());
+            if started_for_a_push() {
+                // Started by the UnifiedPush distributor, for a push: no
+                // window unless a notice is clicked, and gone again if none is.
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(90));
+                    let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
+                    if !shown {
+                        handle.exit(0);
+                    }
+                });
+            }
+
+            let mut args = backend_args();
+            media_args(app.handle(), &mut args);
+            wallet_args(app.handle(), &mut args);
+            android_dirs(app.handle(), &mut args)?;
+            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+            let tacky = Tacky::new(&argv, |frame| {
+                if tracing() {
+                    eprintln!("<- {frame}");
+                }
+                // On the backend thread. `Emitter::emit` is Send and queues,
+                // so it honours the header's "do not block, do not re-enter".
+                if let Some(app) = APP.get() {
+                    if let Err(err) = app.emit(FRAME_EVENT, frame) {
+                        eprintln!("anotherim: could not deliver a backend frame: {err}");
+                    }
+                }
+            })?;
+
+            let state = app.state::<Backend>();
+            let mut guard = state.0.lock().expect("backend lock");
+            *guard = Some(tacky);
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("anotherim: the Tauri app failed to start");
+}

@@ -38,10 +38,10 @@
 /*
  * The extensions this build has, linked in rather than loaded -- see
  * tclboot.c, which says why at length. `axs` is the XMPP session, whose
- * browser driver is woken by the page's WebSocket callbacks; `axst` is
+ * browser driver is woken by the page's WebSocket callbacks; `aps` is
  * storage, which under Emscripten is the same SQLite the desktop uses.
  */
-extern int Axst_Init(Tcl_Interp *);
+extern int Aps_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
 extern int Aomemo_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
@@ -50,7 +50,7 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "axst", Axst_Init },
+    { "aps", Aps_Init },
     { "axs", Axs_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an
@@ -502,7 +502,7 @@ tacky_start(const char *args)
      * files, so a sync costs the size of the store and not the size of the
      * change, and one per message would be absurd. The cost of the interval is
      * that a tab closed within it loses those seconds; the alternative -- an
-     * `fd_sync` that synced -- is the trap in PROJECT.md §9, and would be one
+     * `fd_sync` that synced -- is the trap in ROBOTS.md §9, and would be one
      * IndexedDB transaction per SQLite commit.
      */
     if (Tcl_Eval(interp,

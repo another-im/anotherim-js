@@ -11,6 +11,7 @@ import type {
 } from '../protocol/model.js';
 import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
+import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
 import { Avatars } from './avatars.js';
 import { Settings } from './settings.js';
@@ -24,9 +25,9 @@ import { uploadAndSend, type PendingUpload } from './uploads.js';
 export interface AppState {
     accounts: string[];
     /**
-     * True once `account list` has answered, so "no accounts" can be told
-     * from "not asked yet" -- `AccountsModel::listed`, which the welcome
-     * screen waits on before it offers a sign-in.
+     * Whether `accounts` is the backend's answer rather than the initial
+     * empty list. The welcome screen is for an install with no account, and
+     * it must not flash on every start in the moment before the list lands.
      */
     accountsKnown: boolean;
     /** The account whose chats are shown. Empty before the first account arrives. */
@@ -113,6 +114,20 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  * that was answered by a backend with no server behind it, so it is asked
  * again. `#reseed` is that re-read.
  */
+/**
+ * Said in the chat when a call is asked of a peer whose entry is not
+ * `callable` (`CallsModel::startFailed`'s slot, drawn as the call notice).
+ */
+export const CANNOT_CALL = t('This contact cannot take a call right now.');
+
+/** The TCP endpoint the sign-in sheet may name beside the JID (see `Store.signIn`). */
+export interface SignInServer {
+    host?: string;
+    /** 0 or absent: the default (5222, or 5223 under direct TLS). */
+    port?: number;
+    directTls?: boolean;
+}
+
 export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
@@ -274,7 +289,9 @@ export class Store {
         }
         this.#patch({ openChat: jid });
         const groupchat = this.#state.chats.find((c) => c.jid === jid)?.groupchat ?? false;
-        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected');
+        // The chat's timeline, without its threads' rows: those have a pane
+        // of their own (`state/threads.ts`).
+        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', '');
     }
 
     /**
@@ -296,13 +313,37 @@ export class Store {
      * `websocketUrl`, when given, is stored as the account's `websocket_url`:
      * the RFC 7395 endpoint the backend dials instead of the domain's TCP
      * port. In a browser it is the only way to connect at all, so the sign-in
-     * sheet asks for it. Empty is left out rather than sent, so re-adding an
-     * account keeps the URL it already has.
+     * sheet asks for it. `server` names a TCP endpoint by hand -- a host in
+     * place of the domain, its port, direct TLS instead of STARTTLS -- for
+     * the desktop shell, where the backend can dial one. Each is left out
+     * rather than sent when empty or default, so re-adding an account keeps
+     * the settings it already has.
      */
-    signIn(acc: string, password: string, websocketUrl = ''): void {
+    signIn(acc: string, password: string, websocketUrl = '', server: SignInServer = {}): void {
+        const fields: Parameters<TackyApi['accountAdd']>[0] = { acc, password };
         const url = websocketUrl.trim();
-        this.api.accountAdd(url ? { acc, password, websocket_url: url } : { acc, password });
+        if (url) fields.websocket_url = url;
+        const host = server.host?.trim() ?? '';
+        if (host) fields.host = host;
+        // The backend refuses a port outside 1..65535; 0 is the sheet's "not given".
+        if (server.port && server.port >= 1 && server.port <= 65535) fields.port = server.port;
+        // An unset column already means STARTTLS, so only direct TLS is a setting.
+        if (server.directTls) fields.tls = 'direct';
+        this.api.accountAdd(fields);
         this.api.accountEnable(acc);
+    }
+
+    /**
+     * Sign in with a device-link code (`xmpp:…?login;token=…`), the URI a
+     * signed-in device showed as a QR code: the account is added with the
+     * FAST token in place of a password and enabled, and its JID answered.
+     * Rejects with the backend's words when the text is not such a link, so
+     * the caller can say so; the account itself arrives as `account <Added>`.
+     */
+    async signInFromUri(uri: string): Promise<string> {
+        const acc = await this.api.accountAddFromUri(uri);
+        this.api.accountEnable(acc);
+        return acc;
     }
 
     /**
@@ -368,6 +409,11 @@ export class Store {
         return this.#attachments.full(url, mime);
     }
 
+    /** The bytes of an attachment, for a WebXDC app's zip (`state/webxdc.ts`). */
+    attachmentBytes(url: string): Promise<Uint8Array> {
+        return this.#attachments.bytes(url);
+    }
+
     /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */
     async refreshChats(): Promise<void> {
         const acc = this.#state.activeAccount;
@@ -379,10 +425,33 @@ export class Store {
 
     // -- calls ---------------------------------------------------------
 
-    /** Ring the open chat's contact. Video only where the page owns the media. */
+    /**
+     * Whether the peer can take a call right now, as the active account's
+     * chat list has it: the entry's `callable`, which the header's buttons
+     * and the row menu already follow. Anything the list cannot vouch for
+     * -- no entry, another account's peer, an entry from a backend from
+     * before the flag -- reads as false, as it does there, so no path
+     * offers a call the buttons would not.
+     */
+    peerCallable(acc: string, jid: string): boolean {
+        if (!acc || acc !== this.#state.activeAccount) return false;
+        return this.#state.chats.find((c) => c.jid === jid)?.callable === true;
+    }
+
+    /**
+     * Ring the open chat's contact. Video only where the page owns the media.
+     * A peer the list says cannot take a call is not rung: the buttons that
+     * lead here are already gone, and the one path that is not a button
+     * (a logged call's "Call again") is told in the chat instead of ringing
+     * out for a minute to no answer.
+     */
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
+        if (!this.peerCallable(acc, jid)) {
+            this.#calls.notice(acc, jid, CANNOT_CALL);
+            return;
+        }
         const remote = this.#state.mediaEngine === 'remote';
         detach(this.#calls.place(acc, jid, video && remote, remote), 'calls.start');
     }
@@ -403,6 +472,12 @@ export class Store {
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
+                // The same gate as `startCall`: the peer may have gone since
+                // the call that is over, and that is often why it is over.
+                if (!this.peerCallable(call.acc, call.peer)) {
+                    this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
+                    return;
+                }
                 detach(this.#calls.again(sid, remote, remote), 'calls.start');
                 return;
             case 'expand':
@@ -537,7 +612,9 @@ export class Store {
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            if (a.type !== 'image' || !a.url) continue;
+            // Pictures, and WebXDC apps (their launcher wants the icon and the
+            // name inside the file); both under the policy.
+            if ((a.type !== 'image' && !a.webxdc) || !a.url) continue;
             this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
         }
     }
@@ -599,6 +676,12 @@ export class Store {
 
         this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
+        // A restored backup brings its accounts in one go and leaves the
+        // store encrypted: the list and the status are both stale.
+        this.#backend.on('storage', 'Imported', () => {
+            detach(this.#recheckStorage(), 'storage.status');
+            detach(this.#loadAccounts(), 'account.list');
+        });
 
         this.#backend.on('chatlist', 'Item', (args) => {
             if (str(args.acc) !== this.#state.activeAccount) return;

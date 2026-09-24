@@ -1,8 +1,31 @@
+import { formatLocale, t } from '../i18n/index.js';
+
 /** Small formatting helpers the views share. */
 
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const day = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+/*
+ * The date formatters follow the active language (`i18n/index.ts`): one
+ * `Intl.DateTimeFormat` per shape per locale, made on first use rather than
+ * at import time, since the language is settled by `main.ts` and a test may
+ * switch it. `formatLocale()` is the browser's own tag when it speaks the
+ * active language, so `en-GB` keeps its 24-hour clock.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormat(shape: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const locale = formatLocale();
+    const key = `${locale}\u0000${shape}`;
+    let f = formatters.get(key);
+    if (!f) {
+        f = new Intl.DateTimeFormat(locale, options);
+        formatters.set(key, f);
+    }
+    return f;
+}
+
+const time = () => dateFormat('time', { hour: '2-digit', minute: '2-digit' });
+const day = () => dateFormat('day', { weekday: 'short' });
+const date = () => dateFormat('date', { day: 'numeric', month: 'short' });
+const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', month: 'long' });
 
 /**
  * Tacky counts time in microseconds; `Date` counts in milliseconds.
@@ -20,7 +43,7 @@ export function asDate(ts: number): Date {
 
 /** `09:14` -- what a bubble's corner shows. */
 export function clock(ts: number): string {
-    return time.format(asDate(ts));
+    return time().format(asDate(ts));
 }
 
 /**
@@ -31,9 +54,23 @@ export function stamp(ts: number, now = Date.now()): string {
     if (!ts) return '';
     const then = asDate(ts);
     const age = now - then.getTime();
-    if (age < 86_400_000 && then.getDate() === new Date(now).getDate()) return time.format(then);
-    if (age < 7 * 86_400_000) return day.format(then);
-    return date.format(then);
+    if (age < 86_400_000 && then.getDate() === new Date(now).getDate()) return time().format(then);
+    if (age < 7 * 86_400_000) return day().format(then);
+    return date().format(then);
+}
+
+/**
+ * A chat's day separator: `Today`, `Yesterday`, else the weekday and date in
+ * words (`Thursday, 18 September`). `now` is for the tests.
+ */
+export function dayLabel(ts: number, now = new Date()): string {
+    const d = asDate(ts);
+    const then = d.toDateString();
+    const ref = new Date(now);
+    if (then === ref.toDateString()) return t('Today');
+    ref.setDate(ref.getDate() - 1);
+    if (then === ref.toDateString()) return t('Yesterday');
+    return longDay().format(d);
 }
 
 /** The part of a JID a human reads: the node, or the domain for a service. */
@@ -81,7 +118,7 @@ export function callLength(ms: number): string {
     const m = Math.floor(total / 60) % 60;
     const h = Math.floor(total / 3600);
     const pad = (n: number) => String(n).padStart(2, '0');
-    if (h) return `${h} h ${pad(m)} min`;
-    if (m) return `${m} min ${pad(s)} s`;
-    return `${s} s`;
+    if (h) return t('{h} h {m} min', { h, m: pad(m) });
+    if (m) return t('{m} min {s} s', { m, s: pad(s) });
+    return t('{s} s', { s });
 }

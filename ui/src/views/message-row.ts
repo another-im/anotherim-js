@@ -2,9 +2,12 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isVoiceNote, messageAttachments, messageBody } from '../protocol/model.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
+import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import { clock, hueOf, stamp } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -12,6 +15,15 @@ import './avatar.js';
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
+
+/** How far a finger drags the bubble left before letting go answers it (`replyCommit`). */
+export const REPLY_COMMIT_PX = 48;
+
+/** The pull is capped a little past the commit, so the bubble does not follow the finger off the page. */
+const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
+
+/** Movement beyond this is a gesture, not a press that wobbled. */
+const SLOP_PX = 8;
 
 /**
  * One message. Bubble layout follows the Qt client's `ChatBubble.qml`: own
@@ -43,6 +55,13 @@ export class AimMessageRow extends LitElement {
                 justify-content: flex-start;
                 align-items: flex-end;
                 gap: 8px;
+                /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
+                transform: translateX(calc(-1px * var(--pull, 0)));
+                transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
+            }
+
+            :host([swiping]) .row {
+                transition: none;
             }
 
             .row--own {
@@ -73,6 +92,9 @@ export class AimMessageRow extends LitElement {
 
             .bubble {
                 max-width: min(72ch, 78%);
+                /* The browser keeps the vertical pan; a sideways one is the
+                   reply swipe and stays with the row. */
+                touch-action: pan-y;
                 padding: 7px 10px 5px;
                 border-radius: var(--radius-bubble);
                 background: var(--bubble-in);
@@ -157,6 +179,16 @@ export class AimMessageRow extends LitElement {
 
             .failed {
                 color: var(--negative);
+            }
+
+            .payment-required {
+                padding: 1px 8px;
+                border-radius: 10px;
+                background: var(--negative);
+                color: var(--text-on-accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                white-space: nowrap;
             }
 
             .reactions {
@@ -268,6 +300,21 @@ export class AimMessageRow extends LitElement {
                 text-decoration: underline;
                 font-size: var(--font-size-small);
             }
+
+            /* The line into the thread this message roots. */
+            .thread {
+                display: block;
+                color: var(--accent);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                text-align: left;
+                padding: 2px 0;
+            }
+
+            .thread:hover,
+            .thread:focus-visible {
+                text-decoration: underline;
+            }
         `,
     ];
 
@@ -281,6 +328,15 @@ export class AimMessageRow extends LitElement {
 
     /** Who wrote the quoted target: "You", or their name. */
     @property({ type: String }) replyAuthor = '';
+
+    /**
+     * Who wrote a forwarded message, when the page has a better name than
+     * the row's `forward_author`; empty to use the row's own.
+     */
+    @property({ type: String }) forwardAuthor = '';
+
+    /** A reply swipe is under way: the row follows the finger without easing. */
+    @property({ type: Boolean, reflect: true }) swiping = false;
 
     /** The account and JID the gutter's picture is looked up by; empty for no gutter. */
     @property({ type: String }) avatarAcc = '';
@@ -305,6 +361,13 @@ export class AimMessageRow extends LitElement {
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
 
     /**
+     * XEP-0201 (THREADS.md §4): how many messages the thread opened from this
+     * one holds, 0 when it roots none. Drawn as a line that opens the thread;
+     * the timeline hands it in, a thread pane's rows never carry one.
+     */
+    @property({ type: Number }) threadReplies = 0;
+
+    /**
      * A file on its way up, drawn instead of a message.
      *
      * The page does its own uploading, so between the reader choosing a file
@@ -315,6 +378,9 @@ export class AimMessageRow extends LitElement {
     @property({ attribute: false }) upload: PendingUpload | null = null;
 
     #press: ReturnType<typeof setTimeout> | undefined;
+
+    /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
+    #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
 
     override render() {
         if (this.upload) return this.#uploading(this.upload);
@@ -332,37 +398,42 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
-        return html`<div class="row ${own ? 'row--own' : ''}">
+        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
                 class="bubble"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
-                @pointerup=${this.#cancelPress}
-                @pointercancel=${this.#cancelPress}
+                @pointerup=${this.#onPointerUp}
+                @pointercancel=${this.#onPointerCancel}
                 @pointermove=${this.#onPointerMove}
                 @click=${this.#onClick}
             >
                 ${this.showNick && !own && author
                     ? html`<div class="nick" style="--hue:${hueOf(m.from_jid || author)}">${author}</div>`
                     : nothing}
-                ${m.forward_author && !m.retracted ? this.#forwarded(m) : nothing}
+                ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${m.reply_body && !m.retracted
-                    ? html`<button class="quote" title="Go to the message" @click=${this.#gotoReply}>
+                    ? html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
                           <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
                           <span class="what">${m.reply_body.split('\n')[0]}</span>
                       </button>`
                     : nothing}
                 ${m.retracted
-                    ? html`<div class="body retracted">This message was deleted</div>`
+                    ? html`<div class="body retracted">${t('This message was deleted')}</div>`
                     : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
+                ${this.threadReplies > 0 && !m.retracted
+                    ? html`<button class="thread" @click=${this.#openThread}>
+                          ${tn('{n} reply in thread', '{n} replies in thread', this.threadReplies)}
+                      </button>`
+                    : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
-                        ? html`<span title="Encrypted with OMEMO">${icon('lock', 12)}</span>`
+                        ? html`<span title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`
                         : nothing}
-                    ${m.edited ? html`<span title="Edited">edited</span>` : nothing}
+                    ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
                 </div>
@@ -377,10 +448,16 @@ export class AimMessageRow extends LitElement {
         return html`<div class="body">${markup(text, m.content?.formatting ?? [], this.marks)}</div>`;
     }
 
-    /** "Forwarded from %1, %2", the date in seconds as `forward_date` is. */
+    /**
+     * "Forwarded from %1, %2", the date in seconds as `forward_date` is. The
+     * name is the page's when it has one, else tacky's (the roster name, or
+     * the JID again), else the bare JID on its own.
+     */
     #forwarded(m: Message) {
-        const when = m.forward_date ? `, ${stamp(m.forward_date * 1_000_000)}` : '';
-        return html`<div class="forwarded">Forwarded from ${m.forward_author}${when}</div>`;
+        const when = m.forward_date ? stamp(m.forward_date * 1_000_000) : '';
+        const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
+        const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        return html`<div class="forwarded">${line}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------
@@ -392,7 +469,10 @@ export class AimMessageRow extends LitElement {
 
     /**
      * A touch that rests is a long press: the menu, with the message
-     * selected on the way (`armSelection`). A mouse has the right button.
+     * selected on the way (`armSelection`). A touch that travels left is
+     * the reply swipe (`ChatBubble.qml`'s DragHandler). Touch only for both:
+     * a mouse has the right button for the menu, and its drag belongs to
+     * the body's text selection.
      */
     #onPointerDown(e: PointerEvent) {
         if (e.pointerType !== 'touch') return;
@@ -402,11 +482,57 @@ export class AimMessageRow extends LitElement {
             this.#press = undefined;
             this.#menu(x, y, true);
         }, LONG_PRESS_MS);
+        if (this.message && !this.message.retracted && !this.selecting) {
+            this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
+        }
     }
 
     #onPointerMove(e: PointerEvent) {
+        const sw = this.#swipe;
+        if (sw && e.pointerId === sw.id) {
+            const dx = e.clientX - sw.x;
+            const dy = e.clientY - sw.y;
+            if (!sw.decided && Math.hypot(dx, dy) > SLOP_PX) {
+                // Settled once, on the first clear movement: sideways is the
+                // swipe, anything else is the list scrolling and this stands down.
+                sw.decided = true;
+                if (Math.abs(dx) <= Math.abs(dy) || dx > 0) {
+                    this.#swipe = null;
+                } else {
+                    this.swiping = true;
+                    (e.currentTarget as Element | null)?.setPointerCapture?.(sw.id);
+                }
+                this.#cancelPress();
+            }
+            if (this.#swipe?.decided) {
+                sw.pull = Math.max(0, Math.min(-dx, REPLY_PULL_MAX_PX));
+                this.requestUpdate();
+                return;
+            }
+        }
         // A finger that travels is scrolling, not pressing.
         if (this.#press && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) this.#cancelPress();
+    }
+
+    /** Letting go past the commit answers the message; short of it, the row snaps back. */
+    #onPointerUp = (e: PointerEvent) => {
+        this.#cancelPress();
+        const sw = this.#swipe;
+        if (!sw || e.pointerId !== sw.id) return;
+        const commit = sw.decided && sw.pull >= REPLY_COMMIT_PX;
+        this.#endSwipe();
+        if (commit && this.message) this.#fire('swipe-reply', { ts: this.message.timestamp });
+    };
+
+    #onPointerCancel = () => {
+        this.#cancelPress();
+        this.#endSwipe();
+    };
+
+    #endSwipe() {
+        this.#swipe = null;
+        this.swiping = false;
+        this.requestUpdate();
     }
 
     #cancelPress = () => {
@@ -432,6 +558,17 @@ export class AimMessageRow extends LitElement {
         this.#fire('goto-reply', { ts: this.message.timestamp });
     }
 
+    #openThread(e: Event) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('open-thread', { ts: this.message.timestamp });
+    }
+
+    #paymentRequired = (e: Event) => {
+        e.stopPropagation();
+        if (this.message) this.#fire('payment-required', { ts: this.message.timestamp });
+    };
+
     #fire(name: string, detail: unknown) {
         this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
     }
@@ -449,30 +586,32 @@ export class AimMessageRow extends LitElement {
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
     #attachment(a: Attachment) {
-        const t = this.transfers[a.url];
-        if (a.type === 'image') return this.#picture(a, t);
+        const tr = this.transfers[a.url];
+        // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
+        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
+        if (a.type === 'image') return this.#picture(a, tr);
         if (isVoiceNote(a)) {
             return html`<aim-voice-note
-                .src=${t?.state === 'done' ? t.src : ''}
-                .state=${t?.state ?? ''}
+                .src=${tr?.state === 'done' ? tr.src : ''}
+                .state=${tr?.state ?? ''}
                 .duration=${a.duration ?? 0}
                 @want-load=${() => this.#load(a)}
             ></aim-voice-note>`;
         }
-        if (a.kind === 'video_note') return this.#videoNote(a, t);
+        if (a.kind === 'video_note') return this.#videoNote(a, tr);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
             <span class="dim">${size(a.size)}</span>
-            ${t?.state === 'done'
-                ? html`<a class="link" href=${t.src} download=${a.name || 'file'}>Save</a>`
-                : t?.state === 'active'
-                  ? html`<span class="dim">${percent(t)}</span>
+            ${tr?.state === 'done'
+                ? html`<a class="link" href=${tr.src} download=${a.name || 'file'}>${t('Save')}</a>`
+                : tr?.state === 'active'
+                  ? html`<span class="dim">${percent(tr)}</span>
                         <button class="link" @click=${() => this.#fire('cancel-download', { url: a.url })}>
-                            Cancel
+                            ${t('Cancel')}
                         </button>`
                   : html`<button class="link" @click=${() => this.#load(a)}>
-                        ${t?.state === 'failed' ? 'Retry' : 'Download'}
+                        ${tr?.state === 'failed' ? t('Retry') : t('Download')}
                     </button>`}
         </div>`;
     }
@@ -481,12 +620,12 @@ export class AimMessageRow extends LitElement {
      * A round video note, played in place once fetched, as the Qt client
      * plays one inside its bubble; a tap fetches it first.
      */
-    #videoNote(a: Attachment, t: Transfer | undefined) {
-        if (t?.state === 'done') {
-            return html`<video class="round" src=${t.src} controls playsinline preload="metadata"></video>`;
+    #videoNote(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state === 'done') {
+            return html`<video class="round" src=${tr.src} controls playsinline preload="metadata"></video>`;
         }
-        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${t?.state === 'active'}>
-            ${icon('playArrow', 32)}<span class="sr-only">Play video note</span>
+        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
+            ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
         </button>`;
     }
 
@@ -503,37 +642,37 @@ export class AimMessageRow extends LitElement {
      * The box is reserved from whichever size we know, so the bubble does not
      * jump when a later, larger copy lands in it.
      */
-    #picture(a: Attachment, t: Transfer | undefined) {
-        const ratio = aspect(t?.width || a.thumb_width, t?.height || a.thumb_height);
-        const shown = t?.state === 'done' ? t.src : a.thumb;
+    #picture(a: Attachment, tr: Transfer | undefined) {
+        const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
+        const shown = tr?.state === 'done' ? tr.src : a.thumb;
         if (shown) {
             return html`<img
                 class="shot"
                 src=${shown}
-                alt=${a.name || 'Attached image'}
+                alt=${a.name || t('Attached image')}
                 style=${ratio}
                 decoding="async"
                 loading="lazy"
-                title=${t?.state === 'done' ? 'Open' : a.name || 'Attached image'}
-                @click=${() => this.#open(a, t)}
+                title=${tr?.state === 'done' ? t('Open') : a.name || t('Attached image')}
+                @click=${() => this.#open(a, tr)}
             />
-            ${t?.state === 'active'
-                ? html`<progress .value=${t.loaded} .max=${t.total || 1}></progress>`
+            ${tr?.state === 'active'
+                ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>`
                 : nothing}`;
         }
-        if (t?.state === 'active') {
+        if (tr?.state === 'active') {
             return html`<div class="shot--waiting" style=${ratio}>
-                <span>${a.name || 'Image'}</span>
-                <progress .value=${t.loaded} .max=${t.total || 1}></progress>
+                <span>${a.name || t('Image')}</span>
+                <progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
             </div>`;
         }
         // `idle` and `failed` read the same to a reader: nothing is here yet
         // and a tap will get it. Only the words differ.
         return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#load(a)}>
             ${icon('image', 18)}
-            <span>${t?.state === 'failed' ? (t.error || 'Could not fetch it') : a.name || 'Image'}</span>
+            <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
-            <span class="link">${t?.state === 'failed' ? 'Try again' : 'Tap to load'}</span>
+            <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
         </button>`;
     }
 
@@ -545,8 +684,8 @@ export class AimMessageRow extends LitElement {
      * someone asked to see. The shell re-derives the original instead, from
      * bytes already in the cache.
      */
-    #open(a: Attachment, t: Transfer | undefined) {
-        if (t?.state !== 'done') {
+    #open(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state !== 'done') {
             this.#load(a);
             return;
         }
@@ -574,14 +713,14 @@ export class AimMessageRow extends LitElement {
                     ? html`<div class="body failed">${u.error}</div>`
                     : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
                 <div class="meta">
-                    <span>${u.error ? 'Upload failed' : `Uploading ${percent(u)}`}</span>
+                    <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error
                         ? html`<button class="link" @click=${() => this.#fire('retry-upload', { id: u.id })}>
-                              Retry
+                              ${t('Retry')}
                           </button>`
                         : nothing}
                     <button class="link" @click=${() => this.#cancelUpload(u)}>
-                        ${u.error ? 'Dismiss' : 'Cancel'}
+                        ${u.error ? t('Dismiss') : t('Cancel')}
                     </button>
                 </div>
             </div>
@@ -655,14 +794,20 @@ export class AimMessageRow extends LitElement {
         const server = m.server_status ?? '';
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
-            return html`<span class="failed" title=${m.fail_reason ?? 'Not sent'}>!</span>`;
+            // A service that wants paying first: the chip re-opens its invoice (WALLET.md §5).
+            if (m.fail_reason === 'payment-required') {
+                return html`<button class="payment-required" title=${t('Payment required')} @click=${this.#paymentRequired}>
+                    ${t('Payment required')}
+                </button>`;
+            }
+            return html`<span class="failed" title=${m.fail_reason ?? t('Not sent')}>!</span>`;
         }
         if (server !== '') {
-            return html`<span title=${server === 'uploading' ? 'Uploading' : 'Sending'}>···</span>`;
+            return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        if (remote === 'read') return html`<span class="tick--read" title="Read">✓✓</span>`;
-        if (remote === 'delivered') return html`<span title="Delivered">✓✓</span>`;
-        return html`<span title="Sent">✓</span>`;
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>✓✓</span>`;
+        if (remote === 'delivered') return html`<span title=${t('Delivered')}>✓✓</span>`;
+        return html`<span title=${t('Sent')}>✓</span>`;
     }
 }
 

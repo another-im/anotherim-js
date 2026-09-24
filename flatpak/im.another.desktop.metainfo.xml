@@ -37,6 +37,84 @@
   </developer>
 
   <releases>
+    <release version="0.10.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          Seven languages in the browser and Tauri client: Estonian, Latvian, Lithuanian, Ukrainian, Russian
+          and Finnish beside English, picked from the device's locale or in
+          the preferences. A Litecoin wallet with Lightning and MWEB, and money
+          between contacts through the payment-required flow. The server side
+          of this release moves the message archive to FoundationDB and adds
+          the mail server and the mail transport (e-mail as conversations).
+        </p>
+      </description>
+    </release>
+    <release version="0.6.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          The Tauri shell runs calls on libwebrtc; the backend picker and
+          setting are gone. A short authentication string with its
+          emoji beside the OMEMO verdict in the call window. WebXDC apps
+          (XEP-0491) in chats. Pictures, sounds and videos play in the
+          bubbles: an inline video player, a seekable sound player, a
+          full-screen image viewer (the Qt client). Servers keep the message
+          archive in PostgreSQL.
+        </p>
+      </description>
+    </release>
+    <release version="0.5.0-alpha1" date="2026-09-23">
+      <description>
+        <p>
+          Channels (MUC3): persistent group chats without presence -- alpha.
+          A channel shows as such in the list, has its own details page with
+          the member list, roles, affiliations and their expiries, timed mutes
+          and bans, and the owner's configuration form; joining decides
+          between a channel and a room by itself.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-09-23">
+      <description>
+        <p>
+          Backups are now portable: the whole installation is written as a
+          XEP-0227 document, either encrypted under a passphrase (.aimbak) or
+          plain (.xml) for other XMPP software to import, and a restore reads
+          either, or a backup from 0.3. The web build can back up and restore
+          too. The storage crate was renamed another-persistent-storage.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.3" date="2026-09-23">
+      <description>
+        <p>
+          A server release, the client rebuilt unchanged from the 0.3.3 pins.
+          The normal server now publishes XEP-0156 host-meta on its domain,
+          the document a browser client can find its websocket by, and the
+          Matrix server document when Matrix interop is on.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.2" date="2026-09-23">
+      <description>
+        <p>
+          An account can name its server's host and port and choose STARTTLS
+          or direct TLS; without them the domain's SRV records are looked up.
+          Search results read like chat rows.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-09-23">
+      <description>
+        <p>
+          The shell follows the workspace's 0.3.0: a first-run screen with
+          sign-in, registration, linking a device by code and restoring a
+          backup; encrypted backups; Telegram through the gateway and
+          Matrix through the server; a directory, invites, forwarding,
+          stickers and voice messages; downloads bounded and attachments
+          typed after the security review. Packaged as another-im-tauri.
+        </p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-09-23">
       <description>
         <p>The first packaged build of the desktop shell.</p>

@@ -71,7 +71,7 @@ WASM_RUSTC      ?=
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),../../target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
-RUST_SRCS := $(shell find $(FFI)/src ../../another-xmpp-storage/src \
+RUST_SRCS := $(shell find $(FFI)/src ../../another-persistent-storage/src \
                           ../../another-xmpp-session/src -name '*.rs' 2>/dev/null)
 PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fakepeer
 
@@ -82,7 +82,7 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 # (tcl/stubs/pkgIndex.tcl says why: a browser has WebRTC and `fetch`, and
 # nothing in it is a double ratchet). Four layers, bottom up:
 #
-#   libcrypto     LibreSSL, the tree's crypto library (PROJECT.md 10.41), from
+#   libcrypto     LibreSSL, the tree's crypto library (ROBOTS.md 10.41), from
 #                 the tarball build.mk pins, configured again for wasm through
 #                 its cmake tree: only the crypto target, no apps, no tests,
 #                 no assembly (there is no wasm assembly to choose).
@@ -93,7 +93,7 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fake
 #                 cmake tree: cmake's `find_package(OpenSSL)` would look for
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
-#   aomemo.c      the Tcl extension, linked in beside axs and axst.
+#   aomemo.c      the Tcl extension, linked in beside axs and aps.
 # The version and checksum are build.mk's; keep them in step.
 SSL_VER  := 4.3.2
 SSL_TAR  := $(LIBRESSL_DIR)/libressl-$(SSL_VER).tar.gz
@@ -157,7 +157,7 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -lwebsocket.js -lidbfs.js
 # The Emscripten notifier is ours but not this client's: it is Tcl's C API with
 # nothing browser-client-specific in it, so it lives with the other Tcl C code
-# in another-tcl-libs and is compiled in from there (PROJECT.md 3).
+# in another-tcl-libs and is compiled in from there (README.md 3).
 NOTIFY   := $(ATCL)/tclemnotify
 NOTIFY_SRC := $(NOTIFY)/tclemnotify.c $(NOTIFY)/tclemnotify.h
 
@@ -167,8 +167,8 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/axst -I$(ATCL)/axs
-EXT_OBJS := $(BUILD)/axst.o $(BUILD)/axs.o $(BUILD)/aomemo.o $(BUILD)/axcrypto.o
+EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/aps -I$(ATCL)/axs
+EXT_OBJS := $(BUILD)/aps.o $(BUILD)/axs.o $(BUILD)/aomemo.o $(BUILD)/axcrypto.o
 # Everything aomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
 # of them.
@@ -203,7 +203,7 @@ test-spike: $(BUILD)/spike.mjs
 test-boot: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/boot.mjs
 
-## test-omemo: the ratchet -- OpenSSL, libomemo-c and another-omemo under wasm
+## test-omemo: the ratchet -- LibreSSL, libomemo-c and another-omemo under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
 
@@ -307,11 +307,11 @@ $(BUILD)/aomemo.o: $(ATCL)/aomemo/aomemo.c $(ATCL)/another_tcl.h \
 $(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/axcrypto -c $< -o $@
 
-$(BUILD)/axst.o: $(ATCL)/axst/axst.c $(ATCL)/axst/axst.h $(ATCL)/another_tcl.h \
+$(BUILD)/aps.o: $(ATCL)/aps/aps.c $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
-$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/axst/axst.h $(ATCL)/another_tcl.h \
+$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 

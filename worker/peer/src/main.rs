@@ -42,6 +42,14 @@ fn main() {
             };
             let line = match ev {
                 PeerEvent::Connected => "connected".to_owned(),
+                PeerEvent::Header { from } => {
+                    format!("header from={}", from.unwrap_or_default())
+                }
+                PeerEvent::Sasl2 { mechanism, bind, fast, resume, .. } => format!(
+                    "sasl2 mechanism={mechanism} bind={bind} fast={fast} resume={}",
+                    resume.unwrap_or_default()
+                ),
+                PeerEvent::TokenIssued(token) => format!("token-issued {token}"),
                 PeerEvent::Authenticated => "authenticated".to_owned(),
                 PeerEvent::Ready { resumed } => format!("ready resumed={resumed}"),
                 PeerEvent::Stanza(el) => format!("stanza {}", String::from(&el)),
@@ -53,6 +61,7 @@ fn main() {
                 // session is one that dropped the socket instead). `closed`
                 // follows either way.
                 PeerEvent::FooterReceived => "footer".to_owned(),
+                PeerEvent::Pong(payload) => format!("pong {}", payload.len()),
                 PeerEvent::Closed => "closed".to_owned(),
             };
             println!("{line}");

@@ -1,6 +1,7 @@
 import type { MenuItem } from '../state/ui.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { contribute } from './menus.js';
 import './new-chat-sheet.js';
@@ -21,10 +22,29 @@ import './command-sheet.js';
  */
 
 contribute('chat-row', 100, ({ chat }, store) => [
-    { label: 'Open chat', icon: 'openInNew', run: () => void store.openChat(chat.jid) },
-    // A room's calls are its occupants', not the room's.
-    !chat.groupchat && { label: 'Start call', icon: 'call', run: () => store.startCall(chat.jid) },
+    { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid) },
+    // A room's calls are its occupants', not the room's; and a contact with
+    // nothing online that can take a call is not offered one that would ring
+    // out unanswered (`callable`, from the peer's caps).
+    !chat.groupchat && chat.callable === true && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid) },
 ]);
+
+/*
+ * One entry that flips: the row is pinned or it is not, and offering the
+ * other verb greyed out would say nothing the glyph does not. The same
+ * entry sits on the chat header's menu, for whoever is there.
+ */
+function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+    const actions = chatActions(store);
+    const pinned = (chat.pinned ?? 0) > 0;
+    return {
+        label: pinned ? t('Unpin chat') : t('Pin chat'),
+        icon: 'pushPin',
+        run: () => (pinned ? actions.unpin(acc, chat.jid) : actions.pin(acc, chat.jid)),
+    };
+}
+
+contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
 
 contribute('chat-row', 200, ({ acc, chat }, store) => {
     if (!chat.groupchat) return [];
@@ -34,12 +54,12 @@ contribute('chat-row', 200, ({ acc, chat }, store) => {
             // The Tk list's "Join" tick: membership, not attendance. Ticked,
             // it leaves the room and forgets it; unticked, it joins and
             // remembers.
-            label: 'Join',
+            label: t('Join'),
             icon: chat.autojoin ? 'check' : undefined,
             separator: true,
             run: () => (chat.autojoin ? actions.leaveRoom(acc, chat.jid) : actions.joinRoom(acc, chat.jid)),
         },
-        { label: 'Force join request', run: () => actions.forceJoin(acc, chat.jid) },
+        { label: t('Force join request'), run: () => actions.forceJoin(acc, chat.jid) },
     ];
 });
 
@@ -50,16 +70,16 @@ contribute('chat-row', 300, ({ acc, chat }, store) => {
     // Only a chat in neither the roster nor the bookmarks: the rest are
     // already somewhere this would put them.
     if (!chat.groupchat && chat.source === 'free') {
-        items.push({ label: 'Add to contacts', icon: 'personAdd', run: () => actions.addContact(acc, chat.jid) });
+        items.push({ label: t('Add to contacts'), icon: 'personAdd', run: () => actions.addContact(acc, chat.jid) });
     }
     if (chat.groupchat || chat.source === 'roster') {
         items.push({
-            label: chat.groupchat ? 'Edit name…' : 'Rename…',
+            label: chat.groupchat ? t('Edit name…') : t('Rename…'),
             icon: 'edit',
             run: () => void rename(store, acc, chat, title),
         });
         items.push({
-            label: chat.groupchat ? 'Remove bookmark…' : 'Remove…',
+            label: chat.groupchat ? t('Remove bookmark…') : t('Remove…'),
             danger: true,
             run: () => void remove(store, acc, chat),
         });
@@ -73,11 +93,11 @@ async function rename(store: Store, acc: string, chat: ChatEntry, current: strin
     const room = chat.groupchat;
     const jid = roomOf(chat.jid);
     const name = await store.ui.prompt({
-        title: room ? 'Edit bookmark' : 'Rename contact',
-        text: room ? `Bookmark name for ${jid}:` : `New name for ${jid}:`,
-        label: 'Name',
+        title: room ? t('Edit bookmark') : t('Rename contact'),
+        text: room ? t('Bookmark name for {jid}:', { jid }) : t('New name for {jid}:', { jid }),
+        label: t('Name'),
         value: current,
-        confirm: 'Save',
+        confirm: t('Save'),
     });
     const text = name?.trim() ?? '';
     if (!text || text === current) return;
@@ -90,9 +110,9 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
     const room = chat.groupchat;
     const jid = roomOf(chat.jid);
     const ok = await store.ui.confirm({
-        title: room ? 'Remove bookmark' : 'Remove contact',
-        text: room ? `Remove the bookmark for ${jid}?` : `Remove ${jid} from your contacts?`,
-        confirm: 'Remove',
+        title: room ? t('Remove bookmark') : t('Remove contact'),
+        text: room ? t('Remove the bookmark for {jid}?', { jid }) : t('Remove {jid} from your contacts?', { jid }),
+        confirm: t('Remove'),
         danger: true,
     });
     if (!ok) return;
@@ -107,7 +127,7 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
  */
 contribute('app', 100, (_ctx, store) => {
     const acc = store.state.activeAccount;
-    return [{ label: 'New chat\u2026', icon: 'add', disabled: !acc, run: () => store.ui.open('new-chat', { acc }) }];
+    return [{ label: t('New chat\u2026'), icon: 'add', disabled: !acc, run: () => store.ui.open('new-chat', { acc }) }];
 });
 
 // Join room... sits between these two, from rooms.ts.
@@ -115,8 +135,8 @@ contribute('app', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
     return [
-        { label: 'Find people\u2026', icon: 'search', disabled: !acc, run: open('find-people') },
-        { label: 'Invite a contact\u2026', icon: 'qrCode', disabled: !acc, run: open('invite') },
+        { label: t('Find people\u2026'), icon: 'search', disabled: !acc, run: open('find-people') },
+        { label: t('Invite a contact\u2026'), icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
 });
 
@@ -130,21 +150,21 @@ contribute('app', 300, (_ctx, store) => {
     const acc = store.state.activeAccount;
     return [
         {
-            label: 'Sort by activity',
+            label: t('Sort by activity'),
             icon: actions.sort === 'activity' ? 'check' : undefined,
             separator: true,
             run: () => actions.setSort('activity'),
         },
         {
-            label: 'Sort by name',
+            label: t('Sort by name'),
             icon: actions.sort === 'name' ? 'check' : undefined,
             run: () => actions.setSort('name'),
         },
         {
-            label: 'Refresh',
+            label: t('Refresh'),
             icon: 'refresh',
             disabled: !acc,
-            run: () => void actions.reload(acc).catch(() => store.ui.toast('Could not refresh the list')),
+            run: () => void actions.reload(acc).catch(() => store.ui.toast(t('Could not refresh the list'))),
         },
     ];
 });
@@ -155,7 +175,11 @@ contribute('app', 300, (_ctx, store) => {
  * for a group chat.
  */
 contribute('chat-header', 100, ({ acc, chat }, store) => [
-    chat.groupchat
-        ? { label: 'Room details\u2026', icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
-        : { label: 'Details\u2026', icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+    // A channel's page is muc3.ts's (`kind == "muc3"`, MUC3.md §3).
+    chat.kind === 'muc3'
+        ? null
+        : chat.groupchat
+          ? { label: t('Room details\u2026'), icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
+          : { label: t('Details\u2026'), icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+    pinEntry(acc, chat, store),
 ]);

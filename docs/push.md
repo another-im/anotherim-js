@@ -74,8 +74,10 @@ registers exactly like a browser -- only the subscription is the shell's:
   through the same notice code as live messages. Skipped while the window
   is in front: the live session already said it.
 - While the app is closed the distributor starts it through the D-Bus service
-  file the `.deb` installs (`dbus/im.another.desktop.service`), with
-  `--unifiedpush`: no window, and gone after 90 s unless a notice is clicked.
+  file the `.deb` (`dbus/im.another.desktop.service`) and the Flatpak
+  (`flatpak/im.another.desktop.service`, with the sandboxed exec line)
+  install, with `--unifiedpush`: no window, and gone after 90 s unless a
+  notice is clicked.
 - No distributor on the bus: the Notifications sheet says which to install.
 
 ## The installable app
@@ -103,8 +105,11 @@ scheme no workers); in `make dev` only with `?sw`.
   but the D-Bus half has not met KUnifiedPush or ntfy yet. The AppImage cannot
   install the service file, so there a closed app is not woken (a running one
   is). macOS and Windows have no UnifiedPush.
-- **The rig.** another-server's rig does not yet run mod_fpush and
-  another-fpush together, so the whole path has not been exercised against a
-  real server and a real browser push service; each piece is tested alone.
+- **A real push service.** another-server's xmpp rig (`RIG_KIND=xmpp`) runs
+  mod_fpush and another-fpush together, with the `webpush` module when
+  `FPUSH_VAPID_KEY_FILE` names a key, and `test-xmpp-rig.sh` checks the
+  account advertises XEP-0357; but no browser has subscribed through it and
+  received a push from its vendor's service here, so that last hop is tested
+  piecewise (the envelope vector, the RFC 8291 code) and not end to end.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.

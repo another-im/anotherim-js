@@ -1,0 +1,528 @@
+import { css, html, nothing, svg, type TemplateResult } from 'lit';
+
+/**
+ * The settings pages' vocabulary, drawn once: a card with a title and a
+ * one-line description, and inside it rows of a few fixed kinds, hairlines
+ * between them. Preferences and the account page are built from nothing
+ * else, so the two look like one application and a change to a row's
+ * height or padding is a change in one place. The Qt client's settings pages
+ * are laid out the same way, from the same kinds.
+ *
+ * Helpers rather than elements: a row renders into the page that calls it,
+ * so its controls keep their classes and ids in that page's shadow root,
+ * where the page's tests (and the WebKit smoke) find them.
+ *
+ * The kinds:
+ *   toggleRow  title, optional subtitle, a switch on the right
+ *   choiceRow  title, optional subtitle, a segmented control below or a select on the right
+ *   actionRow  title, optional subtitle, a chevron or a button on the right
+ *   infoRow    a label and a value
+ *   fieldRow   a label over a text control (the account page's inputs)
+ *   noteRow    one dim sentence, for a card that has something to say and nothing to set
+ *   blockRow   anything else, padded like a row (the palette picker, the trust list)
+ */
+
+type Text = string | TemplateResult;
+
+export const settingsStyles = css`
+    .settings {
+        display: grid;
+        gap: 16px;
+        width: 100%;
+        max-width: 640px;
+        margin: 0 auto;
+    }
+
+    .card {
+        display: grid;
+        margin: 0;
+        padding: 0;
+        border-radius: 16px;
+        background: var(--surface);
+        border: var(--hairline-width) solid var(--hairline);
+        overflow: hidden;
+    }
+
+    .card > header {
+        display: grid;
+        gap: 2px;
+        padding: 16px 16px 6px;
+    }
+
+    .card > header h3 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .card > header .desc {
+        margin: 0;
+        font-size: var(--font-size-small);
+        color: var(--text-dim);
+    }
+
+    .card.danger > header h3 {
+        color: var(--negative);
+    }
+
+    .rows {
+        display: grid;
+    }
+
+    .rows > * + * {
+        border-top: var(--hairline-width) solid var(--hairline);
+    }
+
+    .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 52px;
+        padding: 12px 16px;
+        margin: 0;
+        text-align: left;
+        color: inherit;
+        width: 100%;
+    }
+
+    .row.stack {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .row.block {
+        display: grid;
+        gap: 10px;
+    }
+
+    .row .text {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+    }
+
+    .row .title {
+        font-size: var(--font-size);
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    .row .sub {
+        font-size: var(--font-size-small);
+        line-height: 1.35;
+        color: var(--text-dim);
+        overflow-wrap: anywhere;
+    }
+
+    .row .trail {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 60%;
+    }
+
+    .row .value {
+        font-size: var(--font-size);
+        color: var(--text-dim);
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .row .value.mono {
+        font-family: var(--font-mono);
+        font-size: var(--font-size-small);
+    }
+
+    .row.note {
+        display: block;
+        min-height: 0;
+        font-size: var(--font-size-small);
+        color: var(--text-dim);
+    }
+
+    .row.note.error {
+        color: var(--negative);
+    }
+
+    /* An action row is the button. */
+    button.row {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        font: inherit;
+    }
+
+    button.row:hover:not(:disabled) {
+        background: var(--menu-hover);
+    }
+
+    button.row:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    .row.danger .title {
+        color: var(--negative);
+    }
+
+    .row .chevron {
+        color: var(--text-dim);
+    }
+
+    .row .chevron[data-open='true'] {
+        transform: rotate(90deg);
+    }
+
+    .row .btn {
+        white-space: nowrap;
+    }
+
+    /* The switch: a 40x24 track, the knob slides 16px. */
+    .switch {
+        position: relative;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 24px;
+        border-radius: 12px;
+        background: var(--field);
+        box-shadow: inset 0 0 0 2px var(--text-dim);
+        transition:
+            background 140ms,
+            box-shadow 140ms;
+    }
+
+    .switch::after {
+        content: '';
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--text-dim);
+        transition:
+            transform 140ms,
+            background 140ms;
+    }
+
+    .switch[aria-checked='true'] {
+        background: var(--accent);
+        box-shadow: inset 0 0 0 2px var(--accent);
+    }
+
+    .switch[aria-checked='true']::after {
+        background: #ffffff;
+        transform: translateX(16px);
+    }
+
+    .switch:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    /* The segmented control: one track, equal segments. */
+    .seg {
+        display: flex;
+        width: 100%;
+        padding: 3px;
+        border-radius: 10px;
+        background: var(--field);
+        border: var(--hairline-width) solid var(--hairline);
+    }
+
+    .seg button {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 6px 8px;
+        border-radius: 7px;
+        font-size: var(--font-size-small);
+        color: var(--text-dim);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .seg button:hover:not([aria-checked='true']) {
+        color: var(--text-primary);
+    }
+
+    .seg button[aria-checked='true'] {
+        background: var(--surface);
+        color: var(--text-primary);
+        font-weight: 600;
+        box-shadow: var(--shadow-raised);
+    }
+
+    /* Inputs and selects, one look. */
+    .row input:not([type='checkbox']):not([type='file']),
+    .row select {
+        width: 100%;
+        min-width: 0;
+        padding: 8px 10px;
+        border: var(--hairline-width) solid var(--hairline);
+        border-radius: var(--radius-control);
+        background: var(--field);
+        color: var(--text-primary);
+        font: inherit;
+    }
+
+    .row input:focus-visible,
+    .row select:focus-visible {
+        border-color: var(--accent);
+        outline: none;
+    }
+
+    .row .trail select {
+        width: auto;
+        max-width: 100%;
+        padding: 6px 10px;
+    }
+
+    .row.field {
+        display: grid;
+        gap: 6px;
+    }
+
+    .row.field .label {
+        font-size: var(--font-size-small);
+        color: var(--text-dim);
+    }
+
+    .row.field .hint {
+        font-size: var(--font-size-small);
+        color: var(--text-dim);
+    }
+
+    .row.field .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    .row.field .pair label {
+        display: grid;
+        gap: 6px;
+    }
+`;
+
+/** A small chevron, pointing right; `open` turns it down. */
+export function chevron(open?: boolean): TemplateResult {
+    return html`<svg
+        class="chevron"
+        data-open=${open === undefined ? nothing : open ? 'true' : 'false'}
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+        fill="currentColor"
+    >
+        ${svg`<path d="M9.3 6.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 1 1-1.4-1.4L13.2 12 9.3 8.1a1 1 0 0 1 0-1.4z"></path>`}
+    </svg>`;
+}
+
+function text(title: Text, subtitle?: Text): TemplateResult {
+    return html`<span class="text">
+        <span class="title">${title}</span>
+        ${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}
+    </span>`;
+}
+
+export interface CardOptions {
+    title: string;
+    desc?: Text;
+    /** Extra classes on the card, for tests and for `danger`. */
+    cls?: string;
+    /** Given, the card is a form and this handles its submit. */
+    onSubmit?: (e: Event) => void;
+    /** Drawn after the rows, outside them (a hidden submit button). */
+    tail?: TemplateResult;
+}
+
+/** A card: title, description, rows. `rows` may hold `nothing` for rows left out. */
+export function card(o: CardOptions, rows: unknown[]): TemplateResult {
+    const body = html`<header>
+            <h3>${o.title}</h3>
+            ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
+        </header>
+        <div class="rows">${rows}</div>
+        ${o.tail ?? nothing}`;
+    const cls = `card ${o.cls ?? ''}`;
+    return o.onSubmit
+        ? html`<form class=${cls} aria-label=${o.title} @submit=${o.onSubmit}>${body}</form>`
+        : html`<section class=${cls} aria-label=${o.title}>${body}</section>`;
+}
+
+export interface ToggleRow {
+    title: Text;
+    subtitle?: Text;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    /** Classes on the switch itself, which is what a test flips. */
+    cls?: string;
+    disabled?: boolean;
+}
+
+/** A switch on the right; the row's text is its label. */
+export function toggleRow(o: ToggleRow): TemplateResult {
+    return html`<div class="row toggle">
+        ${text(o.title, o.subtitle)}
+        <button
+            type="button"
+            class="switch ${o.cls ?? ''}"
+            role="switch"
+            aria-checked=${o.checked ? 'true' : 'false'}
+            aria-label=${typeof o.title === 'string' ? o.title : nothing}
+            ?disabled=${o.disabled}
+            @click=${() => o.onChange(!o.checked)}
+        ></button>
+    </div>`;
+}
+
+export interface ChoiceRow<T extends string | number> {
+    title: Text;
+    subtitle?: Text;
+    /** `data-group` on the control, so a test can find it. */
+    name: string;
+    options: ReadonlyArray<{ label: string; value: T }>;
+    value: T;
+    onPick: (value: T) => void;
+    /** A segmented control fills a line under the title; a select sits on the right. */
+    control?: 'segmented' | 'select';
+}
+
+/** A pick among a few values. Segmented for up to four short labels, a select for more. */
+export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateResult {
+    const control = o.control ?? (o.options.length <= 4 ? 'segmented' : 'select');
+    if (control === 'select') {
+        return html`<label class="row choice">
+            ${text(o.title, o.subtitle)}
+            <span class="trail">
+                <select
+                    data-group=${o.name}
+                    .value=${String(o.value)}
+                    @change=${(e: Event) => {
+                        const raw = (e.target as HTMLSelectElement).value;
+                        const hit = o.options.find((x) => String(x.value) === raw);
+                        if (hit) o.onPick(hit.value);
+                    }}
+                >
+                    ${o.options.map(
+                        (x) => html`<option value=${String(x.value)} ?selected=${x.value === o.value}>${x.label}</option>`,
+                    )}
+                </select>
+            </span>
+        </label>`;
+    }
+    return html`<div class="row choice stack">
+        ${text(o.title, o.subtitle)}
+        <div class="seg" role="radiogroup" data-group=${o.name} aria-label=${typeof o.title === 'string' ? o.title : nothing}>
+            ${o.options.map(
+                (x) => html`<button
+                    type="button"
+                    role="radio"
+                    data-value=${String(x.value)}
+                    aria-checked=${x.value === o.value ? 'true' : 'false'}
+                    @click=${() => o.onPick(x.value)}
+                >
+                    ${x.label}
+                </button>`,
+            )}
+        </div>
+    </div>`;
+}
+
+export interface ActionRow {
+    title: Text;
+    subtitle?: Text;
+    onClick: () => void;
+    /** Classes on the row, which is the button. */
+    cls?: string;
+    danger?: boolean;
+    disabled?: boolean;
+    /** A chevron (the default), a labelled button, or nothing. */
+    trailing?: 'chevron' | 'none' | { button: string };
+    /** For a disclosure: the chevron turns and `aria-expanded` is set. */
+    expanded?: boolean;
+    /** `aria-controls`, for a disclosure. */
+    controls?: string;
+    id?: string;
+}
+
+/** The whole row is the button. */
+export function actionRow(o: ActionRow): TemplateResult {
+    const trailing = o.trailing ?? 'chevron';
+    return html`<button
+        type="button"
+        id=${o.id ?? nothing}
+        class="row action ${o.cls ?? ''} ${o.danger ? 'danger' : ''}"
+        ?disabled=${o.disabled}
+        aria-expanded=${o.expanded === undefined ? nothing : o.expanded ? 'true' : 'false'}
+        aria-controls=${o.controls ?? nothing}
+        @click=${o.onClick}
+    >
+        ${text(o.title, o.subtitle)}
+        ${trailing === 'chevron'
+            ? html`<span class="trail">${chevron(o.expanded)}</span>`
+            : trailing === 'none'
+              ? nothing
+              : html`<span class="trail"><span class="btn btn--quiet">${trailing.button}</span></span>`}
+    </button>`;
+}
+
+export interface InfoRow {
+    label: Text;
+    value: Text;
+    subtitle?: Text;
+    /** Classes on the row. */
+    cls?: string;
+    /** Drawn in the monospace face (a path, a fingerprint). */
+    mono?: boolean;
+    /** Given, the row is a button doing this (copying the value, say). */
+    onClick?: () => void;
+    title?: string;
+}
+
+/** A label and its value. */
+export function infoRow(o: InfoRow): TemplateResult {
+    const inner = html`${text(o.label, o.subtitle)}
+        <span class="trail"><span class="value ${o.mono ? 'mono' : ''}">${o.value}</span></span>`;
+    return o.onClick
+        ? html`<button type="button" class="row info ${o.cls ?? ''}" title=${o.title ?? nothing} @click=${o.onClick}>
+              ${inner}
+          </button>`
+        : html`<div class="row info ${o.cls ?? ''}">${inner}</div>`;
+}
+
+export interface FieldRow {
+    label: Text;
+    control: TemplateResult;
+    hint?: Text;
+    cls?: string;
+    /** `for` on the label, the control's id. */
+    htmlFor?: string;
+    id?: string;
+}
+
+/** A label over a text control, with an optional hint under it. */
+export function fieldRow(o: FieldRow): TemplateResult {
+    return html`<div class="row field ${o.cls ?? ''}" id=${o.id ?? nothing}>
+        <label class="label" for=${o.htmlFor ?? nothing}>${o.label}</label>
+        ${o.control}
+        ${o.hint ? html`<span class="hint">${o.hint}</span>` : nothing}
+    </div>`;
+}
+
+/** One dim sentence; `error` draws it in the negative colour and announces it. */
+export function noteRow(body: Text, o: { cls?: string; error?: boolean } = {}): TemplateResult {
+    return html`<p class="row note ${o.cls ?? ''} ${o.error ? 'error' : ''}" role=${o.error ? 'alert' : nothing}>${body}</p>`;
+}
+
+/** Anything else, padded like a row. */
+export function blockRow(body: unknown, cls = ''): TemplateResult {
+    return html`<div class="row block ${cls}">${body}</div>`;
+}

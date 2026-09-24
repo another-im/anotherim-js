@@ -1,6 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { parseXmppUri } from '../xmpp-uri.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -19,6 +20,7 @@ function blank(jid: string, over: Partial<ChatEntry>): ChatEntry {
         unread_mentions: 0,
         approved: false,
         groups: [],
+        pinned: 0,
         ...over,
     };
 }
@@ -37,6 +39,42 @@ function drop(ctx: MockContext, chat: ChatEntry): void {
     ctx.chats.splice(ctx.chats.indexOf(chat), 1);
     ctx.emit('chatlist', 'Remove', { acc: ctx.acc, jid: chat.jid });
 }
+
+/*
+ * Pins, as tacky's chatlist module keeps them: an ordered list of chat JIDs,
+ * each entry's `pinned` its 1-based place in it. Every entry whose place
+ * changed is re-emitted, an unpin included -- the rows behind it move up.
+ */
+function pins(ctx: MockContext): string[] {
+    return (ctx.state.get('chatlist_pinned') as string[] | undefined) ?? [];
+}
+
+function setPins(ctx: MockContext, next: string[]): void {
+    ctx.state.set('chatlist_pinned', next);
+    for (const chat of ctx.chats) {
+        const place = next.indexOf(chat.jid) + 1;
+        if ((chat.pinned ?? 0) === place) continue;
+        chat.pinned = place;
+        publish(ctx, chat);
+    }
+}
+
+mockHandler('chatlist.pin', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    if (!ctx.chats.some((c) => c.jid === jid)) throw new Error(`no such chat: ${jid}`);
+    const now = pins(ctx);
+    if (!now.includes(jid)) setPins(ctx, [...now, jid]);
+    return pins(ctx);
+});
+
+mockHandler('chatlist.unpin', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    setPins(
+        ctx,
+        pins(ctx).filter((j) => j !== jid),
+    );
+    return pins(ctx);
+});
 
 mockHandler('roster.add', (args, ctx) => {
     const jid = String(args.jid ?? '');
@@ -223,9 +261,9 @@ mockHandler('roster.invite', (_args, ctx) => {
 });
 
 mockHandler('roster.acceptInvite', (args, ctx) => {
-    const m = /^xmpp:([^?]+)(?:\?(.*))?$/.exec(String(args.uri ?? '').trim());
-    if (!m) throw new Error('not an xmpp: URI');
-    const jid = decodeURIComponent(m[1]!).toLowerCase();
+    const uri = parseXmppUri(String(args.uri ?? ''));
+    if (!uri) throw new Error('not an xmpp: URI');
+    const jid = uri.jid.toLowerCase();
     if (!/^[^@\s]+@[^@\s]+$/.test(jid)) throw new Error('the invitation names no account');
     let chat = ctx.chats.find((c) => c.jid === jid);
     if (!chat) {

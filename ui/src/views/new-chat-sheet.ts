@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { registerSheet } from './sheets/registry.js';
@@ -41,10 +42,10 @@ export class AimNewChatSheet extends LitElement {
     override render() {
         const target = bareJid(this.jid);
         const ok = plausibleJid(target);
-        return html`<aim-sheet heading="New chat">
+        return html`<aim-sheet heading=${t('New chat')}>
             <form id="new-chat" @submit=${this.#submit}>
                 <label class="field">
-                    <span>Jabber ID</span>
+                    <span>${t('Jabber ID')}</span>
                     <input
                         id="new-chat-jid"
                         type="email"
@@ -56,11 +57,11 @@ export class AimNewChatSheet extends LitElement {
                     />
                 </label>
                 <label class="field">
-                    <span>Name (optional)</span>
+                    <span>${t('Name (optional)')}</span>
                     <input
                         id="new-chat-name"
                         type="text"
-                        placeholder="what to call them"
+                        placeholder=${t('what to call them')}
                         .value=${this.name}
                         @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
                     />
@@ -72,11 +73,11 @@ export class AimNewChatSheet extends LitElement {
                         .checked=${this.add}
                         @change=${(e: Event) => (this.add = (e.target as HTMLInputElement).checked)}
                     />
-                    Add to my contacts
+                    ${t('Add to my contacts')}
                 </label>
             </form>
-            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>Cancel</button>
-            <button slot="actions" class="btn start" form="new-chat" type="submit" ?disabled=${!ok}>Start chat</button>
+            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
+            <button slot="actions" class="btn start" form="new-chat" type="submit" ?disabled=${!ok}>${t('Start chat')}</button>
         </aim-sheet>`;
     }
 

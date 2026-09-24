@@ -1,8 +1,8 @@
 # another-im-js
 
 **One UI, two shells.** A web client for another.im, and the Tauri desktop app
-built from the same code. Both are hosts of the JSON protocol the Qt and GTK
-clients already speak (PROJECT.md §4.5) — neither reimplements the backend.
+built from the same code. Both are hosts of the JSON protocol the Qt client
+already speaks (README.md §4.5) — neither reimplements the backend.
 
 ```
              ui/              TypeScript + lit, no framework beyond it
@@ -10,34 +10,36 @@ clients already speak (PROJECT.md §4.5) — neither reimplements the backend.
    ┌──────────┼──────────┐
    │          │          │
  mock      tauri       worker
-in-page   libtacky.a   Tcl 9 under Emscripten
-(dev)     (desktop)    (browser — the interpreter runs; Tacky next)
+in-page   libtacky.a   Tacky under Emscripten
+(dev)     (desktop)    (browser — `make web`)
 ```
 
 | | Status |
 |---|---|
-| The UI | **runs.** 154 tests, type-clean; files, thumbnails and calls in the browser |
-| Mock backend | **runs.** Answers the protocol in-page, including for methods it does not have |
+| The UI | **runs.** 502 tests, type-clean; at parity with another-im-qt's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
+| Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
-| Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus. [docs/push.md](docs/push.md) |
-| Estonian edition | **built.** `make build EDITION=eesti` (and `web`, `app`, `bundle`): the state sign-in as the one way in (no JID form; a custom broker address folded under the button) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
-| Browser backend (wasm) | **spiked, and it works.** Tcl 9.0.3 runs under Emscripten in a Web Worker without blocking it; `make test-worker`. Tacky on top of it is next |
+| Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
+| Estonian edition | **built.** `make build-eesti` (and `web-eesti`, `app-eesti`, `bundle-eesti`; never built unless named): the state sign-in as the one way in (no JID form; a custom broker address folded under the button) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
+| Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the Rust session and storage crates — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 
 ## Why this shape
 
 Two properties of the existing architecture were put there for exactly this:
 
 - **The backend does not know what the UI is.** `another-im-qt` links
-  `libtacky.a`; `anotherim-gtk` spawns `tackyd-json`. Both exchange
-  `["module","method",{args},token]` frames. A browser window and a Tauri
-  window are the third and fourth hosts of that protocol, not new protocols.
+  `libtacky.a` and exchanges `["module","method",{args},token]` frames with
+  it; `tackyd-json` speaks the same frames over a pipe, and the iOS client is
+  moving onto the same archive (another-im-ios/TACKY-MIGRATION.md). A browser
+  window and a Tauri window are two more hosts of that protocol, not new
+  protocols.
 - **`another-xmpp-session` is sans-io.** Its `net` feature is optional, and
   RFC 7395 WebSocket framing (`Framing::Framed`) is already implemented and
   tested.
 
 So the UI is written against *frames*, and which backend produces them is one
-decision in one function (`ui/src/main.ts`). That is why the desktop app exists
-before the browser backend does: the same UI, a different pipe.
+decision in one function (`ui/src/main.ts`). That is why the desktop app
+existed before the browser backend did: the same UI, a different pipe.
 
 ## Tcl in the browser
 
@@ -45,9 +47,10 @@ Stage 5's question was whether Tcl's event loop can run in a browser thread.
 It can. `worker/` holds the answer and the proof:
 
 ```sh
-make worker        # build Tcl 9.0.3 with emcc (needs emscripten)
-make test-worker   # the exit test, under node
-make worker-serve  # the same thing in a real Web Worker, in a browser
+make worker        # build the event-loop spike with emcc (needs emscripten)
+make test-worker   # the worker's five exit tests, under node: this spike,
+                   # then boot, omemo, connect (against an in-process peer), host
+make worker-serve  # the spike in a real Web Worker, in a browser
 ```
 
 ```
@@ -90,14 +93,16 @@ comments because neither is guessable:
   already set. `Tcl_QueueEvent` fixes it — the same shape `axs.c` uses to
   deliver stanzas.
 
-What this does **not** yet do: run Tacky. That needs Tcl's script library, the
-four extensions and the storage layer under `emcc` (plan stage 6). What it does
-do is retire the risk that none of that would be worth building.
+The spike is kept as the smallest reproduction of that result. The same
+notifier now carries Tacky itself: `worker/src/tacky.c`, with Tcl's script
+library, the extensions and the storage layer under `emcc` (stages 6 and 9
+below).
 
 ## Running it
 
-Node 24 and npm are needed for the UI; the desktop app also needs Rust,
-`libwebkit2gtk-4.1-dev`, and `another-tacky` built beside this checkout.
+Node (20.19 or newer, Vite 7's floor) and npm are needed for the UI; the
+desktop app also needs Rust, `libwebkit2gtk-4.1-dev`, and `another-tacky`
+built beside this checkout.
 
 ```sh
 make ui-install       # once
@@ -110,7 +115,7 @@ The web client — the UI with the wasm backend behind it, ready for any static
 server. `emcc` is needed for this one:
 
 ```sh
-make web              # -> dist/web, a self-contained static tree (~16MB)
+make web              # -> dist/web, a self-contained static tree (~19MB)
 make web-serve        # the same, served on http://localhost:8000
 make web-smoke        # loads dist/web in headless Chromium and checks it boots
 ```
@@ -169,7 +174,7 @@ another.im:5222: stream error: undefined-condition
 — and taco's answer to `<conflict/>` is to mint a fresh resource and persist
 it, *into the same shared store*, where the rival reads it. The two can never
 diverge, so they knock each other off indefinitely. The lock is a `flock(2)`
-held for the life of the taco instance (`another-tcl-libs/axst/axst.c`), so the
+held for the life of the taco instance (`another-tcl-libs/aps/aps.c`), so the
 kernel releases it however the holder dies; there is no stale lock to clear.
 
 Launching the app twice cannot happen (a second launch focuses the first
@@ -217,45 +222,68 @@ ui/                     the client, and the only place any UI lives
   src/protocol/         the JSON protocol: frames, row types, the typed API
     frames.ts           the three inbound shapes and the two outbound ones
     backend.ts          tokens in, promises out; events fanned to subscribers
+    api.ts              one typed method per backend method (96 of them)
+    model.ts            the row types
     transport.ts        the seam: start / send / stop
     tauri-transport.ts  invoke + listen, to the desktop shell
-    worker-transport.ts postMessage, to the Emscripten worker (stage 5)
+    worker-transport.ts postMessage, to the Emscripten worker
     lenpipe.ts          <len>\n<json> framing, as tackyd-json writes it
-    mock/               an in-page backend, so the UI can be built and tested
-  src/state/store.ts    the one place events become view state
+    http.ts, media.ts, thumbs.ts  the page's HTTP, media and thumbnail halves
+    mock/               an in-page backend, so the UI can be built and tested;
+                        one file per feature, registered in features.ts
+  src/state/store.ts    the core: events become view state; feature
+                        controllers hang off store.feature()
+  src/state/*.ts        one controller per feature (docs/porting-from-qt.md
+                        says how one is added)
   src/state/calls.ts    the page's half of a call: the RTCPeerConnection,
-                        fed SDP by the backend (stage 6)
-  src/state/uploads.ts  the page's half of a file transfer (stage 6)
+                        fed SDP by the backend
+  src/state/uploads.ts  the page's half of a file transfer
   src/state/attachments.ts  fetching, decrypting and caching what arrives
-  src/views/            lit components
+  src/push/             the service worker, the push envelope, its key store
+  src/views/            lit components; sheets/ holds the sheet registry
+  src/vendor/qrcodegen.ts  Nayuki's QR encoder, ported from the Qt tree
   src/styles/theme.css  the nine palettes, transcribed from Theme.qml
-  test/                 154 tests: protocol, framing, components, a full boot,
-                        and both page-side seams against a stub backend
+  test/                 502 tests: protocol, framing, controllers against a
+                        fake transport, components under happy-dom, a full boot
 src-tauri/              the desktop shell
   src/lib.rs            a safe binding over embed/tacky.h
-  src/main.rs           two commands and one event; no business logic
+  src/main.rs           the commands the page invokes and one event; no
+                        business logic
+  src/notify.rs         org.freedesktop.Notifications
+  src/http.rs           uploads and downloads from the shell (no CORS needed)
+  src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
+  dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
 worker/                 the browser backend
   (../../another-tcl-libs/tclemnotify/  the Tcl notifier for Emscripten:
                         sleep instead of select -- ours, but not this
                         client's, so it lives with the other Tcl C code)
   src/spike.c           the event-loop exit test's C half
-  src/tclboot.c         the same interpreter, with its script library
-  test/spike.mjs        the event-loop exit test, under node
-  test/boot.mjs         package require, and what the frontier still needs
-  web/                  the event-loop test in a real Web Worker
+  src/tclboot.c         the same interpreter, with its script library, for
+                        the tests to poke at
+  src/tacky.c           the backend itself: boots tackyd-embed.tcl behind
+                        three globals
+  tcl/stubs/            acurl and tclwuffs as refusing stubs
+  js/                   fsync and pthread_kill shims for emcc
+  peer/                 the fake XMPP server the connect test dials
+  test/                 spike, boot, omemo, connect, host -- `make test-worker`
+  web/tacky-worker.js   the Web Worker, copied into dist/web/tacky/ by `make web`
+  web/                  also the event-loop spike in a real Web Worker
+flatpak/                the Flatpak manifest and its helpers
+tools/                  serve.py, the two smoke tests, the icon scripts
 ```
 
 Everything that belongs to another repository — the upstream changes this work
 needed, the traps it turned up, and what is left of the browser backend — is in
-the workspace's `PROJECT.md` (§7.6 for the plan, §9 for the traps, §10.26–28
+the workspace's `README.md` (§7.6 for the plan, §9 for the traps, §10.26–28
 for the decisions). There is no `TODO.md` here any more: a second list drifts
 from the first.
 
 ## What was taken from where
 
-The Converse.js fork in `../anotherim-web` is a source of three things and
-nothing else — its models, its plugins and its Strophe stack are not used:
+The Converse.js fork `anotherim-web` (not part of this workspace) was a
+source of three things and nothing else — its models, its plugins and its
+Strophe stack are not used:
 
 - **the form controls.** `ui/src/views/data-form.ts` follows Converse's
   `src/templates/form_*.js` — a label, a description as small print, a fieldset
@@ -271,7 +299,7 @@ nothing else — its models, its plugins and its Strophe stack are not used:
 - **the WebRTC shape.** Converse's `rtp.js` owns an `RTCPeerConnection` and
   `sdp.js` converts Jingle to SDP and back. Here `jinglesdp.tcl` already does
   the conversion, so `ui/src/state/calls.ts` is the peer-connection half
-  alone, fed SDP by the backend (plan stage 6).
+  alone, fed SDP by the backend (stage 6 below).
 
 The **type-to-control mapping** in the form renderer is *not* Converse's. It is
 `another-im-qt/DataForm.qml`'s, because that is what our backend's `form_field`
@@ -294,27 +322,32 @@ inspection.
 1. **Toolchain.** `rustup target add wasm32-unknown-unknown` — **done**. No
    browser can dial a TCP XMPP port, so a browser account's service must offer
    RFC 7395 WebSocket; that is a deployment fact, not a task.
-2. **Storage crate builds for wasm.** **Done 2026-09-18** (PROJECT.md §10.27):
+2. **Storage crate builds for wasm.** **Done 2026-09-18** (ROBOTS.md §10.27):
    the SQLite backend is behind a default-on `sqlite` feature and the
-   chat-history vocabulary moved to `another-xmpp-storage/src/history.rs`.
+   chat-history vocabulary moved to `another-persistent-storage/src/history.rs`.
 3. **Session over a browser WebSocket.** **Done 2026-09-18.** A second driver
    in `another-xmpp-session/src/browser.rs` behind a `browser` feature, beside
    `runner.rs` and sharing `src/api.rs` with it, rather than the new crate
    planned here — the `web-sys` isolation that would have justified one does
    not apply under `emcc`, and a separate crate would have duplicated ~800
-   lines of transport-independent FFI glue (PROJECT.md §10.31).
+   lines of transport-independent FFI glue (ROBOTS.md §10.31).
 4. ~~**Browser storage backend.**~~ **Not needed.** SQLite compiles under
    `emcc` and runs — file-backed, WAL and all — so the browser reuses the whole
-   storage crate, history SQL included (PROJECT.md §10.30). Persistence is now
+   storage crate, history SQL included (ROBOTS.md §10.30). Persistence is now
    a filesystem choice (IDBFS + an explicit `FS.syncfs`), not a second
    backend.
-5. **Tacky under Emscripten — the crux.** **The event loop is spiked and
-   works** (above): Tcl 9.0.3 runs in a Worker, `vwait forever` included, and a
-   message from the page ends it. What is left is not research — it is Tcl's
-   script library, taco's own scripts, and stage 6's extensions.
-6. **Extensions for wasm.** `axst`, `axs` and `aomemo` are built and driven;
+5. **Tacky under Emscripten — the crux.** **Done.** The event loop was spiked
+   first (above): Tcl 9.0.3 runs in a Worker, `vwait forever` included, and a
+   message from the page ends it. Tcl's script library, tcllib's five modules
+   and taco's own scripts followed (`worker/src/tclboot.c`, `make -C worker
+   test-boot`), and stage 9 put the backend itself behind the pipe.
+6. **Extensions for wasm.** `aps`, `axs`, `aomemo` and `axcrypto` are built
+   and driven -- `axcrypto` so the registration hashcash (XEP-0158,
+   `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
    `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are
-   now unreachable from a browser rather than pending.
+   now unreachable from a browser rather than pending. The crypto under
+   `aomemo` is LibreSSL's libcrypto, the tree's library (ROBOTS.md §10.41),
+   configured again for wasm by `worker/Makefile`.
 
    `aomemo` was the one that had to be compiled, because nothing in a browser
    is a double ratchet. `acurl` is not being replaced at all: rather than draw
@@ -336,36 +369,42 @@ inspection.
    `localDescription`, `localCandidate`, `mediaState`, `mediaFailed`. Audio
    and video both, and video *only* here: `rtcmv` has no source, so the native
    engine -- which the desktop shell keeps, since `libtacky.a` links it and
-   Debian's WebKitGTK has no `RTCPeerConnection` -- is audio only (PROJECT.md
+   Debian's WebKitGTK has no `RTCPeerConnection` -- is audio only (README.md
    §10.36). `make dev` has a loopback peer in the mock, so a call there really
    connects and you hear yourself. `tclwuffs` is thumbnails, and the browser makes
    its own with `createImageBitmap` and an `OffscreenCanvas` -- the ones that
    matter, though, are not derived at all: the client speaks **XEP-0385
    (SIMS)** with **XEP-0264** thumbnails carried as **XEP-0231** Bits of
    Binary, so a picture draws before any HTTP request exists. An encrypted
-   share sends none, because SIMS sits outside the encryption (PROJECT.md
+   share sends none, because SIMS sits outside the encryption (README.md
    §10.35).
 9. **The host.** **Done 2026-09-18.** `worker/src/tacky.c` boots the
    interpreter, sources `another-tacky/bin/tackyd-embed.tcl` verbatim, and
-   carries lenpipe frames to the page over `postMessage`; `ui/public/tacky/`
-   holds the worker and the wasm. The one thing that stood between it and a
+   carries lenpipe frames to the page over `postMessage`; `make web` copies the
+   worker (`worker/web/tacky-worker.js`) and the Emscripten output into
+   `dist/web/tacky/`, after vite has run, so the desktop bundle never carries
+   them. The one thing that stood between it and a
    real connection -- an account had nowhere to keep a WebSocket URL, and
    `connection.tcl` configured the session with a host and a port -- closed
    on 2026-09-22: storage schema v5 gives `accounts` a `websocket_url` column,
    `account.tcl` stores it (`websocket_url`), `connection.tcl` hands it to the
    session as `-url`, and the sign-in sheet asks for it under "Advanced"
-   (PROJECT.md §6 row 16). XEP-0156 discovery, so nobody has to type it, is
+   (README.md §6 row 16). XEP-0156 discovery, so nobody has to type it, is
    still to come.
-7. **The UI.** **Done enough to use**, and it came first rather than last,
-   because it is the only stage that depends on nothing upstream. It speaks the
-   49 methods another-im-qt calls, typed, in `ui/src/protocol/api.ts`.
+7. **The UI.** **Done**, and it came first rather than last, because it is
+   the only stage that depends on nothing upstream. It speaks the methods
+   another-im-qt calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
+   and since 2026-09-23 it has the Qt client's features, item by item, in
+   [docs/porting-from-qt.md](docs/porting-from-qt.md); what is not there is
+   listed there too (pop-out windows, Ctrl+N/Ctrl+Tab, and the Estonian
+   edition's screens, which are on the `eesti-edition` branch).
 8. **The Tauri shell.** Not in the original plan; added 2026-09-18 once the
    desktop app was decided. **Done**: it links `libtacky.a`, starts a real
    interpreter, and answers `["account","list",{},1]` with `["result",1,[]]`.
 
 ## Four things learned by running it
 
-The first two belong upstream, and are recorded in PROJECT.md §9:
+The first two belong upstream, and are recorded in ROBOTS.md §9:
 
 - **The archive's symbols must not be exported.** `libtacky.a` carries tdom's
   bundled expat, so the binary exported 69 `XML_*` symbols, and
@@ -391,10 +430,10 @@ The first two belong upstream, and are recorded in PROJECT.md §9:
 ## Decisions
 
 - **Tacky in the browser is the target** (user, 2026-09-17), recorded in
-  PROJECT.md §10.16. The thin Rust+JS shape is the fallback, not the
+  ROBOTS.md §10.16. The thin Rust+JS shape is the fallback, not the
   destination.
 - **The Tauri shell embeds `libtacky.a`** (user, 2026-09-18) rather than
-  reimplementing the protocol surface in Rust — the reasoning is PROJECT.md §1's:
+  reimplementing the protocol surface in Rust — the reasoning is README.md §1's:
   the backend is ~230 methods of working business logic, and replacing the
   floor under it was ten times smaller than rewriting it.
 - **The UI lives here and serves both shells** (user, 2026-09-18): `ui/` plus
@@ -410,5 +449,6 @@ The first two belong upstream, and are recorded in PROJECT.md §9:
 | macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
 | Windows | `make bundle-windows` on Windows, with Rust's `x86_64-pc-windows-gnu` and `another-tacky/dist/libtacky-win.a` from `make docker-windows` |
 
-BUILD.md's "The Tauri desktop shell" section has the details and the state of
-each.
+DEPLOY.md's "The Tauri desktop shell" section has the details and the state of
+each: the two Linux bundles have been built and the AppImage smoke-tested;
+neither the macOS nor the Windows bundle has been built yet.

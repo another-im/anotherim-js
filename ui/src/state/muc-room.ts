@@ -3,6 +3,7 @@ import type { Occupant, OccupantCaps } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { roomOf } from './chat-actions.js';
 import { reason } from './reason.js';
+import { t } from '../i18n/index.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -149,11 +150,11 @@ export class MucRoom {
     // -- moderation: requests, refused by an error reply -----------------
 
     kick(nick: string, why = ''): void {
-        if (nick) this.#action('Kick', 'kick', { nick, ...(why ? { reason: why } : {}) });
+        if (nick) this.#action(t('Kick'), 'kick', { nick, ...(why ? { reason: why } : {}) });
     }
 
     setRole(nick: string, role: 'moderator' | 'participant' | 'visitor', why = ''): void {
-        if (nick) this.#action('Role change', 'role', { nick, role, ...(why ? { reason: why } : {}) });
+        if (nick) this.#action(t('Role change'), 'role', { nick, role, ...(why ? { reason: why } : {}) });
     }
 
     /**
@@ -162,11 +163,11 @@ export class MucRoom {
      * on, which is what makes a ban a ban and a kick only a kick.
      */
     setAffiliation(target: string, affiliation: 'outcast' | 'member' | 'none', why = ''): void {
-        if (target) this.#action('Affiliation change', 'affiliation', { target, affiliation, ...(why ? { reason: why } : {}) });
+        if (target) this.#action(t('Affiliation change'), 'affiliation', { target, affiliation, ...(why ? { reason: why } : {}) });
     }
 
     destroyRoom(why = ''): void {
-        this.#action('Destroy room', 'destroyRoom', why ? { reason: why } : {});
+        this.#action(t('Destroy room'), 'destroyRoom', why ? { reason: why } : {});
     }
 
     // -- room chores: notifies -------------------------------------------

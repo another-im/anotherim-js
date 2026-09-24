@@ -10,6 +10,7 @@
  * that owns it (`views/sheets/registry.ts`), so adding one touches no file
  * here.
  */
+import { t } from '../i18n/index.js';
 
 export interface SheetSpec {
     kind: string;
@@ -185,7 +186,7 @@ export class Ui {
     }
 
     /** Copy to the clipboard and say so, as `CopiedNotice.qml` does. */
-    async copy(text: string, what = 'Copied'): Promise<void> {
+    async copy(text: string, what = t('Copied')): Promise<void> {
         try {
             await navigator.clipboard.writeText(text);
             this.toast(what);
@@ -201,7 +202,7 @@ export class Ui {
             ta.select();
             const ok = document.execCommand('copy');
             ta.remove();
-            this.toast(ok ? what : 'Could not copy');
+            this.toast(ok ? what : t('Could not copy'));
         }
     }
 

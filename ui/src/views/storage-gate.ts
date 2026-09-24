@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The startup gate for local storage encryption, and the only usable thing on
@@ -176,33 +177,33 @@ export class AimStorageGate extends LitElement {
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
         if (!c || (!unlocking && !encrypting && !decrypting)) {
-            return html`<p class="plain">Opening your message store…</p>`;
+            return html`<p class="plain">${t('Opening your message store…')}</p>`;
         }
         const wantsPassphrase = unlocking || encrypting;
-        const title = unlocking ? 'Unlock local storage' : encrypting ? 'Enable encryption' : 'Remove encryption';
+        const title = unlocking ? t('Unlock local storage') : encrypting ? t('Enable encryption') : t('Remove encryption');
         const blurb = unlocking
-            ? 'Your message store is locked. Enter your passphrase to unlock local storage.'
+            ? t('Your message store is locked. Enter your passphrase to unlock local storage.')
             : encrypting
-              ? 'Everything stored on this device is about to be rewritten, encrypted. It can take a while.'
-              : 'Local storage will be written back out as plaintext.';
+              ? t('Everything stored on this device is about to be rewritten, encrypted. It can take a while.')
+              : t('Local storage will be written back out as plaintext.');
         // A failed migration is worth another try in place: nothing live was
         // touched, so retrying starts from scratch.
-        const go = c.error && !unlocking ? 'Retry' : unlocking ? 'Unlock' : encrypting ? 'Encrypt' : 'Remove encryption';
+        const go = c.error && !unlocking ? t('Retry') : unlocking ? t('Unlock') : encrypting ? t('Encrypt') : t('Remove encryption');
         return html`<form class="card" role="dialog" aria-modal="true" aria-label=${title} @submit=${this.#submit}>
             <div class="title">${icon(decrypting ? 'lockOpen' : 'lock', 22)}<h2>${title}</h2></div>
             ${encrypting
                 ? html`<p class="warning">
-                      There is no way to recover your data if you forget this passphrase.
+                      ${t('There is no way to recover your data if you forget this passphrase.')}
                   </p>`
                 : nothing}
             <p class="blurb">${blurb}</p>
             ${wantsPassphrase
-                ? html`<label class="sr-only" for="pass">Passphrase</label>
+                ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
                       <input
                           id="pass"
                           type=${this.reveal ? 'text' : 'password'}
                           autocomplete=${encrypting ? 'new-password' : 'current-password'}
-                          placeholder="passphrase"
+                          placeholder=${t('passphrase')}
                           ?disabled=${c.busy}
                           .value=${this.entry}
                           @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
@@ -214,7 +215,7 @@ export class AimStorageGate extends LitElement {
                               .checked=${this.reveal}
                               @change=${(e: Event) => (this.reveal = (e.target as HTMLInputElement).checked)}
                           />
-                          Show passphrase
+                          ${t('Show passphrase')}
                       </label>`
                 : nothing}
             ${c.error ? html`<p class="why" role="alert">${c.error}</p>` : nothing}
@@ -228,7 +229,7 @@ export class AimStorageGate extends LitElement {
                           ?disabled=${c.busy}
                           @click=${() => void c.cancelPending()}
                       >
-                          Cancel
+                          ${t('Cancel')}
                       </button>`}
                 <button type="submit" class="btn go" ?disabled=${c.busy || (wantsPassphrase && !this.entry)}>
                     ${go}

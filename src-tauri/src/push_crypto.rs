@@ -2,6 +2,10 @@
 //! RFC 8291 layer, mod_fpush's envelope and the notice's words. No Tauri in
 //! here, so its tests run without the app (and without libtacky.a).
 
+// Android has no D-Bus connector and shows no notices itself, so the code
+// behind them is unused there and says so once rather than per item.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
 use std::collections::HashMap;
 
 use base64::Engine as _;

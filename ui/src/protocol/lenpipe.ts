@@ -4,7 +4,7 @@
  *     <decimal-byte-length>\n<utf8-json>
  *
  * The length counts **bytes of UTF-8**, not characters, so a body with a
- * non-ASCII character is longer than its `String.length` (PROJECT.md §5.3 notes
+ * non-ASCII character is longer than its `String.length` (README.md §5.3 notes
  * that sending bare JSON instead gets a confusing `lenpipe` error).
  *
  * `postMessage` could carry whole strings and skip this, but the worker's Tcl

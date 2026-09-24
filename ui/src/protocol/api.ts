@@ -2,11 +2,15 @@ import type { Backend } from './backend.js';
 import type {
     AccountInfo,
     AudioDevice,
+    BackupFormat,
+    BackupInfo,
+    BackupSummary,
     Bookmark,
     CallRow,
     CameraDevice,
     ChatEntry,
     DataForm,
+    DeviceLink,
     GotoResult,
     MediaEngine,
     Message,
@@ -15,6 +19,7 @@ import type {
     RosterItem,
     SearchPage,
     StorageStatus,
+    ThreadRow,
     UploadSlot,
 } from './model.js';
 
@@ -23,7 +28,7 @@ import type {
  * the backend names it.
  *
  * The method list is another-im-qt's -- the C++ side is the complete surface,
- * because QML reaches the backend only through the models (PROJECT.md §4.5).
+ * because QML reaches the backend only through the models (README.md §4.5).
  * Anything the Qt client calls, this client may call; anything it does not is
  * not guaranteed to have a schema on the far side.
  *
@@ -58,15 +63,17 @@ export class TackyApi {
 
     /**
      * A notify: no reply comes, and a bad password is reported as `conn AuthError`.
-     * `websocket_url` is the account's RFC 7395 endpoint (see `AccountInfo`);
-     * leave it out to keep whatever the account has.
+     * `websocket_url` is the account's RFC 7395 endpoint and `host`, `port`
+     * and `tls` its hand-named TCP one (see `AccountInfo`); leave each out to
+     * keep whatever the account has.
      */
     accountAdd(fields: {
         acc: string;
         username?: string;
         password?: string;
         host?: string;
-        port?: string;
+        port?: number;
+        tls?: string;
         websocket_url?: string;
     }): void {
         this.backend.notify('account', 'add', { ...fields });
@@ -74,10 +81,15 @@ export class TackyApi {
 
     /**
      * Change stored settings of an existing account: the same columns `add`
-     * takes, without creating or enabling anything. `websocket_url: ''` puts
-     * the account back on TCP. A notify, like `add`.
+     * takes, without creating or enabling anything. An empty string clears a
+     * column: `websocket_url: ''` drops the URL, `host: ''` and `port: ''`
+     * go back to the domain and its default port, `tls: ''` to STARTTLS. A
+     * notify, like `add`.
      */
-    accountSet(acc: string, fields: { password?: string; websocket_url?: string }): void {
+    accountSet(
+        acc: string,
+        fields: { password?: string; websocket_url?: string; host?: string; port?: number | ''; tls?: string },
+    ): void {
         this.backend.notify('account', 'set', { acc, ...fields });
     }
 
@@ -93,12 +105,35 @@ export class TackyApi {
         this.backend.notify('account', 'remove', { acc });
     }
 
+    /**
+     * Ask the server for a token another device can sign in with, as
+     * `account linkDevice` does: a second session under the account's
+     * password, a fresh user agent id, HT-SHA-256-NONE. The reply takes as
+     * long as a connect and is refused when the account holds no password,
+     * the sign-in fails, or the server offers no FAST token for that
+     * mechanism (XEP-0484); the error text is the backend's, for the sheet.
+     */
+    accountLinkDevice(acc: string): Promise<DeviceLink> {
+        return this.backend.request<DeviceLink>('account', 'linkDevice', { acc });
+    }
+
+    /**
+     * The other side of `accountLinkDevice`: add the account the `xmpp:…?login`
+     * URI a QR code carried names, with its token in place of a password.
+     * A request, unlike `accountAdd`, since a URI that is not a sign-in link
+     * is refused and the caller must hear so; it answers the bare JID, which
+     * the caller then enables. The account's `websocket_url` is the URI's `ws`.
+     */
+    accountAddFromUri(uri: string): Promise<string> {
+        return this.backend.request<string>('account', 'addFromUri', { uri });
+    }
+
     // -- storage gate --------------------------------------------------
 
     /**
      * Read before the UI is shown. `StorageGate.qml` blocks on this in the Qt
      * client, so the web shell does the same and must never leave it pending
-     * (PROJECT.md §6, "worth knowing"). The answer is a bare string.
+     * (README.md §6, "worth knowing"). The answer is a bare string.
      */
     storageStatus(): Promise<StorageStatus> {
         return this.backend.request<StorageStatus>('storage', 'status', {});
@@ -140,6 +175,43 @@ export class TackyApi {
         return this.backend.request('storage', 'cancelPending', {});
     }
 
+    // -- the backup file -----------------------------------------------
+
+    /*
+     * `path` is the backend's, never the page's: a `File` in a browser has no
+     * path, so the bytes cross through the transport's file bridge first
+     * (`TransportFiles`), and the path that comes back is what these take.
+     */
+
+    /**
+     * Write the install to `path` as a XEP-0227 document: `sealed` under
+     * `passphrase` (the `.aimbak`), or `plain` (the `.xml` any XEP-0227
+     * importer reads), which sends no passphrase at all. `passwords` false
+     * leaves the accounts' passwords out; only the exception is sent.
+     */
+    storageExport(path: string, passphrase: string, format: BackupFormat = 'sealed', passwords = true): Promise<BackupSummary> {
+        const args: Record<string, string | boolean> = { path, format };
+        if (format === 'sealed') args.passphrase = passphrase;
+        if (!passwords) args.passwords = false;
+        return this.backend.request<BackupSummary>('storage', 'export', args);
+    }
+
+    /** What a backup says about itself, without its passphrase. */
+    storageInspectBackup(path: string): Promise<BackupInfo> {
+        return this.backend.request<BackupInfo>('storage', 'inspectBackup', { path });
+    }
+
+    /**
+     * Restore a backup onto this install, which has to be fresh (plaintext,
+     * no accounts). The install ends up encrypted under `passphrase`; `pin`
+     * adds a second way to unlock it. Rejects with "incorrect passphrase",
+     * "storage already has accounts", "storage is not plaintext" and the
+     * file's own faults ("not a backup", "truncated").
+     */
+    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary> {
+        return this.backend.request<BackupSummary>('storage', 'import', pin ? { path, passphrase, pin } : { path, passphrase });
+    }
+
     // -- chats and history ---------------------------------------------
 
     chatList(acc: string): Promise<ChatEntry[]> {
@@ -159,12 +231,14 @@ export class TackyApi {
 
     /**
      * One window of a chat's history, oldest first. `tag` names the request
-     * for `message cancel`; `ChatModel` uses `<chat>/<dir>`.
+     * for `message cancel`; `ChatModel` uses `<chat>/<dir>`. `thread` is the
+     * XEP-0201 scope (THREADS.md §3): `""` the timeline without its threads'
+     * rows, an id one thread; left out, every row of the chat.
      */
     messageHistory(
         acc: string,
         jid: string,
-        opts: { before?: number; after?: number; limit?: number; tag?: string } = {},
+        opts: { before?: number; after?: number; limit?: number; tag?: string; thread?: string } = {},
     ): Promise<Message[]> {
         return this.backend.request<Message[]>('message', 'history', { acc, chat: jid, ...opts });
     }
@@ -177,7 +251,7 @@ export class TackyApi {
         acc: string,
         jid: string,
         date: number,
-        opts: { limit?: number; tag?: string; source?: 'local' | 'remote' } = {},
+        opts: { limit?: number; tag?: string; source?: 'local' | 'remote'; thread?: string } = {},
     ): Promise<GotoResult> {
         return this.backend.request<GotoResult>('message', 'goto', { acc, chat: jid, date, ...opts });
     }
@@ -186,7 +260,7 @@ export class TackyApi {
     messageGotoReply(
         acc: string,
         jid: string,
-        opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string },
+        opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string; thread?: string },
     ): Promise<GotoResult> {
         return this.backend.request<GotoResult>('message', 'gotoReply', {
             acc,
@@ -234,13 +308,41 @@ export class TackyApi {
      * A notify: delivery is reported later as `message <Status>`.
      * `reply_to_ts` makes it a XEP-0461 reply to that row; the body stays
      * unquoted, since tacky builds the reference and the fallback itself.
+     * `thread` puts it in a XEP-0201 thread (with `thread_parent` when that
+     * thread branched from another); tacky then makes it a reply to the
+     * thread's root unless `reply_to_ts` named another target (THREADS.md §2).
      */
-    messageSend(acc: string, jid: string, body: string, opts: { reply_to_ts?: number } = {}): void {
+    messageSend(
+        acc: string,
+        jid: string,
+        body: string,
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string } = {},
+    ): void {
         this.backend.notify('message', 'send', {
             acc,
             chat: jid,
             body,
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+            ...(opts.thread ? { thread: opts.thread } : {}),
+            ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
+        });
+    }
+
+    /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
+    messageThreads(acc: string, jid: string): Promise<ThreadRow[]> {
+        return this.backend.request<ThreadRow[]>('message', 'threads', { acc, chat: jid });
+    }
+
+    /**
+     * The thread the message at `timestamp` opens (THREADS.md §2): its id and
+     * the thread the message is itself in. `thread` is `""` for a message
+     * that has no id yet and so cannot anchor one.
+     */
+    messageThreadId(acc: string, jid: string, timestamp: number): Promise<{ thread: string; parent: string }> {
+        return this.backend.request<{ thread: string; parent: string }>('message', 'threadId', {
+            acc,
+            chat: jid,
+            timestamp,
         });
     }
 
@@ -607,17 +709,6 @@ export class TackyApi {
 
     settingSet(key: string, value: string): void {
         this.backend.notify('setting', 'set', { key, value });
-    }
-
-    // -- media ---------------------------------------------------------
-
-    /**
-     * The media backend actually running (`rtc`, `webrtc`), which only the
-     * backend knows and only after it has tried to open one -- what the
-     * `media_backend` setting resolved to.
-     */
-    mediaBackend(): Promise<string> {
-        return this.backend.request<string>('media', 'backend', {});
     }
 
     // -- audio (calls) -------------------------------------------------

@@ -1,4 +1,5 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { edition } from '../edition.js';
 
@@ -65,11 +66,13 @@ export function presenceGate(chat: ChatEntry, messages: readonly Message[], askF
 export function gateText(state: GateState, name: string): string {
     switch (state) {
         case 'waiting':
-            return `Waiting for ${name} to accept your contact request. Messages can be sent once they do.`;
+            return t('Waiting for {name} to accept your contact request. Messages can be sent once they do.', { name });
         case 'bounced':
-            return `The server did not deliver your message: ${name} has not accepted you as a contact yet. Ask first.`;
+            return t('The server did not deliver your message: {name} has not accepted you as a contact yet. Ask first.', {
+                name,
+            });
         case 'ask':
-            return `${name} is not a contact yet. Ask first; messages to strangers are not delivered here.`;
+            return t('{name} is not a contact yet. Ask first; messages to strangers are not delivered here.', { name });
         default:
             return '';
     }

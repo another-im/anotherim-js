@@ -272,7 +272,7 @@ describe('<aim-chat-view> with the store', () => {
         const { store, frames, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'View XML']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Reply in thread', 'View XML']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
