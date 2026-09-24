@@ -112,6 +112,33 @@ export function uiLocale(lang: string): 'et' | 'ru' | 'en' {
     return two === 'et' || two === 'ru' ? two : 'en';
 }
 
+/**
+ * Whether a broker may be signed in through: https, or plain http to this
+ * machine alone (`localhost` as the whole name, or a loopback address). The
+ * token exchange brings the new account's password back over this URL, so
+ * anything else would send it in clear -- `SsoLogin::isAllowedBroker`.
+ */
+export function isAllowedBroker(url: string): boolean {
+    let u: URL;
+    try {
+        u = new URL(url.trim());
+    } catch {
+        return false;
+    }
+    if (!u.hostname) return false;
+    if (u.protocol === 'https:') return true;
+    if (u.protocol !== 'http:') return false;
+    const host = u.hostname.toLowerCase();
+    if (host === 'localhost') return true;
+    if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    // The URL parser writes an IPv6 host in brackets and in its shortest form.
+    return host === '[::1]';
+}
+
+/** The message a refused broker address gets, `SsoLogin::setBrokerUrl`'s. */
+export const BROKER_NOT_ALLOWED =
+    'The SSO broker address must start with https:// - the sign-in would otherwise send your new account\u2019s password in clear.';
+
 /** A broker address as the setting holds it: trimmed, without its trailing slashes. */
 export function normaliseBroker(url: string): string {
     return url.trim().replace(/\/+$/, '');
@@ -341,6 +368,20 @@ export class SsoLogin extends Observable {
         return this.#broker;
     }
 
+    /**
+     * The address the build compiled in (`edition.brokerUrl`), so the "custom
+     * broker" fold can say what it is replacing and offer it back.
+     */
+    get defaultBrokerUrl(): string {
+        return edition.brokerUrl;
+    }
+
+    /** Whether an address typed into the fold may be signed in through; "" (the default) may. */
+    brokerUrlAllowed(url: string): boolean {
+        const v = normaliseBroker(url);
+        return v === '' || isAllowedBroker(v);
+    }
+
     /** The URL the browser was sent to, for "Open the sign-in page again". */
     get authorizeUrl(): string {
         return this.#authorizeUrl;
@@ -369,10 +410,21 @@ export class SsoLogin extends Observable {
         this.#wsUrl = ws.trim();
     }
 
-    setBrokerUrl(url: string): void {
+    /**
+     * Point the sign-in at another deployment's broker, for good: the
+     * `sso_broker_url` setting. "" puts the build's default back. An address
+     * that is neither https nor loopback is refused with `error` set and
+     * nothing written, and false comes back (`SsoLogin::setBrokerUrl`).
+     */
+    setBrokerUrl(url: string): boolean {
         const v = normaliseBroker(url);
+        if (v && !isAllowedBroker(v)) {
+            this.#setError(BROKER_NOT_ALLOWED);
+            return false;
+        }
         this.#store.settings.set(SETTING, v);
         this.#applyBroker(v);
+        return true;
     }
 
     /** Called with every account the broker hands back (`SsoLogin::signedIn`). */
@@ -390,6 +442,12 @@ export class SsoLogin extends Observable {
         // no SHA-256 to make the challenge with, so say so rather than fail later.
         if (!globalThis.crypto?.subtle) {
             this.#fail('Signing in with Estonian ID needs a secure page (https).');
+            return;
+        }
+        // A broker in force from the build or an older setting never went
+        // through setBrokerUrl, so it is checked here, before a page is shown.
+        if (!isAllowedBroker(this.#broker)) {
+            this.#fail(`The SSO broker ${this.#broker} is not an https address; refusing to sign in over plain http.`);
             return;
         }
         const state = randomUrlSafe(16);

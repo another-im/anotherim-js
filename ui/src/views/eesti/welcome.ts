@@ -24,9 +24,12 @@ export function welcomePhase(s: AppState): WelcomePhase {
 
 /**
  * The first thing on screen in the Estonian edition: `WelcomeScreen.qml`.
- * The boot picture while the backend comes up, the sign-in choices while
- * there is no account -- "Sign in with Estonian ID" leading, "Use an XMPP
- * account" beside it -- and gone the moment an account exists.
+ * The boot picture while the backend comes up, the one way in while there is
+ * no account -- "Sign in with Estonian ID", with "Use custom SSO broker
+ * address" folded under it for a deployment other than the one the build
+ * named (docs/eesti-edition.md) -- and gone the moment an account exists.
+ * There is no Jabber ID form here or anywhere else in this edition: an
+ * account is what the state sign-in hands out.
  *
  * The picture is the Estonian state app's boot screen with our logo where
  * its three lions were (another-im-qt docs/android-features.md §2): a
@@ -210,6 +213,45 @@ export class AimWelcome extends LitElement {
                 opacity: 0.7;
             }
 
+            /* The custom-broker fold: WelcomeScreen.qml's welcomeCustomBrokerToggle and welcomeBrokerField. */
+            .fold {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .broker-field {
+                width: 100%;
+                box-sizing: border-box;
+                padding: 10px 12px;
+                border: 1.5px solid rgb(238 238 238 / 60%);
+                border-radius: var(--radius-control);
+                background: rgb(255 255 255 / 10%);
+                color: var(--welcome-ink);
+                font: inherit;
+                font-size: 14px;
+            }
+
+            .broker-field::placeholder {
+                color: rgb(238 238 238 / 55%);
+            }
+
+            .broker-field:focus-visible {
+                outline: 2px solid var(--welcome-ink);
+                outline-offset: 1px;
+            }
+
+            .broker-field[aria-invalid='true'] {
+                border-color: #ffd0c8;
+            }
+
+            .hint {
+                margin: 0;
+                font-size: var(--font-size-small);
+                text-align: center;
+                opacity: 0.7;
+            }
+
             /* WelcomeScreen.qml's WelcomeButton: a pill, filled when it leads. */
             .wb {
                 display: block;
@@ -270,10 +312,18 @@ export class AimWelcome extends LitElement {
 
     @property({ reflect: true }) phase: WelcomePhase = 'boot';
 
-    /** The JID and password sheet, which lives in the shell. */
-    @property({ attribute: false }) openAddAccount: () => void = () => undefined;
-
     @state() private rev = 0;
+
+    /**
+     * The broker fold, once touched; until then it follows the setting: open
+     * when the address in force is not the build's, so what is set can be
+     * seen and undone (`WelcomeScreen.qml`'s onPhaseChanged). The setting is
+     * read after the store opens, so following it beats copying it once.
+     */
+    @state() private fold: boolean | null = null;
+
+    /** What has been typed into the field, once anything has; until then the address in force. */
+    @state() private brokerText: string | null = null;
 
     #sso: SsoLogin | null = null;
     #off: (() => void) | undefined;
@@ -288,6 +338,43 @@ export class AimWelcome extends LitElement {
         super.disconnectedCallback();
         this.#off?.();
         this.#off = undefined;
+    }
+
+    get #customBroker(): boolean {
+        const sso = this.#sso!;
+        return this.fold ?? sso.brokerUrl !== sso.defaultBrokerUrl;
+    }
+
+    get #typed(): string {
+        return this.brokerText ?? this.#sso!.brokerUrl;
+    }
+
+    /** Whether what is typed may be signed in through ("" is the default, which may). */
+    get #brokerOk(): boolean {
+        return !this.#customBroker || this.#sso!.brokerUrlAllowed(this.#typed);
+    }
+
+    /**
+     * What the sign-in button does: an address typed into the fold is kept
+     * first, so the page that opens is that broker's (`welcome.startSso`).
+     */
+    #startSso(): void {
+        const sso = this.#sso!;
+        if (this.#customBroker && !sso.setBrokerUrl(this.#typed)) return;
+        void sso.start();
+    }
+
+    #toggleBroker(): void {
+        const sso = this.#sso!;
+        if (this.#customBroker) {
+            // "Use the default SSO broker": for good, not just for the field.
+            this.fold = false;
+            this.brokerText = null;
+            sso.setBrokerUrl('');
+        } else {
+            this.fold = true;
+            void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('.broker-field')?.focus());
+        }
     }
 
     override render() {
@@ -307,27 +394,66 @@ export class AimWelcome extends LitElement {
         let status = '';
         if (sso.stage === 'browser') status = 'Finish signing in in your browser, then come back here.';
         else if (sso.stage === 'exchanging') status = 'Setting up your account…';
-        else if (sso.stage === 'error') status = sso.error;
+        else if (sso.error) status = sso.error;
+        const failed = !busy && !!sso.error;
         return html`<div class="signin">
             <p class="blurb">Messaging with the people you know, on servers no one owns.</p>
             <div class="grow"></div>
-            ${status
-                ? html`<p class="status ${sso.stage === 'error' ? 'error' : ''}" role="status">${status}</p>`
-                : nothing}
+            ${status ? html`<p class="status ${failed ? 'error' : ''}" role="status">${status}</p>` : nothing}
             ${sso.canReopen
                 ? html`<button type="button" class="again" @click=${() => sso.reopen()}>
                       Open the sign-in page again
                   </button>`
                 : nothing}
-            <button type="button" class="wb primary sso" ?disabled=${busy} @click=${() => void sso.start()}>
+            <button
+                type="button"
+                class="wb primary sso"
+                ?disabled=${busy || !this.#brokerOk}
+                @click=${() => this.#startSso()}
+            >
                 Sign in with Estonian ID
             </button>
             <p class="caption">Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.</p>
-            ${busy
-                ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>Cancel</button>`
-                : html`<button type="button" class="wb xmpp" @click=${() => this.openAddAccount()}>
-                      Use an XMPP account
-                  </button>`}
+            ${busy ? html`<button type="button" class="wb cancel" @click=${() => sso.cancel()}>Cancel</button>` : this.#brokerFold()}
+        </div>`;
+    }
+
+    /**
+     * A deployment other than the one the build named: the same fold the
+     * add-account sheet has, since a first run is where a custom broker is
+     * most likely to be needed. Typed here, the address becomes the
+     * `sso_broker_url` setting when the sign-in starts.
+     */
+    #brokerFold() {
+        const sso = this.#sso!;
+        return html`<div class="fold">
+            <button
+                type="button"
+                class="again custom-broker"
+                aria-expanded=${this.#customBroker ? 'true' : 'false'}
+                @click=${() => this.#toggleBroker()}
+            >
+                ${this.#customBroker ? 'Use the default SSO broker' : 'Use custom SSO broker address'}
+            </button>
+            ${this.#customBroker
+                ? html`<input
+                          class="broker-field"
+                          type="url"
+                          inputmode="url"
+                          autocomplete="off"
+                          autocapitalize="off"
+                          spellcheck="false"
+                          aria-label="SSO broker address"
+                          aria-invalid=${this.#brokerOk ? 'false' : 'true'}
+                          placeholder=${sso.defaultBrokerUrl}
+                          .value=${this.#typed}
+                          @input=${(e: Event) => (this.brokerText = (e.target as HTMLInputElement).value)}
+                          @keydown=${(e: KeyboardEvent) => {
+                              if (e.key === 'Enter') this.#startSso();
+                          }}
+                      />
+                      <p class="hint">The server that signs you in and hands out the account. Leave empty for the default.</p>`
+                : nothing}
         </div>`;
     }
 }

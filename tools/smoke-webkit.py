@@ -371,15 +371,6 @@ SCREENS = [
         ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
-    ('registration', 1100, 720, [
-        f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
-        f"{ADD}.querySelectorAll('.tab')[1].click()",
-        f"(() => {{ const h = {ADD}.querySelector('#host'); h.value = 'another.im'; h.dispatchEvent(new Event('input')); }})()",
-        f"{ADD}.querySelector('form').requestSubmit()",
-        "",
-        ('the server\'s form, with its CAPTCHA', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('img.media') !== null"),
-        ('no hidden field drawn', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('#f-FORM_TYPE') === null"),
-    ]),
 ]
 
 # The Estonian edition's screens (docs/eesti-edition.md). The mock always has
@@ -402,20 +393,27 @@ EESTI_SCREENS = [
         ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-welcome'); const r = w.getBoundingClientRect(); return w.phase === 'signin' && r.width === innerWidth && r.height === innerHeight; }})()"),
         ('in the Eesti gradient', f"getComputedStyle({SHELL}.querySelector('aim-welcome')).backgroundImage.includes('linear-gradient')"),
         ('the logo is drawn', f"(() => {{ const i = {WELCOME}.querySelector('.brand img'); return i.naturalWidth > 0 && i.offsetWidth === 132; }})()"),
-        ('Estonian ID leads, the XMPP account follows', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const b = {WELCOME}.querySelector('.xmpp').getBoundingClientRect(); return a.height === 52 && b.height === 52 && b.top > a.bottom && a.width === b.width; }})()"),
-        ('both buttons say what they do', f"{WELCOME}.querySelector('.sso').textContent.trim() === 'Sign in with Estonian ID' && {WELCOME}.querySelector('.xmpp').textContent.trim() === 'Use an XMPP account'"),
+        ('Estonian ID is the one way in, the broker fold under it', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const b = {WELCOME}.querySelector('.custom-broker').getBoundingClientRect(); return a.height === 52 && b.top > a.bottom && {WELCOME}.querySelector('.xmpp') === null; }})()"),
+        ('and they say what they do', f"{WELCOME}.querySelector('.sso').textContent.trim() === 'Sign in with Estonian ID' && {WELCOME}.querySelector('.custom-broker').textContent.trim() === 'Use custom SSO broker address'"),
     ]),
     ('eesti welcome phone', 380, 640, [
         FORGET_ACCOUNT,
         ('the buttons fit the width', f"(() => {{ const r = {WELCOME}.querySelector('.sso').getBoundingClientRect(); return r.left >= 24 && r.right <= innerWidth - 24; }})()"),
-        ('and the window', f"{WELCOME}.querySelector('.xmpp').getBoundingClientRect().bottom <= innerHeight"),
+        ('and the window', f"{WELCOME}.querySelector('.custom-broker').getBoundingClientRect().bottom <= innerHeight"),
     ]),
-    ('eesti sign-in beside the form', 1100, 720, [
+    ('eesti custom broker', 1100, 720, [
         FORGET_ACCOUNT,
-        f"{WELCOME}.querySelector('.xmpp').click()",
-        ('the JID form is there', f"{ADD}.querySelector('#jid') !== null && {ADD}.querySelector('#pw') !== null"),
-        ('with the state sign-in under it, not instead of it', f"(() => {{ const f = {ADD}.querySelector('.actions').getBoundingClientRect(); const s = {ADD}.querySelector('.sso-link').getBoundingClientRect(); return s.top >= f.bottom && s.width > 0 && {ADD}.querySelector('.sso-link').textContent.trim() === 'Sign in with Estonian ID'; }})()"),
-        ('the sheet is over the welcome screen', f"+getComputedStyle({SHELL}.querySelector('aim-add-account')).zIndex > +getComputedStyle({SHELL}.querySelector('aim-welcome')).zIndex"),
+        f"{WELCOME}.querySelector('.custom-broker').click()",
+        ('the fold opens on the build\'s address', f"(() => {{ const f = {WELCOME}.querySelector('.broker-field'); return f !== null && f.placeholder === f.value && f.value.startsWith('http'); }})()"),
+        ('and closes with the other label', f"{WELCOME}.querySelector('.custom-broker').textContent.trim() === 'Use the default SSO broker'"),
+        ('the field fits the buttons', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const f = {WELCOME}.querySelector('.broker-field').getBoundingClientRect(); return Math.abs(a.width - f.width) < 2 && f.bottom <= innerHeight; }})()"),
+    ]),
+    ('eesti add-account sheet', 1100, 720, [
+        # The rail's "+" for a second account: the state sign-in and no Jabber ID form.
+        f"{SHELL}.querySelector('aim-account-rail').dispatchEvent(new CustomEvent('add-account'))",
+        ('no JID form, no Register tab', f"{ADD}.querySelector('#jid') === null && {ADD}.querySelector('#pw') === null && {ADD}.querySelector('[role=tablist]') === null"),
+        ('the state sign-in leads', f"(() => {{ const s = {ADD}.querySelector('.sso-link'); return s !== null && s.textContent.trim() === 'Sign in with Estonian ID' && s.getBoundingClientRect().width > 0; }})()"),
+        ('with the broker fold under it', f"(() => {{ const s = {ADD}.querySelector('.sso-link').getBoundingClientRect(); const t = {ADD}.querySelector('.custom-broker').getBoundingClientRect(); return t.top >= s.bottom; }})()"),
     ]),
     ('eesti profile sheet', 1100, 720, [
         OPEN_PROFILE,
@@ -463,7 +461,17 @@ EESTI_SCREENS = [
     ]),
 ]
 
+# In-band registration is the plain edition's: the Estonian sheet has no Register tab.
 PLAIN_SCREENS = [
+    ('registration', 1100, 720, [
+        f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
+        f"{ADD}.querySelectorAll('.tab')[1].click()",
+        f"(() => {{ const h = {ADD}.querySelector('#host'); h.value = 'another.im'; h.dispatchEvent(new Event('input')); }})()",
+        f"{ADD}.querySelector('form').requestSubmit()",
+        "",
+        ('the server\'s form, with its CAPTCHA', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('img.media') !== null"),
+        ('no hidden field drawn', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('#f-FORM_TYPE') === null"),
+    ]),
     ('plain edition', 1100, 720, [
         FORGET_ACCOUNT,
         ('no welcome screen with no account', f"{SHELL}.querySelector('aim-welcome') === null"),

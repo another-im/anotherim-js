@@ -20,19 +20,20 @@ import './profile-setup-sheet.js';
  * gets nothing from it: no layer, no gate, no sign-in hook.
  *
  * - the welcome screen over the shell until there is an account;
- * - "Sign in with Estonian ID" (on the welcome screen, and in the add-account
- *   sheet beside the JID form: `add-account.ts`);
+ * - "Sign in with Estonian ID" as the one way in (on the welcome screen, and
+ *   in the add-account sheet, which shows no Jabber ID form in this edition:
+ *   `add-account.ts`), with a custom broker address folded under it;
  * - after a state sign-in, the account added and signed in as any other, and
  *   the profile screen offered (`AppController`'s `signedIn` hook and
  *   `AccountRail.qml`'s);
  * - the contacts-first gate in place of a stranger's composer (C18).
  */
 
-registerShellLayer(({ store, state, openAddAccount }) => {
+registerShellLayer(({ store, state }) => {
     if (!edition.eesti) return null;
     const phase = welcomePhase(state);
     if (phase === 'done') return null;
-    return html`<aim-welcome .store=${store} .phase=${phase} .openAddAccount=${openAddAccount}></aim-welcome>`;
+    return html`<aim-welcome .store=${store} .phase=${phase}></aim-welcome>`;
 });
 
 registerComposerGate(({ store, acc, chat, messages }) => {

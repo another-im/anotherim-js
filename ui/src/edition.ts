@@ -3,10 +3,11 @@
  * `ANOTHER_QT_ESTONIAN` (CMakeLists.txt) as a Vite variable.
  *
  * - **plain** (the default): a Jabber ID and a password, nothing else;
- * - **eesti** (`VITE_EDITION=eesti`, `make build EDITION=eesti`): that, plus
- *   "Sign in with Estonian ID" through the SSO broker beside the JID form,
- *   the Eesti welcome screen, the profile screen after a state sign-in and
- *   the contacts-first gate on the chat page (docs/eesti-edition.md).
+ * - **eesti** (`VITE_EDITION=eesti`, `make build EDITION=eesti`): "Sign in
+ *   with Estonian ID" through the SSO broker as the only way in (no Jabber ID
+ *   form, a custom broker address folded under the button), the Eesti
+ *   welcome screen, the profile screen after a state sign-in and the
+ *   contacts-first gate on the chat page (docs/eesti-edition.md).
  *
  * Every Estonian part asks `edition.eesti` when it draws or acts, never at
  * import time, which is `App.ssoAvailable` read at run time: the code is

@@ -3,6 +3,8 @@ import { Store } from '../src/state/store.js';
 import { edition } from '../src/edition.js';
 import {
     authorizeUrl,
+    BROKER_NOT_ALLOWED,
+    isAllowedBroker,
     pageRedirectUri,
     PENDING_KEY,
     pkceChallenge,
@@ -228,7 +230,7 @@ describe('SsoLogin', () => {
             state: pending.state,
             code_challenge: await pkceChallenge(pending.verifier),
             code_challenge_method: 'S256',
-            ui_locales: uiLocale(navigator.language),
+            ui_locales: uiLocale(typeof navigator === 'undefined' ? '' : navigator.language),
         });
 
         f.answerWith(200, ACCOUNT);
@@ -325,12 +327,37 @@ describe('SsoLogin', () => {
         const { store, transport } = await newStore();
         const sso = new SsoLogin(store, fakeHost().host);
         expect(sso.brokerUrl).toBe(BROKER);
+        expect(sso.defaultBrokerUrl).toBe(BROKER);
         transport.event('setting', 'Changed', { key: 'sso_broker_url', value: 'https://rig.example/ ' });
         expect(sso.brokerUrl).toBe('https://rig.example');
+        expect(sso.defaultBrokerUrl).toBe(BROKER);
         transport.event('setting', 'Changed', { key: 'sso_broker_url', value: '' });
         expect(sso.brokerUrl).toBe(BROKER);
-        sso.setBrokerUrl('https://other.example//');
+        expect(sso.setBrokerUrl('https://other.example//')).toBe(true);
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'sso_broker_url', value: 'https://other.example' });
+        expect(sso.brokerUrl).toBe('https://other.example');
+    });
+
+    it('refuses a broker that would carry the password in clear, and writes nothing', async () => {
+        const { store, transport } = await newStore();
+        const sso = new SsoLogin(store, fakeHost().host);
+        const writes = transport.calls('setting', 'set').length;
+        expect(sso.setBrokerUrl('http://rig.example')).toBe(false);
+        expect(sso.error).toBe(BROKER_NOT_ALLOWED);
+        expect(sso.brokerUrl).toBe(BROKER);
+        expect(transport.calls('setting', 'set')).toHaveLength(writes);
+        // Loopback over plain http is this machine's own, and allowed, as in SsoLogin::isAllowedBroker.
+        expect(sso.setBrokerUrl('http://localhost:5173/mock-sso')).toBe(true);
+        expect(sso.brokerUrl).toBe('http://localhost:5173/mock-sso');
+        expect(sso.brokerUrlAllowed('')).toBe(true);
+        expect(sso.brokerUrlAllowed('http://rig.example')).toBe(false);
+    });
+
+    it('allows https anywhere and plain http to loopback alone', () => {
+        for (const ok of ['https://sso.example.ee', 'https://sso.example.ee:8443/x/', 'http://localhost', 'http://localhost:5173/mock-sso', 'http://127.0.0.1:9', 'http://127.1.2.3', 'http://[::1]:9/'])
+            expect(isAllowedBroker(ok), ok).toBe(true);
+        for (const no of ['http://rig.example', 'http://localhost.example', 'http://mylocalhost', 'ftp://sso.example.ee', 'sso.example.ee', '', 'https://', 'http://[::2]'])
+            expect(isAllowedBroker(no), no).toBe(false);
     });
 });
 

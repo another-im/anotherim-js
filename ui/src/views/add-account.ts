@@ -30,6 +30,11 @@ import { ssoLogin } from '../state/sso.js';
  * added and signed in with the form's own username and password, through the
  * same `sign-in` event the other half fires. The session is cancelled
  * whenever this sheet goes away, since tacky holds a connection open for it.
+ *
+ * In the Estonian edition (`edition.eesti`) neither half is shown: the sheet
+ * is the state sign-in alone, with a custom broker address folded under it,
+ * as `AddAccountSheet.qml` leads with under `App.ssoAvailable` -- and unlike
+ * it, with no Jabber ID form folded anywhere (docs/eesti-edition.md).
  */
 @customElement('aim-add-account')
 export class AimAddAccount extends LitElement {
@@ -120,12 +125,44 @@ export class AimAddAccount extends LitElement {
                 cursor: pointer;
             }
 
+            /* The Estonian edition's sheet: the state sign-in, and nothing to type but a broker. */
             .sso {
                 display: flex;
-                justify-content: center;
-                margin-top: 14px;
-                padding-top: 12px;
-                border-top: var(--hairline-width) solid var(--hairline);
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .sso .btn {
+                width: 100%;
+            }
+
+            .sso .caption,
+            .sso .hint {
+                margin: 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .sso .status {
+                margin: 0;
+                font-size: var(--font-size-small);
+            }
+
+            .sso .disclosure {
+                margin: 0;
+                align-self: flex-start;
+            }
+
+            .sso input {
+                margin-bottom: 0;
+            }
+
+            .sso input[aria-invalid='true'] {
+                border-color: var(--negative);
+            }
+
+            .sso .actions {
+                margin-top: 6px;
             }
 
             .hint {
@@ -152,16 +189,28 @@ export class AimAddAccount extends LitElement {
     @state() private registerAdvanced = false;
     @state() private formProblem = '';
     @state() private rev = 0;
+    /** The Estonian sheet's broker fold, once touched; until then it follows the setting. */
+    @state() private fold: boolean | null = null;
+    @state() private brokerText: string | null = null;
+
+    #ssoOff: (() => void) | undefined;
 
     #reg: Registration | null = null;
     #signedUp = false;
     #off: (() => void) | undefined;
+
+    override willUpdate() {
+        // The Estonian sheet redraws with the sign-in's stage and broker.
+        if (edition.eesti && this.store && !this.#ssoOff) this.#ssoOff = ssoLogin(this.store).subscribe(() => this.rev++);
+    }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         // Covers Cancel, Esc and the sheet closing on success alike.
         this.#off?.();
         this.#off = undefined;
+        this.#ssoOff?.();
+        this.#ssoOff = undefined;
         this.#reg?.dispose();
         this.#reg = null;
     }
@@ -194,6 +243,15 @@ export class AimAddAccount extends LitElement {
     }
 
     override render() {
+        // The Estonian edition has one way in and this sheet shows only that:
+        // no Jabber ID, no password, no in-band registration (docs/eesti-edition.md).
+        if (edition.eesti) {
+            return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
+                <h2>Add an account</h2>
+                ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
+                ${this.#ssoOnly()}
+            </div>`;
+        }
         return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
             <h2>Add an account</h2>
             <div class="tabs" role="tablist">
@@ -270,32 +328,87 @@ export class AimAddAccount extends LitElement {
                 <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
                 <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>Sign in</button>
             </div>
-            ${this.#ssoLink()}
         </form>`;
     }
 
     /**
-     * The Estonian edition's second way in, beside the form and never instead
-     * of it (`AddAccountSheet.qml`'s `ssoSignInLink`): for a second account,
-     * or a device that already has one. The broker hands back a JID and a
-     * password and the edition adds it, so this sheet has nothing more to do
-     * and goes. Nothing at all in the plain edition.
+     * The Estonian edition's sheet, `AddAccountSheet.qml` with `App.ssoAvailable`
+     * and without its folded Jabber ID form: "Sign in with Estonian ID" for a
+     * second account or a device that already has one, and "Use custom SSO
+     * broker address" under it for a deployment other than the one the build
+     * named. The address typed there becomes the `sso_broker_url` setting
+     * when the sign-in starts and stays for the next time. The broker hands
+     * back a JID and a password and the edition adds the account, so once the
+     * browser is on its way this sheet has nothing more to do and goes.
      */
-    #ssoLink() {
-        if (!edition.eesti || !this.store) return nothing;
+    #ssoOnly() {
+        if (!this.store) return html`<p class="hint">The state sign-in needs the backend.</p>`;
         const sso = ssoLogin(this.store);
+        const custom = this.fold ?? sso.brokerUrl !== sso.defaultBrokerUrl;
+        const typed = this.brokerText ?? sso.brokerUrl;
+        const ok = !custom || sso.brokerUrlAllowed(typed);
+        const busy = sso.busy;
+        const start = () => {
+            if (custom && !sso.setBrokerUrl(typed)) return;
+            void sso.start();
+            this.#cancel();
+        };
+        const toggle = () => {
+            if (custom) {
+                this.fold = false;
+                this.brokerText = null;
+                sso.setBrokerUrl('');
+            } else {
+                this.fold = true;
+                void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('#broker')?.focus());
+            }
+        };
         return html`<div class="sso">
-            <button
-                type="button"
-                class="btn btn--quiet sso-link"
-                ?disabled=${sso.busy}
-                @click=${() => {
-                    void sso.start();
-                    this.#cancel();
-                }}
-            >
-                ${sso.busy ? 'Finish signing in in your browser\u2026' : 'Sign in with Estonian ID'}
+            ${!busy && sso.error ? html`<p class="error">${sso.error}</p>` : nothing}
+            <button type="button" class="btn sso-link" ?disabled=${busy || !ok} @click=${start}>
+                ${busy ? 'Signing in\u2026' : 'Sign in with Estonian ID'}
             </button>
+            <p class="caption">Mobile-ID, Smart-ID or ID-card, through the state's own sign-in page.</p>
+            ${busy
+                ? html`<p class="status" role="status">Finish signing in in your browser, then come back here.</p>`
+                : html`<button
+                          type="button"
+                          class="disclosure custom-broker"
+                          aria-expanded=${custom ? 'true' : 'false'}
+                          @click=${toggle}
+                      >
+                          ${custom ? 'Use the default SSO broker' : 'Use custom SSO broker address'}
+                      </button>
+                      ${custom
+                          ? html`<label for="broker">SSO broker address</label>
+                                <input
+                                    id="broker"
+                                    type="url"
+                                    inputmode="url"
+                                    autocomplete="off"
+                                    autocapitalize="off"
+                                    spellcheck="false"
+                                    aria-invalid=${ok ? 'false' : 'true'}
+                                    placeholder=${sso.defaultBrokerUrl}
+                                    .value=${typed}
+                                    @input=${(e: Event) => (this.brokerText = (e.target as HTMLInputElement).value)}
+                                    @keydown=${(e: KeyboardEvent) => {
+                                        if (e.key === 'Enter') start();
+                                    }}
+                                />
+                                <p class="hint">
+                                    The server that signs you in and hands out the account. Leave empty for the
+                                    default.
+                                </p>`
+                          : nothing}`}
+            <div class="actions">
+                ${busy
+                    ? html`<button type="button" class="btn btn--quiet sso-cancel" @click=${() => sso.cancel()}>
+                          Cancel sign-in
+                      </button>`
+                    : nothing}
+                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Close</button>
+            </div>
         </div>`;
     }
 

@@ -220,7 +220,7 @@ export class AimAppShell extends LitElement {
 
     /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
     #layers(s: AppState) {
-        return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
+        return shellLayers({ store: this.store, state: s });
     }
 
     #rowMenu({ jid, x, y }: { jid: string; x: number; y: number }) {

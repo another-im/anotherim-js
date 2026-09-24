@@ -7,8 +7,9 @@ variable.
 
 | | plain | eesti |
 |---|---|---|
-| sign in with a Jabber ID and a password | yes | yes |
-| "Sign in with Estonian ID" (riigi SSO through the broker) | -- | beside the JID form, never instead of it |
+| sign in with a Jabber ID and a password, or register one in-band | yes | -- |
+| "Sign in with Estonian ID" (riigi SSO through the broker) | -- | the one way in: on the welcome screen and in the add-account sheet |
+| "Use custom SSO broker address" folded under that button | -- | yes; the address becomes the `sso_broker_url` setting |
 | the welcome screen (the Eesti gradient, the another.im logo) | -- | until there is an account |
 | "This is you" after a state sign-in (D6) | -- | once per account |
 | contacts first: no composer for a stranger (C18) | -- | on by default, a switch in Preferences |
@@ -44,6 +45,34 @@ Three more variables are passed to the UI when set, as `VITE_SSO_*`:
 At run time the settings `sso_broker_url` and `sso_websocket_url` win over
 the build's values (`sso_broker_url` is the Qt client's own key; the desktop
 shell shares its store, so one setting serves both).
+
+## The one way in, and the custom broker
+
+The Estonian edition signs in through the state and nothing else. The
+welcome screen has "Sign in with Estonian ID" and no Jabber ID button; the
+add-account sheet (the rail's "+", for a second account) has the same button
+and neither the JID form nor the Register tab. The plain edition keeps both,
+untouched. This is stricter than the Qt client, which folds "Use an XMPP
+account" under the state sign-in in its Estonian edition too; the decision
+for this client was that the Estonian product has no XMPP form at all
+(2026-09-24).
+
+Under the button, in both places, sits "Use custom SSO broker address", as
+`AddAccountSheet.qml` and `WelcomeScreen.qml` have it: a fold with one field,
+its placeholder the build's address (`SsoLogin.defaultBrokerUrl`, that is
+`SSO_BROKER_URL` or `https://sso.gosplan.ee`). Typed there, the address
+becomes the `sso_broker_url` setting the moment the sign-in starts, so it
+stays for the next time; the fold opens by itself while the address in force
+is not the build's, so what is set can be seen and undone. "Use the default
+SSO broker" clears the setting for good (the Qt client only puts the default
+back into the field). An address is accepted when it is https, or plain http
+to this machine alone -- `localhost` as the whole host name, or a loopback
+address (`SsoLogin::isAllowedBroker`): the token exchange brings the new
+account's password back over it. Anything else greys the button and marks
+the field, and the setting is left as it was. `SsoLogin.start` checks the
+address in force the same way, so a build variable or an older setting that
+names plain http fails with a message rather than sending a password in
+clear; `make dev`'s stand-in at `http://localhost:<port>/mock-sso` passes.
 
 The desktop product is `src-tauri/tauri.conf.json` with
 `src-tauri/tauri.eesti.conf.json` merged over it (JSON merge patch, RFC 7396):
@@ -176,6 +205,12 @@ and ignores both.
 
 ## Where it differs from Qt, and why
 
+- **No Jabber ID form in the Estonian edition, folded or not.** Qt keeps
+  "Use an XMPP account" (and registration, the device-link code and the
+  backup restore) under the state sign-in; here the edition has one way in,
+  by decision (above). Nothing of the JID form is compiled out: the plain
+  product is the same bundle with `edition.eesti` false.
+- **"Use the default SSO broker" clears the setting**, not just the field.
 - **The welcome screen is the Estonian edition's only.** Qt shows it in both
   products; here the plain one keeps its old first screen, since the brief
   was that the plain build is unaffected. Qt's `locked` phase is not in it:

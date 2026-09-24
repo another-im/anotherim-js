@@ -226,7 +226,7 @@ async function freshShell(before: (store: Store) => void = () => undefined) {
 }
 
 describe('the edition in the shell', () => {
-    it('draws the welcome screen with both ways in', async () => {
+    it('draws the welcome screen with the state sign-in as the one way in', async () => {
         edition.eesti = true;
         const { backend, shell } = await freshShell();
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
@@ -235,25 +235,99 @@ describe('the edition in the shell', () => {
         expect(welcome.phase).toBe('signin');
         const root = welcome.shadowRoot!;
         expect(root.querySelector('.sso')!.textContent!.trim()).toBe('Sign in with Estonian ID');
-        expect(root.querySelector('.xmpp')!.textContent!.trim()).toBe('Use an XMPP account');
         expect(root.querySelector<HTMLImageElement>('.brand img')!.getAttribute('src')).toMatch(/svg/);
-        // "Use an XMPP account" is the rail's own sheet.
-        root.querySelector<HTMLButtonElement>('.xmpp')!.click();
-        await shell.updateComplete;
-        expect(shell.shadowRoot!.querySelector('aim-add-account')).not.toBeNull();
+        // No Jabber ID anywhere: not a button, not a sheet.
+        expect(root.querySelector('.xmpp')).toBeNull();
+        expect(root.textContent).not.toContain('XMPP');
+        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
+        // The broker fold is closed while the build's address stands.
+        const toggle = root.querySelector<HTMLButtonElement>('.custom-broker')!;
+        expect(toggle.textContent!.trim()).toBe('Use custom SSO broker address');
+        expect(root.querySelector('.broker-field')).toBeNull();
         await backend.stop();
     });
 
-    it('puts the state sign-in beside the JID form in the add-account sheet', async () => {
+    it('signs in through the broker typed into the fold, and keeps it', async () => {
         edition.eesti = true;
-        const { backend, shell } = await freshShell();
+        const opened: string[] = [];
+        const host: SsoHost = {
+            prepare: async () => 'http://127.0.0.1:1/callback',
+            open: async (url) => {
+                opened.push(url);
+                return null;
+            },
+            cancel: () => undefined,
+            post: async () => ({ status: 500, text: '' }),
+        };
+        const { backend, store, shell } = await freshShell((s) => ssoLogin(s, host));
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        await welcome.updateComplete;
+        const root = welcome.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.custom-broker')!.click();
+        await welcome.updateComplete;
+        const field = root.querySelector<HTMLInputElement>('.broker-field')!;
+        expect(field.placeholder).toBe(edition.brokerUrl);
+        expect(field.value).toBe(edition.brokerUrl);
+        // Plain http to somewhere else would carry the password in clear: the button waits.
+        field.value = 'http://rig.example';
+        field.dispatchEvent(new Event('input'));
+        await welcome.updateComplete;
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        expect(root.querySelector<HTMLButtonElement>('.sso')!.disabled).toBe(true);
+        field.value = 'https://rig.example/ ';
+        field.dispatchEvent(new Event('input'));
+        await welcome.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.sso')!.disabled).toBe(false);
+        root.querySelector<HTMLButtonElement>('.sso')!.click();
+        await settle();
+        expect(store.settings.get('sso_broker_url')).toBe('https://rig.example');
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.startsWith('https://rig.example/v1/authorize?')).toBe(true);
+        // A fresh welcome screen finds the fold open on that address.
+        ssoLogin(store).cancel();
+        const again = document.createElement('aim-welcome');
+        again.store = store;
+        again.phase = 'signin';
+        document.body.append(again);
+        await again.updateComplete;
+        expect(again.shadowRoot!.querySelector('.custom-broker')!.textContent!.trim()).toBe('Use the default SSO broker');
+        expect(again.shadowRoot!.querySelector<HTMLInputElement>('.broker-field')!.value).toBe('https://rig.example');
+        // "Use the default SSO broker" puts the build's address back, for good.
+        again.shadowRoot!.querySelector<HTMLButtonElement>('.custom-broker')!.click();
+        await again.updateComplete;
+        expect(store.settings.get('sso_broker_url')).toBe('');
+        expect(ssoLogin(store).brokerUrl).toBe(edition.brokerUrl);
+        expect(again.shadowRoot!.querySelector('.broker-field')).toBeNull();
+        again.remove();
+        await backend.stop();
+    });
+
+    it('shows only the state sign-in in the add-account sheet, with the broker fold', async () => {
+        edition.eesti = true;
+        const { backend, store, shell } = await freshShell();
         shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
         await shell.updateComplete;
         const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
         await add.updateComplete;
-        expect(add.shadowRoot!.querySelector('#jid')).not.toBeNull();
-        expect(add.shadowRoot!.querySelector('#pw')).not.toBeNull();
-        expect(add.shadowRoot!.querySelector('.sso-link')!.textContent!.trim()).toBe('Sign in with Estonian ID');
+        const root = add.shadowRoot!;
+        expect(root.querySelector('#jid')).toBeNull();
+        expect(root.querySelector('#pw')).toBeNull();
+        expect(root.querySelector('[role=tablist]')).toBeNull();
+        expect(root.textContent).not.toContain('Register');
+        expect(root.querySelector('.sso-link')!.textContent!.trim()).toBe('Sign in with Estonian ID');
+        root.querySelector<HTMLButtonElement>('.custom-broker')!.click();
+        await add.updateComplete;
+        const field = root.querySelector<HTMLInputElement>('#broker')!;
+        expect(field.placeholder).toBe(edition.brokerUrl);
+        field.value = 'http://rig.example';
+        field.dispatchEvent(new Event('input'));
+        await add.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.sso-link')!.disabled).toBe(true);
+        field.value = 'http://localhost:8080/sso';
+        field.dispatchEvent(new Event('input'));
+        await add.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.sso-link')!.disabled).toBe(false);
+        expect(store.settings.get('sso_broker_url')).toBe('');
         await backend.stop();
     });
 
@@ -320,7 +394,7 @@ describe('a state sign-in, end to end on the mock', () => {
 
     it('adds the account, signs it in and offers the profile screen', async () => {
         edition.eesti = true;
-        edition.brokerUrl = 'http://dev.invalid/mock-sso';
+        edition.brokerUrl = 'http://localhost/mock-sso';
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, brokerHost(new MockBroker())));
         const frames: Array<[string, string, Args]> = [];
         const notify = backend.notify.bind(backend);
