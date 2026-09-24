@@ -713,8 +713,11 @@ mockHandler('payment.send', (args, ctx) => {
  * invoice: a failed row in the chat with its chip, and the `<Required>` that
  * opens the sheet. `mock paymentRequired` (a notify) does it on demand, for
  * the WebKit smoke and the view tests; the startup below does it by itself
- * a while after the account connects -- late enough that the view tests,
- * which finish in tens of milliseconds, never see it.
+ * a while after the account connects when the mock's timed script is on
+ * (`ctx.scripted`), so `make dev` has the sheet without asking. With the
+ * script off (`?quiet`, `autoScript: false`) nothing happens by itself: a
+ * sheet that opens on its own closes whatever menu a screen had open, which
+ * is what made the smoke's "message menu" flake.
  */
 function refuseMessage(ctx: MockContext): void {
     const id = 'oid-toll';
@@ -752,5 +755,5 @@ mockStartup((ctx) => {
         s.mnemonic = MNEMONIC;
         seed(ctx, s);
     }
-    ctx.later(() => refuseMessage(ctx), 2500);
+    if (ctx.scripted) ctx.later(() => refuseMessage(ctx), 2500);
 });

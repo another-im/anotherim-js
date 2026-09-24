@@ -25,6 +25,12 @@ export interface MockContext {
     state: Map<string, unknown>;
     emit(module: string, name: string, args: Record<string, JsonValue>): void;
     later(fn: () => void, extraMs?: number): void;
+    /**
+     * Whether the mock's timed script is on (`MockTransport`'s `autoScript`):
+     * a startup that stages something by itself a while later asks this, so
+     * a test or a smoke screen that turned the script off stays still.
+     */
+    scripted: boolean;
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;

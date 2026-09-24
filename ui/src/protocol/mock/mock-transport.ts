@@ -171,6 +171,7 @@ export class MockTransport implements Transport {
             state: this.#featureState,
             emit: (m, n, a) => this.#emit(m, n, a),
             later: (fn, ms) => this.#later(fn, ms),
+            scripted: this.#autoScript,
         };
     }
 

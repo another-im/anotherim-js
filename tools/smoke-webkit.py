@@ -30,6 +30,8 @@ or the plain edition's proof that none of those appear.
 
 Needs python-gobject, webkit2gtk-4.1 and broadwayd (gtk3).
 """
+import atexit
+import gc
 import http.server
 import json
 import os
@@ -78,7 +80,29 @@ def free_display() -> int:
 
 display = free_display()
 broadway = subprocess.Popen(['broadwayd', f':{display}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(0.5)
+# Gone with this process however it ends: a run that aborted used to leave
+# its broadwayd behind, and the next run's free_display skipped past it.
+def stop_broadway():
+    broadway.kill()
+    # And gone, not merely dying: a run started right after this one picks
+    # its display by the port, and a port a corpse still holds is not free.
+    try:
+        broadway.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+atexit.register(stop_broadway)
+# Until the display answers: half a second was enough on an idle machine and
+# not under load, where Gtk.init then aborted the whole run before the first
+# screen (a core dump with nothing printed).
+for _ in range(100):
+    with socket.socket() as s:
+        if s.connect_ex(('127.0.0.1', 8080 + display)) == 0:
+            break
+    time.sleep(0.1)
+else:
+    sys.exit(f'broadwayd :{display} did not come up')
 os.environ['GDK_BACKEND'] = 'broadway'
 os.environ['BROADWAY_DISPLAY'] = f':{display}'
 
@@ -94,7 +118,10 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 Quiet.extensions_map['.js'] = 'text/javascript'
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
 threading.Thread(target=server.serve_forever, daemon=True).start()
-base = f'http://127.0.0.1:{server.server_address[1]}/?backend=mock'
+# `quiet`: the mock's timed script off (boot.ts), so nothing arrives, rings or
+# opens a sheet by itself while a check runs; the screens that want such an
+# event ask the mock for it (`anotherim.backend.notify('mock', ...)`).
+base = f'http://127.0.0.1:{server.server_address[1]}/?backend=mock&quiet'
 
 import gi  # noqa: E402  (after GDK_BACKEND is set)
 
@@ -104,6 +131,12 @@ gi.require_version('WebKit2', '4.1')
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 Gtk.init([])
+# The cycle collector runs on whichever thread allocates, and here that can be
+# the file server's: it once finalised a finished screen's WebView there and
+# WebKit, which insists on its main thread, aborted the whole run (a core
+# dump between screens, or at exit). So no automatic collection; every screen
+# collects on the main thread once its window is gone (run_screen).
+gc.disable()
 Gtk.Settings.get_default().set_property('gtk-xft-dpi', 96 * 1024)
 Gdk.Screen.get_default().set_resolution(96.0)
 
@@ -691,6 +724,13 @@ def run_screen(name, width, height, steps, query=''):
     loop.run()
     alive[0] = False
     win.destroy()
+    # The WebView and every closure over it, freed here and now, on the main
+    # thread, while there is still a main loop to finish their teardown in.
+    del view
+    del win
+    gc.collect()
+    while GLib.MainContext.default().pending():
+        GLib.MainContext.default().iteration(False)
 
     try:
         p = json.loads(results.get('probe', '{}'))
@@ -711,6 +751,11 @@ try:
         run_screen(*s)
 finally:
     server.shutdown()
-    broadway.kill()
+    stop_broadway()
 
-sys.exit(1 if failures else 0)
+# Straight out, without GTK's and WebKit's teardown: that has aborted after
+# the last check (a core dump at exit) and made a run with every check green
+# look like a failure. Everything this run had to say is printed already.
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(1 if failures else 0)
