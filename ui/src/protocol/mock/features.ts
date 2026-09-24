@@ -12,6 +12,8 @@ import './rooms.js';
 import './muc3.js';
 import './push.js';
 import './calls.js';
+import './groupcall.js';
 import './webxdc.js';
 import './wallet.js';
 import './eesti.js';
+import './otr.js';

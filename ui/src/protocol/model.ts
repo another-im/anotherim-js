@@ -445,7 +445,7 @@ export interface ChatEntry {
      * badge, the details page and the verbs. Absent from a backend from
      * before channels, which reads as `groupchat ? 'muc' : 'chat'`.
      */
-    kind?: 'chat' | 'muc' | 'muc3';
+    kind?: 'chat' | 'muc' | 'muc3' | 'secret';
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -492,6 +492,20 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
+    /**
+     * Voice (GROUPCALLS.md §2.3): a channel's `muc3#voice` kind (`text` by
+     * default, `voice` for a voice channel) and how many are in its voice
+     * session right now; absent from a backend without the module.
+     */
+    voice?: 'text' | 'voice' | (string & {});
+    voice_count?: number;
+    /**
+     * Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR
+     * session with one resource, its `jid` the peer's full JID; where the
+     * session stands and whether its fingerprint has been verified.
+     */
+    otr_state?: 'plaintext' | 'awaiting' | 'encrypted' | 'finished' | (string & {});
+    otr_trust?: 'untrusted' | 'verified' | (string & {});
     acc?: string;
 }
 
@@ -629,9 +643,28 @@ export type MediaEngine = 'native' | 'remote';
  * which is why the renderer is one component (`views/data-form.ts`).
  */
 export interface DataForm {
+    /** `form` (questions), `result` (an answer, read-only), `submit`, `cancel`; absent reads as `form`. */
+    type?: string;
     title?: string;
     instructions?: string;
     fields: FormField[];
+    /** A result table's columns (XEP-0004 §3.4), when the form has one. */
+    reported?: ReportedField[];
+    /** The table's rows: each a list of {var, values}. */
+    items?: ReportedItem[][];
+}
+
+/** One column of a result table. */
+export interface ReportedField {
+    var: string;
+    type?: string;
+    label?: string;
+}
+
+/** One cell of a result table row. */
+export interface ReportedItem {
+    var: string;
+    values: string[];
 }
 
 export interface FormField {
@@ -652,6 +685,50 @@ export interface FormField {
     options: Array<{ label: string; value: string }>;
     /** XEP-0221 media, which in practice is a registration CAPTCHA. */
     media?: { cid: string; type: string };
+}
+
+/**
+ * `service` -- one of the domain's services, as `search services` lists them
+ * (XEP-0030, GATEWAYS-CONTRACT.md): every disco#info identity in
+ * `identities`, with `category`/`type`/`name` the gateway identity when the
+ * service has one, else the first.
+ */
+export interface DiscoIdentity {
+    category: string;
+    type: string;
+    name: string;
+}
+
+/** `disco info {acc jid [node]}` */
+export interface DiscoInfo {
+    identities: DiscoIdentity[];
+    features: string[];
+}
+
+/** `disco items {acc jid [node]}` -- one row. */
+export interface DiscoItem {
+    jid: string;
+    name: string;
+    node: string;
+}
+
+/** The networks a gateway can stand for that the clients know by name. */
+export type GatewayKind = 'telegram' | 'matrix' | 'sip';
+
+/**
+ * `gateway resolve {acc address}` -- what a typed address is and where it
+ * leads. `kind` is `xmpp`, `matrix`, `sip`, `telegram` or `unknown`; `jid` is
+ * what to chat with once resolved; `gateway` the gateway's own JID; `label`
+ * the words to show ("Alice on Matrix"); `ok` false with `error` (`no-gateway`,
+ * `lookup-unsupported`, ...) when the address leads nowhere on this server.
+ */
+export interface GatewayResolution {
+    kind: string;
+    jid: string;
+    gateway: string;
+    label: string;
+    ok: boolean;
+    error: string;
 }
 
 /** A field's name, whichever key carried it. */

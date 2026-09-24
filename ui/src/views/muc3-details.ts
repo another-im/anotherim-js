@@ -29,6 +29,7 @@ import type { AimDataForm } from './data-form.js';
 import './avatar.js';
 import './sheet.js';
 import './data-form.js';
+import './voice-channel-row.js';
 
 /*
  * The words for the muc3 module's vocabulary, read aloud here as the room
@@ -419,7 +420,8 @@ export class AimMuc3Details extends LitElement {
                       />
                       <span class="count">${t('{n} of {total}', { n: shown.length, total: c.members.length })}</span>
                   </div>`
-                : html`${this.#channelCard(muc3, c)} ${this.#youCard(muc3, c)}`}
+                : html`${this.#channelCard(muc3, c)} ${this.#youCard(muc3, c)}
+                      <aim-voice-channel-row .channel=${muc3} .info=${c.info}></aim-voice-channel-row>`}
             ${c.members.length
                 ? html`<div class="section">${filter ? t('Members matching “{filter}”', { filter }) : `${t('Members')} · ${c.members.length}`}</div>`
                 : nothing}

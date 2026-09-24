@@ -36,6 +36,7 @@
 extern int Aps_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
 extern int Aomemo_Init(Tcl_Interp *);
+extern int Aotr_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
 
 static const struct {
@@ -53,6 +54,8 @@ static const struct {
      * the 0.0 the stand-in provided meant the opposite.
      */
     { "aomemo", Aomemo_Init },
+    /* OTRv3 for secret chats: the engine is C over the same libcrypto. */
+    { "aotr", Aotr_Init },
     /*
      * The push envelope and the registration hashcash, over another-xmpp-
      * ffi's crypto (RustCrypto, so it compiles here). Registering against a

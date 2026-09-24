@@ -123,6 +123,44 @@ describe('<aim-requests-card>', () => {
         el.remove();
     });
 
+    it('tells a gateway\'s knock apart: the network\'s icon and name, and that it is the one you linked', async () => {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-requests-card');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        transport.event('roster', 'Subscribe', knock({ jid: 'telegram.another.im', nick: '' }));
+        await el.updateComplete;
+        // Nobody has listed the services: the card asks once.
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
+        expect(el.shadowRoot!.querySelector('.row.gateway')).toBeNull();
+        transport.answer('search', 'services', [
+            {
+                jid: 'telegram.another.im',
+                name: 'Telegram',
+                category: 'gateway',
+                type: 'telegram',
+                features: ['http://jabber.org/protocol/commands'],
+                identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+            },
+        ]);
+        await flush();
+        await el.updateComplete;
+        const row = el.shadowRoot!.querySelector('.row.gateway')!;
+        expect(row.getAttribute('data-kind')).toBe('telegram');
+        expect(row.querySelector('[data-icon]')!.getAttribute('data-icon')).toBe('telegram');
+        expect(row.querySelector('.name')!.textContent).toBe('Telegram');
+        expect(row.querySelector('.sub')!.textContent).toBe('The Telegram gateway you linked asks to see your status.');
+        expect(row.querySelector('aim-avatar')).toBeNull();
+        transport.sent = [];
+        row.querySelector<HTMLButtonElement>('.accept')!.click();
+        expect(transport.sent).toEqual([
+            ['roster', 'approve', { acc: ACC, jid: 'telegram.another.im' }],
+            ['roster', 'add', { acc: ACC, jid: 'telegram.another.im', name: 'Telegram' }],
+        ]);
+        el.remove();
+    });
+
     it('says what the row is about when the asker gave no name', async () => {
         const { transport, store } = await setup();
         const el = document.createElement('aim-requests-card');

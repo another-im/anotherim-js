@@ -95,6 +95,17 @@ SCREENS = [
     ('tauri-android-chat.png', 390, 844, [OPEN(0)]),
     ('tauri-linux-preferences.png', 1280, 800, [OPEN(0), PREFERENCES]),
     ('tauri-android-preferences.png', 390, 844, [PREFERENCES]),
+    ('tauri-linux-find-people.png', 1280, 800, [OPEN(0), "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"]),
+    ('tauri-linux-new-chat-matrix.png', 1280, 800, [
+        OPEN(0),
+        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
+        "(() => { const i = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelector('aim-new-chat-sheet').shadowRoot.querySelector('#new-chat-jid'); i.value = '@alice:matrix.org'; i.dispatchEvent(new Event('input')); })()",
+    ]),
+    ('tauri-linux-transports.png', 1280, 800, [
+        OPEN(0),
+        "anotherim.store.ui.open('transports', { acc: 'ann@another.im' })",
+        "document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelector('aim-transports-sheet').shadowRoot.querySelector('.card.gateway[data-kind=telegram] .browse').click()",
+    ]),
 ]
 
 

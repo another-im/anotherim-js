@@ -121,6 +121,23 @@ interface Peer {
     /** The serialisation point for everything done to `pc`. */
     queue: Promise<void>;
     closed: boolean;
+    /**
+     * A group call's pair (groupcall.tcl): the room and the participant the
+     * four events carry beside the sid. Null for a 1:1 call, whose sid is a
+     * card here; a pair's sid is not, so what its pc yields goes to
+     * `onGroupMedia` instead.
+     */
+    group: { acc: string; room: string; participant: string } | null;
+}
+
+/** What a group call's pair tells the room's view: their stream, our camera, or that the pair closed. */
+export interface GroupMediaEvent {
+    acc: string;
+    room: string;
+    /** The participant's full JID; '' for our own camera. */
+    participant: string;
+    kind: 'remote' | 'local' | 'closed';
+    stream: MediaStream | null;
 }
 
 type Args = Record<string, JsonValue | undefined>;
@@ -133,6 +150,10 @@ export class Calls {
     #notices: Record<string, string> = {};
     #noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
     #onNotices: (notices: Record<string, string>) => void = () => undefined;
+    /** Told about a group pair's media (`state/group-calls.ts` listens). */
+    onGroupMedia: (e: GroupMediaEvent) => void = () => undefined;
+    /** Mute and camera for a room's pairs, kept here so a pair opened later starts the same way. */
+    #groupTracks = new Map<string, { muted: boolean; cameraOff: boolean }>();
 
     constructor(
         private readonly api: TackyApi,
@@ -444,7 +465,15 @@ export class Calls {
                 return;
             case 'MediaOpen':
                 this.#update(sid, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
-                this.#open(sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers));
+                this.#open(
+                    sid,
+                    acc,
+                    str(args.role) === 'offer',
+                    bool(args.video),
+                    servers(args.ice_servers),
+                    // A group pair names its room and tile (media_remote.tcl); a call names neither.
+                    str(args.room) ? { acc, room: str(args.room), participant: str(args.participant) } : null,
+                );
                 return;
             case 'MediaRemote':
                 this.#remote(sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
@@ -462,7 +491,14 @@ export class Calls {
 
     // -- the peer connection -------------------------------------------
 
-    #open(sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[]): void {
+    #open(
+        sid: string,
+        acc: string,
+        offer: boolean,
+        video: boolean,
+        iceServers: RTCIceServer[],
+        group: Peer['group'] = null,
+    ): void {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(sid);
@@ -491,7 +527,7 @@ export class Calls {
             }
         }
         const remote = new MediaStream();
-        const peer: Peer = { pc, remote, local: null, queue: Promise.resolve(), closed: false };
+        const peer: Peer = { pc, remote, local: null, queue: Promise.resolve(), closed: false, group };
         this.#peers.set(sid, peer);
 
         pc.onicecandidate = (e) => {
@@ -507,6 +543,7 @@ export class Calls {
             remote.addTrack(e.track);
             // A new object, or lit sees the same stream and draws nothing new.
             this.#update(sid, (c) => ({ ...c, remoteStream: remote }));
+            if (group) this.onGroupMedia({ ...group, kind: 'remote', stream: remote });
         };
 
         this.#enqueue(sid, async () => {
@@ -528,6 +565,8 @@ export class Calls {
             for (const t of local.getTracks()) pc.addTrack(t, local);
             this.#update(sid, (c) => ({ ...c, localStream: video ? local : null }));
             this.#applyTracks(sid);
+            // The one camera feeds every pair; the room's own tile draws it once.
+            if (group && video) this.onGroupMedia({ ...group, participant: '', kind: 'local', stream: local });
             if (!offer) return;
             const description = await pc.createOffer();
             await pc.setLocalDescription(description);
@@ -577,13 +616,29 @@ export class Calls {
         peer.pc.ontrack = null;
         peer.pc.close();
         this.#update(sid, (c) => ({ ...c, remoteStream: null, localStream: null }));
+        if (peer.group) this.onGroupMedia({ ...peer.group, kind: 'closed', stream: null });
+    }
+
+    /**
+     * A group call's mute and camera, which are the tracks of every pair of
+     * that room here as they are the one call's tracks in `setMuted`: the
+     * module's `setMuted`/`setVideo` reach a backend that owns no media on
+     * this side.
+     */
+    setGroupTracks(acc: string, room: string, state: { muted: boolean; cameraOff: boolean }): void {
+        this.#groupTracks.set(`${acc}\n${room}`, state);
+        for (const [sid, peer] of this.#peers) {
+            if (peer.group && peer.group.acc === acc && peer.group.room === room) this.#applyTracks(sid);
+        }
     }
 
     /** Mute and camera state onto the tracks, whenever either changes. */
     #applyTracks(sid: string): void {
-        const c = this.#calls[sid];
-        const local = this.#peers.get(sid)?.local;
-        if (!c || !local) return;
+        const peer = this.#peers.get(sid);
+        const local = peer?.local;
+        if (!peer || !local) return;
+        const c = peer.group ? this.#groupTracks.get(`${peer.group.acc}\n${peer.group.room}`) : this.#calls[sid];
+        if (!c) return;
         for (const t of local.getAudioTracks()) t.enabled = !c.muted;
         for (const t of local.getVideoTracks()) t.enabled = !c.cameraOff;
     }
