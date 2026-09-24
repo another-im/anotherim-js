@@ -9,6 +9,7 @@ import {
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
+    MESSAGE_STYLING,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -160,7 +161,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
-                ${this.#appearance()} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -172,7 +173,7 @@ export class AimPreferences extends LitElement {
      * ends it. Turning the switch off keeps the palette in force by hand,
      * so the pick that follows is the reader's, not the clock's.
      */
-    #appearance() {
+    #appearance(p: Preferences) {
         const follow = followsSystem();
         // Markup inside a sentence: the placeholder is left unfilled and the
         // translation split around it, so a language may put the key last.
@@ -204,6 +205,15 @@ export class AimPreferences extends LitElement {
                     value: storedLanguage() ?? '',
                     control: 'select',
                     onPick: (v) => this.#pickLanguage(v),
+                }),
+                toggleRow({
+                    title: t('Render message styling'),
+                    subtitle: t(
+                        'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
+                    ),
+                    checked: p.get(MESSAGE_STYLING) !== '0',
+                    cls: 'message-styling',
+                    onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
                 }),
             ],
         );

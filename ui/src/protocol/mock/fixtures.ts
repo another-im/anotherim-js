@@ -1,4 +1,4 @@
-import type { Attachment, ChatEntry, Message, MessageContent, RosterItem } from '../model.js';
+import type { Attachment, ChatEntry, Message, MessageContent, RosterItem, StyledBlock, StyledRun, StyledStyle } from '../model.js';
 
 /**
  * A small, fixed world for the mock backend. Everything here is invented; the
@@ -49,6 +49,31 @@ function media(caption: string, attachments: Attachment[]): MessageContent {
  */
 function call(over: Partial<MessageContent> & Pick<MessageContent, 'state' | 'direction'>): MessageContent {
     return { type: 'call', duration_ms: 0, video: false, sid: `call-${over.state}`, reason: '', ...over };
+}
+
+/*
+ * XEP-0393 as tacky's `styling.tcl` hands it over beside the body: runs of
+ * one line, each with the spans over it, a directive its own `marker` run.
+ * `plain(text)` is an unstyled piece, `span(style, text)` the three runs of
+ * one span, `line(...)` a plain block of them.
+ */
+function plain(text: string): StyledRun {
+    return { text, styles: [], marker: false };
+}
+
+function span(style: StyledStyle, text: string, over: StyledStyle[] = []): StyledRun[] {
+    const marker = { '*': 'bold', _: 'italic', '~': 'strike', '`': 'mono' } as const;
+    const ch = (Object.keys(marker) as Array<keyof typeof marker>).find((k) => marker[k] === style)!;
+    const styles = [...over, style];
+    return [
+        { text: ch, styles, marker: true },
+        { text, styles, marker: false },
+        { text: ch, styles, marker: true },
+    ];
+}
+
+function line(...runs: Array<StyledRun | StyledRun[]>): StyledBlock {
+    return { kind: 'plain', runs: runs.flat() };
 }
 
 /** Microseconds, which is the only unit any timestamp here is in. */
@@ -186,9 +211,11 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('Which part is gated?'),
         }),
         /*
-         * XEP-0393, as tacky hands it over: the styling characters already
-         * gone from the body, and the spans in **code points** -- the duck
-         * in front is one of them, and two UTF-16 units.
+         * XEP-0393, as tacky hands it over twice: the legacy form in the
+         * content -- the styling characters gone from the body, the spans in
+         * **code points** (the duck in front is one of them, and two UTF-16
+         * units) -- and the `styled` tree beside it, parsed from the text as
+         * written, which is what the bubble draws.
          */
         msg({
             timestamp: NOW - 8 * MINUTE,
@@ -203,6 +230,59 @@ export const HISTORY: Record<string, Message[]> = {
                     { type: 'overstrike', offset: 45, length: 6 },
                 ],
             }),
+            styled: [
+                line(
+                    plain('\u{1f986} The build is green: '),
+                    span('bold', 'bold'),
+                    plain(', '),
+                    span('italic', 'italic'),
+                    plain(', '),
+                    span('mono', 'code'),
+                    plain(' and '),
+                    span('strike', 'struck'),
+                    plain('.'),
+                ),
+            ],
+        }),
+        // A preformatted block with a language: the fences are not in the
+        // text, the frame is the client's; the legacy body has them stripped too.
+        msg({
+            timestamp: NOW - 7 * MINUTE,
+            is_outgoing: true,
+            server_status: '',
+            remote_status: 'delivered',
+            content: text('Here is the fix:\nproc styled {b} { styling::parse $b }', {
+                formatting: [{ type: 'preformatted', offset: 17, length: 37 }],
+            }),
+            styled: [
+                line(plain('Here is the fix:')),
+                { kind: 'pre', text: 'proc styled {b} { styling::parse $b }', lang: 'tcl', fence: true },
+            ],
+        }),
+        // A quotation two deep, then a line with a strike-through and a
+        // directive inside a word, which the XEP lets close a span.
+        msg({
+            timestamp: NOW - 6 * MINUTE,
+            is_outgoing: false,
+            nick: 'Pavel',
+            from_jid: 'pavel@another.im',
+            content: text('>> Did the archive relink?\n> It did, once I deleted the old one.\nStill true, and slower faster now.', {
+                formatting: [
+                    { type: 'quote', offset: 27, length: 37 },
+                    { type: 'overstrike', offset: 81, length: 6 },
+                ],
+            }),
+            styled: [
+                {
+                    kind: 'quote',
+                    depth: 1,
+                    blocks: [
+                        { kind: 'quote', depth: 2, blocks: [line(plain('Did the archive relink?'))] },
+                        line(plain('It did, once I deleted the old one.')),
+                    ],
+                },
+                line(plain('Still true, and '), span('strike', 'slower'), plain(' faster now.')),
+            ],
         }),
         /* A XEP-0297 forward: `forward_date` is in seconds. */
         msg({
