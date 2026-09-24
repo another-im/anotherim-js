@@ -492,26 +492,42 @@ def run_screen(name, width, height, steps, query=''):
         v.get_snapshot_finish(res).write_to_png(str(shots / f"{name.replace(' ', '-')}.png"))
         loop.quit()
 
+    # load-changed can report FINISHED more than once for one page (a
+    # service-worker or a hash change), and a poll timer must not touch the
+    # view once the screen is over: both used to abort the process.
+    started = [False]
+    alive = [True]
+
+    def poll_shell():
+        if alive[0]:
+            evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up)
+        return False
+
+    waited = [0]
+
+    def shell_up(v):
+        if not alive[0]:
+            return
+        if v == 'true' or waited[0] > 100:
+            GLib.timeout_add(1500, next_step)
+        else:
+            waited[0] += 1
+            GLib.timeout_add(100, poll_shell)
+
     def loaded(v, ev):
-        if ev == WebKit2.LoadEvent.FINISHED:
+        if ev == WebKit2.LoadEvent.FINISHED and not started[0]:
+            started[0] = True
             # Boot is two stages (main.ts awaits the language pack, then
             # imports boot.js), so wait for the shell to exist before the
             # clock starts: the mock connects 400ms after that and answers
             # avatars 30ms after a mark.
-            waited = [0]
-
-            def shell_up(v):
-                if v == 'true' or waited[0] > 100:
-                    GLib.timeout_add(1500, next_step)
-                else:
-                    waited[0] += 1
-                    GLib.timeout_add(100, lambda: (evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up), False)[1])
-            evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up)
+            poll_shell()
 
     view.connect('load-changed', loaded)
     view.load_uri(base + query)
     GLib.timeout_add(30000, loop.quit)
     loop.run()
+    alive[0] = False
     win.destroy()
 
     try:
