@@ -8,11 +8,13 @@ import { drafts } from '../src/state/drafts.js';
 import '../src/protocol/mock/features.js';
 import { Store } from '../src/state/store.js';
 import { WebxdcApps, type FrameHost } from '../src/state/webxdc.js';
-import { BUNDLE_CSP, WEBXDC_API, bundleXdc, isWebxdc, parseToml, readXdc, resolveInApp } from '../src/protocol/webxdc.js';
+import { BUNDLE_CSP, FRAME_SANDBOX, WEBXDC_API, appIdOf, bundleXdc, isWebxdc, parseToml, readXdc, resolveInApp } from '../src/protocol/webxdc.js';
 import { readZip } from '../src/protocol/zip.js';
 import { attachment } from '../src/protocol/mock/fixtures.js';
 import '../src/views/webxdc-card.js';
 import type { AimWebxdcCard } from '../src/views/webxdc-card.js';
+import '../src/views/webxdc.js';
+import type { AimWebxdcSheet } from '../src/views/webxdc.js';
 
 /*
  * XEP-0491 WebXDC on the page (WEBXDC.md §4): the zip reader and the
@@ -248,5 +250,97 @@ describe('the card', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.start')!.click();
         expect(started).toMatchObject({ webxdc: INST });
         el.remove();
+    });
+});
+
+describe('the frame and its origin', () => {
+    it('derives the instance from a host url, and only from the per-instance forms', () => {
+        // The shell: one host per instance, on either platform spelling.
+        expect(appIdOf('webxdc://m1abc-x9.localhost/index.html')).toBe('m1abc-x9');
+        expect(appIdOf('http://webxdc.m1abc-x9.localhost/index.html')).toBe('m1abc-x9');
+        expect(appIdOf('WEBXDC://M1ABC-X9.LOCALHOST/')).toBe('m1abc-x9');
+        // The browser: the page's own origin under xdc/, sandboxed by its response.
+        expect(appIdOf('https://host/app/xdc/m1abc-x9/index.html')).toBe('m1abc-x9');
+        expect(appIdOf('xdc/m1abc-x9/index.html')).toBe('m1abc-x9');
+        // The shared origin every app once had, and hosts that are not ours.
+        expect(appIdOf('webxdc://localhost/m1abc-x9/index.html')).toBeNull();
+        expect(appIdOf('webxdc://m1abc-x9.localhost.evil/index.html')).toBeNull();
+        expect(appIdOf('https://example.com/index.html')).toBeNull();
+        expect(appIdOf('webxdc://other.localhost/index.html')).not.toBe('m1abc-x9');
+        // Two instances never share a host.
+        const a = 'webxdc://a1.localhost/index.html';
+        const b = 'webxdc://a2.localhost/index.html';
+        expect(appIdOf(a)).not.toBe(appIdOf(b));
+        // The one sandbox both hosts state.
+        expect(FRAME_SANDBOX).toBe('allow-scripts allow-forms allow-modals');
+        expect(BUNDLE_CSP.endsWith(`sandbox ${FRAME_SANDBOX}`)).toBe(true);
+    });
+
+    it('draws the frame sandboxed, without allow-same-origin, at the url the host mounted', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        store.attachmentBytes = async () => APP;
+        const host: FrameHost = {
+            mode: 'tauri',
+            async mount(id) {
+                return `webxdc://${id}.localhost/index.html`;
+            },
+            async unmount() {},
+        };
+        // The sheet asks the store for the feature's controller; this one is it.
+        const apps = store.feature('webxdc', () => new WebxdcApps(store, host, inflate));
+        await store.begin();
+        await store.openChat(PAVEL);
+        const row = store.state.messages.find((m) => m.content?.attachments?.some((a) => a.webxdc === INST))!;
+        await apps.start(row, row.content!.attachments![0]!);
+        expect(apps.run?.src).toMatch(/^webxdc:\/\/[a-z0-9-]+\.localhost\/index\.html$/);
+        expect(appIdOf(apps.run!.src)).toBe(apps.run!.id);
+
+        const el = document.createElement('aim-webxdc-sheet') as AimWebxdcSheet;
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const frame = el.shadowRoot!.querySelector('iframe')!;
+        expect(frame).not.toBeNull();
+        expect(frame.getAttribute('src')).toBe(apps.run!.src);
+        expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-modals');
+        expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+        expect(frame.getAttribute('sandbox')).not.toContain('allow-popups');
+        expect(frame.getAttribute('sandbox')).not.toContain('allow-top-navigation');
+        expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
+        el.remove();
+        await apps.stop();
+        await backend.stop();
+    });
+
+    it('stands its own Storage in whatever the engine offers, and hands the contents to the host', () => {
+        // The API run as a frame would run it, with this test as the host window.
+        const posted: Array<Record<string, unknown>> = [];
+        const host = { postMessage: (m: Record<string, unknown>) => posted.push(m) };
+        const hadParent = Object.getOwnPropertyDescriptor(window, 'parent');
+        const hadStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+        Object.defineProperty(window, 'parent', { value: host, configurable: true });
+        try {
+            new Function(WEBXDC_API)();
+            expect(posted.at(-1)).toEqual({ webxdc: 'ready' });
+            // Not the engine's storage: the shim, whose writes reach the host.
+            window.localStorage.setItem('score', '3');
+            expect(posted.at(-1)).toEqual({ webxdc: 'storage', data: { score: '3' } });
+            expect(window.localStorage.getItem('score')).toBe('3');
+            expect(window.sessionStorage.getItem('score')).toBe('3');
+            window.localStorage.removeItem('score');
+            expect(posted.at(-1)).toEqual({ webxdc: 'storage', data: {} });
+            expect(window.localStorage.length).toBe(0);
+            // The API no longer asks whether the engine has a localStorage.
+            expect(WEBXDC_API).not.toContain('storageOk');
+        } finally {
+            if (hadParent) Object.defineProperty(window, 'parent', hadParent);
+            else delete (window as unknown as Record<string, unknown>).parent;
+            if (hadStorage) Object.defineProperty(window, 'localStorage', hadStorage);
+            else delete (window as unknown as Record<string, unknown>).localStorage;
+            delete (window as unknown as Record<string, unknown>).sessionStorage;
+            delete (window as unknown as Record<string, unknown>).webxdc;
+        }
     });
 });

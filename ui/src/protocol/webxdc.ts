@@ -18,8 +18,14 @@ import { readZip, type Inflate } from './zip.js';
  * this origin's `xdc/<id>/index.html` with a response CSP of its own that
  * sandboxes it (`sandbox allow-scripts …`, no `allow-same-origin`) and lets
  * it connect to nothing. The desktop shell has a scheme handler instead
- * (src-tauri/src/webxdc.rs) and serves the files as they are, with the same
- * API script; the bundle is the browser's answer to having no server.
+ * (src-tauri/src/webxdc.rs) and serves the files as they are from an origin
+ * per app instance (`webxdc://<id>.localhost/`), with the same sandbox
+ * directive and the same API script; the bundle is the browser's answer to
+ * having no server. Either way the frame element carries the sandbox as an
+ * attribute too (`FRAME_SANDBOX`), and the app's storage is never the
+ * engine's: the API stands a Storage in and the host keeps its contents,
+ * keyed by account, chat and instance, so what one app persists no other
+ * app can read whatever origin an engine gives the frame.
  *
  * The API talks to the host over postMessage: the frame has no other way out.
  */
@@ -174,11 +180,20 @@ export function resolveInApp(ref: string, base = ''): string | null {
  *
  * The protocol, frame → host (`{webxdc: kind, ...}`): `ready`;
  * `listen {serial}`; `sendUpdate {update}`; `sendToChat {text, name,
- * base64}`; `storage {data}` (the localStorage shim's contents, where the
- * frame's origin is opaque and has none of its own). Host → frame: `init
+ * base64}`; `storage {data}` (the localStorage shim's contents; the shim
+ * always stands in, the frame's origin being opaque or, at best, not one
+ * the host wants state kept under). Host → frame: `init
  * {selfAddr, selfName, storage}`; `updates {list, max_serial}`; `error
  * {message}`.
  */
+/**
+ * What an app's frame may do (WEBXDC.md §4): scripts, forms and modal
+ * dialogs, and nothing that would give it an origin, a popup or a
+ * navigation of the top page. Stated as the frame element's `sandbox`
+ * attribute and as the `sandbox` directive of every host's response policy.
+ */
+export const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
+
 export const WEBXDC_API = String.raw`(function () {
   'use strict';
   var host = window.parent;
@@ -202,30 +217,29 @@ export const WEBXDC_API = String.raw`(function () {
     if (u.summary) out.summary = u.summary;
     try { listener(out); } catch (e) { console.error('webxdc listener failed', e); }
   }
-  // Storage: a sandboxed document has no origin to keep any under, so a
-  // Storage-shaped object stands in and its contents ride to the host.
+  // Storage: a Storage-shaped object stands in for the engine's, always,
+  // and its contents ride to the host, which keeps them per instance. A
+  // sandboxed document has no origin to keep any under; a document the
+  // engine did give an origin would keep it where the host cannot see it
+  // and, were that origin ever shared, where another app could.
   var memory = {};
-  var storageOk = false;
-  try { storageOk = !!window.localStorage; } catch (e) { storageOk = false; }
-  if (!storageOk) {
-    var save = function () { post({ webxdc: 'storage', data: memory }); };
-    var shim = {
-      get length() { return Object.keys(memory).length; },
-      key: function (i) { return Object.keys(memory)[i] === undefined ? null : Object.keys(memory)[i]; },
-      getItem: function (k) { return Object.prototype.hasOwnProperty.call(memory, k) ? memory[k] : null; },
-      setItem: function (k, v) { memory[String(k)] = String(v); save(); },
-      removeItem: function (k) { delete memory[k]; save(); },
-      clear: function () { memory = {}; save(); }
-    };
-    try { Object.defineProperty(window, 'localStorage', { value: shim, configurable: true }); } catch (e) {}
-    try { Object.defineProperty(window, 'sessionStorage', { value: shim, configurable: true }); } catch (e) {}
-  }
+  var save = function () { post({ webxdc: 'storage', data: memory }); };
+  var shim = {
+    get length() { return Object.keys(memory).length; },
+    key: function (i) { return Object.keys(memory)[i] === undefined ? null : Object.keys(memory)[i]; },
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(memory, k) ? memory[k] : null; },
+    setItem: function (k, v) { memory[String(k)] = String(v); save(); },
+    removeItem: function (k) { delete memory[k]; save(); },
+    clear: function () { memory = {}; save(); }
+  };
+  try { Object.defineProperty(window, 'localStorage', { value: shim, configurable: true }); } catch (e) {}
+  try { Object.defineProperty(window, 'sessionStorage', { value: shim, configurable: true }); } catch (e) {}
   window.addEventListener('message', function (ev) {
     if (ev.source !== host || !ev.data || typeof ev.data !== 'object') return;
     var m = ev.data;
     if (m.webxdc === 'init') {
       self.addr = m.selfAddr || ''; self.name = m.selfName || '';
-      if (!storageOk && m.storage && typeof m.storage === 'object') memory = m.storage;
+      if (m.storage && typeof m.storage === 'object') memory = m.storage;
       if (initResolve) { initResolve(); initResolve = null; }
     } else if (m.webxdc === 'updates') {
       (m.list || []).forEach(deliver);
@@ -322,7 +336,22 @@ export const BUNDLE_CSP =
     "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; " +
     "style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; font-src data:; " +
     "connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; " +
-    'sandbox allow-scripts allow-forms allow-modals';
+    `sandbox ${FRAME_SANDBOX}`;
+
+/**
+ * The instance an app url names, or null for a url that is not one of a
+ * host's: `xdc/<id>/index.html` under the page (the browser),
+ * `webxdc://<id>.localhost/…` (the shell), `http://webxdc.<id>.localhost/…`
+ * (the shell on Windows and Android). What the controller checks a mount
+ * against before the frame loads it: the frame's origin must be this
+ * instance's and nobody else's.
+ */
+export function appIdOf(url: string): string | null {
+    const shell = /^(?:webxdc:\/\/|https?:\/\/webxdc\.)([a-z0-9-]+)\.localhost(?:\/|$)/i.exec(url);
+    if (shell) return shell[1]!.toLowerCase();
+    const page = /(?:^|\/)xdc\/([A-Za-z0-9-]+)\/index\.html(?:[?#]|$)/.exec(url);
+    return page ? page[1]! : null;
+}
 
 const dataUri = (bytes: Uint8Array, mime: string) => `data:${mime};base64,${toBase64(bytes)}`;
 

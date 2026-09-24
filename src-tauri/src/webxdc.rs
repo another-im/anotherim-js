@@ -3,18 +3,30 @@
 //!
 //! The page unpacks the `.xdc` (it has the bytes; `ui/src/protocol/webxdc.ts`)
 //! and hands the files over with `webxdc_mount`; the frame then loads
-//! `webxdc://localhost/<id>/index.html`, an origin of its own beside
-//! `tauri://localhost`, so the app can reach neither this page's storage nor
-//! its IPC. Every response carries the policy that keeps the app inside:
-//! everything from 'self', connections to nothing, no frames, no forms. The
-//! API the app talks to its host with (`webxdc.js`, over postMessage) is one
-//! of the files the page hands over, so the two halves are one source.
+//! `webxdc://<id>.localhost/index.html`. The instance's id is the *host*, so
+//! every app run has an origin of its own: apart from `tauri://localhost`,
+//! whose storage and IPC it cannot reach, and apart from every other app,
+//! whose persisted state it cannot read (one shared `webxdc://localhost`
+//! would have let an app from one chat read what an app from another kept).
+//! Every response carries the policy that keeps the app inside: everything
+//! from 'self', connections to nothing, no frames, no forms, and a `sandbox`
+//! directive without `allow-same-origin`, so the document's origin is opaque
+//! and its `localStorage` is the API's shim, kept by the host per instance,
+//! as in the browser. The frame element adds the same sandbox as an
+//! attribute. The API the app talks to its host with (`webxdc.js`, over
+//! postMessage) is one of the files the page hands over, so the two halves
+//! are one source.
 //!
 //! The browser build has no scheme to register and bundles the app into one
 //! document instead; this is the desktop's fuller answer, files as they are.
 //!
 //! Unverified against a running window when written: the container builds
-//! the crate, and the browser path is what the WebKit smoke exercises.
+//! the crate, and the browser path is what the WebKit smoke exercises. What
+//! is inferred: WebKit and WKWebView key a registered scheme's origin on
+//! scheme and host, as they do http's, and wry hands the handler the URI
+//! with its host (webkitgtk/web_context.rs; on Windows and Android the
+//! `http://webxdc.<host>/` work-around is reverted by prefix, so the host
+//! survives too).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -33,7 +45,26 @@ const CSP: &str = "default-src 'self'; \
     style-src 'self' 'unsafe-inline'; \
     img-src 'self' data: blob:; media-src 'self' data: blob:; \
     font-src 'self' data:; connect-src 'none'; \
-    frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+    frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; \
+    sandbox allow-scripts allow-forms allow-modals";
+
+/// The host an instance's origin is keyed on: `<id>.localhost`.
+fn host_of(id: &str) -> String {
+    format!("{id}.localhost")
+}
+
+/// The instance a request's host names, or None for a host that is not one
+/// of ours. Hosts are case-folded by the URL parser, so ids are lower case.
+fn id_of(host: &str) -> Option<&str> {
+    let id = host.strip_suffix(".localhost")?;
+    if valid_id(id) { Some(id) } else { None }
+}
+
+/// An id the page made (`state/webxdc.ts`): lower-case letters, digits and
+/// hyphens, which is also what a host label may carry.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && !id.contains('.') && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
 
 fn header<'a>(req: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
     req.headers()
@@ -76,18 +107,30 @@ fn clean(name: &str) -> Option<String> {
     if out.is_empty() { None } else { Some(out.join("/")) }
 }
 
-/// Where the frame loads the app from. The scheme's host form is the
-/// platform's: `webxdc://localhost/…` where WebKit and WKWebView register
-/// schemes, `http://webxdc.localhost/…` on Windows and Android.
+/// Where the frame loads the app from: the instance's own host under the
+/// scheme. The scheme's form is the platform's: `webxdc://<id>.localhost/…`
+/// where WebKit and WKWebView register schemes, `http://webxdc.<id>.localhost/…`
+/// on Windows and Android, where wry rewrites the `http://webxdc.` prefix
+/// back to `webxdc://` before this module sees the request.
 fn url_for(id: &str) -> String {
+    let host = host_of(id);
     #[cfg(any(windows, target_os = "android"))]
     {
-        format!("http://webxdc.localhost/{id}/index.html")
+        format!("http://webxdc.{host}/index.html")
     }
     #[cfg(not(any(windows, target_os = "android")))]
     {
-        format!("webxdc://localhost/{id}/index.html")
+        format!("webxdc://{host}/index.html")
     }
+}
+
+/// The instance and the file a request asks for: the host names the app,
+/// the path the file (`index.html` for none).
+fn app_of(uri: &tauri::http::Uri) -> Option<(&str, String)> {
+    let id = id_of(uri.host()?)?;
+    let rel = uri.path().trim_start_matches('/');
+    let rel = if rel.is_empty() { "index.html".to_owned() } else { clean(rel)? };
+    Some((id, rel))
 }
 
 /// Put an app up: `x-id` names it, `x-names` (percent-encoded JSON) and
@@ -96,7 +139,7 @@ fn url_for(id: &str) -> String {
 #[tauri::command]
 pub fn webxdc_mount(request: Request<'_>, apps: State<'_, Apps>) -> Result<String, String> {
     let id = header(&request, "x-id")?.to_owned();
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    if !valid_id(&id) {
         return Err("bad app id".into());
     }
     let names: Vec<String> =
@@ -173,18 +216,10 @@ fn reply(status: u16, mime: &str, body: Vec<u8>) -> HttpResponse<Cow<'static, [u
         .expect("a well-formed response")
 }
 
-/// The scheme handler: `/<id>/<file>` out of the app's files.
+/// The scheme handler: `webxdc://<id>.localhost/<file>` out of the app's files.
 pub fn serve(app: &AppHandle, request: HttpRequest<Vec<u8>>) -> HttpResponse<Cow<'static, [u8]>> {
-    let path = request.uri().path().trim_start_matches('/');
-    let (id, rel) = match path.split_once('/') {
-        Some((id, rest)) => (id, rest),
-        None => (path, ""),
-    };
-    let rel = if rel.is_empty() { "index.html".to_owned() } else {
-        match clean(rel) {
-            Some(r) => r,
-            None => return reply(404, "text/plain", b"not found".to_vec()),
-        }
+    let Some((id, rel)) = app_of(request.uri()) else {
+        return reply(404, "text/plain", b"not found".to_vec());
     };
     let apps = app.state::<Apps>();
     let guard = match apps.0.lock() {
@@ -213,6 +248,49 @@ mod tests {
     fn percent_decoding_reads_what_the_page_encodes() {
         assert_eq!(percent_decode("%5B%22a%2Fb.js%22%5D"), "[\"a/b.js\"]");
         assert_eq!(percent_decode("plain"), "plain");
+    }
+
+    #[test]
+    fn every_instance_gets_an_origin_of_its_own() {
+        let a = url_for("m1abc-x9");
+        let b = url_for("m1abc-y0");
+        let origin = |u: &str| {
+            let uri: tauri::http::Uri = u.parse().unwrap();
+            (uri.scheme_str().unwrap().to_owned(), uri.host().unwrap().to_owned())
+        };
+        assert_ne!(origin(&a), origin(&b));
+        assert_ne!(origin(&a).1, "localhost");
+        assert!(a.ends_with("/index.html"));
+        // The host reads back as the id, and the page's policy allows it.
+        let host = origin(&a).1;
+        assert_eq!(id_of(host.trim_start_matches("webxdc.")), Some("m1abc-x9"));
+        assert!(host.ends_with(".localhost"));
+    }
+
+    #[test]
+    fn a_request_is_answered_from_the_instance_its_host_names() {
+        let ask = |u: &str| {
+            let uri: tauri::http::Uri = u.parse().unwrap();
+            app_of(&uri).map(|(id, rel)| (id.to_owned(), rel))
+        };
+        let some = |id: &str, rel: &str| Some((id.to_owned(), rel.to_owned()));
+        assert_eq!(ask("webxdc://m1abc-x9.localhost/index.html"), some("m1abc-x9", "index.html"));
+        assert_eq!(ask("webxdc://m1abc-x9.localhost/"), some("m1abc-x9", "index.html"));
+        assert_eq!(ask("webxdc://m1abc-x9.localhost/a/./b.js"), some("m1abc-x9", "a/b.js"));
+        assert_eq!(ask("webxdc://m1abc-x9.localhost/../x"), None);
+        // The old shared form names no instance, nor does a host of another kind.
+        assert_eq!(ask("webxdc://localhost/m1abc-x9/index.html"), None);
+        assert_eq!(ask("webxdc://example.com/index.html"), None);
+        assert_eq!(ask("webxdc://Evil.localhost/index.html"), None);
+        assert!(!valid_id("a.b"));
+        assert!(!valid_id(""));
+    }
+
+    #[test]
+    fn the_served_policy_sandboxes_without_allow_same_origin() {
+        assert!(CSP.contains("sandbox allow-scripts allow-forms allow-modals"));
+        assert!(!CSP.contains("allow-same-origin"));
+        assert!(CSP.contains("connect-src 'none'"));
     }
 
     #[test]

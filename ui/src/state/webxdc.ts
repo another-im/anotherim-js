@@ -2,7 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, Message } from '../protocol/model.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
-import { BUNDLE_CSP, WEBXDC_API, bundleXdc, isWebxdc, readXdc, type Xdc } from '../protocol/webxdc.js';
+import { BUNDLE_CSP, WEBXDC_API, appIdOf, bundleXdc, isWebxdc, readXdc, type Xdc } from '../protocol/webxdc.js';
 import type { Inflate } from '../protocol/zip.js';
 import { drafts } from './drafts.js';
 import type { Store } from './store.js';
@@ -23,7 +23,8 @@ import type { Store } from './store.js';
  * webxdc.ts`): in a browser the bundle is put into the cache the service
  * worker serves `xdc/<id>/index.html` from, with the sandboxing policy in
  * its headers; in the desktop shell the zip is handed to a scheme handler
- * (`webxdc_mount`) and the frame loads `webxdc://localhost/<id>/index.html`.
+ * (`webxdc_mount`) and the frame loads `webxdc://<id>.localhost/index.html`,
+ * an origin per instance, with the same sandbox in its response policy.
  */
 
 export const WEBXDC_CACHE = 'anotherim-webxdc';
@@ -129,13 +130,17 @@ const tauriHost: FrameHost = {
             body.set(c, at);
             at += c.length;
         }
-        return (await invoke('webxdc_mount', body, {
+        const url = (await invoke('webxdc_mount', body, {
             headers: {
                 'x-id': id,
                 'x-names': encodeURIComponent(JSON.stringify(names)),
                 'x-sizes': JSON.stringify(chunks.map((c) => c.length)),
             },
         })) as string;
+        // The frame is loaded only from this instance's own origin: a url
+        // naming another host would put the app beside another app's state.
+        if (appIdOf(url) !== id) throw new Error(`The shell served the app under another origin: ${url}`);
+        return url;
     },
     async unmount(id) {
         const { invoke } = await import('@tauri-apps/api/core');

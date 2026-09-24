@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { webxdcApps, type WebxdcRun } from '../state/webxdc.js';
+import { FRAME_SANDBOX } from '../protocol/webxdc.js';
 import { onStoreOpen } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -18,7 +19,12 @@ import './webxdc-card.js';
  *
  * The frame is a sandboxed document of another origin (protocol/webxdc.ts
  * says how), so this side talks to it only by postMessage, and only once
- * the controller has been told which window is the app's.
+ * the controller has been told which window is the app's. The sandbox is
+ * stated twice on purpose: in the served document's policy (the browser's
+ * bundle, the shell's scheme handler) and as the frame's own attribute here,
+ * so an app is sandboxed even if a host's response were to lose the
+ * directive. Neither grants `allow-same-origin`: the app's origin is opaque,
+ * its storage the API's shim kept by the host per instance.
  */
 
 onStoreOpen((store) => {
@@ -172,6 +178,8 @@ export class AimWebxdcSheet extends LitElement {
                     ? html`<iframe
                           src=${run.src}
                           title=${title}
+                          sandbox=${FRAME_SANDBOX}
+                          referrerpolicy="no-referrer"
                           allow="camera; microphone"
                           @load=${this.#loaded}
                       ></iframe>`
