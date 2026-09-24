@@ -28,16 +28,7 @@ fn main() {
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let archive = root.join("dist");
-    // another-tacky names the Windows archive apart (`make win-lib` writes
-    // dist/libtacky-win.a, cross-built with MinGW), as another-im-qt's
-    // CMakeLists reads it; every other platform's is dist/libtacky.a.
-    let lib_name = match target_os.as_str() {
-        "windows" => "tacky-win",
-        // android.mk's cross-built archive (`make -f android.mk libtacky-android`,
-        // arm64-v8a, API 30), the one the Qt apk links too.
-        "android" => "tacky-android",
-        _ => "tacky",
-    };
+    let lib_name = lib_name();
     let lib_file = format!("lib{lib_name}.a");
     println!("cargo:rerun-if-changed={}", archive.join(&lib_file).display());
     println!("cargo:rerun-if-env-changed=ANOTHERIM_KEEP_TACKY_RUST");
@@ -258,13 +249,24 @@ fn tacky_root() -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|p| complete(p))
 }
 
-/// The header and the archive for the target platform: `libtacky-win.a` for
-/// Windows (another-tacky's `win-lib`), `libtacky.a` everywhere else.
+/// The archive's name for the target platform. another-tacky names the
+/// Windows archive apart (`make win-lib` writes dist/libtacky-win.a,
+/// cross-built with MinGW), as another-im-qt's CMakeLists reads it, and
+/// android.mk's cross-built one likewise (`make -f android.mk
+/// libtacky-android`, arm64-v8a, API 30, the one the Qt apk links too);
+/// every other platform's is dist/libtacky.a.
+fn lib_name() -> &'static str {
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("windows") => "tacky-win",
+        Ok("android") => "tacky-android",
+        _ => "tacky",
+    }
+}
+
+/// The header and the archive for the target platform (`lib_name`): a
+/// checkout with the header but a different platform's archive is not it,
+/// so an apk build does not stop at a sibling that only built for Linux.
 fn complete(root: &Path) -> bool {
-    let lib = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        "libtacky-win.a"
-    } else {
-        "libtacky.a"
-    };
+    let lib = format!("lib{}.a", lib_name());
     root.join("embed").join("tacky.h").is_file() && root.join("dist").join(lib).is_file()
 }
