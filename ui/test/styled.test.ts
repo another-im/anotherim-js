@@ -62,9 +62,9 @@ function row(over: Partial<Message>): Message {
     };
 }
 
-/** `*strong span*` as tacky parses it, with the legacy display body beside it. */
+/** `*strong span*` as tacky parses it, the body as sent beside it. */
 const STRONG: Partial<Message> = {
-    content: { type: 'text', body: 'strong span', formatting: [{ type: 'bold', offset: 0, length: 11 }] },
+    content: { type: 'text', body: '*strong span*' },
     styled: [{ kind: 'plain', runs: span('*', 'bold', 'strong span') }],
 };
 
@@ -187,15 +187,15 @@ describe('<aim-message-row> with a styled body', () => {
         expect(body.querySelector('.s-bold:not(.marker)')!.textContent).toBe('strong span');
         expect([...body.querySelectorAll('.marker')].map((m) => m.textContent)).toEqual(['*', '*']);
         expect(body.textContent).toBe('*strong span*');
-        expect(body.querySelector('.m-bold')).toBeNull();
     });
 
     it('draws the plain body as before when the row has no tree', async () => {
         const el = await mount(document.createElement('aim-message-row') as AimMessageRow);
-        el.message = row({ content: { type: 'text', body: 'say it loud', formatting: [{ type: 'bold', offset: 7, length: 4 }] } });
+        el.message = row({ content: { type: 'text', body: 'say it loud' } });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.body--styled')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.m-bold')!.textContent).toBe('loud');
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('say it loud');
+        expect(el.shadowRoot!.querySelector('.body span')).toBeNull();
     });
 
     it('draws the plain body with the preference off', async () => {
@@ -206,17 +206,18 @@ describe('<aim-message-row> with a styled body', () => {
         const body = el.shadowRoot!.querySelector('.body')!;
         expect(body.classList.contains('body--styled')).toBe(false);
         expect(body.querySelector('.marker')).toBeNull();
-        expect(body.querySelector('.m-bold')!.textContent).toBe('strong span');
-        expect(body.textContent).toBe('strong span');
+        expect(body.querySelector('span')).toBeNull();
+        expect(body.textContent).toBe('*strong span*');
     });
 
-    it('keeps the search marks on the display body they index, even on a styled row', async () => {
+    it('draws a marked row as the washed body it indexes, even when it has a tree', async () => {
         const el = await mount(document.createElement('aim-message-row') as AimMessageRow);
         el.message = row(STRONG);
-        el.marks = [{ offset: 0, length: 6 }];
+        el.marks = [{ offset: 1, length: 6 }];
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.body--styled')).toBeNull();
         expect(el.shadowRoot!.querySelector('.m-match')!.textContent).toBe('strong');
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('*strong span*');
     });
 
     it('draws the mock history’s styled rows: a span line, a pre block, a nested quote', async () => {

@@ -10,7 +10,7 @@ import { drafts } from '../src/state/drafts.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { counter } from '../src/views/chat-search-bar.js';
-import { runs } from '../src/views/markup.js';
+import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
@@ -49,27 +49,32 @@ function row(over: Partial<Message>): Message {
 }
 
 describe('markup', () => {
-    it('counts span offsets in code points, so an emoji ahead does not shift them', () => {
+    it('counts mark offsets in code points, so an emoji ahead does not shift them', () => {
         const body = '\u{1f986} a bold move';
-        const out = runs(body, [{ type: 'bold', offset: 4, length: 4 }]);
+        const out = runs(body, [{ offset: 4, length: 4 }]);
         expect(out).toEqual([
-            { text: '\u{1f986} a ', types: [] },
-            { text: 'bold', types: ['bold'] },
-            { text: ' move', types: [] },
+            { text: '\u{1f986} a ', marked: false },
+            { text: 'bold', marked: true },
+            { text: ' move', marked: false },
         ]);
     });
 
-    it('carries every span over a piece where spans overlap, and ignores an unknown type', () => {
-        const out = runs('abcdef', [
-            { type: 'bold', offset: 0, length: 4 },
-            { type: 'italic', offset: 2, length: 4 },
-            { type: 'sparkle', offset: 0, length: 6 },
+    it('washes marks that touch or overlap as one run, and clamps one past the end', () => {
+        expect(
+            runs('abcdef', [
+                { offset: 0, length: 4 },
+                { offset: 2, length: 4 },
+            ]),
+        ).toEqual([{ text: 'abcdef', marked: true }]);
+        expect(runs('abcdef', [{ offset: 4, length: 99 }])).toEqual([
+            { text: 'abcd', marked: false },
+            { text: 'ef', marked: true },
         ]);
-        expect(out).toEqual([
-            { text: 'ab', types: ['bold'] },
-            { text: 'cd', types: ['bold', 'italic'] },
-            { text: 'ef', types: ['italic'] },
-        ]);
+    });
+
+    it('hands the body back as a plain string when nothing is marked', () => {
+        expect(markup('*bold* words')).toBe('*bold* words');
+        expect(markup('*bold* words', [{ offset: 2, length: 0 }])).toBe('*bold* words');
     });
 });
 
@@ -87,15 +92,13 @@ describe('formatXml', () => {
 });
 
 describe('<aim-message-row> for the chat page', () => {
-    it('draws XEP-0393 spans and the search marks', async () => {
+    it('draws the search marks over the body as sent', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = row({
-            content: { type: 'text', body: 'say it loud', formatting: [{ type: 'bold', offset: 7, length: 4 }] },
-        });
-        el.marks = [{ offset: 0, length: 3 }];
+        el.message = row({ content: { type: 'text', body: '*say* it loud' } });
+        el.marks = [{ offset: 1, length: 3 }];
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.m-bold')?.textContent).toBe('loud');
         expect(el.shadowRoot!.querySelector('.m-match')?.textContent).toBe('say');
+        expect(el.shadowRoot!.querySelector('.body')?.textContent).toBe('*say* it loud');
     });
 
     it('quotes a reply and asks for its target when the quote is tapped', async () => {

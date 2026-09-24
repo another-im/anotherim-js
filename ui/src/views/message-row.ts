@@ -454,9 +454,9 @@ export class AimMessageRow extends LitElement {
     /**
      * The words. A row with `styled` (XEP-0393, parsed by tacky) draws the
      * tree, directives dimmed; without it, or with the reader's preference
-     * off, the plain body as before. A search hit's marks index the legacy
-     * display body (`content.body`, directives removed), so a marked row
-     * draws that form too: the hit is what the reader jumped for.
+     * off, the plain body as sent. A search hit's marks index that body, so
+     * the marked row draws it with the wash, tree or no tree: the hit is what
+     * the reader jumped for.
      */
     #body(m: Message) {
         const text = messageBody(m);
@@ -464,7 +464,7 @@ export class AimMessageRow extends LitElement {
         if (!this.plain && !this.marks.length && m.styled?.length) {
             return html`<div class="body body--styled">${styled(m.styled)}</div>`;
         }
-        return html`<div class="body">${markup(text, m.content?.formatting ?? [], this.marks)}</div>`;
+        return html`<div class="body">${markup(text, this.marks)}</div>`;
     }
 
     /**

@@ -2,93 +2,49 @@ import { css, html, type TemplateResult } from 'lit';
 import type { TextRange } from '../protocol/model.js';
 
 /**
- * XEP-0393 message styling, drawn from the spans tacky sends in
- * `content.formatting` over a body that already has its styling characters
- * removed: the Qt client's `messageMarkup`.
+ * The search's marks washed over a message body: the Qt client's
+ * `messageMarkup`. The body is the text as sent, directives and all; XEP-0393
+ * styling is drawn from the row's `styled` tree by `styled.ts`, never from
+ * spans over the body, and this is the only markup ever built over it.
  *
  * **Offsets count code points**, as tacky counts them; a JS string indexes
- * UTF-16 units, so one emoji ahead of a span would shift every one after it.
+ * UTF-16 units, so one emoji ahead of a mark would shift every one after it.
  * The body is split into code points first and every offset read against that.
- *
- * Qt builds nested HTML tags and has to close and reopen them where spans
- * overlap. Here each style is a class, so the body is cut at every span edge
- * and each piece carries the classes of every span over it -- the same
- * picture, with no nesting to get wrong. A quote is a colour rather than an
- * indent, since tacky leaves the "> " markers in the body; preformatted keeps
- * its whitespace, which the bubble's `pre-wrap` already does for all text.
- *
- * A search hit is one more span (`match`) over the same string. A type this
- * does not know draws as plain text, so a kind added to tacky later degrades
- * instead of vanishing. No link detection, as in Qt.
+ * Marks that touch or overlap become one wash rather than a span inside a
+ * span. No link detection, as in Qt.
  */
 
-const KNOWN = new Set(['bold', 'italic', 'overstrike', 'monospace', 'preformatted', 'quote', 'match']);
-
-export interface Span extends TextRange {
-    type: string;
-}
-
-/** The body as pieces of text, each with the span types over it. */
-export function runs(body: string, spans: Span[]): Array<{ text: string; types: string[] }> {
+/** The body as pieces of text, each saying whether a mark covers it. */
+export function runs(body: string, matches: TextRange[]): Array<{ text: string; marked: boolean }> {
     const cps = Array.from(body);
     const n = cps.length;
-    const live = spans
-        .filter((s) => KNOWN.has(s.type))
-        .map((s) => {
-            const start = clamp(Number(s.offset) || 0, 0, n);
-            return { type: s.type, start, end: clamp(start + (Number(s.length) || 0), start, n) };
-        })
-        .filter((s) => s.end > s.start);
-    if (!live.length) return n ? [{ text: body, types: [] }] : [];
-    const cuts = new Set<number>([0, n]);
-    for (const s of live) {
-        cuts.add(s.start);
-        cuts.add(s.end);
+    const marked = new Array<boolean>(n).fill(false);
+    for (const m of matches) {
+        const start = clamp(Number(m.offset) || 0, 0, n);
+        const end = clamp(start + (Number(m.length) || 0), start, n);
+        for (let i = start; i < end; i++) marked[i] = true;
     }
-    const edges = [...cuts].sort((a, b) => a - b);
-    const out: Array<{ text: string; types: string[] }> = [];
-    for (let i = 0; i + 1 < edges.length; i++) {
-        const a = edges[i]!;
-        const b = edges[i + 1]!;
-        const types = [...new Set(live.filter((s) => s.start <= a && s.end >= b).map((s) => s.type))];
-        out.push({ text: cps.slice(a, b).join(''), types });
+    const out: Array<{ text: string; marked: boolean }> = [];
+    let from = 0;
+    while (from < n) {
+        let to = from;
+        while (to < n && marked[to] === marked[from]) to++;
+        out.push({ text: cps.slice(from, to).join(''), marked: marked[from]! });
+        from = to;
     }
     return out;
 }
 
-/** The body, styled: plain text when there is nothing to draw. */
-export function markup(body: string, formatting: Span[] = [], matches: TextRange[] = []): TemplateResult | string {
-    const spans = [...formatting, ...matches.map((m) => ({ ...m, type: 'match' }))];
-    if (!spans.length) return body;
-    return html`${runs(body, spans).map((r) =>
-        r.types.length ? html`<span class=${r.types.map((t) => `m-${t}`).join(' ')}>${r.text}</span>` : r.text,
-    )}`;
+/** The body with its marks, or the plain string when it has none. */
+export function markup(body: string, matches: TextRange[] = []): TemplateResult | string {
+    if (!matches.length) return body;
+    const pieces = runs(body, matches);
+    if (!pieces.some((r) => r.marked)) return body;
+    return html`${pieces.map((r) => (r.marked ? html`<span class="m-match">${r.text}</span>` : r.text))}`;
 }
 
-/** The classes `markup` puts out, for the element that draws a body. */
+/** The class `markup` puts out, for the element that draws a body. */
 export const markupStyles = css`
-    .m-bold {
-        font-weight: 700;
-    }
-
-    .m-italic {
-        font-style: italic;
-    }
-
-    .m-overstrike {
-        text-decoration: line-through;
-    }
-
-    .m-monospace,
-    .m-preformatted {
-        font-family: var(--font-mono, monospace);
-        font-size: 0.94em;
-    }
-
-    .m-quote {
-        color: var(--quote);
-    }
-
     .m-match {
         background: var(--selection);
         border-radius: 2px;

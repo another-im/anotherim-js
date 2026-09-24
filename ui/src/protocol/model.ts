@@ -136,7 +136,7 @@ export interface StyledBlock {
     fence?: boolean;
 }
 
-/** One legacy XEP-0393 span, or a search mark: code points into the body. */
+/** One search mark: code points into the body (or caption) the row shows. */
 export interface TextRange {
     offset: number;
     length: number;
@@ -162,10 +162,11 @@ export interface SearchPage {
  * `messagestore` builds one of two shapes and sends only the keys that shape
  * has: a `text` content carries `body` and no `attachments`, a `media` one
  * carries `attachments` and a `caption` (which may be "" for a bare share) and
- * no `body`, and `formatting` appears only when the message actually had
- * spans. Declaring them all required was how `content.attachments.map(...)`
+ * no `body`. Declaring them all required was how `content.attachments.map(...)`
  * came to throw on every plain text message -- each row's own render died, so
- * the day separators around them were all that reached the page.
+ * the day separators around them were all that reached the page. The text is
+ * the text as sent: XEP-0393 directives stay in it, and the row's `styled`
+ * tree is the one styled form.
  *
  * A `call` content is the third shape: a call that ended, with the keys
  * {@link CallLog} names and no body at all.
@@ -181,8 +182,6 @@ export interface MessageContent {
     body?: string;
     /** `media` only. */
     caption?: string;
-    /** Only when the message carried them. */
-    formatting?: Array<{ type: string; offset: number; length: number }>;
     /** Only on a search hit. */
     matches?: TextRange[];
     /** `media` only. */

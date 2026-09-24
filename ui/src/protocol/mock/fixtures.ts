@@ -211,25 +211,18 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('Which part is gated?'),
         }),
         /*
-         * XEP-0393, as tacky hands it over twice: the legacy form in the
-         * content -- the styling characters gone from the body, the spans in
-         * **code points** (the duck in front is one of them, and two UTF-16
-         * units) -- and the `styled` tree beside it, parsed from the text as
-         * written, which is what the bubble draws.
+         * XEP-0393, as tacky hands it over: the body as written, directives
+         * and all (the duck in front is one code point and two UTF-16 units,
+         * which a search mark's offset has to count right), and the `styled`
+         * tree beside it, parsed from that text, which is what the bubble
+         * draws.
          */
         msg({
             timestamp: NOW - 8 * MINUTE,
             is_outgoing: false,
             nick: 'Pavel',
             from_jid: 'pavel@another.im',
-            content: text('\u{1f986} The build is green: bold, italic, code and struck.', {
-                formatting: [
-                    { type: 'bold', offset: 22, length: 4 },
-                    { type: 'italic', offset: 28, length: 6 },
-                    { type: 'monospace', offset: 36, length: 4 },
-                    { type: 'overstrike', offset: 45, length: 6 },
-                ],
-            }),
+            content: text('\u{1f986} The build is green: *bold*, _italic_, `code` and ~struck~.'),
             styled: [
                 line(
                     plain('\u{1f986} The build is green: '),
@@ -244,16 +237,14 @@ export const HISTORY: Record<string, Message[]> = {
                 ),
             ],
         }),
-        // A preformatted block with a language: the fences are not in the
-        // text, the frame is the client's; the legacy body has them stripped too.
+        // A preformatted block with a language: the fences stay in the body
+        // but are not in the block's text, the frame is the client's.
         msg({
             timestamp: NOW - 7 * MINUTE,
             is_outgoing: true,
             server_status: '',
             remote_status: 'delivered',
-            content: text('Here is the fix:\nproc styled {b} { styling::parse $b }', {
-                formatting: [{ type: 'preformatted', offset: 17, length: 37 }],
-            }),
+            content: text('Here is the fix:\n```tcl\nproc styled {b} { styling::parse $b }\n```'),
             styled: [
                 line(plain('Here is the fix:')),
                 { kind: 'pre', text: 'proc styled {b} { styling::parse $b }', lang: 'tcl', fence: true },
@@ -266,12 +257,7 @@ export const HISTORY: Record<string, Message[]> = {
             is_outgoing: false,
             nick: 'Pavel',
             from_jid: 'pavel@another.im',
-            content: text('>> Did the archive relink?\n> It did, once I deleted the old one.\nStill true, and slower faster now.', {
-                formatting: [
-                    { type: 'quote', offset: 27, length: 37 },
-                    { type: 'overstrike', offset: 81, length: 6 },
-                ],
-            }),
+            content: text('>> Did the archive relink?\n> It did, once I deleted the old one.\nStill true, and ~slower~ faster now.'),
             styled: [
                 {
                     kind: 'quote',
