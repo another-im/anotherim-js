@@ -6,6 +6,7 @@ import { isSecretChat, resourceOf, secretChats, stateLabel, stateTone } from '..
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { endSecretChat, forgetSecretChat } from './secret-chat-flow.js';
+import { t } from '../i18n/index.js';
 
 /**
  * What a secret chat says at the top of its page (GROUPCALLS.md §4.5): the
@@ -172,19 +173,19 @@ export class AimSecretChatBar extends LitElement {
         const open = (kind: string, props: Record<string, unknown> = {}) => () =>
             store.ui.open(kind, { acc: this.acc, jid: chat.jid, ...props });
         return html`<div class="bar" role="status">
-                <span class="state state--${tone}" title=${`Secret chat with ${who}`}>
+                <span class="state state--${tone}" title=${t('Secret chat with {who}', { who })}>
                     ${icon(finished ? 'lockOpen' : 'lock', 14)}<span>${stateLabel(s)}</span>
                 </span>
                 <span class="verbs">
                     ${encrypted
-                        ? html`<button class="btn btn--quiet verify" @click=${open('secret-chat-smp', { mode: 'start' })}>Verify</button>`
+                        ? html`<button class="btn btn--quiet verify" @click=${open('secret-chat-smp', { mode: 'start' })}>${t('Verify')}</button>`
                         : nothing}
                     ${s.fingerprint || encrypted
-                        ? html`<button class="btn btn--quiet fingerprints" @click=${open('secret-chat-fingerprints')}>Fingerprints</button>`
+                        ? html`<button class="btn btn--quiet fingerprints" @click=${open('secret-chat-fingerprints')}>${t('Fingerprints')}</button>`
                         : nothing}
                     ${finished
-                        ? html`<button class="btn btn--quiet forget" @click=${() => void forgetSecretChat(store, this.acc, chat)}>Forget</button>`
-                        : html`<button class="btn btn--quiet end" @click=${() => void endSecretChat(store, this.acc, chat)}>End secret chat</button>`}
+                        ? html`<button class="btn btn--quiet forget" @click=${() => void forgetSecretChat(store, this.acc, chat)}>${t('Forget')}</button>`
+                        : html`<button class="btn btn--quiet end" @click=${() => void endSecretChat(store, this.acc, chat)}>${t('End secret chat')}</button>`}
                 </span>
             </div>
             ${smp.kind === 'asked'
@@ -192,18 +193,18 @@ export class AimSecretChatBar extends LitElement {
                       ${icon('fingerprint', 16)}
                       <span
                           >${smp.question
-                              ? `${who} asks you to verify: “${smp.question}”`
-                              : `${who} wants to verify you with a shared secret.`}</span
+                              ? t('{who} asks you to verify: “{question}”', { who, question: smp.question })
+                              : t('{who} wants to verify you with a shared secret.', { who })}</span
                       >
-                      <button class="btn answer" @click=${open('secret-chat-smp', { mode: 'answer' })}>Answer</button>
-                      <button class="btn btn--quiet" title="Decline" @click=${() => void sc.smpAbort(this.acc, chat.jid)}>Ignore</button>
+                      <button class="btn answer" @click=${open('secret-chat-smp', { mode: 'answer' })}>${t('Answer')}</button>
+                      <button class="btn btn--quiet" title=${t('Decline')} @click=${() => void sc.smpAbort(this.acc, chat.jid)}>${t('Ignore')}</button>
                   </p>`
                 : nothing}
             ${notice
                 ? html`<button
                       class="line line--${notice.kind} notice"
                       role="status"
-                      title="Dismiss"
+                      title=${t('Dismiss')}
                       @click=${() => sc.dismissNotice(this.acc, chat.jid)}
                   >
                       <span>${notice.text}</span>

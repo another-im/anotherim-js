@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { groupCalls, voiceOf } from '../state/group-calls.js';
+import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 
@@ -101,8 +102,8 @@ export class AimVoiceBanner extends LitElement {
         }
         return html`<div class="bar" role="status">
             ${icon('volumeUp', 16)}
-            <span class="text">Voice · ${c.participants}${c.error ? html` · <span class="error">${c.error}</span>` : nothing}</span>
-            <button class="btn join" @click=${() => void groupCalls(store).join(this.acc, chat.jid)}>Join</button>
+            <span class="text">${t('Voice · {n}', { n: c.participants })}${c.error ? html` · <span class="error">${c.error}</span>` : nothing}</span>
+            <button class="btn join" @click=${() => void groupCalls(store).join(this.acc, chat.jid)}>${t('Join')}</button>
         </div>`;
     }
 }

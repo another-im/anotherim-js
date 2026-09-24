@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import { roomOf } from './chat-actions.js';
 import type { Store } from './store.js';
+import { t, tn } from '../i18n/index.js';
 
 /**
  * Group calls and voice channels (GROUPCALLS.md §2.3, §3.1): one entry per
@@ -128,13 +129,13 @@ export function tileLayout(n: number): 'large' | 'grid' | 'list' {
  * quiet voice channel its kind, for a quiet text channel nothing.
  */
 export function voiceRowText(n: number, voiceKind: string | undefined = 'text'): string {
-    if (n > 0) return n === 1 ? '1 in voice' : `${n} in voice`;
-    return voiceKind === 'voice' ? 'Voice channel' : '';
+    if (n > 0) return tn('{n} in voice', '{n} in voice', n);
+    return voiceKind === 'voice' ? t('Voice channel') : '';
 }
 
 /** What the notification for a session someone else started says. */
 export function voiceAlertText(name: string, n: number): { title: string; body: string } {
-    return { title: `Voice in ${name}`, body: voiceRowText(n, 'text') || 'Voice started' };
+    return { title: t('Voice in {name}', { name }), body: voiceRowText(n, 'text') || t('Voice started') };
 }
 
 /** The room's chat-list entry fields the backend adds (`voice`, `voice_count`), read defensively. */
@@ -295,7 +296,7 @@ export class GroupCalls extends Observable {
             this.#patch(acc, room, (c) => (inSession(c) ? c : { ...c, state: 'joining' }));
             return '';
         } catch (err) {
-            const why = reason(err) || 'The voice session could not be joined.';
+            const why = reason(err) || t('The voice session could not be joined.');
             this.#patch(acc, room, (c) => ({ ...c, error: why }));
             this.onFailed(acc, room, why);
             return why;

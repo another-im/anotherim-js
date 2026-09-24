@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices } from '../state/call-devices.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { groupCalls, voiceOf, type GroupCall } from '../state/group-calls.js';
 import { muc3Channels } from '../state/muc3-channel.js';
 import { shortJid } from './format.js';
@@ -192,7 +192,7 @@ export class AimCallHost extends LitElement {
         const chat = this.snapshot.chats.find((x) => x.jid.replace(/\?join$/, '') === c.jid);
         const name = chat?.name || shortJid(c.jid);
         const who = c.by ? shortJid(c.by.replace(/\/.*$/, '')) : '';
-        const lead = who ? `${who} started voice in` : 'Voice started in';
+        const lead = who ? t('{who} started voice in', { who }) : t('Voice started in');
         return html`<div
             class="dialog dialog--voice"
             role="alertdialog"
@@ -211,13 +211,13 @@ export class AimCallHost extends LitElement {
             <aim-avatar style="--size:56px" .acc=${c.acc} .jid=${c.jid} .name=${name} room></aim-avatar>
             <span class="lead">${lead}</span>
             <span class="peer" title=${c.jid}>${name}</span>
-            <span class="to">${c.participants === 1 ? '1 in voice' : `${c.participants} in voice`}${several ? ` · ${c.acc}` : ''}</span>
+            <span class="to">${tn('{n} in voice', '{n} in voice', c.participants)}${several ? ` · ${c.acc}` : ''}</span>
             <div class="buttons">
                 <button class="cbtn answer" @click=${() => void gc.join(c.acc, c.jid)}>
-                    <span class="disc">${icon('call', 24)}</span><span>Join</span>
+                    <span class="disc">${icon('call', 24)}</span><span>${t('Join')}</span>
                 </button>
                 <button class="cbtn decline" @click=${() => gc.ignore(c.acc, c.jid)}>
-                    <span class="disc">${icon('callEnd', 24)}</span><span>Ignore</span>
+                    <span class="disc">${icon('callEnd', 24)}</span><span>${t('Ignore')}</span>
                 </button>
             </div>
         </div>`;

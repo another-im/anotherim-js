@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { t } from '../i18n/index.js';
 import './sheet.js';
 
 /**
@@ -95,7 +96,7 @@ export class AimSecretChatFingerprints extends LitElement {
         const s = sc.stateOf(this.acc, this.jid);
         const own = sc.ownFingerprint(this.acc);
         const verified = s.trust === 'verified';
-        return html`<aim-sheet heading="Fingerprints">
+        return html`<aim-sheet heading=${t('Fingerprints')}>
             <section class="card">
                 <h3>${who}</h3>
                 ${s.fingerprint
@@ -107,34 +108,33 @@ export class AimSecretChatFingerprints extends LitElement {
                                   .checked=${verified}
                                   @change=${(e: Event) => this.#verify((e.target as HTMLInputElement).checked)}
                               />
-                              <span>I have verified this fingerprint</span>
+                              <span>${t('I have verified this fingerprint')}</span>
                           </label>
                           <p class="caption">
-                              Compare it with what they see on their side, over a call or in person. Verifying through a
-                              question does this for you.
+                              ${t('Compare it with what they see on their side, over a call or in person. Verifying through a question does this for you.')}
                           </p>`
-                    : html`<p class="pending">Their fingerprint arrives once the secret chat is established.</p>`}
+                    : html`<p class="pending">${t('Their fingerprint arrives once the secret chat is established.')}</p>`}
             </section>
             <section class="card">
-                <h3>This device</h3>
+                <h3>${t('This device')}</h3>
                 ${own
                     ? this.#key(own, 'ours')
-                    : html`<p class="pending">This device gets its key once the account has connected.</p>`}
+                    : html`<p class="pending">${t('This device gets its key once the account has connected.')}</p>`}
             </section>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            <button slot="actions" class="btn" @click=${this.#close}>Close</button>
+            <button slot="actions" class="btn" @click=${this.#close}>${t('Close')}</button>
         </aim-sheet>`;
     }
 
     #key(hex: string, whose: string) {
         const groups = fingerprintGroups(hex);
-        return html`<button class="key ${whose}" type="button" title="Copy the fingerprint" @click=${() => this.#copy(hex)}>
+        return html`<button class="key ${whose}" type="button" title=${t('Copy the fingerprint')} @click=${() => this.#copy(hex)}>
             <span class="groups">${groups.map((g) => html`<span>${g}</span>`)}</span>
         </button>`;
     }
 
     #copy(hex: string) {
-        void this.store.ui.copy(fingerprintGroups(hex).join(' '), 'Fingerprint copied');
+        void this.store.ui.copy(fingerprintGroups(hex).join(' '), t('Fingerprint copied'));
     }
 
     #verify(on: boolean) {

@@ -2,6 +2,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { errorText } from '../state/observable.js';
 import { bareOf, resourceOf, secretChats } from '../state/secret-chats.js';
 import type { Store } from '../state/store.js';
+import { t } from '../i18n/index.js';
 
 /*
  * The three verbs of a secret chat as the menus, the contact sheet and the
@@ -28,14 +29,14 @@ export async function startSecretChat(store: Store, acc: string, jid: string): P
     try {
         resources = await sc.resources(acc, bare);
     } catch (err) {
-        store.ui.toast(`Could not start a secret chat: ${errorText(err)}`, 5000);
+        store.ui.toast(t('Could not start a secret chat: {error}', { error: errorText(err) }), 5000);
         return;
     }
     if (resources.length === 0) {
         await store.ui.confirm({
-            title: 'Nobody online',
-            text: `A secret chat is with one of ${bare}'s devices, and none of them is online right now. Try again when they are.`,
-            confirm: 'OK',
+            title: t('Nobody online'),
+            text: t("A secret chat is with one of {who}'s devices, and none of them is online right now. Try again when they are.", { who: bare }),
+            confirm: t('OK'),
         });
         return;
     }
@@ -51,7 +52,7 @@ export async function startWith(store: Store, acc: string, fullJid: string): Pro
     try {
         await secretChats(store).start(acc, fullJid);
     } catch (err) {
-        store.ui.toast(`Could not start a secret chat: ${errorText(err)}`, 5000);
+        store.ui.toast(t('Could not start a secret chat: {error}', { error: errorText(err) }), 5000);
         return;
     }
     void store.openChat(fullJid);
@@ -60,25 +61,25 @@ export async function startWith(store: Store, acc: string, fullJid: string): Pro
 export async function endSecretChat(store: Store, acc: string, chat: ChatEntry): Promise<void> {
     const who = resourceOf(chat.jid) || chat.name || chat.jid;
     const ok = await store.ui.confirm({
-        title: 'End secret chat',
-        text: `End the secret chat with ${who}? Both sides throw their keys away; the messages stay on this device until you forget the chat.`,
-        confirm: 'End',
+        title: t('End secret chat'),
+        text: t('End the secret chat with {who}? Both sides throw their keys away; the messages stay on this device until you forget the chat.', { who }),
+        confirm: t('End'),
         danger: true,
     });
     if (!ok) return;
     try {
         await secretChats(store).end(acc, chat.jid);
     } catch (err) {
-        store.ui.toast(`Could not end the secret chat: ${errorText(err)}`, 5000);
+        store.ui.toast(t('Could not end the secret chat: {error}', { error: errorText(err) }), 5000);
     }
 }
 
 export async function forgetSecretChat(store: Store, acc: string, chat: ChatEntry): Promise<void> {
     const who = resourceOf(chat.jid) || chat.name || chat.jid;
     const ok = await store.ui.confirm({
-        title: 'Forget secret chat',
-        text: `Forget the secret chat with ${who}? Its messages are deleted from this device.`,
-        confirm: 'Forget',
+        title: t('Forget secret chat'),
+        text: t('Forget the secret chat with {who}? Its messages are deleted from this device.', { who }),
+        confirm: t('Forget'),
         danger: true,
     });
     if (!ok) return;
@@ -86,6 +87,6 @@ export async function forgetSecretChat(store: Store, acc: string, chat: ChatEntr
         await secretChats(store).forget(acc, chat.jid);
         if (store.state.openChat === chat.jid) void store.openChat('');
     } catch (err) {
-        store.ui.toast(`Could not forget the secret chat: ${errorText(err)}`, 5000);
+        store.ui.toast(t('Could not forget the secret chat: {error}', { error: errorText(err) }), 5000);
     }
 }

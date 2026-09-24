@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { Muc3Channel, ChannelInfo } from '../state/muc3-channel.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 
 /**
@@ -68,23 +69,23 @@ export class AimVoiceChannelRow extends LitElement {
         if (!channel || !info || channel.standing?.affiliation !== 'owner') return nothing;
         const voice = info.voice === 'voice';
         return html`<section class="card voice-card">
-            <h3>Voice</h3>
+            <h3>${t('Voice')}</h3>
             <div class="row">
                 ${icon('volumeUp', 20)}
                 <span class="two">
-                    <span class="l1">Voice channel</span>
-                    <span class="l2">${voice ? 'Opening the channel shows who is in voice first; the text chat sits below.' : 'A text channel; voice, when someone starts it, shows as a banner.'}</span>
+                    <span class="l1">${t('Voice channel')}</span>
+                    <span class="l2">${voice ? t('Opening the channel shows who is in voice first; the text chat sits below.') : t('A text channel; voice, when someone starts it, shows as a banner.')}</span>
                 </span>
                 <label class="check">
                     <input
                         type="checkbox"
                         role="switch"
                         class="voice-switch"
-                        aria-label="Voice channel"
+                        aria-label=${t('Voice channel')}
                         .checked=${voice}
                         @change=${(e: Event) => channel.setVoice((e.target as HTMLInputElement).checked ? 'voice' : 'text')}
                     />
-                    <span>${voice ? 'Voice channel' : 'Text chat'}</span>
+                    <span>${voice ? t('Voice channel') : t('Text chat')}</span>
                 </label>
             </div>
         </section>`;

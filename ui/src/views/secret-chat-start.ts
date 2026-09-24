@@ -5,6 +5,7 @@ import { resourceOf } from '../state/secret-chats.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { startWith } from './secret-chat-flow.js';
 import './sheet.js';
@@ -73,10 +74,9 @@ export class AimSecretChatStart extends LitElement {
     @property({ attribute: false }) resources: string[] = [];
 
     override render() {
-        return html`<aim-sheet heading="Start secret chat">
+        return html`<aim-sheet heading=${t('Start secret chat')}>
             <p class="caption">
-                A secret chat is with one device, not with an account. ${this.jid} is online on several; pick the one to
-                talk to.
+                ${t('A secret chat is with one device, not with an account. {jid} is online on several; pick the one to talk to.', { jid: this.jid })}
             </p>
             <ul>
                 ${this.resources.map(
@@ -91,7 +91,7 @@ export class AimSecretChatStart extends LitElement {
                     </li>`,
                 )}
             </ul>
-            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>Cancel</button>
+            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
         </aim-sheet>`;
     }
 

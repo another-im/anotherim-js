@@ -298,7 +298,7 @@ export class AimChatList extends LitElement {
                     <span class="title">
                         <span class="name ${tone}">${name}</span>
                         ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
-                        ${isSecretChat(c) ? html`<span class="kind kind--secret" title="Secret chat">${icon('lock', 11)}Secret</span>` : nothing}
+                        ${isSecretChat(c) ? html`<span class="kind kind--secret" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                     </span>
                     <span class="preview">
                         ${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}

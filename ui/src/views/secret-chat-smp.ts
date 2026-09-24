@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { t } from '../i18n/index.js';
 import './sheet.js';
 
 /**
@@ -137,7 +138,7 @@ export class AimSecretChatSmp extends LitElement {
     override render() {
         const who = resourceOf(this.jid) || this.jid;
         const phase = this.phase;
-        return html`<aim-sheet heading="Verify ${who}">
+        return html`<aim-sheet heading=${t('Verify {who}', { who })}>
             ${phase.kind === 'running'
                 ? this.#running(who)
                 : phase.kind === 'result'
@@ -153,36 +154,35 @@ export class AimSecretChatSmp extends LitElement {
     #startForm() {
         const q = this.way === 'question';
         return html`<p class="caption">
-                Verifying proves the other side holds the key you see, without either of you reading a fingerprint aloud.
-                Ask something only they can answer, or agree on a secret over another channel.
+                ${t('Verifying proves the other side holds the key you see, without either of you reading a fingerprint aloud. Ask something only they can answer, or agree on a secret over another channel.')}
             </p>
             <form id="smp" @submit=${this.#submit}>
                 <div class="choice" role="radiogroup">
                     <label
                         ><input type="radio" name="way" value="question" .checked=${q} @change=${() => (this.way = 'question')} />
-                        Question and answer</label
+                        ${t('Question and answer')}</label
                     >
                     <label
                         ><input type="radio" name="way" value="secret" .checked=${!q} @change=${() => (this.way = 'secret')} />
-                        Shared secret</label
+                        ${t('Shared secret')}</label
                     >
                 </div>
                 ${q
                     ? html`<label class="field">
-                          <span>Question</span>
+                          <span>${t('Question')}</span>
                           <input
                               id="smp-question"
                               type="text"
                               autofocus
                               autocomplete="off"
-                              placeholder="Where did we first meet?"
+                              placeholder=${t('Where did we first meet?')}
                               .value=${this.question}
                               @input=${(e: Event) => (this.question = (e.target as HTMLInputElement).value)}
                           />
                       </label>`
                     : nothing}
                 <label class="field">
-                    <span>${q ? 'Answer' : 'Shared secret'}</span>
+                    <span>${q ? t('Answer') : t('Shared secret')}</span>
                     <input
                         id="smp-secret"
                         type="text"
@@ -197,12 +197,12 @@ export class AimSecretChatSmp extends LitElement {
 
     #answerForm(question: string) {
         return html`${question
-                ? html`<p class="caption">They ask:</p>
+                ? html`<p class="caption">${t('They ask:')}</p>
                       <p class="question">${question}</p>`
-                : html`<p class="caption">They want to compare a secret you both know. Type it exactly as agreed.</p>`}
+                : html`<p class="caption">${t('They want to compare a secret you both know. Type it exactly as agreed.')}</p>`}
             <form id="smp" @submit=${this.#submit}>
                 <label class="field">
-                    <span>${question ? 'Your answer' : 'Shared secret'}</span>
+                    <span>${question ? t('Your answer') : t('Shared secret')}</span>
                     <input
                         id="smp-secret"
                         type="text"
@@ -216,7 +216,7 @@ export class AimSecretChatSmp extends LitElement {
     }
 
     #running(who: string) {
-        return html`<div class="running" role="status"><span class="spin"></span><span>Verifying with ${who}…</span></div>`;
+        return html`<div class="running" role="status"><span class="spin"></span><span>${t('Verifying with {who}…', { who })}</span></div>`;
     }
 
     #result(result: 'succeeded' | 'failed' | 'aborted', who: string) {
@@ -225,15 +225,15 @@ export class AimSecretChatSmp extends LitElement {
 
     #actions(phase: SmpPhase) {
         if (phase.kind === 'running') {
-            return html`<button slot="actions" class="btn btn--quiet abort" @click=${this.#abort}>Abort</button>`;
+            return html`<button slot="actions" class="btn btn--quiet abort" @click=${this.#abort}>${t('Abort')}</button>`;
         }
         if (phase.kind === 'result') {
-            return html`<button slot="actions" class="btn done" @click=${this.#done}>Close</button>`;
+            return html`<button slot="actions" class="btn done" @click=${this.#done}>${t('Close')}</button>`;
         }
         const ok = !!this.answer.trim() && (this.mode === 'answer' || this.way === 'secret' || !!this.question.trim());
-        return html`<button slot="actions" class="btn btn--quiet" @click=${this.#close}>Cancel</button>
+        return html`<button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
             <button slot="actions" class="btn go" form="smp" type="submit" ?disabled=${!ok}>
-                ${this.mode === 'answer' ? 'Answer' : 'Verify'}
+                ${this.mode === 'answer' ? t('Answer') : t('Verify')}
             </button>`;
     }
 

@@ -482,7 +482,7 @@ export class Muc3Channel {
 
     /** The owner's voice switch (GROUPCALLS.md §2.3): `muc3 configSet -voice text|voice`, a request; the refusal is shown. */
     setVoice(voice: 'text' | 'voice'): void {
-        this.#action('Voice channel', 'configSet', { voice });
+        this.#action(t('Voice channel'), 'configSet', { voice });
     }
 
     // -- internals ---------------------------------------------------------

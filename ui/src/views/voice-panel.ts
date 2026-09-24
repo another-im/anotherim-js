@@ -4,6 +4,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { groupCalls, inSession, voiceOf, type GroupCall } from '../state/group-calls.js';
 import { muc3Channels } from '../state/muc3-channel.js';
+import { t, tn } from '../i18n/index.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -174,10 +175,10 @@ export class AimVoicePanel extends LitElement {
         const n = c ? c.participants : voiceOf(chat).count;
         return html`<div class="head">
                 ${icon('volumeUp', 18)}
-                <span class="title">Voice channel</span>
-                <span class="count">${n === 0 ? 'Nobody in voice' : n === 1 ? '1 in voice' : `${n} in voice`}</span>
+                <span class="title">${t('Voice channel')}</span>
+                <span class="count">${n === 0 ? t('Nobody in voice') : tn('{n} in voice', '{n} in voice', n)}</span>
             </div>
-            ${joined && c ? this.#people(c) : n ? html`<p class="empty">Join to hear who is in.</p>` : nothing}
+            ${joined && c ? this.#people(c) : n ? html`<p class="empty">${t('Join to hear who is in.')}</p>` : nothing}
             ${c?.error ? html`<p class="error" role="alert">${c.error}</p>` : nothing}
             <div class="buttons">${joined && c ? this.#inButtons(c) : this.#joinButtons(c)}</div>`;
     }
@@ -190,19 +191,19 @@ export class AimVoicePanel extends LitElement {
                     <span class="nick" title=${p.jid}>${p.nick || shortJid(p.jid || p.id)}</span>
                     <span class="badges">
                         ${p.security === 'omemo' || p.security === 'dtls'
-                            ? html`<span class=${p.security} title=${p.security === 'omemo' ? 'Verified with OMEMO' : 'DTLS'}>${icon('lock', 11)}</span>`
+                            ? html`<span class=${p.security} title=${p.security === 'omemo' ? t('Verified with OMEMO') : 'DTLS'}>${icon('lock', 11)}</span>`
                             : nothing}
-                        ${p.video ? html`<span title="Sending video">${icon('videoCam', 11)}</span>` : nothing}
+                        ${p.video ? html`<span title=${t('Sending video')}>${icon('videoCam', 11)}</span>` : nothing}
                         ${p.state !== 'active' ? html`<span title=${p.state}>${p.state === 'failed' ? '!' : '…'}</span>` : nothing}
                     </span>
                 </span>`,
             )}
             <span class="person person--self">
                 <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${this.acc} .name=${shortJid(this.acc)}></aim-avatar>
-                <span class="nick">You</span>
+                <span class="nick">${t('You')}</span>
                 <span class="badges">
-                    ${c.muted ? html`<span title="Muted">${icon('micOff', 11)}</span>` : nothing}
-                    ${c.video ? html`<span title="Camera on">${icon('videoCam', 11)}</span>` : nothing}
+                    ${c.muted ? html`<span title=${t('Muted')}>${icon('micOff', 11)}</span>` : nothing}
+                    ${c.video ? html`<span title=${t('Camera on')}>${icon('videoCam', 11)}</span>` : nothing}
                 </span>
             </span>
         </div>`;
@@ -211,11 +212,11 @@ export class AimVoicePanel extends LitElement {
     #joinButtons(c: GroupCall | undefined) {
         const joining = c?.state === 'joining';
         return html`<button class="btn join" ?disabled=${joining} @click=${() => this.#join(false)}>
-                ${icon('call', 16)} ${joining ? 'Joining…' : 'Join'}
+                ${icon('call', 16)} ${joining ? t('Joining…') : t('Join')}
             </button>
             ${this.videoCalls
                 ? html`<button class="btn btn--quiet join-video" ?disabled=${joining} @click=${() => this.#join(true)}>
-                      ${icon('videoCam', 16)} Join with video
+                      ${icon('videoCam', 16)} ${t('Join with video')}
                   </button>`
                 : nothing}`;
     }
@@ -223,15 +224,15 @@ export class AimVoicePanel extends LitElement {
     #inButtons(c: GroupCall) {
         const gc = groupCalls(this.store!);
         return html`<button class="btn btn--quiet mute ${c.muted ? 'btn--on' : ''}" @click=${() => gc.setMuted(c.acc, c.jid, !c.muted)}>
-                ${icon(c.muted ? 'micOff' : 'mic', 16)} ${c.muted ? 'Unmute' : 'Mute'}
+                ${icon(c.muted ? 'micOff' : 'mic', 16)} ${c.muted ? t('Unmute') : t('Mute')}
             </button>
             <button class="btn btn--quiet camera" @click=${() => gc.setVideo(c.acc, c.jid, !c.video)}>
-                ${icon(c.video ? 'videoCam' : 'videoCamOff', 16)} ${c.video ? 'Camera off' : 'Camera on'}
+                ${icon(c.video ? 'videoCam' : 'videoCamOff', 16)} ${c.video ? t('Camera off') : t('Camera on')}
             </button>
             <button class="btn btn--quiet open" @click=${() => this.store!.ui.open('group-call', { acc: c.acc, jid: c.jid })}>
-                ${icon('openInNew', 16)} Open
+                ${icon('openInNew', 16)} ${t('Open')}
             </button>
-            <button class="btn btn--danger leave" @click=${() => gc.leave(c.acc, c.jid)}>${icon('callEnd', 16)} Leave</button>`;
+            <button class="btn btn--danger leave" @click=${() => gc.leave(c.acc, c.jid)}>${icon('callEnd', 16)} ${t('Leave')}</button>`;
     }
 
     #join(video: boolean) {

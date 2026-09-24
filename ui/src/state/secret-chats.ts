@@ -2,6 +2,7 @@ import type { Args, JsonValue } from '../protocol/frames.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 
 /*
  * Secret chats (GROUPCALLS.md §4): an OTRv3 session with one of a contact's
@@ -94,13 +95,13 @@ export function decodeState(args: Args | Record<string, unknown>, known = true):
 export function stateLabel(s: SecretChatState): string {
     switch (s.state) {
         case 'awaiting':
-            return 'Waiting for the other side';
+            return t('Waiting for the other side');
         case 'encrypted':
-            return s.trust === 'verified' ? 'Encrypted, verified' : 'Encrypted, not verified';
+            return s.trust === 'verified' ? t('Encrypted, verified') : t('Encrypted, not verified');
         case 'finished':
-            return 'Ended';
+            return t('Ended');
         default:
-            return 'Not encrypted';
+            return t('Not encrypted');
     }
 }
 
@@ -139,16 +140,16 @@ export interface ComposerRule {
  */
 export function composerRule(chat: Pick<ChatEntry, 'kind' | 'jid'> | null | undefined, s: SecretChatState): ComposerRule {
     if (!isSecretChat(chat)) return { disabled: false, reason: '' };
-    const who = resourceOf(chat!.jid) || 'the other side';
+    const who = resourceOf(chat!.jid) || t('the other side');
     switch (s.state) {
         case 'encrypted':
             return { disabled: false, reason: '' };
         case 'awaiting':
-            return { disabled: true, reason: `Waiting for ${who} to accept the secret chat…` };
+            return { disabled: true, reason: t('Waiting for {who} to accept the secret chat…', { who }) };
         case 'finished':
-            return { disabled: true, reason: 'This secret chat has ended. Start a new one, or forget it.' };
+            return { disabled: true, reason: t('This secret chat has ended. Start a new one, or forget it.') };
         default:
-            return { disabled: true, reason: 'The secret chat is not established yet.' };
+            return { disabled: true, reason: t('The secret chat is not established yet.') };
     }
 }
 
@@ -164,11 +165,11 @@ export function fingerprintGroups(hex: string): string[] {
 export function smpResultText(result: SmpResult, who: string): string {
     switch (result) {
         case 'succeeded':
-            return `${who} is who they say they are. Their fingerprint is now verified.`;
+            return t('{who} is who they say they are. Their fingerprint is now verified.', { who });
         case 'failed':
-            return `The answers did not match. ${who} may not be who you think, or one of you mistyped.`;
+            return t('The answers did not match. {who} may not be who you think, or one of you mistyped.', { who });
         default:
-            return 'The verification was cancelled.';
+            return t('The verification was cancelled.');
     }
 }
 
@@ -223,7 +224,7 @@ export class SecretChats extends Observable {
             this.#states.set(k, { ...s, state: 'finished', known: true });
             const by = String(args.by ?? 'peer');
             if (by === 'peer') {
-                this.#notices.set(k, { kind: 'ended', text: `${resourceOf(k) || 'The other side'} ended the secret chat.` });
+                this.#notices.set(k, { kind: 'ended', text: t('{who} ended the secret chat.', { who: resourceOf(k) || t('The other side') }) });
             }
             // An exchange cannot outlive its session.
             this.#smp.delete(k);
@@ -232,7 +233,7 @@ export class SecretChats extends Observable {
         store.backend.on('otr', 'Error', (args) => {
             const k = this.#key(args);
             if (!k) return;
-            this.#notices.set(k, { kind: 'error', text: String(args.text ?? 'Secret chat error') });
+            this.#notices.set(k, { kind: 'error', text: String(args.text ?? t('Secret chat error')) });
             this.changed();
         });
         // The module's sessions die with the connection: whatever was known

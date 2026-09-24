@@ -558,7 +558,7 @@ export class AimChatView extends LitElement {
                 <div class="title">
                     <div class="name">${name}</div>
                     ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
-                    ${isSecretChat(chat) ? html`<span class="kind" title="Secret chat">${icon('lock', 11)}Secret</span>` : nothing}
+                    ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                 </div>
                 <div class="subject">${chat.jid}</div>
             </span>
@@ -1070,21 +1070,21 @@ export class AimChatView extends LitElement {
         const gc = groupCalls(store);
         const c = gc.get(this.acc, chat.jid);
         if (inSession(c)) {
-            return html`<button class="icon icon--voice" title="Open the voice call" @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
-                ${icon('call')}<span class="sr-only">Open the voice call</span>
+            return html`<button class="icon icon--voice" title=${t('Open the voice call')} @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
+                ${icon('call')}<span class="sr-only">${t('Open the voice call')}</span>
             </button>`;
         }
         if (c?.state === 'available') {
-            return html`<button class="btn join-voice" title="Join the voice call" @click=${() => void gc.join(this.acc, chat.jid)}>
-                ${icon('call', 16)} Join
+            return html`<button class="btn join-voice" title=${t('Join the voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
+                ${icon('call', 16)} ${t('Join')}
             </button>`;
         }
-        return html`<button class="icon group-call" title="Start a voice call" @click=${() => void gc.join(this.acc, chat.jid)}>
-                ${icon('call')}<span class="sr-only">Start a voice call</span>
+        return html`<button class="icon group-call" title=${t('Start a voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
+                ${icon('call')}<span class="sr-only">${t('Start a voice call')}</span>
             </button>
             ${this.videoCalls
-                ? html`<button class="icon group-video-call" title="Start a video call" @click=${() => void gc.join(this.acc, chat.jid, true)}>
-                      ${icon('videoCam')}<span class="sr-only">Start a video call</span>
+                ? html`<button class="icon group-video-call" title=${t('Start a video call')} @click=${() => void gc.join(this.acc, chat.jid, true)}>
+                      ${icon('videoCam')}<span class="sr-only">${t('Start a video call')}</span>
                   </button>`
                 : nothing}`;
     }

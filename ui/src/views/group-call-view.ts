@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
+import { t, tn } from '../i18n/index.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import { groupCalls, inSession, tileLayout, type GroupCall, type GroupParticipant } from '../state/group-calls.js';
 import { duration, shortJid } from './format.js';
@@ -332,10 +333,10 @@ export class AimGroupCallView extends LitElement {
                 : html`<aim-avatar style=${layout === 'list' ? '--size:36px' : '--size:64px'} .acc=${this.acc} .jid=${bare} .name=${name}></aim-avatar>`}
             <span class="who"><span class="nick" title=${p.jid}>${name}</span>${this.#lock(p)}</span>
             <span class="marks">
-                ${p.state !== 'active' ? html`<span class="chip chip--${p.state}">${p.state === 'failed' ? 'Failed' : 'Connecting…'}</span>` : nothing}
+                ${p.state !== 'active' ? html`<span class="chip chip--${p.state}">${p.state === 'failed' ? t('Failed') : t('Connecting…')}</span>` : nothing}
                 ${p.warning ? html`<span class="chip chip--warning" title=${p.warning}>${p.warning}</span>` : nothing}
                 ${p.video && !withVideo
-                    ? html`<span class="chip chip--video" title=${p.stream ? 'Sending video' : 'Sending video; no preview on this device'}>${icon('videoCam', 12)} video</span>`
+                    ? html`<span class="chip chip--video" title=${p.stream ? t('Sending video') : t('Sending video; no preview on this device')}>${icon('videoCam', 12)} ${t('video')}</span>`
                     : nothing}
             </span>
         </div>`;
@@ -349,7 +350,7 @@ export class AimGroupCallView extends LitElement {
      */
     #lock(p: GroupParticipant) {
         if (p.security !== 'omemo' && p.security !== 'dtls') return nothing;
-        const title = p.security === 'omemo' ? 'Fingerprints verified with OMEMO' : 'Encrypted (DTLS); fingerprints not verified with OMEMO';
+        const title = p.security === 'omemo' ? t('Fingerprints verified with OMEMO') : t('Encrypted (DTLS); fingerprints not verified with OMEMO');
         return html`<span class="lock lock--${p.security}" title=${title} role="img" aria-label=${title}>${icon('lock', 13)}</span>`;
     }
 
@@ -359,10 +360,10 @@ export class AimGroupCallView extends LitElement {
             ${selfView
                 ? html`<video class="self" autoplay playsinline muted .srcObject=${c.localStream}></video>`
                 : html`<aim-avatar style=${layout === 'list' ? '--size:36px' : '--size:64px'} .acc=${this.acc} .jid=${this.acc} .name=${shortJid(this.acc)}></aim-avatar>`}
-            <span class="who"><span class="nick">You</span></span>
+            <span class="who"><span class="nick">${t('You')}</span></span>
             <span class="marks">
-                ${c.muted ? html`<span class="chip chip--off">${icon('micOff', 12)} muted</span>` : nothing}
-                ${c.video ? html`<span class="chip">${icon('videoCam', 12)} camera on</span>` : nothing}
+                ${c.muted ? html`<span class="chip chip--off">${icon('micOff', 12)} ${t('muted')}</span>` : nothing}
+                ${c.video ? html`<span class="chip">${icon('videoCam', 12)} ${t('camera on')}</span>` : nothing}
             </span>
         </div>`;
     }
@@ -374,7 +375,7 @@ export class AimGroupCallView extends LitElement {
         const cameraRow = c.video || camera.devices.length > 0;
         return html`<div class="devices">
             <aim-audio-level-row
-                label="Microphone"
+                label=${t('Microphone')}
                 liveIcon="mic"
                 mutedIcon="micOff"
                 .devices=${capture.devices}
@@ -388,7 +389,7 @@ export class AimGroupCallView extends LitElement {
                 @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('capture', e.detail.id)}
             ></aim-audio-level-row>
             <aim-audio-level-row
-                label="Speaker"
+                label=${t('Speaker')}
                 .devices=${playback.devices}
                 .deviceId=${playback.id}
                 .volume=${playback.volume}
@@ -401,7 +402,7 @@ export class AimGroupCallView extends LitElement {
             ></aim-audio-level-row>
             ${cameraRow
                 ? html`<aim-audio-level-row
-                      label="Camera"
+                      label=${t('Camera')}
                       liveIcon="videoCam"
                       .devices=${camera.devices}
                       .deviceId=${camera.id}
@@ -417,18 +418,18 @@ export class AimGroupCallView extends LitElement {
     #buttons(c: GroupCall, layout: 'large' | 'grid' | 'list') {
         const gc = groupCalls(this.store);
         return html`
-            ${this.#button('mute', c.muted ? 'micOff' : 'mic', c.muted ? 'Unmute' : 'Mute', c.muted ? 'warning' : '', () =>
+            ${this.#button('mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'warning' : '', () =>
                 gc.setMuted(c.acc, c.jid, !c.muted),
             )}
             ${this.#button(
                 'camera',
                 c.video ? 'videoCam' : 'videoCamOff',
-                c.video ? 'Camera off' : 'Camera on',
+                c.video ? t('Camera off') : t('Camera on'),
                 c.video ? 'positive' : '',
                 () => gc.setVideo(c.acc, c.jid, !c.video),
                 layout === 'list' && !c.video,
             )}
-            ${this.#button('leave', 'callEnd', 'Leave', 'negative', () => gc.leave(c.acc, c.jid))}
+            ${this.#button('leave', 'callEnd', t('Leave'), 'negative', () => gc.leave(c.acc, c.jid))}
         `;
     }
 
@@ -437,7 +438,7 @@ export class AimGroupCallView extends LitElement {
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
             data-action=${action}
             ?disabled=${disabled}
-            title=${disabled ? 'Video is off with five or more in the call' : label}
+            title=${disabled ? t('Video is off with five or more in the call') : label}
             @click=${run}
         >
             <span class="disc">${icon(glyph, 24)}</span><span>${label}</span>
@@ -448,23 +449,24 @@ export class AimGroupCallView extends LitElement {
 /** Why our camera is off, by the module's reason (`<VideoCapped -reason>`). */
 export function cappedText(reason: string): string {
     return reason === 'backend'
-        ? 'Camera unavailable in group calls on this device: this media backend sends no video in a mesh.'
-        : 'Video is off: five or more are in the call.';
+        ? t('Camera unavailable in group calls on this device: this media backend sends no video in a mesh.')
+        : t('Video is off: five or more are in the call.');
 }
 
 /** The status line, in the 1:1 view's words where they apply. */
 export function groupCallStatus(c: Pick<GroupCall, 'state' | 'startedAt' | 'participants'>, now = Date.now()): string {
     switch (c.state) {
         case 'joining':
-            return 'Joining…';
+            return t('Joining…');
         case 'active': {
-            const n = c.participants > 1 ? ` · ${c.participants} in voice` : '';
-            return c.startedAt ? `Connected · ${duration(now - c.startedAt)}${n}` : `Connected${n}`;
+            // The separator stays outside the catalogue; the count is its own plural.
+            const n = c.participants > 1 ? ` · ${tn('{n} in voice', '{n} in voice', c.participants)}` : '';
+            return (c.startedAt ? t('Connected · {time}', { time: duration(now - c.startedAt) }) : t('Connected')) + n;
         }
         case 'available':
-            return `${c.participants} in voice`;
+            return tn('{n} in voice', '{n} in voice', c.participants);
         default:
-            return 'Voice ended';
+            return t('Voice ended');
     }
 }
 
@@ -473,7 +475,7 @@ registerSheet('group-call', (props, { store }) => {
     const jid = String(props.jid ?? '');
     const chat = store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === jid);
     const name = chat?.name || shortJid(jid);
-    return html`<aim-sheet heading=${`Voice — ${name}`} style="--sheet-width:560px">
+    return html`<aim-sheet heading=${t('Voice — {name}', { name })} style="--sheet-width:560px">
         <aim-group-call-view .store=${store} .acc=${acc} .jid=${jid}></aim-group-call-view>
     </aim-sheet>`;
 });
@@ -487,7 +489,7 @@ registerSheet('group-call', (props, { store }) => {
  */
 onStoreOpen((store) => {
     const gc = groupCalls(store);
-    gc.onFailed = (_acc, jid, text) => store.ui.toast(`Voice in ${shortJid(jid)}: ${text}`, 5000);
+    gc.onFailed = (_acc, jid, text) => store.ui.toast(t('Voice in {room}: {text}', { room: shortJid(jid), text }), 5000);
     const shown = new Set<string>();
     gc.subscribe(() => {
         const live = new Set<string>();
