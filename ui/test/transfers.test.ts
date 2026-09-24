@@ -7,7 +7,7 @@ import type { Transfer, UploadSlot } from '../src/protocol/model.js';
 import { aesgcmUrl, encryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { Attachments, safeBlobType } from '../src/state/attachments.js';
+import { Attachments, isOwnHost, safeBlobType } from '../src/state/attachments.js';
 import { traceSink, traceTopics } from '../src/trace.js';
 import { uploadAndSend } from '../src/state/uploads.js';
 
@@ -416,6 +416,8 @@ describe('fetching an attachment', () => {
         const attachments = new Attachments(await apiOn(new StubTransport()), (_u, t) => {
             last = t;
         });
+        // The own-server rule (MEDIA.md §5.4) is on by default; `h` is home here.
+        attachments.useOwnDomain(() => 'h');
         build(attachments);
         attachments.want(url, opts);
         for (let i = 0; i < 200 && last.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
@@ -455,6 +457,43 @@ describe('fetching an attachment', () => {
             from: 'friend@h/phone',
         });
         expect(t.state).toBe('done');
+    });
+
+    /*
+     * MEDIA.md §5.4: an automatic fetch is an outbound request to a host the
+     * sender chose; by default it goes only to our own server (where the
+     * upload service lives) or a subdomain of it. A tap goes anywhere.
+     */
+    it('holds an automatic fetch back from a foreign host unless the reader allowed those', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const contact = (a: Attachments) => a.useContactTest(() => true);
+        expect((await fetched(contact, 'https://other.example/x.png', { auto: true, from: 'friend@h' })).state).toBe('idle');
+        expect(calls).toEqual([]);
+        expect((await fetched(contact, 'https://upload.h/x.png', { auto: true, from: 'friend@h' })).state).toBe('done');
+        expect((await fetched(contact, 'https://notah/x.png', { auto: true, from: 'friend@h' })).state).toBe('idle');
+        // An encrypted share is judged by where its bytes are.
+        const enc = await encryptMedia(new TextEncoder().encode('x'));
+        answer = (x) => x.finish(200, enc.bytes);
+        expect((await fetched(contact, aesgcmUrl('https://cdn.other/x.png', enc), { auto: true, from: 'friend@h' })).state).toBe('idle');
+        // The reader's own tap is never held back.
+        answer = (x) => x.finish(200, body('a picture'));
+        expect((await fetched(contact, 'https://other.example/x.png', {})).state).toBe('done');
+        // Allowed by the setting, it goes anywhere.
+        const allowed = (a: Attachments) => {
+            contact(a);
+            a.applySetting('attachment_autofetch_foreign', '1');
+        };
+        expect((await fetched(allowed, 'https://other.example/x.png', { auto: true, from: 'friend@h' })).state).toBe('done');
+    });
+
+    it('judges a host against the domain on a label boundary', () => {
+        expect(isOwnHost('https://another.im/x', 'another.im')).toBe(true);
+        expect(isOwnHost('https://upload.another.im/x', 'another.im')).toBe(true);
+        expect(isOwnHost('https://UPLOAD.Another.IM./x', 'another.im')).toBe(true);
+        expect(isOwnHost('https://notanother.im/x', 'another.im')).toBe(false);
+        expect(isOwnHost('https://another.im.evil/x', 'another.im')).toBe(false);
+        expect(isOwnHost('https://another.im/x', '')).toBe(false);
+        expect(isOwnHost('not a url', 'another.im')).toBe(false);
     });
 
     it('takes the policy from the backend', async () => {
@@ -535,6 +574,92 @@ describe('fetching an attachment', () => {
         const src = await attachments.full(aesgcmUrl('https://dl.example/GET/pic.png', enc), 'image/png');
         expect(calls[0]!.url).toBe('https://dl.example/GET/pic.png');
         expect(await blobs.get(src)!.text()).toBe('the whole picture');
+    });
+
+    /*
+     * MEDIA.md §0.2 and §0.7: what the browser keeps between visits is the
+     * ciphertext, decrypted on every use -- unless the reader turned
+     * decrypt-on-the-fly off, when the plaintext is kept too, in a cache of
+     * its own that turning it back on empties.
+     */
+    describe('what is kept between visits', () => {
+        class FakeCache {
+            map = new Map<string, ArrayBuffer>();
+            async match(url: string) {
+                const b = this.map.get(url);
+                return b ? new Response(b) : undefined;
+            }
+            async put(url: string, res: Response) {
+                this.map.set(url, await res.arrayBuffer());
+            }
+            async delete(url: string) {
+                return this.map.delete(url);
+            }
+        }
+        const store = new Map<string, FakeCache>();
+        const open = async (name: string) => {
+            let c = store.get(name);
+            if (!c) {
+                c = new FakeCache();
+                store.set(name, c);
+            }
+            return c;
+        };
+        beforeEach(() => {
+            store.clear();
+            (globalThis as { caches?: unknown }).caches = { open, delete: async (n: string) => store.delete(n) };
+        });
+        afterEach(() => {
+            delete (globalThis as { caches?: unknown }).caches;
+        });
+        const text = async (cache: string, url: string) => {
+            const b = store.get(cache)?.map.get(url);
+            return b ? new TextDecoder().decode(b) : undefined;
+        };
+
+        it('keeps only the ciphertext of an encrypted share by default', async () => {
+            const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+            answer = (x) => x.finish(200, enc.bytes);
+            const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
+            const t = await fetched(() => {}, url, { mime: 'image/png' });
+            expect(t.state).toBe('done');
+            expect(store.get('anotherim-attachments')?.map.has('https://dl.example/GET/pic.png')).toBe(true);
+            expect(await text('anotherim-attachments', 'https://dl.example/GET/pic.png')).not.toBe('a secret picture');
+            expect(store.get('anotherim-attachments-plain')?.map.size ?? 0).toBe(0);
+        });
+
+        it('keeps the plaintext too once decrypt-on-the-fly is off, reads it first, and drops it all when it goes back on', async () => {
+            const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+            answer = (x) => x.finish(200, enc.bytes);
+            const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
+            const off = (a: Attachments) => a.applySetting('attachment_decrypt_on_the_fly', '0');
+            expect((await fetched(off, url, { mime: 'image/png' })).state).toBe('done');
+            expect(await text('anotherim-attachments-plain', 'https://dl.example/GET/pic.png')).toBe('a secret picture');
+            // A second instance with the choice off answers from the plaintext, no request.
+            calls.length = 0;
+            const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+            off(attachments);
+            expect(await blobs.get(await attachments.full(url, 'image/png'))!.text()).toBe('a secret picture');
+            expect(calls).toEqual([]);
+            // Back on: the plaintext goes, the ciphertext stays.
+            attachments.applySetting('attachment_decrypt_on_the_fly', '1');
+            await new Promise((r) => setTimeout(r, 5));
+            expect(store.has('anotherim-attachments-plain')).toBe(false);
+            expect(store.get('anotherim-attachments')?.map.has('https://dl.example/GET/pic.png')).toBe(true);
+            // And the plaintext is not consulted while on, even if something left one behind.
+            (await open('anotherim-attachments-plain')).map.set('https://dl.example/GET/pic.png', new TextEncoder().encode('stale').buffer as ArrayBuffer);
+            expect(await blobs.get(await attachments.full(url, 'image/png'))!.text()).toBe('a secret picture');
+        });
+
+        it('reads the setting with the policy, where unset means on', async () => {
+            const transport = new StubTransport();
+            const attachments = new Attachments(await apiOn(transport), () => {});
+            await attachments.loadPolicy();
+            expect(attachments.decryptOnTheFly).toBe(true);
+            transport.settings['attachment_decrypt_on_the_fly'] = '0';
+            await attachments.loadPolicy();
+            expect(attachments.decryptOnTheFly).toBe(false);
+        });
     });
 
     it('reports a fetch that failed, with room to try again', async () => {

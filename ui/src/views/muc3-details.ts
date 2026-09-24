@@ -27,6 +27,7 @@ import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import type { AimDataForm } from './data-form.js';
 import './avatar.js';
+import './media-browser.js';
 import './sheet.js';
 import './data-form.js';
 import './voice-channel-row.js';
@@ -473,6 +474,7 @@ export class AimMuc3Details extends LitElement {
                       </button>`
                     : nothing}
             </div>
+            <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-entry>
         </section>`;
     }
 

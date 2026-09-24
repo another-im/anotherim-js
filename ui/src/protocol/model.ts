@@ -367,6 +367,105 @@ export interface Attachment {
     document?: string;
     summary?: string;
     serial?: number;
+    /**
+     * What `message media` adds to a row's attachments (MEDIA.md §4, `file
+     * describe`): the file's hash, where the backend has a plaintext copy on
+     * disk, whether it holds the file as ciphertext instead, whether a
+     * thumbnail exists, and whether it is on disk at all. Absent on a history
+     * row; the browser client keeps its own copy of every file
+     * (`state/attachments.ts`), so it reads only `downloaded` and `hash`.
+     */
+    hash?: string;
+    localpath?: string;
+    thumbpath?: string;
+    encrypted?: boolean | number;
+    hasthumb?: boolean | number;
+    downloaded?: boolean | number;
+}
+
+/**
+ * The kinds of a message's `media` set (MEDIA.md §3): what a store row is
+ * indexed under, and what the media browser's tabs ask for. `media` is the
+ * browser's word for image-or-video and is never stored.
+ */
+export type MediaKind = 'image' | 'video' | 'audio' | 'file' | 'webxdc' | 'link';
+
+/** The `kind` argument `message media` takes: a stored kind, or image ∪ video. */
+export type MediaQueryKind = MediaKind | 'media';
+
+/** `kind → count` as `message mediaCounts` answers it; `media` is image ∪ video. */
+export type MediaCounts = Partial<Record<MediaQueryKind, number>>;
+
+/**
+ * Which of the media kinds one attachment is, by the same rule Tacky's
+ * `media_kinds` files a row under (MEDIA.md §3): a WebXDC app first, then the
+ * media type, then the note kinds a client that sends no media type marks.
+ */
+export function attachmentMediaKind(a: Pick<Attachment, 'type' | 'mime' | 'kind' | 'webxdc'>): Exclude<MediaKind, 'link'> {
+    if (a.webxdc) return 'webxdc';
+    const mime = (a.mime ?? '').split(';')[0]!.trim().toLowerCase();
+    if (a.type === 'image' || mime.startsWith('image/')) return 'image';
+    if (a.kind === 'video_note' || a.type === 'video' || mime.startsWith('video/')) return 'video';
+    if (a.kind === 'voice' || a.type === 'audio' || mime.startsWith('audio/')) return 'audio';
+    return 'file';
+}
+
+const LINK = /https?:\/\/[^\s<>"'`]+/gi;
+
+/**
+ * The `http://` and `https://` addresses in a body, in order, once each,
+ * with the punctuation a sentence ends on taken off (`see https://x.y/z.`),
+ * and without the message's own attachment URLs -- an OOB share repeats its
+ * URL in the body, and that is a file, not a link. An encrypted share's
+ * `https://` form counts as its own too.
+ */
+export function extractLinks(body: string, attachments: ReadonlyArray<Pick<Attachment, 'url'>> = []): string[] {
+    if (!body) return [];
+    const own = new Set<string>();
+    for (const a of attachments) {
+        own.add(a.url);
+        const m = /^aesgcm:\/\/([^#]*)/i.exec(a.url);
+        if (m) own.add(`https://${m[1]}`);
+    }
+    const out: string[] = [];
+    for (const hit of body.match(LINK) ?? []) {
+        const url = trimLink(hit);
+        if (!url || own.has(url) || out.includes(url)) continue;
+        out.push(url);
+    }
+    return out;
+}
+
+/**
+ * The punctuation a sentence hangs on a URL, taken off its end one character
+ * at a time. A closing parenthesis goes only while it has no opening one to
+ * match, so `(https://a/b(c))` keeps the one that is part of the address.
+ */
+function trimLink(hit: string): string {
+    let url = hit;
+    for (;;) {
+        const last = url.at(-1) ?? '';
+        if ('.,;:!?\'"»]}'.includes(last) && last !== '') url = url.slice(0, -1);
+        else if (last === ')' && (url.match(/\(/g) ?? []).length < (url.match(/\)/g) ?? []).length) url = url.slice(0, -1);
+        else return url;
+    }
+}
+
+/** The media kinds one message carries, as its `media` column would list them. */
+export function messageMediaKinds(m: Message): Set<MediaKind> {
+    const kinds = new Set<MediaKind>();
+    if (m.retracted) return kinds;
+    const attachments = messageAttachments(m);
+    for (const a of attachments) kinds.add(attachmentMediaKind(a));
+    if (extractLinks(messageBody(m), attachments).length) kinds.add('link');
+    return kinds;
+}
+
+/** Whether a message's kinds answer one `message media -kind`. */
+export function matchesMediaKind(kinds: ReadonlySet<MediaKind>, kind: MediaQueryKind | ''): boolean {
+    if (!kind) return kinds.size > 0;
+    if (kind === 'media') return kinds.has('image') || kinds.has('video');
+    return kinds.has(kind);
 }
 
 /**

@@ -4,7 +4,10 @@ import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
 import {
     AUTOFETCH,
+    AUTOFETCH_FOREIGN,
     AUTOFETCH_MAX,
+    DECRYPT_ON_THE_FLY,
+    MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
     LOG_LEVEL,
     LOG_NATIVE,
@@ -161,7 +164,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
-                ${this.#appearance(p)} ${this.#chats(p)} ${this.#calls()} ${this.#privacy()} ${this.#storageCard()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${this.#calls()} ${this.#privacy(p)} ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -256,6 +259,22 @@ export class AimPreferences extends LitElement {
                 value: p.get(AUTOFETCH_MAX),
                 onPick: (v) => p.set(AUTOFETCH_MAX, v),
             }),
+            // MEDIA.md §5.3. Unset reads as on, the browser's default; `0` is
+            // the one value that means off.
+            toggleRow({
+                title: t('Auto-download from other servers'),
+                subtitle: t('Off: files are fetched automatically only from your own server.'),
+                checked: p.get(AUTOFETCH_FOREIGN) === '1',
+                cls: 'autofetch-foreign',
+                onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Decrypt files only while shown'),
+                subtitle: t('On: encrypted files stay encrypted on disk and are decrypted in memory while shown. Off: they are decrypted when downloaded.'),
+                checked: p.get(DECRYPT_ON_THE_FLY) !== '0',
+                cls: 'decrypt-on-the-fly',
+                onChange: (on) => p.set(DECRYPT_ON_THE_FLY, on ? '1' : '0'),
+            }),
             actionRow({
                 title: t('Notifications…'),
                 subtitle: t('What this browser may show, and push while the page is closed.'),
@@ -296,10 +315,29 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    #privacy() {
+    /**
+     * MEDIA.md §5.4: Tacky drops a 1:1 message from someone outside the
+     * roster unless this is on, and says so with `message <Blocked>`. A
+     * contact request still arrives, so the requests card is how a stranger
+     * gets through.
+     */
+    #strangers(p: Preferences) {
+        return toggleRow({
+            title: t('Messages from strangers'),
+            subtitle: t(
+                'Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.',
+            ),
+            checked: p.get(MESSAGES_FROM_STRANGERS) === '1',
+            cls: 'messages-from-strangers',
+            onChange: (on) => p.set(MESSAGES_FROM_STRANGERS, on ? '1' : '0'),
+        });
+    }
+
+    #privacy(p: Preferences) {
         const lock = this.#lock!;
         if (!pinSupported()) {
             return card({ title: t('Privacy and security'), cls: 'lock' }, [
+                this.#strangers(p),
                 infoRow({ label: t('App lock'), value: t('Not available') }),
                 noteRow(
                     t(
@@ -320,6 +358,7 @@ export class AimPreferences extends LitElement {
                 >`,
             },
             [
+                this.#strangers(p),
                 actionRow({
                     title: set ? t('Change PIN…') : t('Set a PIN…'),
                     subtitle: set ? undefined : t('Asked for before your chats are shown.'),

@@ -121,6 +121,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `setting set {key, value}` — notify, applied optimistically.
   - Event `setting Changed {key, value}`.
   - Keys: `attachment_autofetch` (everyone|contacts|never), `attachment_autofetch_max` (bytes, `0` = unlimited), `chat_avatars` ("1"/"0"), `log_to_file` ("1"/"0"), `log_level`, `log_native` ("1"/"0").
+  - Since 0.13.0 (MEDIA.md §5.3, §5.4): `attachment_decrypt_on_the_fly` (`""`/`"1"` on, `"0"` off: whether the page may keep the decrypted bytes of an `aesgcm://` file in its cache), `attachment_autofetch_foreign` ("1"/"0", default off: an automatic fetch only from the account's own domain or a subdomain), `messages_from_strangers` ("1"/"0", default off; Tacky enforces it). No Wi-Fi switch here: a browser cannot tell.
   - Log controls, sent after storage is ready:
     - `log setenabled {enabled:bool}`
     - `log getfile {}` → path, or `""` when logging to stderr
@@ -131,6 +132,11 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - The log level can be set only from a URL parameter or the console (`main.ts`).
   - No preferences view, no `setting Changed` listener, and none of the other keys.
 - **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18). Since 0.6.1 the sheet is one column of cards from `views/settings-rows.ts` -- Appearance, Chats, Calls, Privacy and security, Storage and backup, Diagnostics, About (the version, from `package.json` at build time) -- in a few fixed row kinds (toggle, choice as segmented control or select, action, info, field, note); the palette chooser is `<aim-palette-picker>`: one round swatch per palette in its own colours, the one in force ringed with a check, the name and a two-bubble preview under it, with a "Follow the system" switch above.
+
+### A3a. Media browser — size M (0.13.0, MEDIA.md §5.1)
+- **Qt behaviour:** the details page of a contact, room or channel has "Media, files and links"; the page lists the chat's pictures and videos, files, voice notes and links, newest first, in month sections, with a viewer that steps through the pictures.
+- **Frames:** `message media {acc, chat, kind, limit, before?}` → the rows (`kind` is `media` for image-or-video, else one of `image|video|audio|file|link|webxdc`; `chat` `""` spans the account; `before` pages back from a stamp); `message mediaCounts {acc, chat}` → `{kind: count}`. Nothing else: what a cell shows comes from `state/attachments.ts`, as in a bubble.
+- **Status:** done. `state/media.ts` (`MediaList`: a tab at a time, 60 rows a page, `itemsOf` one item per attachment or link, `groupByMonth`; `MediaCountsCache` per chat) and `views/media-browser.ts` (sheet `media-browser`, props `{acc, jid, name}`; tabs Media, Files, Voice, Links; a grid with the sender's thumbnail or the fetched copy, a download glyph where the policy declined; file and voice rows with Save and "Show in chat"; the viewer with arrows and Escape). `<aim-media-entry>` is the row on the three details sheets, with the count once it has arrived. The mock answers both frames over its history (`protocol/mock/media.ts`).
 
 ### A4. Registration (in-band sign-up) — size M
 - **Qt behaviour:** enter a server → "Asking X what it needs…" → a data form, with CAPTCHA images when present → Register → on success the account is added and signed in with the form's username and password.

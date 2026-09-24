@@ -17,3 +17,4 @@ import './webxdc.js';
 import './wallet.js';
 import './eesti.js';
 import './otr.js';
+import './media.js';

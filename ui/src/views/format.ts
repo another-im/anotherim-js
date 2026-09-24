@@ -26,6 +26,8 @@ const time = () => dateFormat('time', { hour: '2-digit', minute: '2-digit' });
 const day = () => dateFormat('day', { weekday: 'short' });
 const date = () => dateFormat('date', { day: 'numeric', month: 'short' });
 const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', month: 'long' });
+const monthYear = () => dateFormat('month-year', { month: 'long', year: 'numeric' });
+const fullDate = () => dateFormat('full-date', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
  * Tacky counts time in microseconds; `Date` counts in milliseconds.
@@ -71,6 +73,22 @@ export function dayLabel(ts: number, now = new Date()): string {
     ref.setDate(ref.getDate() - 1);
     if (then === ref.toDateString()) return t('Yesterday');
     return longDay().format(d);
+}
+
+/** A month's section header in the media browser: `September 2026`, in the active language. */
+export function monthLabel(ts: number): string {
+    return monthYear().format(asDate(ts));
+}
+
+/** The local year and month a stamp falls in, `2026-09`: what a month section is keyed by. */
+export function monthKey(ts: number): string {
+    const d = asDate(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** `18 September 2026`: a date said whole, for a file's row. */
+export function longDate(ts: number): string {
+    return fullDate().format(asDate(ts));
 }
 
 /** The part of a JID a human reads: the node, or the domain for a service. */

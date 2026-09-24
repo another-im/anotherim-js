@@ -71,6 +71,23 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('chat_avatars')).toBe('0');
         expect(avatars().getAttribute('aria-checked')).toBe('false');
 
+        // MEDIA.md §5.3 and §5.4: the three switches, each at its default.
+        const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
+        expect(sw('decrypt-on-the-fly').getAttribute('aria-checked')).toBe('true');
+        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
+        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
+        sw('decrypt-on-the-fly').click();
+        sw('autofetch-foreign').click();
+        sw('messages-from-strangers').click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.settingGet('attachment_decrypt_on_the_fly')).toBe('0');
+        expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
+        expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+        expect(sw('decrypt-on-the-fly').getAttribute('aria-checked')).toBe('false');
+        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
+        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
         level.value = 'debug';
         level.dispatchEvent(new Event('change'));

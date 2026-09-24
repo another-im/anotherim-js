@@ -12,6 +12,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
+import './media-browser.js';
 import './sheet.js';
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
@@ -231,6 +232,7 @@ export class AimContactDetails extends LitElement {
                 <button class="btn btn--quiet secret-chat" @click=${() => void startSecretChat(this.store, this.acc, this.jid)}>
                     Start secret chat
                 </button>
+                <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-media-entry>
             </section>
 
             ${this.#actions()}

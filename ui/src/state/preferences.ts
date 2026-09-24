@@ -8,6 +8,25 @@ import { Observable } from './observable.js';
  */
 export const AUTOFETCH = 'attachment_autofetch';
 export const AUTOFETCH_MAX = 'attachment_autofetch_max';
+/**
+ * MEDIA.md §0.2: `1` (and `""`, unset -- the browser's default) keeps an
+ * encrypted file as ciphertext -- here, in the browser's cache -- and
+ * decrypts it in memory on every use; `0` lets the decrypted bytes be kept.
+ * Read by `attachments.ts` too.
+ */
+export const DECRYPT_ON_THE_FLY = 'attachment_decrypt_on_the_fly';
+/**
+ * MEDIA.md §5.4: `1` lets a picture be fetched automatically from any host,
+ * `0` (the default) only from the account's own server or a subdomain of it
+ * (`upload.<domain>`). Read by `attachments.ts` too.
+ */
+export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
+/**
+ * MEDIA.md §5.4: `1` delivers a 1:1 message from anyone, `0` (the default)
+ * only from a contact; Tacky enforces it and announces what it dropped as
+ * `message <Blocked>`.
+ */
+export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
 export const CHAT_AVATARS = 'chat_avatars';
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
@@ -19,6 +38,9 @@ export const LOG_NATIVE = 'log_native';
 export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
+    [DECRYPT_ON_THE_FLY]: '',
+    [AUTOFETCH_FOREIGN]: '0',
+    [MESSAGES_FROM_STRANGERS]: '0',
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',
     [LOG_TO_FILE]: '0',

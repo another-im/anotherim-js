@@ -19,6 +19,7 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import './avatar.js';
+import './media-browser.js';
 import './sheet.js';
 
 /*
@@ -429,6 +430,7 @@ export class AimMucDetails extends LitElement {
                 : html`<p class="caption no-subject">
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
+            <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-entry>
         </section>`;
     }
 

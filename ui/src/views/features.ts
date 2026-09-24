@@ -28,3 +28,4 @@ import './payment-sheet.js';
 import './send-money.js';
 import './eesti/index.js';
 import './secret-chat-actions.js';
+import './media-browser.js';

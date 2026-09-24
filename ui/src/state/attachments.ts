@@ -10,9 +10,29 @@ const AUTOFETCH = 'attachment_autofetch';
 const AUTOFETCH_MAX = 'attachment_autofetch_max';
 const AUTOFETCH_DEFAULT = 'contacts';
 const AUTOFETCH_MAX_DEFAULT = 5_242_880;
+/**
+ * MEDIA.md §0.2, the browser's reading: `1` -- and `""`, unset, which is the
+ * default here -- keeps only the ciphertext of an `aesgcm://` share between
+ * visits and decrypts it on every use; `0` lets the *decrypted* bytes be
+ * kept too. `state/preferences.ts` shows the switch under the same key.
+ */
+const DECRYPT_ON_THE_FLY = 'attachment_decrypt_on_the_fly';
+/**
+ * MEDIA.md §5.4: `1` lets an automatic fetch go to any host; `0` (the
+ * default) only to the account's own server or a subdomain of it -- the
+ * upload service's usual address. A fetch the reader asked for goes anywhere.
+ */
+const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 
 /** Where the ciphertext lives between visits, when the browser allows one. */
 const CACHE = 'anotherim-attachments';
+/**
+ * Where the plaintext of an encrypted share lives when, and only when, the
+ * reader turned decrypt-on-the-fly off. A cache of its own, so turning it
+ * back on is one `caches.delete` and nothing has to tell a ciphertext entry
+ * from a plaintext one.
+ */
+const PLAIN_CACHE = 'anotherim-attachments-plain';
 
 /** Only these are fetched, as `is_remote_attachment_url` has it. */
 function fetchable(url: string): boolean {
@@ -88,7 +108,9 @@ function loggable(url: string): string {
  * would leave OMEMO media in plaintext in the browser profile beside a store
  * that may be encrypted, which is the trade `file.tcl` refuses too ("never
  * decrypted to plaintext at rest"). The key and IV live only in the message
- * row, which is inside that store.
+ * row, which is inside that store. The one exception is the reader's own
+ * choice (`attachment_decrypt_on_the_fly` set to `0`, MEDIA.md §0.2): then
+ * the plaintext is kept too, in a cache of its own, and read first.
  *
  * Object URLs hold plaintext, and only in memory. `release` drops them.
  */
@@ -101,6 +123,9 @@ export class Attachments {
     #opened: string[] = [];
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
+    #onTheFly = true;
+    #foreign = false;
+    #ownDomain: () => string = () => '';
     #isContact: (jid: string) => boolean = () => false;
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
@@ -116,12 +141,16 @@ export class Attachments {
      * policy the backend would have applied.
      */
     async loadPolicy(): Promise<void> {
-        const [mode, max] = await Promise.all([
+        const [mode, max, plain, foreign] = await Promise.all([
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
+            this.#api.settingGet(DECRYPT_ON_THE_FLY).catch(() => ''),
+            this.#api.settingGet(AUTOFETCH_FOREIGN).catch(() => ''),
         ]);
         this.applySetting(AUTOFETCH, mode);
         this.applySetting(AUTOFETCH_MAX, max);
+        this.applySetting(DECRYPT_ON_THE_FLY, plain);
+        this.applySetting(AUTOFETCH_FOREIGN, foreign);
     }
 
     /**
@@ -137,7 +166,24 @@ export class Attachments {
             const n = Number(value);
             // `0` is a real value here: no cap at all.
             this.#maxBytes = value !== '' && Number.isFinite(n) && n >= 0 ? n : AUTOFETCH_MAX_DEFAULT;
+        } else if (key === DECRYPT_ON_THE_FLY) {
+            // "" is unset, which is the default: on.
+            const on = value !== '0';
+            if (on && !this.#onTheFly) void this.#dropPlain();
+            this.#onTheFly = on;
+        } else if (key === AUTOFETCH_FOREIGN) {
+            this.#foreign = value === '1';
         }
+    }
+
+    /** The account's domain, for the own-server rule; the store knows whose page this is. */
+    useOwnDomain(fn: () => string): void {
+        this.#ownDomain = fn;
+    }
+
+    /** Whether only ciphertext is kept between visits (`attachment_decrypt_on_the_fly`). */
+    get decryptOnTheFly(): boolean {
+        return this.#onTheFly;
     }
 
     /** How the `contacts` policy decides; the store knows the roster. */
@@ -173,11 +219,12 @@ export class Attachments {
             trace('media', 'want: already in hand', { url: loggable(url), state: seen.state });
             return;
         }
-        if (opts.auto && !this.#autofetchAllowed(opts.from ?? '')) {
+        if (opts.auto && !(this.#autofetchAllowed(opts.from ?? '') && this.#hostAllowed(url))) {
             trace('media', 'want: autofetch refused', {
                 url: loggable(url),
                 from: opts.from ?? '',
                 policy: this.#autofetch,
+                foreign: this.#foreign,
             });
             this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
             return;
@@ -199,14 +246,7 @@ export class Attachments {
      * The url lives until `release`, which is the next chat switch.
      */
     async full(url: string, mime = ''): Promise<string> {
-        const secret = parseAesgcmUrl(url);
-        const httpUrl = secret?.url ?? url;
-        let bytes = await this.#cached(httpUrl);
-        if (!bytes) {
-            bytes = await httpGet(httpUrl, {});
-            await this.#store(httpUrl, bytes);
-        }
-        const plain = secret ? await decryptMedia(bytes, secret) : bytes;
+        const plain = await this.#plain(url);
         const src = URL.createObjectURL(new Blob([plain], { type: safeBlobType(mime) }));
         this.#opened.push(src);
         return src;
@@ -218,15 +258,30 @@ export class Attachments {
      * decrypted when the url carries a key, never capped -- the reader asked.
      */
     async bytes(url: string): Promise<Uint8Array> {
+        const plain = await this.#plain(url);
+        return plain instanceof Uint8Array ? plain : new Uint8Array(plain);
+    }
+
+    /**
+     * The plain bytes of an attachment, from whichever cache has them, else
+     * fetched once and cached as served. Never capped: every caller here is
+     * acting on a reader's request.
+     */
+    async #plain(url: string): Promise<ArrayBuffer> {
         const secret = parseAesgcmUrl(url);
         const httpUrl = secret?.url ?? url;
+        if (secret) {
+            const kept = await this.#cachedPlain(httpUrl);
+            if (kept) return kept;
+        }
         let bytes = await this.#cached(httpUrl);
         if (!bytes) {
             bytes = await httpGet(httpUrl, {});
             await this.#store(httpUrl, bytes);
         }
         const plain = secret ? await decryptMedia(bytes, secret) : bytes;
-        return plain instanceof Uint8Array ? plain : new Uint8Array(plain);
+        if (secret) await this.#keep(httpUrl, plain);
+        return plain;
     }
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
@@ -249,6 +304,7 @@ export class Attachments {
         if (typeof caches === 'undefined') return;
         try {
             await (await caches.open(CACHE)).delete(httpUrl);
+            await (await caches.open(PLAIN_CACHE)).delete(httpUrl);
         } catch {
             // No storage to delete from; nothing was kept.
         }
@@ -281,12 +337,16 @@ export class Attachments {
         this.#aborts.set(url, abort);
         try {
             let bytes = await this.#cached(httpUrl);
-            trace('media', bytes ? 'fetch: cache hit' : 'fetch: cache miss', {
+            // The plaintext kept by the reader's choice stands in for both
+            // the ciphertext and the decryption.
+            const kept = secret && !bytes ? await this.#cachedPlain(httpUrl) : null;
+            trace('media', bytes || kept ? 'fetch: cache hit' : 'fetch: cache miss', {
                 url: httpUrl,
                 encrypted: secret !== null,
-                bytes: bytes?.byteLength,
+                bytes: (bytes ?? kept)?.byteLength,
+                plain: kept !== null,
             });
-            if (!bytes) {
+            if (!bytes && !kept) {
                 bytes = await httpGet(httpUrl, {
                     signal: abort.signal,
                     // The same cap, told to a transport that can act on it
@@ -309,8 +369,11 @@ export class Attachments {
                 trace('media', 'fetch: got bytes', { url: httpUrl, bytes: bytes.byteLength });
                 await this.#store(httpUrl, bytes);
             }
-            const plain = secret ? await decryptMedia(bytes, secret) : bytes;
-            if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
+            const plain = kept ?? (secret ? await decryptMedia(bytes!, secret) : bytes!);
+            if (secret && !kept) {
+                trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
+                await this.#keep(httpUrl, plain);
+            }
             const blob = new Blob([plain], { type: safeBlobType(mime) });
             /*
              * A row holds the scaled copy, not the picture. CSS scales after
@@ -375,12 +438,23 @@ export class Attachments {
         }
     }
 
+    /**
+     * The own-server rule (`attachment_autofetch_foreign`): unless foreign
+     * hosts are allowed, an automatic fetch goes only to the account's own
+     * domain or a subdomain of it, which is where its upload service lives.
+     * An encrypted share is judged by its `https://` form.
+     */
+    #hostAllowed(url: string): boolean {
+        if (this.#foreign) return true;
+        return isOwnHost(parseAesgcmUrl(url)?.url ?? url, this.#ownDomain());
+    }
+
     // -- the browser's cache, when it has one ---------------------------
 
-    async #cached(url: string): Promise<ArrayBuffer | null> {
+    async #cached(url: string, cache = CACHE): Promise<ArrayBuffer | null> {
         if (typeof caches === 'undefined') return null;
         try {
-            const hit = await (await caches.open(CACHE)).match(url);
+            const hit = await (await caches.open(cache)).match(url);
             return hit ? await hit.arrayBuffer() : null;
         } catch {
             // A private window, or site data blocked. Fetching still works.
@@ -388,13 +462,33 @@ export class Attachments {
         }
     }
 
-    async #store(url: string, bytes: ArrayBuffer): Promise<void> {
+    async #store(url: string, bytes: ArrayBuffer, cache = CACHE): Promise<void> {
         if (typeof caches === 'undefined') return;
         try {
-            await (await caches.open(CACHE)).put(url, new Response(bytes));
+            await (await caches.open(cache)).put(url, new Response(bytes));
         } catch {
             // Out of quota, or no storage at all. Not worth failing a transfer
             // that has already succeeded.
+        }
+    }
+
+    /** The kept plaintext of an encrypted share, only while decrypt-on-the-fly is off. */
+    async #cachedPlain(url: string): Promise<ArrayBuffer | null> {
+        return this.#onTheFly ? null : this.#cached(url, PLAIN_CACHE);
+    }
+
+    /** Keep the plaintext of an encrypted share, only while decrypt-on-the-fly is off. */
+    async #keep(url: string, plain: ArrayBuffer): Promise<void> {
+        if (!this.#onTheFly) await this.#store(url, plain, PLAIN_CACHE);
+    }
+
+    /** Decrypt-on-the-fly turned back on: what was kept goes, all of it, at once. */
+    async #dropPlain(): Promise<void> {
+        if (typeof caches === 'undefined') return;
+        try {
+            await caches.delete(PLAIN_CACHE);
+        } catch {
+            // Nothing there to drop.
         }
     }
 
@@ -408,6 +502,23 @@ export class Attachments {
 
 function bare(jid: string): string {
     return jid.split('/')[0] ?? jid;
+}
+
+/**
+ * Whether a URL's host is `domain` or a subdomain of it, on a label
+ * boundary: `upload.another.im` is under `another.im`, `notanother.im` is
+ * not. An empty domain (no account) or an unparsable URL allows nothing.
+ */
+export function isOwnHost(url: string, domain: string): boolean {
+    const own = domain.trim().toLowerCase().replace(/\.$/, '');
+    if (!own) return false;
+    let host: string;
+    try {
+        host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+    } catch {
+        return false;
+    }
+    return host === own || host.endsWith(`.${own}`);
 }
 
 function message(err: unknown): string {

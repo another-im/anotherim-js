@@ -1,6 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type {
+    Attachment,
     ChatEntry,
     ConnState,
     MediaEngine,
@@ -183,6 +184,7 @@ export class Store {
         this.#attachments = new Attachments(this.api, (url, t) =>
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
         );
+        this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
         this.#attachments.useContactTest((jid) =>
             this.#state.roster.some(
                 (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
@@ -402,6 +404,18 @@ export class Store {
      */
     loadAttachment(url: string, mime = ''): void {
         this.#attachments.want(url, { mime });
+    }
+
+    /**
+     * Fetch a preview the way a bubble does (`#fetchInline`): under the
+     * autofetch policy for anything not our own. The media browser's grid
+     * asks this for each image cell it draws, so a picture it shows is one
+     * the chat would have shown too, and a cell the policy declines waits for
+     * a tap (`loadAttachment`).
+     */
+    fetchPreview(m: Message, a: Attachment): void {
+        if (!a.url) return;
+        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
     }
 
     /** The full-size image behind an attachment, for opening or saving. */
