@@ -2,8 +2,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { AdhocCommand, actionLabel, type AdhocState } from '../state/adhoc.js';
-import { displayFormCache, formComplete } from '../state/forms.js';
+import { AdhocCommand, FINAL, actionLabel, type AdhocState } from '../state/adhoc.js';
+import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -16,6 +16,12 @@ import './sheet.js';
  * runs; then each stage as the service sends it -- its form (the same data
  * form as a sign-up, XEP-0231 images inline), its notes coloured by type,
  * and one button per action it allows, the default one highlighted.
+ *
+ * A stage without actions of its own runs (Run, then done); a completed
+ * stage's form, and any `type=result` form, is drawn read-only, with a result
+ * table where the service sent one. Once a command has completed, was
+ * cancelled or failed, "Back to the list" starts over. A Cancel while the
+ * service has not answered yet is sent as soon as it has.
  *
  * Opened with `node`, it goes straight into that command. Closing the sheet
  * cancels a session still executing.
@@ -52,6 +58,12 @@ export class AimCommandSheet extends LitElement {
 
             .spacer {
                 flex: 1;
+            }
+
+            .condition {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-family: var(--font-mono, monospace);
             }
         `,
     ];
@@ -99,17 +111,21 @@ export class AimCommandSheet extends LitElement {
         const running = c.node !== '';
         const { form, media } = this.#display(c.form, c.media);
         const executing = c.status === 'executing';
+        const over = FINAL.has(c.status);
+        const readonly = !executing || readOnlyForm(c.form);
         return html`<aim-sheet heading=${this.name || this.jid}>
             ${running
                 ? html`${form
                       ? html`<aim-data-form
                             bare
+                            ?readonly=${readonly}
                             .form=${form}
                             .media=${media}
-                            @submit-form=${() => c.defaultAction && this.#act(c.defaultAction)}
+                            @submit-form=${() => executing && c.defaultAction && this.#act(c.defaultAction)}
                         ></aim-data-form>`
                       : nothing}
                   ${c.notes.map((n) => html`<p class="note note--${n.type}">${n.body}</p>`)}
+                  ${c.status === 'canceled' && !c.notes.length ? html`<p class="note caption">${t('Cancelled.')}</p>` : nothing}
                   ${c.busy ? html`<p class="busy">${t('Working…')}</p>` : nothing}`
                 : html`${!c.commands.length && !c.busy
                           ? html`<p class="caption nothing">${t('This service offers nothing to do.')}</p>`
@@ -124,7 +140,13 @@ export class AimCommandSheet extends LitElement {
                               </li>`,
                           )}
                       </ul>`}
-            ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
+            ${c.error
+                ? html`<p class="error">
+                      ${c.error}${c.condition && !c.error.includes(c.condition)
+                          ? html` <span class="condition">(${c.condition})</span>`
+                          : nothing}
+                  </p>`
+                : nothing}
             ${this.incomplete ? html`<p class="error">${t('Fill in the required fields first.')}</p>` : nothing}
 
             <button
@@ -135,6 +157,9 @@ export class AimCommandSheet extends LitElement {
                 ${executing ? t('Cancel') : t('Close')}
             </button>
             <span slot="actions" class="spacer"></span>
+            ${over
+                ? html`<button slot="actions" class="btn btn--quiet back" @click=${this.#back}>${t('Back to the list')}</button>`
+                : nothing}
             ${executing
                 ? c.actions.map(
                       (a) => html`<button
@@ -166,6 +191,13 @@ export class AimCommandSheet extends LitElement {
         this.incomplete = false;
         this.#adhoc?.act(action, answers);
     }
+
+    /** Start over at the list, fetching it when the sheet opened straight into a command. */
+    #back = () => {
+        this.incomplete = false;
+        this.#adhoc?.reset();
+        if (!this.command.commands.length) this.#adhoc?.listCommands();
+    };
 
     #close() {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
-import { AdhocCommand, actionLabel } from '../src/state/adhoc.js';
+import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
+import { AddressResolver, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
 import { PeopleSearch } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/find-people-sheet.js';
@@ -23,11 +24,47 @@ const SEARCH_FORM: WireForm = {
     ],
 };
 
+const COMMANDS = 'http://jabber.org/protocol/commands';
+
 const SERVICES = [
     { jid: 'conference.x', name: 'Rooms', category: 'conference', type: 'text', features: [] },
     { jid: 'vjud.x', name: 'People', category: 'directory', type: 'user', features: ['jabber:iq:search'] },
-    { jid: 'tg.x', name: 'Telegram', category: 'gateway', type: 'telegram', features: ['http://jabber.org/protocol/commands'] },
+    { jid: 'tg.x', name: 'Telegram', category: 'gateway', type: 'telegram', features: [COMMANDS] },
 ];
+
+/** The three gateway kinds as the contract lists them, identities and all. */
+const GATEWAYS = [
+    {
+        jid: 'tg.x',
+        name: 'Telegram',
+        category: 'gateway',
+        type: 'telegram',
+        features: [COMMANDS],
+        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+    },
+    {
+        // mod_matrix_gw: a room service first, the gateway identity second.
+        jid: 'matrix.x',
+        name: 'Matrix',
+        category: 'gateway',
+        type: 'matrix',
+        features: ['http://jabber.org/protocol/disco#info'],
+        identities: [
+            { category: 'conference', type: 'text', name: 'Matrix rooms' },
+            { category: 'gateway', type: 'matrix', name: 'Matrix' },
+        ],
+    },
+    {
+        jid: 'sip.x',
+        name: 'Telephone',
+        category: 'gateway',
+        type: 'sip',
+        features: ['urn:xmpp:jingle:1'],
+        identities: [{ category: 'gateway', type: 'sip', name: 'Telephone' }],
+    },
+];
+
+const PRESENCE = (status: string, show = '') => ({ show, status, priority: 0, idle_since: 0, client: {} });
 
 describe('forms', () => {
     it('draws what FormRows draws: no hidden fields, var as the name, fixed text numbered', () => {
@@ -61,6 +98,44 @@ describe('forms', () => {
         expect(formComplete(wire, {})).toBe(false);
         expect(formComplete(wire, { p: ['1'] })).toBe(true);
         expect(formComplete({ fields: [] }, {})).toBe(false);
+    });
+
+    it('counts a required boolean only when ticked, as the form itself does', () => {
+        const wire: WireForm = { fields: [{ var: 'tos', type: 'boolean', required: true, value: ['0'] }] };
+        expect(formComplete(wire, {})).toBe(false);
+        expect(formComplete(wire, { tos: ['0'] })).toBe(false);
+        expect(formComplete(wire, { tos: ['1'] })).toBe(true);
+        expect(formComplete(wire, { tos: ['true'] })).toBe(true);
+    });
+
+    it('carries a result table and its type through, and calls a result complete', () => {
+        const wire: WireForm = {
+            type: 'result',
+            fields: [{ var: 'FORM_TYPE', type: 'hidden', value: ['x'] }],
+            reported: [{ var: 'jid', type: 'jid-single', label: 'Jabber ID' }, { var: 'n' }],
+            items: [[{ var: 'jid', value: ['a@x'] }, { var: 'n', value: ['1', '2'] }]],
+        };
+        const { form } = displayForm(wire);
+        expect(form!.type).toBe('result');
+        expect(form!.fields).toEqual([]);
+        expect(form!.reported).toEqual([{ var: 'jid', type: 'jid-single', label: 'Jabber ID' }, { var: 'n' }]);
+        expect(form!.items).toEqual([[{ var: 'jid', values: ['a@x'] }, { var: 'n', values: ['1', '2'] }]]);
+        expect(formComplete(wire, {})).toBe(true);
+    });
+
+    it('carries desc, and finds a var-less fixed field\'s image by its cid', () => {
+        const { form, media } = displayForm(
+            {
+                fields: [
+                    { var: 'p', type: 'text-single', desc: 'Six or more', value: [] },
+                    { type: 'fixed', label: 'QR code', value: ['Scan'], media: { cid: 'c1', type: 'image/png' } },
+                ],
+            },
+            { c1: { type: 'image/png', data: 'BBBB' } },
+        );
+        expect(form!.fields[0]!.desc).toBe('Six or more');
+        expect(form!.fields[1]!.label).toBe('QR code');
+        expect(media).toEqual({ c1: 'data:image/png;base64,BBBB' });
     });
 });
 
@@ -142,6 +217,81 @@ describe('PeopleSearch', () => {
     });
 });
 
+describe('gateways', () => {
+    it('classifies by identities, falls back to category and type, and reads each gateway\'s presence', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const people = new PeopleSearch(store, ACC);
+        transport.event('search', 'Services', { acc: ACC, services: [SERVICES[0], ...GATEWAYS] as never });
+        expect(people.gateways.map((g) => [g.jid, g.kind, g.name, g.commands])).toEqual([
+            ['tg.x', 'telegram', 'Telegram', true],
+            ['matrix.x', 'matrix', 'Matrix', false],
+            ['sip.x', 'sip', 'Telephone', false],
+        ]);
+        // No identities on the wire: the old row shape still classifies.
+        transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
+        expect(people.gateways.map((g) => g.kind)).toEqual(['telegram']);
+        // Each gateway's presence was read once it appeared.
+        expect(transport.calls('presence', 'get').map(([a]) => a.jid)).toEqual(['tg.x', 'matrix.x', 'sip.x']);
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('locked: unlock with your passphrase', 'away')]);
+        await flush();
+        expect(people.gateways[0]!.status).toBe('locked: unlock with your passphrase');
+        // A presence change re-reads it.
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
+        expect(transport.calls('presence', 'get')).toHaveLength(4);
+        transport.answer('presence', 'get', PRESENCE('linked'));
+        await flush();
+        expect(gateways(store).find(ACC, 'TG.X')!.status).toBe('linked');
+        expect(gateways(store).ofPeer(ACC, 'alice%matrix.org@matrix.x')).toBeUndefined();
+        transport.event('search', 'Services', { acc: ACC, services: GATEWAYS as never });
+        expect(gateways(store).ofPeer(ACC, 'alice%matrix.org@matrix.x')!.kind).toBe('matrix');
+        people.dispose();
+    });
+
+    it('resolves a bare JID locally and asks tacky about everything else, debounced', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const r = new AddressResolver(store, ACC);
+        r.set('  Alice@Example.org ');
+        expect(r.state.resolution).toMatchObject({ kind: 'xmpp', jid: 'alice@example.org', ok: true });
+        expect(r.ready()!.jid).toBe('alice@example.org');
+        expect(transport.sent).toEqual([]);
+        r.set('@alice:matrix.org');
+        expect(r.state.resolution).toBeNull();
+        expect(r.ready()).toBeNull();
+        expect(r.state.busy).toBe(true);
+        expect(transport.sent).toEqual([]);
+        await new Promise((done) => setTimeout(done, 300));
+        expect(transport.calls('gateway', 'resolve')).toEqual([[{ acc: ACC, address: '@alice:matrix.org' }, expect.any(Number)]]);
+        transport.answer('gateway', 'resolve', {
+            kind: 'matrix',
+            jid: 'alice%matrix.org@matrix.x',
+            gateway: 'matrix.x',
+            label: 'Alice on Matrix',
+            ok: true,
+            error: '',
+        });
+        await flush();
+        expect(r.state.busy).toBe(false);
+        expect(resolutionText(r.state.resolution)).toBe('Alice on Matrix via matrix.x');
+        expect(await r.resolve()).toBe(r.state.resolution);
+        expect(transport.calls('gateway', 'resolve')).toHaveLength(1);
+
+        // Submit before the debounce fired: asked at once.
+        r.set('+372 5550 0001');
+        const p = r.resolve();
+        expect(transport.calls('gateway', 'resolve')).toHaveLength(2);
+        transport.answer('gateway', 'resolve', { kind: 'sip', jid: '', gateway: '', label: '', ok: 0, error: 'no-gateway' });
+        expect(resolutionText(await p)).toBe('No Telephone gateway on this server.');
+        expect(resolutionText({ kind: 'telegram', jid: '', gateway: '', label: '', ok: false, error: 'lookup-unsupported' })).toContain(
+            'phone number',
+        );
+        expect(localResolution('+37255500001')).toBeNull();
+        expect(localResolution('#room:server')).toBeNull();
+        r.dispose();
+    });
+});
+
 describe('AdhocCommand', () => {
     const STAGE1 = {
         status: 'executing',
@@ -162,8 +312,8 @@ describe('AdhocCommand', () => {
         transport.answer('adhoc', 'list', [{ node: 'link', name: 'Link' }, { node: 'x' }]);
         await flush();
         expect(cmd.state.commands).toEqual([
-            { node: 'link', name: 'Link' },
-            { node: 'x', name: 'x' },
+            { node: 'link', name: 'Link', jid: 'tg.x' },
+            { node: 'x', name: 'x', jid: 'tg.x' },
         ]);
 
         cmd.start('link');
@@ -219,13 +369,109 @@ describe('AdhocCommand', () => {
         ]);
     });
 
-    it('fails the stage on an error reply', async () => {
+    it('fails the stage on an error reply, names the condition, and clears the session', async () => {
         const { transport, backend } = await fakeBackend();
         const cmd = new AdhocCommand(backend, ACC, 'tg.x');
         cmd.start('link');
         transport.fail('adhoc', 'execute', 'The command failed');
         await flush();
-        expect(cmd.state).toMatchObject({ status: 'failed', error: 'The command failed', busy: false });
+        expect(cmd.state).toMatchObject({ status: 'failed', error: 'The command failed', condition: '', busy: false, actions: [] });
+
+        cmd.start('link');
+        transport.answer('adhoc', 'execute', STAGE1 as never);
+        await flush();
+        cmd.act('next', { phone: ['1'] });
+        transport.fail('adhoc', 'execute', 'The session is not known (bad-sessionid)');
+        await flush();
+        expect(cmd.state).toMatchObject({ status: 'failed', condition: 'bad-sessionid' });
+        // Nothing left to cancel: the session died with the error.
+        transport.sent = [];
+        cmd.dispose();
+        expect(transport.sent).toEqual([]);
+        expect(conditionOf('session-expired')).toBe('session-expired');
+        expect(conditionOf('Wrong code.')).toBe('');
+    });
+
+    it('offers Run for a stage without actions, then completes on execute', async () => {
+        const { transport, backend } = await fakeBackend();
+        const cmd = new AdhocCommand(backend, ACC, 'x.x');
+        cmd.start('ping');
+        transport.answer('adhoc', 'execute', { ...STAGE1, node: 'ping', actions: [], default: '', form: '' } as never);
+        await flush();
+        expect(cmd.state).toMatchObject({ status: 'executing', actions: ['execute'], defaultAction: 'execute', form: null });
+        cmd.act('execute');
+        expect(transport.calls('adhoc', 'execute')[1]![0]).toEqual({ acc: ACC, jid: 'x.x', node: 'ping', sessionid: 's1', action: 'execute' });
+    });
+
+    it('keeps a completed stage\'s result table, and goes back to the list on reset', async () => {
+        const { transport, backend } = await fakeBackend();
+        const cmd = new AdhocCommand(backend, ACC, 'x.x');
+        cmd.listCommands();
+        transport.answer('adhoc', 'list', [{ node: 'users', name: 'Users' }]);
+        await flush();
+        cmd.start('users');
+        const result = {
+            type: 'result',
+            fields: [],
+            reported: [{ var: 'jid', label: 'Jabber ID' }],
+            items: [[{ var: 'jid', value: ['a@x'] }]],
+        };
+        transport.answer('adhoc', 'execute', { status: 'completed', sessionid: 's2', node: 'users', actions: [], notes: [], form: result, media: {} });
+        await flush();
+        expect(cmd.state.status).toBe('completed');
+        expect(cmd.state.form).toEqual(result);
+        cmd.reset();
+        expect(cmd.state).toMatchObject({ status: 'idle', node: '', form: null, commands: [{ node: 'users', name: 'Users', jid: 'x.x' }] });
+    });
+
+    it('runs a command at the item\'s own JID when the list gave one', async () => {
+        const { transport, backend } = await fakeBackend();
+        const cmd = new AdhocCommand(backend, ACC, 'pavel@x');
+        cmd.listCommands();
+        transport.answer('adhoc', 'list', [{ node: 'status', name: 'Status', jid: 'pavel@x/desk' }]);
+        await flush();
+        cmd.start('status');
+        expect(transport.calls('adhoc', 'execute')[0]![0]).toEqual({ acc: ACC, jid: 'pavel@x/desk', node: 'status' });
+        transport.answer('adhoc', 'execute', { ...STAGE1, node: 'status' } as never);
+        await flush();
+        cmd.cancel();
+        expect(transport.calls('adhoc', 'execute')[1]![0].jid).toBe('pavel@x/desk');
+    });
+
+    it('queues a cancel asked while a request is out, and sends it when the reply lands', async () => {
+        const { transport, backend } = await fakeBackend();
+        const cmd = new AdhocCommand(backend, ACC, 'tg.x');
+        cmd.start('link');
+        cmd.cancel();
+        cmd.cancel();
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+        transport.answer('adhoc', 'execute', STAGE1 as never);
+        await flush();
+        expect(transport.calls('adhoc', 'execute')[1]).toEqual([
+            { acc: ACC, jid: 'tg.x', node: 'link', sessionid: 's1', action: 'cancel' },
+            expect.any(Number),
+        ]);
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(2);
+
+        // A reply that already completed leaves nothing to cancel.
+        const done = new AdhocCommand(backend, ACC, 'tg.x');
+        transport.sent = [];
+        done.start('link');
+        done.cancel();
+        transport.answer('adhoc', 'execute', { status: 'completed', sessionid: 's3', node: 'link', actions: [], notes: [], form: '', media: {} });
+        await flush();
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+        expect(done.state.status).toBe('idle');
+
+        // Closed with a request out: the notify goes once the session is known.
+        const gone = new AdhocCommand(backend, ACC, 'tg.x');
+        transport.sent = [];
+        gone.start('link');
+        gone.dispose();
+        expect(transport.sent).toHaveLength(1);
+        transport.answer('adhoc', 'execute', { ...STAGE1, sessionid: 's4' } as never);
+        await flush();
+        expect(transport.sent[1]).toEqual(['adhoc', 'execute', { acc: ACC, jid: 'tg.x', node: 'link', sessionid: 's4', action: 'cancel' }]);
     });
 
     it('labels the actions the way CommandSheet.qml does', () => {
@@ -257,7 +503,9 @@ describe('<aim-find-people-sheet>', () => {
         const form = root.querySelector<AimDataForm>('aim-data-form')!;
         expect(form.form!.fields.map((f) => f.name)).toEqual(['_fixed1', 'fn', 'tags']);
         const gw = root.querySelector('.gateway .l1')!;
-        expect(gw.textContent).toBe('Telegram: link your account…');
+        expect(gw.textContent).toBe('Telegram…');
+        expect(root.querySelector('.gateway [data-icon]')!.getAttribute('data-icon')).toBe('telegram');
+        expect(root.querySelector('.gateway .status')!.textContent).toBe('tg.x');
 
         await form.updateComplete;
         const fn = form.shadowRoot!.querySelector<HTMLInputElement>('#f-fn')!;
@@ -292,6 +540,47 @@ describe('<aim-find-people-sheet>', () => {
         expect(el.shadowRoot!.querySelector('.no-directory')).toBeTruthy();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram' } });
+        el.remove();
+    });
+
+    it('draws each gateway by network with its status, and sends each where it leads', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        transport.answer('search', 'services', GATEWAYS as never);
+        await flush();
+        // The Telegram gateway says it is locked; the others say nothing.
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('locked: unlock with your passphrase', 'away')]);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const rows = [...root.querySelectorAll<HTMLButtonElement>('.gateway')];
+        expect(rows.map((r) => r.dataset.kind)).toEqual(['telegram', 'matrix', 'sip']);
+        expect(rows.map((r) => r.querySelector('[data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
+        expect(rows.map((r) => r.querySelector('.l1')!.textContent)).toEqual(['Telegram…', 'Matrix…', 'Telephone…']);
+        expect(rows[0]!.querySelector('.status')!.textContent).toBe('locked: unlock with your passphrase');
+        expect(rows[1]!.querySelector('.status')!.textContent).toBe('matrix.x');
+
+        // Locked: an Unlock beside the row runs the unlock command.
+        root.querySelector<HTMLButtonElement>('.unlock')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', node: 'unlock' } });
+        rows[1]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'matrix' } });
+        rows[2]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'sip' } });
+        root.querySelector<HTMLButtonElement>('.transports')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'transports', props: { acc: ACC } });
+
+        // Unlocked: the Unlock goes, the status follows.
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
+        transport.answer('presence', 'get', PRESENCE('linked'));
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.unlock')).toBeNull();
+        expect(root.querySelector('.gateway .status')!.textContent).toBe('linked');
         el.remove();
     });
 });
@@ -340,10 +629,88 @@ describe('<aim-command-sheet>', () => {
         expect(transport.calls('adhoc', 'execute')[1]![0].action).toBe('prev');
         await flush();
 
+        // Closed with Back still out: the cancel waits for the reply, then goes as a notify.
+        const pending = transport.calls('adhoc', 'execute')[1]![1]!;
         transport.sent = [];
         el.remove();
+        expect(transport.sent).toEqual([]);
+        transport.deliver([
+            'result',
+            pending,
+            { status: 'executing', sessionid: 's1', node: 'link', actions: ['next'], default: 'next', notes: [], form: '', media: {} },
+        ]);
+        await flush();
         expect(transport.sent).toEqual([
             ['adhoc', 'execute', { acc: ACC, jid: 'tg.x', node: 'link', sessionid: 's1', action: 'cancel' }],
         ]);
+    });
+
+    it('draws a completed result read-only as a table, names an error\'s condition, and goes back to the list', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-command-sheet');
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'x.x';
+        el.node = 'users';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        // Opened straight into the command: no list was asked for.
+        expect(transport.calls('adhoc', 'list')).toHaveLength(0);
+        transport.answer('adhoc', 'execute', {
+            status: 'completed',
+            sessionid: 's1',
+            node: 'users',
+            actions: [],
+            notes: [{ type: 'info', body: 'Two online.' }],
+            form: {
+                type: 'result',
+                title: 'Online users',
+                fields: [{ var: 'FORM_TYPE', type: 'hidden', value: ['x'] }],
+                reported: [{ var: 'jid', label: 'Jabber ID' }, { var: 'res', label: 'Resource' }],
+                items: [
+                    [{ var: 'jid', value: ['a@x'] }, { var: 'res', value: ['phone'] }],
+                    [{ var: 'jid', value: ['b@x'] }, { var: 'res', value: ['desk', 'phone'] }],
+                ],
+            },
+            media: {},
+        });
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const form = root.querySelector<AimDataForm>('aim-data-form')!;
+        expect(form.readonly).toBe(true);
+        await form.updateComplete;
+        const cells = [...form.shadowRoot!.querySelectorAll('table.result tbody td')].map((c) => c.textContent);
+        expect(cells).toEqual(['a@x', 'phone', 'b@x', 'desk, phone']);
+        expect([...form.shadowRoot!.querySelectorAll('table.result th')].map((c) => c.textContent)).toEqual(['Jabber ID', 'Resource']);
+        expect(form.shadowRoot!.querySelector('input:not([hidden]), textarea, select')).toBeNull();
+        expect(root.querySelectorAll('.action')).toHaveLength(0);
+        expect(root.querySelector('.dismiss')!.textContent!.trim()).toBe('Close');
+
+        // Back to the list fetches it, since the sheet never had one.
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(transport.calls('adhoc', 'list')).toHaveLength(1);
+        transport.answer('adhoc', 'list', [{ node: 'users', name: 'Users' }, { node: 'ping', name: 'Ping' }]);
+        await flush();
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.command .l1')].map((c) => c.textContent)).toEqual(['Users', 'Ping']);
+
+        // A stage without actions offers Run; an error names its condition.
+        root.querySelectorAll<HTMLButtonElement>('.command')[1]!.click();
+        transport.answer('adhoc', 'execute', { status: 'executing', sessionid: 's2', node: 'ping', actions: [], default: '', notes: [], form: '', media: {} });
+        await flush();
+        await el.updateComplete;
+        expect([...root.querySelectorAll<HTMLButtonElement>('.action')].map((b) => b.textContent!.trim())).toEqual(['Run']);
+        root.querySelector<HTMLButtonElement>('[data-action=execute]')!.click();
+        transport.fail('adhoc', 'execute', 'The session is gone (session-expired)');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent).toContain('session-expired');
+        expect(root.querySelector('.back')).toBeTruthy();
+        transport.sent = [];
+        el.remove();
+        expect(transport.sent).toEqual([]);
     });
 });

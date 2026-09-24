@@ -1,0 +1,419 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { DiscoIdentity, GatewayResolution } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
+import type { Store } from './store.js';
+import { bareJid, plausibleJid } from '../views/jid.js';
+import { reason } from './reason.js';
+
+export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
+
+/** One service the account's domain lists (XEP-0030), as `search services` reports it. */
+export interface Service {
+    jid: string;
+    name: string;
+    category: string;
+    type: string;
+    features: string[];
+    /** Every disco#info identity, in the server's order (GATEWAYS-CONTRACT.md). */
+    identities: DiscoIdentity[];
+}
+
+/** A gateway among the services: the service, classified. */
+export interface Gateway extends Service {
+    /** `telegram`, `matrix`, `sip`, or the identity's own type for one we know nothing about. */
+    kind: string;
+    /** Has `http://jabber.org/protocol/commands`: reached through its commands. */
+    commands: boolean;
+    /** Its presence: `show` as the server has it, and the status text ("locked", "linked"). */
+    show: string;
+    status: string;
+}
+
+export function serviceOf(v: JsonValue): Service {
+    const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
+    const identities = Array.isArray(m.identities)
+        ? m.identities.map((i) => {
+              const d = (i && typeof i === 'object' && !Array.isArray(i) ? i : {}) as Record<string, JsonValue>;
+              return { category: String(d.category ?? ''), type: String(d.type ?? ''), name: String(d.name ?? '') };
+          })
+        : [];
+    return {
+        jid: String(m.jid ?? ''),
+        name: String(m.name ?? ''),
+        category: String(m.category ?? ''),
+        type: String(m.type ?? ''),
+        features: Array.isArray(m.features) ? m.features.map(String) : [],
+        identities,
+    };
+}
+
+/** The gateway identity of a service, by its `identities`, else by its category and type. */
+export function gatewayIdentity(s: Service): DiscoIdentity | null {
+    const own = s.identities.find((i) => i.category === 'gateway');
+    if (own) return own;
+    if (s.category === 'gateway') return { category: 'gateway', type: s.type, name: s.name };
+    return null;
+}
+
+export function isGateway(s: Service): boolean {
+    return gatewayIdentity(s) !== null;
+}
+
+/** The words for a network a gateway stands for. */
+export function networkName(kind: string): string {
+    switch (kind) {
+        case 'telegram':
+            return 'Telegram';
+        case 'matrix':
+            return 'Matrix';
+        case 'sip':
+            return t('Telephone');
+        case 'xmpp':
+            return 'XMPP';
+        default:
+            return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : t('Another network');
+    }
+}
+
+/** The gateway's status says it is waiting for the passphrase ("locked: unlock with ..."). */
+export function isLocked(status: string): boolean {
+    return /^locked\b/i.test(status.trim());
+}
+
+/** The gateway's icon: the network's, or a plain arrow out for one we do not know. */
+export function gatewayIcon(kind: string): 'telegram' | 'matrix' | 'sip' | 'openInNew' {
+    return kind === 'telegram' || kind === 'matrix' || kind === 'sip' ? kind : 'openInNew';
+}
+
+/**
+ * The gateways the account's domain lists, and what each one's presence
+ * says, for everything that needs to recognise one: the Find people rows,
+ * the contact requests card (a gateway's knock is not a stranger's), the
+ * contact details of a peer behind one.
+ *
+ * Fed by `search <Services>` (tacky discovers per session) and by whoever
+ * asks `search services` (PeopleSearch hands its answer over); `ensure` asks
+ * once for an account nothing has told it about. Each gateway's presence is
+ * read with `presence get` and re-read on `presence <Changed>`.
+ */
+export class Gateways {
+    #store: Store;
+    #byAcc = new Map<string, Gateway[]>();
+    #asked = new Set<string>();
+    #listeners = new Set<() => void>();
+
+    constructor(store: Store) {
+        this.#store = store;
+        store.backend.on('search', 'Services', (args) => {
+            const acc = String(args.acc ?? '');
+            if (acc) this.apply(acc, Array.isArray(args.services) ? args.services : []);
+        });
+        store.backend.on('presence', 'Changed', (args) => {
+            const acc = String(args.acc ?? '');
+            if (String(args.action ?? '') === 'clear') {
+                const rows = this.#byAcc.get(acc);
+                if (rows?.length) this.#set(acc, rows.map((g) => ({ ...g, show: 'offline', status: '' })));
+                return;
+            }
+            const jid = String(args.jid ?? '').toLowerCase();
+            if (jid && this.find(acc, jid)) this.#readPresence(acc, jid);
+        });
+    }
+
+    list(acc: string): Gateway[] {
+        return this.#byAcc.get(acc) ?? [];
+    }
+
+    /** The gateway at this JID (a bare one; case does not matter), if it is one. */
+    find(acc: string, jid: string): Gateway | undefined {
+        const bare = bareJid(jid);
+        return this.list(acc).find((g) => g.jid.toLowerCase() === bare);
+    }
+
+    /** The gateway that serves this peer: `alice%matrix.org@matrix.example` is one of matrix.example's. */
+    ofPeer(acc: string, jid: string): Gateway | undefined {
+        const bare = bareJid(jid);
+        const at = bare.indexOf('@');
+        if (at < 0) return undefined;
+        return this.find(acc, bare.slice(at + 1));
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** Ask the domain once, for an account nothing has listed yet. */
+    ensure(acc: string): void {
+        if (!acc || this.#byAcc.has(acc) || this.#asked.has(acc)) return;
+        this.#asked.add(acc);
+        this.#store.backend
+            .request<JsonValue>('search', 'services', { acc })
+            .then((v) => this.apply(acc, Array.isArray(v) ? v : []))
+            .catch(() => this.#asked.delete(acc));
+    }
+
+    /** The services as listed; the gateways among them are kept, with the presence already known. */
+    apply(acc: string, list: JsonValue[] | Service[]): void {
+        const services = list.map((v) => (isService(v) ? v : serviceOf(v as JsonValue)));
+        const before = this.list(acc);
+        const rows: Gateway[] = [];
+        for (const s of services) {
+            const id = gatewayIdentity(s);
+            if (!id) continue;
+            const old = before.find((g) => g.jid.toLowerCase() === s.jid.toLowerCase());
+            rows.push({
+                ...s,
+                name: id.name || s.name,
+                kind: id.type || s.type,
+                commands: s.features.includes(COMMANDS_NS),
+                show: old?.show ?? '',
+                status: old?.status ?? '',
+            });
+        }
+        this.#set(acc, rows);
+        for (const g of rows) if (!before.some((o) => o.jid.toLowerCase() === g.jid.toLowerCase())) this.#readPresence(acc, g.jid);
+    }
+
+    #readPresence(acc: string, jid: string): void {
+        this.#store.backend
+            .request<Record<string, JsonValue>>('presence', 'get', { acc, jid })
+            .then((p) => {
+                const rows = this.list(acc);
+                const at = rows.findIndex((g) => g.jid.toLowerCase() === jid.toLowerCase());
+                if (at < 0) return;
+                const show = String(p?.show ?? '');
+                const status = String(p?.status ?? '');
+                const g = rows[at]!;
+                if (g.show === show && g.status === status) return;
+                this.#set(acc, rows.with(at, { ...g, show, status }));
+            })
+            .catch(() => {
+                // A gateway with no presence to tell of keeps its blank line.
+            });
+    }
+
+    #set(acc: string, rows: Gateway[]): void {
+        this.#byAcc.set(acc, rows);
+        for (const fn of [...this.#listeners]) fn();
+    }
+}
+
+function isService(v: unknown): v is Service {
+    return !!v && typeof v === 'object' && Array.isArray((v as Service).identities);
+}
+
+export function gateways(store: Store): Gateways {
+    return store.feature('gateways', (s) => new Gateways(s));
+}
+
+// -- addresses ------------------------------------------------------------
+
+export interface ResolveState {
+    /** The address as typed, trimmed. */
+    address: string;
+    resolution: GatewayResolution | null;
+    /** A resolve is out, or waiting its debounce. */
+    busy: boolean;
+    error: string;
+}
+
+/** The words under the address field for a resolution, in the sheet's voice. */
+export function resolutionText(r: GatewayResolution | null): string {
+    if (!r) return '';
+    if (!r.ok) {
+        switch (r.error) {
+            case 'no-gateway':
+                return t('No {network} gateway on this server.', { network: networkName(r.kind) });
+            case 'lookup-unsupported':
+                return t('Telegram contacts cannot be looked up by phone number; they appear once they write to you.');
+            case 'not-an-address':
+                return t('Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.');
+            default:
+                return r.label || r.error || t('That address leads nowhere on this server.');
+        }
+    }
+    const label = r.label || r.jid;
+    return r.gateway && r.kind !== 'xmpp' ? t('{label} via {gateway}', { label, gateway: r.gateway }) : label;
+}
+
+const DEBOUNCE_MS = 250;
+
+/**
+ * What a typed address is, asked of tacky's `gateway resolve` as the user
+ * types (debounced) and once more on submit when the text moved since. A
+ * plausible bare JID resolves at once, locally, as XMPP -- it needs no
+ * gateway and no round trip to be chatted with -- and tacky's answer, when it
+ * comes, refines the words (an address at the Telegram gateway says so).
+ */
+export class AddressResolver {
+    #store: Store;
+    #acc: string;
+    #state: ResolveState = { address: '', resolution: null, busy: false, error: '' };
+    #listeners = new Set<(s: ResolveState) => void>();
+    #timer: ReturnType<typeof setTimeout> | null = null;
+    #gen = 0;
+    /** The address the current resolution is for. */
+    #resolved = '';
+    #inflight: Promise<GatewayResolution | null> | null = null;
+    #inflightFor = '';
+
+    constructor(store: Store, acc: string) {
+        this.#store = store;
+        this.#acc = acc;
+    }
+
+    get state(): ResolveState {
+        return this.#state;
+    }
+
+    subscribe(fn: (s: ResolveState) => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    dispose(): void {
+        this.#clearTimer();
+        this.#gen++;
+        this.#listeners.clear();
+    }
+
+    /** The field changed. */
+    set(text: string): void {
+        const address = text.trim();
+        if (address === this.#state.address) return;
+        this.#clearTimer();
+        this.#gen++;
+        const local = localResolution(address);
+        this.#resolved = local ? address : '';
+        this.#patch({ address, resolution: local, error: '', busy: address !== '' });
+        if (!address) {
+            this.#patch({ busy: false });
+            return;
+        }
+        this.#timer = setTimeout(() => {
+            this.#timer = null;
+            void this.#ask(address);
+        }, DEBOUNCE_MS);
+    }
+
+    /**
+     * The resolution for the address as it stands: tacky's answer when it
+     * has one for this text, a JID's own (tacky's refinement may still be on
+     * its way and changes nothing about how the chat starts), else tacky's
+     * answer now.
+     */
+    resolve(): Promise<GatewayResolution | null> {
+        const address = this.#state.address;
+        if (!address) return Promise.resolve(null);
+        const ready = this.ready();
+        if (ready) return Promise.resolve(ready);
+        if (this.#inflight && this.#inflightFor === address) return this.#inflight;
+        this.#clearTimer();
+        return this.#ask(address);
+    }
+
+    /** The resolution that stands for the address now, without asking; null when one is owed. */
+    ready(): GatewayResolution | null {
+        const address = this.#state.address;
+        const r = this.#state.resolution;
+        if (!address || !r || this.#resolved !== address) return null;
+        return r.kind === 'xmpp' || (!this.#timer && !this.#inflight) ? r : null;
+    }
+
+    #ask(address: string): Promise<GatewayResolution | null> {
+        const gen = this.#gen;
+        this.#patch({ busy: true });
+        this.#inflightFor = address;
+        const p = this.#store.backend
+            .request<Record<string, JsonValue>>('gateway', 'resolve', { acc: this.#acc, address })
+            .then(
+                (v) => {
+                    if (gen !== this.#gen) return null;
+                    const r = resolutionOf(v);
+                    this.#resolved = address;
+                    this.#patch({ resolution: r, busy: false, error: '' });
+                    return r;
+                },
+                (err: unknown) => {
+                    if (gen !== this.#gen) return null;
+                    // tacky could not say: a plausible JID still stands on its own.
+                    const local = localResolution(address);
+                    this.#resolved = local ? address : '';
+                    this.#patch({ resolution: local, busy: false, error: local ? '' : reason(err) });
+                    return local;
+                },
+            )
+            .finally(() => {
+                if (this.#inflight === p) {
+                    this.#inflight = null;
+                    this.#inflightFor = '';
+                }
+            });
+        this.#inflight = p;
+        return p;
+    }
+
+    #clearTimer(): void {
+        if (this.#timer) clearTimeout(this.#timer);
+        this.#timer = null;
+    }
+
+    #patch(part: Partial<ResolveState>): void {
+        this.#state = { ...this.#state, ...part };
+        for (const fn of [...this.#listeners]) fn(this.#state);
+    }
+}
+
+/** A bare JID needs nobody's help: resolved here, as tacky would resolve it. */
+export function localResolution(address: string): GatewayResolution | null {
+    const jid = bareJid(address);
+    if (!jid || !plausibleJid(jid) || /^[@#!+]/.test(jid) || /^[\d\s().-]+$/.test(address)) return null;
+    return { kind: 'xmpp', jid, gateway: '', label: jid, ok: true, error: '' };
+}
+
+export function resolutionOf(v: JsonValue | Record<string, JsonValue> | null | undefined): GatewayResolution {
+    const m = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, JsonValue>;
+    const ok = m.ok === true || m.ok === 1 || m.ok === '1';
+    return {
+        kind: String(m.kind ?? 'unknown') || 'unknown',
+        jid: String(m.jid ?? ''),
+        gateway: String(m.gateway ?? ''),
+        label: String(m.label ?? ''),
+        ok,
+        error: String(m.error ?? ''),
+    };
+}
+
+/**
+ * Start a chat with a resolved address, the way its network wants it:
+ * XMPP, Telegram and SIP peers are roster items (`roster add`, when asked
+ * to add; the chat opens either way); a Matrix user is `matrix chat` and a
+ * Matrix room `matrix join`, which add the gateway host to the roster
+ * themselves so the server's stranger rule lets its messages through
+ * (matrix.tcl). Resolves to the JID of the chat opened.
+ */
+export async function startResolved(
+    store: Store,
+    acc: string,
+    address: string,
+    r: GatewayResolution,
+    o: { name?: string; add?: boolean } = {},
+): Promise<string> {
+    if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
+    if (r.kind === 'matrix') {
+        const id = address.trim();
+        const room = /^[#!]/.test(id);
+        const jid = String(
+            await store.backend.request<JsonValue>('matrix', room ? 'join' : 'chat', { acc, id }),
+        );
+        await store.openChat(jid || r.jid);
+        return jid || r.jid;
+    }
+    if (o.add !== false) {
+        const name = (o.name ?? '').trim();
+        store.backend.notify('roster', 'add', name ? { acc, jid: r.jid, name } : { acc, jid: r.jid });
+    }
+    await store.openChat(r.jid);
+    return r.jid;
+}

@@ -589,9 +589,28 @@ export type MediaEngine = 'native' | 'remote';
  * which is why the renderer is one component (`views/data-form.ts`).
  */
 export interface DataForm {
+    /** `form` (questions), `result` (an answer, read-only), `submit`, `cancel`; absent reads as `form`. */
+    type?: string;
     title?: string;
     instructions?: string;
     fields: FormField[];
+    /** A result table's columns (XEP-0004 §3.4), when the form has one. */
+    reported?: ReportedField[];
+    /** The table's rows: each a list of {var, values}. */
+    items?: ReportedItem[][];
+}
+
+/** One column of a result table. */
+export interface ReportedField {
+    var: string;
+    type?: string;
+    label?: string;
+}
+
+/** One cell of a result table row. */
+export interface ReportedItem {
+    var: string;
+    values: string[];
 }
 
 export interface FormField {
@@ -612,6 +631,50 @@ export interface FormField {
     options: Array<{ label: string; value: string }>;
     /** XEP-0221 media, which in practice is a registration CAPTCHA. */
     media?: { cid: string; type: string };
+}
+
+/**
+ * `service` -- one of the domain's services, as `search services` lists them
+ * (XEP-0030, GATEWAYS-CONTRACT.md): every disco#info identity in
+ * `identities`, with `category`/`type`/`name` the gateway identity when the
+ * service has one, else the first.
+ */
+export interface DiscoIdentity {
+    category: string;
+    type: string;
+    name: string;
+}
+
+/** `disco info {acc jid [node]}` */
+export interface DiscoInfo {
+    identities: DiscoIdentity[];
+    features: string[];
+}
+
+/** `disco items {acc jid [node]}` -- one row. */
+export interface DiscoItem {
+    jid: string;
+    name: string;
+    node: string;
+}
+
+/** The networks a gateway can stand for that the clients know by name. */
+export type GatewayKind = 'telegram' | 'matrix' | 'sip';
+
+/**
+ * `gateway resolve {acc address}` -- what a typed address is and where it
+ * leads. `kind` is `xmpp`, `matrix`, `sip`, `telegram` or `unknown`; `jid` is
+ * what to chat with once resolved; `gateway` the gateway's own JID; `label`
+ * the words to show ("Alice on Matrix"); `ok` false with `error` (`no-gateway`,
+ * `lookup-unsupported`, ...) when the address leads nowhere on this server.
+ */
+export interface GatewayResolution {
+    kind: string;
+    jid: string;
+    gateway: string;
+    label: string;
+    ok: boolean;
+    error: string;
 }
 
 /** A field's name, whichever key carried it. */

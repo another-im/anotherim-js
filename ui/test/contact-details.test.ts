@@ -26,7 +26,7 @@ function entry(over: Partial<ChatEntry>): ChatEntry {
 }
 
 /** A store holding one chat row, and the details sheet open on it. */
-async function mounted(row: ChatEntry | null) {
+async function mounted(row: ChatEntry | null, jid = 'reed@example.net') {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
@@ -47,12 +47,21 @@ async function mounted(row: ChatEntry | null) {
     const el = document.createElement('aim-contact-details');
     el.store = store;
     el.acc = ACC;
-    el.jid = 'reed@example.net';
+    el.jid = jid;
     document.body.appendChild(el);
     await el.updateComplete;
     const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
     return { transport, store, el, q };
 }
+
+const MATRIX_GATEWAY = {
+    jid: 'matrix.another.im',
+    name: 'Matrix',
+    category: 'gateway',
+    type: 'matrix',
+    features: [],
+    identities: [{ category: 'gateway', type: 'matrix', name: 'Matrix' }],
+};
 
 describe('sharingNote', () => {
     it('words each subscription as ContactDetailsPage.qml does', () => {
@@ -99,6 +108,46 @@ describe('<aim-contact-details>', () => {
         const both = await mounted(entry({ subscription: 'both' }));
         expect(both.q('.request')).toBeNull();
         both.el.remove();
+    });
+
+    it('asks their resources what they offer, and opens their commands when they have any', async () => {
+        const { transport, store, el, q } = await mounted(entry({ subscription: 'both' }));
+        expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        expect(q('.no-commands')!.textContent).toContain('once they are online');
+        transport.answer('presence', 'resources', {
+            phone: { show: '', status: '', priority: 0, idle_since: 0, client: { features: ['urn:xmpp:jingle:1'] } },
+            desk: { show: '', status: '', priority: 5, idle_since: 0, client: { features: ['http://jabber.org/protocol/commands'] } },
+        });
+        await flush();
+        await el.updateComplete;
+        expect(q('.no-commands')).toBeNull();
+        q('.commands')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'adhoc',
+            props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' },
+        });
+        el.remove();
+
+        const none = await mounted(entry({ subscription: 'both' }));
+        none.transport.answer('presence', 'resources', {});
+        await flush();
+        await none.el.updateComplete;
+        expect(none.q('.commands')).toBeNull();
+        expect(none.q('.no-commands')!.textContent).toContain('nothing to do');
+        none.el.remove();
+    });
+
+    it('offers no contact request to a Matrix peer, and says the gateway shares no status', async () => {
+        const peer = 'alice%matrix.org@matrix.another.im';
+        const { transport, el, q } = await mounted(entry({ jid: peer, name: '@alice:matrix.org', subscription: 'none' }), peer);
+        // Before the gateway is known it looks like anyone else.
+        expect(q('.request')).toBeTruthy();
+        transport.event('search', 'Services', { acc: ACC, services: [MATRIX_GATEWAY] });
+        await el.updateComplete;
+        expect(q('.request')).toBeNull();
+        expect(q('.network')!.textContent).toBe('Matrix via matrix.another.im');
+        expect(q('.sharing')!.textContent).toContain('Matrix gateway');
+        el.remove();
     });
 
     it('re-reads our key when the account connects again', async () => {

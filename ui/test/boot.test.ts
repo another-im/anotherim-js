@@ -150,7 +150,9 @@ describe('boot', () => {
         expect(root.querySelector('.prose')).toBeTruthy();
         expect(root.querySelector<HTMLInputElement>('#f-password')?.type).toBe('password');
         expect(root.querySelector('select#f-locale')).toBeTruthy();
-        expect(root.querySelector('select#f-interests')?.hasAttribute('multiple')).toBe(true);
+        // list-multi is one tick per option, not a multiple <select>.
+        expect(root.querySelector('select#f-interests')).toBeNull();
+        expect(root.querySelectorAll('#f-interests input[type=checkbox]').length).toBeGreaterThan(1);
         expect(root.querySelector('textarea#f-bio')).toBeTruthy();
         expect(root.querySelector<HTMLInputElement>('#f-tos')?.type).toBe('checkbox');
         // The hidden FORM_TYPE is not drawn, and the CAPTCHA has its picture.
