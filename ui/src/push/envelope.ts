@@ -2,7 +2,7 @@
  * Opening mod_fpush's sealed summary, in the service worker.
  *
  * mod_fpush encrypts a push's summary to the key the device registered as
- * `fpushEncryptionPublicKey` (another-server/ejabberd_modules/mod_fpush,
+ * `fpushEncryptionPublicKey` (another-xmpp-server/ejabberd_modules/mod_fpush,
  * `mod_fpush_crypto.erl`), and fpush forwards the envelope untouched as the
  * Web Push body's `enc`. Envelope v1 is
  *

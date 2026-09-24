@@ -7,7 +7,7 @@
 //!   and answers its `redirect_uri`; `sso_wait` resolves with the URL the
 //!   browser came back to, and `sso_cancel` gives the port back. The broker
 //!   takes `http://127.0.0.1:<port>/callback` exactly, any port (RFC 8252
-//!   §7.3, another-server `util::redirect_uri_allowed`), which is what
+//!   §7.3, another-xmpp-server `util::redirect_uri_allowed`), which is what
 //!   another-im-qt's `SsoLogin::openLoopback` registers too;
 //! - `sso_open {url}` opens the system browser, since the sign-in page is
 //!   GovSSO's and belongs in a real browser, not in this window;
@@ -25,7 +25,7 @@ use crate::loopback::Loopback;
 use tauri::State;
 use tokio::sync::oneshot;
 
-/// The broker keeps a sign-in's session for 600 s (another-server `App::session_lifetime_secs`);
+/// The broker keeps a sign-in's session for 600 s (another-xmpp-server `App::session_lifetime_secs`);
 /// a port held longer than that is waiting for a redirect that cannot come.
 const WAIT: Duration = Duration::from_secs(600);
 

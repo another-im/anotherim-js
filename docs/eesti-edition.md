@@ -199,7 +199,7 @@ that today's broker cannot do:
    `Access-Control-Allow-Origin: https://<host>` to the `POST` answer. Never
    `*`: the answer carries a password. With `RIG_MODE=public` the broker
    serves HTTPS itself, so there is no proxy to do it and the broker would
-   need the layer (an `another-server` change, not made here). Without it
+   need the layer (an `another-xmpp-server` change, not made here). Without it
    the sign-in reaches the broker, spends the code, and the page sees
    "The sign-in service could not be reached."
    `/v1/authorize` needs nothing: it is a navigation, not a fetch.

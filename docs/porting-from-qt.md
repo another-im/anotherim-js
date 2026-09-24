@@ -626,7 +626,7 @@ Join, leave, force join, rename, remove.
 
 ### E6. MUC3 channels — size L
 Persistent group chats without presence: the ProtoXEP in
-`another-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide
+`another-xmpp-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide
 contract in `MUC3.md` (§2 is the Tacky surface, §3 the client rules). Written
 against §2 in parallel with the Qt client's `Muc3Model`/`Muc3DetailsPage.qml`,
 so the frames below are §2's, not yet checked against the C++; where the two

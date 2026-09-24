@@ -92,7 +92,7 @@ scheme no workers); in `make dev` only with `?sw`.
 ## What a deployment needs
 
 1. **mod_fpush** instead of mod_push on the XMPP server
-   (another-server/ejabberd_modules/mod_fpush).
+   (another-xmpp-server/ejabberd_modules/mod_fpush).
 2. **another-fpush** as a component, with a `webpush` module and a VAPID key
    kept for good (a new key strands every subscription).
 3. The web client on **https** (push and service workers need a secure
@@ -105,7 +105,7 @@ scheme no workers); in `make dev` only with `?sw`.
   but the D-Bus half has not met KUnifiedPush or ntfy yet. The AppImage cannot
   install the service file, so there a closed app is not woken (a running one
   is). macOS and Windows have no UnifiedPush.
-- **A real push service.** another-server's xmpp rig (`RIG_KIND=xmpp`) runs
+- **A real push service.** another-xmpp-server's xmpp rig (`RIG_KIND=xmpp`) runs
   mod_fpush and another-fpush together, with the `webpush` module when
   `FPUSH_VAPID_KEY_FILE` names a key, and `test-xmpp-rig.sh` checks the
   account advertises XEP-0357; but no browser has subscribed through it and
