@@ -830,4 +830,13 @@ export class TackyApi {
     connPull(acc: string, event: 'State' | 'ConnError' = 'State'): void {
         this.backend.notify('conn', 'pull', { acc, event });
     }
+
+    /**
+     * Tell the session the network may have changed: a reconnect that is
+     * waiting out its backoff dials now, a live connection is probed with
+     * an `<r/>`. What the corner bubble's "Retry now" sends.
+     */
+    connNetworkChanged(acc: string): void {
+        this.backend.notify('conn', 'networkChanged', { acc });
+    }
 }

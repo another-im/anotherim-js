@@ -669,8 +669,18 @@ export interface DeviceLink {
     uri: string;
 }
 
-/** The states `conn <State>` reports. Anything else is treated as `waiting`. */
-export type ConnState = 'disconnected' | 'connecting' | 'connected' | 'waiting';
+/**
+ * The states `conn <State>` reports (connection.tcl's list). A `waiting`
+ * event also carries `retry_in` (ms until the next attempt) and `attempt`.
+ */
+export type ConnState =
+    | 'disconnected'
+    | 'connecting'
+    | 'authenticating'
+    | 'binding'
+    | 'connected'
+    | 'waiting'
+    | 'suspended';
 
 /**
  * `storage.status` -- a **bare string**, not an object.

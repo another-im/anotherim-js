@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { t } from '../i18n/index.js';
 
 /**
  * What the rail says about each account: enabled or not, and what its
@@ -124,26 +125,26 @@ export function accountsState(store: Store): AccountsState {
  * than left to the fallback, which would put a protocol word on screen.
  */
 export function stateText(state: string, enabled: boolean, known: boolean): string {
-    if (!known) return 'checking…';
-    if (!enabled) return 'disabled';
+    if (!known) return t('checking…');
+    if (!enabled) return t('disabled');
     switch (state) {
         case 'connected':
-            return 'connected';
+            return t('connected');
         case 'auth-error':
-            return 'sign-in failed';
+            return t('sign-in failed');
         case 'conn-error':
-            return 'connection failed';
+            return t('connection failed');
         case 'waiting':
-            return 'reconnecting…';
+            return t('reconnecting…');
         case 'disconnected':
         case '':
-            return 'offline';
+            return t('offline');
         case 'connecting':
-            return 'connecting…';
+            return t('connecting…');
         case 'authenticating':
-            return 'authenticating…';
+            return t('authenticating…');
         case 'binding':
-            return 'binding…';
+            return t('binding…');
         default:
             return state;
     }

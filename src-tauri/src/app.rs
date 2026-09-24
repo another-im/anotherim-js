@@ -109,9 +109,34 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// `--debug-file`, `--config-dir` and friends reach taco the way they reach
 /// `tackyd-json`. They come last deliberately: snit applies options in order,
 /// so `anotherim --transient 1` still gets a throwaway session.
+///
+/// `ANOTHERIM_DEBUG_LEVEL` and `ANOTHERIM_DEBUG_FILE` in the environment
+/// stand in for `--debug-level` and `--debug-file` when the command line
+/// names neither: an app opened from the Finder or the Dock has no command
+/// line to give, but `launchctl setenv ANOTHERIM_DEBUG_LEVEL verbose` (or an
+/// `open` from a Terminal that exported them) reaches it. `verbose` is the
+/// level at which the connection library says what it resolved, which
+/// address it dialled, what failed and how long the next wait is
+/// (another-xmpp-session's `log` events, filed under `axs`). The same two
+/// settings are on the Diagnostics card of the preferences, which is the
+/// way in when the window is already open.
 fn backend_args() -> Vec<String> {
     let mut args = vec!["-transient".to_owned(), "0".to_owned()];
-    args.extend(std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG));
+    let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG).collect();
+    let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
+    for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
+        if named(flag) {
+            continue;
+        }
+        if let Some(v) = std::env::var_os(var) {
+            let v = v.to_string_lossy().trim().to_owned();
+            if !v.is_empty() {
+                args.push(format!("--{flag}"));
+                args.push(v);
+            }
+        }
+    }
+    args.extend(own);
     args
 }
 

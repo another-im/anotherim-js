@@ -17,6 +17,7 @@ import type { SignInDetail } from './add-account.js';
 import './add-account.js';
 import './app-lock.js';
 import './backend-notice.js';
+import './connection-notice.js';
 import './pane-divider.js';
 import './storage-gate.js';
 import './call-card.js';
@@ -264,6 +265,7 @@ export class AimAppShell extends LitElement {
             <aim-overlays .store=${this.store}></aim-overlays>
             <aim-call-host .store=${this.store}></aim-call-host>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
+            <aim-connection-notice .store=${this.store}></aim-connection-notice>
             <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
     }

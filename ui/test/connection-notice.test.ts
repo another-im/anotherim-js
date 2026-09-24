@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Store } from '../src/state/store.js';
+import { CONNECTING_GRACE_MS, connectivity } from '../src/state/connectivity.js';
+import { AimConnectionNotice } from '../src/views/connection-notice.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'me@another.im';
+const OTHER = 'two@another.im';
+
+/** A store whose account list and enabled set have both answered. */
+async function setup(enabled: string[] = [ACC]) {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-09-24T12:00:00Z'));
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const conn = connectivity(store);
+    const lists = transport.calls('account', 'list');
+    transport.deliver(['result', lists[0]![1]!, enabled]); // {enabled: 1}
+    transport.deliver(['result', lists[1]![1]!, enabled]); // all
+    await flush();
+    return { transport, store, conn };
+}
+
+function text(el: HTMLElement): string {
+    return el.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+async function mount(store: Store): Promise<AimConnectionNotice> {
+    const el = new AimConnectionNotice();
+    el.store = store;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+afterEach(() => {
+    document.body.replaceChildren();
+    vi.useRealTimers();
+});
+
+describe('Connectivity', () => {
+    it('says nothing while the account is connected, and nothing for a disabled one', async () => {
+        const { transport, conn } = await setup([ACC]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(conn.trouble).toBeNull();
+        transport.event('account', 'Disabled', { acc: ACC });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toBeNull();
+    });
+
+    it('counts down from the wait the backend announced and ticks once a second', async () => {
+        const { transport, conn } = await setup();
+        const seen: number[] = [];
+        conn.subscribe(() => seen.push(conn.trouble?.seconds ?? -1));
+        transport.event('conn', 'ConnError', { acc: ACC, message: 'connection reset' });
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 5000, attempt: 2 });
+        expect(conn.trouble).toMatchObject({ kind: 'reconnecting', acc: ACC, seconds: 5, attempt: 2, error: 'connection reset', count: 1 });
+        vi.advanceTimersByTime(2000);
+        expect(conn.trouble?.seconds).toBe(3);
+        vi.advanceTimersByTime(3500);
+        expect(conn.trouble?.seconds).toBe(0);
+        expect(seen.filter((s) => s >= 0).length).toBeGreaterThanOrEqual(5);
+        // The dial that follows is a reconnect, so it shows at once.
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        expect(conn.trouble).toMatchObject({ kind: 'connecting', attempt: 2 });
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(conn.trouble).toBeNull();
+        expect(conn.trouble).toBeNull();
+    });
+
+    it('lets a first connect run for a moment before it is worth a bubble', async () => {
+        const { transport, conn } = await setup();
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        expect(conn.trouble).toBeNull();
+        vi.advanceTimersByTime(CONNECTING_GRACE_MS + 100);
+        expect(conn.trouble).toMatchObject({ kind: 'connecting', attempt: 0 });
+        transport.event('conn', 'State', { acc: ACC, state: 'authenticating' });
+        // A step of the same handshake does not restart the grace.
+        expect(conn.trouble).toMatchObject({ kind: 'connecting' });
+    });
+
+    it('prefers the soonest wait over a connect and a connect over a refused sign-in, and counts them', async () => {
+        const { transport, conn } = await setup([ACC, OTHER, 'three@another.im']);
+        transport.event('conn', 'AuthError', { acc: 'three@another.im', message: 'not-authorized' });
+        transport.event('conn', 'State', { acc: 'three@another.im', state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: 'three@another.im', error: 'not-authorized' });
+        transport.event('conn', 'State', { acc: OTHER, state: 'waiting', retry_in: 9000, attempt: 1 });
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 3000, attempt: 1 });
+        expect(conn.trouble).toMatchObject({ kind: 'reconnecting', acc: ACC, seconds: 3, count: 3 });
+    });
+
+    it('retry now asks the session to treat it as a network change', async () => {
+        const { transport, conn } = await setup();
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 30000, attempt: 3 });
+        conn.retryNow(ACC);
+        expect(transport.calls('conn', 'networkChanged').map(([a]) => a)).toEqual([{ acc: ACC }]);
+    });
+});
+
+describe('<aim-connection-notice>', () => {
+    it('is hidden while connected, shows the countdown and the retry, names the account past one', async () => {
+        const { transport, store } = await setup([ACC, OTHER]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        const el = await mount(store);
+        expect(el.hidden).toBe(true);
+        transport.event('conn', 'ConnError', { acc: OTHER, message: 'connection refused' });
+        transport.event('conn', 'State', { acc: OTHER, state: 'waiting', retry_in: 15000, attempt: 1 });
+        await el.updateComplete;
+        expect(el.hidden).toBe(false);
+        expect(text(el)).toContain('Reconnecting in 15 seconds…');
+        expect(text(el)).toContain('two');
+        expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe('connection refused');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.retry')!.click();
+        expect(transport.calls('conn', 'networkChanged').map(([a]) => a)).toEqual([{ acc: OTHER }]);
+        vi.advanceTimersByTime(14_000);
+        await el.updateComplete;
+        expect(text(el)).toContain('Reconnecting in 1 second…');
+        transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        await el.updateComplete;
+        expect(el.hidden).toBe(true);
+    });
+
+    it('says sign-in failed without a retry, and connecting without one', async () => {
+        const { transport, store } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        const el = await mount(store);
+        expect(text(el)).toBe('Sign-in failed');
+        expect(el.shadowRoot!.querySelector('button.retry')).toBeNull();
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        vi.advanceTimersByTime(CONNECTING_GRACE_MS + 1000);
+        await el.updateComplete;
+        expect(text(el)).toBe('Connecting…');
+    });
+});

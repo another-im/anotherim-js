@@ -192,6 +192,31 @@ Anything on the command line is appended to taco's own options, so every flag
 `tackyd-json` takes — `--debug-level`, `--debug-file`, `--transient 1` for a
 throwaway session — works here too.
 
+An app opened from the Finder, the Dock or a launcher has no command line, so
+the two flags that matter for a connection that will not come up also read
+from the environment: `ANOTHERIM_DEBUG_LEVEL` stands in for `--debug-level`
+and `ANOTHERIM_DEBUG_FILE` for `--debug-file` when the command line names
+neither. On macOS:
+
+```sh
+# from a Terminal, for one run
+ANOTHERIM_DEBUG_LEVEL=verbose ANOTHERIM_DEBUG_FILE=~/Desktop/anotherim.log \
+    open -a "another.im"
+# for every launch until logout
+launchctl setenv ANOTHERIM_DEBUG_LEVEL verbose
+launchctl setenv ANOTHERIM_DEBUG_FILE ~/Desktop/anotherim.log
+```
+
+`verbose` is the level at which the connection library itself talks: the
+SRV lookup and its candidates, every address a host resolved to and how each
+TCP connect fared, the STARTTLS upgrade, the resume or the fresh bind, the
+bind's JID and features, the reason a connection ended and how long the next
+wait is. Those lines come out of another-xmpp-session as `log` events, are
+filed by the backend under the object `axs` with the endpoint in front, and
+obey the same level as everything else -- so the Diagnostics card's "Log
+level" and "Write a log file" switches turn them on from inside a running
+window too, with the file's path shown on the card.
+
 ### The webview reaches `https:` for media, and nothing else new
 
 `src-tauri/tauri.conf.json`'s `connect-src` lists `https:`, which it did not
