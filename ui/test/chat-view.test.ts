@@ -17,7 +17,7 @@ import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
-import '../src/views/message-row.js';
+import { failReasonText } from '../src/views/message-row.js';
 import '../src/views/composer.js';
 import '../src/views/overlays.js';
 import { AimChatView } from '../src/views/chat-view.js';
@@ -93,6 +93,43 @@ describe('formatXml', () => {
 });
 
 describe('<aim-message-row> for the chat page', () => {
+    it('says why a send failed under the bubble, with a Retry that asks for the row', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            timestamp: 12,
+            is_outgoing: true,
+            server_status: 'failed',
+            fail_reason: 'encrypt',
+            error: 'No OMEMO keys for two of their devices',
+            encryption: 'omemo',
+        });
+        await el.updateComplete;
+        const line = el.shadowRoot!.querySelector('.failed-line');
+        expect(line?.querySelector('.why')?.textContent).toBe('No OMEMO keys for two of their devices');
+        const asked: number[] = [];
+        el.addEventListener('retry-message', (e) => asked.push((e as CustomEvent<{ ts: number }>).detail.ts));
+        (line!.querySelector('.retry-send') as HTMLButtonElement).click();
+        expect(asked).toEqual([12]);
+    });
+
+    it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
+        expect(failReasonText('encrypt')).toBe('Could not encrypt');
+        expect(failReasonText('policy-violation')).toBe('The server refused it');
+        expect(failReasonText(undefined)).toBe('Not sent');
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 13, is_outgoing: true, server_status: 'failed', fail_reason: 'encrypt' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Could not encrypt');
+        el.message = row({ timestamp: 13, is_outgoing: true, server_status: '' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
+        // The payment chip has the row: no second line for that failure.
+        el.message = row({ timestamp: 13, is_outgoing: true, server_status: 'failed', fail_reason: 'payment-required' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.payment-required')).not.toBeNull();
+    });
+
     it('draws the search marks over the body as sent', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ content: { type: 'text', body: '*say* it loud' } });

@@ -597,6 +597,10 @@ export class AimChatView extends LitElement {
                     @payment-required=${(e: CustomEvent<{ ts: number }>) => this.#paymentRequired(e.detail.ts)}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
+                    @retry-message=${(e: CustomEvent<{ ts: number }>) => {
+                        const m = this.#find(e.detail.ts);
+                        if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
+                    }}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
                 >
                     ${this.#body()}
