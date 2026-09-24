@@ -19,6 +19,16 @@ import {
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
 import { choosePalette, currentPalette, cyclePalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import {
+    WallpaperError,
+    chooseWallpaperImage,
+    clearWallpaperImage,
+    onWallpaperChange,
+    setWallpaperKind,
+    wallpaperImage,
+    wallpaperKind,
+    type Wallpaper,
+} from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -48,6 +58,13 @@ const AUTOFETCH_OPTIONS = [
     { label: t('Everyone'), value: 'everyone' },
     { label: t('Contacts'), value: 'contacts' },
     { label: t('Never'), value: 'never' },
+];
+
+// The chat wallpaper's three kinds, as `AppSettingsPage.qml` names them.
+const WALLPAPER_OPTIONS: ReadonlyArray<{ label: string; value: Wallpaper }> = [
+    { label: t('Pattern'), value: 'pattern' },
+    { label: t('Plain'), value: 'plain' },
+    { label: t('Picture'), value: 'image' },
 ];
 
 const MAX_OPTIONS = [
@@ -118,6 +135,11 @@ export class AimPreferences extends LitElement {
                 --pad: var(--gutter);
             }
 
+            /* The reason a picture was refused, on the row that offered it. */
+            .row.refused .sub {
+                color: var(--negative);
+            }
+
             kbd {
                 font: inherit;
                 font-size: var(--font-size-small);
@@ -132,6 +154,8 @@ export class AimPreferences extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @state() private rev = 0;
+    // Why the last picture was refused, in words; '' after one that was taken.
+    @state() private wallpaperError = '';
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -151,6 +175,7 @@ export class AimPreferences extends LitElement {
             this.store.subscribe(bump),
             this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
             onThemeChange(bump),
+            onWallpaperChange(bump),
         );
     }
 
@@ -198,6 +223,7 @@ export class AimPreferences extends LitElement {
                     onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
                 }),
                 blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+                ...this.#wallpaper(),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -220,6 +246,77 @@ export class AimPreferences extends LitElement {
                 }),
             ],
         );
+    }
+
+    /*
+     * Behind every conversation (`views/chat-view.ts`, `state/wallpaper.ts`):
+     * the pattern in the palette's accent, the palette plain, or a picture.
+     * "Picture" with none chosen yet opens the file input instead; the
+     * input itself is in the card, hidden, since the browser's own chooser
+     * is the only way to a file in either edition.
+     */
+    #wallpaper() {
+        const picture = wallpaperImage();
+        return [
+            choiceRow({
+                title: t('Chat wallpaper'),
+                subtitle: t(
+                    "Behind every conversation in this browser: a pattern in the palette's accent, the palette on its own, or a picture of yours.",
+                ),
+                name: 'wallpaper',
+                options: WALLPAPER_OPTIONS,
+                value: wallpaperKind(),
+                onPick: (v) => (v === 'image' && !picture ? this.#chooseWallpaper() : setWallpaperKind(v)),
+            }),
+            actionRow({
+                title: picture ? t('Change the picture…') : t('Choose a picture…'),
+                subtitle: this.wallpaperError || t('Scaled down and kept in this browser. Cropped to the window.'),
+                cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
+                trailing: { button: t('Choose') },
+                onClick: () => this.#chooseWallpaper(),
+            }),
+            picture
+                ? actionRow({
+                      title: t('Forget the picture'),
+                      cls: 'wallpaper-forget',
+                      trailing: 'none',
+                      onClick: () => clearWallpaperImage(),
+                  })
+                : nothing,
+            html`<input
+                class="sr-only wallpaper-file"
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                tabindex="-1"
+                aria-hidden="true"
+                @change=${this.#wallpaperPicked}
+            />`,
+        ];
+    }
+
+    #chooseWallpaper() {
+        this.renderRoot.querySelector<HTMLInputElement>('input.wallpaper-file')?.click();
+    }
+
+    #wallpaperPicked = async (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        await this.takeWallpaper(file);
+    };
+
+    /** The picture kept, or the refusal said on the row. Public for the tests, which have no file chooser. */
+    async takeWallpaper(file: Blob, encode?: (file: Blob) => Promise<string>) {
+        try {
+            await chooseWallpaperImage(file, encode);
+            this.wallpaperError = '';
+        } catch (err) {
+            this.wallpaperError =
+                err instanceof WallpaperError && err.reason === 'too-large'
+                    ? t('That picture is too large to keep in this browser.')
+                    : t('That picture could not be read.');
+        }
     }
 
     /*

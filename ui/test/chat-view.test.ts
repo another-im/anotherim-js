@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -12,6 +12,7 @@ import { Store } from '../src/state/store.js';
 import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
+import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import '../src/views/features.js';
@@ -19,7 +20,7 @@ import '../src/views/chat-view.js';
 import '../src/views/message-row.js';
 import '../src/views/composer.js';
 import '../src/views/overlays.js';
-import type { AimChatView } from '../src/views/chat-view.js';
+import { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
 const ACC = 'ann@another.im';
@@ -436,5 +437,53 @@ describe('<aim-chat-view> with the store', () => {
         await xml.updateComplete;
         expect(xml.shadowRoot!.textContent).toContain('No stanza recorded for this message.');
         await done();
+    });
+});
+
+describe('the chat wallpaper behind <aim-chat-view>', () => {
+    afterEach(() => {
+        clearWallpaperImage();
+        setWallpaperKind('pattern');
+        document.body.replaceChildren();
+    });
+
+    it('is the pattern by default, follows the pick, and shows a picture as its own background', async () => {
+        const view = await mount(document.createElement('aim-chat-view') as AimChatView);
+        const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
+        // Under everything, in the blank state too, and the pattern is a mask
+        // tinted from the palette rather than a picture of one colour.
+        expect(paper().getAttribute('data-kind')).toBe('pattern');
+        expect(view.shadowRoot!.querySelector('.blank')).not.toBeNull();
+        const css = (AimChatView.styles as unknown as Array<{ cssText: string }>).map((s) => s.cssText).join('\n');
+        expect(css).toContain("[data-kind='pattern']::after");
+        expect(css).toMatch(/mask-image:\s*url\(/);
+        expect(css).toContain('var(--wallpaper-fill)');
+        expect(css).toContain('var(--wallpaper-ink)');
+
+        setWallpaperKind('plain');
+        await view.updateComplete;
+        expect(paper().getAttribute('data-kind')).toBe('plain');
+        expect(paper().getAttribute('style')).toBeNull();
+
+        const url = 'data:image/jpeg;base64,/9j/4AAQ';
+        await chooseWallpaperImage(new Blob(['x']), async () => url);
+        await view.updateComplete;
+        expect(paper().getAttribute('data-kind')).toBe('image');
+        expect(paper().getAttribute('style')).toContain(url);
+
+        // Off the picture, its URL leaves the page with it.
+        setWallpaperKind('pattern');
+        await view.updateComplete;
+        expect(paper().getAttribute('data-kind')).toBe('pattern');
+        expect(paper().getAttribute('style')).toBeNull();
+    });
+
+    it('stops listening once it leaves the page', async () => {
+        const view = await mount(document.createElement('aim-chat-view') as AimChatView);
+        view.remove();
+        const before = view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!.getAttribute('data-kind');
+        setWallpaperKind('plain');
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!.getAttribute('data-kind')).toBe(before);
     });
 });

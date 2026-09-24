@@ -236,6 +236,13 @@ SCREENS = [
         ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
         ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
     ]),
+    ('chat wallpaper', 1100, 720, [
+        OPEN_PAVEL,
+        ('the pattern is behind the conversation by default', f"{CHAT}.querySelector('.wallpaper').dataset.kind === 'pattern'"),
+        ('drawn in the palette\'s fill, under the rows', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const cs = getComputedStyle(p); return cs.backgroundColor === getComputedStyle(document.documentElement).getPropertyValue('--wallpaper-fill').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${{parseInt(r, 16)}}, ${{parseInt(g, 16)}}, ${{parseInt(b, 16)}})`) && cs.zIndex === '-1'; }})()"),
+        ('and its drawing is a mask, tiled', f"(() => {{ const cs = getComputedStyle({CHAT}.querySelector('.wallpaper'), '::after'); const mask = cs.webkitMaskImage || cs.maskImage; return /url\\(/.test(mask) && (cs.webkitMaskSize || cs.maskSize) === '600px 600px'; }})()"),
+        "localStorage.setItem('anotherim.wallpaper', 'plain')",
+    ]),
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),

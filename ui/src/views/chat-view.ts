@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
@@ -10,6 +10,8 @@ import { omemoChats } from '../state/omemo-chat.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
+import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
+import pattern from '../styles/wallpaper-pattern.png';
 import { payments } from '../state/payments.js';
 import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -81,6 +83,45 @@ export class AimChatView extends LitElement {
                 min-height: 0;
                 background:
                     linear-gradient(var(--background), var(--background2));
+                /* The wallpaper sits under the content at z-index -1, which
+                   needs this element to be its stacking context. */
+                isolation: isolate;
+            }
+
+            /*
+             * The wallpaper (state/wallpaper.ts), under everything and out of
+             * the way of the pointer. Plain is the host's own gradient. The
+             * pattern is the drawing tiled in the palette's ink at a low
+             * opacity over its fill; a mask rather than a picture, so the one
+             * drawing is every palette's own wallpaper. A picture fills and
+             * is cropped, as the Qt client's PreserveAspectCrop does.
+             */
+            .wallpaper {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+            }
+            .wallpaper[data-kind='pattern'] {
+                background: var(--wallpaper-fill);
+            }
+            .wallpaper[data-kind='pattern']::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+                background: var(--wallpaper-ink);
+                opacity: 0.08;
+                -webkit-mask-image: url(${unsafeCSS(pattern)});
+                mask-image: url(${unsafeCSS(pattern)});
+                -webkit-mask-size: 600px 600px;
+                mask-size: 600px 600px;
+                -webkit-mask-repeat: repeat;
+                mask-repeat: repeat;
+            }
+            .wallpaper[data-kind='image'] {
+                background-position: center;
+                background-size: cover;
+                background-repeat: no-repeat;
             }
 
             /* A drop anywhere on the page is an attachment, so the whole of it says so. */
@@ -188,6 +229,13 @@ export class AimChatView extends LitElement {
                 color: var(--text-dim);
                 padding: var(--gutter);
                 text-align: center;
+            }
+            /* On a surface pill, as the day breaks are: readable over any wallpaper. */
+            .blank p {
+                margin: 0;
+                padding: 6px 14px;
+                border-radius: 999px;
+                background: var(--surface);
             }
 
             .icon {
@@ -352,10 +400,12 @@ export class AimChatView extends LitElement {
     #composing = '';
 
     #unsubscribe: Array<() => void> = [];
+    #offWallpaper: (() => void) | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
         this.#subscribe();
+        this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
         window.addEventListener('focus', this.#reading);
         document.addEventListener('visibilitychange', this.#reading);
         this.addEventListener('dragover', this.#onDragOver);
@@ -366,6 +416,8 @@ export class AimChatView extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#unsubscribeAll();
+        this.#offWallpaper?.();
+        this.#offWallpaper = null;
         window.removeEventListener('focus', this.#reading);
         document.removeEventListener('visibilitychange', this.#reading);
         this.removeEventListener('dragover', this.#onDragOver);
@@ -484,13 +536,25 @@ export class AimChatView extends LitElement {
         this.#onScroll();
     }
 
+    /** What is behind the conversation; a picture is its own background image. */
+    #wallpaper() {
+        const kind = wallpaperKind();
+        const image = kind === 'image' ? wallpaperImage() : null;
+        return html`<div
+            class="wallpaper"
+            data-kind=${kind}
+            style=${image ? `background-image: url("${image}")` : nothing}
+        ></div>`;
+    }
+
     override render() {
         if (!this.chat) {
-            return html`<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
+            return html`${this.#wallpaper()}<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
         const name = self ? t('Saved messages') : this.chat.name || shortJid(this.chat.jid);
         return html`
+            ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
             ${this.call
                 ? html`<aim-call-card
@@ -625,7 +689,7 @@ export class AimChatView extends LitElement {
         const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
-            return html`<p class="blank">${t('No messages here yet.')}</p>`;
+            return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;
         }
         const store = this.store;
         const chat = this.chat!;

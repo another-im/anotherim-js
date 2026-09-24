@@ -857,6 +857,11 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 - **JS:** partial. JS switches panes on narrow screens (`data-pane`) but has no divider.
 - **Status:** done. `views/pane-divider.ts` sets `--list-width` on the shell (220px to half the window, arrow keys too), remembered in localStorage; hidden at phone width.
 
+### K3. Chat wallpaper — size S
+- **Qt behaviour:** `ChatPage`'s background is `ChatWallpaper.qml`, one of three that `App.wallpaper` (a device setting in preferences.ini, beside the language) names: `pattern`, one drawing (`wallpaper/generate.py`) tiled in the palette's `wallpaperInk` at a low opacity over its `wallpaperFill`, the accent or on a dark palette the wallpaper tinted with it, so the one drawing is every palette's own; `plain`, the gradient the page had before; `image`, a picture copied into the app's data directory and cropped to the page. Three rows on the Appearance card: the kind, "Choose a picture…", "Forget the picture".
+- **Qt files:** `ChatWallpaper.qml`, `backend/Wallpaper.h`, `Theme.qml` (two keys per palette), `AppSettingsPage.qml`.
+- **Status:** done. `state/wallpaper.ts` keeps the kind and the picture in localStorage, as the palette pick is (K1): the picture is this screen's, as the Qt client's is that device's, scaled to 1600 px across and kept as a JPEG data URL so a photo fits in what a browser allows. `views/chat-view.ts` draws it as a layer under the rows, the pattern as a CSS mask (`styles/wallpaper-pattern.png`, the same tile as the Qt client's) over `--wallpaper-fill` in `--wallpaper-ink`, the two tokens `styles/theme.css` carries per palette. The rows are in `views/preferences.ts`; the picture comes through a hidden file input, the only chooser either edition has.
+
 ---
 
 ## L. Keyboard shortcuts — size S
