@@ -19,10 +19,13 @@ NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.sp
 PYTHON   ?= python3
 PORT     ?= 8099
 
+# another-tacky sits beside this checkout; the Tcl C extensions, the FFI
+# crate and the ratchet live inside it since 2026-09-24 (the crates in its
+# Cargo workspace, another-tacky/Cargo.toml).
 TACKY    ?= ../../another-tacky
-ATCL     ?= ../../another-tcl-libs
-FFI      ?= ../../another-xmpp-ffi
-OMEMO    ?= ../../another-omemo
+ATCL     ?= $(TACKY)/another-tcl-libs
+FFI      ?= $(TACKY)/another-xmpp-ffi
+OMEMO    ?= $(TACKY)/another-omemo
 CARGO    ?= cargo
 # Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
@@ -64,15 +67,15 @@ FS       := $(BUILD)/fs
 # shell's embed test are host binaries and must come from the same Rust as
 # libtacky.a, or two standard libraries meet in one link. Everything lands
 # where cargo puts it -- under $CARGO_TARGET_DIR when the caller set one, else
-# in the workspace's and the peer's own target/.
+# in the workspace's (another-tacky/target) and the peer's own target/.
 RUST_TGT := wasm32-unknown-emscripten
 WASM_CARGO      ?= $(CARGO)
 WASM_RUSTC      ?=
-WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),../../target)
+WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
-RUST_SRCS := $(shell find $(FFI)/src ../../another-persistent-storage/src \
-                          ../../another-xmpp-session/src -name '*.rs' 2>/dev/null)
+RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/another-persistent-storage/src \
+                          $(TACKY)/another-xmpp-session/src -name '*.rs' 2>/dev/null)
 PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),peer/target)/debug/fakepeer
 
 # ---------------------------------------------------------------------------

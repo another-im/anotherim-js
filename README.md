@@ -280,9 +280,10 @@ src-tauri/              the desktop shell
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
 worker/                 the browser backend
-  (../../another-tcl-libs/tclemnotify/  the Tcl notifier for Emscripten:
-                        sleep instead of select -- ours, but not this
-                        client's, so it lives with the other Tcl C code)
+  (../../another-tacky/another-tcl-libs/tclemnotify/
+                        the Tcl notifier for Emscripten: sleep instead of
+                        select -- ours, but not this client's, so it lives
+                        with the other Tcl C code, inside another-tacky)
   src/spike.c           the event-loop exit test's C half
   src/tclboot.c         the same interpreter, with its script library, for
                         the tests to poke at
