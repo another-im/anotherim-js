@@ -5,6 +5,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "types": ["vite/client"],
+    // The language packs (src/i18n/*.json) are imported.
+    "resolveJsonModule": true,
 
     "strict": true,
     "noUnusedLocals": true,

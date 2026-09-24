@@ -11,6 +11,7 @@ import type {
 } from '../protocol/model.js';
 import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
+import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
 import { Avatars } from './avatars.js';
 import { Settings } from './settings.js';
@@ -117,7 +118,7 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  * Said in the chat when a call is asked of a peer whose entry is not
  * `callable` (`CallsModel::startFailed`'s slot, drawn as the call notice).
  */
-export const CANNOT_CALL = 'This contact cannot take a call right now.';
+export const CANNOT_CALL = t('This contact cannot take a call right now.');
 
 /** The TCP endpoint the sign-in sheet may name beside the JID (see `Store.signIn`). */
 export interface SignInServer {

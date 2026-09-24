@@ -7,6 +7,7 @@
  * Keep this file in step with that table. Where a type here is wider than the
  * table (an unknown-but-present field), it is marked.
  */
+import { t, tn } from '../i18n/index.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -239,7 +240,7 @@ export function messageAttachments(m: Message): Attachment[] {
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
-    if (m.retracted) text = 'Message deleted';
+    if (m.retracted) text = t('Message deleted');
     else if (call) text = callPreview(call);
     else {
         text = messageBody(m);
@@ -248,29 +249,29 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     text = text.replace(/\s+/g, ' ').trim();
     // A forward is marked before the cut, so the mark survives it. Words
     // rather than an arrow glyph, for the same reason the icons are SVG.
-    if (text && !call && !m.retracted && (m.forward_author || m.forward_from)) text = `Forwarded: ${text}`;
+    if (text && !call && !m.retracted && (m.forward_author || m.forward_from)) text = t('Forwarded: {text}', { text });
     if ([...text].length > limit) text = [...text].slice(0, limit - 1).join('') + '\u2026';
     // A call is not said by anyone; the row's name already says who with.
     let who = '';
     if (!call) {
-        if (m.is_outgoing) who = 'You';
+        if (m.is_outgoing) who = t('You');
         else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
     }
-    return who && text ? `${who}: ${text}` : text;
+    return who && text ? t('{who}: {text}', { who, text }) : text;
 }
 
 /** A caption-less attachment list: "Photo", the file's name, or a count. */
 export function attachmentPreview(attachments: Attachment[]): string {
     if (attachments.length === 0) return '';
-    if (attachments.length > 1) return `${attachments.length} attachments`;
+    if (attachments.length > 1) return tn('{n} attachment', '{n} attachments', attachments.length);
     const att = attachments[0]!;
     // A note is named for what it is, never for the file behind it: its
     // name is a timestamp the recorder made up.
-    if (att.kind === 'voice') return 'Voice message';
-    if (att.kind === 'video_note') return 'Video message';
-    if (att.webxdc) return `App: ${att.name || 'app'}`;
-    if (att.type === 'image') return 'Photo';
-    return att.name || 'File';
+    if (att.kind === 'voice') return t('Voice message');
+    if (att.kind === 'video_note') return t('Video message');
+    if (att.webxdc) return t('App: {name}', { name: att.name || t('app') });
+    if (att.type === 'image') return t('Photo');
+    return att.name || t('File');
 }
 
 /** How a logged call went, in the words `<aim-call-log-row>` uses, short. */
@@ -278,17 +279,17 @@ function callPreview(call: CallLog): string {
     const glyph = call.video ? '\u{1f4f9}' : '\u260e';
     switch (call.state) {
         case 'missed':
-            return `${glyph} Missed call`;
+            return `${glyph} ${t('Missed call')}`;
         case 'unanswered':
-            return `${glyph} No answer`;
+            return `${glyph} ${t('No answer')}`;
         case 'declined':
-            return `${glyph} ${call.direction === 'out' ? 'Call declined by contact' : 'Call declined'}`;
+            return `${glyph} ${call.direction === 'out' ? t('Call declined by contact') : t('Call declined')}`;
         case 'failed':
-            return `${glyph} Call failed`;
+            return `${glyph} ${t('Call failed')}`;
         case 'other_device':
-            return `${glyph} Answered on another device`;
+            return `${glyph} ${t('Answered on another device')}`;
         default:
-            return `${glyph} ${call.direction === 'out' ? 'Outgoing call' : 'Incoming call'}`;
+            return `${glyph} ${call.direction === 'out' ? t('Outgoing call') : t('Incoming call')}`;
     }
 }
 

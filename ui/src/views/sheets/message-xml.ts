@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { registerSheet } from './registry.js';
+import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
 /**
@@ -108,16 +109,16 @@ export class AimMessageXml extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading="Message XML">
-            <p class="note">tacky's stored record, not the wire</p>
+        return html`<aim-sheet heading=${t('Message XML')}>
+            <p class="note">${t("tacky's stored record, not the wire")}</p>
             ${this.xml === null
-                ? html`<p class="dim">Reading…</p>`
+                ? html`<p class="dim">${t('Reading…')}</p>`
                 : this.xml
                   ? html`<pre>${this.xml}</pre>`
-                  : html`<p class="dim">No stanza recorded for this message.</p>`}
+                  : html`<p class="dim">${t('No stanza recorded for this message.')}</p>`}
             ${this.xml
                 ? html`<button slot="actions" class="btn" @click=${() => void this.store.ui.copy(this.xml ?? '')}>
-                      Copy
+                      ${t('Copy')}
                   </button>`
                 : nothing}
         </aim-sheet>`;

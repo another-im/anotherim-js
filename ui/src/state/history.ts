@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -340,7 +341,7 @@ export class ChatHistory {
         this.#failed.add(dir);
         const why = err instanceof Error ? err.message : String(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
-        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || 'Could not load' });
+        if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || t('Could not load') });
         this.#syncLoading();
     }
 

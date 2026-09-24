@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
 import { currentPalette, followsSystem, followSystem, systemPalette } from '../src/state/theme.js';
+import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
@@ -185,6 +186,49 @@ describe('the preferences sheet', () => {
         action().click();
         await wait(50);
         expect(store.state.storageStatus).toBe('plaintext');
+        await backend.stop();
+    });
+});
+
+describe('the language row', () => {
+    afterEach(() => localStorage.removeItem(LANGUAGE_KEY));
+
+    it('offers System default and the seven languages named in themselves; a pick is kept in this browser and reloads the page', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const select = root.querySelector<HTMLSelectElement>('.appearance select[data-group="language"]')!;
+        expect([...select.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
+            'System default',
+            'English',
+            'Eesti',
+            'Latviešu',
+            'Lietuvių',
+            'Українська',
+            'Русский',
+            'Suomi',
+        ]);
+        expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe('');
+        expect(root.querySelector('.appearance .choice .sub')?.textContent).toContain('System default is English');
+
+        const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
+        try {
+            select.value = 'et';
+            select.dispatchEvent(new Event('change'));
+            expect(localStorage.getItem(LANGUAGE_KEY)).toBe('et');
+            expect(reload).toHaveBeenCalledTimes(1);
+            // Picking what is already in force does nothing.
+            select.value = 'et';
+            select.dispatchEvent(new Event('change'));
+            expect(reload).toHaveBeenCalledTimes(1);
+            select.value = '';
+            select.dispatchEvent(new Event('change'));
+            expect(localStorage.getItem(LANGUAGE_KEY)).toBeNull();
+            expect(reload).toHaveBeenCalledTimes(2);
+        } finally {
+            reload.mockRestore();
+        }
         await backend.stop();
     });
 });

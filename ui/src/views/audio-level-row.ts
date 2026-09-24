@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { DeviceOption } from '../state/call-devices.js';
+import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icons.js';
@@ -141,12 +142,12 @@ export class AimAudioLevelRow extends LitElement {
             ${this.mutable
                 ? html`<button
                       class="mute ${this.muted ? 'mute--off' : ''}"
-                      title=${this.muted ? `Unmute ${this.label}` : `Mute ${this.label}`}
+                      title=${this.muted ? t('Unmute {label}', { label: this.label }) : t('Mute {label}', { label: this.label })}
                       aria-pressed=${this.muted ? 'true' : 'false'}
                       @click=${() => this.#fire('mute-toggled', { muted: !this.muted })}
                   >
                       ${icon(this.muted ? this.mutedIcon : this.liveIcon)}<span class="sr-only"
-                          >${this.muted ? `Unmute ${this.label}` : `Mute ${this.label}`}</span
+                          >${this.muted ? t('Unmute {label}', { label: this.label }) : t('Mute {label}', { label: this.label })}</span
                       >
                   </button>`
                 : html`<span class="glyph" aria-hidden="true">${icon(this.liveIcon)}</span>`}
@@ -157,7 +158,7 @@ export class AimAudioLevelRow extends LitElement {
                       min="0"
                       max="1"
                       step="0.01"
-                      aria-label=${`${this.label} volume`}
+                      aria-label=${t('{label} volume', { label: this.label })}
                       .value=${String(this.volume)}
                       @input=${(e: Event) =>
                           this.#fire('volume-picked', { volume: Number((e.target as HTMLInputElement).value) })}
@@ -179,12 +180,12 @@ export class AimAudioLevelRow extends LitElement {
         // so the select does not silently claim "System default".
         const known = this.deviceId === '' || this.devices.some((d) => d.id === this.deviceId);
         return html`<select
-            aria-label=${`Choose ${this.label}`}
+            aria-label=${t('Choose {label}', { label: this.label })}
             @change=${(e: Event) => this.#fire('device-picked', { id: (e.target as HTMLSelectElement).value })}
         >
-            <option value="" ?selected=${this.deviceId === ''}>System default</option>
+            <option value="" ?selected=${this.deviceId === ''}>${t('System default')}</option>
             ${this.devices.map((d) => html`<option value=${d.id} ?selected=${d.id === this.deviceId}>${d.name}</option>`)}
-            ${known ? nothing : html`<option value=${this.deviceId} selected>Unavailable device</option>`}
+            ${known ? nothing : html`<option value=${this.deviceId} selected>${t('Unavailable device')}</option>`}
         </select>`;
     }
 

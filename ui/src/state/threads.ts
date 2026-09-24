@@ -5,6 +5,7 @@ import { ChatHistory } from './history.js';
 import type { ReplyTarget } from './drafts.js';
 import { label } from './drafts.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 
 /**
  * XEP-0201 threads (THREADS.md §4): the open chat's list of threads, and the
@@ -146,11 +147,11 @@ export class Threads {
         try {
             id = await this.#store.api.messageThreadId(acc, jid, m.timestamp);
         } catch (err) {
-            this.#store.ui.toast(err instanceof Error ? err.message : 'Could not open the thread');
+            this.#store.ui.toast(err instanceof Error ? err.message : t('Could not open the thread'));
             return;
         }
         if (!id?.thread) {
-            this.#store.ui.toast('This message has no id yet, so it cannot open a thread.');
+            this.#store.ui.toast(t('This message has no id yet, so it cannot open a thread.'));
             return;
         }
         this.openPane(id.thread, id.parent ?? '', m);

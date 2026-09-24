@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { formValues, type WireForm } from './forms.js';
 import { reason } from './reason.js';
+import { t } from '../i18n/index.js';
 
 export interface AdhocNote {
     /** `info`, `warn` or `error`. */
@@ -127,7 +128,7 @@ export class AdhocCommand {
 
     #send(action: string, answers: Record<string, string[]> | null): void {
         if (!this.#acc || !this.#service) {
-            this.#patch({ error: 'Not connected.' });
+            this.#patch({ error: t('Not connected.') });
             return;
         }
         if (this.#stepping) return;
@@ -217,13 +218,13 @@ function commandsOf(v: JsonValue): Array<{ node: string; name: string }> {
 export function actionLabel(action: string): string {
     switch (action) {
         case 'next':
-            return 'Next';
+            return t('Next');
         case 'prev':
-            return 'Back';
+            return t('Back');
         case 'complete':
-            return 'Finish';
+            return t('Finish');
         case 'execute':
-            return 'Run';
+            return t('Run');
         default:
             return action;
     }

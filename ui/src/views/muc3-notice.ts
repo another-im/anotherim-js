@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { muc3Channels } from '../state/muc3-channel.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 import { SEMI_NOTICE } from './muc3-details.js';
 
 /**
@@ -110,7 +111,7 @@ export class AimMuc3Notice extends LitElement {
             ? html`<p class="line semi" role="note">${icon('lockOpen', 16)}<span>${SEMI_NOTICE}</span></p>`
             : nothing}
         ${notice
-            ? html`<button class="line event" role="status" title="Dismiss" @click=${() => channels.dismiss(this.acc, chat.jid)}>
+            ? html`<button class="line event" role="status" title=${t('Dismiss')} @click=${() => channels.dismiss(this.acc, chat.jid)}>
                   <span>${notice.text}</span>
               </button>`
             : nothing}`;

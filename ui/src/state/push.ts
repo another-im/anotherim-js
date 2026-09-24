@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { keystore as idbKeystore, tagFor, type PushRecord } from '../push/keystore.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -157,11 +158,11 @@ export class Push {
     }
 
     async #register(acc: string): Promise<void> {
-        this.#account(acc, 'working', 'Looking for a push service…');
+        this.#account(acc, 'working', t('Looking for a push service…'));
         try {
             const service = await this.#findService(acc);
             if (!service) {
-                this.#account(acc, 'no-service', 'This server offers no web push service.');
+                this.#account(acc, 'no-service', t('This server offers no web push service.'));
                 return;
             }
             const { key, module } = await this.#vapidKey(acc, service);
@@ -196,7 +197,7 @@ export class Push {
             if (rec.publicKey) options.fpushEncryptionPublicKey = rec.publicKey;
             await this.#store.backend.request('push', 'setTarget', { acc, serviceJid: service, node, options });
             await this.#env.keystore.put({ ...rec, node, service });
-            this.#account(acc, 'on', rec.publicKey ? '' : 'This browser cannot open sealed summaries; notifications will not say who wrote.');
+            this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'));
         } catch (err) {
             this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
         }

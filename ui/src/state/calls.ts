@@ -2,6 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { BackendError } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Calls, and the peer connection behind each one.
@@ -190,7 +191,7 @@ export class Calls {
             // The backend's own words, as `startFailed` carries them, without
             // the `calls.start:` the request layer puts in front for the console.
             const why = err instanceof BackendError ? message(err).replace(/^calls\.start: /, '') : message(err);
-            this.notice(acc, peer, why || 'The call could not be started.');
+            this.notice(acc, peer, why || t('The call could not be started.'));
             return null;
         }
     }
@@ -304,7 +305,7 @@ export class Calls {
             this.#enqueue(sid, async () => {
                 const sender = peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind);
                 if (!sender?.replaceTrack) {
-                    this.#update(sid, (c) => ({ ...c, warning: 'The new device is used from the next call.' }));
+                    this.#update(sid, (c) => ({ ...c, warning: t('The new device is used from the next call.') }));
                     return;
                 }
                 let fresh: MediaStream;
@@ -621,24 +622,27 @@ export class Calls {
  */
 export function mediaErrorText(err: unknown, video: boolean): string {
     const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
-    const what = video ? 'camera or microphone' : 'microphone';
     switch (name) {
         case 'NotAllowedError':
         case 'PermissionDeniedError':
         case 'SecurityError':
-            return video ? 'Camera or microphone access is off for another.im.' : 'Microphone access is off for another.im.';
+            return video ? t('Camera or microphone access is off for another.im.') : t('Microphone access is off for another.im.');
         case 'NotFoundError':
         case 'DevicesNotFoundError':
-            return `No ${what} was found.`;
+            return video ? t('No camera or microphone was found.') : t('No microphone was found.');
         case 'NotReadableError':
         case 'TrackStartError':
-            return `The ${what} is in use by another application.`;
+            return video ? t('The camera or microphone is in use by another application.') : t('The microphone is in use by another application.');
         case 'OverconstrainedError':
-            return `The chosen ${what} is not available.`;
+            return video ? t('The chosen camera or microphone is not available.') : t('The chosen microphone is not available.');
         case 'NoMediaDevices':
-            return `This page cannot reach the ${what}: it is not served over HTTPS.`;
+            return video
+                ? t('This page cannot reach the camera or microphone: it is not served over HTTPS.')
+                : t('This page cannot reach the microphone: it is not served over HTTPS.');
         default:
-            return `${what} unavailable: ${message(err)}`;
+            return video
+                ? t('camera or microphone unavailable: {why}', { why: message(err) })
+                : t('microphone unavailable: {why}', { why: message(err) });
     }
 }
 

@@ -45,6 +45,9 @@ Rules the port keeps:
   backend (`protocol/mock/`) answers what the dev server needs.
 - The frames are the Qt client's, byte for byte. When this file and the C++
   disagree, the C++ wins and this file is fixed.
+- Every string a person reads goes through `t()` / `tn()` from
+  `src/i18n/index.ts`, and stays English in the source; `docs/i18n.md` says
+  what to wrap, what not to, and how the catalogues are checked.
 
 ## What the Qt client does, and the frames
 

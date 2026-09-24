@@ -9,6 +9,7 @@ import { QUICK_REACTIONS, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
 import { shortJid } from './format.js';
+import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './composer.js';
@@ -211,11 +212,11 @@ export class AimThreadPane extends LitElement {
         const root = pane.root;
         return html`
             <header>
-                <button class="icon-btn" title="Back to the chat" aria-label="Back to the chat" @click=${() => th.close()}>
+                <button class="icon-btn" title=${t('Back to the chat')} aria-label=${t('Back to the chat')} @click=${() => th.close()}>
                     ${icon('arrowBack', 22)}
                 </button>
                 <span class="who">
-                    <span class="name">Thread</span>
+                    <span class="name">${t('Thread')}</span>
                     <span class="subject">${this.chatName || shortJid(pane.jid)}</span>
                 </span>
             </header>
@@ -243,7 +244,7 @@ export class AimThreadPane extends LitElement {
                 ${this.#rows(pane, names)}
             </div>
             <aim-composer
-                .placeholder=${'Reply in thread'}
+                .placeholder=${t('Reply in thread')}
                 .value=${th.text}
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
@@ -259,7 +260,7 @@ export class AimThreadPane extends LitElement {
         const list = this.hist?.messages ?? [];
         if (!list.length) {
             if (this.hist?.loadingOlder) return nothing;
-            return html`<p class="blank">No replies in this thread yet.</p>`;
+            return html`<p class="blank">${t('No replies in this thread yet.')}</p>`;
         }
         const rootTs = pane.root?.timestamp ?? 0;
         return list.map((m, i) => {
@@ -282,7 +283,7 @@ export class AimThreadPane extends LitElement {
     }
 
     #author(m: Message, names: Record<string, string>): string {
-        if (m.is_outgoing) return 'You';
+        if (m.is_outgoing) return t('You');
         const from = m.from_jid ?? '';
         return names[from] || m.nick || from.split('/').pop() || from;
     }
@@ -290,16 +291,16 @@ export class AimThreadPane extends LitElement {
     #replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === acc) return 'You';
+        if (!jid || jid === acc) return t('You');
         return names[jid] || jid;
     }
 
     #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {
         const r = this.store ? threads(this.store).reply : null;
         if (!r) return null;
-        let who = 'You';
+        let who = t('You');
         if (!r.outgoing) who = names[r.author] || r.author.split('/').pop() || shortJid(pane.jid);
-        return { title: `Reply to ${who}`, body: r.body.split('\n')[0] ?? '', cancel: 'Cancel reply' };
+        return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 
     #find(ts: number): Message | undefined {
@@ -325,18 +326,18 @@ export class AimThreadPane extends LitElement {
             x: e.detail.x,
             y: e.detail.y,
             items: [
-                ...(live ? [{ label: 'Reply', icon: 'reply', run: () => th.replyTo(m) }] : []),
+                ...(live ? [{ label: t('Reply'), icon: 'reply', run: () => th.replyTo(m) }] : []),
                 ...(live
                     ? [
                           {
-                              label: 'Forward…',
+                              label: t('Forward…'),
                               icon: 'send',
                               run: () => store.ui.open('forward', { acc: pane.acc, chat: pane.jid, timestamp: m.timestamp }),
                           },
-                          { label: 'Copy', icon: 'contentCopy', run: () => void store.ui.copy(label(m)) },
+                          { label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(label(m)) },
                       ]
                     : []),
-                { label: 'View XML', icon: 'code', separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
+                { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
             ],
             quick: live
                 ? {

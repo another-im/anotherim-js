@@ -6,6 +6,7 @@ import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Notifications and push, per browser: whether this browser may show
@@ -22,13 +23,13 @@ export function pushOf(store: Store): Push {
 }
 
 const STATUS: Record<PushStatus, string> = {
-    unsupported: 'Not available in this browser',
-    denied: 'Blocked in the browser',
-    off: 'Off',
-    'no-service': 'Not offered by this server',
-    working: 'Setting up…',
-    on: 'On',
-    error: 'Failed',
+    unsupported: t('Not available in this browser'),
+    denied: t('Blocked in the browser'),
+    off: t('Off'),
+    'no-service': t('Not offered by this server'),
+    working: t('Setting up…'),
+    on: t('On'),
+    error: t('Failed'),
 };
 
 @customElement('aim-notifications-sheet')
@@ -123,7 +124,7 @@ export class AimNotificationsSheet extends LitElement {
 
     override render() {
         const desktop = TauriTransport.available();
-        return html`<aim-sheet heading="Notifications">
+        return html`<aim-sheet heading=${t('Notifications')}>
             ${desktop ? this.#desktop() : nothing}
             ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
         </aim-sheet>`;
@@ -132,8 +133,9 @@ export class AimNotificationsSheet extends LitElement {
     #desktop() {
         return html`<section>
             <p>
-                New messages are announced by your desktop while another.im is running, one notice per
-                conversation, and withdrawn once you have read them here or on another device.
+                ${t(
+                    'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
+                )}
             </p>
         </section>`;
     }
@@ -141,10 +143,11 @@ export class AimNotificationsSheet extends LitElement {
     /** The desktop without a UnifiedPush distributor: nothing wakes a closed app. */
     #noDistributor() {
         return html`<section>
-            <h3>While another.im is closed</h3>
+            <h3>${t('While another.im is closed')}</h3>
             <p>
-                To hear about messages while the app is closed, install a UnifiedPush distributor — KUnifiedPush on
-                KDE, or ntfy — and open this again.
+                ${t(
+                    'To hear about messages while the app is closed, install a UnifiedPush distributor — KUnifiedPush on KDE, or ntfy — and open this again.',
+                )}
             </p>
         </section>`;
     }
@@ -155,40 +158,41 @@ export class AimNotificationsSheet extends LitElement {
         if (p.permission === 'unsupported') {
             return html`<section>
                 <p>
-                    This browser cannot show notifications for another.im${window.isSecureContext
-                        ? ''
-                        : ' on a page that is not served over https'}.
+                    ${window.isSecureContext
+                        ? t('This browser cannot show notifications for another.im.')
+                        : t('This browser cannot show notifications for another.im on a page that is not served over https.')}
                 </p>
             </section>`;
         }
         return html`<section>
-                <h3>${TauriTransport.available() ? 'This device' : 'This browser'}</h3>
+                <h3>${TauriTransport.available() ? t('This device') : t('This browser')}</h3>
                 ${p.permission === 'denied'
                     ? html`<p>
-                          Notifications are blocked for this site. Allow them in the browser's site settings,
-                          then come back here.
+                          ${t(
+                              "Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.",
+                          )}
                       </p>`
                     : p.enabled && p.permission === 'granted'
                       ? html`<p>
-                                New messages are announced while this page is open, and — where the server offers
-                                it — while it is closed. Summaries are sealed to this browser: neither the push
-                                service nor the browser's vendor can read them.
+                                ${t(
+                                    "New messages are announced while this page is open, and — where the server offers it — while it is closed. Summaries are sealed to this browser: neither the push service nor the browser's vendor can read them.",
+                                )}
                             </p>
                             <div class="row">
                                 <button class="btn btn--quiet" @click=${() => void pushOf(this.store).disable()}>
-                                    Turn off
+                                    ${t('Turn off')}
                                 </button>
                             </div>`
-                      : html`<p>Be told about new messages, including while this page is closed.</p>
+                      : html`<p>${t('Be told about new messages, including while this page is closed.')}</p>
                             <div class="row">
                                 <button class="btn" @click=${() => void pushOf(this.store).enable(accounts)}>
-                                    Turn on notifications
+                                    ${t('Turn on notifications')}
                                 </button>
                             </div>`}
             </section>
             ${p.enabled && accounts.length
                 ? html`<section>
-                      <h3>While this page is closed</h3>
+                      <h3>${t('While this page is closed')}</h3>
                       <ul>
                           ${accounts.map((acc) => {
                               const a = p.accounts[acc] ?? { status: 'off' as const, detail: '' };
@@ -199,7 +203,7 @@ export class AimNotificationsSheet extends LitElement {
                                   <span class="status status--${a.status}">${STATUS[a.status]}</span>
                                   ${a.status === 'error' || a.status === 'no-service'
                                       ? html`<button class="btn btn--quiet" @click=${() => void pushOf(this.store).register(acc)}>
-                                            Retry
+                                            ${t('Retry')}
                                         </button>`
                                       : nothing}
                               </li>`;
@@ -213,7 +217,7 @@ export class AimNotificationsSheet extends LitElement {
 registerSheet('notifications', (_props, { store }) => html`<aim-notifications-sheet .store=${store}></aim-notifications-sheet>`);
 
 contribute('app', 60, (_ctx, store) => [
-    { label: 'Notifications…', icon: 'volumeUp', run: () => store.ui.open('notifications') },
+    { label: t('Notifications…'), icon: 'volumeUp', run: () => store.ui.open('notifications') },
 ]);
 
 declare global {

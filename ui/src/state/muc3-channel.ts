@@ -1,4 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
+import { formatLocale, t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { roomOf } from './chat-actions.js';
@@ -145,10 +146,10 @@ export function memberCaps(me: Pick<ChannelMember, 'id' | 'affiliation' | 'role'
 export type ExpiryChoice = '1h' | '1d' | '1w' | 'forever';
 
 export const EXPIRY_CHOICES: Array<[ExpiryChoice, string]> = [
-    ['1h', '1 hour'],
-    ['1d', '1 day'],
-    ['1w', '1 week'],
-    ['forever', 'Forever'],
+    ['1h', t('1 hour')],
+    ['1d', t('1 day')],
+    ['1w', t('1 week')],
+    ['forever', t('Forever')],
 ];
 
 const EXPIRY_MS: Record<Exclude<ExpiryChoice, 'forever'>, number> = {
@@ -171,26 +172,33 @@ export function expiresFrom(choice: ExpiryChoice, now = Date.now()): string {
 export function eventText(e: ChannelEvent, nickOf: (target: string) => string = (t) => t): string {
     const who = nickOf(e.target_jid || e.target);
     const by = e.actor ? nickOf(e.actor) : '';
-    const until = e.expires ? ` until ${new Date(e.expires).toLocaleString()}` : '';
+    // The optional tails travel as placeholders, each with its own leading
+    // space when present, so one sentence covers a line with or without them.
+    const until = e.expires ? ' ' + t('until {when}', { when: new Date(e.expires).toLocaleString(formatLocale()) }) : '';
     const because = e.reason ? ` (${e.reason})` : '';
+    const actor = by || t('The channel');
+    const p = { who, by: actor, until, because };
     switch (e.kind) {
         case 'role':
-            if (e.value === 'visitor') return `${by || 'The channel'} muted ${who}${until}${because}`;
-            if (e.value === 'moderator') return `${by || 'The channel'} made ${who} a moderator${until}${because}`;
-            return `${who} may speak again${by ? ` (${by})` : ''}`;
+            if (e.value === 'visitor') return t('{by} muted {who}{until}{because}', p);
+            if (e.value === 'moderator') return t('{by} made {who} a moderator{until}{because}', p);
+            return by ? t('{who} may speak again ({by})', { who, by }) : t('{who} may speak again', { who });
         case 'affiliation':
-            if (e.value === 'outcast') return `${by || 'The channel'} banned ${who}${until}${because}`;
-            if (e.value === 'none') return `${by || 'The channel'} removed ${who}${because}`;
-            if (e.value === 'owner' || e.value === 'admin') return `${by || 'The channel'} made ${who} an ${e.value}${until}`;
-            return `${by || 'The channel'} made ${who} a member${until}`;
+            if (e.value === 'outcast') return t('{by} banned {who}{until}{because}', p);
+            if (e.value === 'none') return t('{by} removed {who}{because}', p);
+            if (e.value === 'owner') return t('{by} made {who} an owner{until}', p);
+            if (e.value === 'admin') return t('{by} made {who} an admin{until}', p);
+            return t('{by} made {who} a member{until}', p);
         case 'nick':
-            return `${who} is now known as ${e.value}`;
+            return t('{who} is now known as {nick}', { who, nick: e.value });
         case 'subject':
-            return e.value ? `${by || who} set the subject: ${e.value}` : `${by || who} cleared the subject`;
+            return e.value
+                ? t('{by} set the subject: {subject}', { by: by || who, subject: e.value })
+                : t('{by} cleared the subject', { by: by || who });
         case 'join':
-            return `${who} joined`;
+            return t('{who} joined', { who });
         case 'leave':
-            return `${who} left`;
+            return t('{who} left', { who });
         default:
             return e.body || `${e.kind}: ${who}`;
     }
@@ -398,48 +406,48 @@ export class Muc3Channel {
      * a service that refuses is heard.
      */
     refreshInfo(): void {
-        this.#action('Refresh', 'refreshInfo', {});
+        this.#action(t('Refresh'), 'refreshInfo', {});
     }
 
     refreshMembers(): void {
-        this.#action('Refresh', 'refreshMembers', {});
+        this.#action(t('Refresh'), 'refreshMembers', {});
     }
 
     // -- moderation (§7), every one a request ------------------------------
 
     setRole(target: string, value: 'moderator' | 'participant' | 'visitor', opts: ModerationOptions = {}): void {
-        if (target) this.#action('Role change', 'role', { target, value, ...this.#moderation(opts) });
+        if (target) this.#action(t('Role change'), 'role', { target, value, ...this.#moderation(opts) });
     }
 
     setAffiliation(target: string, value: 'owner' | 'admin' | 'member' | 'none' | 'outcast', opts: ModerationOptions = {}): void {
-        if (target) this.#action('Affiliation change', 'affiliation', { target, value, ...this.#moderation(opts) });
+        if (target) this.#action(t('Affiliation change'), 'affiliation', { target, value, ...this.#moderation(opts) });
     }
 
     /** `outcast`, for as long as `expires` says (§7.1). */
     ban(target: string, opts: ModerationOptions = {}): void {
-        if (target) this.#action('Ban', 'affiliation', { target, value: 'outcast', ...this.#moderation(opts) });
+        if (target) this.#action(t('Ban'), 'affiliation', { target, value: 'outcast', ...this.#moderation(opts) });
     }
 
     /** A mute is `role=visitor` with an expiry; there is no separate verb (§7.2). */
     mute(target: string, expires: string, why = ''): void {
-        if (target) this.#action('Mute', 'role', { target, value: 'visitor', ...this.#moderation({ expires, reason: why }) });
+        if (target) this.#action(t('Mute'), 'role', { target, value: 'visitor', ...this.#moderation({ expires, reason: why }) });
     }
 
     /** Back to the role their affiliation gives them by default. */
     unmute(target: string, affiliation = 'member'): void {
-        if (target) this.#action('Unmute', 'role', { target, value: defaultRole(affiliation) });
+        if (target) this.#action(t('Unmute'), 'role', { target, value: defaultRole(affiliation) });
     }
 
     invite(to: string, why = ''): void {
-        if (to) this.#action('Invite', 'invite', { to, ...(why ? { reason: why } : {}) });
+        if (to) this.#action(t('Invite'), 'invite', { to, ...(why ? { reason: why } : {}) });
     }
 
     setSubject(subject: string): void {
-        this.#action('Subject change', 'subject', { subject });
+        this.#action(t('Subject change'), 'subject', { subject });
     }
 
     changeNick(nick: string): void {
-        if (nick) this.#action('Nickname change', 'nick', { nick });
+        if (nick) this.#action(t('Nickname change'), 'nick', { nick });
     }
 
     /** Who a PID is (§5.5.3): moderators only; the refusal is the promise's rejection, in the backend's words. */
@@ -453,7 +461,7 @@ export class Muc3Channel {
     }
 
     leave(): void {
-        this.#action('Leave', 'leave', {});
+        this.#action(t('Leave'), 'leave', {});
     }
 
     /** The owner form (XEP-0045 `muc#owner`, as `muc configGet` serves it), as a wire form. */

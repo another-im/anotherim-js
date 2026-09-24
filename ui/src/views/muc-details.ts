@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t, tn } from '../i18n/index.js';
 import type { Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -25,35 +26,35 @@ import './sheet.js';
  * them: the model speaks XMPP's terms, and this is where they are read aloud.
  */
 const GROUP_LABEL: Record<OccupantGroup, string> = {
-    moderator: 'Moderators',
-    participant: 'Participants',
-    visitor: 'Visitors',
-    other: 'Others',
+    moderator: t('Moderators'),
+    participant: t('Participants'),
+    visitor: t('Visitors'),
+    other: t('Others'),
 };
 
 export function roleLabel(role = ''): string {
     switch (role) {
         case 'moderator':
-            return 'Moderator';
+            return t('Moderator');
         case 'participant':
-            return 'Participant';
+            return t('Participant');
         case 'visitor':
-            return 'Visitor';
+            return t('Visitor');
         default:
-            return 'No role';
+            return t('No role');
     }
 }
 
 export function affiliationLabel(affiliation = ''): string {
     switch (affiliation) {
         case 'owner':
-            return 'Owner';
+            return t('Owner');
         case 'admin':
-            return 'Admin';
+            return t('Admin');
         case 'member':
-            return 'Member';
+            return t('Member');
         case 'outcast':
-            return 'Banned';
+            return t('Banned');
         default:
             return '';
     }
@@ -62,13 +63,13 @@ export function affiliationLabel(affiliation = ''): string {
 export function showLabel(show = ''): string {
     switch (show) {
         case 'away':
-            return 'Away';
+            return t('Away');
         case 'xa':
-            return 'Away for a while';
+            return t('Away for a while');
         case 'dnd':
-            return 'Do not disturb';
+            return t('Do not disturb');
         default:
-            return 'Available';
+            return t('Available');
     }
 }
 
@@ -344,7 +345,7 @@ export class AimMucDetails extends LitElement {
         // Every moderation action can be refused, and saying so is the
         // difference between the room turning it down and a button that did
         // nothing.
-        this.#muc.onActionFailed = (action, message) => this.store.ui.toast(`${action} failed: ${message}`, 5000);
+        this.#muc.onActionFailed = (action, message) => this.store.ui.toast(t('{action} failed: {message}', { action, message }), 5000);
         this.room = this.#muc.state;
         this.#muc.subscribe((s) => (this.room = s));
         this.#muc.refresh();
@@ -365,31 +366,31 @@ export class AimMucDetails extends LitElement {
         const r = this.room;
         const filter = this.filterMode ? this.filter.trim() : '';
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        return html`<aim-sheet heading="Room details">
-            <button slot="header" class="head-button find" title="Find someone" @click=${this.#openFilter}>
-                ${icon('search')}<span class="sr-only">Find someone</span>
+        return html`<aim-sheet heading=${t('Room details')}>
+            <button slot="header" class="head-button find" title=${t('Find someone')} @click=${this.#openFilter}>
+                ${icon('search')}<span class="sr-only">${t('Find someone')}</span>
             </button>
-            <button slot="header" class="head-button room-menu" title="Room actions" @click=${this.#roomMenu}>
-                ${icon('moreHoriz')}<span class="sr-only">Room actions</span>
+            <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
+                ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
 
             ${this.filterMode
                 ? html`<div class="filter">
-                      <button class="head-button" title="Clear filter" @click=${this.#closeFilter}>${icon('close')}</button>
-                      <label class="sr-only" for="occupant-filter">Find someone in this room</label>
+                      <button class="head-button" title=${t('Clear filter')} @click=${this.#closeFilter}>${icon('close')}</button>
+                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
                       <input
                           id="occupant-filter"
                           type="search"
-                          placeholder="Find someone in this room"
+                          placeholder=${t('Find someone in this room')}
                           .value=${this.filter}
                           @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
                           @keydown=${this.#filterKey}
                       />
-                      <span class="count">${shown.length} of ${r.occupants.length}</span>
+                      <span class="count">${t('{n} of {total}', { n: shown.length, total: r.occupants.length })}</span>
                   </div>`
                 : html`${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}`}
             ${r.occupants.length
-                ? html`<div class="section">${filter ? `People matching “${filter}”` : 'People'}</div>`
+                ? html`<div class="section">${filter ? t('People matching “{filter}”', { filter }) : t('People')}</div>`
                 : nothing}
             ${this.#groups(muc, shown)}
             ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(r)}</p>`}
@@ -412,13 +413,13 @@ export class AimMucDetails extends LitElement {
                     <span class="l1 room-name">${title}</span>
                     <div class="jidline">
                         <span>${muc.room}</span>
-                        <button class="head-button copy" title="Copy room address" @click=${() => this.store.ui.copy(muc.room, 'Address copied')}>
+                        <button class="head-button copy" title=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
                             ${icon('contentCopy', 15)}
                         </button>
                     </div>
                     <div class="chips">
-                        <span class="chip chip--count">${n === 1 ? '1 person' : `${n} people`}</span>
-                        ${r.joined ? nothing : html`<span class="chip chip--warn not-joined">Not joined</span>`}
+                        <span class="chip chip--count">${tn('{n} person', '{n} people', n)}</span>
+                        ${r.joined ? nothing : html`<span class="chip chip--warn not-joined">${t('Not joined')}</span>`}
                     </div>
                 </div>
             </div>
@@ -426,7 +427,7 @@ export class AimMucDetails extends LitElement {
             ${r.subject
                 ? html`<p class="subject">${r.subject}</p>`
                 : html`<p class="caption no-subject">
-                      ${r.joined ? 'No subject set.' : 'Nothing is known about this room until you are in it.'}
+                      ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
         </section>`;
     }
@@ -437,7 +438,7 @@ export class AimMucDetails extends LitElement {
         const me = muc.me;
         const affiliation = affiliationLabel(me?.affiliation);
         return html`<section class="card you-card">
-            <h3>You in this room</h3>
+            <h3>${t('You in this room')}</h3>
             <div class="me">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(r.myNick)} .name=${r.myNick}></aim-avatar>
                 <strong class="my-nick">${r.myNick}</strong>
@@ -445,7 +446,7 @@ export class AimMucDetails extends LitElement {
                 ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
             </div>
             ${me?.role === 'visitor'
-                ? html`<p class="caption">Visitors cannot speak here. Ask for voice from the room menu.</p>`
+                ? html`<p class="caption">${t('Visitors cannot speak here. Ask for voice from the room menu.')}</p>`
                 : nothing}
         </section>`;
     }
@@ -499,14 +500,14 @@ export class AimMucDetails extends LitElement {
                     ${affiliation
                         ? html`<span class="chip ${o.affiliation === 'owner' ? 'chip--owner' : ''}">${affiliation}</span>`
                         : nothing}
-                    ${self ? html`<span class="chip chip--self">You</span>` : nothing}
+                    ${self ? html`<span class="chip chip--self">${t('You')}</span>` : nothing}
                 </span>
                 ${second ? html`<span class="l2">${second}</span>` : nothing}
             </span>
             ${can
                 ? html`<button
                       class="head-button occupant-menu"
-                      title="Actions for this person"
+                      title=${t('Actions for this person')}
                       @click=${(e: MouseEvent) => {
                           e.stopPropagation();
                           this.#occupantMenu(o, below(e.currentTarget as Element));
@@ -520,40 +521,40 @@ export class AimMucDetails extends LitElement {
 
     /** An empty list has three different reasons, and says which. */
     #emptyText(r: RoomState): string {
-        if (!r.joined) return 'You are not in this room, so nobody is listed. Join it from the chat list to see who is here.';
-        if (!r.occupants.length) return 'Nobody is here yet.';
-        return 'Nobody in this room matches that.';
+        if (!r.joined) return t('You are not in this room, so nobody is listed. Join it from the chat list to see who is here.');
+        if (!r.occupants.length) return t('Nobody is here yet.');
+        return t('Nobody in this room matches that.');
     }
 
     /** Read once and then never again, so it is folded away. */
     #legend() {
         const rows = (pairs: Array<[string, string]>) =>
-            html`<dl>${pairs.map(([t, m]) => html`<dt>${t}</dt><dd>${m}</dd>`)}</dl>`;
+            html`<dl>${pairs.map(([k, m]) => html`<dt>${k}</dt><dd>${m}</dd>`)}</dl>`;
         return html`<section class="card legend">
             <button class="legend-toggle" aria-expanded=${this.legendOpen ? 'true' : 'false'} @click=${() => (this.legendOpen = !this.legendOpen)}>
-                <span>What do these mean?</span>
+                <span>${t('What do these mean?')}</span>
                 ${icon(this.legendOpen ? 'keyboardArrowUp' : 'keyboardArrowDown')}
             </button>
             ${this.legendOpen
                 ? html`<div class="legend-body">
-                      <h4>Roles, granted for this visit</h4>
+                      <h4>${t('Roles, granted for this visit')}</h4>
                       ${rows([
-                          ['Moderator', 'Can kick, mute and manage the room'],
-                          ['Participant', 'Can speak'],
-                          ['Visitor', 'Can read, but not speak in a moderated room'],
+                          [t('Moderator'), t('Can kick, mute and manage the room')],
+                          [t('Participant'), t('Can speak')],
+                          [t('Visitor'), t('Can read, but not speak in a moderated room')],
                       ])}
-                      <h4>Affiliations, kept between visits</h4>
+                      <h4>${t('Affiliations, kept between visits')}</h4>
                       ${rows([
-                          ['Owner', 'Full control, down to destroying the room'],
-                          ['Admin', 'Can ban people and grant membership'],
-                          ['Member', 'Recognised by the room, and let into a members-only one'],
+                          [t('Owner'), t('Full control, down to destroying the room')],
+                          [t('Admin'), t('Can ban people and grant membership')],
+                          [t('Member'), t('Recognised by the room, and let into a members-only one')],
                       ])}
-                      <h4>The dot on a picture</h4>
+                      <h4>${t('The dot on a picture')}</h4>
                       ${rows([
-                          ['Filled green', 'Available'],
-                          ['Filled amber', 'Away'],
-                          ['Hollow amber', 'Away for a while'],
-                          ['Filled red', 'Does not want to be disturbed'],
+                          [t('Filled green'), t('Available')],
+                          [t('Filled amber'), t('Away')],
+                          [t('Hollow amber'), t('Away for a while')],
+                          [t('Filled red'), t('Does not want to be disturbed')],
                       ])}
                   </div>`
                 : nothing}
@@ -591,46 +592,46 @@ export class AimMucDetails extends LitElement {
             ...below(e.currentTarget as Element),
             items: [
                 {
-                    label: 'Invite someone…',
+                    label: t('Invite someone…'),
                     icon: 'personAdd',
                     run: () =>
-                        void this.#ask({ title: `Invite to ${title}`, text: 'Their address:', label: 'Address' }).then(
-                            (t) => t && muc.invite(bareJid(t)),
+                        void this.#ask({ title: t('Invite to {title}', { title }), text: t('Their address:'), label: t('Address') }).then(
+                            (v) => v && muc.invite(bareJid(v)),
                         ),
                 },
                 {
-                    label: 'Change subject…',
+                    label: t('Change subject…'),
                     icon: 'edit',
                     run: () =>
                         void this.#ask({
-                            title: 'Room subject',
-                            text: 'What this room is about. Most rooms only let their moderators set it.',
-                            label: 'Subject',
+                            title: t('Room subject'),
+                            text: t('What this room is about. Most rooms only let their moderators set it.'),
+                            label: t('Subject'),
                             value: this.room.subject,
                             empty: true,
-                        }).then((t) => t !== null && muc.setSubject(t)),
+                        }).then((v) => v !== null && muc.setSubject(v)),
                 },
                 {
-                    label: 'Change my nickname…',
+                    label: t('Change my nickname…'),
                     run: () =>
                         void this.#ask({
-                            title: 'Your nickname',
-                            text: 'How this room sees you. Kept in the bookmark, so the next join uses it too.',
-                            label: 'Nickname',
+                            title: t('Your nickname'),
+                            text: t('How this room sees you. Kept in the bookmark, so the next join uses it too.'),
+                            label: t('Nickname'),
                             value: this.room.myNick,
-                        }).then((t) => t && muc.changeNick(t)),
+                        }).then((v) => v && muc.changeNick(v)),
                 },
-                me?.role === 'visitor' && { label: 'Request voice', run: () => muc.requestVoice() },
+                me?.role === 'visitor' && { label: t('Request voice'), run: () => muc.requestVoice() },
                 me?.affiliation === 'owner' && {
-                    label: 'Destroy room…',
+                    label: t('Destroy room…'),
                     danger: true,
                     separator: true,
                     run: () =>
                         void this.store.ui
                             .confirm({
-                                title: 'Destroy room',
-                                text: `Destroy ${muc.room} for everyone, permanently?`,
-                                confirm: 'Destroy',
+                                title: t('Destroy room'),
+                                text: t('Destroy {room} for everyone, permanently?', { room: muc.room }),
+                                confirm: t('Destroy'),
                                 danger: true,
                             })
                             .then((ok) => ok && muc.destroyRoom()),
@@ -646,38 +647,38 @@ export class AimMucDetails extends LitElement {
         const real = o.jid ?? '';
         const items: Array<MenuItem | false> = [
             can('kick') && {
-                label: 'Kick…',
+                label: t('Kick…'),
                 run: () =>
                     void this.#ask({
-                        title: `Kick ${o.nick}`,
-                        text: 'Reason (optional). A kick only lasts until they walk back in.',
-                        label: 'Reason',
-                        confirm: 'Kick',
+                        title: t('Kick {nick}', { nick: o.nick }),
+                        text: t('Reason (optional). A kick only lasts until they walk back in.'),
+                        label: t('Reason'),
+                        confirm: t('Kick'),
                         empty: true,
-                    }).then((t) => t !== null && muc.kick(o.nick, t)),
+                    }).then((v) => v !== null && muc.kick(o.nick, v)),
             },
             can('ban') && {
-                label: 'Ban…',
+                label: t('Ban…'),
                 danger: true,
                 run: () =>
                     void this.#ask({
-                        title: `Ban ${o.nick}`,
-                        text: 'Reason (optional). A ban keeps them out until it is lifted.',
-                        label: 'Reason',
-                        confirm: 'Ban',
+                        title: t('Ban {nick}', { nick: o.nick }),
+                        text: t('Reason (optional). A ban keeps them out until it is lifted.'),
+                        label: t('Reason'),
+                        confirm: t('Ban'),
                         empty: true,
-                    }).then((t) => t !== null && muc.setAffiliation(real, 'outcast', t)),
+                    }).then((v) => v !== null && muc.setAffiliation(real, 'outcast', v)),
             },
-            can('make_moderator') && { label: 'Make moderator', run: () => muc.setRole(o.nick, 'moderator') },
-            can('grant_voice') && { label: 'Grant voice', run: () => muc.setRole(o.nick, 'participant') },
-            can('revoke_voice') && { label: 'Revoke voice', run: () => muc.setRole(o.nick, 'visitor') },
-            can('grant_membership') && { label: 'Grant membership', run: () => muc.setAffiliation(real, 'member') },
-            can('revoke_membership') && { label: 'Revoke membership', run: () => muc.setAffiliation(real, 'none') },
+            can('make_moderator') && { label: t('Make moderator'), run: () => muc.setRole(o.nick, 'moderator') },
+            can('grant_voice') && { label: t('Grant voice'), run: () => muc.setRole(o.nick, 'participant') },
+            can('revoke_voice') && { label: t('Revoke voice'), run: () => muc.setRole(o.nick, 'visitor') },
+            can('grant_membership') && { label: t('Grant membership'), run: () => muc.setAffiliation(real, 'member') },
+            can('revoke_membership') && { label: t('Revoke membership'), run: () => muc.setAffiliation(real, 'none') },
             !!real && {
-                label: 'Copy address',
+                label: t('Copy address'),
                 icon: 'contentCopy',
                 separator: true,
-                run: () => void this.store.ui.copy(real, 'Address copied'),
+                run: () => void this.store.ui.copy(real, t('Address copied')),
             },
         ];
         this.store.ui.menu({ ...at, title: o.nick, ...(real ? { subtitle: real } : {}), items });
@@ -701,11 +702,11 @@ export class AimMucDetails extends LitElement {
             text: opts.text,
             label: opts.label,
             value: opts.value ?? '',
-            confirm: opts.confirm ?? 'OK',
+            confirm: opts.confirm ?? t('OK'),
         });
         if (answer === null) return null;
-        const t = answer.trim();
-        return t || opts.empty ? t : null;
+        const v = answer.trim();
+        return v || opts.empty ? v : null;
     }
 }
 

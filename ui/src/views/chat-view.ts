@@ -23,7 +23,8 @@ import {
     viewXml,
 } from './chat-actions.js';
 import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
-import { asDate, shortJid } from './format.js';
+import { asDate, dayLabel, shortJid } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -470,7 +471,7 @@ export class AimChatView extends LitElement {
 
     override render() {
         if (!this.chat) {
-            return html`<div class="blank"><p>Pick a conversation to start reading.</p></div>`;
+            return html`<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const name = this.chat.name || shortJid(this.chat.jid);
         return html`
@@ -537,18 +538,18 @@ export class AimChatView extends LitElement {
             <span class="who">
                 <div class="title">
                     <div class="name">${name}</div>
-                    ${chat.kind === 'muc3' ? html`<span class="kind" title="Channel">${icon('group', 11)}Channel</span>` : nothing}
+                    ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                 </div>
                 <div class="subject">${chat.jid}</div>
             </span>
             ${this.#callButtons()}
             ${store
-                ? html`<button class="icon" title="Search this chat" @click=${() => chatSearch(store).open()}>
-                      ${icon('search')}<span class="sr-only">Search this chat</span>
+                ? html`<button class="icon" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
+                      ${icon('search')}<span class="sr-only">${t('Search this chat')}</span>
                   </button>`
                 : nothing}
-            <button class="icon" title="Conversation details" @click=${this.#details}>
-                ${icon('moreHoriz')}<span class="sr-only">Details</span>
+            <button class="icon" title=${t('Conversation details')} @click=${this.#details}>
+                ${icon('moreHoriz')}<span class="sr-only">${t('Details')}</span>
             </button>`;
     }
 
@@ -570,25 +571,25 @@ export class AimChatView extends LitElement {
         };
         const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
             html`<button class="icon" title=${label} @click=${run}>${icon(name)}<span class="sr-only">${label}</span></button>`;
-        return html`${button('Clear selection', 'close', () => sel.clear())}
-            <span class="count" role="status">${sel.count} selected</span>
+        return html`${button(t('Clear selection'), 'close', () => sel.clear())}
+            <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
             ${lone && !lone.retracted
-                ? button('Reply', 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
+                ? button(t('Reply'), 'reply', act((m) => drafts(store).replyTo(this.acc, chat.jid, m)))
                 : nothing}
-            ${lone && canEdit(lone) ? button('Edit', 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
+            ${lone && canEdit(lone) ? button(t('Edit'), 'edit', act((m) => drafts(store).edit(this.acc, chat.jid, m))) : nothing}
             ${lone && canDelete(lone, chat)
-                ? button('Delete', 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
+                ? button(t('Delete'), 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
                 : nothing}
-            ${lone && canRetry(lone) ? button('Retry', 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
+            ${lone && canRetry(lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
             ${lone && canResendPlain(lone)
                 ? button(
-                      'Send without encryption',
+                      t('Send without encryption'),
                       'lockOpen',
                       act((m) => store.api.messageResend(this.acc, chat.jid, m.timestamp, true)),
                   )
                 : nothing}
-            ${lone ? button('View XML', 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
-            ${button('Copy', 'contentCopy', () => {
+            ${lone ? button(t('View XML'), 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
+            ${button(t('Copy'), 'contentCopy', () => {
                 const text = sel.text();
                 sel.clear();
                 void store.ui.copy(text);
@@ -601,7 +602,7 @@ export class AimChatView extends LitElement {
         const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
-            return html`<p class="blank">No messages here yet.</p>`;
+            return html`<p class="blank">${t('No messages here yet.')}</p>`;
         }
         const store = this.store;
         const chat = this.chat!;
@@ -676,7 +677,7 @@ export class AimChatView extends LitElement {
     #forwardAuthor(m: Message, names: Record<string, string>): string {
         if (m.forward_author || !m.forward_from) return '';
         const jid = m.forward_from;
-        if (jid === this.acc) return 'You';
+        if (jid === this.acc) return t('You');
         return names[jid] || jid;
     }
 
@@ -684,7 +685,7 @@ export class AimChatView extends LitElement {
     #replyAuthor(m: Message, names: Record<string, string>): string {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';
-        if (!jid || jid === this.acc) return 'You';
+        if (!jid || jid === this.acc) return t('You');
         return names[jid] || jid;
     }
 
@@ -698,12 +699,12 @@ export class AimChatView extends LitElement {
         if (!h || !this.store || h.olderExhausted) return nothing;
         const failed = !!h.loadError;
         if (!h.loadingOlder && !failed) return nothing;
-        const text = failed ? h.loadError : h.online ? 'Loading' : 'Offline';
+        const text = failed ? h.loadError : h.online ? t('Loading') : t('Offline');
         const retry = () => this.store?.history.retry();
         return html`<div class="older" role="status">
             ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}
             <span class="why">${text}</span>
-            ${failed ? html`<button class="retry" @click=${retry}>Retry</button>` : nothing}
+            ${failed ? html`<button class="retry" @click=${retry}>${t('Retry')}</button>` : nothing}
         </div>`;
     }
 
@@ -712,8 +713,8 @@ export class AimChatView extends LitElement {
         const h = this.hist;
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
-        return html`<button class="latest" title="Jump to the latest message" @click=${this.#toLatest}>
-            ${icon('keyboardArrowDown', 22)}<span class="sr-only">Jump to the latest message</span>
+        return html`<button class="latest" title=${t('Jump to the latest message')} @click=${this.#toLatest}>
+            ${icon('keyboardArrowDown', 22)}<span class="sr-only">${t('Jump to the latest message')}</span>
         </button>`;
     }
 
@@ -840,14 +841,14 @@ export class AimChatView extends LitElement {
         const chat = this.chat!;
         if (!store) {
             return html`<aim-composer
-                .placeholder=${`Message ${name}`}
+                .placeholder=${t('Message {name}', { name })}
                 @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
                 @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
             ></aim-composer>`;
         }
         const d = drafts(store).get(this.acc, chat.jid);
         return html`<aim-composer
-            .placeholder=${`Message ${name}`}
+            .placeholder=${t('Message {name}', { name })}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -898,14 +899,14 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return null;
         const d = drafts(store).get(this.acc, chat.jid);
-        if (d.editing) return { title: 'Editing message', body: '', cancel: 'Cancel edit' };
+        if (d.editing) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
         if (!d.reply) return null;
         let who = name;
-        if (d.reply.outgoing) who = 'You';
+        if (d.reply.outgoing) who = t('You');
         else if (chat.groupchat && d.reply.author) {
             who = authors(store).name(this.acc, chat.jid, d.reply.author).split('/').pop() || name;
         }
-        return { title: `Reply to ${who}`, body: d.reply.body.split('\n')[0] ?? '', cancel: 'Cancel reply' };
+        return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 
     /** The padlock: a 1:1 only, and drawn only once the chat's state is known. */
@@ -927,7 +928,7 @@ export class AimChatView extends LitElement {
             y: at.y,
             items: [
                 {
-                    label: 'OMEMO keys…',
+                    label: t('OMEMO keys…'),
                     icon: 'fingerprint',
                     run: () => store.ui.open('contact-details', { acc: this.acc, jid: chat.jid }),
                 },
@@ -1000,12 +1001,12 @@ export class AimChatView extends LitElement {
     #callButtons() {
         if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
-        return html`<button class="icon" title="Call" ?disabled=${busy} @click=${() => this.#startCall(false)}>
-                ${icon('call')}<span class="sr-only">Call</span>
+        return html`<button class="icon" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
+                ${icon('call')}<span class="sr-only">${t('Call')}</span>
             </button>
             ${this.videoCalls
-                ? html`<button class="icon" title="Video call" ?disabled=${busy} @click=${() => this.#startCall(true)}>
-                      ${icon('videoCam')}<span class="sr-only">Video call</span>
+                ? html`<button class="icon" title=${t('Video call')} ?disabled=${busy} @click=${() => this.#startCall(true)}>
+                      ${icon('videoCam')}<span class="sr-only">${t('Video call')}</span>
                   </button>`
                 : nothing}`;
     }
@@ -1047,18 +1048,6 @@ function topRow(el: HTMLElement): { ts: string; offset: number } | null {
         if (row.offsetTop + row.offsetHeight > top) return { ts: row.dataset.ts ?? '', offset: row.offsetTop - top };
     }
     return null;
-}
-
-const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-
-function dayLabel(ts: number): string {
-    const d = asDate(ts);
-    const then = d.toDateString();
-    const now = new Date();
-    if (then === now.toDateString()) return 'Today';
-    now.setDate(now.getDate() - 1);
-    if (then === now.toDateString()) return 'Yesterday';
-    return dayFormat.format(d);
 }
 
 declare global {

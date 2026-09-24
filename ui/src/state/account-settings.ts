@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The editable side of one account -- its stored password, where it
@@ -184,11 +185,11 @@ export class AccountSettings extends Observable {
         }
         if (nick !== this.#nick) {
             this.#saving = true;
-            this.#setStatus('Saving', false);
+            this.#setStatus(t('Saving'), false);
             api.nickSet(this.acc, nick).then(
                 () => {
                     this.#saving = false;
-                    this.#setStatus('Saved', false);
+                    this.#setStatus(t('Saved'), false);
                     this.#saved();
                 },
                 (err: unknown) => {
@@ -198,7 +199,7 @@ export class AccountSettings extends Observable {
             );
             return;
         }
-        this.#setStatus(wrote ? 'Saved' : '', false);
+        this.#setStatus(wrote ? t('Saved') : '', false);
         this.#saved();
     }
 
@@ -206,10 +207,10 @@ export class AccountSettings extends Observable {
     publishAvatar(png: { data: string; width: number; height: number }): void {
         if (this.#avatarBusy) return;
         this.#avatarBusy = true;
-        this.#setAvatarStatus('Publishing', false);
+        this.#setAvatarStatus(t('Publishing'), false);
         this.#store.api.avatarPublish(this.acc, png).then(
             () => this.#finishAvatar(''),
-            (err: unknown) => this.#finishAvatar(errorText(err) || 'Could not publish the picture'),
+            (err: unknown) => this.#finishAvatar(errorText(err) || t('Could not publish the picture')),
         );
     }
 
@@ -218,16 +219,16 @@ export class AccountSettings extends Observable {
      * decode failure is: nothing was sent, so there is no round trip to wait.
      */
     avatarUnreadable(why: string): void {
-        this.#setAvatarStatus(why || 'Could not read that picture', true);
+        this.#setAvatarStatus(why || t('Could not read that picture'), true);
     }
 
     clearAvatar(): void {
         if (this.#avatarBusy) return;
         this.#avatarBusy = true;
-        this.#setAvatarStatus('Removing', false);
+        this.#setAvatarStatus(t('Removing'), false);
         this.#store.api.avatarDisable(this.acc).then(
             () => this.#finishAvatar(''),
-            (err: unknown) => this.#finishAvatar(errorText(err) || 'Could not remove the picture'),
+            (err: unknown) => this.#finishAvatar(errorText(err) || t('Could not remove the picture')),
         );
     }
 

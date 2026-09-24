@@ -5,6 +5,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { RESTORE_ACCEPT } from '../state/backup.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The first run: the "signin" phase of `WelcomeScreen.qml`, for a store that
@@ -218,22 +219,22 @@ export class AimWelcome extends LitElement {
     }
 
     override render() {
-        return html`<div class="column" role="region" aria-label="Welcome">
+        return html`<div class="column" role="region" aria-label=${t('Welcome')}>
             <div class="brand">
                 <img src="./icons/icon.svg" alt="" />
                 <h1 class="wordmark">another.im</h1>
             </div>
-            <p class="tagline">Messaging with the people you know, on servers no one owns.</p>
+            <p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>
 
-            <button class="btn way signin" @click=${() => this.#openAccount('signin')}>Sign in with a Jabber ID</button>
-            <button class="way secondary register" @click=${() => this.#openAccount('register')}>Create a new account</button>
+            <button class="btn way signin" @click=${() => this.#openAccount('signin')}>${t('Sign in with a Jabber ID')}</button>
+            <button class="way secondary register" @click=${() => this.#openAccount('register')}>${t('Create a new account')}</button>
             <button
                 class="way secondary scan"
                 aria-expanded=${this.panel === 'scan' ? 'true' : 'false'}
                 aria-controls="scan-panel"
                 @click=${() => this.#toggle('scan')}
             >
-                ${icon('qrCode', 18)} Scan a QR code
+                ${icon('qrCode', 18)} ${t('Scan a QR code')}
             </button>
             ${this.panel === 'scan' ? this.#scanPanel() : nothing}
             <button
@@ -242,27 +243,26 @@ export class AimWelcome extends LitElement {
                 aria-controls="restore-panel"
                 @click=${() => this.#toggle('restore')}
             >
-                Restore from a backup
+                ${t('Restore from a backup')}
             </button>
             ${this.panel === 'restore' ? this.#restorePanel() : nothing}
         </div>`;
     }
 
     #scanPanel() {
-        return html`<section id="scan-panel" class="panel scan-panel" aria-label="Scan a QR code">
+        return html`<section id="scan-panel" class="panel scan-panel" aria-label=${t('Scan a QR code')}>
             ${this.canScan
                 ? html`<p class="caption">
-                          Point the camera at the code a signed-in device shows to link this one, or at an
-                          invitation.
+                          ${t('Point the camera at the code a signed-in device shows to link this one, or at an invitation.')}
                       </p>
                       ${this.cameraState === 'failed'
                           ? nothing
                           : html`<div class="preview"><video autoplay muted playsinline></video></div>`}`
                 : html`<p class="caption no-scanner">
-                      This browser cannot scan codes. Paste the link the code stands for instead.
+                      ${t('This browser cannot scan codes. Paste the link the code stands for instead.')}
                   </p>`}
             <form class="field paste" @submit=${this.#onPaste}>
-                <label class="top" for="scan-paste">Or paste the link</label>
+                <label class="top" for="scan-paste">${t('Or paste the link')}</label>
                 <span class="row-inline">
                     <input
                         id="scan-paste"
@@ -273,7 +273,7 @@ export class AimWelcome extends LitElement {
                         .value=${this.pasted}
                         @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
                     />
-                    <button class="btn use" type="submit" ?disabled=${!this.pasted.trim()}>Use</button>
+                    <button class="btn use" type="submit" ?disabled=${!this.pasted.trim()}>${t('Use')}</button>
                 </span>
             </form>
             ${this.scanError ? html`<p class="error" role="alert">${this.scanError}</p>` : nothing}
@@ -282,15 +282,15 @@ export class AimWelcome extends LitElement {
 
     #restorePanel() {
         const ready = !!this.backupFile && !!this.passphrase && !this.busy;
-        return html`<section id="restore-panel" class="panel restore-panel" aria-label="Restore from a backup">
+        return html`<section id="restore-panel" class="panel restore-panel" aria-label=${t('Restore from a backup')}>
             <p class="caption">
-                A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a
-                portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's
-                storage with.
+                ${t(
+                    "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.",
+                )}
             </p>
             <form @submit=${this.#onRestore}>
                 <div class="field">
-                    <label class="top" for="backup-file">Backup file</label>
+                    <label class="top" for="backup-file">${t('Backup file')}</label>
                     <input
                         id="backup-file"
                         type="file"
@@ -302,7 +302,7 @@ export class AimWelcome extends LitElement {
                     />
                 </div>
                 <div class="field">
-                    <label class="top" for="backup-passphrase">Passphrase</label>
+                    <label class="top" for="backup-passphrase">${t('Passphrase')}</label>
                     <input
                         id="backup-passphrase"
                         type="password"
@@ -317,7 +317,7 @@ export class AimWelcome extends LitElement {
                 ${this.restoreError ? html`<p class="error" role="alert">${this.restoreError}</p>` : nothing}
                 <div class="row-inline" style="justify-content: flex-end">
                     <button class="btn restore-go" type="submit" ?disabled=${!ready}>
-                        ${this.busy ? 'Restoring…' : 'Restore'}
+                        ${this.busy ? t('Restoring…') : t('Restore')}
                     </button>
                 </div>
             </form>
@@ -350,8 +350,8 @@ export class AimWelcome extends LitElement {
         if (!this.backupFile || !this.passphrase) {
             // The button is disabled for this, but Enter in the field is not.
             this.restoreError = !this.backupFile
-                ? 'Choose the backup file first.'
-                : 'A passphrase is needed: the one the backup was sealed with, or one to lock this device with.';
+                ? t('Choose the backup file first.')
+                : t('A passphrase is needed: the one the backup was sealed with, or one to lock this device with.');
             return;
         }
         this.#emit('restore-backup', { file: this.backupFile, passphrase: this.passphrase });
@@ -376,7 +376,7 @@ export class AimWelcome extends LitElement {
             this.#emit('invite', { ...invite, uri: text });
             return true;
         }
-        this.scanError = 'That is not a sign-in code or an invitation link.';
+        this.scanError = t('That is not a sign-in code or an invitation link.');
         return false;
     }
 
@@ -400,7 +400,7 @@ export class AimWelcome extends LitElement {
             if (gen !== this.#cameraGen) return;
             this.#detector = null;
             this.cameraState = 'failed';
-            this.scanError = 'The camera could not be opened. Paste the link instead.';
+            this.scanError = t('The camera could not be opened. Paste the link instead.');
         }
     }
 

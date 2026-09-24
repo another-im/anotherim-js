@@ -1,14 +1,15 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, settable, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 
 const OPTIONS: ReadonlyArray<{ value: TrustChoice; label: string }> = [
-    { value: 'trusted', label: 'Trust' },
-    { value: 'undecided', label: 'Undecided' },
-    { value: 'untrusted', label: "Don't trust" },
+    { value: 'trusted', label: t('Trust') },
+    { value: 'undecided', label: t('Undecided') },
+    { value: 'untrusted', label: t("Don't trust") },
 ];
 
 /**
@@ -82,7 +83,7 @@ export class AimTrustPicker extends LitElement {
 
     @property({ type: String }) trust = '';
 
-    @property({ type: String }) label = 'Trust';
+    @property({ type: String }) label = t('Trust');
 
     override render() {
         return html`<div class="track" role="radiogroup" aria-label=${this.label}>
@@ -238,10 +239,10 @@ export class AimTrustList extends LitElement {
             ${this.own ? this.#own(d) : nothing}
             ${d.settableCount >= 2
                 ? html`<div class="set-all">
-                      <span>Set all</span>
+                      <span>${t('Set all')}</span>
                       <aim-trust-picker
                           class="set-all-picker"
-                          label="Set all"
+                          label=${t('Set all')}
                           .trust=${d.commonTrust}
                           @pick=${(e: CustomEvent<{ trust: TrustChoice }>) => d.setAllTrust(e.detail.trust)}
                       ></aim-trust-picker>
@@ -251,21 +252,21 @@ export class AimTrustList extends LitElement {
                 (row) => html`<div class="device" data-device=${row.device}>
                     <aim-fingerprint
                         .value=${row.fingerprint}
-                        .note=${row.active ? '' : '(inactive)'}
+                        .note=${row.active ? '' : t('(inactive)')}
                         .ui=${this.store.ui}
                     ></aim-fingerprint>
                     ${settable(row)
                         ? html`<aim-trust-picker
                               .trust=${row.trust}
-                              label=${`Trust for device ${row.device}`}
+                              label=${t('Trust for device {device}', { device: row.device })}
                               @pick=${(e: CustomEvent<{ trust: TrustChoice }>) =>
                                   d.setTrust(row.device, e.detail.trust)}
                           ></aim-trust-picker>`
-                        : html`<p class="compromised">Compromised - key changed</p>`}
+                        : html`<p class="compromised">${t('Compromised - key changed')}</p>`}
                 </div>`,
             )}
             ${d.rows.length === 0
-                ? html`<p class="note">${this.own ? 'No other devices yet.' : 'No keys seen for this contact yet.'}</p>`
+                ? html`<p class="note">${this.own ? t('No other devices yet.') : t('No keys seen for this contact yet.')}</p>`
                 : nothing}
         `;
     }
@@ -276,11 +277,11 @@ export class AimTrustList extends LitElement {
                 ? html`<aim-fingerprint
                       class="this-device"
                       .value=${d.ownFingerprint}
-                      note="this device"
+                      note=${t('this device')}
                       .ui=${this.store.ui}
                   ></aim-fingerprint>`
-                : html`<p class="note">This device gets its key once the account has connected.</p>`}
-            <h3>Other devices</h3>
+                : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
+            <h3>${t('Other devices')}</h3>
             <label class="check">
                 <input
                     type="checkbox"
@@ -288,9 +289,9 @@ export class AimTrustList extends LitElement {
                     .checked=${d.blindTrust}
                     @change=${(e: Event) => d.setBlindTrust((e.target as HTMLInputElement).checked)}
                 />
-                <span>Trust new devices automatically</span>
+                <span>${t('Trust new devices automatically')}</span>
             </label>
-            <p class="note">Applies to this account. New keys are trusted until you decide otherwise.</p>
+            <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>
         </div>`;
     }
 }

@@ -4,6 +4,7 @@ import type { QueuedFile } from '../state/drafts.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { VoiceRecorder } from '../state/voice-recorder.js';
+import { t } from '../i18n/index.js';
 
 /** The strip over the field: what is being answered, or that an edit is up. */
 export interface ComposerBanner {
@@ -332,7 +333,7 @@ export class AimComposer extends LitElement {
         `,
     ];
 
-    @property({ type: String }) placeholder = 'Write a message';
+    @property({ type: String }) placeholder = t('Write a message');
 
     @property({ type: Boolean }) disabled = false;
 
@@ -393,11 +394,11 @@ export class AimComposer extends LitElement {
             @dragleave=${this.#onDragLeave}
             @drop=${this.#onDrop}
         >
-            <label class="sr-only" for="draft">Message</label>
+            <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
             ${this.lock ? this.#lock(this.lock) : nothing}
-            <button class="attach" type="button" ?disabled=${this.disabled} title="Attach a file" @click=${this.#pick}>
-                ${icon('attachFile')}<span class="sr-only">Attach a file</span>
+            <button class="attach" type="button" ?disabled=${this.disabled} title=${t('Attach a file')} @click=${this.#pick}>
+                ${icon('attachFile')}<span class="sr-only">${t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
@@ -411,8 +412,8 @@ export class AimComposer extends LitElement {
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
-            ${mic || this.rec ? this.#micButton() : html`<button class="send" type="submit" ?disabled=${this.disabled || !canSend} title="Send">
-                ${icon('send')}<span class="sr-only">Send</span>
+            ${mic || this.rec ? this.#micButton() : html`<button class="send" type="submit" ?disabled=${this.disabled || !canSend} title=${t('Send')}>
+                ${icon('send')}<span class="sr-only">${t('Send')}</span>
             </button>`}
         </form>`;
     }
@@ -428,9 +429,9 @@ export class AimComposer extends LitElement {
         return html`<div class="recording" role="status">
             <span class="dot"></span>
             <span class="time">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
-            <span class="hint">${r.locked ? 'Recording' : 'Release to send, slide away to cancel'}</span>
+            <span class="hint">${r.locked ? t('Recording') : t('Release to send, slide away to cancel')}</span>
             ${r.locked
-                ? html`<button class="btn btn--quiet" type="button" @click=${() => this.#stopVoice(false)}>Cancel</button>`
+                ? html`<button class="btn btn--quiet" type="button" @click=${() => this.#stopVoice(false)}>${t('Cancel')}</button>`
                 : nothing}
         </div>`;
     }
@@ -447,7 +448,7 @@ export class AimComposer extends LitElement {
         return html`<button
             class="mic ${on ? 'mic--on' : ''}"
             type="button"
-            title=${on ? (this.rec?.locked ? 'Send the voice note' : 'Recording') : 'Hold to record a voice note'}
+            title=${on ? (this.rec?.locked ? t('Send the voice note') : t('Recording')) : t('Hold to record a voice note')}
             @pointerdown=${this.#micDown}
             @pointerup=${this.#micUp}
             @keydown=${(e: KeyboardEvent) => {
@@ -464,7 +465,7 @@ export class AimComposer extends LitElement {
             }}
         >
             ${on ? html`<span class="ring" style="--level:${level}"></span>` : nothing}
-            ${icon(on && this.rec?.locked ? 'send' : 'mic')}<span class="sr-only">Voice note</span>
+            ${icon(on && this.rec?.locked ? 'send' : 'mic')}<span class="sr-only">${t('Voice note')}</span>
         </button>`;
     }
 
@@ -561,10 +562,10 @@ export class AimComposer extends LitElement {
                     <button
                         class="x"
                         type="button"
-                        title=${`Remove ${f.name}`}
+                        title=${t('Remove {name}', { name: f.name })}
                         @click=${() => this.#fire('unattach', { id: f.id })}
                     >
-                        ${icon('close', 14)}<span class="sr-only">Remove ${f.name}</span>
+                        ${icon('close', 14)}<span class="sr-only">${t('Remove {name}', { name: f.name })}</span>
                     </button>
                 </div>`,
             )}
@@ -573,7 +574,7 @@ export class AimComposer extends LitElement {
 
     /** Beside the box, because it says how what is typed will go out. */
     #lock(lock: ComposerLock) {
-        const title = lock.on ? 'Encrypted with OMEMO; tap to send in the clear' : 'Not encrypted; tap to encrypt';
+        const title = lock.on ? t('Encrypted with OMEMO; tap to send in the clear') : t('Not encrypted; tap to encrypt');
         return html`<button
             class="lock ${lock.on ? '' : 'lock--off'}"
             type="button"

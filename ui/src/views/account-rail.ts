@@ -6,6 +6,7 @@ import { accountsState, stateText, stateTone, type AccountsState } from '../stat
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 import './avatar.js';
 
 /**
@@ -155,12 +156,12 @@ export class AimAccountRail extends LitElement {
     override render() {
         return html`
             ${this.accounts.map((acc) => this.#badge(acc))}
-            <button class="add" title="Add an account" @click=${this.#add}>
-                ${icon('add', 22)}<span class="sr-only">Add an account</span>
+            <button class="add" title=${t('Add an account')} @click=${this.#add}>
+                ${icon('add', 22)}<span class="sr-only">${t('Add an account')}</span>
             </button>
             <span class="spacer"></span>
-            <button class="add" title="Settings" @click=${this.#settings}>
-                ${icon('moreHoriz', 22)}<span class="sr-only">Settings</span>
+            <button class="add" title=${t('Settings')} @click=${this.#settings}>
+                ${icon('moreHoriz', 22)}<span class="sr-only">${t('Settings')}</span>
             </button>
         `;
     }

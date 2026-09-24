@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { subscriptionRequests, type SubscriptionRequest } from '../state/requests.js';
 import { sharedStyles } from './shared-styles.js';
@@ -89,7 +90,7 @@ export class AimRequestsCard extends LitElement {
     override render() {
         const rows = subscriptionRequests(this.store).rows(this.acc);
         if (!rows.length) return nothing;
-        return html`<div class="label">Contact requests</div>
+        return html`<div class="label">${t('Contact requests')}</div>
             ${rows.map((r) => this.#row(r))}`;
     }
 
@@ -98,7 +99,7 @@ export class AimRequestsCard extends LitElement {
         const title = r.name || r.jid;
         // Their own words when they gave any; else the address under a name,
         // or what the row is about when there is no name to put it under.
-        const sub = r.status || (r.name ? r.jid : 'wants to be a contact');
+        const sub = r.status || (r.name ? r.jid : t('wants to be a contact'));
         return html`<div class="row" data-jid=${r.jid}>
             <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${title}></aim-avatar>
             <span class="who">
@@ -106,8 +107,8 @@ export class AimRequestsCard extends LitElement {
                 <span class="sub">${sub}</span>
             </span>
             <span class="buttons">
-                <button class="btn btn--quiet decline" @click=${() => requests.decline(this.acc, r.jid)}>Decline</button>
-                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, r.name)}>Accept</button>
+                <button class="btn btn--quiet decline" @click=${() => requests.decline(this.acc, r.jid)}>${t('Decline')}</button>
+                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, r.name)}>${t('Accept')}</button>
             </span>
         </div>`;
     }

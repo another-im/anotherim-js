@@ -7,6 +7,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icons.js';
 import { sheetRenderer } from './sheets/registry.js';
+import { t } from '../i18n/index.js';
 import './sheet.js';
 import './features.js';
 
@@ -363,7 +364,7 @@ export class AimOverlays extends LitElement {
                           <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
                     : nothing}
                 <div class="buttons">
-                    <button type="button" class="btn btn--quiet" @click=${cancel}>Cancel</button>
+                    <button type="button" class="btn btn--quiet" @click=${cancel}>${t('Cancel')}</button>
                     <button type="submit" class="btn ${d.type === 'confirm' && d.danger ? 'btn--danger' : ''}">
                         ${d.confirm}
                     </button>

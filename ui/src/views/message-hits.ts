@@ -6,6 +6,7 @@ import { MessageSearch, searchSnippet, type SearchHit, type SearchState } from '
 import { chatRowStyles } from './chat-row-styles.js';
 import { shortJid, stamp } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { t } from '../i18n/index.js';
 import './avatar.js';
 
 /** Long enough that a burst of typing is one search (`MessageHits.qml`). */
@@ -101,13 +102,13 @@ export class AimMessageHits extends LitElement {
         const r = this.result;
         if (!this.query.trim()) return nothing;
         return html`
-            ${r.hits.length ? html`<div class="section">Messages</div>` : nothing}
+            ${r.hits.length ? html`<div class="section">${t('Messages')}</div>` : nothing}
             ${r.hits.map((h) => this.#hit(h))}
             ${!r.hits.length && this.#status(r) ? html`<p class="status">${this.#status(r)}</p>` : nothing}
             ${r.hits.length && !r.complete
                 ? html`<div class="more">
                       <button class="btn btn--quiet load-more" ?disabled=${r.searching} @click=${() => this.#search?.loadMore()}>
-                          ${r.searching ? 'Searching…' : 'Load more'}
+                          ${r.searching ? t('Searching…') : t('Load more')}
                       </button>
                   </div>`
                 : nothing}
@@ -116,9 +117,11 @@ export class AimMessageHits extends LitElement {
 
     /** One line for every state the rows cannot show, silent before the first search. */
     #status(r: SearchState): string {
-        if (r.searching) return 'Searching messages…';
-        if (r.failed) return 'The message search failed.';
-        if (r.searched) return this.chatMatches > 0 ? 'No messages match.' : `Nothing matches “${this.query.trim()}”.`;
+        if (r.searching) return t('Searching messages…');
+        if (r.failed) return t('The message search failed.');
+        if (r.searched) {
+            return this.chatMatches > 0 ? t('No messages match.') : t('Nothing matches “{query}”.', { query: this.query.trim() });
+        }
         return '';
     }
 
@@ -147,7 +150,7 @@ export class AimMessageHits extends LitElement {
      * peer's nothing, since the row is already named after them.
      */
     #author(h: SearchHit): string {
-        if (h.is_outgoing || h.from_jid === this.acc) return 'You';
+        if (h.is_outgoing || h.from_jid === this.acc) return t('You');
         if (!this.#isRoom(h)) return '';
         const from = h.from_jid ?? '';
         const slash = from.indexOf('/');

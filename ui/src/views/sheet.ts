@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -151,8 +152,8 @@ export class AimSheet extends LitElement {
                 <slot name="header"></slot>
                 ${this.sticky
                     ? nothing
-                    : html`<button class="x" title="Close" @click=${this.#close}>
-                          ${icon('close')}<span class="sr-only">Close</span>
+                    : html`<button class="x" title=${t('Close')} @click=${this.#close}>
+                          ${icon('close')}<span class="sr-only">${t('Close')}</span>
                       </button>`}
             </header>
             <div class="body"><slot></slot></div>

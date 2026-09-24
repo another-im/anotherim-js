@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import { Registration } from '../state/registration.js';
 import type { AimDataForm } from './data-form.js';
 import { sharedStyles } from './shared-styles.js';
+import { t } from '../i18n/index.js';
 import './data-form.js';
 import type { SignInServer } from '../state/store.js';
 
@@ -219,8 +220,8 @@ export class AimAddAccount extends LitElement {
     }
 
     override render() {
-        return html`<div class="sheet" role="dialog" aria-modal="true" aria-label="Add an account">
-            <h2>Add an account</h2>
+        return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
+            <h2>${t('Add an account')}</h2>
             <div class="tabs" role="tablist">
                 <button
                     class="tab"
@@ -228,7 +229,7 @@ export class AimAddAccount extends LitElement {
                     aria-selected=${this.mode === 'signin' ? 'true' : 'false'}
                     @click=${() => (this.mode = 'signin')}
                 >
-                    Sign in
+                    ${t('Sign in')}
                 </button>
                 <button
                     class="tab"
@@ -236,7 +237,7 @@ export class AimAddAccount extends LitElement {
                     aria-selected=${this.mode === 'register' ? 'true' : 'false'}
                     @click=${() => (this.mode = 'register')}
                 >
-                    Register
+                    ${t('Register')}
                 </button>
             </div>
             ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
@@ -246,7 +247,7 @@ export class AimAddAccount extends LitElement {
 
     #signin() {
         return html`<form @submit=${this.#onSignIn}>
-            <label for="jid">Jabber ID</label>
+            <label for="jid">${t('Jabber ID')}</label>
             <input
                 id="jid"
                 type="email"
@@ -257,7 +258,7 @@ export class AimAddAccount extends LitElement {
                 .value=${this.jid}
                 @input=${(e: Event) => (this.jid = (e.target as HTMLInputElement).value)}
             />
-            <label for="pw">Password</label>
+            <label for="pw">${t('Password')}</label>
             <input
                 id="pw"
                 type="password"
@@ -274,11 +275,11 @@ export class AimAddAccount extends LitElement {
                 aria-controls="custom-server-fields"
                 @click=${() => (this.customServer = !this.customServer)}
             >
-                ${this.customServer ? 'Hide custom server' : 'Custom server'}
+                ${this.customServer ? t('Hide custom server') : t('Custom server')}
             </button>
             ${this.customServer
                 ? html`<div id="custom-server-fields">
-                      <label for="server-host">Host</label>
+                      <label for="server-host">${t('Host')}</label>
                       <input
                           id="server-host"
                           type="text"
@@ -290,7 +291,7 @@ export class AimAddAccount extends LitElement {
                       />
                       <div class="server-row">
                           <div>
-                              <label for="server-port">Port</label>
+                              <label for="server-port">${t('Port')}</label>
                               <input
                                   id="server-port"
                                   type="number"
@@ -303,18 +304,18 @@ export class AimAddAccount extends LitElement {
                               />
                           </div>
                           <div>
-                              <label for="server-tls">Encryption</label>
+                              <label for="server-tls">${t('Encryption')}</label>
                               <select
                                   id="server-tls"
                                   .value=${this.directTls ? 'direct' : 'starttls'}
                                   @change=${(e: Event) => (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
                               >
                                   <option value="starttls" ?selected=${!this.directTls}>STARTTLS</option>
-                                  <option value="direct" ?selected=${this.directTls}>Direct TLS</option>
+                                  <option value="direct" ?selected=${this.directTls}>${t('Direct TLS')}</option>
                               </select>
                           </div>
                       </div>
-                      <p class="hint">Optional. Leave empty to find the server from the domain.</p>
+                      <p class="hint">${t('Optional. Leave empty to find the server from the domain.')}</p>
                   </div>`
                 : nothing}
             <button
@@ -325,11 +326,11 @@ export class AimAddAccount extends LitElement {
                 aria-controls="advanced-fields"
                 @click=${() => (this.advanced = !this.advanced)}
             >
-                ${this.advanced ? 'Hide advanced' : 'Advanced'}
+                ${this.advanced ? t('Hide advanced') : t('Advanced')}
             </button>
             ${this.advanced
                 ? html`<div id="advanced-fields">
-                      <label for="ws">WebSocket URL</label>
+                      <label for="ws">${t('WebSocket URL')}</label>
                       <input
                           id="ws"
                           type="url"
@@ -339,22 +340,22 @@ export class AimAddAccount extends LitElement {
                           .value=${this.websocketUrl}
                           @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
                       />
-                      <p class="hint">Optional. Used instead of the host above when given.</p>
+                      <p class="hint">${t('Optional. Used instead of the host above when given.')}</p>
                   </div>`
                 : nothing}
             <div class="actions">
-                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
-                <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>Sign in</button>
+                <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Cancel')}</button>
+                <button type="submit" class="btn" ?disabled=${!valid(this.jid) || !this.password}>${t('Sign in')}</button>
             </div>
         </form>`;
     }
 
     #register() {
         const reg = this.#registration;
-        if (!reg) return html`<p class="hint">Registration needs the backend.</p>`;
+        if (!reg) return html`<p class="hint">${t('Registration needs the backend.')}</p>`;
         const busy = reg.busy;
         return html`<form class="register-server" @submit=${this.#onAskServer}>
-                <label for="host">Server</label>
+                <label for="host">${t('Server')}</label>
                 <input
                     id="host"
                     type="text"
@@ -373,10 +374,10 @@ export class AimAddAccount extends LitElement {
                     aria-expanded=${this.registerAdvanced ? 'true' : 'false'}
                     @click=${() => (this.registerAdvanced = !this.registerAdvanced)}
                 >
-                    ${this.registerAdvanced ? 'Hide advanced' : 'Advanced'}
+                    ${this.registerAdvanced ? t('Hide advanced') : t('Advanced')}
                 </button>
                 ${this.registerAdvanced
-                    ? html`<label for="register-ws">WebSocket URL</label>
+                    ? html`<label for="register-ws">${t('WebSocket URL')}</label>
                           <input
                               id="register-ws"
                               type="url"
@@ -387,14 +388,14 @@ export class AimAddAccount extends LitElement {
                               .value=${this.registerUrl}
                               @input=${(e: Event) => (this.registerUrl = (e.target as HTMLInputElement).value)}
                           />
-                          <p class="hint">The account keeps it. Leave empty to connect to the server directly.</p>`
+                          <p class="hint">${t('The account keeps it. Leave empty to connect to the server directly.')}</p>`
                     : nothing}
                 ${reg.form
                     ? nothing
                     : html`<p class="hint status">${this.#blurb(reg)}</p>
                           <div class="actions">
-                              <button type="button" class="btn btn--quiet" @click=${this.#cancel}>Cancel</button>
-                              <button type="submit" class="btn" ?disabled=${busy || !this.host.trim()}>Continue</button>
+                              <button type="button" class="btn btn--quiet" @click=${this.#cancel}>${t('Cancel')}</button>
+                              <button type="submit" class="btn" ?disabled=${busy || !this.host.trim()}>${t('Continue')}</button>
                           </div>`}
             </form>
             ${reg.error ? html`<p class="error register-error" role="alert">${reg.error}</p>` : nothing}
@@ -407,15 +408,15 @@ export class AimAddAccount extends LitElement {
                           .form=${reg.form}
                           .media=${reg.media}
                           ?busy=${busy}
-                          submitLabel=${reg.state === 'submitting' ? 'Creating\u2026' : 'Create account'}
+                          submitLabel=${reg.state === 'submitting' ? t('Creating…') : t('Create account')}
                           @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => {
                               this.formProblem = '';
                               reg.submit(e.detail.values);
                           }}
                           @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
-                              (this.formProblem = `Still to answer: ${e.detail.fields
-                                  .map((f) => f.label || 'a required field')
-                                  .join(', ')}.`)}
+                              (this.formProblem = t('Still to answer: {fields}.', {
+                                  fields: e.detail.fields.map((f) => f.label || t('a required field')).join(', '),
+                              }))}
                           @cancel-form=${this.#cancel}
                       ></aim-data-form>
                       <button
@@ -424,18 +425,18 @@ export class AimAddAccount extends LitElement {
                           ?disabled=${busy}
                           @click=${() => reg.retry(this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.answers)}
                       >
-                          Refresh form
+                          ${t('Refresh form')}
                       </button>`
                 : nothing}`;
     }
 
     #blurb(reg: Registration): string {
-        if (reg.state === 'connecting') return `Asking ${reg.host} what it needs\u2026`;
+        if (reg.state === 'connecting') return t('Asking {host} what it needs…', { host: reg.host });
         if (reg.state === 'registered' && !reg.registeredJid) {
-            return 'The account was created, but the server never asked for a username, so it could not be added here.';
+            return t('The account was created, but the server never asked for a username, so it could not be added here.');
         }
-        if (reg.state === 'registered') return `Created ${reg.registeredJid}. Signing in\u2026`;
-        return 'Name a server to sign up with. Not every server hands out accounts.';
+        if (reg.state === 'registered') return t('Created {jid}. Signing in…', { jid: reg.registeredJid });
+        return t('Name a server to sign up with. Not every server hands out accounts.');
     }
 
     #onSignIn(e: Event) {

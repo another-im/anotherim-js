@@ -5,6 +5,7 @@ import { label } from '../state/drafts.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { stamp } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
@@ -23,11 +24,11 @@ import './thread-pane.js';
 contribute('message', 150, ({ message: m }, store) => {
     if (m.retracted || m.content?.type === 'call') return [];
     const n = threads(store).countFor(m);
-    return [{ label: n > 0 ? 'Open thread' : 'Reply in thread', icon: 'forum', run: () => void threads(store).open(m) }];
+    return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });
 
 contribute('chat-header', 60, ({ acc, chat }, store) => [
-    { label: 'Threads…', icon: 'forum', run: () => store.ui.open('threads', { acc, chat: chat.jid }) },
+    { label: t('Threads…'), icon: 'forum', run: () => store.ui.open('threads', { acc, chat: chat.jid }) },
 ]);
 
 /** "Threads": the chat's threads, newest activity first -- `ThreadsSheet.qml`. */
@@ -106,23 +107,23 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        return html`<aim-sheet heading="Threads" style="--sheet-width: 380px">
+        return html`<aim-sheet heading=${t('Threads')} style="--sheet-width: 380px">
             ${list.length
                 ? html`<ul>
                       ${list.map(
-                          (t) => html`<li>
-                              <button @click=${() => this.#pick(t)}>
+                          (row) => html`<li>
+                              <button @click=${() => this.#pick(row)}>
                                   <span class="bar"></span>
                                   <span class="text">
-                                      <span class="root">${t.root ? label(t.root).split('\n')[0] : `Thread ${t.thread}`}</span>
-                                      <span class="count">${replies(t.count)}${t.last_ts ? ` · ${stamp(t.last_ts)}` : ''}</span>
+                                      <span class="root">${row.root ? label(row.root).split('\n')[0] : t('Thread {id}', { id: row.thread })}</span>
+                                      <span class="count">${replies(row.count)}${row.last_ts ? ` · ${stamp(row.last_ts)}` : ''}</span>
                                   </span>
                               </button>
                           </li>`,
                       )}
                   </ul>`
-                : html`<p class="dim">No threads in this chat yet.</p>`}
-            <button slot="actions" class="btn btn--quiet" @click=${this.close}>Cancel</button>
+                : html`<p class="dim">${t('No threads in this chat yet.')}</p>`}
+            <button slot="actions" class="btn btn--quiet" @click=${this.close}>${t('Cancel')}</button>
         </aim-sheet>`;
     }
 
@@ -134,7 +135,7 @@ export class AimThreadsSheet extends LitElement {
 
 /** "1 reply in thread", "3 replies in thread" -- `ChatBubble.qml`'s plural. */
 export function replies(n: number): string {
-    return n === 1 ? '1 reply in thread' : `${n} replies in thread`;
+    return tn('{n} reply in thread', '{n} replies in thread', n);
 }
 
 registerSheet(

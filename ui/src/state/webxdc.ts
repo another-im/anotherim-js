@@ -6,6 +6,7 @@ import { BUNDLE_CSP, WEBXDC_API, appIdOf, bundleXdc, isWebxdc, readXdc, type Xdc
 import type { Inflate } from '../protocol/zip.js';
 import { drafts } from './drafts.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 
 /*
  * XEP-0491 WebXDC, the controller (WEBXDC.md §4): what the cards know about
@@ -372,9 +373,9 @@ export class WebxdcApps {
                 if (!/^https?:/i.test(url)) return;
                 void this.#store.ui
                     .confirm({
-                        title: 'Open in browser?',
-                        text: `The app wants to open ${url} outside. The page will not know who you are, but the address itself may reveal what you did in the app.`,
-                        confirm: 'Open',
+                        title: t('Open in browser?'),
+                        text: t('The app wants to open {url} outside. The page will not know who you are, but the address itself may reveal what you did in the app.', { url }),
+                        confirm: t('Open'),
                     })
                     .then((yes) => {
                         if (yes) window.open(url, '_blank', 'noopener,noreferrer');

@@ -1,6 +1,7 @@
 import type { Args } from '../protocol/frames.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -195,11 +196,11 @@ export function roomStatusLine(chat: ChatEntry): string {
     if (!chat.groupchat) return '';
     switch (chat.room_state) {
         case 'error':
-            return chat.room_reason ? `Join failed: ${chat.room_reason}` : 'Join failed';
+            return chat.room_reason ? t('Join failed: {reason}', { reason: chat.room_reason }) : t('Join failed');
         case 'joining':
-            return 'Joining…';
+            return t('Joining…');
         case 'disconnected':
-            return 'Not connected';
+            return t('Not connected');
         default:
             return '';
     }

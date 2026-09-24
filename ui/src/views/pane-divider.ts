@@ -1,5 +1,6 @@
 import { LitElement, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
 
 const KEY = 'anotherim.listWidth';
 export const MIN_LIST = 220;
@@ -68,7 +69,7 @@ export class AimPaneDivider extends LitElement {
         this.tabIndex = 0;
         this.setAttribute('role', 'separator');
         this.setAttribute('aria-orientation', 'vertical');
-        this.setAttribute('aria-label', 'Resize the chat list');
+        this.setAttribute('aria-label', t('Resize the chat list'));
         this.addEventListener('pointerdown', this.#down);
         this.addEventListener('keydown', this.#key);
         window.addEventListener('resize', this.#resized);

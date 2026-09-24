@@ -6,6 +6,7 @@ import { FRAME_SANDBOX } from '../protocol/webxdc.js';
 import { onStoreOpen } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { t } from '../i18n/index.js';
 import { useWebxdcInfos } from './webxdc-card.js';
 import { registerSheet } from './sheets/registry.js';
 import './sheet.js';
@@ -161,7 +162,7 @@ export class AimWebxdcSheet extends LitElement {
 
     override render() {
         const run = this.run;
-        const title = run?.name || 'App';
+        const title = run?.name || t('App');
         const line = run ? [run.document, run.summary].filter(Boolean).join(' · ') : '';
         return html`<aim-sheet heading=${title} style="--sheet-width: auto">
             <div class="head" slot="header">
@@ -169,7 +170,7 @@ export class AimWebxdcSheet extends LitElement {
                 <div class="titles">
                     ${line ? html`<span class="line">${line}</span>` : nothing}
                     ${run?.sourceCodeUrl
-                        ? html`<a class="line" href=${run.sourceCodeUrl} target="_blank" rel="noopener noreferrer">Source code</a>`
+                        ? html`<a class="line" href=${run.sourceCodeUrl} target="_blank" rel="noopener noreferrer">${t('Source code')}</a>`
                         : nothing}
                 </div>
             </div>
@@ -187,10 +188,10 @@ export class AimWebxdcSheet extends LitElement {
                 ${run?.error
                     ? html`<div class="note note--error">${run.error}</div>`
                     : !run?.src
-                      ? html`<div class="note dim">Starting…</div>`
+                      ? html`<div class="note dim">${t('Starting…')}</div>`
                       : nothing}
             </div>
-            <button slot="actions" class="btn btn--quiet" @click=${() => this.close()}>Close</button>
+            <button slot="actions" class="btn btn--quiet" @click=${() => this.close()}>${t('Close')}</button>
         </aim-sheet>`;
     }
 
