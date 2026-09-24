@@ -11,7 +11,7 @@ import { takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { threads } from '../state/threads.js';
 import { webxdcApps } from '../state/webxdc.js';
-import { deviceLoginUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import './account-rail.js';
 import type { SignInDetail } from './add-account.js';
 import './add-account.js';
@@ -133,6 +133,12 @@ export class AimAppShell extends LitElement {
      * location when the shell mounts and acted on once the backend has said
      * what accounts there are: a sign-in code or an invitation goes the
      * welcome screen's way, a chat or a room waits for a connected account.
+     *
+     * A link is any page's to make: whoever can get this app opened with a
+     * fragment chooses it. Opening a chat shows the user something and sends
+     * nothing; joining a room or accepting an invitation sends the user's
+     * address to a party the link named, so those two are asked about first
+     * (`#askDeepLink`) and nothing leaves before the answer.
      */
     #deepLink: DeepLink | null = null;
 
@@ -355,7 +361,9 @@ export class AimAppShell extends LitElement {
                 void this.#signInFromCode({ ...link.login, uri: link.uri });
             } else if (link.kind === 'invite') {
                 this.#deepLink = null;
-                this.#keepInvite(link.uri);
+                void this.#askDeepLink(link).then((yes) => {
+                    if (yes) this.#keepInvite(link.uri);
+                });
             }
             // A chat or a room waits for the account the user is about to add.
             return;
@@ -374,13 +382,47 @@ export class AimAppShell extends LitElement {
         }
         if (!acc) return;
         this.#deepLink = null;
+        void this.#askDeepLink(link).then((yes) => {
+            if (!yes) return;
+            if (link.kind === 'join') {
+                chatActions(this.store).joinRoom(acc, link.jid);
+                void this.store.openChat(link.jid);
+            } else {
+                this.#pendingInvite = link.uri;
+                this.#acceptPendingInvite(acc);
+            }
+        });
+    }
+
+    /**
+     * The question before a link acts for the user: which room or contact,
+     * and what would be sent. False on cancel or Esc, and for a link that
+     * turns out to name nothing.
+     */
+    #askDeepLink(link: DeepLink): Promise<boolean> {
         if (link.kind === 'join') {
-            chatActions(this.store).joinRoom(acc, link.jid);
-            void this.store.openChat(link.jid);
-        } else {
-            this.#pendingInvite = link.uri;
-            this.#acceptPendingInvite(acc);
+            return this.store.ui.confirm({
+                title: `Join ${link.jid}?`,
+                text:
+                    `A link asks this app to join the room ${link.jid}. ` +
+                    'Joining tells the room and everyone in it your address, and shows you what they say. ' +
+                    'Join only if you know who runs it.',
+                confirm: 'Join room',
+            });
         }
+        if (link.kind === 'invite') {
+            const who = invitationFromUri(link.uri)?.jid;
+            if (!who) return Promise.resolve(false);
+            return this.store.ui.confirm({
+                title: `Add ${who} as a contact?`,
+                text:
+                    `A link carries an invitation from ${who}. ` +
+                    'Accepting sends them a contact request with your address and lets them see when you are online. ' +
+                    'Continue only if you know who this is.',
+                confirm: 'Add contact',
+            });
+        }
+        return Promise.resolve(true);
     }
 
     #acceptPendingInvite(acc: string) {
