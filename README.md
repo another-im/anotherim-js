@@ -418,7 +418,7 @@ questions, and refusing one we do not recognise would lock the user out of a
 server we could otherwise register with.
 
 The **palette** is `another-im-qt/Theme.qml`'s — the same nine names, the same
-twenty tokens, the same hex values, so a palette added there can be added here
+twenty-two tokens, the same hex values, so a palette added there can be added here
 by copying one block. `conversations` is the light default and `midnight` the
 dark one, picked from `prefers-color-scheme`, as `Theme.qml` does.
 

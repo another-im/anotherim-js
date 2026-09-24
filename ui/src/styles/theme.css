@@ -1,6 +1,6 @@
 /*
  * The palettes, transcribed from `another-im-qt/Theme.qml` -- the same nine
- * names, the same twenty tokens, the same hex values, so the web client is
+ * names, the same twenty-two tokens, the same hex values, so the web client is
  * recognisably the same application as the Qt one and a palette added there
  * can be added here by copying one block.
  *
@@ -9,7 +9,13 @@
  * <html> selects; `main.ts` sets it from `prefers-color-scheme` until the user
  * picks one by hand, again as the Qt client does.
  *
- * Do not add a token to one palette only: every view reads all twenty.
+ * Do not add a token to one palette only: every view reads all twenty-two.
+ *
+ * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
+ * is one drawing tiled in `--wallpaper-ink` at a low opacity over
+ * `--wallpaper-fill` -- the accent, or on a dark palette the wallpaper
+ * tinted with the accent -- which is how one drawing is every palette's own
+ * wallpaper. `Theme.qml` carries the same two keys.
  */
 
 
@@ -34,6 +40,8 @@
     --text-on-accent: #5a3a00;
     --selection: #f5c14e;
     --menu-hover: #f7edd6;
+    --wallpaper-fill: #f5a623;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='mallard'] {
@@ -57,6 +65,8 @@
     --text-on-accent: #ffffff;
     --selection: #7fd0be;
     --menu-hover: #e6f2ee;
+    --wallpaper-fill: #14a087;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='ocean'] {
@@ -80,6 +90,8 @@
     --text-on-accent: #ffffff;
     --selection: #a9cdf2;
     --menu-hover: #e8f0f9;
+    --wallpaper-fill: #3b82c4;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='rose'] {
@@ -103,6 +115,8 @@
     --text-on-accent: #ffffff;
     --selection: #f3b9cb;
     --menu-hover: #f7e6ea;
+    --wallpaper-fill: #d96a8f;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='sage'] {
@@ -126,6 +140,8 @@
     --text-on-accent: #ffffff;
     --selection: #c3d6ac;
     --menu-hover: #eaefe2;
+    --wallpaper-fill: #7a9a5f;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='wechat'] {
@@ -149,6 +165,8 @@
     --text-on-accent: #ffffff;
     --selection: #bdefa2;
     --menu-hover: #e6e6e6;
+    --wallpaper-fill: #07c160;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='conversations'] {
@@ -172,6 +190,8 @@
     --text-on-accent: #ffffff;
     --selection: #c5e1a5;
     --menu-hover: #eef4e8;
+    --wallpaper-fill: #43a047;
+    --wallpaper-ink: #000000;
 }
 
 [data-theme='midnight'] {
@@ -195,6 +215,8 @@
     --text-on-accent: #ffffff;
     --selection: #3d6a99;
     --menu-hover: #22303c;
+    --wallpaper-fill: #264661;
+    --wallpaper-ink: #ffffff;
 }
 
 [data-theme='plum'] {
@@ -218,6 +240,8 @@
     --text-on-accent: #2a0f04;
     --selection: #7a4d8f;
     --menu-hover: #33243d;
+    --wallpaper-fill: #603233;
+    --wallpaper-ink: #ffffff;
 }
 
 /* Sizes and shapes, which no palette changes. */

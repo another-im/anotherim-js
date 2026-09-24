@@ -5,6 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
 import { currentPalette, followsSystem, followSystem, systemPalette } from '../src/state/theme.js';
+import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -167,6 +168,74 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
+    it('offers the chat wallpaper: three kinds, the picture through the file chooser, and a way to forget it', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        type Prefs = HTMLElement & { updateComplete: Promise<unknown>; takeWallpaper(file: Blob, encode?: (f: Blob) => Promise<string>): Promise<void> };
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const seg = (v: string) => root.querySelector<HTMLButtonElement>(`.seg[data-group="wallpaper"] [data-value="${v}"]`)!;
+        const checked = () => root.querySelector('.seg[data-group="wallpaper"] [aria-checked="true"]')?.getAttribute('data-value');
+        const picture = () => root.querySelector<HTMLButtonElement>('.wallpaper-picture')!;
+        const forget = () => root.querySelector<HTMLButtonElement>('.wallpaper-forget');
+        const clicks = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+        try {
+            expect(['pattern', 'plain', 'image'].map((v) => seg(v).textContent?.trim())).toEqual(['Pattern', 'Plain', 'Picture']);
+            expect(checked()).toBe('pattern');
+            expect(picture().querySelector('.title')?.textContent).toBe('Choose a picture…');
+            expect(forget()).toBeNull();
+
+            seg('plain').click();
+            await el.updateComplete;
+            expect(wallpaperKind()).toBe('plain');
+            expect(checked()).toBe('plain');
+
+            // "Picture" with none chosen opens the chooser rather than switching.
+            seg('image').click();
+            await el.updateComplete;
+            expect(clicks).toHaveBeenCalledTimes(1);
+            expect(wallpaperKind()).toBe('plain');
+            picture().click();
+            expect(clicks).toHaveBeenCalledTimes(2);
+
+            // A picture the chooser handed over, refused first, then taken.
+            await el.takeWallpaper(new Blob(['x']), async () => 'nope');
+            await el.updateComplete;
+            expect(picture().classList.contains('refused')).toBe(true);
+            expect(picture().querySelector('.sub')?.textContent).toBe('That picture could not be read.');
+            expect(wallpaperKind()).toBe('plain');
+
+            const url = 'data:image/jpeg;base64,/9j/4AAQ';
+            await el.takeWallpaper(new Blob(['x']), async () => url);
+            await el.updateComplete;
+            expect(picture().classList.contains('refused')).toBe(false);
+            expect(wallpaperKind()).toBe('image');
+            expect(wallpaperImage()).toBe(url);
+            expect(checked()).toBe('image');
+            expect(picture().querySelector('.title')?.textContent).toBe('Change the picture…');
+            expect(forget()).not.toBeNull();
+
+            // Now "Picture" is a switch like the others, and forgetting drops to the pattern.
+            seg('pattern').click();
+            await el.updateComplete;
+            expect(checked()).toBe('pattern');
+            seg('image').click();
+            await el.updateComplete;
+            expect(checked()).toBe('image');
+            expect(clicks).toHaveBeenCalledTimes(2);
+            forget()!.click();
+            await el.updateComplete;
+            expect(wallpaperKind()).toBe('pattern');
+            expect(wallpaperImage()).toBeNull();
+            expect(forget()).toBeNull();
+        } finally {
+            clicks.mockRestore();
+            clearWallpaperImage();
+            setWallpaperKind('pattern');
+        }
+        await backend.stop();
+    });
+
     it('asks before requesting encryption, and offers to cancel it once pending', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
@@ -210,7 +279,7 @@ describe('the language row', () => {
             'Suomi',
         ]);
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe('');
-        expect(root.querySelector('.appearance .choice .sub')?.textContent).toContain('System default is English');
+        expect(root.querySelector('.appearance label.choice .sub')?.textContent).toContain('System default is English');
 
         const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
         try {

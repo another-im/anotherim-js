@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  * checked as text.
  *
  * The names come from `another-im-qt/Theme.qml`, kebab-cased. Nine palettes have
- * to agree on all twenty, because every view reads all twenty.
+ * to agree on all twenty-two, because every view reads all twenty-two.
  */
 
 const root = join(import.meta.dirname, '..', 'src');
@@ -75,10 +75,12 @@ describe('theme', () => {
         );
     });
 
-    it('gives every palette the same twenty tokens', () => {
+    it('gives every palette the same twenty-two tokens', () => {
         const all = palettes();
         const reference = [...(all.get('duck') as Set<string>)].sort();
-        expect(reference).toHaveLength(20);
+        expect(reference).toHaveLength(22);
+        expect(reference).toContain('--wallpaper-fill');
+        expect(reference).toContain('--wallpaper-ink');
         for (const [name, tokens] of all) {
             expect([...tokens].sort(), `palette ${name}`).toEqual(reference);
         }
