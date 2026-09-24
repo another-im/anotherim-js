@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.11.0-alpha1" date="2026-09-24">
+      <description>
+        <p>
+          A connection-status bubble in the corner of the page and the desktop window: while an
+          account is not simply online it says "Reconnecting in N s" and
+          counts down, with Retry now, or that a sign-in was refused. The
+          connection library keeps a log of what it resolved, dialled and
+          why that failed, switched on with the Diagnostics card's log level, or ANOTHERIM_DEBUG_LEVEL in the environment of the desktop shell. The
+          server repository is another-xmpp-server now.
+        </p>
+      </description>
+    </release>
     <release version="0.10.0-alpha1" date="2026-09-24">
       <description>
         <p>
