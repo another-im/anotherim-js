@@ -15,6 +15,7 @@ import './avatar.js';
 import './qr-code.js';
 import './sheet.js';
 import './trust-list.js';
+import { modules } from '../edition.js';
 
 /**
  * One account's details: `AccountSettingsPage.qml`, as a sheet (`kind:
@@ -512,12 +513,16 @@ export class AimAccountSettings extends LitElement {
                     controls: 'advanced-fields',
                     onClick: () => (this.advanced = !advanced),
                 }),
-                actionRow({
-                    title: t('Transports'),
-                    subtitle: t('The networks this server reaches: Telegram, Matrix, telephone.'),
-                    cls: 'transports',
-                    onClick: () => this.store.ui.open('transports', { acc: this.acc }),
-                }),
+                ...(modules.transports
+                    ? [
+                          actionRow({
+                              title: t('Transports'),
+                              subtitle: t('The networks this server reaches: Telegram, Matrix, telephone.'),
+                              cls: 'transports',
+                              onClick: () => this.store.ui.open('transports', { acc: this.acc }),
+                          }),
+                      ]
+                    : []),
                 actionRow({
                     title: t('Server commands'),
                     subtitle: t('What {server} offers to do (XEP-0050).', { server: domainOf(this.acc) }),

@@ -74,6 +74,22 @@ endif
 ifneq ($(AUTH_SSO),)
 UIENV += VITE_AUTH_SSO=$(AUTH_SSO)
 endif
+# AUTH_SOURCES: the sign-in buttons of the welcome screen, a comma list of
+# `xmpp` (Log in with Jabber, Create an account) and `sso` (Log in with SSO
+# broker, the build's SSO_BROKER_URL by default and changeable on the
+# screen); both when unset. MODULES: the optional feature areas, a comma
+# list out of calls, wallet, transports, webxdc, threads, muc3, secret,
+# stickers, backup, lock, eesti; all when unset. A module that is off is not
+# in the bundle (ui/src/views/features.ts). Both reach vite as VITE_*
+# (ui/src/edition.ts, ui/vite.config.ts), the same knobs another-im-qt's
+# CMake takes as ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
+#     make build AUTH_SOURCES=xmpp,sso MODULES=calls,muc3,backup
+ifneq ($(AUTH_SOURCES),)
+UIENV += VITE_AUTH_SOURCES=$(AUTH_SOURCES)
+endif
+ifneq ($(MODULES),)
+UIENV += VITE_MODULES=$(MODULES)
+endif
 # Where each edition's UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
 ifeq ($(EDITION),eesti)
@@ -86,8 +102,12 @@ TAURI_CONFIG_ARG := --config $(TAURI_OVERLAY)
 TAURI_CONFIG_ENV := TAURI_CONFIG="$$(cat $(TAURI)/$(TAURI_OVERLAY))"
 endif
 UIDIST := $(UI)/$(UIDIST_NAME)
-# The recursive make behind every -eesti target.
-EESTI_MAKE = $(MAKE) EDITION=eesti
+# The recursive make behind every -eesti target: the Estonian product is a
+# universal build with the state's broker and the broker sign-in as its one
+# button (AUTH_SOURCES=sso unless the caller names the sources); nothing
+# else depends on EDITION=eesti (the profile screen and the contacts-first
+# gate read it).
+EESTI_MAKE = $(MAKE) EDITION=eesti AUTH_SOURCES=$(or $(AUTH_SOURCES),sso)
 
 # another-tacky, the backend: its script tree and crates are what the worker
 # compiles to wasm, and its dist/libtacky.a is what the Tauri shell links.

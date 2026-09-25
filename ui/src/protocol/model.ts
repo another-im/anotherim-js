@@ -41,6 +41,8 @@ export interface Message {
     server_status?: string;
     remote_status?: string;
     fail_reason?: string;
+    /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
+    error?: string;
     encryption?: string;
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+
+// The wallet is a module (MODULES=, edition.ts): a build without it registers none of this, so nothing here can run.
 import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -98,7 +100,7 @@ function required(over: Record<string, unknown> = {}): Record<string, JsonValue>
     } as unknown as Record<string, JsonValue>;
 }
 
-describe('registration', () => {
+describe.skipIf(!__MODULE_WALLET__)('registration', () => {
     it('registers the five sheet kinds and contributes the menu entries', async () => {
         for (const kind of ['wallet', 'wallet-receive', 'wallet-send', 'payment', 'send-money']) expect(registeredSheets()).toContain(kind);
         const { store } = await faked();
@@ -120,7 +122,7 @@ describe('registration', () => {
     });
 });
 
-describe('<aim-wallet-sheet>', () => {
+describe.skipIf(!__MODULE_WALLET__)('<aim-wallet-sheet>', () => {
     async function sheet(status?: Record<string, unknown>) {
         const ctx = await faked(status);
         const el = document.createElement('aim-wallet-sheet') as AimWalletSheet;
@@ -312,7 +314,7 @@ describe('<aim-wallet-sheet>', () => {
     });
 });
 
-describe('<aim-wallet-receive>', () => {
+describe.skipIf(!__MODULE_WALLET__)('<aim-wallet-receive>', () => {
     it('asks for the first unused address, draws the URI as a QR code, and turns Received on a matching Tx', async () => {
         const { transport, store } = await faked();
         const el = document.createElement('aim-wallet-receive') as AimWalletReceive;
@@ -383,7 +385,7 @@ describe('<aim-wallet-receive>', () => {
     });
 });
 
-describe('<aim-wallet-send>', () => {
+describe.skipIf(!__MODULE_WALLET__)('<aim-wallet-send>', () => {
     async function sheet(text: string, status?: Record<string, unknown>) {
         const ctx = await faked(status);
         const el = document.createElement('aim-wallet-send') as AimWalletSend;
@@ -504,7 +506,7 @@ describe('<aim-wallet-send>', () => {
     });
 });
 
-describe('<aim-payment-sheet>', () => {
+describe.skipIf(!__MODULE_WALLET__)('<aim-payment-sheet>', () => {
     it('shows the text, purpose, countdown and the option cards in order, with the parsed amount and beneficiary', async () => {
         const { transport, store } = await faked();
         transport.event('payment', 'Required', required());
@@ -601,7 +603,7 @@ describe('<aim-payment-sheet>', () => {
     });
 });
 
-describe('the chat: the chip and the notice line', () => {
+describe.skipIf(!__MODULE_WALLET__)('the chat: the chip and the notice line', () => {
     it('a failed row with fail_reason payment-required wears the chip and fires payment-required', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = {
@@ -655,7 +657,7 @@ describe('the chat: the chip and the notice line', () => {
     });
 });
 
-describe('<aim-send-money>', () => {
+describe.skipIf(!__MODULE_WALLET__)('<aim-send-money>', () => {
     it('Review shows the peer\'s published method and Send is payment send with confirmed: 1', async () => {
         const { transport, store } = await faked();
         const el = document.createElement('aim-send-money') as AimSendMoney;
@@ -752,7 +754,7 @@ describe('<aim-send-money>', () => {
     });
 });
 
-describe('over the mock backend', () => {
+describe.skipIf(!__MODULE_WALLET__)('over the mock backend', () => {
     it('the wallet sheet opens ready with the mock\'s history, and the receive sheet draws a code', async () => {
         const { backend, store, overlays } = await mocked();
         store.ui.open('wallet');

@@ -14,7 +14,8 @@ import { threads } from '../state/threads.js';
 import { webxdcApps } from '../state/webxdc.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import './account-rail.js';
-import type { SignInDetail } from './add-account.js';
+import type { SignInStage } from './signin-card.js';
+import { welcomePhase } from './welcome.js';
 import './add-account.js';
 import './app-lock.js';
 import './backend-notice.js';
@@ -31,8 +32,6 @@ import { openMenu } from './menus.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { shellLayers } from './shell-layers.js';
-import { edition } from '../edition.js';
-import { ssoLogin } from '../state/sso.js';
 
 /**
  * The window: rail, conversation list, conversation. The layout is the Qt
@@ -119,9 +118,15 @@ export class AimAppShell extends LitElement {
 
     @state() private snapshot!: AppState;
     @state() private sheet: 'none' | 'account' = 'none';
-    @state() private sheetError = '';
-    /** The tab the add-account sheet opens on; the welcome screen has a button for each. */
-    @state() private sheetMode: 'signin' | 'register' = 'signin';
+    /** The screen the add-account sheet opens on: the card's menu, or one of the ways in. */
+    @state() private sheetStage: SignInStage = 'menu';
+    /**
+     * A sign-in the welcome screen's card sent and is watching: the account
+     * exists already, so the screen would go by the account count alone;
+     * it stays until the card reports the outcome (`signed-in`,
+     * `sign-in-failed`), so the person sees it where they typed.
+     */
+    @state() private pendingSignIn = '';
     @state() private rev = 0;
 
     #unsubscribe: (() => void) | undefined;
@@ -260,9 +265,7 @@ export class AimAppShell extends LitElement {
             ${this.sheet === 'account'
                 ? html`<aim-add-account
                       .store=${this.store}
-                      .mode=${this.sheetMode}
-                      .error=${this.sheetError}
-                      @sign-in=${(e: CustomEvent<SignInDetail>) => this.#signIn(e.detail)}
+                      .stage=${this.sheetStage}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
@@ -318,21 +321,25 @@ export class AimAppShell extends LitElement {
      * not this. Every way in is an event; the shell does the signing in.
      */
     #welcome(s: AppState) {
-        if (!s.accountsKnown || s.accounts.length) return nothing;
-        // The Estonian edition has its own first screen (a shell layer,
-        // `eesti/welcome.ts`); this one draws the ways in the build has
-        // (`edition.auth`, docs/eesti-edition.md).
-        if (edition.eesti) return nothing;
+        // The same screen for both products (`views/welcome.ts`): the brand
+        // while the backend boots, the sign-in card while there is no
+        // account, and kept up while a sign-in the card sent is watched.
+        let phase = welcomePhase(s);
+        if (phase === 'done' && this.pendingSignIn && s.accountsKnown && !s.storageBlocked && !s.fatal) phase = 'signin';
+        if (phase === 'done') return nothing;
         const backup = this.#backup;
         return html`<aim-welcome
+            .store=${this.store}
+            .phase=${phase}
             ?busy=${backup?.busy ?? false}
             .restoreError=${backup?.error ?? ''}
-            @open-account=${(e: CustomEvent<{ mode: 'signin' | 'register' }>) => this.#openSheet(e.detail.mode)}
+            @sign-in-pending=${(e: CustomEvent<{ acc: string }>) => (this.pendingSignIn = e.detail.acc)}
+            @signed-in=${() => (this.pendingSignIn = '')}
+            @sign-in-failed=${() => (this.pendingSignIn = '')}
             @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
             @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string }>) => void this.#signInFromCode(e.detail)}
-            @sso-login=${() => void ssoLogin(this.store).start()}
         ></aim-welcome>`;
     }
 
@@ -356,7 +363,7 @@ export class AimAppShell extends LitElement {
     #keepInvite(uri: string) {
         this.#pendingInvite = uri;
         // The account it will be accepted with does not exist yet.
-        this.#openSheet('signin');
+        this.#openSheet('jabber');
         this.store.ui.toast(t('Sign in first; the invitation is accepted once you are connected.'), 4000);
     }
 
@@ -471,21 +478,13 @@ export class AimAppShell extends LitElement {
         }
     }
 
-    #openSheet(mode: 'signin' | 'register' = 'signin') {
+    #openSheet(stage: SignInStage = 'menu') {
         this.sheet = 'account';
-        this.sheetMode = mode;
-        this.sheetError = '';
+        this.sheetStage = stage;
     }
 
     #closeSheet() {
         this.sheet = 'none';
-    }
-
-    #signIn({ acc, password, websocketUrl, server }: SignInDetail) {
-        this.store.signIn(acc, password, websocketUrl, server);
-        // Both writes are notifies, so there is nothing to await: the outcome
-        // shows up as a connection state on the rail or an error in the banner.
-        this.#closeSheet();
     }
 
     /**

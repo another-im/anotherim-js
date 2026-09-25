@@ -189,7 +189,13 @@ async function main() {
      * calls module would reach for libdatachannel, which is a refusing stub
      * here, and fail the call at the first `::rtc::pc::new`.
      */
-    const args = `${dirs} -media remote`;
+    /*
+     * What this client is on the wire (another-tacky/README.md): the XMPP
+     * resource and XEP-0388 software name "another.im (Js)", and the disco
+     * identity type `web` -- a browser, whatever it runs on; the Tauri shell
+     * says pc or phone for itself (src-tauri/src/app.rs).
+     */
+    const args = `${dirs} -media remote -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

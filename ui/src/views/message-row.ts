@@ -13,6 +13,7 @@ import { styled, styledStyles } from './styled.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
+import { modules } from '../edition.js';
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
@@ -183,6 +184,34 @@ export class AimMessageRow extends LitElement {
                 color: var(--negative);
             }
 
+            /* A send that did not get out: why, and the way to go again,
+               under the bubble where the tick alone said nothing. */
+            .failed-line {
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 8px;
+                margin-top: 4px;
+                font-size: var(--font-size-tiny);
+                color: var(--negative);
+            }
+            .failed-line .why {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+            .failed-line .retry-send {
+                flex: none;
+                padding: 1px 8px;
+                border: 0;
+                border-radius: 10px;
+                background: var(--negative);
+                color: var(--text-on-accent);
+                font: inherit;
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                white-space: nowrap;
+                cursor: pointer;
+            }
             .payment-required {
                 padding: 1px 8px;
                 border-radius: 10px;
@@ -433,7 +462,7 @@ export class AimMessageRow extends LitElement {
                     : this.#body(m)}
                 ${messageAttachments(m).map((a) => this.#attachment(a))}
                 ${this.#reactions()}
-                ${this.threadReplies > 0 && !m.retracted
+                ${modules.threads && this.threadReplies > 0 && !m.retracted
                     ? html`<button class="thread" @click=${this.#openThread}>
                           ${tn('{n} reply in thread', '{n} replies in thread', this.threadReplies)}
                       </button>`
@@ -448,6 +477,7 @@ export class AimMessageRow extends LitElement {
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
                 </div>
+                ${own ? this.#failedLine(m) : nothing}
             </div>
             ${own ? gutter : nothing}
         </div>`;
@@ -585,6 +615,27 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-thread', { ts: this.message.timestamp });
     }
 
+    #retrySend = (e: Event) => {
+        e.stopPropagation();
+        if (this.message) this.#fire('retry-message', { ts: this.message.timestamp });
+    };
+
+    /**
+     * A failed send says why and offers to go again, right on the row: the
+     * menu's Retry is two taps away and the mark alone does not say what went
+     * wrong. The user's ruling for a message the encryption refused is an
+     * error and a retry button, never a silent fallback to the clear. The
+     * words are tacky's (`error`) when it gave any, else drawn from the code.
+     * A service wanting payment has its own chip in the status and no line.
+     */
+    #failedLine(m: Message) {
+        if (m.server_status !== 'failed' || m.retracted || m.fail_reason === 'payment-required') return nothing;
+        return html`<div class="failed-line">
+            <span class="why">${m.error || failReasonText(m.fail_reason)}</span>
+            <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
+        </div>`;
+    }
+
     #paymentRequired = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('payment-required', { ts: this.message.timestamp });
@@ -609,7 +660,7 @@ export class AimMessageRow extends LitElement {
     #attachment(a: Attachment) {
         const tr = this.transfers[a.url];
         // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
-        if (isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
+        if (modules.webxdc && isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
         if (a.type === 'image') return this.#picture(a, tr);
         if (isVoiceNote(a)) {
             return html`<aim-voice-note
@@ -863,5 +914,19 @@ function size(bytes: number): string {
 declare global {
     interface HTMLElementTagNameMap {
         'aim-message-row': AimMessageRow;
+    }
+}
+
+/** The words for a failure code when tacky gave none of its own. */
+export function failReasonText(reason: string | undefined): string {
+    switch (reason) {
+        case 'encrypt':
+            return t('Could not encrypt');
+        case 'policy-violation':
+            return t('The server refused it');
+        case 'delivery':
+            return t('Could not deliver');
+        default:
+            return t('Not sent');
     }
 }

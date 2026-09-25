@@ -120,8 +120,17 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// (another-xmpp-session's `log` events, filed under `axs`). The same two
 /// settings are on the Diagnostics card of the preferences, which is the
 /// way in when the window is already open.
+#[cfg(target_os = "android")]
+const CLIENT_FORM: &str = "phone";
+#[cfg(not(target_os = "android"))]
+const CLIENT_FORM: &str = "pc";
+
 fn backend_args() -> Vec<String> {
     let mut args = vec!["-transient".to_owned(), "0".to_owned()];
+    // The XMPP resource "another.im (Js)" and the disco identity type
+    // (another-tacky/README.md): a phone on Android, a pc elsewhere; the
+    // browser build says `web` (worker/web/tacky-worker.js).
+    args.extend(["-client-name", "another.im (Js)", "-client-form", CLIENT_FORM].map(str::to_owned));
     let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG).collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {

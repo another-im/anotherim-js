@@ -40,31 +40,55 @@ afterEach(() => {
 });
 
 describe('<aim-welcome>', () => {
-    it('shows the brand, the tagline and the four ways in', async () => {
+    it('shows the brand, the tagline, the sign-in card and the two other ways', async () => {
         const el = await mount();
         expect(text(el)).toContain('another.im');
         expect(text(el)).toContain('Messaging with the people you know, on servers no one owns.');
-        const labels = [...root(el).querySelectorAll<HTMLButtonElement>('button.way')].map((b) =>
+        const card = root(el).querySelector('aim-signin-card')!;
+        expect(card).not.toBeNull();
+        await card.updateComplete;
+        const ways = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) =>
             b.textContent!.replace(/\s+/g, ' ').trim(),
         );
-        expect(labels).toEqual(['Sign in with a Jabber ID', 'Create a new account', 'Scan a QR code', 'Restore from a backup']);
+        expect(ways[0]).toBe('Log in with Jabber');
+        expect(card.shadowRoot!.querySelector('.register')!.textContent!.trim()).toBe('Create an account');
+        const others = [...root(el).querySelectorAll<HTMLButtonElement>('.others .way')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+        expect(others).toEqual(['Scan a QR code', 'Restore from a backup']);
         // Panels are folded until asked for.
         expect(root(el).querySelector('.panel')).toBeNull();
+        // The footer's three pages.
+        expect([...root(el).querySelectorAll('footer a')].map((a) => a.textContent!.trim())).toEqual(['About', 'Source code', 'Privacy policy']);
     });
 
-    it('asks for the add-account sheet on the right tab', async () => {
+    it('opens a way in as a process screen inside the card, with Back to the menu', async () => {
         const el = await mount();
-        const opened = collect<{ mode: string }>(el, 'open-account');
-        root(el).querySelector<HTMLButtonElement>('.signin')!.click();
-        root(el).querySelector<HTMLButtonElement>('.register')!.click();
-        expect(opened).toEqual([{ mode: 'signin' }, { mode: 'register' }]);
+        const card = root(el).querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        const stages = collect<{ stage: string }>(el, 'stage-change');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Log in with Jabber');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
+        await card.updateComplete;
+        expect(stages).toEqual([{ stage: 'jabber' }, { stage: 'menu' }]);
     });
 
-    it('bubbles its events out through the shadow root', async () => {
+    it('shows the brand alone while booting', async () => {
+        const el = document.createElement('aim-welcome');
+        el.phase = 'boot';
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        expect(root(el).querySelector('aim-signin-card')).toBeNull();
+        expect(root(el).querySelector('.brand')).not.toBeNull();
+    });
+
+    it('bubbles the card’s events out through both shadow roots', async () => {
         const el = await mount();
-        const seen = collect<{ mode: string }>(document.body, 'open-account');
-        root(el).querySelector<HTMLButtonElement>('.signin')!.click();
-        expect(seen).toEqual([{ mode: 'signin' }]);
+        const card = root(el).querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        const seen = collect<{ stage: string }>(document.body, 'stage-change');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        expect(seen).toEqual([{ stage: 'jabber' }]);
     });
 
     describe('the scan panel', () => {

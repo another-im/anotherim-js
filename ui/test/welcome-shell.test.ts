@@ -74,26 +74,58 @@ describe('the welcome screen in the shell', () => {
         await backend.stop();
     });
 
-    it('opens the add-account sheet on the tab asked for', async () => {
+    it('opens a way in inside the card, and the rail opens the same card as a sheet', async () => {
         const { shell, backend } = await boot({ accounts: [] });
         const welcome = welcomeOf(shell)!;
-        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.register')!.click();
-        await shell.updateComplete;
-        let sheet = sheetOf(shell)!;
-        await sheet.updateComplete;
-        expect(sheet.mode).toBe('register');
-        expect(sheet.shadowRoot!.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Register');
+        const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        expect(card.stage).toBe('jabber');
+        expect(card.shadowRoot!.querySelector('#username')).not.toBeNull();
+        expect(sheetOf(shell)).toBeNull();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
+        await card.updateComplete;
+        expect(card.stage).toBe('menu');
 
-        sheet.dispatchEvent(new CustomEvent('cancel-form', { bubbles: true, composed: true }));
+        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+        await shell.updateComplete;
+        const sheet = sheetOf(shell)!;
+        await sheet.updateComplete;
+        expect(sheet.stage).toBe('menu');
+        const sheetCard = sheet.shadowRoot!.querySelector('aim-signin-card')!;
+        await sheetCard.updateComplete;
+        expect(sheetCard.closable).toBe(true);
+        sheetCard.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
         await shell.updateComplete;
         expect(sheetOf(shell)).toBeNull();
+        await backend.stop();
+    });
 
-        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.signin')!.click();
+    it('stays up while a sign-in the card sent is being watched, and goes once it connected', async () => {
+        const { shell, store, backend } = await boot({ accounts: [] });
+        const card = welcomeOf(shell)!.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        const set = async (sel: string, value: string) => {
+            const input = card.shadowRoot!.querySelector<HTMLInputElement>(sel)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await card.updateComplete;
+        };
+        await set('#username', 'me');
+        await set('#pw', 'pw');
+        card.shadowRoot!.querySelector<HTMLFormElement>('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await shell.updateComplete;
-        sheet = sheetOf(shell)!;
-        await sheet.updateComplete;
-        expect(sheet.mode).toBe('signin');
-        expect(sheet.shadowRoot!.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Sign in');
+        // The sign-in is on its way and the screen waits for the outcome
+        // (the mock answers the first pull with `connected`, so the wait is
+        // short here; a real server's `connecting` keeps it up longer).
+        expect(card.pendingAccount).toBe('me@another.im');
+        expect(welcomeOf(shell)).not.toBeNull();
+        await settled(shell, 650);
+        expect(store.state.accounts).toEqual(['me@another.im']);
+        expect(welcomeOf(shell)).toBeNull();
         await backend.stop();
     });
 
@@ -182,7 +214,7 @@ describe('the welcome screen in the shell', () => {
         );
         await shell.updateComplete;
         // The sign-in sheet is what it needs first.
-        expect(sheetOf(shell)?.mode).toBe('signin');
+        expect(sheetOf(shell)?.stage).toBe('jabber');
         store.signIn('me@example.org', 'pw');
         // The mock connects half a second after `account enable`.
         await settled(shell, 650);

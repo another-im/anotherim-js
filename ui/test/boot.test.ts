@@ -102,20 +102,24 @@ describe('boot', () => {
 
         const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
         await sheet.updateComplete;
-        const root = sheet.shadowRoot!;
-        const jid = root.querySelector<HTMLInputElement>('#jid')!;
+        const card = sheet.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        const root = card.shadowRoot!;
+        const jid = root.querySelector<HTMLInputElement>('#username')!;
         jid.value = 'new@example.org';
         jid.dispatchEvent(new Event('input'));
         const pw = root.querySelector<HTMLInputElement>('#pw')!;
         pw.value = 'hunter2';
         pw.dispatchEvent(new Event('input'));
-        await sheet.updateComplete;
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((r) => setTimeout(r, 20));
+        await card.updateComplete;
+        root.querySelector('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 40));
         await shell.updateComplete;
 
         expect(sent).toEqual(['added:new@example.org', 'enabled:new@example.org']);
-        // The sheet closes at once, because neither call has a reply to wait for.
+        // The sheet closes once the account connected (the mock says so at the first pull).
         expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
         await backend.stop();
     });
@@ -130,21 +134,21 @@ describe('boot', () => {
 
         const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
         await sheet.updateComplete;
-        sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.tab')[1]!.click();
-        await sheet.updateComplete;
+        const card = sheet.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLElement>('.register')!.click();
+        await card.updateComplete;
 
-        const host = sheet.shadowRoot!.querySelector<HTMLInputElement>('#host')!;
-        host.value = 'another.im';
-        host.dispatchEvent(new Event('input'));
-        await sheet.updateComplete;
-        sheet.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await sheet.updateComplete;
-        expect(sheet.shadowRoot!.textContent).toContain('Asking another.im what it needs');
+        // The default server is the one to sign up with.
+        expect(card.shadowRoot!.querySelector<HTMLSelectElement>('#server')!.value).toBe('another.im');
+        card.shadowRoot!.querySelector('form.register-server')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await card.updateComplete;
+        expect(card.shadowRoot!.textContent).toContain('Asking another.im what it needs');
         // The mock's server answers `connect` with <Form> a moment later.
         await new Promise((r) => setTimeout(r, 400));
-        await sheet.updateComplete;
+        await card.updateComplete;
 
-        const form = sheet.shadowRoot!.querySelector('aim-data-form')!;
+        const form = card.shadowRoot!.querySelector('aim-data-form')!;
         await form.updateComplete;
         const root = form.shadowRoot!;
         expect(root.querySelector('.prose')).toBeTruthy();
@@ -171,6 +175,11 @@ describe('boot', () => {
         tos.checked = true;
         tos.dispatchEvent(new Event('change'));
         await form.updateComplete;
+        // The card's own check under the form: the password, repeated.
+        const repeat = card.shadowRoot!.querySelector<HTMLInputElement>('#repeat')!;
+        repeat.value = 'pond-pw';
+        repeat.dispatchEvent(new Event('input'));
+        await card.updateComplete;
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await new Promise((r) => setTimeout(r, 450));
         await shell.updateComplete;
