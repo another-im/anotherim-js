@@ -105,7 +105,8 @@ describe('<aim-transports-sheet>', () => {
         expect(cards.map((c) => c.querySelector('.l1')!.textContent)).toEqual(['Telegram', 'Matrix', 'Telephone']);
         // The gateway with commands is asked for them; the others get New chat.
         expect(transport.calls('adhoc', 'list').map(([a]) => a.jid)).toEqual(['another.im', 'telegram.another.im']);
-        expect(cards[1]!.querySelector('.new-chat')!.textContent!.trim()).toBe('New Matrix chat…');
+        expect(cards[1]!.querySelector('.new-chat')!.textContent!.trim()).toBe('New chat…');
+        expect(cards[1]!.querySelector('.find-people')).toBeNull();
         expect(cards[1]!.querySelector('.chip')!.textContent).toBe('Nothing to link');
         transport.answer('adhoc', 'list', [
             { node: 'register', name: 'Link a Telegram account (QR code)', jid: 'telegram.another.im' },
@@ -130,9 +131,24 @@ describe('<aim-transports-sheet>', () => {
             props: { acc: ACC, jid: 'telegram.another.im', name: 'Telegram', node: 'unlock' },
         });
         cards[2]!.querySelector<HTMLButtonElement>('.new-chat')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'sip' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
+        expect(store.ui.state.sheets.at(-1)!.props).not.toHaveProperty('network');
         server.querySelector<HTMLButtonElement>('.commands')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'another.im', name: 'another.im' } });
+        el.remove();
+    });
+
+    it('offers Find people on a gateway that answers jabber:iq:search, opening the search on it', async () => {
+        const { transport, store, el, root } = await mounted();
+        transport.answer('search', 'services', [{ ...GATEWAYS[0]!, features: [COMMANDS, 'jabber:iq:search'] }, GATEWAYS[1]!] as never);
+        await flush();
+        await el.updateComplete;
+        const tg = root.querySelector<HTMLElement>('.card.gateway[data-kind=telegram]')!;
+        const find = tg.querySelector<HTMLButtonElement>('.find-people')!;
+        expect(find.textContent!.trim()).toBe('Find people on Telegram…');
+        expect(root.querySelector('.card.gateway[data-kind=matrix] .find-people')).toBeNull();
+        find.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACC, service: 'telegram.another.im' } });
         el.remove();
     });
 

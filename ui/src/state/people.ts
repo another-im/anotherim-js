@@ -27,7 +27,17 @@ export interface PeopleState {
     searched: boolean;
 }
 
-const SEARCH_NS = 'jabber:iq:search';
+export const SEARCH_NS = 'jabber:iq:search';
+
+/**
+ * A service that can be searched: it advertises XEP-0055. A gateway that
+ * does is how the people behind it are found -- its form asks what that
+ * network goes by (a Telegram username, a Matrix id) and answers with their
+ * address at the gateway -- so the clients search it like a directory.
+ */
+export function searchable(s: Pick<Service, 'features'>): boolean {
+    return (s.features ?? []).includes(SEARCH_NS);
+}
 
 /**
  * Finding someone: `PeopleSearch.cpp`, one per find-people sheet.
@@ -80,7 +90,7 @@ export class PeopleSearch {
     }
 
     get directories(): Service[] {
-        return this.#state.services.filter((s) => (s.features ?? []).includes(SEARCH_NS));
+        return this.#state.services.filter(searchable);
     }
 
     /** The gateways among the services, classified, with the presence each shows. */
@@ -199,7 +209,7 @@ function rowsOf(answer: JsonValue): PersonHit[] {
         const fields: Record<string, string> = {};
         for (const [k, v] of Object.entries(row.fields ?? {})) fields[k] = String(v ?? '');
         let name = '';
-        for (const key of ['fn', 'FN', 'nick', 'nickname', 'NICKNAME']) {
+        for (const key of ['fn', 'FN', 'name', 'nick', 'nickname', 'NICKNAME']) {
             name = fields[key] ?? '';
             if (name) break;
         }

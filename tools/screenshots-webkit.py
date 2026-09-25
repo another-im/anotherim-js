@@ -96,10 +96,10 @@ SCREENS = [
     ('tauri-linux-preferences.png', 1280, 800, [OPEN(0), PREFERENCES]),
     ('tauri-android-preferences.png', 390, 844, [PREFERENCES]),
     ('tauri-linux-find-people.png', 1280, 800, [OPEN(0), "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"]),
-    ('tauri-linux-new-chat-matrix.png', 1280, 800, [
+    ('tauri-linux-new-chat-address.png', 1280, 800, [
         OPEN(0),
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
-        "(() => { const i = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelector('aim-new-chat-sheet').shadowRoot.querySelector('#new-chat-jid'); i.value = '@alice:matrix.org'; i.dispatchEvent(new Event('input')); })()",
+        "(() => { const i = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelector('aim-chat-picker').shadowRoot.querySelector('#new-chat-jid'); i.value = '@alice:matrix.org'; i.dispatchEvent(new Event('input')); })()",
     ]),
     ('tauri-linux-transports.png', 1280, 800, [
         OPEN(0),

@@ -1,0 +1,743 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t, tn } from '../i18n/index.js';
+import type { ChatEntry, GatewayResolution, RosterItem } from '../protocol/model.js';
+import type { Store } from '../state/store.js';
+import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
+import { muc3Channels } from '../state/muc3-channel.js';
+import { reason } from '../state/reason.js';
+import { isSelfChat, selfEntry } from '../state/self-chat.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import { shortJid } from './format.js';
+import './sheet.js';
+import './avatar.js';
+
+/** One row of the list: a chat, or a contact who has no chat yet. */
+interface Row {
+    acc: string;
+    jid: string;
+    name: string;
+    sub: string;
+    groupchat: boolean;
+    self: boolean;
+    /** Not a target: a forward reaches only the message's own account. */
+    disabled: boolean;
+}
+
+/** What the new-chat picker has chosen: a row, or the typed address. */
+type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | null;
+
+/**
+ * Text that could be an address rather than a name to search for: a JID, a
+ * Matrix `@user:server` or `#room:server`, a Telegram `@username`, a phone
+ * number -- whatever `gateway resolve` might make something of. The verdict
+ * is the resolver's; this only decides whether to ask.
+ */
+export function addressShaped(text: string): boolean {
+    const s = text.trim();
+    if (!s) return false;
+    return /^[@#!+]/.test(s) || s.includes('@') || /^[\d\s().-]{3,}$/.test(s);
+}
+
+/**
+ * The chat picker: one full-height sheet for "Forward to" and "New chat"
+ * (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
+ * the chats of the account picked -- Saved messages first, then the list's
+ * order -- each with a round check at its right; the action button along the
+ * bottom says what will happen.
+ *
+ * Forward is multi-select: one `message forward` per chat ticked, in list
+ * order, then close. A forward is a copy of one account's row, so the other
+ * accounts' chats are listed but disabled. New chat is single-select: a chat
+ * opens, a contact with no chat yet gets one, and text shaped like an address
+ * adds a first row "Start a chat with …" carrying the resolver's verdict --
+ * the old address form's whole behaviour (a roster item for XMPP, Telegram
+ * and SIP with the "Add to my contacts" tick; `matrix chat` or `matrix join`
+ * for Matrix). There is no per-network mode: finding someone behind a
+ * gateway is the gateway's own search (Find people, XEP-0055 on the
+ * gateway), and an address typed here is whatever the server resolves it
+ * to. A second tap on the chosen row confirms; Enter confirms.
+ *
+ * The store holds only the active account's chats and roster, so another
+ * account's are read once through the API for the sheet's life; picking a
+ * chat there switches the app to that account first.
+ */
+@customElement('aim-chat-picker')
+export class AimChatPicker extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            .picker-search {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                height: 44px;
+                padding: 0 14px;
+                border-radius: 12px;
+                background: var(--surface);
+                color: var(--text-dim);
+            }
+
+            .picker-search input {
+                flex: 1;
+                min-width: 0;
+                border: 0;
+                padding: 0;
+                background: transparent;
+                color: var(--text-primary);
+                font: inherit;
+                outline: none;
+            }
+
+            .picker-accounts {
+                display: flex;
+                gap: 10px;
+                margin-top: 12px;
+                padding: 12px 8px 10px;
+                border-radius: 12px;
+                background: var(--surface);
+                overflow-x: auto;
+                scrollbar-width: thin;
+            }
+
+            .picker-account {
+                display: flex;
+                flex: 0 0 auto;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                width: 76px;
+                padding: 4px 0;
+                border-radius: var(--radius-control);
+                color: var(--text-primary);
+            }
+
+            .picker-account:hover,
+            .picker-account:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            /* The ring and the check, as the palette swatches are drawn. */
+            .picker-account .ring {
+                position: relative;
+                border-radius: 50%;
+            }
+
+            .picker-account[aria-pressed='true'] .ring {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
+            }
+
+            .picker-account .mark {
+                display: none;
+                position: absolute;
+                right: -3px;
+                bottom: -3px;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                place-items: center;
+                box-shadow: 0 0 0 2px var(--surface);
+            }
+
+            .picker-account[aria-pressed='true'] .mark {
+                display: grid;
+            }
+
+            .picker-account .label {
+                max-width: 100%;
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .picker-list {
+                list-style: none;
+                margin: 12px 0 0;
+                padding: 4px 0;
+                border-radius: 12px;
+                background: var(--surface);
+            }
+
+            .picker-row {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                width: 100%;
+                padding: 8px 14px;
+                text-align: left;
+                color: var(--text-primary);
+            }
+
+            .picker-row:hover,
+            .picker-row:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .picker-row:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+
+            .picker-row:disabled:hover {
+                background: transparent;
+            }
+
+            .who {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .name,
+            .sub {
+                display: block;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .name {
+                font-weight: 600;
+            }
+
+            .sub {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .sub .icon {
+                flex: none;
+            }
+
+            .sub.bad {
+                color: var(--negative);
+            }
+
+            .picker-check {
+                display: grid;
+                flex: none;
+                place-items: center;
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                border: 2px solid var(--text-dim);
+                opacity: 0.55;
+                color: var(--text-on-accent);
+            }
+
+            .picker-check svg {
+                display: none;
+            }
+
+            .picker-row[aria-pressed='true'] .picker-check {
+                opacity: 1;
+                background: var(--accent);
+                border-color: var(--accent);
+            }
+
+            .picker-row[aria-pressed='true'] .picker-check svg {
+                display: block;
+            }
+
+            .tick {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 0 14px 10px 66px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .empty {
+                margin: 0;
+                padding: 18px 14px;
+                color: var(--text-dim);
+                text-align: center;
+            }
+
+            .error {
+                margin: 8px 4px 0;
+                color: var(--negative);
+                font-size: var(--font-size-small);
+            }
+
+            .picker-action {
+                width: 100%;
+                padding: 12px;
+                border-radius: 12px;
+                font-size: var(--font-size);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @property({ type: String }) mode: 'forward' | 'new-chat' = 'new-chat';
+
+    /** The account the picker was opened from: the message's for a forward. */
+    @property({ type: String }) acc = '';
+
+    /** Forward: the chat the message is in, and the message. */
+    @property({ type: String }) chat = '';
+    @property({ type: Number }) timestamp = 0;
+
+    /** The account whose chats are listed. */
+    @state() private account = '';
+    @state() private query = '';
+    @state() private picked: string[] = [];
+    @state() private chosen: Choice = null;
+    @state() private add = true;
+    @state() private resolving: ResolveState = { address: '', resolution: null, busy: false, error: '' };
+    @state() private error = '';
+    @state() private starting = false;
+    /** Fetched per account (bumped on arrival to redraw). */
+    @state() private fetched = 0;
+
+    #lists = new Map<string, { chats: ChatEntry[]; roster: RosterItem[] }>();
+    #resolver: AddressResolver | undefined;
+    #unsubscribe: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.account = this.acc || this.store.state.activeAccount;
+        this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
+        if (this.mode === 'new-chat') this.#useResolver(this.account);
+        this.#ensure(this.account);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#unsubscribe?.();
+        this.#resolver?.dispose();
+        this.#resolver = undefined;
+    }
+
+    /** The resolver, for tests. */
+    get resolver(): AddressResolver | undefined {
+        return this.#resolver;
+    }
+
+    // -- the lists ------------------------------------------------------------
+
+    /** Every account for the row; the picker's own when the store has none listed yet. */
+    #accounts(): string[] {
+        const all = this.store.state.accounts;
+        if (!all.length) return this.account ? [this.account] : [];
+        return all.includes(this.account) ? all : [...all, this.account];
+    }
+
+    #listOf(acc: string): { chats: ChatEntry[]; roster: RosterItem[] } {
+        const s = this.store.state;
+        if (acc === s.activeAccount) return { chats: s.chats, roster: s.roster };
+        return this.#lists.get(acc) ?? { chats: [], roster: [] };
+    }
+
+    /** Read an account's chats and roster once, when the store does not hold them. */
+    #ensure(acc: string): void {
+        if (!acc || acc === this.store.state.activeAccount || this.#lists.has(acc)) return;
+        this.#lists.set(acc, { chats: [], roster: [] });
+        void Promise.all([
+            this.store.api.chatList(acc).catch(() => [] as ChatEntry[]),
+            this.store.api.rosterGet(acc).catch(() => [] as RosterItem[]),
+        ]).then(([chats, roster]) => {
+            if (!this.isConnected) return;
+            this.#lists.set(acc, { chats: [...chats].sort((a, b) => b.last_activity - a.last_activity), roster });
+            this.fetched++;
+        });
+    }
+
+    /** The rows of the selected account, unfiltered and in their order. */
+    rows(): Row[] {
+        const acc = this.account;
+        const forward = this.mode === 'forward';
+        const { chats, roster } = this.#listOf(acc);
+        const foreign = forward && acc !== this.acc;
+        const skip = (jid: string) => forward && acc === this.acc && jid === this.chat;
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid));
+        const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
+        const out: Row[] = [];
+        if (acc && !skip(self.jid)) {
+            out.push({
+                acc,
+                jid: self.jid,
+                name: t('Saved messages'),
+                sub: foreign ? t('Another account') : forward ? t('Forward here to save') : t('Notes to yourself'),
+                groupchat: false,
+                self: true,
+                disabled: foreign,
+            });
+        }
+        for (const c of rest) {
+            out.push({
+                acc,
+                jid: c.jid,
+                name: c.name || shortJid(c.jid),
+                sub: foreign ? t('Another account') : this.#subtitle(acc, c),
+                groupchat: c.groupchat,
+                self: false,
+                disabled: foreign,
+            });
+        }
+        if (!forward) {
+            const contacts = roster
+                .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
+                .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+            for (const r of contacts) {
+                out.push({ acc, jid: r.jid, name: r.name || shortJid(r.jid), sub: r.jid, groupchat: false, self: false, disabled: false });
+            }
+        }
+        return out;
+    }
+
+    /** Under the name: the member count or the kind for a room, the address for a person. */
+    #subtitle(acc: string, c: ChatEntry): string {
+        if (!c.groupchat) return c.jid;
+        if (c.kind === 'muc3') {
+            const n = muc3Channels(this.store).infoFor(acc, c.jid)?.members ?? 0;
+            return n ? tn('{n} member', '{n} members', n) : t('Channel');
+        }
+        return t('Room');
+    }
+
+    #visible(): Row[] {
+        const q = this.query.trim().toLowerCase();
+        const rows = this.rows();
+        if (!q) return rows;
+        return rows.filter((r) => r.name.toLowerCase().includes(q) || r.jid.toLowerCase().includes(q));
+    }
+
+    // -- selection ------------------------------------------------------------
+
+    #isPicked(r: Row): boolean {
+        if (this.mode === 'forward') return this.picked.includes(r.jid);
+        return this.chosen?.kind === 'row' && this.chosen.acc === r.acc && this.chosen.jid === r.jid;
+    }
+
+    #tap(r: Row) {
+        if (r.disabled) return;
+        if (this.mode === 'forward') {
+            this.picked = this.picked.includes(r.jid) ? this.picked.filter((j) => j !== r.jid) : [...this.picked, r.jid];
+            return;
+        }
+        if (this.#isPicked(r)) {
+            this.#confirm();
+            return;
+        }
+        this.chosen = { kind: 'row', acc: r.acc, jid: r.jid };
+    }
+
+    #tapAddress() {
+        if (this.chosen?.kind === 'address') {
+            this.#confirm();
+            return;
+        }
+        this.chosen = { kind: 'address' };
+    }
+
+    /** The action button's words, and whether it does anything. */
+    #action(): { label: string; enabled: boolean } {
+        if (this.mode === 'forward') {
+            const n = this.picked.length;
+            if (!n) return { label: t('Select chats'), enabled: false };
+            if (n === 1) {
+                const one = this.rows().find((r) => r.jid === this.picked[0]);
+                return { label: t('Send to {name}', { name: one?.name ?? shortJid(this.picked[0]!) }), enabled: true };
+            }
+            return { label: tn('Send to {n} chat', 'Send to {n} chats', n), enabled: true };
+        }
+        const c = this.chosen;
+        const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
+        return { label: t('Start chat'), enabled };
+    }
+
+    // -- render -----------------------------------------------------------------
+
+    override render() {
+        const forward = this.mode === 'forward';
+        const heading = forward ? t('Forward to') : t('New chat');
+        const action = this.#action();
+        const rows = this.#visible();
+        const address = !forward && addressShaped(this.query);
+        return html`<aim-sheet
+            heading=${heading}
+            close-first
+            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+            @keydown=${this.#onKey}
+        >
+            <form class="picker-search" @submit=${this.#submit}>
+                ${icon('search', 20)}
+                <input
+                    id="new-chat-jid"
+                    type="text"
+                    autofocus
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder=${forward ? t('Search') : t('Search, or type an address')}
+                    .value=${this.query}
+                    @input=${this.#typed}
+                />
+            </form>
+            <div class="picker-accounts" role="group" aria-label=${t('Account')}>
+                ${this.#accounts().map(
+                    (acc) => html`<button
+                        type="button"
+                        class="picker-account"
+                        data-acc=${acc}
+                        title=${acc}
+                        aria-pressed=${acc === this.account ? 'true' : 'false'}
+                        @click=${() => this.#selectAccount(acc)}
+                    >
+                        <span class="ring">
+                            <aim-avatar style="--size:52px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
+                            <span class="mark">${icon('check', 12)}</span>
+                        </span>
+                        <span class="label">${acc.split('@')[0] || acc}</span>
+                    </button>`,
+                )}
+            </div>
+            <ul class="picker-list">
+                ${address ? this.#addressRow() : nothing}
+                ${rows.map((r) => this.#row(r))}
+                ${!rows.length && !address
+                    ? html`<li>
+                          <p class="empty">${this.query.trim() ? t('Nothing matches.') : forward ? t('No other chats yet.') : t('No conversations yet.')}</p>
+                      </li>`
+                    : nothing}
+            </ul>
+            ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>
+                ${action.label}
+            </button>
+        </aim-sheet>`;
+    }
+
+    #row(r: Row) {
+        const on = this.#isPicked(r);
+        return html`<li>
+            <button
+                type="button"
+                class="picker-row"
+                data-jid=${r.jid}
+                data-acc=${r.acc}
+                aria-pressed=${on ? 'true' : 'false'}
+                ?disabled=${r.disabled}
+                @click=${() => this.#tap(r)}
+            >
+                <aim-avatar
+                    style="--size:44px"
+                    .acc=${r.acc}
+                    .jid=${r.jid}
+                    .name=${r.name}
+                    ?room=${r.groupchat}
+                    .mark=${r.self ? 'bookmark' : ''}
+                ></aim-avatar>
+                <span class="who">
+                    <span class="name">${r.name}</span>
+                    <span class="sub">${r.sub}</span>
+                </span>
+                <span class="picker-check">${icon('check', 14)}</span>
+            </button>
+        </li>`;
+    }
+
+    /** "Start a chat with <address>", with the resolver's verdict under it and the roster tick. */
+    #addressRow() {
+        const { resolution: r, busy, error, address } = this.resolving;
+        const on = this.chosen?.kind === 'address';
+        const isMatrix = r?.kind === 'matrix';
+        let verdict;
+        if (r) {
+            const glyph = r.kind === 'telegram' || r.kind === 'matrix' || r.kind === 'sip' ? icon(r.kind, 14) : nothing;
+            verdict = html`<span class="sub resolution ${r.ok ? '' : 'bad'}" data-kind=${r.kind}>${glyph}<span>${resolutionText(r)}</span></span>`;
+        } else if (busy) {
+            verdict = html`<span class="sub resolution">${t('Looking up…')}</span>`;
+        } else if (error) {
+            verdict = html`<span class="sub resolution bad">${error}</span>`;
+        } else {
+            verdict = html`<span class="sub resolution">${address}</span>`;
+        }
+        return html`<li>
+            <button
+                type="button"
+                class="picker-row picker-address"
+                data-jid=${address}
+                aria-pressed=${on ? 'true' : 'false'}
+                @click=${this.#tapAddress}
+            >
+                <aim-avatar style="--size:44px" .name=${address} .jid=${address} mark="personAdd"></aim-avatar>
+                <span class="who">
+                    <span class="name">${t('Start a chat with {address}', { address: address || this.query.trim() })}</span>
+                    ${verdict}
+                </span>
+                <span class="picker-check">${icon('check', 14)}</span>
+            </button>
+            ${isMatrix
+                ? nothing
+                : html`<label class="tick">
+                      <input
+                          id="new-chat-add"
+                          type="checkbox"
+                          .checked=${this.add}
+                          @change=${(e: Event) => (this.add = (e.target as HTMLInputElement).checked)}
+                      />
+                      ${t('Add to my contacts')}
+                  </label>`}
+        </li>`;
+    }
+
+    // -- handlers ---------------------------------------------------------------
+
+    #typed = (e: Event) => {
+        this.query = (e.target as HTMLInputElement).value;
+        this.error = '';
+        if (this.mode !== 'new-chat') return;
+        this.#resolver?.set(this.query);
+        // Text shaped like an address is what will be started, until a row is tapped.
+        if (addressShaped(this.query)) this.chosen = { kind: 'address' };
+        else if (this.chosen?.kind === 'address') this.chosen = null;
+    };
+
+    #selectAccount(acc: string) {
+        if (acc === this.account) return;
+        this.account = acc;
+        this.#ensure(acc);
+        if (this.mode === 'new-chat') {
+            if (this.chosen?.kind === 'row') this.chosen = null;
+            this.#useResolver(acc);
+        }
+    }
+
+    #useResolver(acc: string) {
+        this.#resolver?.dispose();
+        this.#resolver = new AddressResolver(this.store, acc);
+        this.resolving = this.#resolver.state;
+        this.#resolver.subscribe((s) => (this.resolving = s));
+        if (this.query) this.#resolver.set(this.query);
+    }
+
+    #onKey = (e: KeyboardEvent) => {
+        // Enter on anything but a button (a row toggles on its own) confirms.
+        if (e.key !== 'Enter' || e.defaultPrevented) return;
+        const target = e.composedPath()[0];
+        if (target instanceof HTMLButtonElement || target instanceof HTMLInputElement) return;
+        e.preventDefault();
+        this.#confirm();
+    };
+
+    #submit = (e: Event) => {
+        e.preventDefault();
+        this.#confirm();
+    };
+
+    #confirm = () => {
+        if (this.mode === 'forward') {
+            if (!this.picked.length) return;
+            for (const r of this.rows()) {
+                if (this.picked.includes(r.jid)) this.store.api.messageForward(this.acc, this.chat, this.timestamp, r.jid);
+            }
+            this.#close();
+            return;
+        }
+        const c = this.chosen;
+        if (!c || this.starting) return;
+        if (c.kind === 'row') {
+            this.#openOn(c.acc, c.jid);
+            this.#close();
+            return;
+        }
+        this.#startAddress();
+    };
+
+    /** Open a chat, switching the app to its account when it is another's. */
+    #openOn(acc: string, jid: string): Promise<void> {
+        if (acc && acc !== this.store.state.activeAccount) this.store.selectAccount(acc);
+        return this.store.openChat(jid);
+    }
+
+    /** The old form's Start: with the resolution that stands, else after asking once more. */
+    #startAddress() {
+        if (!this.#resolver) return;
+        const ready = this.#resolver.ready();
+        if (ready) {
+            this.#start(ready);
+            return;
+        }
+        this.starting = true;
+        void this.#resolver.resolve().then(
+            (r) => {
+                this.starting = false;
+                if (r?.ok) this.#start(r);
+            },
+            () => (this.starting = false),
+        );
+    }
+
+    /**
+     * Start with a resolution that stands. A Matrix chat waits for the
+     * gateway's JID before it can open; the rest open at once.
+     */
+    #start(r: GatewayResolution) {
+        if (!r.ok) return;
+        const acc = this.account;
+        const address = this.query;
+        if (acc && acc !== this.store.state.activeAccount) this.store.selectAccount(acc);
+        const o = { name: '', add: this.add };
+        if (r.kind === 'matrix') {
+            this.starting = true;
+            startResolved(this.store, acc, address, r, o)
+                .then(
+                    () => this.#close(),
+                    (err: unknown) => (this.error = reason(err)),
+                )
+                .finally(() => (this.starting = false));
+            return;
+        }
+        void startResolved(this.store, acc, address, r, o).catch(() => {
+            // The chat is open; a roster refusal shows up on its row.
+        });
+        this.#close();
+    }
+
+    #close = () => {
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    };
+}
+
+registerSheet(
+    'forward',
+    (props, { store }) => html`<aim-chat-picker
+        mode="forward"
+        .store=${store}
+        .acc=${String(props.acc ?? '')}
+        .chat=${String(props.chat ?? '')}
+        .timestamp=${Number(props.timestamp ?? 0)}
+    ></aim-chat-picker>`,
+);
+
+registerSheet('new-chat', (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc}></aim-chat-picker>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-chat-picker': AimChatPicker;
+    }
+}

@@ -6,7 +6,7 @@ import { InviteCode } from '../src/state/invite.js';
 import { Store } from '../src/state/store.js';
 import { bareJid, plausibleJid } from '../src/views/jid.js';
 import '../src/views/invite-sheet.js';
-import '../src/views/new-chat-sheet.js';
+import '../src/views/chat-picker.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -154,7 +154,7 @@ describe('<aim-invite-sheet>', () => {
     });
 });
 
-describe('the new chat sheet', () => {
+describe('the new chat picker', () => {
     it('trims a JID down to its bare, lower-case form, and judges it plausible', () => {
         expect(bareJid('  Bob@Example.org/phone ')).toBe('bob@example.org');
         expect(bareJid('room@muc.x?join')).toBe('room@muc.x');
@@ -166,7 +166,8 @@ describe('the new chat sheet', () => {
     async function mounted() {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-new-chat-sheet');
+        const el = document.createElement('aim-chat-picker');
+        el.mode = 'new-chat';
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);
@@ -181,17 +182,24 @@ describe('the new chat sheet', () => {
         return { transport, el, open, type };
     }
 
-    it('adds the contact with its name and opens the chat', async () => {
+    it('adds the contact and opens the chat from the address row', async () => {
         const { transport, el, open, type } = await mounted();
         const start = el.shadowRoot!.querySelector<HTMLButtonElement>('.start')!;
         expect(start.disabled).toBe(true);
+        expect(el.shadowRoot!.querySelector('.picker-address')).toBeNull();
         await type('#new-chat-jid', 'Bob@Example.org');
-        await type('#new-chat-name', ' Bob ');
+        // The typed address is the first row, chosen, and the tick sits inside it.
+        const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.picker-list li:first-child .picker-address')!;
+        expect(row.getAttribute('aria-pressed')).toBe('true');
+        expect(row.querySelector('.name')!.textContent).toBe('Start a chat with Bob@Example.org');
+        expect(row.querySelector('.resolution')!.textContent).toBe('bob@example.org');
+        expect(el.shadowRoot!.querySelector('.picker-list li:first-child #new-chat-add')).not.toBeNull();
         expect(start.disabled).toBe(false);
         let closed = 0;
         el.addEventListener('close', () => closed++);
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'bob@example.org', name: 'Bob' }]]);
+        // The picker also read the account's lists; what matters is the one roster frame.
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'bob@example.org' }]);
         expect(open).toHaveBeenCalledWith('bob@example.org');
         expect(closed).toBe(1);
         el.remove();
@@ -204,7 +212,7 @@ describe('the new chat sheet', () => {
         tick.checked = false;
         tick.dispatchEvent(new Event('change'));
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        expect(transport.sent).toEqual([]);
+        expect(transport.calls('roster', 'add')).toEqual([]);
         expect(open).toHaveBeenCalledWith('bob@example.org');
         el.remove();
     });
@@ -286,21 +294,21 @@ describe('the new chat sheet', () => {
         el.remove();
     });
 
-    it('takes a phone number to the SIP gateway as a roster item, and asks for a number when opened for SIP', async () => {
+    it('takes a phone number to the SIP gateway as a roster item', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-new-chat-sheet');
+        const el = document.createElement('aim-chat-picker');
+        el.mode = 'new-chat';
         el.store = store;
         el.acc = ACC;
-        el.network = 'sip';
         document.body.appendChild(el);
         await el.updateComplete;
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         const root = el.shadowRoot!;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New Telephone chat');
-        expect(root.querySelector('label.field span')!.textContent).toBe('Phone number');
+        // One picker for every network: the number is an address like any other.
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New chat');
         const input = root.querySelector<HTMLInputElement>('#new-chat-jid')!;
-        expect(input.getAttribute('inputmode')).toBe('tel');
+        expect(input.getAttribute('placeholder')).toBe('Search, or type an address');
         input.value = '+372 5550 0001';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
@@ -317,12 +325,9 @@ describe('the new chat sheet', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.resolution')!.textContent).toContain('+372 5550 0001 by telephone via sip.another.im');
-        const name = root.querySelector<HTMLInputElement>('#new-chat-name')!;
-        name.value = 'Mari';
-        name.dispatchEvent(new Event('input'));
-        transport.sent = [];
+        expect(root.querySelector('.resolution')!.getAttribute('data-kind')).toBe('sip');
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '+37255500001@sip.another.im', name: 'Mari' }]]);
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '+37255500001@sip.another.im' }]);
         expect(open).toHaveBeenCalledWith('+37255500001@sip.another.im');
         el.remove();
     });

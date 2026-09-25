@@ -1,0 +1,289 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { CHATS } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
+import { flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const BOB = 'bob@example.org';
+const PAVEL = 'pavel@another.im';
+const MIRA = 'mira@example.org';
+const NADIA = 'nadia@example.org';
+
+/** Bob's chats, which the store never holds: the picker reads them through the API. */
+const BOBS: ChatEntry[] = [
+    { ...CHATS[0]!, jid: 'olga@example.org', name: 'Olga', last_activity: 10 },
+    { ...CHATS[0]!, jid: 'igor@example.org', name: 'Igor', last_activity: 20 },
+];
+
+async function seeded() {
+    const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC, BOB] }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const chatList = vi.spyOn(store.api, 'chatList').mockImplementation(async (acc) => (acc === BOB ? BOBS : CHATS));
+    vi.spyOn(store.api, 'rosterGet').mockResolvedValue([]);
+    return { store, chatList };
+}
+
+async function mounted(mode: 'forward' | 'new-chat', over: Partial<AimChatPicker> = {}) {
+    const { store, chatList } = await seeded();
+    const el = document.createElement('aim-chat-picker');
+    el.mode = mode;
+    el.store = store;
+    el.acc = ACC;
+    if (mode === 'forward') {
+        el.chat = PAVEL;
+        el.timestamp = 1234;
+    }
+    Object.assign(el, over);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.picker-row')];
+    const jids = () => rows().map((r) => r.dataset.jid);
+    /** The chat's row (not the address row, which carries the typed text as its jid). */
+    const row = (jid: string) => rows().find((r) => r.dataset.jid === jid && !r.classList.contains('picker-address'))!;
+    const action = () => root.querySelector<HTMLButtonElement>('.picker-action')!;
+    const type = async (value: string) => {
+        const input = root.querySelector<HTMLInputElement>('#new-chat-jid')!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+    };
+    let closed = 0;
+    el.addEventListener('close', () => closed++);
+    return { store, chatList, el, root, rows, jids, row, action, type, closed: () => closed };
+}
+
+afterEach(() => {
+    document.body.replaceChildren();
+});
+
+describe('the forward picker', () => {
+    it('lists every chat but the current one, Saved messages first, under a 560px sheet', async () => {
+        const { store, el, root, jids } = await mounted('forward');
+        const sheet = root.querySelector('aim-sheet')!;
+        expect(sheet.getAttribute('heading')).toBe('Forward to');
+        expect(sheet.hasAttribute('close-first')).toBe(true);
+        expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
+        expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
+        const others = store.state.chats.filter((c) => c.jid !== PAVEL).map((c) => c.jid);
+        expect(jids()).toEqual([ACC, ...others]);
+        const saved = root.querySelector('.picker-row')!;
+        expect(saved.querySelector('.name')!.textContent).toBe('Saved messages');
+        expect(saved.querySelector('.sub')!.textContent).toBe('Forward here to save');
+        expect((saved.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('bookmark');
+        // A person carries the address, a room its kind.
+        expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
+        expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
+        expect(root.querySelector('.picker-row[data-jid="team@channels.another.im"] .sub')!.textContent).toBe('Channel');
+        expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search');
+        el.remove();
+    });
+
+    it('has one entry per account, the opener ringed, and switching lists that account through the API', async () => {
+        const { el, root, chatList, jids, rows } = await mounted('forward');
+        const accounts = [...root.querySelectorAll<HTMLButtonElement>('.picker-account')];
+        expect(accounts.map((a) => a.dataset.acc)).toEqual([ACC, BOB]);
+        expect(accounts.map((a) => a.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+        expect(accounts[0]!.querySelector('.label')!.textContent).toBe('ann');
+        expect(chatList).not.toHaveBeenCalledWith(BOB);
+        accounts[1]!.click();
+        await flush();
+        await el.updateComplete;
+        expect(chatList).toHaveBeenCalledWith(BOB);
+        expect([...root.querySelectorAll('.picker-account')].map((a) => a.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+        // Bob's chats, newest first after Saved messages; a forward cannot reach them, so they say so.
+        expect(jids()).toEqual([BOB, 'igor@example.org', 'olga@example.org']);
+        expect(rows().every((r) => r.disabled)).toBe(true);
+        expect(rows().map((r) => r.querySelector('.sub')!.textContent)).toEqual(['Another account', 'Another account', 'Another account']);
+        // Back: the opener's list again, read from the store, not fetched.
+        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${ACC}"]`)!.click();
+        await el.updateComplete;
+        expect(jids()[0]).toBe(ACC);
+        expect(jids()).toContain(MIRA);
+        expect(chatList).toHaveBeenCalledTimes(1);
+        el.remove();
+    });
+
+    it('filters by name and by address as you type, keeping what was ticked', async () => {
+        const { el, root, jids, row, type } = await mounted('forward');
+        await type('nad');
+        expect(jids()).toEqual([NADIA]);
+        await type('EXAMPLE.org');
+        expect(jids()).toEqual([MIRA, NADIA]);
+        row(MIRA).click();
+        await el.updateComplete;
+        await type('xyz');
+        expect(jids()).toEqual([]);
+        expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        await type('');
+        expect(row(MIRA).getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
+        el.remove();
+    });
+
+    it('reads Select chats, then the one name, then the count, as rows are ticked', async () => {
+        const { el, action, row } = await mounted('forward');
+        expect(action().textContent!.trim()).toBe('Select chats');
+        expect(action().disabled).toBe(true);
+        row(MIRA).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Send to Mira');
+        expect(action().disabled).toBe(false);
+        row(ACC).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Send to 2 chats');
+        row(MIRA).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Send to Saved messages');
+        row(ACC).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Select chats');
+        expect(action().disabled).toBe(true);
+        el.remove();
+    });
+
+    it('sends one forward per ticked chat in list order, and closes', async () => {
+        const { store, el, root, row, action, closed } = await mounted('forward');
+        const forward = vi.spyOn(store.api, 'messageForward');
+        // Ticked bottom-up: the frames still go top-down.
+        row(NADIA).click();
+        row(MIRA).click();
+        row(ACC).click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(3);
+        action().click();
+        expect(forward.mock.calls).toEqual([
+            [ACC, PAVEL, 1234, ACC],
+            [ACC, PAVEL, 1234, MIRA],
+            [ACC, PAVEL, 1234, NADIA],
+        ]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
+    it('confirms on Enter in the search field, and does nothing with nothing ticked', async () => {
+        const { store, el, root, row, closed } = await mounted('forward');
+        const forward = vi.spyOn(store.api, 'messageForward');
+        const form = root.querySelector<HTMLFormElement>('form.picker-search')!;
+        form.requestSubmit();
+        expect(forward).not.toHaveBeenCalled();
+        expect(closed()).toBe(0);
+        row(MIRA).click();
+        await el.updateComplete;
+        form.requestSubmit();
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+});
+
+describe('the new chat picker', () => {
+    it('opens an existing chat on select, by Start or by a second tap', async () => {
+        const { store, el, root, row, action, closed, jids } = await mounted('new-chat');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New chat');
+        expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search, or type an address');
+        expect(jids()[0]).toBe(ACC);
+        expect(root.querySelector('.picker-row .sub')!.textContent).toBe('Notes to yourself');
+        expect(jids()).toContain(PAVEL);
+        expect(action().textContent!.trim()).toBe('Start chat');
+        expect(action().disabled).toBe(true);
+        row(MIRA).click();
+        await el.updateComplete;
+        expect(action().disabled).toBe(false);
+        // Single-select: the next tap moves the choice.
+        row(NADIA).click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
+        expect(row(NADIA).getAttribute('aria-pressed')).toBe('true');
+        action().click();
+        expect(open).toHaveBeenCalledWith(NADIA);
+        expect(closed()).toBe(1);
+        // A second tap on the chosen row is the confirm.
+        row(MIRA).click();
+        await el.updateComplete;
+        row(MIRA).click();
+        expect(open).toHaveBeenLastCalledWith(MIRA);
+        expect(closed()).toBe(2);
+        el.remove();
+    });
+
+    it('lists the contacts who have no chat yet, and opens one with them', async () => {
+        const { store, el, jids, row } = await mounted('new-chat');
+        vi.spyOn(store.api, 'rosterGet').mockRestore();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        // The mock's roster has Reed, who nobody has written to.
+        expect(store.state.roster.some((r) => r.jid === 'reed@example.net')).toBe(true);
+        expect(store.state.chats.some((c) => c.jid === 'reed@example.net')).toBe(false);
+        expect(jids().at(-1)).toBe('reed@example.net');
+        expect(row('reed@example.net').querySelector('.sub')!.textContent).toBe('reed@example.net');
+        row('reed@example.net').click();
+        await el.updateComplete;
+        row('reed@example.net').click();
+        expect(open).toHaveBeenCalledWith('reed@example.net');
+        el.remove();
+    });
+
+    it("switches the app to another account before opening one of its chats", async () => {
+        const { store, el, root, row, action } = await mounted('new-chat');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const select = vi.spyOn(store, 'selectAccount');
+        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
+        await flush();
+        await el.updateComplete;
+        expect(row('igor@example.org').disabled).toBe(false);
+        row('igor@example.org').click();
+        await el.updateComplete;
+        action().click();
+        expect(select).toHaveBeenCalledWith(BOB);
+        expect(open).toHaveBeenCalledWith('igor@example.org');
+        el.remove();
+    });
+
+    it('adds the address row only for address-shaped text, beside any chat it matches', async () => {
+        const { el, root, jids, row, action, type } = await mounted('new-chat');
+        await type('mir');
+        expect(root.querySelector('.picker-address')).toBeNull();
+        expect(jids()).toEqual([MIRA]);
+        expect(action().disabled).toBe(true);
+        await type(MIRA);
+        // The typed address leads, chosen; the chat it names is still listed under it.
+        expect(jids()).toEqual([MIRA, MIRA]);
+        const address = root.querySelector<HTMLButtonElement>('.picker-address')!;
+        expect(address.getAttribute('aria-pressed')).toBe('true');
+        expect(address.querySelector('.resolution')!.textContent).toBe(MIRA);
+        expect(action().disabled).toBe(false);
+        // A row tapped takes the choice from the address.
+        row(MIRA).click();
+        await el.updateComplete;
+        expect(root.querySelector('.picker-address')!.getAttribute('aria-pressed')).toBe('false');
+        await type('+372 5550');
+        expect(root.querySelector('.picker-address')).not.toBeNull();
+        await type('@alice:matrix.org');
+        expect(root.querySelector('.picker-address .name')!.textContent).toBe('Start a chat with @alice:matrix.org');
+        expect(root.querySelector('.picker-address .resolution')!.textContent).toBe('Looking up…');
+        await type('alice');
+        expect(root.querySelector('.picker-address')).toBeNull();
+        el.remove();
+    });
+
+    it('judges the shape of an address as the resolver would', () => {
+        expect(addressShaped('bob@example.org')).toBe(true);
+        expect(addressShaped(' @alice:matrix.org ')).toBe(true);
+        expect(addressShaped('#tcl:matrix.org')).toBe(true);
+        expect(addressShaped('+372 5550 0001')).toBe(true);
+        expect(addressShaped('5550 0001')).toBe(true);
+        expect(addressShaped('mira')).toBe(false);
+        expect(addressShaped('')).toBe(false);
+        expect(addressShaped('42')).toBe(false);
+        // A Telegram username: asked of the resolver, whose answer is the gateway's.
+        expect(addressShaped('@durov')).toBe(true);
+    });
+});

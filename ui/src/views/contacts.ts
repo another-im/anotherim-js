@@ -5,7 +5,7 @@ import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { openSavedMessages } from '../state/self-chat.js';
 import { contribute } from './menus.js';
-import './new-chat-sheet.js';
+import './chat-picker.js';
 import './invite-sheet.js';
 import './contact-details.js';
 import './find-people-sheet.js';
