@@ -1,4 +1,5 @@
 import type { Backend } from './backend.js';
+import { fromBase64, toBase64 } from './bytes.js';
 import type {
     AccountInfo,
     AudioDevice,
@@ -455,6 +456,14 @@ export class TackyApi {
         jid: string,
         share: {
             url: string;
+            /**
+             * A path in the backend's filesystem instead of a url (JINGLE-FT.md
+             * §3.2, "Stream J"): the bytes were put there through the
+             * transport's file bridge, and the backend decides how they travel
+             * -- straight to the contact's device, or by an HTTP upload it
+             * asks the page to make (`message <UploadNeeded>`).
+             */
+            path?: string;
             name?: string;
             size?: number;
             mime?: string;
@@ -472,6 +481,7 @@ export class TackyApi {
             acc,
             chat: jid,
             url: share.url,
+            ...(share.path ? { path: share.path } : {}),
             name: share.name ?? '',
             size: share.size ?? '',
             mime: share.mime ?? '',
@@ -482,8 +492,59 @@ export class TackyApi {
         });
     }
 
+    /**
+     * Whether a file for this chat would go straight to the contact's device
+     * (JINGLE-FT.md §3.2): the full JID of the device it would go to, or ''
+     * for a room, a chat with oneself, a contact with no capable device
+     * online, or the setting off. Rejects on a backend from before direct
+     * transfers, which the caller reads as ''.
+     */
+    messageP2pTarget(acc: string, jid: string, size = 0): Promise<string> {
+        return this.backend.request<string>('message', 'p2pTarget', size > 0 ? { acc, chat: jid, size } : { acc, chat: jid });
+    }
+
+    /**
+     * The url of a file the page uploaded for a row the backend already has
+     * (JINGLE-FT.md, "Stream J"): the answer to `message <UploadNeeded>`,
+     * which is a direct transfer that could not be made and, in a browser,
+     * an upload only the page can do. The backend takes it from where
+     * `OnUploaded` takes a desktop client's.
+     */
+    messageUploaded(acc: string, jid: string, timestamp: number, url: string): void {
+        this.backend.notify('message', 'uploaded', { acc, chat: jid, timestamp, url });
+    }
+
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
         this.backend.notify('message', 'markOwnRead', { acc, chat: jid, timestamp });
+    }
+
+    // -- direct file transfers (JINGLE-FT.md §3.9) ---------------------
+
+    /** Take a file a contact offered (`file <Update>` with state `offered`). */
+    fileAccept(acc: string, id: number): void {
+        this.backend.notify('file', 'accept', { acc, id });
+    }
+
+    /** Refuse one. */
+    fileDecline(acc: string, id: number): void {
+        this.backend.notify('file', 'decline', { acc, id });
+    }
+
+    /** Stop a transfer, in either direction. */
+    fileCancel(acc: string, id: number): void {
+        this.backend.notify('file', 'cancel', { acc, id });
+    }
+
+    /**
+     * The plain bytes of a file the backend holds (`file read`): a `p2p:`
+     * url, which no HTTP GET could fetch since the file never touched a
+     * server. Decrypted by the backend when it keeps ciphertext, so the page
+     * sees what it would have seen from its own cache. Base64 on the wire.
+     */
+    async fileRead(acc: string, url: string): Promise<Uint8Array> {
+        const r = await this.backend.request<{ bytes: string } | string>('file', 'read', { acc, url });
+        const b64 = typeof r === 'string' ? r : (r?.bytes ?? '');
+        return fromBase64(b64);
     }
 
     /** The XEP-0333 `displayed` marker; tacky skips it in a room. */
@@ -866,6 +927,25 @@ export class TackyApi {
     /** The page could not do its half; the backend ends the session properly. */
     callsMediaFailed(acc: string, sid: string, reason: string): void {
         this.backend.notify('calls', 'mediaFailed', { acc, sid, reason });
+    }
+
+    /*
+     * The data channel's three reports (JINGLE-FT.md §2.3), for a peer
+     * connection the backend opened with `data 1`: it carries a file, not a
+     * call, and the bytes cross this pipe base64.
+     */
+
+    callsDataState(acc: string, sid: string, state: 'open' | 'closed'): void {
+        this.backend.notify('calls', 'dataState', { acc, sid, state });
+    }
+
+    callsDataMessage(acc: string, sid: string, bytes: Uint8Array): void {
+        this.backend.notify('calls', 'dataMessage', { acc, sid, b64: toBase64(bytes) });
+    }
+
+    /** The send buffer fell under the low mark: the backend may hand over another window. */
+    callsDataLow(acc: string, sid: string): void {
+        this.backend.notify('calls', 'dataLow', { acc, sid });
     }
 
     // -- connection ----------------------------------------------------

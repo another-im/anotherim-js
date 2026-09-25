@@ -20,7 +20,8 @@ import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
-import { uploadAndSend, type PendingUpload } from './uploads.js';
+import { uploadAndSend, uploadForRow, type PendingUpload } from './uploads.js';
+import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -54,6 +55,12 @@ export interface AppState {
      * until it finishes. Drawn under the history, in the open chat only.
      */
     uploads: PendingUpload[];
+    /**
+     * Files going straight to or from a contact's device (JINGLE-FT.md),
+     * keyed by the message row's timestamp: the backend carries these and
+     * reports each step as `file <Update>`; a row draws its own by its key.
+     */
+    direct: Record<string, DirectTransfer>;
     /** Every call the backend has told us about, keyed by sid, across accounts. */
     calls: Record<string, Call>;
     /**
@@ -148,6 +155,7 @@ export class Store {
     #backend: Backend;
     #attachments: Attachments;
     #calls: Calls;
+    #direct: DirectTransfers;
     #listeners = new Set<Listener>();
     #connected = new Set<(acc: string) => void>();
     #features = new Map<string, unknown>();
@@ -167,6 +175,7 @@ export class Store {
         messages: [],
         transfers: {},
         uploads: [],
+        direct: {},
         calls: {},
         callNotices: {},
         mediaEngine: '',
@@ -190,6 +199,8 @@ export class Store {
                 (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
             ),
         );
+        this.#attachments.useAccount(() => this.#state.activeAccount);
+        this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
         // The autofetch policy follows Preferences as it is changed.
         this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
@@ -359,7 +370,109 @@ export class Store {
     sendFile(files: Iterable<File>): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
-        for (const file of files) this.#startUpload(activeAccount, openChat, file);
+        for (const file of files) this.#send(activeAccount, openChat, file);
+    }
+
+    /**
+     * Whether a file for this chat may go straight to the contact's device
+     * (JINGLE-FT.md §0.1): a private chat, not a room and not one's own,
+     * on a backend whose transport can carry a file across (the page has
+     * no path to give a backend that keeps no filesystem for it).
+     */
+    #mayGoDirect(chat: string): boolean {
+        if (!this.backend.files) return false;
+        const entry = this.#state.chats.find((c) => c.jid === chat);
+        if (!entry || entry.groupchat || entry.kind === 'secret') return false;
+        if (entry.self === true || entry.self === 1) return false;
+        return true;
+    }
+
+    /**
+     * One file out. The backend decides how it travels (JINGLE-FT.md §3.2):
+     * asked first whether a direct transfer is on for this chat, and if so
+     * handed the bytes as a path in its own filesystem, after which the
+     * row is its and every step comes back as `file <Update>`. Otherwise --
+     * a room, a contact with no capable device online, the setting off, or
+     * a backend from before any of this -- the page uploads as it always
+     * has. A direct transfer that fails before the last byte comes back as
+     * `message <UploadNeeded>`, and the page uploads for that row.
+     */
+    #send(acc: string, chat: string, file: File): void {
+        // The page's row exists from the moment the file is chosen, whichever
+        // way the bytes end up going.
+        const id = this.#pendingRow(chat, file);
+        if (!this.#mayGoDirect(chat)) {
+            this.#upload(id, acc, chat, file);
+            return;
+        }
+        detach(
+            (async () => {
+                const target = await this.api.messageP2pTarget(acc, chat, file.size).catch(() => '');
+                if (!this.#state.uploads.some((u) => u.id === id)) return; // cancelled meanwhile
+                if (!target || !this.backend.files) {
+                    this.#upload(id, acc, chat, file);
+                    return;
+                }
+                const path = await this.backend.files.put(file.name || 'file', new Uint8Array(await file.arrayBuffer()));
+                if (!this.#state.uploads.some((u) => u.id === id)) return;
+                const note = this.#notes.get(file);
+                this.#uploadFiles.set(path, file);
+                this.api.messageSendFile(acc, chat, {
+                    url: '',
+                    path,
+                    name: file.name,
+                    size: file.size,
+                    mime: file.type || 'application/octet-stream',
+                    ...(note ?? {}),
+                });
+                // Held until the backend's row, which quotes this path,
+                // arrives as `message <New>`; the timer only guards against a
+                // lost event.
+                this.#patchUpload(id, (u) => ({ ...u, path }));
+                setTimeout(() => this.#dropUpload(id), 10_000);
+            })(),
+            'message.sendFile',
+        );
+    }
+
+    /**
+     * `message <UploadNeeded>`: a direct transfer the backend gave up on, in
+     * a browser, where the HTTP upload is the page's to make. The same
+     * slot-encrypt-PUT as a fresh send, but the row exists and keeps its
+     * timestamp: the url goes back as `message uploaded`.
+     */
+    #uploadNeeded(acc: string, chat: string, timestamp: number, path: string): void {
+        const file = this.#uploadFiles.get(path);
+        if (!file) {
+            // Reloaded since: the bytes are gone from the page. The backend's
+            // row stays failed, and its retry re-asks with the same path.
+            console.warn('anotherim: upload needed for a file this page no longer holds', path);
+            return;
+        }
+        this.#uploadFiles.delete(path);
+        detach(
+            uploadForRow(this.api, acc, chat, file, this.#notes.get(file) ?? {}).then((url) =>
+                this.api.messageUploaded(acc, chat, timestamp, url),
+            ),
+            'message.uploaded',
+        );
+    }
+
+    // -- direct transfers (JINGLE-FT.md) ----------------------------------
+
+    /** Take a file a contact offered; the row shows the transfer from here. */
+    acceptTransfer(timestamp: number): void {
+        this.#direct.accept(timestamp);
+    }
+
+    /** Refuse an offered file. */
+    declineTransfer(timestamp: number): void {
+        this.#direct.decline(timestamp);
+    }
+
+    /** Stop a direct transfer in flight, either way. */
+    cancelTransfer(timestamp: number): void {
+        this.#direct.cancel(timestamp);
     }
 
     /** Give up on one that is still going up, or clear one that failed. */
@@ -543,9 +656,12 @@ export class Store {
     #notes = new WeakMap<File, { kind: 'voice' | 'video_note'; duration: number }>();
 
     #startUpload(acc: string, chat: string, file: File): void {
+        this.#upload(this.#pendingRow(chat, file), acc, chat, file);
+    }
+
+    /** The page's own row for a file just chosen, before the backend has one. */
+    #pendingRow(chat: string, file: File): string {
         const id = `up-${++this.#uploadSeq}`;
-        const abort = new AbortController();
-        this.#uploadAborts.set(id, abort);
         this.#uploadFiles.set(id, file);
         const pending: PendingUpload = {
             id,
@@ -557,11 +673,19 @@ export class Store {
             // page's own copy and costs no request.
             preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
             url: '',
+            path: '',
             loaded: 0,
             total: file.size,
             error: '',
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
+        return id;
+    }
+
+    /** The upload itself, onto a pending row of `#pendingRow`. */
+    #upload(id: string, acc: string, chat: string, file: File): void {
+        const abort = new AbortController();
+        this.#uploadAborts.set(id, abort);
 
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
@@ -596,8 +720,11 @@ export class Store {
     /** Retire the page's own row for a file, now that the real one is here. */
     #uploadLanded(m: Message): void {
         const urls = new Set(messageAttachments(m).map((a) => a.url));
+        // A file handed to the backend as a path (JINGLE-FT.md §3.2) comes
+        // back as a row whose attachment names that path.
+        const paths = new Set(messageAttachments(m).map((a) => a.path));
         for (const u of this.#state.uploads) {
-            if (u.url && urls.has(u.url)) this.#dropUpload(u.id);
+            if ((u.url && urls.has(u.url)) || (u.path && paths.has(u.path))) this.#dropUpload(u.id);
         }
     }
 
@@ -636,6 +763,7 @@ export class Store {
     selectAccount(acc: string): void {
         if (acc === this.#state.activeAccount) return;
         this.#attachments.release();
+        this.#direct.clear();
         this.#patch({
             activeAccount: acc,
             chats: [],
@@ -728,6 +856,17 @@ export class Store {
             if (str(args.jid) !== this.#state.openChat) return;
             const m = args.message as unknown as Message | undefined;
             if (m) this.#uploadLanded(m);
+        });
+
+        // A direct transfer's every step (JINGLE-FT.md §3.9). The page's own
+        // HTTP fetches never come through here.
+        this.#backend.on('file', 'Update', (args) => {
+            if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
+            this.#direct.handle(args);
+        });
+        // A direct transfer that could not be made: the page uploads for the row.
+        this.#backend.on('message', 'UploadNeeded', (args) => {
+            this.#uploadNeeded(str(args.acc), str(args.chat), Number(args.timestamp ?? args.own_id ?? 0), str(args.path));
         });
 
         // A backend error with no token behind it is the only way a module

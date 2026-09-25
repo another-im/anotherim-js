@@ -240,6 +240,7 @@ export class AimAppShell extends LitElement {
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
                     .uploads=${this.snapshot.uploads}
+                    .direct=${this.snapshot.direct}
                     .call=${here}
                     .callNotice=${noticeFor(s.callNotices, s.activeAccount, s.openChat)}
                     ?videoCalls=${s.mediaEngine === 'remote'}

@@ -4,6 +4,7 @@ import type { Message, Transfer } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
+import type { DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { QUICK_REACTIONS, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
@@ -156,6 +157,8 @@ export class AimThreadPane extends LitElement {
 
     @property({ attribute: false }) store: Store | null = null;
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
+    /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
+    @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
     /** The chat's name, for the line under "Thread". */
     @property({ type: String }) chatName = '';
 
@@ -278,6 +281,7 @@ export class AimThreadPane extends LitElement {
                 data-ts=${m.timestamp}
                 .message=${shown}
                 .transfers=${this.transfers}
+                .direct=${this.direct[String(shown.timestamp)] ?? null}
                 ?showNick=${pane.groupchat}
                 .author=${from ? (names[from] ?? '') : ''}
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}

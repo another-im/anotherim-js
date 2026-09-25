@@ -27,6 +27,12 @@ export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
  * `message <Blocked>`.
  */
 export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
+/**
+ * JINGLE-FT.md §0.7: `""` (unset) and `1` send a file in a private chat
+ * straight to the contact's device when one of theirs can take it; `0`
+ * uploads everything. Tacky decides per send; the page only shows the switch.
+ */
+export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
 export const CHAT_AVATARS = 'chat_avatars';
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
@@ -41,6 +47,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [DECRYPT_ON_THE_FLY]: '',
     [AUTOFETCH_FOREIGN]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
+    [FILE_TRANSFER_P2P]: '',
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',
     [LOG_TO_FILE]: '0',

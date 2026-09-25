@@ -6,6 +6,7 @@ import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
 import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
+import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, hueOf, stamp } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
@@ -256,6 +257,18 @@ export class AimMessageRow extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* A direct transfer's card: the buttons wrap under a long name. */
+            .attachment--offer,
+            .attachment--direct {
+                flex-wrap: wrap;
+            }
+
+            .direct-line {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                text-align: right;
+            }
+
             .attachment a {
                 color: var(--accent-deep);
             }
@@ -415,6 +428,13 @@ export class AimMessageRow extends LitElement {
      */
     @property({ attribute: false }) upload: PendingUpload | null = null;
 
+    /**
+     * This row's direct transfer (JINGLE-FT.md): a file on its way straight
+     * to or from the contact's device, as the backend reports it. Null for a
+     * row that has none, which is every HTTP share.
+     */
+    @property({ attribute: false }) direct: DirectTransfer | null = null;
+
     #press: ReturnType<typeof setTimeout> | undefined;
 
     /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
@@ -478,6 +498,9 @@ export class AimMessageRow extends LitElement {
                     ${own ? this.#status() : nothing}
                 </div>
                 ${own ? this.#failedLine(m) : nothing}
+                ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
+                    ? html`<div class="direct-line">${t('Sent directly to {device}', { device: resourceOf(this.direct.peer) })}</div>`
+                    : nothing}
             </div>
             ${own ? gutter : nothing}
         </div>`;
@@ -658,6 +681,24 @@ export class AimMessageRow extends LitElement {
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
     #attachment(a: Attachment) {
+        const d = this.direct;
+        // A direct transfer in progress, or one that ended without a file:
+        // the card says where it stands (JINGLE-FT.md §5).
+        if (d && d.state !== 'done') return this.#directCard(a, d);
+        // The url a finished transfer named, until the row itself carries it.
+        if (!a.url && d?.url) a = { ...a, url: d.url };
+        // A direct file with no bytes here and no transfer running: either
+        // it is on another device of ours, or an offer that ended without
+        // it (a stale one from a previous run is `expired`).
+        if (!a.url && (a.p2p === true || a.p2p === 1)) {
+            const ended = a.p2p_state || this.message?.fail_reason || '';
+            return html`<div class="attachment attachment--elsewhere">
+                ${icon('attachFile', 18)}
+                <span class="grow">${a.name}</span>
+                <span class="dim">${size(a.size)}</span>
+                <span class="dim">${endedText(ended)}</span>
+            </div>`;
+        }
         const tr = this.transfers[a.url];
         // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
         if (modules.webxdc && isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
@@ -686,6 +727,49 @@ export class AimMessageRow extends LitElement {
                         ${tr?.state === 'failed' ? t('Retry') : t('Download')}
                     </button>`}
         </div>`;
+    }
+
+    /**
+     * A direct transfer that is not done (JINGLE-FT.md §5): the offer with
+     * its two buttons, the progress with the transport named, the failure
+     * with its reason, or the neutral end after a decline or a cancel.
+     */
+    #directCard(a: Attachment, d: DirectTransfer) {
+        const ts = this.message?.timestamp ?? 0;
+        const incoming = d.direction === 'download';
+        const name = html`${icon('attachFile', 18)}
+            <span class="grow">${a.name || t('File')}</span>
+            <span class="dim">${size(a.size || d.total)}</span>`;
+        switch (d.state) {
+            case 'offered':
+                return html`<div class="attachment attachment--offer">
+                    ${name}
+                    ${incoming
+                        ? html`<span class="dim">${t('wants to send you a file')}</span>
+                              <button class="link accept" @click=${() => this.#fire('accept-transfer', { ts })}>${t('Accept')}</button>
+                              <button class="link decline" @click=${() => this.#fire('decline-transfer', { ts })}>${t('Decline')}</button>`
+                        : html`<span class="dim">${t('Waiting for the contact to accept')}</span>
+                              <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { ts })}>${t('Cancel')}</button>`}
+                </div>`;
+            case 'active':
+                return html`<div class="attachment attachment--direct">
+                    ${name}
+                    <span class="dim transport">${transportText(d.transport)}</span>
+                    <span class="dim">${percent(d)}</span>
+                    <button class="link cancel" @click=${() => this.#fire('cancel-transfer', { ts })}>${t('Cancel')}</button>
+                    <progress .value=${d.loaded} .max=${d.total || 1}></progress>
+                </div>`;
+            case 'failed':
+                return html`<div class="attachment attachment--failed">
+                    ${name}
+                    <span class="dim">${d.error === 'declined' ? t('Declined') : d.error || t('Transfer failed')}</span>
+                </div>`;
+            default:
+                return html`<div class="attachment attachment--idle">
+                    ${name}
+                    <span class="dim">${incoming ? t('Declined') : t('Cancelled')}</span>
+                </div>`;
+        }
     }
 
     /**
@@ -926,7 +1010,47 @@ export function failReasonText(reason: string | undefined): string {
             return t('The server refused it');
         case 'delivery':
             return t('Could not deliver');
+        case 'declined':
+            // The contact refused the file itself, not the transport: nothing
+            // falls back to an upload.
+            return t('Declined by the contact');
         default:
             return t('Not sent');
     }
+}
+
+/** A direct file that is not here: why, or where it is. */
+function endedText(state: string): string {
+    switch (state) {
+        case 'expired':
+            return t('Offer expired');
+        case 'declined':
+            return t('Declined');
+        case 'cancelled':
+            return t('Cancelled');
+        case 'failed':
+            return t('Transfer failed');
+        default:
+            return t('Sent directly to another device');
+    }
+}
+
+/** How a transfer is travelling, for the label beside its progress. */
+function transportText(transport: string): string {
+    switch (transport) {
+        case 'p2p':
+            return t('direct');
+        case 'ibb':
+            return t('direct, in-band');
+        case 'http':
+            return t('via server');
+        default:
+            return '';
+    }
+}
+
+/** The device part of a full JID, or the whole thing when it has none. */
+function resourceOf(jid: string): string {
+    const slash = jid.indexOf('/');
+    return slash < 0 ? jid : jid.slice(slash + 1);
 }

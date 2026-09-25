@@ -1,0 +1,153 @@
+import type { TackyApi } from '../protocol/api.js';
+import type { JsonValue } from '../protocol/frames.js';
+
+/**
+ * Files that go straight to the contact's device (JINGLE-FT.md): XEP-0234
+ * over a WebRTC data channel, or in-band bytestreams when ICE fails.
+ *
+ * The backend runs the whole transfer -- the offer, the accept, the bytes --
+ * and the page only watches: every step arrives as a `file <Update>` with
+ * `transport` `p2p` or `ibb`, keyed by the message row it belongs to. That
+ * is the one difference from an HTTP share, where the page carries the
+ * bytes itself (`state/uploads.ts`, `state/attachments.ts`) and the backend
+ * hears of a url when it is done. Every such update names its row: `message`
+ * is the row's timestamp (`message sendFile`'s own_id going out, which is
+ * also the transfer's `id`; the row the offer inserted coming in, whose
+ * `id` is the file module's own counter), so a row finds its transfer by
+ * its own key, url or no url.
+ *
+ * What the page decides is small: whether to accept an offer the policy
+ * held back (`file accept`/`decline`), and whether to give up
+ * (`file cancel`). The bytes of a finished incoming file live in the
+ * backend's store and are read through `file read` (a `p2p:` url,
+ * `state/attachments.ts`).
+ */
+export interface DirectTransfer {
+    /** The transfer's id as `file <Update>` names it, for accept/decline/cancel. */
+    id: number;
+    /** The message row's timestamp: the key a row finds its transfer by. */
+    message: number;
+    acc: string;
+    direction: 'upload' | 'download';
+    /**
+     * `offered` is an incoming file the policy did not take by itself, waiting
+     * for the reader; `idle` is the neutral end (declined, cancelled before
+     * it began); the rest are the file module's own words.
+     */
+    state: 'offered' | 'active' | 'done' | 'failed' | 'idle';
+    loaded: number;
+    total: number;
+    /** `p2p` (a data channel), `ibb` (in-band), `http` once it fell back. */
+    transport: string;
+    /** The other device's full JID, for "sent directly to …". */
+    peer: string;
+    /** The `p2p:` url once done, which is what the row's attachment will quote. */
+    url: string;
+    /** Only ever set on `failed`. */
+    error: string;
+}
+
+type Args = Record<string, JsonValue | undefined>;
+
+/** Which `file <Update>`s are a direct transfer's: those that name a peer's transport, or their row. */
+export function isDirectUpdate(args: Args): boolean {
+    const transport = String(args.transport ?? '');
+    return transport === 'p2p' || transport === 'ibb' || args.message !== undefined;
+}
+
+/** The state the update carries, in the page's words. */
+function stateOf(v: unknown): DirectTransfer['state'] {
+    switch (String(v ?? '')) {
+        case 'offered':
+            return 'offered';
+        case 'active':
+            return 'active';
+        case 'done':
+            return 'done';
+        case 'failed':
+            return 'failed';
+        default:
+            return 'idle';
+    }
+}
+
+export class DirectTransfers {
+    #state: Record<string, DirectTransfer> = {};
+
+    constructor(
+        private readonly api: TackyApi,
+        private readonly onChange: (transfers: Record<string, DirectTransfer>) => void,
+    ) {}
+
+    get transfers(): Record<string, DirectTransfer> {
+        return this.#state;
+    }
+
+    /** The transfer of one row (by the row's timestamp), if the page has heard of one. */
+    get(timestamp: number): DirectTransfer | undefined {
+        return this.#state[String(timestamp)];
+    }
+
+    /**
+     * One `file <Update>`. Updates of the page's own HTTP fetches never come
+     * here (the page does not use the file module for those), but a backend
+     * from before direct transfers can still emit one for a desktop-style
+     * download; without a transport it is not ours and is ignored.
+     */
+    handle(args: Args): void {
+        if (!isDirectUpdate(args)) return;
+        const id = Number(args.id ?? 0);
+        // An outgoing transfer's id is its row's timestamp; an incoming one
+        // names the row beside its own id. A backend that names neither has
+        // nothing a row could be found by.
+        const row = Number(args.message ?? args.timestamp ?? id);
+        if (!row) return;
+        const prev = this.#state[String(row)];
+        const t: DirectTransfer = {
+            id: id || prev?.id || row,
+            message: row,
+            acc: String(args.acc ?? prev?.acc ?? ''),
+            direction: String(args.direction ?? prev?.direction ?? 'download') === 'upload' ? 'upload' : 'download',
+            state: stateOf(args.state),
+            loaded: Number(args.loaded ?? 0),
+            total: Number(args.total ?? prev?.total ?? 0),
+            transport: String(args.transport ?? prev?.transport ?? ''),
+            peer: String(args.peer ?? prev?.peer ?? ''),
+            url: String(args.url ?? prev?.url ?? ''),
+            error: String(args.error ?? ''),
+        };
+        this.#state = { ...this.#state, [String(row)]: t };
+        this.onChange(this.#state);
+    }
+
+    /** Take an offered file. */
+    accept(timestamp: number): void {
+        const t = this.get(timestamp);
+        if (!t || t.state !== 'offered') return;
+        this.api.fileAccept(t.acc, t.id);
+    }
+
+    /** Refuse an offered file; the row then says "Declined". */
+    decline(timestamp: number): void {
+        const t = this.get(timestamp);
+        if (!t || t.state !== 'offered') return;
+        this.api.fileDecline(t.acc, t.id);
+        // The backend answers with an `idle` update too; this keeps the
+        // buttons from being pressed twice while it does.
+        this.#state = { ...this.#state, [String(t.message)]: { ...t, state: 'idle' } };
+        this.onChange(this.#state);
+    }
+
+    /** Stop one in flight, either way. */
+    cancel(timestamp: number): void {
+        const t = this.get(timestamp);
+        if (!t || (t.state !== 'active' && t.state !== 'offered')) return;
+        this.api.fileCancel(t.acc, t.id);
+    }
+
+    /** Forget everything: the account changed. */
+    clear(): void {
+        this.#state = {};
+        this.onChange(this.#state);
+    }
+}
