@@ -659,6 +659,17 @@ export interface OccupantCaps {
     revoke_membership: boolean;
 }
 
+/**
+ * A vCard's name fields as `vcard fetch` (another JID's) and `vcard get`
+ * (our own) answer them: every one empty for a vCard that is not there.
+ */
+export interface VCardName {
+    fn: string;
+    given: string;
+    family: string;
+    nickname: string;
+}
+
 /** `bookmark` */
 export interface Bookmark {
     jid: string;

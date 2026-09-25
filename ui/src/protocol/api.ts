@@ -21,6 +21,7 @@ import type {
     StorageStatus,
     ThreadRow,
     UploadSlot,
+    VCardName,
 } from './model.js';
 
 /**
@@ -556,6 +557,40 @@ export class TackyApi {
 
     bookmarksNick(acc: string, jid: string, nick: string): void {
         this.backend.notify('bookmarks', 'nick', { acc, jid, nick });
+    }
+
+    /** Join a room and keep it: a bookmark with autojoin set (`bookmarks item`). */
+    bookmarksJoin(acc: string, jid: string, nick = '', password = ''): void {
+        this.backend.notify('bookmarks', 'item', {
+            acc,
+            jid,
+            autojoin: 1,
+            ...(nick ? { nick } : {}),
+            ...(password ? { password } : {}),
+        });
+    }
+
+    /** Leave the room; the bookmark stays with autojoin off (`bookmarks leave`). */
+    bookmarksLeave(acc: string, jid: string): void {
+        this.backend.notify('bookmarks', 'leave', { acc, jid });
+    }
+
+    /** Leave the room and forget it: the bookmark is retracted (`bookmarks remove`). */
+    bookmarksRemove(acc: string, jid: string): void {
+        this.backend.notify('bookmarks', 'remove', { acc, jid });
+    }
+
+    // -- vCard ---------------------------------------------------------
+
+    /**
+     * Another JID's vCard name fields (vcard.tcl's `fetch`): {fn, given,
+     * family, nickname}, each empty when they published none. A field the
+     * backend leaves out reads as empty.
+     */
+    async vcardFetch(acc: string, jid: string): Promise<VCardName> {
+        const v = await this.backend.request<Record<string, unknown>>('vcard', 'fetch', { acc, jid });
+        const pick = (k: keyof VCardName) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
+        return { fn: pick('fn'), given: pick('given'), family: pick('family'), nickname: pick('nickname') };
     }
 
     // -- registration --------------------------------------------------

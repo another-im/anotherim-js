@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
+import type { VCardName } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { COMMANDS_NS, gateways, networkName } from '../state/gateways.js';
@@ -43,10 +44,13 @@ export function sharingNote(subscription = '', ask = ''): string {
 }
 
 /**
- * One contact: `ContactDetailsPage.qml`. Who the roster says they are, what
- * the two of you share, and what we make of each of their OMEMO devices --
- * with this device's own fingerprint beside them, since verifying runs both
- * ways and the key they will read back belongs on the same screen.
+ * One contact: `ContactDetailsPage.qml`, opened from the name in the chat
+ * header or the header menu. Who the roster says they are, what they say
+ * of themselves (the vCard's name fields, `vcard fetch`), what the two of
+ * you share, where they are online, and what we make of each of their
+ * OMEMO devices -- with this device's own fingerprint beside them, since
+ * verifying runs both ways and the key they will read back belongs on the
+ * same screen.
  *
  * Trust is written the moment it is picked (the trust list's business), and
  * nothing else here is editable, so there is nothing to save. Blind trust is
@@ -150,6 +154,9 @@ export class AimContactDetails extends LitElement {
     /** Their online resources and the device form their caps say (another-tacky's `presence resources`, `client_form`). */
     @state() private devices: { resource: string; form: string }[] = [];
 
+    /** The name fields of their vCard; null until answered, all empty when they published none. */
+    @state() private vcard: VCardName | null = null;
+
     #unsubscribe: Array<() => void> = [];
 
     override connectedCallback() {
@@ -162,10 +169,22 @@ export class AimContactDetails extends LitElement {
             // reconnect may have minted a new one.
             this.store.onConnected((acc) => acc === this.acc && void this.#readOwn()),
             this.store.onConnected((acc) => acc === this.acc && void this.#readFeatures()),
+            this.store.onConnected((acc) => acc === this.acc && void this.#readVCard()),
         ];
         gateways(this.store).ensure(this.acc);
         void this.#readOwn();
         void this.#readFeatures();
+        void this.#readVCard();
+    }
+
+    /** What they published about themselves; a vCard that is not there is an empty one, not an error (vcard.tcl). */
+    async #readVCard() {
+        if (!this.acc || !this.jid) return;
+        try {
+            this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
+        } catch {
+            // Offline, or a server without vcard-temp: the card shows the roster's name alone.
+        }
     }
 
     override disconnectedCallback() {
@@ -233,7 +252,7 @@ export class AimContactDetails extends LitElement {
         const matrix = via?.kind === 'matrix';
         const canAsk = !matrix && subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
         const offersCommands = this.features?.includes(COMMANDS_NS) ?? false;
-        return html`<aim-sheet heading=${t('Contact details')}>
+        return html`<aim-sheet heading=${t('Contact info')}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
             <section class="card">
@@ -245,6 +264,7 @@ export class AimContactDetails extends LitElement {
                     <span>${t('Name')}</span>
                     <strong class="name ${name ? '' : 'unset'}">${name || t('Not set')}</strong>
                 </div>
+                ${this.#vcardFacts()}
                 ${this.devices.length
                     ? html`<div class="fact devices">
                           <span>${t('Online on')}</span>
@@ -317,6 +337,29 @@ export class AimContactDetails extends LitElement {
                     : html`<p class="caption">${t('This device gets its key once the account has connected.')}</p>`}
             </section>
         </aim-sheet>`;
+    }
+
+    /**
+     * What they say of themselves: the vCard's full, given and family names
+     * and its nickname, each only when set; "No profile published" once the
+     * fetch has answered with none of them; nothing while it is on its way.
+     */
+    #vcardFacts() {
+        const v = this.vcard;
+        if (!v) return nothing;
+        const facts: Array<[string, string, string]> = [
+            [t('Full name'), v.fn, 'fn'],
+            [t('Given name'), v.given, 'given'],
+            [t('Family name'), v.family, 'family'],
+            [t('Nickname'), v.nickname, 'nickname'],
+        ].filter((f): f is [string, string, string] => f[1] !== '');
+        if (!facts.length) return html`<p class="caption vcard-none">${t('They have published no profile.')}</p>`;
+        return facts.map(
+            ([label, value, cls]) => html`<div class="fact vcard">
+                <span>${label}</span>
+                <strong class="vcard-${cls}">${value}</strong>
+            </div>`,
+        );
     }
 
     /** What features offer to do with this contact (`contribute('contact-details', …)`): "Send money…", say. */

@@ -159,6 +159,27 @@ describe('<aim-contact-details>', () => {
         el.remove();
     });
 
+    it('shows the vCard names under the JID once fetched, or says none was published', async () => {
+        const { transport, el, q } = await mounted(entry({}));
+        expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Contact info');
+        expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        expect(q('.vcard')).toBeNull();
+        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '' });
+        await flush();
+        await el.updateComplete;
+        expect(q('.vcard-fn')!.textContent).toBe('Reed Moss');
+        expect(q('.vcard-given')!.textContent).toBe('Reed');
+        expect(q('.vcard-family')!.textContent).toBe('Moss');
+        expect(q('.vcard-nickname')).toBeNull();
+        el.remove();
+        const none = await mounted(entry({}));
+        none.transport.answer('vcard', 'fetch', { fn: '', given: '', family: '', nickname: '' });
+        await flush();
+        await none.el.updateComplete;
+        expect(none.q('.vcard-none')!.textContent!.trim()).toBe('They have published no profile.');
+        none.el.remove();
+    });
+
     it('re-reads our key when the account connects again', async () => {
         const { transport, el } = await mounted(entry({}));
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
