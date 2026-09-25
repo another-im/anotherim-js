@@ -20,8 +20,11 @@
  *   `VITE_AUTH_MODERN` and `VITE_AUTH_SSO` switches (`AUTH_PASSWORD=0|1` and
  *   friends) still override each way in on top of the list.
  * - **`MODULES`** (`VITE_MODULES`, make's `MODULES=`): a comma list of the
- *   optional feature areas both clients share (`ALL_MODULES`), all on by
- *   default. A module that is off is not registered at all
+ *   optional feature areas both clients share (`ALL_MODULES`). Unset or
+ *   empty means the **default set**: every module but `wallet`, which a
+ *   stable build leaves out (the user's decision of 2026-09-25: the wallet
+ *   is experimental); the literal `all` is every module, and a named list
+ *   is taken as it is. A module that is off is not registered at all
  *   (`views/features.ts` and `protocol/mock/features.ts` import it behind
  *   the `__MODULE_<NAME>__` define, so it is not in the bundle either), and
  *   the shared views hide its buttons and sections behind the same
@@ -115,10 +118,18 @@ function defaultBroker(): string {
     return DEFAULT_BROKER;
 }
 
-/** A comma list of names against a catalogue: empty or unset is all of them, an unknown name is dropped. */
-function parseList<T extends string>(value: unknown, all: readonly T[]): T[] {
+/** The modules a build carries unless it names them: every one but the experimental wallet. */
+export const DEFAULT_MODULES: readonly Module[] = ALL_MODULES.filter((m) => m !== 'wallet');
+
+/**
+ * A comma list of names against a catalogue: `all` is all of them, empty or
+ * unset is `dflt` (the catalogue unless a default set is given), an unknown
+ * name is dropped.
+ */
+function parseList<T extends string>(value: unknown, all: readonly T[], dflt: readonly T[] = all): T[] {
     const text = String(value ?? '').trim();
-    if (!text || text.toLowerCase() === 'all') return [...all];
+    if (!text) return [...dflt];
+    if (text.toLowerCase() === 'all') return [...all];
     const wanted = text
         .split(',')
         .map((s) => s.trim().toLowerCase())
@@ -133,7 +144,7 @@ export function parseSources(value: unknown): AuthSource[] {
 
 /** `MODULES` as a set; `vite.config.ts` reads the same variable for the `__MODULE_*__` defines. */
 export function parseModules(value: unknown): Set<Module> {
-    return new Set(parseList(value, ALL_MODULES));
+    return new Set(parseList(value, ALL_MODULES, DEFAULT_MODULES));
 }
 
 /**

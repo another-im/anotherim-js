@@ -160,21 +160,27 @@ function mockSsoBroker(): Plugin {
 // decorators straight from tsconfig.
 /*
  * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
- * comma list out of ALL_MODULES (src/edition.ts keeps the same list), all of
- * them when unset. Each becomes a literal `__MODULE_<NAME>__` boolean, so
- * `if (__MODULE_WALLET__) await import('./wallet.js')` is either the import
- * or nothing, and the bundle has no wallet in it when it is off.
+ * comma list out of ALL_MODULES (src/edition.ts keeps the same list). Unset
+ * or empty is the default set -- every module but the experimental wallet
+ * (on with `MODULES=all` or when named; the user's decision of 2026-09-25)
+ * -- and `all` is every module. Each becomes a literal `__MODULE_<NAME>__`
+ * boolean, so `if (__MODULE_WALLET__) await import('./wallet.js')` is either
+ * the import or nothing, and the bundle has no wallet in it when it is off.
+ * The tests run with every module unless VITE_MODULES says otherwise, so the
+ * wallet suites are not skipped by the default.
  */
 const ALL_MODULES = ['calls', 'wallet', 'transports', 'webxdc', 'threads', 'muc3', 'secret', 'stickers', 'backup', 'lock'];
+const DEFAULT_MODULES = ALL_MODULES.filter((m) => m !== 'wallet');
 function moduleDefines(value: string | undefined): Record<string, string> {
-    const text = (value ?? '').trim();
-    const wanted =
-        !text || text.toLowerCase() === 'all'
-            ? ALL_MODULES
-            : text
-                  .split(',')
-                  .map((s) => s.trim().toLowerCase())
-                  .filter(Boolean);
+    const text = (value ?? (process.env.VITEST ? 'all' : '')).trim();
+    const wanted = !text
+        ? DEFAULT_MODULES
+        : text.toLowerCase() === 'all'
+          ? ALL_MODULES
+          : text
+                .split(',')
+                .map((s) => s.trim().toLowerCase())
+                .filter(Boolean);
     const out: Record<string, string> = {};
     for (const name of ALL_MODULES) out[`__MODULE_${name.toUpperCase()}__`] = wanted.includes(name) ? 'true' : 'false';
     return out;
