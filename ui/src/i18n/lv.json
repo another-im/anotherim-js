@@ -60,6 +60,7 @@
   "Advanced": "Papildu iestatījumi",
   "Affiliation change": "Piederības maiņa",
   "Affiliations, kept between visits": "Piederības, saglabātas starp apmeklējumiem",
+  "All": "Visi",
   "Also search the server's archive": "Meklēt arī servera arhīvā",
   "Amount": "Summa",
   "Amount (LTC)": "Summa (LTC)",
@@ -114,10 +115,17 @@
   "Ban…": "Bloķēt…",
   "Be told about new messages, including while this page is closed.": "Saņemt ziņu par jaunām ziņām, arī kamēr šī lapa ir aizvērta.",
   "Behind every conversation in this browser: a pattern in the palette's accent, the palette on its own, or a picture of yours.": "Aiz katras sarunas šajā pārlūkā: raksts paletes akcenta krāsā, palete pati par sevi vai jūsu attēls.",
+  "Block": "Bloķēt",
+  "Block {name}?": "Bloķēt {name}?",
+  "Blocked": "Bloķēts",
+  "Blocked contacts": "Bloķētie kontakti",
+  "Blocked contacts…": "Bloķētie kontakti…",
   "Blocked in the browser": "Pārlūkprogrammā bloķēts",
   "Blocking": "Bloķēšana",
+  "Block…": "Bloķēt…",
   "Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.": "Treknraksts, slīpraksts, kods un citāti tā, kā tos atzīmēja sūtītājs (XEP-0393); atzīmes paliek, blāvākas. Izslēgts rāda tekstu tā, kā tas rakstīts.",
   "Bookmark name for {jid}:": "Grāmatzīmes nosaukums {jid}:",
+  "Bookmarked: joined whenever this account connects. Off leaves the room and keeps the bookmark.": "Grāmatzīmē: pievienojas ikreiz, kad šis konts savienojas. Izslēdzot istaba tiek pamesta, grāmatzīme paliek.",
   "Broker address": "Starpnieka adrese",
   "Browse": "Pārlūkot",
   "Browse your chats": "Pārlūkot savas tērzēšanas",
@@ -186,9 +194,9 @@
   "Commands…": "Komandas…",
   "Comment": "Komentārs",
   "Comment (up to {n} character)": {
+    "zero": "Komentārs (līdz {n} rakstzīmēm)",
     "one": "Komentārs (līdz {n} rakstzīmei)",
-    "other": "Komentārs (līdz {n} rakstzīmēm)",
-    "zero": "Komentārs (līdz {n} rakstzīmēm)"
+    "other": "Komentārs (līdz {n} rakstzīmēm)"
   },
   "Compare a key with them over another channel before trusting it.": "Pirms uzticēties atslēgai, salīdziniet to ar kontaktu pa citu kanālu.",
   "Compare it with what they see on their side, over a call or in person. Verifying through a question does this for you.": "Salīdziniet to ar to, ko kontakts redz savā pusē, — zvanā vai klātienē. Verificēšana ar jautājumu to izdara jūsu vietā.",
@@ -205,7 +213,7 @@
   "Connecting…": "Savienojas…",
   "Connection settings": "Savienojuma iestatījumi",
   "Connects again the next time another.im starts, and now.": "Savienojas atkal, kad another.im nākamreiz startē, un arī tagad.",
-  "Contact details": "Kontakta informācija",
+  "Contact info": "Kontakta informācija",
   "Contact request sent to {jid}.": "Kontakta pieprasījums nosūtīts {jid}.",
   "Contact requests": "Kontaktu pieprasījumi",
   "Contacts": "Kontakti",
@@ -284,6 +292,7 @@
   "Download": "Lejupielādēt",
   "Download failed": "Lejupielāde neizdevās",
   "Downloading…": "Lejupielādē…",
+  "Draft:": "Melnraksts:",
   "Edit": "Rediģēt",
   "Edit bookmark": "Rediģēt grāmatzīmi",
   "Edit name…": "Rediģēt vārdu…",
@@ -331,6 +340,7 @@
   "Expires": "Beidzas",
   "Expires in {time}": "Beidzas pēc {time}",
   "Failed": "Neizdevās",
+  "Family name": "Uzvārds",
   "Fast": "Ātri",
   "Fee": "Komisija",
   "Fee {fee} for {vsize} vbytes.": "Komisija {fee} par {vsize} vbaitiem.",
@@ -359,6 +369,9 @@
   "Fixed by the request.": "Noteikta pieprasījumā.",
   "Follow the system": "Sekot sistēmai",
   "For": "Par",
+  "For 1 day": "Uz 1 dienu",
+  "For 1 hour": "Uz 1 stundu",
+  "For 8 hours": "Uz 8 stundām",
   "For calls that will not connect. Very noisy, and it ignores the level above.": "Zvaniem, kas nesavienojas. Ļoti daudz ierakstu, un tas ignorē iepriekš norādīto līmeni.",
   "For how long": "Uz cik ilgu laiku",
   "Force join request": "Piespiedu pievienošanās pieprasījums",
@@ -377,6 +390,8 @@
   "Forward…": "Pārsūtīt…",
   "From their published payment methods.": "No personas publicētajiem maksājumu veidiem.",
   "Full control, down to destroying the room": "Pilna kontrole, ieskaitot istabas iznīcināšanu",
+  "Full name": "Pilns vārds",
+  "Given name": "Vārds",
   "Go to the message": "Pāriet pie ziņas",
   "Grant membership": "Piešķirt biedra statusu",
   "Grant voice": "Piešķirt runas tiesības",
@@ -414,6 +429,7 @@
   "Invite to {title}": "Uzaicināt uz {title}",
   "Invoice": "Rēķins",
   "Join": "Pievienoties",
+  "Join automatically": "Pievienoties automātiski",
   "Join failed": "Pievienošanās neizdevās",
   "Join failed: {reason}": "Pievienošanās neizdevās: {reason}",
   "Join room": "Pievienoties istabai",
@@ -443,8 +459,10 @@
   "Leave channel": "Pamest kanālu",
   "Leave channel…": "Pamest kanālu…",
   "Leave failed: {error}": "Pamešana neizdevās: {error}",
+  "Leave room": "Pamest istabu",
   "Leave {channel}? You will stop receiving its messages.": "Pamest {channel}? Jūs vairs nesaņemsiet tā ziņas.",
   "Leave {channel}? You will stop receiving its messages; a channel keeps at least one owner.": "Pamest {channel}? Jūs vairs nesaņemsiet tā ziņas; kanālam paliek vismaz viens īpašnieks.",
+  "Leave {room} and drop it from your bookmarks?": "Pamest {room} un izņemt no grāmatzīmēm?",
   "Leaving the app": "Izejot no lietotnes",
   "Let them scan this, or send them the link. It works once.": "Ļaujiet to noskenēt vai nosūtiet saiti. Tā darbojas vienu reizi.",
   "Lightning Address": "Lightning adrese",
@@ -517,6 +535,7 @@
   "Money arrived: {who}": "Nauda saņemta {who}",
   "Mute": "Apklusināt",
   "Mute {label}": "{label}: izslēgt skaņu",
+  "Mute {name}": "Apklusināt {name}",
   "Mute {who}": "Apklusināt {who}",
   "Muted": "Apklusināts",
   "Mute…": "Apklusināt…",
@@ -550,6 +569,7 @@
   "No messages match.": "Neviena ziņa neatbilst.",
   "No microphone could be opened.": "Neizdevās atvērt nevienu mikrofonu.",
   "No microphone was found.": "Mikrofons netika atrasts.",
+  "No notifications and no sound from this chat. Unread counts keep moving.": "No šīs tērzēšanas nebūs paziņojumu un skaņas. Nelasīto skaits turpina mainīties.",
   "No other chats yet.": "Citu tērzēšanu vēl nav.",
   "No other devices yet.": "Citu ierīču vēl nav.",
   "No photos or videos here yet.": "Šeit vēl nav fotoattēlu vai video.",
@@ -565,6 +585,7 @@
   "Nobody in this channel matches that.": "Šajā kanālā neviens tam neatbilst.",
   "Nobody in this room matches that.": "Šajā istabā neviens tam neatbilst.",
   "Nobody in voice": "Balss sarunā nav neviena",
+  "Nobody is blocked.": "Neviens nav bloķēts.",
   "Nobody is here yet.": "Šeit vēl nav neviena.",
   "Nobody is listed yet.": "Sarakstā vēl nav neviena.",
   "Nobody online": "Neviens nav tiešsaistē",
@@ -582,6 +603,7 @@
   "Not every server hands out accounts; the default one does.": "Ne katrs serveris izsniedz kontus; noklusētais to dara.",
   "Not in your contacts": "Nav jūsu kontaktos",
   "Not joined": "Nav pievienojies",
+  "Not joined on connect. On bookmarks the room and joins it now.": "Savienojoties nepievienojas. Ieslēdzot istaba tiek pievienota grāmatzīmēm un pievienojas tagad.",
   "Not linked": "Nav saistīts",
   "Not offered by this server": "Šis serveris to nepiedāvā",
   "Not removed: the word did not match.": "Nav noņemts: vārds nesakrita.",
@@ -685,6 +707,7 @@
   "Publish-subscribe": "Publicēšana un abonēšana",
   "Publishing": "Publicē",
   "Push notifications": "Push paziņojumi",
+  "Push through {service}": "Push paziņojumi caur {service}",
   "QR code": "QR kods",
   "Question": "Jautājums",
   "Question and answer": "Jautājums un atbilde",
@@ -702,9 +725,9 @@
   "Received an invitation?": "Saņēmāt uzaicinājumu?",
   "Recognised by the room, and let into a members-only one": "Istaba to atpazīst un ielaiž arī tad, ja tā ir tikai biedriem",
   "Reconnecting in {n} second…": {
+    "zero": "Atjauno savienojumu pēc {n} sekundēm…",
     "one": "Atjauno savienojumu pēc {n} sekundes…",
-    "other": "Atjauno savienojumu pēc {n} sekundēm…",
-    "zero": "Atjauno savienojumu pēc {n} sekundēm…"
+    "other": "Atjauno savienojumu pēc {n} sekundēm…"
   },
   "Reconnecting…": "Atjauno savienojumu…",
   "Recording": "Ieraksta",
@@ -713,6 +736,7 @@
   "Refresh": "Atsvaidzināt",
   "Refresh avatar": "Atsvaidzināt avatāru",
   "Refresh form": "Atsvaidzināt formu",
+  "Registering with {service}…": "Reģistrējas {service}…",
   "Registration": "Reģistrācija",
   "Registration needs the backend.": "Reģistrācijai ir vajadzīga aizmugursistēma.",
   "Release to send, slide away to cancel": "Atlaidiet, lai sūtītu, pavelciet prom, lai atceltu",
@@ -754,9 +778,9 @@
   "Restore from a backup": "Atjaunot no dublējuma",
   "Restore from a recovery phrase": "Atjaunot no atkopšanas frāzes",
   "Restored {n} account from the backup.": {
+    "zero": "No dublējuma atjaunoti {n} konti.",
     "one": "No dublējuma atjaunots {n} konts.",
-    "other": "No dublējuma atjaunoti {n} konti.",
-    "zero": "No dublējuma atjaunoti {n} konti."
+    "other": "No dublējuma atjaunoti {n} konti."
   },
   "Restoring…": "Atjauno…",
   "Retry": "Mēģināt vēlreiz",
@@ -771,7 +795,9 @@
   "Room actions": "Istabas darbības",
   "Room details": "Istabas informācija",
   "Room details…": "Istabas informācija…",
+  "Room info": "Istabas informācija",
   "Room subject": "Istabas tēma",
+  "Rooms": "Istabas",
   "Run": "Izpildīt",
   "Runs in": "Darbojas",
   "Save": "Saglabāt",
@@ -786,7 +812,6 @@
   "Scan a QR code": "Skenēt QR kodu",
   "Scan this with the other device's another.im within five minutes; it signs in without your password.": "Noskenējiet to ar another.im otrā ierīcē piecu minūšu laikā; tā pierakstīsies bez jūsu paroles.",
   "Search": "Meklēt",
-  "Search conversations": "Meklēt sarunās",
   "Search this chat": "Meklēt šajā tērzēšanā",
   "Search, or type an address": "Meklējiet vai ievadiet adresi",
   "Searching messages…": "Meklē ziņas…",
@@ -807,9 +832,9 @@
   "Send the voice note": "Sūtīt balss ziņu",
   "Send to {name}": "Sūtīt uz {name}",
   "Send to {n} chat": {
+    "zero": "Sūtīt uz {n} tērzēšanām",
     "one": "Sūtīt uz {n} tērzēšanu",
-    "other": "Sūtīt uz {n} tērzēšanām",
-    "zero": "Sūtīt uz {n} tērzēšanām"
+    "other": "Sūtīt uz {n} tērzēšanām"
   },
   "Send without encryption": "Sūtīt bez šifrēšanas",
   "Sending": "Sūta",
@@ -833,6 +858,7 @@
   "Setting up…": "Iestata…",
   "Settings": "Iestatījumi",
   "Shared secret": "Kopīgs noslēpums",
+  "Show": "Rādīt",
   "Show avatars in chats": "Rādīt avatārus tērzēšanās",
   "Show in chat": "Rādīt sarunā",
   "Show more": "Rādīt vairāk",
@@ -951,7 +977,9 @@
   "Their fingerprint arrives once the secret chat is established.": "Kontakta pirkstu nospiedums pienāks, kad slepenā tērzēšana būs izveidota.",
   "There is no way to recover your data if you forget this passphrase.": "Ja aizmirsīsiet šo paroles frāzi, datus atgūt nebūs iespējams.",
   "They ask:": "Kontakts jautā:",
+  "They cannot message or call you.": "Viņš nevar jums rakstīt vai zvanīt.",
   "They have not published a way to be paid, and asking did not work: {error}": "Persona nav publicējusi maksājuma veidu, un vaicājums neizdevās: {error}",
+  "They have published no profile.": "Profils nav publicēts.",
   "They keep reading, but cannot speak until this runs out.": "Persona turpina lasīt, bet nevar rakstīt, līdz termiņš beidzas.",
   "They leave the channel and may be invited back.": "Persona pamet kanālu, un to var uzaicināt atpakaļ.",
   "They offer no way to receive this.": "Persona nepiedāvā veidu, kā to saņemt.",
@@ -959,6 +987,7 @@
   "They offered no way to receive {currency}.": "Persona nepiedāvāja veidu, kā saņemt {currency}.",
   "They see your status. You cannot see theirs.": "Kontakts redz jūsu statusu. Jūs kontakta statusu neredzat.",
   "They want to compare a secret you both know. Type it exactly as agreed.": "Kontakts vēlas salīdzināt noslēpumu, ko zināt abi. Ievadiet to tieši tā, kā norunāts.",
+  "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Viņš vairs nevarēs jums rakstīt vai zvanīt, un viņam par to nepaziņos. Atbloķēt varēsiet jebkurā laikā.",
   "This browser": "Šī pārlūkprogramma",
   "This browser cannot open sealed summaries; notifications will not say who wrote.": "Šī pārlūkprogramma nevar atvērt aizzīmogotus kopsavilkumus; paziņojumi nepateiks, kas rakstīja.",
   "This browser cannot scan codes. Paste the link the code stands for instead.": "Šī pārlūkprogramma nevar skenēt kodus. Tā vietā ielīmējiet saiti, ko kods apzīmē.",
@@ -983,6 +1012,7 @@
   "This request is settled or was dismissed.": "Šis pieprasījums ir nokārtots vai tika noraidīts.",
   "This secret chat has ended. Start a new one, or forget it.": "Šī slepenā tērzēšana ir beigusies. Sāciet jaunu vai aizmirstiet to.",
   "This server": "Šis serveris",
+  "This server does not offer blocking (XEP-0191).": "Šis serveris nepiedāvā bloķēšanu (XEP-0191).",
   "This server offers no web push service.": "Šis serveris nepiedāvā tīmekļa push pakalpojumu.",
   "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Šis serveris nesasniedz nevienu citu tīklu. Ikviens ar XMPP adresi ir tikai vienas jaunas tērzēšanas attālumā.",
   "This service has no directory. Ask for an invitation, or type an address under New chat.": "Šim pakalpojumam nav kataloga. Palūdziet uzaicinājumu vai ievadiet adresi sadaļā Jauna tērzēšana.",
@@ -1005,9 +1035,9 @@
   "Trust new devices automatically": "Automātiski uzticēties jaunām ierīcēm",
   "Try again": "Mēģināt vēlreiz",
   "Try again in {n} second.": {
+    "zero": "Mēģiniet vēlreiz pēc {n} sekundēm.",
     "one": "Mēģiniet vēlreiz pēc {n} sekundes.",
-    "other": "Mēģiniet vēlreiz pēc {n} sekundēm.",
-    "zero": "Mēģiniet vēlreiz pēc {n} sekundēm."
+    "other": "Mēģiniet vēlreiz pēc {n} sekundēm."
   },
   "Try again in {time}.": "Mēģiniet vēlreiz pēc {time}.",
   "Try again in {wait}.": "Mēģiniet vēlreiz pēc {wait}.",
@@ -1022,6 +1052,7 @@
   "Type {word}": "Ierakstiet {word}",
   "URL": "URL",
   "Unavailable device": "Nepieejama ierīce",
+  "Unblock": "Atbloķēt",
   "Undecided": "Neizlemts",
   "Unlimited": "Bez ierobežojuma",
   "Unlink": "Atsaistīt",
@@ -1033,6 +1064,7 @@
   "Unmute {label}": "{label}: ieslēgt skaņu",
   "Unnamed device": "Nenosaukta ierīce",
   "Unpin chat": "Atspraust tērzēšanu",
+  "Until I turn it back on": "Līdz atkal ieslēgšu",
   "Upload failed": "Augšupielāde neizdevās",
   "Uploading": "Augšupielādē",
   "Uploading {percent}": "Augšupielādē {percent}",
@@ -1108,6 +1140,7 @@
   "You are muted here and cannot speak.": "Jūs šeit esat apklusināts un nevarat rakstīt.",
   "You are not in this channel, so nobody is listed.": "Jūs neesat šajā kanālā, tāpēc saraksts ir tukšs.",
   "You are not in this room, so nobody is listed. Join it from the chat list to see who is here.": "Jūs neesat šajā istabā, tāpēc saraksts ir tukšs. Pievienojieties tai no tērzēšanu saraksta, lai redzētu, kas te ir.",
+  "You blocked this contact. They cannot message you.": "Jūs bloķējāt šo kontaktu. Viņš nevar jums rakstīt.",
   "You can each see the other's status.": "Jūs abi redzat viens otra statusu.",
   "You have a conversation with them but have never added them.": "Jums ir saruna ar šo personu, bet jūs to nekad neesat pievienojis kontaktiem.",
   "You in this channel": "Jūs šajā kanālā",
@@ -1172,9 +1205,9 @@
   "video": "video",
   "wants to be a contact": "vēlas kļūt par kontaktu",
   "{account} and {n} more": {
+    "zero": "{account} un vēl {n}",
     "one": "{account} un vēl {n}",
-    "other": "{account} un vēl {n}",
-    "zero": "{account} un vēl {n}"
+    "other": "{account} un vēl {n}"
   },
   "{action} failed: {message}": "{action} neizdevās: {message}",
   "{amount} pending": "{amount} gaida",
@@ -1205,61 +1238,61 @@
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
   "{n} attachment": {
+    "zero": "{n} pielikumu",
     "one": "{n} pielikums",
-    "other": "{n} pielikumi",
-    "zero": "{n} pielikumu"
+    "other": "{n} pielikumi"
   },
   "{n} feature": {
+    "zero": "{n} funkciju",
     "one": "{n} funkcija",
-    "other": "{n} funkcijas",
-    "zero": "{n} funkciju"
+    "other": "{n} funkcijas"
   },
   "{n} feature in all": {
+    "zero": "{n} funkciju kopā",
     "one": "{n} funkcija kopā",
-    "other": "{n} funkcijas kopā",
-    "zero": "{n} funkciju kopā"
+    "other": "{n} funkcijas kopā"
   },
   "{n} in voice": {
+    "zero": "{n} balss sarunā",
     "one": "{n} balss sarunā",
-    "other": "{n} balss sarunā",
-    "zero": "{n} balss sarunā"
+    "other": "{n} balss sarunā"
   },
   "{n} item": {
+    "zero": "{n} vienumu",
     "one": "{n} vienums",
-    "other": "{n} vienumi",
-    "zero": "{n} vienumu"
+    "other": "{n} vienumi"
   },
   "{n} member": {
+    "zero": "{n} biedru",
     "one": "{n} biedrs",
-    "other": "{n} biedri",
-    "zero": "{n} biedru"
+    "other": "{n} biedri"
   },
   "{n} of {total}": "{n} no {total}",
   "{n} of {total} digits": "{n} no {total} cipariem",
   "{n} peer": {
+    "zero": "{n} mezgli",
     "one": "{n} mezgls",
-    "other": "{n} mezgli",
-    "zero": "{n} mezgli"
+    "other": "{n} mezgli"
   },
   "{n} person": {
+    "zero": "{n} cilvēku",
     "one": "{n} cilvēks",
-    "other": "{n} cilvēki",
-    "zero": "{n} cilvēku"
+    "other": "{n} cilvēki"
   },
   "{n} reply in thread": {
+    "zero": "{n} atbilžu pavedienā",
     "one": "{n} atbilde pavedienā",
-    "other": "{n} atbildes pavedienā",
-    "zero": "{n} atbilžu pavedienā"
+    "other": "{n} atbildes pavedienā"
   },
   "{n} second": {
+    "zero": "{n} sekunžu",
     "one": "{n} sekunde",
-    "other": "{n} sekundes",
-    "zero": "{n} sekunžu"
+    "other": "{n} sekundes"
   },
   "{n} selected": {
+    "zero": "Atlasītas: {n}",
     "one": "Atlasīta: {n}",
-    "other": "Atlasītas: {n}",
-    "zero": "Atlasītas: {n}"
+    "other": "Atlasītas: {n}"
   },
   "{palette}, the palette the system asks for": "{palette} — palete, ko prasa sistēma",
   "{s} s": "{s} s",
