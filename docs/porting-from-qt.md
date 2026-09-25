@@ -639,6 +639,38 @@ Qt never calls `muc configGet`; the JS API has `mucConfigGet`, unused.
 ### E5. Bookmarks — covered by B1 and E1
 Join, leave, force join, rename, remove.
 
+#### Bookmarks in the JS client (checked 2026-09-25)
+
+Tacky owns the bookmarks (XEP-0402, `bookmarks.tcl`): the list is fetched
+on connect, every bookmark with `autojoin` is joined, `<Changed>` and
+`<RoomState>` follow, and the chat list carries each bookmark as a row with
+`source: "bookmarks"`, `autojoin` and `room_state`. The client never reads
+the list itself; `bookmarksGet`/`bookmarksRequest` exist in the API and the
+list's Refresh sends `bookmarks request`.
+
+What the client does with them:
+
+- **Joining creates the bookmark with autojoin** — `bookmarks item {acc,
+  jid, autojoin:1, nick?, password?}` from the join sheet (E1), the row
+  menu's Join tick (B1), a deep link and an invitation. There is no join
+  without a bookmark, which is how the Qt client and Tacky have it.
+- **Leaving keeps the bookmark** — `bookmarks leave` sets `autojoin` off
+  and leaves the room; the row stays in the list, unticked. **Remove
+  bookmark…** (`bookmarks remove`) leaves and retracts it, and the row
+  goes. Both on the row menu.
+- **Bookmarked rooms are the chat list's room rows**; there is no separate
+  Bookmarks section, as there is none in Qt.
+- **Nickname** — `bookmarks nick` from the room's menu (E3), kept in the
+  bookmark.
+- **Added for 0.16** in `views/muc-details.ts`: a **Join automatically**
+  switch on the room card (on: `bookmarks item -autojoin 1`, off:
+  `bookmarks leave`, the switch follows the row's `autojoin`), and **Leave
+  room** / **Join room** plus **Remove bookmark…** (confirmed) on the room
+  menu, so the room's own page offers what the list row did.
+- Not offered anywhere: XEP-0402 bookmark *notifications* preferences
+  (`bookmarks notificationGet/Set`); the Qt client has no control for them
+  either.
+
 ### E6. MUC3 channels — size L
 Persistent group chats without presence: the ProtoXEP in
 `another-xmpp-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide

@@ -4,6 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
+import { chatActions } from '../state/chat-actions.js';
 import {
     MucRoom,
     canModerate,
@@ -320,6 +321,38 @@ export class AimMucDetails extends LitElement {
                 margin: 0;
                 color: var(--text-dim);
             }
+
+            /* The bookmark's autojoin flag, as a switch row under the subject. */
+            .autojoin {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-top: 10px;
+                cursor: pointer;
+            }
+
+            .autojoin .two {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .autojoin .l1 {
+                display: block;
+                font-weight: 600;
+            }
+
+            .autojoin input {
+                flex: none;
+                width: 18px;
+                height: 18px;
+                margin: 0;
+                accent-color: var(--accent);
+                cursor: pointer;
+            }
+
+            .autojoin .caption {
+                margin: 0;
+            }
         `,
     ];
 
@@ -340,8 +373,12 @@ export class AimMucDetails extends LitElement {
 
     #muc: MucRoom | undefined;
 
+    /** The chat list's row for the room follows the bookmark (`autojoin`, the name). */
+    #offStore: (() => void) | null = null;
+
     override connectedCallback() {
         super.connectedCallback();
+        this.#offStore = this.store.subscribe(() => this.requestUpdate());
         this.#muc = new MucRoom(this.store, this.acc, this.jid);
         // Every moderation action can be refused, and saying so is the
         // difference between the room turning it down and a button that did
@@ -354,7 +391,14 @@ export class AimMucDetails extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offStore?.();
+        this.#offStore = null;
         this.#muc?.dispose();
+    }
+
+    /** The chat list's row, which carries the bookmark's `autojoin`. */
+    #row() {
+        return this.store.state.chats.find((c) => c.jid === this.jid);
     }
 
     /** The controller, for tests. */
@@ -430,8 +474,40 @@ export class AimMucDetails extends LitElement {
                 : html`<p class="caption no-subject">
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
+            ${this.#autojoinRow()}
             <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-entry>
         </section>`;
+    }
+
+    /**
+     * The bookmark's autojoin flag (XEP-0402, bookmarks.tcl): on, the room
+     * is bookmarked and joined whenever the account connects -- `bookmarks
+     * item -autojoin 1`, the chat list's "Join" tick; off, `bookmarks
+     * leave`, which leaves the room and keeps the bookmark with the flag
+     * down. The flag is the row's `autojoin`, so the switch follows the
+     * `<Item>` tacky sends back.
+     */
+    #autojoinRow() {
+        const row = this.#row();
+        const on = row?.autojoin ?? false;
+        const actions = chatActions(this.store);
+        return html`<label class="autojoin">
+            <input
+                type="checkbox"
+                class="autojoin-switch"
+                .checked=${on}
+                @change=${(e: Event) =>
+                    (e.target as HTMLInputElement).checked ? actions.joinRoom(this.acc, this.jid) : actions.leaveRoom(this.acc, this.jid)}
+            />
+            <span class="two">
+                <span class="l1">${t('Join automatically')}</span>
+                <p class="caption">
+                    ${on
+                        ? t('Bookmarked: joined whenever this account connects. Off leaves the room and keeps the bookmark.')
+                        : t('Not joined on connect. On bookmarks the room and joins it now.')}
+                </p>
+            </span>
+        </label>`;
     }
 
     /** Where you stand in there, which decides half of what the room menu offers. */
@@ -624,6 +700,24 @@ export class AimMucDetails extends LitElement {
                         }).then((v) => v && muc.changeNick(v)),
                 },
                 me?.role === 'visitor' && { label: t('Request voice'), run: () => muc.requestVoice() },
+                // The bookmark's verbs, as on the chat list's row (contacts.ts):
+                // leaving keeps the bookmark, removing forgets the room too.
+                this.room.joined
+                    ? { label: t('Leave room'), separator: true, run: () => chatActions(this.store).leaveRoom(this.acc, this.jid) }
+                    : { label: t('Join room'), separator: true, run: () => chatActions(this.store).joinRoom(this.acc, this.jid) },
+                {
+                    label: t('Remove bookmark…'),
+                    danger: true,
+                    run: () =>
+                        void this.store.ui
+                            .confirm({
+                                title: t('Remove bookmark'),
+                                text: t('Leave {room} and drop it from your bookmarks?', { room: muc.room }),
+                                confirm: t('Remove'),
+                                danger: true,
+                            })
+                            .then((ok) => ok && chatActions(this.store).removeBookmark(this.acc, this.jid)),
+                },
                 me?.affiliation === 'owner' && {
                     label: t('Destroy room…'),
                     danger: true,
