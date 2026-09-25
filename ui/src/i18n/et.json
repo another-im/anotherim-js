@@ -827,7 +827,7 @@
   "Show recovery phrase": "Näita taastefraasi",
   "Shows a code for the other device to scan.": "Näitab koodi, mille teine seade skannib.",
   "Sign in first; the invitation is accepted once you are connected.": "Logige kõigepealt sisse; kutse võetakse vastu, kui olete ühendatud.",
-  "Sign in through your organisation": "Logi sisse oma organisatsiooni kaudu",
+  "Sign in via SSO": "Logi sisse SSO kaudu",
   "Sign this account in on another device without typing the password there.": "Logige see konto teises seadmes sisse, ilma et peaksite seal parooli sisestama.",
   "Sign-in broker": "Sisselogimise vahendaja",
   "Sign-in failed": "Sisselogimine nurjus",

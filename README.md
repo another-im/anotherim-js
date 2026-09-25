@@ -35,7 +35,7 @@ Two make variables shape a build, both passed down by the superproject's
   list of `xmpp` (*Log in with Jabber* and *Create an account*: a username
   on a chosen server -- `another.im` by default, *Another server…* for any
   other -- a password, the in-band registration, the device-link code) and
-  `sso` (*Sign in through your organisation*: the sign-in through the
+  `sso` (*Sign in via SSO*: the sign-in through the
   build's broker, `SSO_BROKER_URL`, with *Another broker…* on the screen the
   way the Jabber screen chooses its server). **Both by default in every
   build.** A locked-down build for one deployment is `AUTH_SOURCES=sso

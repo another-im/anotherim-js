@@ -50,7 +50,7 @@ export function validServer(server: string): boolean {
 /**
  * The one sign-in flow both clients share (README.md "Build-time knobs", the Qt client's
  * `SignInCard.qml`): a card with the ways in as stacked buttons -- *Log in
- * with Jabber*, *Sign in through your organisation*, *Create an account*, whichever of
+ * with Jabber*, *Sign in via SSO*, *Create an account*, whichever of
  * them the build's `AUTH_SOURCES` names
  * (`edition.sources`) -- and, once one is chosen, a process screen in the
  * same card with a Back arrow to the menu and a title:
@@ -62,7 +62,7 @@ export function validServer(server: string): boolean {
  *   connection's states while it runs, the banner on `auth-error` or
  *   `conn-error` (the account is removed again, so the same form corrects
  *   the password), `signed-in` on `connected`.
- * - **Sign in through your organisation**: the sign-in through a broker
+ * - **Sign in via SSO**: the sign-in through a broker
  *   (`state/sso.ts`, docs/sso-broker.md): the build's address by default
  *   (`SSO_BROKER_URL`), *Another broker…* revealing a field, the way the
  *   Jabber screen chooses its server; the progress and the way out while
@@ -352,7 +352,7 @@ export class AimSignInCard extends LitElement {
             case 'jabber':
                 return this.#screen(t('Log in with Jabber'), this.#jabber());
             case 'sso':
-                return this.#screen(t('Sign in through your organisation'), this.#ssoScreen());
+                return this.#screen(t('Sign in via SSO'), this.#ssoScreen());
             case 'register':
                 return this.#screen(t('Create an account'), this.#register());
             default:
@@ -382,7 +382,7 @@ export class AimSignInCard extends LitElement {
                 : nothing}
             ${sso
                 ? html`<button type="button" class="btn way sso" @click=${() => this.open('sso')}>
-                      ${t('Sign in through your organisation')}
+                      ${t('Sign in via SSO')}
                   </button>`
                 : nothing}
             ${xmpp
@@ -644,7 +644,7 @@ export class AimSignInCard extends LitElement {
         }
     }
 
-    // ---- Sign in through your organisation: the broker ---------------------
+    // ---- Sign in via SSO: the broker ---------------------
 
     get #sso(): SsoLogin | null {
         return this.store && edition.auth.sso ? ssoLogin(this.store) : null;
@@ -759,7 +759,7 @@ export class AimSignInCard extends LitElement {
                       <button type="button" class="btn btn--quiet sso-cancel" @click=${() => sso.cancel()}>${t('Cancel')}</button>
                   </div>`
                 : html`<button type="button" class="btn go sso-go" ?disabled=${!ready} @click=${() => this.#startBroker(sso)}>
-                      ${t('Sign in through your organisation')}
+                      ${t('Sign in via SSO')}
                   </button>`}
         </div>`;
     }

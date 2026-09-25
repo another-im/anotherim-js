@@ -14,7 +14,7 @@
  * - **`AUTH_SOURCES`** (`VITE_AUTH_SOURCES`, make's `AUTH_SOURCES=`): a comma
  *   list of `xmpp` (Log in with Jabber, and Create an account -- a Jabber
  *   ID and a password, the in-band registration, the device-link code) and
- *   `sso` (Sign in through your organisation: the sign-in through the
+ *   `sso` (Sign in via SSO: the sign-in through the
  *   build's broker, `edition.brokerUrl`, changeable on the screen). **Both
  *   by default in every build.** The older `VITE_AUTH_PASSWORD`,
  *   `VITE_AUTH_MODERN` and `VITE_AUTH_SSO` switches (`AUTH_PASSWORD=0|1` and

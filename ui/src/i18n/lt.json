@@ -187,9 +187,9 @@
   "Commands…": "Komandos…",
   "Comment": "Komentaras",
   "Comment (up to {n} character)": {
-    "one": "Komentaras (iki {n} simbolio)",
     "few": "Komentaras (iki {n} simbolių)",
     "many": "Komentaras (iki {n} simbolio)",
+    "one": "Komentaras (iki {n} simbolio)",
     "other": "Komentaras (iki {n} simbolių)"
   },
   "Compare a key with them over another channel before trusting it.": "Prieš pasitikėdami raktu, palyginkite jį su jais kitu kanalu.",
@@ -701,9 +701,9 @@
   "Received an invitation?": "Gavote pakvietimą?",
   "Recognised by the room, and let into a members-only one": "Kambario atpažįstamas ir įleidžiamas į skirtą tik nariams",
   "Reconnecting in {n} second…": {
-    "one": "Jungiamasi iš naujo po {n} sekundės…",
     "few": "Jungiamasi iš naujo po {n} sekundžių…",
     "many": "Jungiamasi iš naujo po {n} sekundės…",
+    "one": "Jungiamasi iš naujo po {n} sekundės…",
     "other": "Jungiamasi iš naujo po {n} sekundžių…"
   },
   "Reconnecting…": "Jungiamasi iš naujo…",
@@ -754,9 +754,9 @@
   "Restore from a backup": "Atkurti iš atsarginės kopijos",
   "Restore from a recovery phrase": "Atkurti iš atkūrimo frazės",
   "Restored {n} account from the backup.": {
-    "one": "Iš atsarginės kopijos atkurta {n} paskyra.",
     "few": "Iš atsarginės kopijos atkurtos {n} paskyros.",
     "many": "Iš atsarginės kopijos atkurta {n} paskyros.",
+    "one": "Iš atsarginės kopijos atkurta {n} paskyra.",
     "other": "Iš atsarginės kopijos atkurta {n} paskyrų."
   },
   "Restoring…": "Atkuriama…",
@@ -833,7 +833,7 @@
   "Show recovery phrase": "Rodyti atkūrimo frazę",
   "Shows a code for the other device to scan.": "Rodo kodą, kurį nuskaitys kitas įrenginys.",
   "Sign in first; the invitation is accepted once you are connected.": "Pirmiausia prisijunkite; pakvietimas bus priimtas, kai būsite prisijungę.",
-  "Sign in through your organisation": "Prisijungti per savo organizaciją",
+  "Sign in via SSO": "Prisijungti per SSO",
   "Sign this account in on another device without typing the password there.": "Prijunkite šią paskyrą kitame įrenginyje neįvesdami ten slaptažodžio.",
   "Sign-in broker": "Prisijungimo tarpininkas",
   "Sign-in failed": "Prisijungti nepavyko",
@@ -997,9 +997,9 @@
   "Trust new devices automatically": "Automatiškai pasitikėti naujais įrenginiais",
   "Try again": "Bandyti dar kartą",
   "Try again in {n} second.": {
-    "one": "Bandykite dar kartą po {n} sekundės.",
     "few": "Bandykite dar kartą po {n} sekundžių.",
     "many": "Bandykite dar kartą po {n} sekundės.",
+    "one": "Bandykite dar kartą po {n} sekundės.",
     "other": "Bandykite dar kartą po {n} sekundžių."
   },
   "Try again in {time}.": "Bandykite dar kartą po {time}.",
@@ -1169,9 +1169,9 @@
   "wants to be a contact": "nori tapti kontaktu",
   "what to call them": "kaip juos vadinti",
   "{account} and {n} more": {
-    "one": "{account} ir dar {n}",
     "few": "{account} ir dar {n}",
     "many": "{account} ir dar {n}",
+    "one": "{account} ir dar {n}",
     "other": "{account} ir dar {n}"
   },
   "{action} failed: {message}": "{action} nepavyko: {message}",
@@ -1203,71 +1203,71 @@
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
   "{n} attachment": {
-    "one": "{n} priedas",
     "few": "{n} priedai",
     "many": "{n} priedo",
+    "one": "{n} priedas",
     "other": "{n} priedų"
   },
   "{n} feature": {
-    "one": "{n} funkcija",
     "few": "{n} funkcijos",
     "many": "{n} funkcijos",
+    "one": "{n} funkcija",
     "other": "{n} funkcijų"
   },
   "{n} feature in all": {
-    "one": "iš viso {n} funkcija",
     "few": "iš viso {n} funkcijos",
     "many": "iš viso {n} funkcijos",
+    "one": "iš viso {n} funkcija",
     "other": "iš viso {n} funkcijų"
   },
   "{n} in voice": {
-    "one": "{n} dalyvis balso pokalbyje",
     "few": "{n} dalyviai balso pokalbyje",
     "many": "{n} dalyvio balso pokalbyje",
+    "one": "{n} dalyvis balso pokalbyje",
     "other": "{n} dalyvių balso pokalbyje"
   },
   "{n} item": {
-    "one": "{n} elementas",
     "few": "{n} elementai",
     "many": "{n} elemento",
+    "one": "{n} elementas",
     "other": "{n} elementų"
   },
   "{n} member": {
-    "one": "{n} narys",
     "few": "{n} nariai",
     "many": "{n} nario",
+    "one": "{n} narys",
     "other": "{n} narių"
   },
   "{n} of {total}": "{n} iš {total}",
   "{n} of {total} digits": "{n} iš {total} skaitmenų",
   "{n} peer": {
-    "one": "{n} mazgas",
     "few": "{n} mazgai",
     "many": "{n} mazgo",
+    "one": "{n} mazgas",
     "other": "{n} mazgų"
   },
   "{n} person": {
-    "one": "{n} žmogus",
     "few": "{n} žmonės",
     "many": "{n} žmogaus",
+    "one": "{n} žmogus",
     "other": "{n} žmonių"
   },
   "{n} reply in thread": {
-    "one": "{n} atsakymas gijoje",
     "few": "{n} atsakymai gijoje",
     "many": "{n} atsakymo gijoje",
+    "one": "{n} atsakymas gijoje",
     "other": "{n} atsakymų gijoje"
   },
   "{n} second": {
-    "one": "{n} sekundė",
     "few": "{n} sekundės",
     "many": "{n} sekundės",
+    "one": "{n} sekundė",
     "other": "{n} sekundžių"
   },
   "{n} selected": {
-    "one": "Pažymėta {n} žinutė",
     "few": "Pažymėtos {n} žinutės",
     "many": "Pažymėta {n} žinutės",
+    "one": "Pažymėta {n} žinutė",
     "other": "Pažymėta {n} žinučių"
   },
   "{palette}, the palette the system asks for": "{palette} – paletė, kurios prašo sistema",

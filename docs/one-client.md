@@ -7,7 +7,7 @@ overlay, `dist-eesti`) is gone. The contract is the superproject's
 
 | what the edition was | what it is now |
 |---|---|
-| "Sign in with Estonian ID" as the one way in | *Sign in through your organisation*, one of the welcome card's buttons in every build (`ui/src/views/signin-card.ts`): the broker sign-in with the build's `SSO_BROKER_URL` first and *Another broker…* for any other. A build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=https://sso.example.ee` |
+| "Sign in with Estonian ID" as the one way in | *Sign in via SSO*, one of the welcome card's buttons in every build (`ui/src/views/signin-card.ts`): the broker sign-in with the build's `SSO_BROKER_URL` first and *Another broker…* for any other. A build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=https://sso.example.ee` |
 | the Eesti gradient behind the welcome screen | gone; the page's background (`ui/src/views/welcome.ts`) |
 | the profile screen after the state sign-in (D6) | every broker sign-in's, once per account (`ui/src/views/sso-signin.ts`, sheet `profile-setup`, `ui/src/views/profile-setup-sheet.ts`) |
 | the contacts-first gate, on by default (C18) | the same gate on the same preference, off until set: Preferences → Chats → "Ask to be a contact before messaging" (`ui/src/state/presence-gate.ts`, drawn by `ui/src/views/contacts-first.ts`) |

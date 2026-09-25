@@ -827,7 +827,7 @@
   "Show recovery phrase": "Näytä palautuslause",
   "Shows a code for the other device to scan.": "Näyttää koodin, jonka toinen laite skannaa.",
   "Sign in first; the invitation is accepted once you are connected.": "Kirjaudu ensin sisään; kutsu hyväksytään, kun yhteys on muodostettu.",
-  "Sign in through your organisation": "Kirjaudu organisaatiosi kautta",
+  "Sign in via SSO": "Kirjaudu SSO:n kautta",
   "Sign this account in on another device without typing the password there.": "Kirjaa tämän tilin sisään toisella laitteella kirjoittamatta salasanaa siellä.",
   "Sign-in broker": "Kirjautumisvälittäjä",
   "Sign-in failed": "Kirjautuminen epäonnistui",

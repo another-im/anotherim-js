@@ -187,9 +187,9 @@
   "Commands…": "Komandas…",
   "Comment": "Komentārs",
   "Comment (up to {n} character)": {
-    "zero": "Komentārs (līdz {n} rakstzīmēm)",
     "one": "Komentārs (līdz {n} rakstzīmei)",
-    "other": "Komentārs (līdz {n} rakstzīmēm)"
+    "other": "Komentārs (līdz {n} rakstzīmēm)",
+    "zero": "Komentārs (līdz {n} rakstzīmēm)"
   },
   "Compare a key with them over another channel before trusting it.": "Pirms uzticēties atslēgai, salīdziniet to ar kontaktu pa citu kanālu.",
   "Compare it with what they see on their side, over a call or in person. Verifying through a question does this for you.": "Salīdziniet to ar to, ko kontakts redz savā pusē, — zvanā vai klātienē. Verificēšana ar jautājumu to izdara jūsu vietā.",
@@ -700,9 +700,9 @@
   "Received an invitation?": "Saņēmāt uzaicinājumu?",
   "Recognised by the room, and let into a members-only one": "Istaba to atpazīst un ielaiž arī tad, ja tā ir tikai biedriem",
   "Reconnecting in {n} second…": {
-    "zero": "Atjauno savienojumu pēc {n} sekundēm…",
     "one": "Atjauno savienojumu pēc {n} sekundes…",
-    "other": "Atjauno savienojumu pēc {n} sekundēm…"
+    "other": "Atjauno savienojumu pēc {n} sekundēm…",
+    "zero": "Atjauno savienojumu pēc {n} sekundēm…"
   },
   "Reconnecting…": "Atjauno savienojumu…",
   "Recording": "Ieraksta",
@@ -752,9 +752,9 @@
   "Restore from a backup": "Atjaunot no dublējuma",
   "Restore from a recovery phrase": "Atjaunot no atkopšanas frāzes",
   "Restored {n} account from the backup.": {
-    "zero": "No dublējuma atjaunoti {n} konti.",
     "one": "No dublējuma atjaunots {n} konts.",
-    "other": "No dublējuma atjaunoti {n} konti."
+    "other": "No dublējuma atjaunoti {n} konti.",
+    "zero": "No dublējuma atjaunoti {n} konti."
   },
   "Restoring…": "Atjauno…",
   "Retry": "Mēģināt vēlreiz",
@@ -830,7 +830,7 @@
   "Show recovery phrase": "Rādīt atkopšanas frāzi",
   "Shows a code for the other device to scan.": "Parāda kodu, ko noskenēt otrai ierīcei.",
   "Sign in first; the invitation is accepted once you are connected.": "Vispirms pierakstieties; uzaicinājums tiks pieņemts, kad būsiet savienots.",
-  "Sign in through your organisation": "Pieteikties caur savu organizāciju",
+  "Sign in via SSO": "Pieteikties ar SSO",
   "Sign this account in on another device without typing the password there.": "Pierakstīt šo kontu citā ierīcē, tur neievadot paroli.",
   "Sign-in broker": "Pieteikšanās starpnieks",
   "Sign-in failed": "Pierakstīšanās neizdevās",
@@ -994,9 +994,9 @@
   "Trust new devices automatically": "Automātiski uzticēties jaunām ierīcēm",
   "Try again": "Mēģināt vēlreiz",
   "Try again in {n} second.": {
-    "zero": "Mēģiniet vēlreiz pēc {n} sekundēm.",
     "one": "Mēģiniet vēlreiz pēc {n} sekundes.",
-    "other": "Mēģiniet vēlreiz pēc {n} sekundēm."
+    "other": "Mēģiniet vēlreiz pēc {n} sekundēm.",
+    "zero": "Mēģiniet vēlreiz pēc {n} sekundēm."
   },
   "Try again in {time}.": "Mēģiniet vēlreiz pēc {time}.",
   "Try again in {wait}.": "Mēģiniet vēlreiz pēc {wait}.",
@@ -1165,9 +1165,9 @@
   "wants to be a contact": "vēlas kļūt par kontaktu",
   "what to call them": "kā šo personu saukt",
   "{account} and {n} more": {
-    "zero": "{account} un vēl {n}",
     "one": "{account} un vēl {n}",
-    "other": "{account} un vēl {n}"
+    "other": "{account} un vēl {n}",
+    "zero": "{account} un vēl {n}"
   },
   "{action} failed: {message}": "{action} neizdevās: {message}",
   "{amount} pending": "{amount} gaida",
@@ -1198,61 +1198,61 @@
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
   "{n} attachment": {
-    "zero": "{n} pielikumu",
     "one": "{n} pielikums",
-    "other": "{n} pielikumi"
+    "other": "{n} pielikumi",
+    "zero": "{n} pielikumu"
   },
   "{n} feature": {
-    "zero": "{n} funkciju",
     "one": "{n} funkcija",
-    "other": "{n} funkcijas"
+    "other": "{n} funkcijas",
+    "zero": "{n} funkciju"
   },
   "{n} feature in all": {
-    "zero": "{n} funkciju kopā",
     "one": "{n} funkcija kopā",
-    "other": "{n} funkcijas kopā"
+    "other": "{n} funkcijas kopā",
+    "zero": "{n} funkciju kopā"
   },
   "{n} in voice": {
-    "zero": "{n} balss sarunā",
     "one": "{n} balss sarunā",
-    "other": "{n} balss sarunā"
+    "other": "{n} balss sarunā",
+    "zero": "{n} balss sarunā"
   },
   "{n} item": {
-    "zero": "{n} vienumu",
     "one": "{n} vienums",
-    "other": "{n} vienumi"
+    "other": "{n} vienumi",
+    "zero": "{n} vienumu"
   },
   "{n} member": {
-    "zero": "{n} biedru",
     "one": "{n} biedrs",
-    "other": "{n} biedri"
+    "other": "{n} biedri",
+    "zero": "{n} biedru"
   },
   "{n} of {total}": "{n} no {total}",
   "{n} of {total} digits": "{n} no {total} cipariem",
   "{n} peer": {
-    "zero": "{n} mezgli",
     "one": "{n} mezgls",
-    "other": "{n} mezgli"
+    "other": "{n} mezgli",
+    "zero": "{n} mezgli"
   },
   "{n} person": {
-    "zero": "{n} cilvēku",
     "one": "{n} cilvēks",
-    "other": "{n} cilvēki"
+    "other": "{n} cilvēki",
+    "zero": "{n} cilvēku"
   },
   "{n} reply in thread": {
-    "zero": "{n} atbilžu pavedienā",
     "one": "{n} atbilde pavedienā",
-    "other": "{n} atbildes pavedienā"
+    "other": "{n} atbildes pavedienā",
+    "zero": "{n} atbilžu pavedienā"
   },
   "{n} second": {
-    "zero": "{n} sekunžu",
     "one": "{n} sekunde",
-    "other": "{n} sekundes"
+    "other": "{n} sekundes",
+    "zero": "{n} sekunžu"
   },
   "{n} selected": {
-    "zero": "Atlasītas: {n}",
     "one": "Atlasīta: {n}",
-    "other": "Atlasītas: {n}"
+    "other": "Atlasītas: {n}",
+    "zero": "Atlasītas: {n}"
   },
   "{palette}, the palette the system asks for": "{palette} — palete, ko prasa sistēma",
   "{s} s": "{s} s",
