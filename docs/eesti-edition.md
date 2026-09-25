@@ -285,3 +285,5 @@ and ignores both.
   checked by tauri-build parsing it (`TAURI_CONFIG`), not by a built `.deb`.
 - The browser round trip against the wasm backend, and the CORS setup of
   item 2 above.
+
+> Since 2026-09-25 the Estonian product is a universal build: the welcome card is shared with the plain client (Log in with Jabber / Log in with SSO broker / Create an account, chosen by `AUTH_SOURCES`), the state sign-in is the broker screen with the state's broker compiled in, and the `-eesti` targets are the preset `AUTH_SOURCES=sso` plus the broker URL. What this document says about a separate Eesti welcome screen and a sign-in without a Jabber form describes the tree before that day; see the README "Build knobs".
