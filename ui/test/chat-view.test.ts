@@ -17,7 +17,7 @@ import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
-import { failReasonText } from '../src/views/message-row.js';
+import { AimMessageRow, failReasonText } from '../src/views/message-row.js';
 import '../src/views/composer.js';
 import '../src/views/overlays.js';
 import { AimChatView } from '../src/views/chat-view.js';
@@ -456,7 +456,8 @@ describe('<aim-chat-view> with the store', () => {
         await sheet.updateComplete;
         const targets = [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-row')];
         // Saved messages first, then every chat but the one the message is in.
-        expect(targets).toHaveLength(CHATS.length);
+        // The picker also lists the roster's Reed, who has no chat yet, under Contacts.
+        expect(targets).toHaveLength(CHATS.length + 1);
         expect(targets[0]!.dataset.jid).toBe(ACC);
         expect(targets.map((b) => b.dataset.jid)).not.toContain(PAVEL);
         const first = CHATS.find((c) => c.jid !== PAVEL)!.jid;
@@ -479,6 +480,81 @@ describe('<aim-chat-view> with the store', () => {
         await xml.updateComplete;
         expect(xml.shadowRoot!.textContent).toContain('No stanza recorded for this message.');
         await done();
+    });
+});
+
+describe('<aim-chat-view> opening a chat', () => {
+    const focused = (view: AimChatView) => {
+        const c = view.shadowRoot!.querySelector('aim-composer');
+        return !!c && view.shadowRoot!.activeElement === c && c.shadowRoot!.activeElement?.tagName === 'TEXTAREA';
+    };
+
+    it('puts the caret in the composer at once, again on a switch, and not at phone width', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        expect(focused(view)).toBe(true);
+        (document.activeElement as HTMLElement | null)?.blur();
+        view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!.blur();
+        expect(focused(view)).toBe(false);
+        await store.openChat(ROOM);
+        await settle();
+        expect(view.chat?.jid).toBe(ROOM);
+        expect(focused(view)).toBe(true);
+        // A phone: the keyboard would come up over the chat just opened.
+        view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!.blur();
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 480;
+        try {
+            await store.openChat(PAVEL);
+            await settle();
+            expect(view.chat?.jid).toBe(PAVEL);
+            expect(focused(view)).toBe(false);
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+        await done();
+    });
+
+    it('opens the contact info from the name in the header, and the room info for a room', async () => {
+        const { store, view, done } = await page();
+        const who = () => view.shadowRoot!.querySelector<HTMLButtonElement>('.who-button')!;
+        expect(who().title).toBe('Contact info');
+        who().click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: PAVEL } });
+        store.ui.close();
+        await store.openChat(ROOM);
+        await view.updateComplete;
+        expect(who().title).toBe('Room info');
+        who().click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: ROOM } });
+        // The room's history lands a moment later; let the view settle before the backend goes.
+        await settle();
+        await done();
+    });
+
+    /*
+     * The paint budget (the note above chat-view's styles): a page's rows
+     * carry no blurred shadow and no resting transform, the rows are
+     * contained, and the scroller and the wallpaper are layers of their own.
+     * Two hundred rows draw, which is four pages' worth.
+     */
+    it('draws two hundred rows within the paint budget', async () => {
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.acc = ACC;
+        view.chat = { jid: PAVEL, name: 'Pavel', groupchat: false, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [] };
+        view.messages = Array.from({ length: 200 }, (_, i) => row({ timestamp: 1_700_000_000_000_000 + i * 60_000_000, is_outgoing: i % 3 === 0 }));
+        await mount(view);
+        await settle();
+        expect(view.shadowRoot!.querySelectorAll('aim-message-row')).toHaveLength(200);
+        const rowCss = AimMessageRow.styles.map((s) => String((s as { cssText?: string }).cssText ?? '')).join('\n');
+        expect(rowCss).not.toContain('--shadow-raised');
+        expect(rowCss).toContain('contain: layout style');
+        // The transform exists only under [swiping] or [settling].
+        for (const m of rowCss.matchAll(/([^{}]*)\{[^{}]*transform: translateX/g)) expect(m[1]).toMatch(/\[(swiping|settling)\]/);
+        const viewCss = AimChatView.styles.map((s) => String((s as { cssText?: string }).cssText ?? '')).join('\n');
+        expect(viewCss).toMatch(/\.scroll \{[^}]*will-change: transform/);
+        expect(viewCss).toMatch(/\.wallpaper \{[^}]*will-change: transform/);
+        view.remove();
     });
 });
 

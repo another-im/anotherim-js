@@ -13,6 +13,11 @@ const BOB = 'bob@example.org';
 const PAVEL = 'pavel@another.im';
 const MIRA = 'mira@example.org';
 const NADIA = 'nadia@example.org';
+/** The mock roster's contact nobody has written to: a row under "Contacts". */
+const REED = 'reed@example.net';
+
+/** The strips over the rows, in order. */
+const sections = (root: ShadowRoot) => [...root.querySelectorAll('.picker-list .section')].map((s) => s.textContent!.trim());
 
 /** Bob's chats, which the store never holds: the picker reads them through the API. */
 const BOBS: ChatEntry[] = [
@@ -73,7 +78,10 @@ describe('the forward picker', () => {
         expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
         expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
         const others = store.state.chats.filter((c) => c.jid !== PAVEL).map((c) => c.jid);
-        expect(jids()).toEqual([ACC, ...others]);
+        // The chats under "Chats", then the roster's Reed, who has no chat yet, under "Contacts".
+        expect(jids()).toEqual([ACC, ...others, REED]);
+        expect(sections(root)).toEqual(['Chats', 'Contacts']);
+        expect(root.querySelector('.segments')).toBeNull();
         const saved = root.querySelector('.picker-row')!;
         expect(saved.querySelector('.name')!.textContent).toBe('Saved messages');
         expect(saved.querySelector('.sub')!.textContent).toBe('Forward here to save');
@@ -100,6 +108,7 @@ describe('the forward picker', () => {
         expect([...root.querySelectorAll('.picker-account')].map((a) => a.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
         // Bob's chats, newest first after Saved messages; a forward cannot reach them, so they say so.
         expect(jids()).toEqual([BOB, 'igor@example.org', 'olga@example.org']);
+        expect(sections(root)).toEqual(['Chats']);
         expect(rows().every((r) => r.disabled)).toBe(true);
         expect(rows().map((r) => r.querySelector('.sub')!.textContent)).toEqual(['Another account', 'Another account', 'Another account']);
         // Back: the opener's list again, read from the store, not fetched.
@@ -121,7 +130,12 @@ describe('the forward picker', () => {
         await el.updateComplete;
         await type('xyz');
         expect(jids()).toEqual([]);
+        expect(sections(root)).toEqual([]);
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        // The search reaches the contacts strip too, and leaves the chats' strip out.
+        await type('reed');
+        expect(jids()).toEqual([REED]);
+        expect(sections(root)).toEqual(['Contacts']);
         await type('');
         expect(row(MIRA).getAttribute('aria-pressed')).toBe('true');
         expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
@@ -164,6 +178,19 @@ describe('the forward picker', () => {
             [ACC, PAVEL, 1234, MIRA],
             [ACC, PAVEL, 1234, NADIA],
         ]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
+    it('forwards to a contact who has no chat yet, from the Contacts strip', async () => {
+        const { store, el, row, action, closed } = await mounted('forward');
+        const forward = vi.spyOn(store.api, 'messageForward');
+        expect(row(REED).disabled).toBe(false);
+        row(REED).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Send to Reed');
+        action().click();
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, REED]]);
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -216,18 +243,61 @@ describe('the new chat picker', () => {
     });
 
     it('lists the contacts who have no chat yet, and opens one with them', async () => {
-        const { store, el, jids, row } = await mounted('new-chat');
+        const { store, el, root, jids, row } = await mounted('new-chat');
         vi.spyOn(store.api, 'rosterGet').mockRestore();
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         // The mock's roster has Reed, who nobody has written to.
         expect(store.state.roster.some((r) => r.jid === 'reed@example.net')).toBe(true);
         expect(store.state.chats.some((c) => c.jid === 'reed@example.net')).toBe(false);
         expect(jids().at(-1)).toBe('reed@example.net');
+        expect(sections(root)).toEqual(['Chats', 'Contacts']);
+        expect(row('reed@example.net').previousElementSibling).toBeNull();
+        expect(row('reed@example.net').parentElement!.previousElementSibling!.textContent!.trim()).toBe('Contacts');
         expect(row('reed@example.net').querySelector('.sub')!.textContent).toBe('reed@example.net');
         row('reed@example.net').click();
         await el.updateComplete;
         row('reed@example.net').click();
         expect(open).toHaveBeenCalledWith('reed@example.net');
+        el.remove();
+    });
+
+    it('splits the rows under Chats and Contacts, and the segmented control narrows them', async () => {
+        const { store, el, root, jids, type } = await mounted('new-chat');
+        const rooms = store.state.chats.filter((c) => c.groupchat).map((c) => c.jid);
+        const people = store.state.chats.filter((c) => !c.groupchat && c.jid !== ACC).map((c) => c.jid);
+        expect(rooms.length).toBeGreaterThan(0);
+        const tabs = () => [...root.querySelectorAll<HTMLButtonElement>('.segment')];
+        const tab = (id: string) => root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`)!;
+        const on = () => tabs().find((b) => b.getAttribute('aria-selected') === 'true')!.dataset.tab;
+        expect(tabs().map((b) => b.textContent!.trim())).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
+        expect(on()).toBe('all');
+        // All: the chats (rooms among them) under one strip, the contacts under the other.
+        expect(sections(root)).toEqual(['Chats', 'Contacts']);
+        expect(jids()).toEqual([ACC, ...store.state.chats.filter((c) => c.jid !== ACC).map((c) => c.jid), REED]);
+        // Chats: people only, Saved messages first.
+        tab('chats').click();
+        await el.updateComplete;
+        expect(on()).toBe('chats');
+        expect(sections(root)).toEqual(['Chats']);
+        expect(jids()).toEqual([ACC, ...people]);
+        // Contacts: the roster items with no chat.
+        tab('contacts').click();
+        await el.updateComplete;
+        expect(sections(root)).toEqual(['Contacts']);
+        expect(jids()).toEqual([REED]);
+        // Rooms: the bookmarked and joined rooms, under their own name.
+        tab('rooms').click();
+        await el.updateComplete;
+        expect(sections(root)).toEqual(['Rooms']);
+        expect(jids()).toEqual(rooms);
+        // The search narrows what the control shows; nothing matches a person here.
+        await type('reed');
+        expect(jids()).toEqual([]);
+        expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        tab('all').click();
+        await el.updateComplete;
+        expect(jids()).toEqual([REED]);
+        expect(sections(root)).toEqual(['Contacts']);
         el.remove();
     });
 

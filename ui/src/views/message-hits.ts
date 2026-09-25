@@ -38,7 +38,7 @@ export class AimMessageHits extends LitElement {
             }
 
             .status {
-                padding: 14px var(--gutter);
+                padding: 14px var(--list-gutter);
                 color: var(--text-dim);
                 text-align: center;
                 font-size: var(--font-size-small);
@@ -133,13 +133,15 @@ export class AimMessageHits extends LitElement {
         return html`<button class="row hit" @click=${() => void this.#open(h)}>
             <aim-avatar .acc=${this.acc} .jid=${chat?.jid ?? h.chat_jid} .name=${name} ?room=${this.#isRoom(h)}></aim-avatar>
             <span class="who">
-                <span class="name">${name}</span>
-                <span class="preview"
-                    >${who ? `${who}: ` : ''}${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}</span
-                >
-            </span>
-            <span class="side">
-                <span class="when">${stamp(h.timestamp)}</span>
+                <span class="line">
+                    <span class="title"><span class="name">${name}</span></span>
+                    <span class="when">${stamp(h.timestamp)}</span>
+                </span>
+                <span class="line">
+                    <span class="preview"
+                        >${who ? `${who}: ` : ''}${runs.map((r) => (r.bold ? html`<b>${r.text}</b>` : r.text))}</span
+                    >
+                </span>
             </span>
         </button>`;
     }

@@ -234,6 +234,27 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it('offers the bookmark: an autojoin switch, and leave and remove on the room menu', async () => {
+        const { transport, store, el, root } = await mounted();
+        const jid = `${ROOM}?join`;
+        const sw = root.querySelector<HTMLInputElement>('.autojoin-switch')!;
+        // No row in the list yet: not bookmarked.
+        expect(sw.checked).toBe(false);
+        sw.checked = true;
+        sw.dispatchEvent(new Event('change'));
+        expect(transport.sent).toContainEqual(['bookmarks', 'item', { acc: ACC, jid, autojoin: 1 }]);
+        sw.checked = false;
+        sw.dispatchEvent(new Event('change'));
+        expect(transport.sent).toContainEqual(['bookmarks', 'leave', { acc: ACC, jid }]);
+        root.querySelector<HTMLButtonElement>('.room-menu')!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toEqual(expect.arrayContaining(['Leave room', 'Remove bookmark…']));
+        transport.sent = [];
+        items.find((i) => i.label === 'Leave room')!.run();
+        expect(transport.sent).toEqual([['bookmarks', 'leave', { acc: ACC, jid }]]);
+        el.remove();
+    });
+
     it('filters by nick or JID with a count, and Esc clears it', async () => {
         const { el, root } = await mounted();
         root.querySelector<HTMLButtonElement>('.find')!.click();
@@ -283,6 +304,8 @@ describe('<aim-muc-details>', () => {
             'Invite someone…',
             'Change subject…',
             'Change my nickname…',
+            'Leave room',
+            'Remove bookmark…',
             'Destroy room…',
         ]);
         store.ui.state.menu!.items.find((i) => i.label === 'Destroy room…')!.run();

@@ -9,10 +9,17 @@ import { reason } from '../state/reason.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import './sheet.js';
 import './avatar.js';
+
+/** Which strip a row sits under: an existing chat, or a roster contact with no chat yet. */
+type Section = 'chats' | 'contacts';
+
+/** The new-chat picker's segmented control: everything, or one kind of row. */
+export type PickerTab = 'all' | 'chats' | 'contacts' | 'rooms';
 
 /** One row of the list: a chat, or a contact who has no chat yet. */
 interface Row {
@@ -22,6 +29,7 @@ interface Row {
     sub: string;
     groupchat: boolean;
     self: boolean;
+    section: Section;
     /** Not a target: a forward reaches only the message's own account. */
     disabled: boolean;
 }
@@ -44,9 +52,13 @@ export function addressShaped(text: string): boolean {
 /**
  * The chat picker: one full-height sheet for "Forward to" and "New chat"
  * (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
- * the chats of the account picked -- Saved messages first, then the list's
- * order -- each with a round check at its right; the action button along the
- * bottom says what will happen.
+ * the rows of the account picked under two strips: "Chats" -- Saved messages
+ * first, then the list's order -- and "Contacts", the roster items nobody
+ * has a chat with yet, by name. Each row has a round check at its right;
+ * the action button along the bottom says what will happen. New chat adds a
+ * segmented control over the strips -- All, Chats (people), Contacts, Rooms
+ * (the bookmarked and joined rooms the list holds) -- and the search
+ * narrows whatever the control shows.
  *
  * Forward is multi-select: one `message forward` per chat ticked, in list
  * order, then close. A forward is a copy of one account's row, so the other
@@ -68,6 +80,7 @@ export function addressShaped(text: string): boolean {
 export class AimChatPicker extends LitElement {
     static override styles = [
         sharedStyles,
+        chatRowStyles,
         css`
             :host {
                 display: contents;
@@ -160,12 +173,53 @@ export class AimChatPicker extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* All | Chats | Contacts | Rooms, one pill each in a tray. */
+            .segments {
+                display: flex;
+                gap: 2px;
+                margin-top: 12px;
+                padding: 3px;
+                border-radius: 12px;
+                background: var(--surface);
+            }
+
+            .segment {
+                flex: 1;
+                min-width: 0;
+                padding: 6px 8px;
+                border-radius: 9px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .segment:hover {
+                color: var(--text-primary);
+            }
+
+            .segment[aria-selected='true'] {
+                background: var(--field);
+                color: var(--text-primary);
+            }
+
             .picker-list {
                 list-style: none;
                 margin: 12px 0 0;
                 padding: 4px 0;
                 border-radius: 12px;
                 background: var(--surface);
+            }
+
+            /* The strips are chat-row-styles.ts' section, on the picker's own inset. */
+            .picker-list .section {
+                padding: 10px 14px 4px;
+            }
+
+            .picker-list .section:first-child {
+                padding-top: 6px;
             }
 
             .picker-row {
@@ -192,25 +246,13 @@ export class AimChatPicker extends LitElement {
                 background: transparent;
             }
 
-            .who {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                flex-direction: column;
-                gap: 2px;
-            }
-
-            .name,
+            /* .who and .name are chat-row-styles.ts'; the line under the name is the picker's own. */
             .sub {
                 display: block;
                 min-width: 0;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-
-            .name {
-                font-weight: 600;
             }
 
             .sub {
@@ -300,6 +342,8 @@ export class AimChatPicker extends LitElement {
     /** The account whose chats are listed. */
     @state() private account = '';
     @state() private query = '';
+    /** New chat: which kind of row the segmented control shows. */
+    @state() private tab: PickerTab = 'all';
     @state() private picked: string[] = [];
     @state() private chosen: Choice = null;
     @state() private add = true;
@@ -380,6 +424,7 @@ export class AimChatPicker extends LitElement {
                 sub: foreign ? t('Another account') : forward ? t('Forward here to save') : t('Notes to yourself'),
                 groupchat: false,
                 self: true,
+                section: 'chats',
                 disabled: foreign,
             });
         }
@@ -391,16 +436,26 @@ export class AimChatPicker extends LitElement {
                 sub: foreign ? t('Another account') : this.#subtitle(acc, c),
                 groupchat: c.groupchat,
                 self: false,
+                section: 'chats',
                 disabled: foreign,
             });
         }
-        if (!forward) {
-            const contacts = roster
-                .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
-                .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
-            for (const r of contacts) {
-                out.push({ acc, jid: r.jid, name: r.name || shortJid(r.jid), sub: r.jid, groupchat: false, self: false, disabled: false });
-            }
+        // The roster items nobody has a chat with yet, by name: a forward
+        // to one starts the chat as a new chat would.
+        const contacts = roster
+            .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
+            .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+        for (const r of contacts) {
+            out.push({
+                acc,
+                jid: r.jid,
+                name: r.name || shortJid(r.jid),
+                sub: foreign ? t('Another account') : r.jid,
+                groupchat: false,
+                self: false,
+                section: 'contacts',
+                disabled: foreign,
+            });
         }
         return out;
     }
@@ -415,9 +470,24 @@ export class AimChatPicker extends LitElement {
         return t('Room');
     }
 
+    /** The rows the segmented control lets through (every row in a forward). */
+    #inTab(r: Row): boolean {
+        if (this.mode === 'forward') return true;
+        switch (this.tab) {
+            case 'chats':
+                return r.section === 'chats' && !r.groupchat;
+            case 'contacts':
+                return r.section === 'contacts';
+            case 'rooms':
+                return r.groupchat;
+            default:
+                return true;
+        }
+    }
+
     #visible(): Row[] {
         const q = this.query.trim().toLowerCase();
-        const rows = this.rows();
+        const rows = this.rows().filter((r) => this.#inTab(r));
         if (!q) return rows;
         return rows.filter((r) => r.name.toLowerCase().includes(q) || r.jid.toLowerCase().includes(q));
     }
@@ -512,9 +582,10 @@ export class AimChatPicker extends LitElement {
                     </button>`,
                 )}
             </div>
+            ${forward ? nothing : this.#segments()}
             <ul class="picker-list">
                 ${address ? this.#addressRow() : nothing}
-                ${rows.map((r) => this.#row(r))}
+                ${this.#sections(rows)}
                 ${!rows.length && !address
                     ? html`<li>
                           <p class="empty">${this.query.trim() ? t('Nothing matches.') : forward ? t('No other chats yet.') : t('No conversations yet.')}</p>
@@ -526,6 +597,44 @@ export class AimChatPicker extends LitElement {
                 ${action.label}
             </button>
         </aim-sheet>`;
+    }
+
+    /** All | Chats | Contacts | Rooms, as tabs over the list (new chat only). */
+    #segments() {
+        const tabs: Array<[PickerTab, string]> = [
+            ['all', t('All')],
+            ['chats', t('Chats')],
+            ['contacts', t('Contacts')],
+            ['rooms', t('Rooms')],
+        ];
+        return html`<div class="segments" role="tablist" aria-label=${t('Show')}>
+            ${tabs.map(
+                ([id, label]) => html`<button
+                    type="button"
+                    role="tab"
+                    class="segment"
+                    data-tab=${id}
+                    aria-selected=${this.tab === id ? 'true' : 'false'}
+                    @click=${() => (this.tab = id)}
+                >
+                    ${label}
+                </button>`,
+            )}
+        </div>`;
+    }
+
+    /**
+     * The rows under their strips: "Chats" (or "Rooms", when only rooms are
+     * shown) over the existing chats, "Contacts" over the roster items with
+     * none. A strip is drawn only over rows, so a search that empties one
+     * side leaves no orphaned heading.
+     */
+    #sections(rows: Row[]) {
+        const chats = rows.filter((r) => r.section === 'chats');
+        const contacts = rows.filter((r) => r.section === 'contacts');
+        const first = this.mode === 'new-chat' && this.tab === 'rooms' ? t('Rooms') : t('Chats');
+        return html`${chats.length ? html`<li class="section" data-section="chats">${first}</li>${chats.map((r) => this.#row(r))}` : nothing}
+        ${contacts.length ? html`<li class="section" data-section="contacts">${t('Contacts')}</li>${contacts.map((r) => this.#row(r))}` : nothing}`;
     }
 
     #row(r: Row) {

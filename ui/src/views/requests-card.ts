@@ -31,11 +31,13 @@ export class AimRequestsCard extends LitElement {
                 display: contents;
             }
 
+            /* The chat list's own section strip and row rhythm (chat-row-styles.ts). */
             .label {
-                padding: 10px var(--gutter) 4px;
+                padding: 10px var(--list-gutter) 4px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 font-weight: 600;
+                line-height: 1.3;
             }
 
             .row {
@@ -45,10 +47,13 @@ export class AimRequestsCard extends LitElement {
                    Accept and Decline are long (Ukrainian, Lithuanian) wraps
                    them under the name rather than crushing it to a sliver. */
                 flex-wrap: wrap;
-                gap: 10px;
-                padding: 10px var(--gutter);
-                border-bottom: var(--hairline-width) solid var(--hairline);
+                gap: 8px var(--list-gutter);
+                padding: 8px var(--list-gutter);
                 background: var(--surface);
+            }
+
+            .row aim-avatar {
+                --size: 40px;
             }
 
             .who {
@@ -132,7 +137,7 @@ export class AimRequestsCard extends LitElement {
             const network = networkName(gateway.kind);
             const title = gateway.name || network;
             return html`<div class="row gateway" data-jid=${r.jid} data-kind=${gateway.kind}>
-                <span class="network">${icon(gatewayIcon(gateway.kind), 22)}</span>
+                <span class="network">${icon(gatewayIcon(gateway.kind))}</span>
                 <span class="who">
                     <span class="name">${title}</span>
                     <span class="sub">${t('The {network} gateway you linked asks to see your status.', { network })}</span>

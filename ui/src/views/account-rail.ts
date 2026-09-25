@@ -13,6 +13,11 @@ import './avatar.js';
  * The account rail down the left edge, as `AccountRail.qml` has it: one badge
  * per account with its connection state as a dot, and a button to add another.
  *
+ * Everything in it is one 40px circle centred in the rail's column -- the
+ * badges, the plus, and the "…" pinned to the foot -- with the same 8px
+ * between them, so the column reads as one line of buttons rather than as
+ * a badge, a box and a stray glyph.
+ *
  * The dot is the only place `conn <State>` is visible, so it must never be
  * stale. With a `store` the rail follows `AccountsState` (`state/accounts.ts`):
  * enabled or not, sign-in and connection failures as states of their own,
@@ -30,37 +35,51 @@ export class AimAccountRail extends LitElement {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 width: var(--rail-width);
                 flex: 0 0 auto;
-                padding: 10px 0;
+                padding: 12px 0;
                 background: var(--rail);
                 border-right: var(--hairline-width) solid var(--hairline);
             }
 
-            .slot {
+            /* One circle for everything in the rail. */
+            .slot,
+            .add,
+            .more {
                 position: relative;
-                width: 44px;
-                height: 44px;
-                border-radius: var(--radius-control);
+                width: 40px;
+                height: 40px;
+                flex: 0 0 auto;
+                border-radius: 50%;
                 display: grid;
                 place-items: center;
             }
 
+            .slot aim-avatar {
+                --size: 40px;
+            }
+
+            /* A ring around the badge rather than a tint behind it: the
+               avatar fills the circle, so there is nothing to tint. */
             .slot:hover {
-                background: var(--menu-hover);
+                box-shadow:
+                    0 0 0 2px var(--rail),
+                    0 0 0 4px var(--selection);
             }
 
             .slot[aria-current='true'] {
-                background: var(--selection);
+                box-shadow:
+                    0 0 0 2px var(--rail),
+                    0 0 0 4px var(--accent);
             }
 
             .dot {
                 position: absolute;
-                right: 2px;
-                bottom: 2px;
-                width: 10px;
-                height: 10px;
+                right: -1px;
+                bottom: -1px;
+                width: 12px;
+                height: 12px;
                 border-radius: 50%;
                 border: 2px solid var(--rail);
                 background: var(--text-dim);
@@ -82,17 +101,17 @@ export class AimAccountRail extends LitElement {
                 opacity: 0.45;
             }
 
-            .add {
-                width: 44px;
-                height: 44px;
-                border-radius: var(--radius-control);
-                border: 1px dashed var(--hairline);
+            .add,
+            .more {
                 color: var(--text-dim);
-                font-size: 22px;
-                line-height: 1;
             }
 
-            .add:hover {
+            .add {
+                background: var(--field);
+            }
+
+            .add:hover,
+            .more:hover {
                 background: var(--menu-hover);
                 color: var(--text-primary);
             }
@@ -157,11 +176,11 @@ export class AimAccountRail extends LitElement {
         return html`
             ${this.accounts.map((acc) => this.#badge(acc))}
             <button class="add" title=${t('Add an account')} @click=${this.#add}>
-                ${icon('add', 22)}<span class="sr-only">${t('Add an account')}</span>
+                ${icon('add')}<span class="sr-only">${t('Add an account')}</span>
             </button>
             <span class="spacer"></span>
-            <button class="add" title=${t('Settings')} @click=${this.#settings}>
-                ${icon('moreHoriz', 22)}<span class="sr-only">${t('Settings')}</span>
+            <button class="more" title=${t('Settings')} @click=${this.#settings}>
+                ${icon('moreHoriz')}<span class="sr-only">${t('Settings')}</span>
             </button>
         `;
     }
@@ -171,7 +190,7 @@ export class AimAccountRail extends LitElement {
         return html`<button
             class="slot ${enabled ? '' : 'disabled'}"
             aria-current=${acc === this.active ? 'true' : 'false'}
-            title=${`${acc} \u2014 ${label}`}
+            title=${`${acc} — ${label}`}
             @click=${(e: MouseEvent) => {
                 // The badge already showing is the way to its menu without a
                 // right button: AccountRail.qml's "Account actions".
@@ -187,7 +206,7 @@ export class AimAccountRail extends LitElement {
                 this.#menu(acc, label, e.clientX, e.clientY);
             }}
         >
-            <aim-avatar style="--size:34px" .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
+            <aim-avatar .acc=${acc} .jid=${acc} .name=${shortJid(acc)}></aim-avatar>
             <span class="dot dot--${tone}"></span>
             ${nothing}
         </button>`;

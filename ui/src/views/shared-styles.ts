@@ -58,6 +58,30 @@ export const sharedStyles = css`
         background: var(--menu-hover);
     }
 
+    /* A round button around one glyph, the same everywhere: the list's
+       compose, the rail's plus, a header's call and search. The glyph is
+       drawn at --icon-size by icon(); pass nothing bigger. */
+    .icon-btn {
+        display: grid;
+        place-items: center;
+        width: var(--icon-button);
+        height: var(--icon-button);
+        border-radius: 50%;
+        color: var(--text-dim);
+        flex: 0 0 auto;
+    }
+
+    .icon-btn:hover {
+        background: var(--menu-hover);
+        color: var(--text-primary);
+    }
+
+    .icon-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+        background: none;
+    }
+
     .dim {
         color: var(--text-dim);
     }

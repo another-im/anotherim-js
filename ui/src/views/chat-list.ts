@@ -20,6 +20,7 @@ import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './requests-card.js';
 import './message-hits.js';
+import './chat-picker.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -48,6 +49,7 @@ export class AimChatList extends LitElement {
         chatRowStyles,
         css`
             :host {
+                position: relative;
                 display: flex;
                 flex-direction: column;
                 width: var(--list-width);
@@ -58,26 +60,27 @@ export class AimChatList extends LitElement {
             }
 
             header {
-                padding: 10px var(--gutter);
+                padding: 8px var(--list-gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
-            /* The account being shown, with its connection as a dot:
-               ConversationsPage.qml's header badge. */
+            /* The account being shown, with its connection as a dot
+               (ConversationsPage.qml's header badge), "Chats" beside it,
+               and the compose button at the far end. */
             .title {
                 display: flex;
                 align-items: center;
-                gap: 10px;
-                margin-bottom: 10px;
+                gap: 8px;
+                margin-bottom: 8px;
             }
 
             .badge-btn {
                 position: relative;
                 display: grid;
                 place-items: center;
-                width: 38px;
-                height: 38px;
-                border-radius: 8px;
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
                 flex: 0 0 auto;
             }
 
@@ -116,26 +119,48 @@ export class AimChatList extends LitElement {
             }
 
             .heading strong {
-                font-size: 18px;
+                font-size: 17px;
                 line-height: 1.2;
             }
 
             .heading span {
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
+                font-size: var(--font-size-tiny);
+                line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
 
-            .search {
-                width: 100%;
-                padding: 8px 10px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
+            /* The search box: one slim pill with the glass leading the text. */
+            .search-box {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                height: 32px;
+                padding: 0 10px;
+                border-radius: 16px;
                 background: var(--field);
+                color: var(--text-dim);
+            }
+
+            .search-box:focus-within {
+                box-shadow: 0 0 0 2px var(--accent);
+            }
+
+            .search {
+                flex: 1;
+                min-width: 0;
+                padding: 0;
+                border: 0;
+                background: transparent;
                 color: var(--text-primary);
                 font: inherit;
+                outline: none;
+            }
+
+            .search::-webkit-search-cancel-button {
+                cursor: pointer;
             }
 
             /* One scroller for the requests, the rows and the message hits,
@@ -146,6 +171,7 @@ export class AimChatList extends LitElement {
                 min-height: 0;
                 overflow-y: auto;
                 overflow-x: hidden;
+                padding: 4px 0;
             }
 
             ul {
@@ -157,14 +183,43 @@ export class AimChatList extends LitElement {
             /* The rows themselves are chat-row-styles.ts, shared with the
                message hits under them; the open chat's tint is this list's
                alone. */
-            li[aria-current='true'] button.row {
+            li[aria-current='true'] button.row,
+            li[aria-current='true'] button.row:hover {
                 background: var(--selection);
             }
 
             .empty {
-                padding: 24px var(--gutter);
+                padding: 24px var(--list-gutter);
                 color: var(--text-dim);
                 text-align: center;
+            }
+
+            /* New chat as a floating button where the list is the whole
+               screen (the shell's one-pane width), over the scroller's
+               corner; the header's pencil does the same on a desk. */
+            .fab {
+                display: none;
+                position: absolute;
+                right: 16px;
+                bottom: 16px;
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                box-shadow: var(--shadow-sheet);
+                place-items: center;
+                z-index: 2;
+            }
+
+            .fab:hover {
+                background: var(--accent-deep);
+            }
+
+            @media (max-width: 720px) {
+                .fab {
+                    display: grid;
+                }
             }
         `,
     ];
@@ -209,9 +264,10 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * "Chats", the account, and its badge. On a phone, where the rail may be
-     * out of view, the dot is the only standing sign of a dropped connection;
-     * a click opens the account's menu, as the rail's badge does.
+     * "Chats", the account, its badge, and the pencil that starts a chat. On
+     * a phone, where the rail may be out of view, the dot is the only
+     * standing sign of a dropped connection; a click opens the account's
+     * menu, as the rail's badge does.
      */
     #title() {
         const acc = this.acc;
@@ -233,8 +289,21 @@ export class AimChatList extends LitElement {
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
             <span class="heading"><strong>${t('Chats')}</strong><span>${acc}</span></span>
+            <button class="icon-btn compose" title=${t('New chat')} @click=${this.#newChat}>
+                ${icon('edit')}<span class="sr-only">${t('New chat')}</span>
+            </button>
         </div>`;
     }
+
+    /**
+     * New chat: the picker in its new-chat mode (`chat-picker.ts`), the same
+     * sheet the app menu's "New chat…" opens; a shell without a store hears
+     * `new-chat` instead.
+     */
+    #newChat = () => {
+        if (this.store) this.store.ui.open('new-chat', { acc: this.acc });
+        else this.dispatchEvent(new CustomEvent('new-chat', { detail: { acc: this.acc }, bubbles: true, composed: true }));
+    };
 
     override render() {
         const rows = this.#filtered();
@@ -242,15 +311,18 @@ export class AimChatList extends LitElement {
             <header>
                 ${this.acc ? this.#title() : nothing}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
-                <input
-                    id="chat-filter"
-                    class="search"
-                    type="search"
-                    placeholder=${t('Search conversations')}
-                    .value=${this.filter}
-                    @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
-                    @keydown=${this.#filterKey}
-                />
+                <div class="search-box">
+                    ${icon('search', 18)}
+                    <input
+                        id="chat-filter"
+                        class="search"
+                        type="search"
+                        placeholder=${t('Search')}
+                        .value=${this.filter}
+                        @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
+                        @keydown=${this.#filterKey}
+                    />
+                </div>
             </header>
             <div class="scroll">
                 ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
@@ -271,6 +343,11 @@ export class AimChatList extends LitElement {
                       ></aim-message-hits>`
                     : nothing}
             </div>
+            ${this.acc
+                ? html`<button class="fab" title=${t('New chat')} @click=${this.#newChat}>
+                      ${icon('edit', 24)}<span class="sr-only">${t('New chat')}</span>
+                  </button>`
+                : nothing}
         `;
     }
 
@@ -309,29 +386,31 @@ export class AimChatList extends LitElement {
             >
                 <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
                 <span class="who">
-                    <span class="title">
-                        <span class="name ${tone}">${name}</span>
-                        ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
-                        ${isSecretChat(c) ? html`<span class="kind kind--secret" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
-                        ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
-                    </span>
-                    <span class="preview">
-                        ${draft
-                            ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
-                            : html`${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}`}
-                    </span>
-                </span>
-                <span class="side">
-                    <span class="marks">
-                        ${mutedMark(c)}
-                        ${c.pinned ? html`<span class="pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
+                    <span class="line">
+                        <span class="title">
+                            <span class="name ${tone}">${name}</span>
+                            ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
+                            ${isSecretChat(c) ? html`<span class="kind kind--secret" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
+                            ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
+                        </span>
                         <span class="when">${stamp(c.last_activity)}</span>
                     </span>
-                    ${c.unread
-                        ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
-                              >${c.unread > 99 ? '99+' : c.unread}</span
-                          >`
-                        : nothing}
+                    <span class="line">
+                        <span class="preview">
+                            ${draft
+                                ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
+                                : html`${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}`}
+                        </span>
+                        <span class="marks">
+                            ${mutedMark(c)}
+                            ${c.pinned ? html`<span class="pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
+                            ${c.unread
+                                ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
+                                      >${c.unread > 99 ? '99+' : c.unread}</span
+                                  >`
+                                : nothing}
+                        </span>
+                    </span>
                 </span>
             </button>
         </li>`;

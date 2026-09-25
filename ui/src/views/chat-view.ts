@@ -72,6 +72,32 @@ import { modules } from '../edition.js';
  */
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
+    /*
+     * Paint, and why the feed is laid out the way it is (0.16, the Tauri
+     * shell's "scroll is VERY slow").
+     *
+     * WebKitGTK scrolled this page by repainting it: the feed was a plain
+     * overflow box, so every wheel notch re-rasterised the rows in software,
+     * and everything under and around them came along -- the wallpaper,
+     * which is a full-pane pseudo element masked by a tiled picture (a mask
+     * means an intermediate buffer the size of the pane, filled again per
+     * paint), and a blurred box-shadow on every bubble and day pill (a blur
+     * is the dearest thing a 2D painter does, and a page holds fifty of
+     * them). Each row also carried a transform with a transition, which
+     * made every row a stacking context that was checked for animation on
+     * each frame.
+     *
+     * So: the scroller is promoted to its own compositing layer
+     * (`will-change: transform`), which makes a scroll a layer offset in
+     * the compositor rather than a repaint; the wallpaper is a layer of its
+     * own, rasterised once and never again while it is still; the bubbles
+     * carry a blur-free one-pixel shadow (message-row.ts), which reads the
+     * same at arm's length and costs a fill; and the row transform exists
+     * only while a finger is on it (message-row.ts). Each row is
+     * `contain: layout style`, so a picture arriving in one does not lay
+     * out the others. The scroll handler is passive and coalesced to one
+     * run per frame (`#scrollListener`).
+     */
     static override styles = [
         sharedStyles,
         css`
@@ -102,6 +128,9 @@ export class AimChatView extends LitElement {
                 inset: 0;
                 z-index: -1;
                 pointer-events: none;
+                /* Its own layer: the mask below is rasterised once, not on every scroll step. */
+                will-change: transform;
+                contain: strict;
             }
             .wallpaper[data-kind='pattern'] {
                 background: var(--wallpaper-fill);
@@ -142,6 +171,25 @@ export class AimChatView extends LitElement {
                 flex: 0 0 auto;
             }
 
+            /* The name and the picture are one button: the contact's, or the room's, info. */
+            .who-button {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 4px 6px;
+                margin: -4px -6px;
+                border-radius: var(--radius-control);
+                text-align: left;
+                cursor: pointer;
+            }
+
+            .who-button:hover,
+            .who-button:focus-visible {
+                background: var(--menu-hover);
+            }
+
             .who {
                 flex: 1;
                 min-width: 0;
@@ -156,6 +204,7 @@ export class AimChatView extends LitElement {
             }
 
             .name {
+                display: block;
                 min-width: 0;
                 font-weight: 600;
                 white-space: nowrap;
@@ -164,6 +213,7 @@ export class AimChatView extends LitElement {
             }
 
             .subject {
+                display: block;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 white-space: nowrap;
@@ -206,6 +256,10 @@ export class AimChatView extends LitElement {
                 overflow-y: auto;
                 padding: 10px 0;
                 min-height: 0;
+                /* A compositing layer of its own: scrolling moves it, nothing is repainted. */
+                will-change: transform;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
             }
 
             .daybreak {
@@ -220,7 +274,8 @@ export class AimChatView extends LitElement {
                 background: var(--surface);
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
-                box-shadow: var(--shadow-raised);
+                /* No blur: see the paint note above the styles. */
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
             }
 
             .blank {
@@ -239,17 +294,23 @@ export class AimChatView extends LitElement {
                 background: var(--surface);
             }
 
+            /* The header's actions at the list header's size (--icon-button,
+               --icon-size in theme.css): a round 32px target, the glyph dim
+               until hovered, so the call, search and details buttons read as
+               one row with the pencil over the chat list. */
             .icon {
-                width: 34px;
-                height: 34px;
-                border-radius: var(--radius-control);
+                width: var(--icon-button, 32px);
+                height: var(--icon-button, 32px);
+                border-radius: 50%;
                 display: grid;
                 place-items: center;
                 flex: 0 0 auto;
+                color: var(--text-dim);
             }
 
             .icon:hover:not(:disabled) {
                 background: var(--menu-hover);
+                color: var(--text-primary);
             }
 
             .icon:disabled {
@@ -420,6 +481,8 @@ export class AimChatView extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#unsubscribeAll();
+        if (this.#scrollFrame) cancelAnimationFrame(this.#scrollFrame);
+        this.#scrollFrame = 0;
         this.#offWallpaper?.();
         this.#offWallpaper = null;
         window.removeEventListener('focus', this.#reading);
@@ -493,8 +556,30 @@ export class AimChatView extends LitElement {
         p.glide &&= appended;
         if (this.#place) return;
         this.#place = p;
-        this.#focusForDraft();
+        if (switched && this.chat) this.#focusOnOpen();
+        else this.#focusForDraft();
         void this.#settle(el, p);
+    }
+
+    /**
+     * Opening a chat puts the caret in the field at once (`ChatPage.qml`'s
+     * `forceActiveFocus` on load), from the list, the picker, a key or a
+     * link alike -- except at phone width, where focusing pops the keyboard
+     * over the conversation just opened; there the field waits to be
+     * tapped, as the Qt client's phone rule has it. The composer's own
+     * textarea renders a microtask after this element, so the focus waits
+     * for it; the draft's caret rule (`#focusForDraft`) is folded in, so a
+     * chat opened with a reply pending is not focused twice.
+     */
+    #focusOnOpen() {
+        this.#focusForDraft();
+        if (phoneLayout()) return;
+        const composer = this.composer;
+        if (!composer) return;
+        void composer.updateComplete.then(() => {
+            // Still the chat this was for, and still on the page.
+            if (this.composer === composer && composer.isConnected) composer.focus();
+        });
     }
 
     /**
@@ -591,7 +676,7 @@ export class AimChatView extends LitElement {
             <div class="feed">
                 <div
                     class="scroll"
-                    @scroll=${this.#onScroll}
+                    @scroll=${this.#scrollListener}
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
@@ -633,15 +718,19 @@ export class AimChatView extends LitElement {
         if (store && sel?.count) return this.#selectionHeader(store);
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
-        return html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
-            <span class="who">
-                <div class="title">
-                    <div class="name">${name}</div>
-                    ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
-                    ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
-                </div>
-                ${self ? nothing : html`<div class="subject">${chat.jid}</div>`}
-            </span>
+        const info = chat.groupchat ? t('Room info') : t('Contact info');
+        return html`<button class="who-button" title=${info} @click=${this.#openInfo}>
+                <aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
+                <span class="who">
+                    <span class="title">
+                        <span class="name">${name}</span>
+                        ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
+                        ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
+                    </span>
+                    ${self ? nothing : html`<span class="subject">${chat.jid}</span>`}
+                </span>
+                <span class="sr-only">${info}</span>
+            </button>
             ${this.#callButtons()}
             ${store
                 ? html`<button class="icon" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
@@ -853,12 +942,43 @@ export class AimChatView extends LitElement {
         this.store.history.resetToBottom();
     };
 
+    /**
+     * The feed's scroll listener: passive, since nothing here cancels a
+     * scroll and the engine need not wait to find that out, and coalesced
+     * to one `#onScroll` per frame -- a wheel notch fires several scroll
+     * events, and each read of `scrollHeight` below is a layout read.
+     */
+    #scrollFrame = 0;
+    #scrollListener = {
+        handleEvent: () => {
+            if (this.#scrollFrame) return;
+            this.#scrollFrame = requestAnimationFrame(() => {
+                this.#scrollFrame = 0;
+                this.#onScroll();
+            });
+        },
+        passive: true,
+    };
+
     #onScroll = () => {
         const el = this.scroller;
         if (!el) return;
         const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
         if (atBottom !== this.atBottom) this.atBottom = atBottom;
         this.#edges();
+    };
+
+    /**
+     * The contact's page for a 1:1 (the vCard, the keys, the media), the
+     * room's for a room, the channel's for a channel: `ContactDetailsPage`
+     * from the header, as the Qt client opens it from the name.
+     */
+    #openInfo = () => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const kind = chat.kind === 'muc3' ? 'muc3-details' : chat.groupchat ? 'muc-details' : 'contact-details';
+        store.ui.open(kind, { acc: this.acc, jid: chat.jid });
     };
 
     /**
@@ -1216,6 +1336,16 @@ export class AimChatView extends LitElement {
             }),
         );
     }
+}
+
+/**
+ * Whether the page is laid out for a phone (`app-shell.ts` folds to one
+ * pane at 720px; the keyboard is the concern here, and 600px is the widest
+ * a phone gets): focusing a field there pops the keyboard, so nothing does
+ * it uninvited.
+ */
+export function phoneLayout(): boolean {
+    return typeof window !== 'undefined' && window.innerWidth < 600;
 }
 
 /** The first row whose bottom is below the viewport's top, and its distance from it. */

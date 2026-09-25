@@ -49,9 +49,19 @@ export class AimMessageRow extends LitElement {
         markupStyles,
         styledStyles,
         css`
+            /*
+             * Paint (chat-view.ts has the whole note): a row is laid out and
+             * styled on its own (contain), so a picture landing in one
+             * does not lay out fifty; the bubble's shadow has no blur; and
+             * the reply swipe's transform exists only while a finger is on
+             * the row or it is snapping back -- a transform on every row,
+             * even an identity one, made each a stacking context WebKitGTK
+             * checked on every frame.
+             */
             :host {
                 display: block;
                 padding: 2px var(--gutter);
+                contain: layout style;
             }
 
             .row {
@@ -59,13 +69,16 @@ export class AimMessageRow extends LitElement {
                 justify-content: flex-start;
                 align-items: flex-end;
                 gap: 8px;
-                /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
-                transform: translateX(calc(-1px * var(--pull, 0)));
-                transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
             }
 
-            :host([swiping]) .row {
-                transition: none;
+            /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
+            :host([swiping]) .row,
+            :host([settling]) .row {
+                transform: translateX(calc(-1px * var(--pull, 0)));
+            }
+
+            :host([settling]) .row {
+                transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
             }
 
             .row--own {
@@ -76,7 +89,7 @@ export class AimMessageRow extends LitElement {
             :host([highlighted]) .bubble {
                 box-shadow:
                     0 0 0 2px var(--accent),
-                    var(--shadow-raised);
+                    0 1px 0 rgb(0 0 0 / 10%);
             }
 
             :host([selected]) {
@@ -102,7 +115,8 @@ export class AimMessageRow extends LitElement {
                 padding: 7px 10px 5px;
                 border-radius: var(--radius-bubble);
                 background: var(--bubble-in);
-                box-shadow: var(--shadow-raised);
+                /* A one-pixel drop, no blur: the raised look at a fill's cost. */
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
                 overflow-wrap: anywhere;
             }
 
@@ -382,6 +396,11 @@ export class AimMessageRow extends LitElement {
     /** A reply swipe is under way: the row follows the finger without easing. */
     @property({ type: Boolean, reflect: true }) swiping = false;
 
+    /** The finger let go: the row eases back, and the transform goes once it is home. */
+    @property({ type: Boolean, reflect: true }) settling = false;
+
+    #settle: ReturnType<typeof setTimeout> | undefined;
+
     /** The account and JID the gutter's picture is looked up by; empty for no gutter. */
     @property({ type: String }) avatarAcc = '';
     @property({ type: String }) avatarJid = '';
@@ -604,8 +623,14 @@ export class AimMessageRow extends LitElement {
     };
 
     #endSwipe() {
+        const pulled = (this.#swipe?.pull ?? 0) > 0;
         this.#swipe = null;
         this.swiping = false;
+        if (pulled) {
+            this.settling = true;
+            clearTimeout(this.#settle);
+            this.#settle = setTimeout(() => (this.settling = false), 200);
+        }
         this.requestUpdate();
     }
 

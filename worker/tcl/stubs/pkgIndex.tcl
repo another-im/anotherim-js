@@ -10,19 +10,17 @@
 # *this* build, not of the backend. When each is implemented it simply stops
 # being staged (see the worker Makefile's fs rule) and nothing else changes.
 #
-# Neither of the two left is a port, and `acurl` is now not a binding either.
-# The decision of 2026-09-18 is that a browser uses what a browser has, and
-# that was first read as "reimplement acurl over fetch" -- which is a libcurl
-# shape (tokens, progress prefixes, result dicts) drawn around an API that has
-# none of it, staged through a filesystem a browser does not have, to move
-# bytes the page was already holding.
+# The one left is not a port. `acurl` was staged here until 2026-09-25, when
+# HTTP left Tacky altogether (TRANSFER.md): file.tcl requires no extension for
+# its transfers any more but asks the taco's transfer object, and the worker's
+# boot (web/tacky-worker.js) starts taco with `-transfer none`, so every
+# transfer refuses at once.
 #
-# So the seam moved instead. `message uploadSlot` and `file slot` answer the
-# half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the page
-# does the PUT, the GET, the XEP-0454 crypto and the caching with its own HTTP
-# and its own WebCrypto (another-im-js/ui/src/protocol/{http,media}.ts). Nothing
-# in taco's file module runs in a browser except `slot`, which touches no
-# extension at all, and this stand-in is what it goes on requiring at load.
+# The decision of 2026-09-18 stands: a browser uses what a browser has, and
+# the seam is the XMPP/HTTP line. `message uploadSlot` and `file slot` answer
+# the half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the
+# page does the PUT, the GET, the XEP-0454 crypto and the caching with its own
+# HTTP and its own WebCrypto (another-im-js/ui/src/protocol/{http,media}.ts).
 #
 # The a/v extensions -- `rtc`, `rtcma`, `rtcmv`, already stubbed by
 # another-tacky/lib/stubs -- went the way acurl did: the worker starts taco
@@ -50,7 +48,6 @@
 # become real rather than better.
 set dir [file dirname [info script]]
 foreach {pkg file} {
-    acurl    acurl.tcl
     tclwuffs tclwuffs.tcl
 } {
     package ifneeded $pkg 0.0 [list source [file join $dir $file]]
