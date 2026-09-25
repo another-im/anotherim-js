@@ -33,7 +33,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 - **Nothing is configured in the client.** The service and its key are found
   over XMPP: fpush answers disco#info as `pubsub/push` with the feature
   `urn:another-im:webpush:0`, and the command `urn:another-im:webpush:0#key`
-  returns the VAPID key (another-fpush README, "Finding the key").
+  returns the VAPID key (another-push-server README, "Finding the key").
 - **fpush stays stateless**: the node is the subscription (endpoint, p256dh,
   auth) plus a per-account tag, so it needs no database, as for APNs and FCM.
 - **Nobody in the middle reads a message.** mod_fpush seals the summary to
@@ -53,7 +53,7 @@ envelope, IndexedDB store, notice text), `ui/src/state/notifications.ts`
 (live notices, web and Tauri notifiers), `ui/src/views/notifications-sheet.ts`,
 `src-tauri/src/notify.rs`. Tests: `ui/test/push.test.ts`,
 `ui/test/envelope.test.ts` (against a vector sealed outside WebCrypto, the way
-`mod_fpush_crypto.erl` seals), another-fpush's `fpush-webpush` tests.
+`mod_fpush_crypto.erl` seals), another-push-server's `fpush-webpush` tests.
 
 ## The desktop, through UnifiedPush
 
@@ -93,7 +93,7 @@ scheme no workers); in `make dev` only with `?sw`.
 
 1. **mod_fpush** instead of mod_push on the XMPP server
    (another-xmpp-server/ejabberd_modules/mod_fpush).
-2. **another-fpush** as a component, with a `webpush` module and a VAPID key
+2. **another-push-server** as a component, with a `webpush` module and a VAPID key
    kept for good (a new key strands every subscription).
 3. The web client on **https** (push and service workers need a secure
    context).
@@ -106,7 +106,7 @@ scheme no workers); in `make dev` only with `?sw`.
   install the service file, so there a closed app is not woken (a running one
   is). macOS and Windows have no UnifiedPush.
 - **A real push service.** another-xmpp-server's xmpp rig (`RIG_KIND=xmpp`) runs
-  mod_fpush and another-fpush together, with the `webpush` module when
+  mod_fpush and another-push-server together, with the `webpush` module when
   `FPUSH_VAPID_KEY_FILE` names a key, and `test-xmpp-rig.sh` checks the
   account advertises XEP-0357; but no browser has subscribed through it and
   received a push from its vendor's service here, so that last hop is tested

@@ -19,7 +19,7 @@ in-page   libtacky.a   Tacky under Emscripten
 | The UI | **runs.** 502 tests, type-clean; at parity with another-im-qt's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
-| Push, notifications, PWA | **built.** Web Push through another-fpush, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
+| Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
 | Estonian edition | **built.** `make build-eesti` (and `web-eesti`, `app-eesti`, `bundle-eesti`; never built unless named): a preset of the universal build -- the state's broker as `SSO_BROKER_URL` and `AUTH_SOURCES=sso`, so the welcome card has *Log in with SSO broker* alone (the broker changeable on the screen) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the Rust session and storage crates — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 
