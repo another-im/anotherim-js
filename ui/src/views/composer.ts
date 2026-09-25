@@ -375,6 +375,15 @@ export class AimComposer extends LitElement {
         this.area?.focus();
     }
 
+    /**
+     * Words in the box and the caret in it: an answer is being written, so
+     * the chat view keeps the feed on the newest row (its "following").
+     */
+    get typing(): boolean {
+        const el = this.area;
+        return !!el && el.value !== '' && this.shadowRoot?.activeElement === el;
+    }
+
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('value') && this.value !== this.draft) {
             this.draft = this.value;

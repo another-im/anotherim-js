@@ -1,0 +1,296 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import type { Transport } from '../src/protocol/transport.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+
+/*
+ * The feed's following rules (the class comment of chat-view.ts): a row
+ * arriving while the reader is at the bottom, or typing, takes the feed
+ * down; one arriving while they read history leaves the viewport alone and
+ * counts on the arrow's badge; our own message from here goes down whatever
+ * the reader was doing; reaching the bottom, the arrow and a chat change
+ * clear the count.
+ *
+ * happy-dom lays nothing out, so the scroller is given a geometry of its
+ * own: every row ROW pixels tall, a viewport of VIEW, a `scrollTop` that
+ * clamps as a browser's does, and a `scrollTo` that lands at once.
+ */
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+const ROOM = 'tacky@conference.another.im';
+const ROW = 200;
+const VIEW = 300;
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+/** The mock, with a way to deliver an event of the test's own into the backend. */
+class Tapped implements Transport {
+    #inner: MockTransport;
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+    constructor(inner: MockTransport) {
+        this.#inner = inner;
+    }
+    start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+        return this.#inner.start(onFrame);
+    }
+    send(frame: OutboundFrame) {
+        this.#inner.send(frame);
+    }
+    stop() {
+        this.#onFrame = null;
+        return this.#inner.stop();
+    }
+    event(module: string, name: string, args: Record<string, JsonValue>) {
+        this.#onFrame?.(['event', module, name, args]);
+    }
+}
+
+let stamp = 1_900_000_000_000_000;
+
+function incoming(over: Partial<Message> = {}): Message {
+    return {
+        timestamp: (stamp += 1_000_000),
+        is_outgoing: false,
+        from_jid: PAVEL,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'another one' },
+        ...over,
+    };
+}
+
+async function page(jid = PAVEL) {
+    const transport = new Tapped(new MockTransport({ autoScript: false }));
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(jid);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+        view.transfers = s.transfers;
+        view.uploads = s.uploads;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.appendChild(view);
+    await view.updateComplete;
+    await settle();
+
+    const el = view.shadowRoot!.querySelector<HTMLElement>('.scroll')!;
+    const height = () => el.querySelectorAll('[data-ts]').length * ROW;
+    let top = 0;
+    Object.defineProperty(el, 'scrollHeight', { get: height, configurable: true });
+    Object.defineProperty(el, 'clientHeight', { get: () => VIEW, configurable: true });
+    Object.defineProperty(el, 'scrollTop', {
+        get: () => top,
+        set: (v: number) => {
+            top = Math.max(0, Math.min(v, height() - VIEW));
+        },
+        configurable: true,
+    });
+    el.scrollTo = (o?: ScrollToOptions | number) => {
+        el.scrollTop = typeof o === 'number' ? o : (o?.top ?? 0);
+    };
+    const scrolled = async () => {
+        el.dispatchEvent(new Event('scroll'));
+        await settle();
+    };
+    const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+    const toBottom = async () => {
+        el.scrollTop = el.scrollHeight;
+        await scrolled();
+    };
+    // Up in the history, but not so far up that the older-page threshold asks for more.
+    const up = async () => {
+        el.scrollTop = 500;
+        await scrolled();
+    };
+    const arrive = async (m: Message = incoming()) => {
+        transport.event('message', 'New', { acc: ACC, jid: PAVEL, timestamp: m.timestamp, message: m as unknown as JsonValue });
+        await settle();
+    };
+    const latest = () => view.shadowRoot!.querySelector<HTMLButtonElement>('.latest');
+    const badge = () => latest()?.querySelector('.badge')?.textContent?.trim() ?? '';
+    const composer = () => view.shadowRoot!.querySelector('aim-composer')!;
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+    };
+    return { store, view, el, atBottom, toBottom, up, scrolled, arrive, latest, badge, composer, done };
+}
+
+describe('the chat feed follows, holds and counts', () => {
+    it('glides to a message arriving while the reader is at the bottom', async () => {
+        const p = await page();
+        await p.toBottom();
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
+        const rows = p.el.querySelectorAll('aim-message-row').length;
+        await p.arrive();
+        expect(p.el.querySelectorAll('aim-message-row')).toHaveLength(rows + 1);
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
+        await p.done();
+    });
+
+    it('holds the viewport while the reader is up in the history, and counts on the arrow', async () => {
+        const p = await page();
+        await p.up();
+        expect(p.atBottom()).toBe(false);
+        expect(p.latest()).not.toBeNull();
+        expect(p.badge()).toBe('');
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message');
+        await p.arrive();
+        expect(p.el.scrollTop).toBe(500);
+        expect(p.badge()).toBe('1');
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 1 new');
+        await p.arrive();
+        expect(p.el.scrollTop).toBe(500);
+        expect(p.badge()).toBe('2');
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 2 new');
+        // An edit, a reaction, a receipt, and our own row from another device: not news.
+        const [a] = HISTORY[PAVEL]!;
+        await p.arrive({ ...a!, content: { type: 'text', body: 'corrected' }, edited: true });
+        await p.arrive(incoming({ is_outgoing: true, from_jid: ACC }));
+        expect(p.badge()).toBe('2');
+        await p.done();
+    });
+
+    it('follows while the reader is typing an answer up in the history', async () => {
+        const p = await page();
+        await p.up();
+        const area = p.composer().shadowRoot!.querySelector('textarea')!;
+        area.focus();
+        area.value = 'on my way';
+        area.dispatchEvent(new Event('input'));
+        await p.arrive();
+        expect(p.atBottom()).toBe(true);
+        expect(p.badge()).toBe('');
+        await p.done();
+    });
+
+    it('goes to the bottom on our own message from here, and drops the count', async () => {
+        const p = await page();
+        await p.up();
+        await p.arrive();
+        expect(p.badge()).toBe('1');
+        const area = p.composer().shadowRoot!.querySelector('textarea')!;
+        area.value = 'sent from here';
+        area.dispatchEvent(new Event('input'));
+        p.composer().shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
+        await p.done();
+    });
+
+    it('takes every send path down: files, a voice note, a forward into this chat', async () => {
+        const p = await page();
+        // The uploads themselves go nowhere here; the send is reported before they start.
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+        for (const send of [
+            () => p.store.sendFile([new File(['x'], 'x.txt', { type: 'text/plain' })]),
+            () => p.store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200),
+            () => p.store.forward(ACC, ROOM, HISTORY[ROOM]![0]!.timestamp, PAVEL),
+        ]) {
+            await p.up();
+            await p.arrive();
+            expect(p.badge()).toBe('1');
+            send();
+            await settle();
+            expect(p.atBottom()).toBe(true);
+            expect(p.latest()).toBeNull();
+        }
+        // A forward elsewhere is not this chat's business.
+        await p.up();
+        p.store.forward(ACC, PAVEL, HISTORY[PAVEL]![0]!.timestamp, ROOM);
+        await settle();
+        expect(p.el.scrollTop).toBe(500);
+        vi.restoreAllMocks();
+        await p.done();
+    });
+
+    it('clears the count on reaching the bottom by hand, and on the arrow', async () => {
+        const p = await page();
+        await p.up();
+        await p.arrive();
+        expect(p.badge()).toBe('1');
+        await p.toBottom();
+        expect(p.latest()).toBeNull();
+        await p.up();
+        await p.arrive();
+        expect(p.badge()).toBe('1');
+        p.latest()!.click();
+        await settle();
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
+        await p.done();
+    });
+
+    it('starts the count over on a chat change', async () => {
+        const p = await page();
+        await p.up();
+        await p.arrive();
+        await p.arrive();
+        expect(p.badge()).toBe('2');
+        await p.store.openChat(ROOM);
+        await settle();
+        expect(p.view.chat?.jid).toBe(ROOM);
+        await p.store.openChat(PAVEL);
+        await settle();
+        // Back at the newest row of a freshly opened chat: no arrow, nothing counted.
+        expect(p.latest()).toBeNull();
+        await p.up();
+        expect(p.badge()).toBe('');
+        await p.done();
+    });
+
+    it('reads "99+" past ninety-nine', async () => {
+        const p = await page();
+        await p.up();
+        // Delivered in one go: one render for the lot, and the count is of rows, not renders.
+        for (let i = 0; i < 100; i++) void p.arrive();
+        await settle();
+        expect(p.badge()).toBe('99+');
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 100 new');
+        expect(p.el.scrollTop).toBe(500);
+        await p.done();
+    });
+});
+
+describe('<aim-composer>.typing', () => {
+    it('is words in the box with the caret in it, and nothing else', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        await c.updateComplete;
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        expect(c.typing).toBe(false);
+        area.focus();
+        expect(c.typing).toBe(false);
+        area.value = 'a';
+        expect(c.typing).toBe(true);
+        area.blur();
+        expect(c.typing).toBe(false);
+        c.remove();
+    });
+});

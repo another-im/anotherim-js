@@ -439,6 +439,10 @@
   "Join {jid}?": "",
   "Joining…": "",
   "Jump to the latest message": "",
+  "Jump to the latest message, {n} new": {
+    "one": "Jump to the latest message, {n} new",
+    "other": "Jump to the latest message, {n} new"
+  },
   "Kept in this browser.": "",
   "Keys": "",
   "Kick": "",

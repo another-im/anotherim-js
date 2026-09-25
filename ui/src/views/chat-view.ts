@@ -62,12 +62,19 @@ import { modules } from '../edition.js';
  * read. Without one it draws what it is handed and reports what is typed,
  * which is all a view test of the rows needs.
  *
- * Scroll behaviour is the part worth care. The view sticks to the bottom only
- * while the reader is already there *and* the window holds the newest row, so
- * a message arriving while they are reading history does not yank the
- * viewport; that check has to happen *before* the DOM updates, which is what
- * `willUpdate` is for. Anything else -- a page of older rows landing above,
- * a newer page below -- keeps the row at the top of the viewport where it was.
+ * Scroll behaviour is the part worth care. The reader is *following* while
+ * the newest row is on screen (at the bottom, and the window holds the tail)
+ * or while they are typing an answer, scrolled up or not. A message arriving
+ * while they follow glides the feed to it; one arriving while they read
+ * history leaves the viewport alone and counts itself on the badge of the
+ * arrow button (`unseen`: incoming rows only -- an edit, a reaction, a
+ * receipt or our own message is not news), which clears once the newest row
+ * is reached again, by scrolling or by the button, and on a chat change. Our
+ * own message sent from this device goes to the bottom whatever the reader
+ * was doing (`#sentFromHere`). The "following" check has to happen *before*
+ * the DOM updates, which is what `willUpdate` is for. Anything else -- a page
+ * of older rows landing above, a newer page below, a jump to a reply --
+ * keeps the row at the top of the viewport where it was, and counts nothing.
  */
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
@@ -390,6 +397,25 @@ export class AimChatView extends LitElement {
             .latest:hover {
                 color: var(--text-primary);
             }
+
+            /* What arrived while the reader was up in the history: on the button's shoulder. */
+            .latest .badge {
+                position: absolute;
+                top: -6px;
+                right: -6px;
+                box-sizing: border-box;
+                min-width: 18px;
+                height: 18px;
+                padding: 0 5px;
+                border-radius: 9px;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                line-height: 18px;
+                text-align: center;
+                pointer-events: none;
+            }
         `,
     ];
 
@@ -429,13 +455,21 @@ export class AimChatView extends LitElement {
     /** Whether the viewport shows the last row, for the pill and the read point. */
     @state() private atBottom = true;
 
+    /**
+     * Incoming rows that landed while the reader was not following, since
+     * they left the newest row: the badge on the arrow. 0 draws none.
+     */
+    @state() private unseen = 0;
 
     @query('.scroll') private scroller?: HTMLElement;
 
     @query('aim-composer') private composer?: AimComposer;
 
-    /** Whether the reader was at the bottom when this update began. */
-    #wasAtBottom = true;
+    /** Whether the reader was following (see the class comment) when this update began. */
+    #wasFollowing = true;
+
+    /** Whether the window held the tail when the last update began, for `#countArrivals`. */
+    #wasAtTail = true;
 
     /** The row at the top of the viewport before this update, and how far down it sat. */
     #anchor: { ts: string; offset: number } | null = null;
@@ -452,6 +486,13 @@ export class AimChatView extends LitElement {
 
     /** Back to the newest row once the fresh page lands. */
     #toBottom = false;
+
+    /**
+     * The newest row drawn when our own message went out (`#sentFromHere`):
+     * `#toBottom` then holds until a newer one is drawn, the round trip
+     * later, or the reader scrolls away by hand. 0 when nothing is held.
+     */
+    #sentAfter = 0;
 
     /** A viewport placement waiting for the rows to draw; see `#settle`. */
     #place: { jump: boolean; glide: boolean } | null = null;
@@ -501,6 +542,7 @@ export class AimChatView extends LitElement {
                 this.#jumpTo = ts;
                 this.requestUpdate();
             }),
+            store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
             drafts(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
@@ -527,11 +569,41 @@ export class AimChatView extends LitElement {
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('store')) this.#subscribe();
         // Measured once per placement: while one is waiting on its rows, the
-        // viewport is not yet where it will be, so it is not measured again.
-        if (this.#place) return;
+        // viewport is not yet where it will be, so it is not measured again
+        // and the last measurement, which the placement will end at, stands.
         const el = this.scroller;
-        this.#wasAtBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        this.#anchor = el ? topRow(el) : null;
+        if (!this.#place) {
+            this.#wasFollowing = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
+            this.#anchor = el ? topRow(el) : null;
+        }
+        // The count is the open chat's; a switch starts it over.
+        const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
+        if (switched) this.unseen = 0;
+        else if (changed.has('messages') && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
+        this.#wasAtTail = this.hist?.atTail ?? true;
+    }
+
+    /** The composer holds words being typed: an answer is on its way, so the reader follows. */
+    #typing(): boolean {
+        return this.composer?.typing ?? false;
+    }
+
+    /**
+     * Rows appended past the old tail, incoming only, while the window held
+     * the tail before and after -- a live row, not a page landing (a newer
+     * page while off the tail, a jump, a reset: those are not news): onto
+     * the badge. Asked only when the reader was not following.
+     */
+    #countArrivals(before: Message[]) {
+        if (!this.#wasAtTail || !(this.hist?.atTail ?? true) || !before.length) return;
+        const last = before.at(-1)!.timestamp;
+        let arrived = 0;
+        for (let i = this.messages.length - 1; i >= 0; i--) {
+            const m = this.messages[i]!;
+            if (m.timestamp <= last) break;
+            if (!m.is_outgoing) arrived++;
+        }
+        if (arrived) this.unseen += arrived;
     }
 
     override updated() {
@@ -606,12 +678,17 @@ export class AimChatView extends LitElement {
             this.#jumpTo = 0;
             row?.scrollIntoView({ block: 'center' });
         } else if (this.#toBottom && this.messages.length && atTail) {
-            this.#toBottom = false;
+            // Held while our own message is still on its way back.
+            if ((this.messages.at(-1)?.timestamp ?? 0) > this.#sentAfter) {
+                this.#toBottom = false;
+                this.#sentAfter = 0;
+            }
             el.scrollTop = el.scrollHeight;
-        } else if (this.#wasAtBottom && atTail) {
-            // A new message glides in; anything bigger is put in place, since a
-            // glide still running when the next page lands aims at a place
-            // that has moved.
+        } else if (this.#wasFollowing && atTail) {
+            // A new message glides in (rule 1: at the bottom, or typing an
+            // answer up in the history); anything bigger is put in place,
+            // since a glide still running when the next page lands aims at
+            // a place that has moved.
             if (p.glide) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
             else el.scrollTop = el.scrollHeight;
         } else if (this.#anchor) {
@@ -912,19 +989,28 @@ export class AimChatView extends LitElement {
         </div>`;
     }
 
-    /** Scrolling up and a jump both leave the newest message a long way back by hand. */
+    /**
+     * Scrolling up and a jump both leave the newest message a long way back
+     * by hand. What arrived meanwhile sits on the button as a badge, and in
+     * its accessible name; "99+" past ninety-nine, as the chat list has it.
+     */
     #latestButton() {
         const h = this.hist;
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
-        return html`<button class="latest" title=${t('Jump to the latest message')} @click=${this.#toLatest}>
-            ${icon('keyboardArrowDown', 22)}<span class="sr-only">${t('Jump to the latest message')}</span>
+        const n = this.unseen;
+        const label = n
+            ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
+            : t('Jump to the latest message');
+        return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#toLatest}>
+            ${icon('keyboardArrowDown', 22)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
         </button>`;
     }
 
     #toLatest = () => {
         const el = this.scroller;
         if (!this.store || !el) return;
+        this.unseen = 0;
         if (this.hist?.atTail) {
             el.scrollTop = el.scrollHeight;
             this.#onScroll();
@@ -957,8 +1043,39 @@ export class AimChatView extends LitElement {
         if (!el) return;
         const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
         if (atBottom !== this.atBottom) this.atBottom = atBottom;
+        // Scrolled away by hand while our own message was on its way: let go.
+        if (!atBottom && this.#sentAfter && !this.#place) {
+            this.#toBottom = false;
+            this.#sentAfter = 0;
+        }
+        // The newest row reached again: nothing is unseen any more.
+        if (atBottom && this.unseen && (this.hist?.atTail ?? true)) this.unseen = 0;
         this.#edges();
     };
+
+    /**
+     * Rule 3: our own message, sent from this device to this chat, takes the
+     * feed to the bottom whatever the reader was doing, and the badge with
+     * it. Off the tail the window is reset to the newest page, as the arrow
+     * does; on it the row lands a round trip later, so the viewport goes
+     * down now and `#toBottom` is held (`#sentAfter`) until `#settle` has
+     * drawn a newer row -- put in place, not glided: a glide aims at where
+     * the bottom was when it began.
+     */
+    #sentFromHere(acc: string, jid: string) {
+        const store = this.store;
+        if (!store || acc !== this.acc || jid !== this.chat?.jid) return;
+        this.unseen = 0;
+        this.#toBottom = true;
+        if (!this.hist?.atTail) {
+            store.history.resetToBottom();
+            return;
+        }
+        this.#sentAfter = this.messages.at(-1)?.timestamp ?? 0;
+        const el = this.scroller;
+        if (el) el.scrollTop = el.scrollHeight;
+        this.#onScroll();
+    }
 
     /**
      * The contact's page for a 1:1 (the vCard, the keys, the media), the

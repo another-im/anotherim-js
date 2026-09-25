@@ -227,6 +227,23 @@ SCREENS = [
         ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
         ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
     ]),
+    # The feed's following rules (chat-view.ts): a message arriving while the
+    # reader is up in the history -- the mock's scripted one, asked for by
+    # hand since the page runs quiet -- must not move the feed, only count on
+    # the arrow; our own message from here takes it down again. A short
+    # window, so that the 1:1's few rows overflow it and there is a history
+    # to be up in.
+    ('chat unseen badge', 1100, 420, [
+        "anotherim.store.openChat('pavel@another.im')",
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('the arrow is offered with nothing counted', f"(() => {{ const b = {CHAT}.querySelector('.latest'); return !!b && !b.querySelector('.badge'); }})()"),
+        "anotherim.backend.notify('mock', 'incoming', {})",
+        ('the incoming message left the viewport up in the history', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight >= 40; }})()"),
+        ('and counted itself on the arrow', f"{CHAT}.querySelector('.latest .badge')?.textContent.trim() === '1'"),
+        ('the badge sits on the button\'s shoulder, inside the page', f"(() => {{ const b = {CHAT}.querySelector('.latest').getBoundingClientRect(); const d = {CHAT}.querySelector('.latest .badge').getBoundingClientRect(); return d.width > 0 && d.top < b.top + 4 && d.right > b.right - 4 && d.right <= innerWidth; }})()"),
+        "anotherim.store.send('on my way')",
+        ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
+    ]),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
         ('the pattern is behind the conversation by default', f"{CHAT}.querySelector('.wallpaper').dataset.kind === 'pattern'"),

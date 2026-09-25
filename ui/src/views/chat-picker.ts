@@ -759,7 +759,7 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'forward') {
             if (!this.picked.length) return;
             for (const r of this.rows()) {
-                if (this.picked.includes(r.jid)) this.store.api.messageForward(this.acc, this.chat, this.timestamp, r.jid);
+                if (this.picked.includes(r.jid)) this.store.forward(this.acc, this.chat, this.timestamp, r.jid);
             }
             this.#close();
             return;

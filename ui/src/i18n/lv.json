@@ -424,6 +424,11 @@
   "Join {jid}?": "Pievienoties {jid}?",
   "Joining…": "Pievienojas…",
   "Jump to the latest message": "Pāriet pie jaunākās ziņas",
+  "Jump to the latest message, {n} new": {
+    "one": "Pāriet pie jaunākās ziņas, {n} jauna",
+    "other": "Pāriet pie jaunākās ziņas, {n} jaunas",
+    "zero": "Pāriet pie jaunākās ziņas, {n} jaunu"
+  },
   "Kept in this browser.": "Glabājas šajā pārlūkprogrammā.",
   "Keys": "Atslēgas",
   "Kick": "Izraidīt",

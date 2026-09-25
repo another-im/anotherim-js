@@ -271,6 +271,11 @@ export class MockTransport implements Transport {
         // inside itself, long after the request was accepted.
         const jid = String((module === 'message' ? args.chat : args.jid) ?? '');
         switch (`${module}.${method}`) {
+            case 'mock.incoming':
+                // The scripted message, on demand: a page under `?quiet`, or
+                // the console, asks for one when it wants one.
+                this.#incoming();
+                return null;
             case 'account.list':
                 // `{enabled: 1}` lists the enabled ones, as `account.tcl` filters.
                 if ('enabled' in args) {

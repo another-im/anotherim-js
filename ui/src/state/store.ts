@@ -150,6 +150,8 @@ export class Store {
     #calls: Calls;
     #listeners = new Set<Listener>();
     #connected = new Set<(acc: string) => void>();
+    /** Ears for a message sent from this device (`onSent`). */
+    #sent = new Set<(acc: string, jid: string) => void>();
     #features = new Map<string, unknown>();
     #uploadAborts = new Map<string, AbortController>();
     /** The file behind each upload row, so a failed one can go again. */
@@ -214,6 +216,22 @@ export class Store {
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * Hear of every message this device sends to a chat -- words, files, a
+     * voice note, a forward -- the moment it goes, before the row is back.
+     * The chat view takes its feed to the bottom on it: a message of ours
+     * arriving from another device is a `<New>` like anyone's and is not
+     * reported here.
+     */
+    onSent(fn: (acc: string, jid: string) => void): () => void {
+        this.#sent.add(fn);
+        return () => this.#sent.delete(fn);
+    }
+
+    #sentHere(acc: string, jid: string): void {
+        for (const fn of [...this.#sent]) fn(acc, jid);
     }
 
     /**
@@ -305,6 +323,17 @@ export class Store {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         this.api.messageSend(activeAccount, openChat, body, replyTo ? { reply_to_ts: replyTo } : {});
+        this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * Forward a row to another chat: a notify, and the copy arrives there as
+     * a `<New>`. Reported as a send from here into `to`, so a chat forwarded
+     * into while it is open follows its own message.
+     */
+    forward(acc: string, jid: string, timestamp: number, to: string): void {
+        this.api.messageForward(acc, jid, timestamp, to);
+        this.#sentHere(acc, to);
     }
 
     /**
@@ -359,7 +388,12 @@ export class Store {
     sendFile(files: Iterable<File>): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
-        for (const file of files) this.#startUpload(activeAccount, openChat, file);
+        let any = false;
+        for (const file of files) {
+            this.#startUpload(activeAccount, openChat, file);
+            any = true;
+        }
+        if (any) this.#sentHere(activeAccount, openChat);
     }
 
     /** Give up on one that is still going up, or clear one that failed. */
@@ -537,6 +571,7 @@ export class Store {
         });
         this.#notes.set(file, { kind: 'voice', duration: durationMs });
         this.#startUpload(activeAccount, openChat, file);
+        this.#sentHere(activeAccount, openChat);
     }
 
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */

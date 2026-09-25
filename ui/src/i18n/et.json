@@ -423,6 +423,10 @@
   "Join {jid}?": "Kas liituda ruumiga {jid}?",
   "Joining…": "Liitumine…",
   "Jump to the latest message": "Hüppa viimase sõnumi juurde",
+  "Jump to the latest message, {n} new": {
+    "one": "Hüppa viimase sõnumi juurde, {n} uus",
+    "other": "Hüppa viimase sõnumi juurde, {n} uut"
+  },
   "Kept in this browser.": "Hoitakse selles brauseris.",
   "Keys": "Võtmed",
   "Kick": "Viska välja",

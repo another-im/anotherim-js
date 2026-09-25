@@ -425,6 +425,12 @@
   "Join {jid}?": "Prisijungti prie {jid}?",
   "Joining…": "Prisijungiama…",
   "Jump to the latest message": "Pereiti į naujausią žinutę",
+  "Jump to the latest message, {n} new": {
+    "few": "Pereiti į naujausią žinutę, {n} naujos",
+    "many": "Pereiti į naujausią žinutę, {n} naujos",
+    "one": "Pereiti į naujausią žinutę, {n} nauja",
+    "other": "Pereiti į naujausią žinutę, {n} naujų"
+  },
   "Kept in this browser.": "Saugoma šioje naršyklėje.",
   "Keys": "Raktai",
   "Kick": "Išmesti",

@@ -423,6 +423,10 @@
   "Join {jid}?": "Liitytäänkö: {jid}?",
   "Joining…": "Liitytään…",
   "Jump to the latest message": "Siirry uusimpaan viestiin",
+  "Jump to the latest message, {n} new": {
+    "one": "Siirry uusimpaan viestiin, {n} uusi",
+    "other": "Siirry uusimpaan viestiin, {n} uutta"
+  },
   "Kept in this browser.": "Säilytetään tässä selaimessa.",
   "Keys": "Avaimet",
   "Kick": "Poista huoneesta",
