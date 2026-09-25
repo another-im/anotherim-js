@@ -456,7 +456,8 @@ describe('<aim-chat-view> with the store', () => {
         await sheet.updateComplete;
         const targets = [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-row')];
         // Saved messages first, then every chat but the one the message is in.
-        expect(targets).toHaveLength(CHATS.length);
+        // The picker also lists the roster's Reed, who has no chat yet, under Contacts.
+        expect(targets).toHaveLength(CHATS.length + 1);
         expect(targets[0]!.dataset.jid).toBe(ACC);
         expect(targets.map((b) => b.dataset.jid)).not.toContain(PAVEL);
         const first = CHATS.find((c) => c.jid !== PAVEL)!.jid;

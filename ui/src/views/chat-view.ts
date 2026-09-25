@@ -293,17 +293,23 @@ export class AimChatView extends LitElement {
                 background: var(--surface);
             }
 
+            /* The header's actions at the list header's size (--icon-button,
+               --icon-size in theme.css): a round 32px target, the glyph dim
+               until hovered, so the call, search and details buttons read as
+               one row with the pencil over the chat list. */
             .icon {
-                width: 34px;
-                height: 34px;
-                border-radius: var(--radius-control);
+                width: var(--icon-button, 32px);
+                height: var(--icon-button, 32px);
+                border-radius: 50%;
                 display: grid;
                 place-items: center;
                 flex: 0 0 auto;
+                color: var(--text-dim);
             }
 
             .icon:hover:not(:disabled) {
                 background: var(--menu-hover);
+                color: var(--text-primary);
             }
 
             .icon:disabled {
