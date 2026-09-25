@@ -299,6 +299,27 @@ describe('chat keys', () => {
         expect(transport.sent).toEqual([]);
     });
 
+    it('reads Tab and a digit from the code where the keymap names the key otherwise', async () => {
+        const { store } = await seeded([chat({ jid: 'a@x', last_activity: 2 }), chat({ jid: 'b@x', last_activity: 1 })]);
+        const opened: string[] = [];
+        vi.spyOn(store, 'openChat').mockImplementation(async (jid: string) => {
+            opened.push(jid);
+        });
+        const press = (init: KeyboardEventInit) => dispatchShortcut(new KeyboardEvent('keydown', { cancelable: true, ...init }), store);
+        // WebKitGTK with Shift held: the GTK keymap's ISO_Left_Tab, or no name at all.
+        expect(press({ key: 'ISO_Left_Tab', code: 'Tab', ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(press({ key: 'Unidentified', code: 'Tab', ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(press({ key: 'Tab', code: 'Tab', ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(opened).toEqual(['b@x', 'b@x', 'b@x']);
+        // A layout that puts a symbol on the digit, and a letter that is not Latin: the code says which key it was.
+        expect(press({ key: '@', code: 'Digit2', altKey: true })).toBe(true);
+        expect(opened.at(-1)).toBe('b@x');
+        expect(press({ key: '\u0444', code: 'KeyA', altKey: true })).toBe(false);
+        // Ctrl+Shift+Tab is not Ctrl+Tab: the same chord without Shift steps the other way.
+        expect(press({ key: 'Tab', code: 'Tab', ctrlKey: true })).toBe(true);
+        expect(opened.at(-1)).toBe('a@x');
+    });
+
     it('wraps from the open chat to the next one in the list', async () => {
         const { store } = await seeded([chat({ jid: 'a@x', last_activity: 2 }), chat({ jid: 'b@x', last_activity: 1 })]);
         const opened: string[] = [];

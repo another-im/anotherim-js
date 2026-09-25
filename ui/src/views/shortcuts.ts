@@ -22,7 +22,7 @@ export function dispatchShortcut(e: KeyboardEvent, store: Store): boolean {
     if (e.ctrlKey || e.metaKey) parts.push('ctrl');
     if (e.altKey) parts.push('alt');
     if (e.shiftKey) parts.push('shift');
-    parts.push(e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase());
+    parts.push(keyName(e));
     const handlers = table.get(parts.join('+'));
     if (!handlers) return false;
     for (const fn of handlers) {
@@ -32,6 +32,28 @@ export function dispatchShortcut(e: KeyboardEvent, store: Store): boolean {
         }
     }
     return false;
+}
+
+/**
+ * The key's name in the table's spelling.
+ *
+ * `e.key` is what the layout makes of the key, which is the wrong thing for
+ * a chord: with Shift held, WebKitGTK reports `ISO_Left_Tab` or
+ * `Unidentified` for Tab (the GTK keymap's name for Shift+Tab), a digit
+ * comes back as the symbol over it, and a letter on a Cyrillic layout is
+ * not the letter the shortcut was written for. So Tab is read from
+ * `e.code`, and so is a letter or digit whenever `e.key` is not a plain
+ * ASCII one -- while a plain one keeps `e.key`, since on AZERTY the key at
+ * `KeyQ` really is A.
+ */
+function keyName(e: KeyboardEvent): string {
+    const code = e.code ?? '';
+    if (code === 'Tab' || e.key === 'ISO_Left_Tab') return 'tab';
+    const key = e.key ?? '';
+    if (key.length === 1 && /[a-z0-9]/i.test(key)) return key.toLowerCase();
+    const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code);
+    if (m) return (m[1] ?? m[2] ?? '').toLowerCase();
+    return key.toLowerCase();
 }
 
 function normalise(key: string): string {
