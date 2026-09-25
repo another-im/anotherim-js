@@ -29,6 +29,7 @@
 // is the libtacky binding alone, which is what the tests exercise.
 #[cfg(feature = "desktop")]
 pub mod app;
+pub mod args;
 #[cfg(feature = "desktop")]
 mod files;
 #[cfg(feature = "desktop")]

@@ -87,9 +87,9 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// it works and then forgets the account, the roster and every message. The Qt
 /// client passes the same pair for the same reason (`AppController.cpp`).
 ///
-/// No `-config-dir` either, also following the Qt client: with none, taco uses
-/// tacky's own store under `~/.config/tacky`, so the two desktop clients see
-/// one set of accounts instead of quietly keeping separate ones.
+/// No `-config-dir` either: with none, taco derives the directories from
+/// `-app-name another-im-js` (`args.rs`), `~/.config/tacky/another-im-js` and
+/// its siblings, this product's own since 0.14.
 ///
 /// The media backend is `webrtc`, and it is not a choice: this shell is
 /// built for libwebrtc (ROBOTS.md §10.80), as the Qt client is, so the
@@ -126,11 +126,7 @@ const CLIENT_FORM: &str = "phone";
 const CLIENT_FORM: &str = "pc";
 
 fn backend_args() -> Vec<String> {
-    let mut args = vec!["-transient".to_owned(), "0".to_owned()];
-    // The XMPP resource "another.im (Js)" and the disco identity type
-    // (another-tacky/README.md): a phone on Android, a pc elsewhere; the
-    // browser build says `web` (worker/web/tacky-worker.js).
-    args.extend(["-client-name", "another.im (Js)", "-client-form", CLIENT_FORM].map(str::to_owned));
+    let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
     let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG).collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
@@ -221,14 +217,15 @@ fn webrtc_lib_path(app: &AppHandle) -> String {
 }
 
 /// Where the backend keeps its store on Android: the app's own private
-/// directories, named outright. Tacky's `appdirs` derives its directories
-/// from `$HOME` and the XDG variables, and an Android process has neither;
-/// the Qt client has the same three directories set by its Java side.
-/// Elsewhere nothing is added and the desktop's `~/.config/tacky` stands.
+/// directories, named outright, under the product's `tacky/another-im-js`
+/// segment as the desktop's are (`args.rs`). Tacky's `appdirs` derives its
+/// directories from `$HOME` and the XDG variables, and an Android process
+/// has neither; the Qt client has the same three directories set by its
+/// Java side. Elsewhere nothing is added and `-app-name` decides.
 #[cfg(target_os = "android")]
 fn android_dirs(app: &AppHandle, args: &mut Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-    let data = app.path().app_data_dir()?;
-    let cache = app.path().app_cache_dir()?;
+    let data = app.path().app_data_dir()?.join(crate::args::PRODUCT_SEGMENT);
+    let cache = app.path().app_cache_dir()?.join(crate::args::PRODUCT_SEGMENT);
     for (flag, dir) in [("-config-dir", data.join("config")), ("-data-dir", data.join("data")), ("-cache-dir", cache)] {
         std::fs::create_dir_all(&dir)?;
         args.push(flag.to_owned());

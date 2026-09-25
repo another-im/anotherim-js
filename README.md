@@ -253,18 +253,25 @@ unhelpful "Operation was cancelled" instead of an app.
 
 For UI work, `make dev` in a browser against the mock is faster than either.
 
-### It shares a store with another-im-qt, and only one may hold it
+### Its own store, and only one may hold it
 
-The shell starts taco with `-transient 0` and **no** `-config-dir`, which is
-exactly what `another-im-qt` does: both use tacky's own store under
-`~/.config/tacky`, so an account added in one is there in the other.
+The shell starts taco with `-transient 0`, `-app-name another-im-js` and
+**no** `-config-dir`: taco keeps this product's profile under
+`~/.config/tacky/another-im-js` (data and cache under their XDG siblings),
+since 0.14 every client's own -- the Qt client is under
+`tacky/another-im-qt`, so the two no longer share accounts; whoever had them
+shared logs in again (no migration, by the user's ruling). On Android the
+same three directories are named outright under the app's private storage,
+with the same `tacky/another-im-js` segment. The browser build's tree on
+IDBFS (`/store/...`) is unchanged.
 
-They cannot run against it at the same time, and since 2026-09-18 they no
-longer can by accident: taco takes an exclusive lock on the profile directory
-when it opens one, so the second client refuses to start and says who holds it.
+Two copies of this shell cannot run against the profile at the same time,
+and since 2026-09-18 they no longer can by accident: taco takes an exclusive
+lock on the profile directory when it opens one, so the second refuses to
+start and says who holds it.
 
 ```
-~/.config/tacky is already open by another-im-qt (pid 4711).
+~/.config/tacky/another-im-js is already open by another-im-js (pid 4711).
 This profile is shared, including the XMPP resource, so two would knock each
 other offline. Close the other one, or start this with a profile of its own:
 -config-dir DIR.
