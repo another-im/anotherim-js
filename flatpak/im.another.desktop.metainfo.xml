@@ -37,6 +37,16 @@
   </developer>
 
   <releases>
+    <release version="0.14.1-alpha2" date="2026-09-25">
+      <description>
+        <p>
+          Forwarding and starting a chat use one picker: search, your
+          accounts, the chats with avatars and round checkboxes, one wide
+          action button; people on a gateway are found through its
+          directory.
+        </p>
+      </description>
+    </release>
     <release version="0.14.0-alpha1" date="2026-09-25">
       <description>
         <p>
