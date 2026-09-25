@@ -48,6 +48,14 @@
           "messages from strangers" (off by default). Saved messages and chat
           wallpapers from the same day's work.
         </p>
+        <p>
+          The review's fixes (OMEMO's heal path, channel binding on STARTTLS,
+          the stanza conversion at the C ABI), the Android client trusting the
+          system's root certificates and one of your own, chat wallpapers,
+          the storage wave with Saved messages, one build per platform with
+          the SSO broker from the build and changeable at sign-in, and a
+          resource that names the client.
+        </p>
       </description>
     </release>
     <release version="0.12.0-alpha1" date="2026-09-24">
