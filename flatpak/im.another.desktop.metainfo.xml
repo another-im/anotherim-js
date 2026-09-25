@@ -37,6 +37,15 @@
   </developer>
 
   <releases>
+    <release version="0.16.1-alpha2" date="2026-09-25">
+      <description>
+        <p>
+          The chat scroll rewritten; the transfer engine of the headless
+          daemons is tacky-transfer-engine; the GTK client's Flatpak bundle
+          is on the release page.
+        </p>
+      </description>
+    </release>
     <release version="0.16.0-alpha1" date="2026-09-25">
       <description>
         <p>
