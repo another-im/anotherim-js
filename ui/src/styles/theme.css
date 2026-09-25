@@ -247,14 +247,25 @@
 /* Sizes and shapes, which no palette changes. */
 :root {
     --gutter: 16px;
+    /* The conversation pane's own gutter: the rail, the list and the picker
+       sit on a 12px grid, tighter than a page's 16. */
+    --list-gutter: 12px;
     --radius-bubble: 12px;
     --radius-control: 8px;
     --rail-width: 64px;
     --list-width: 320px;
     --avatar: 40px;
     --hairline-width: 1px;
+    /* One glyph size and one round button for every icon button in the
+       window: a header's call and search, the composer's clip, the rail's
+       plus. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)
+       is the --icon-button box around it. */
+    --icon-size: 20px;
+    --icon-button: 32px;
 
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* Ubuntu, shipped with the app (styles/app.css, public/fonts/), so the
+       three clients read alike; the system stack only until it has loaded. */
+    --font: Ubuntu, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
     --font-size: 14px;
     --font-size-small: 12px;

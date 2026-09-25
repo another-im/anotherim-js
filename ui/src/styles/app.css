@@ -1,5 +1,45 @@
 /* The page around the app. Every other rule lives in a component. */
 
+/*
+ * The Ubuntu font family (Ubuntu Font Licence 1.0, public/fonts/UFL.txt):
+ * regular, medium, bold and the regular italic, as woff2 from the upstream
+ * TTFs. `swap` so the first paint is in the system face rather than
+ * invisible; the regular face is preloaded from index.html. `font-family`
+ * in theme.css names it first, so every component's `var(--font)` picks it
+ * up once loaded.
+ */
+@font-face {
+    font-family: 'Ubuntu';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('/fonts/ubuntu-regular.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Ubuntu';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('/fonts/ubuntu-medium.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Ubuntu';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('/fonts/ubuntu-bold.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Ubuntu';
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+    src: url('/fonts/ubuntu-italic.woff2') format('woff2');
+}
+
 html,
 body {
     margin: 0;

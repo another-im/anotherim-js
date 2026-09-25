@@ -52,6 +52,33 @@ describe('the chat list header', () => {
         el.remove();
     });
 
+    it('starts a new chat from the pencil and from the floating button, in the picker', async () => {
+        const { store, el } = await mounted();
+        const compose = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .compose')!;
+        expect(compose.getAttribute('title')).toBe('New chat');
+        expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('edit');
+        compose.click();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);
+        store.ui.closeAll();
+        const fab = el.shadowRoot!.querySelector<HTMLButtonElement>('.fab')!;
+        expect(fab.getAttribute('title')).toBe('New chat');
+        fab.click();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['new-chat']);
+        el.remove();
+    });
+
+    it('leads the search field with the glass, and no New chat without an account', async () => {
+        const { el } = await mounted();
+        const box = el.shadowRoot!.querySelector('.search-box')!;
+        expect(box.querySelector('svg')!.getAttribute('data-icon')).toBe('search');
+        expect(box.querySelector('#chat-filter')!.getAttribute('placeholder')).toBe('Search');
+        el.acc = '';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.compose')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.fab')).toBeNull();
+        el.remove();
+    });
+
     it('draws no header line without an account', async () => {
         const { el } = await mounted();
         el.acc = '';

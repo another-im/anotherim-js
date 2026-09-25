@@ -2,11 +2,18 @@ import { css } from 'lit';
 
 /**
  * One row of the conversation pane, as the chat list draws a chat and the
- * message hits under it draw a hit (`ChatRow.qml`): the avatar, the name in
- * bold over one elided line, and the corner with the time over the row's
- * marks. Shared so a hit reads as the chat it came from rather than as a
- * different kind of row; each list keeps the states that are its own -- the
- * open chat's tint, a hit's marked words -- beside these.
+ * message hits under it draw a hit (`ChatRow.qml`): a 40px round avatar, then
+ * two lines -- the name in bold with the time at the right end of the first,
+ * the preview elided over the second with the row's marks (the crossed bell,
+ * the pin, the unread badge) at its right end. Shared so a hit reads as the
+ * chat it came from rather than as a different kind of row; each list keeps
+ * the states that are its own -- the open chat's tint, a hit's marked words
+ * -- beside these.
+ *
+ * No hairline between rows: the padding and the hover tint keep them apart,
+ * and the list reads as one column rather than a table. The horizontal
+ * rhythm is `--list-gutter` (12px) at both edges and between the avatar and
+ * the text.
  *
  * Spans throughout, so the row sits inside a <button>; a block of their own
  * is what lets the ellipsis apply at all.
@@ -14,26 +21,30 @@ import { css } from 'lit';
 export const chatRowStyles = css`
     /* The strip that names a run of rows in a list holding more than one
        kind: "Chats" over what a search matched by name, "Messages" over what
-       it matched inside them. */
+       it matched inside them, "Contacts" under the chats in the picker. */
     .section {
-        padding: 10px var(--gutter) 4px;
+        padding: 10px var(--list-gutter) 4px;
         color: var(--text-dim);
         font-size: var(--font-size-small);
         font-weight: 600;
+        line-height: 1.3;
     }
 
     button.row {
         display: flex;
-        gap: 10px;
+        gap: var(--list-gutter);
         width: 100%;
-        padding: 9px var(--gutter);
+        padding: 8px var(--list-gutter);
         text-align: left;
         align-items: center;
-        border-bottom: var(--hairline-width) solid var(--hairline);
     }
 
     button.row:hover {
         background: var(--menu-hover);
+    }
+
+    button.row aim-avatar {
+        --size: 40px;
     }
 
     .who {
@@ -41,11 +52,21 @@ export const chatRowStyles = css`
         min-width: 0;
         display: flex;
         flex-direction: column;
+        gap: 2px;
+    }
+
+    /* One of the two lines: what gives way on the left, what never does on the right. */
+    .line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
     }
 
     /* The name and, for a channel, its badge: the name gives way, the
        badge never does, and neither is inside the other's ellipsis. */
     .title {
+        flex: 1;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -56,6 +77,7 @@ export const chatRowStyles = css`
         display: block;
         min-width: 0;
         font-weight: 600;
+        line-height: 1.3;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -115,9 +137,25 @@ export const chatRowStyles = css`
         line-height: 1.4;
     }
 
+    .kind--blocked {
+        border-color: var(--text-dim);
+        color: var(--text-dim);
+    }
+
+    /* The time, at the end of the first line, in the smallest dim type. */
+    .when {
+        flex: 0 0 auto;
+        color: var(--text-dim);
+        font-size: var(--font-size-tiny);
+        line-height: 1.3;
+    }
+
     .preview {
+        flex: 1;
+        min-width: 0;
         color: var(--text-dim);
         font-size: var(--font-size-small);
+        line-height: 1.35;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -138,63 +176,48 @@ export const chatRowStyles = css`
         color: var(--accent-deep);
     }
 
-    .side {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 3px;
-        flex: 0 0 auto;
+    /* "Draft:" leads the preview while words wait in the field (NOTIFY.md §3). */
+    .preview .draft {
+        color: var(--negative);
+        font-weight: 600;
     }
 
-    .when {
-        color: var(--text-dim);
-        font-size: var(--font-size-tiny);
-    }
-
-    /* Says why the row sits above chats that spoke more recently. */
+    /* The end of the second line: why the row sits where it does (the pin),
+       whether it is quiet (the crossed bell), and what is unread. */
     .marks {
+        flex: 0 0 auto;
         display: flex;
         align-items: center;
         gap: 4px;
         color: var(--text-dim);
     }
 
+    .marks .muted,
+    .marks .pin {
+        display: inline-flex;
+    }
+
     .badge {
-        min-width: 18px;
-        height: 18px;
-        padding: 0 5px;
-        border-radius: 9px;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 10px;
         background: var(--accent);
         color: var(--text-on-accent);
         font-size: var(--font-size-tiny);
         font-weight: 700;
+        line-height: 1;
         display: grid;
         place-items: center;
     }
 
-    /* A muted row (NOTIFY.md §2): the bell is crossed and the count is quiet too. */
-    .marks .muted {
-        display: inline-flex;
-        color: var(--text-dim);
+    .badge--mention {
+        background: var(--negative);
     }
 
+    /* A muted row (NOTIFY.md §2): the count is quiet too. */
     .badge--muted {
         background: var(--text-dim);
         opacity: 0.7;
-    }
-
-    /* "Draft:" leads the preview while words wait in the field (NOTIFY.md §3). */
-    .preview .draft {
-        color: var(--danger, #c0392b);
-        font-weight: 600;
-    }
-
-    .kind--blocked {
-        border-color: var(--text-dim);
-        color: var(--text-dim);
-    }
-
-    .badge--mention {
-        background: var(--negative);
     }
 `;

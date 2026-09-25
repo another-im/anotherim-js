@@ -39,6 +39,8 @@
         <meta name="description" content="another.im in the browser" />
         <meta name="theme-color" content="#43a047" />
         <link rel="manifest" href="./manifest.webmanifest" />
+        <!-- The body face, so the first paint is already in it (styles/app.css declares the family). -->
+        <link rel="preload" href="./fonts/ubuntu-regular.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     </head>

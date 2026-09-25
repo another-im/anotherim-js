@@ -247,6 +247,25 @@ describe('<aim-chat-list>', () => {
         expect(previews).toEqual(['You: see you', 'mira@example.org']);
     });
 
+    it('lays a row out as two lines: the name with the time, the preview with the marks', async () => {
+        const el = await mount(document.createElement('aim-chat-list'));
+        el.chats = [{ ...CHATS[0]!, pinned: 1, unread: 3, unread_mentions: 0 }];
+        await el.updateComplete;
+        const lines = [...el.shadowRoot!.querySelectorAll('li .who > .line')];
+        expect(lines).toHaveLength(2);
+        expect(lines[0]!.querySelector('.title .name')).not.toBeNull();
+        expect(lines[0]!.querySelector('.when')!.textContent).toBe(stamp(CHATS[0]!.last_activity));
+        expect(lines[1]!.querySelector('.preview')).not.toBeNull();
+        const marks = lines[1]!.querySelector('.marks')!;
+        expect(marks.querySelector('.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
+        expect(marks.querySelector('.badge')!.textContent!.trim()).toBe('3');
+        // Without the line's marks there is still a marks box, so the preview's width is stable.
+        el.chats = [{ ...CHATS[0]!, pinned: 0, unread: 0 }];
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.marks .badge')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.marks .pin')).toBeNull();
+    });
+
     it('filters by name and by JID', async () => {
         const el = await mount(document.createElement('aim-chat-list'));
         el.chats = CHATS;
