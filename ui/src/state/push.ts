@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
-import { keystore as idbKeystore, tagFor, type PushRecord } from '../push/keystore.js';
+import { keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, type PushRecord } from '../push/keystore.js';
+import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
 
@@ -53,6 +54,8 @@ export type PushStatus =
 export interface AccountPush {
     status: PushStatus;
     detail: string;
+    /** The push service registered with (`push.<domain>`), '' before one is found. */
+    service: string;
 }
 
 export interface PushState {
@@ -70,9 +73,14 @@ export interface PushEnv {
     /** X25519 in WebCrypto; without it pushes still arrive, unsealed and generic. */
     x25519(): Promise<boolean>;
     keystore: Pick<typeof idbKeystore, 'get' | 'put' | 'remove' | 'all'>;
-    enabled: { get(): boolean; set(on: boolean): void };
+    /** `null` when the reader never decided: then push is on once permission is granted. */
+    enabled: { get(): boolean | null; set(on: boolean): void };
     /** In the desktop shell: UnifiedPush instead of the browser's PushManager. */
     shell?: ShellPush;
+    /** The worker's word that the subscription changed (`anotherim:push-changed`). */
+    onSubscriptionChange?(cb: () => void): void;
+    /** Where the names and the mute list are mirrored for the worker. */
+    mirror?: MirrorStore;
 }
 
 /** The desktop shell's UnifiedPush connector, as the page drives it. */
@@ -95,14 +103,36 @@ export class Push {
     constructor(store: Store, env: PushEnv = browserEnv()) {
         this.#store = store;
         this.#env = env;
+        // The default is on: a browser that granted notifications gets push
+        // unless the reader turned it off (push.md; the permission itself is
+        // only ever asked from the Notifications preference).
         this.#state = {
-            enabled: env.supported() && env.enabled.get(),
+            enabled: env.supported() && (env.enabled.get() ?? env.permission() === 'granted'),
             permission: env.supported() ? env.permission() : 'unsupported',
             accounts: {},
         };
         store.onConnected((acc) => {
             if (this.#state.enabled && this.#env.permission() === 'granted') void this.register(acc);
         });
+        env.onSubscriptionChange?.(() => void this.reregister());
+        if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
+    }
+
+    #mirror: PushMirror | null = null;
+
+    /** The mirror, for tests. */
+    get mirror(): PushMirror | null {
+        return this.#mirror;
+    }
+
+    /**
+     * After `pushsubscriptionchange`: every account registered here goes
+     * again, which withdraws the old target and declares the new one.
+     */
+    async reregister(): Promise<void> {
+        if (!this.#state.enabled || this.#env.permission() !== 'granted') return;
+        const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
+        await Promise.all(recs.filter((r) => r.node).map((r) => this.register(r.acc)));
     }
 
     get state(): PushState {
@@ -162,9 +192,10 @@ export class Push {
         try {
             const service = await this.#findService(acc);
             if (!service) {
-                this.#account(acc, 'no-service', t('This server offers no web push service.'));
+                this.#account(acc, 'no-service', t('This server offers no web push service.'), '');
                 return;
             }
+            this.#account(acc, 'working', t('Registering with {service}…', { service }), service);
             const { key, module } = await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
             let endpoint: string;
@@ -196,8 +227,8 @@ export class Push {
             const options: Record<string, JsonValue> = { pushModule: module };
             if (rec.publicKey) options.fpushEncryptionPublicKey = rec.publicKey;
             await this.#store.backend.request('push', 'setTarget', { acc, serviceJid: service, node, options });
-            await this.#env.keystore.put({ ...rec, node, service });
-            this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'));
+            await this.#env.keystore.put({ ...rec, node, service, stale: false });
+            this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
             this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
         }
@@ -264,8 +295,9 @@ export class Push {
         return rec;
     }
 
-    #account(acc: string, status: PushStatus, detail: string) {
-        this.#patch({ accounts: { ...this.#state.accounts, [acc]: { status, detail } } });
+    #account(acc: string, status: PushStatus, detail: string, service?: string) {
+        const was = this.#state.accounts[acc];
+        this.#patch({ accounts: { ...this.#state.accounts, [acc]: { status, detail, service: service ?? was?.service ?? '' } } });
     }
 
     #patch(part: Partial<PushState>) {
@@ -307,7 +339,7 @@ export async function shellEnv(): Promise<PushEnv> {
     type Public = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
     const status = await invoke<{ available: boolean } & Partial<Public>>('unifiedpush_status').catch(() => ({ available: false }));
     const web = browserEnv();
-    let enabled = web.enabled.get();
+    let enabled: boolean | null = web.enabled.get();
     return {
         supported: () => status.available,
         permission: () => 'granted',
@@ -375,9 +407,10 @@ export function browserEnv(): PushEnv {
         enabled: {
             get: () => {
                 try {
-                    return localStorage.getItem('anotherim.push') === '1';
+                    const v = localStorage.getItem('anotherim.push');
+                    return v === null ? null : v === '1';
                 } catch {
-                    return false;
+                    return null;
                 }
             },
             set: (on) => {
@@ -387,6 +420,19 @@ export function browserEnv(): PushEnv {
                     // A private window: push still works for this visit.
                 }
             },
+        },
+        onSubscriptionChange: (cb) => {
+            if (!supported()) return;
+            navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+                const d = e.data as { type?: string } | null;
+                if (d?.type === 'anotherim:push-changed') cb();
+            });
+        },
+        mirror: {
+            name: (acc, jid, name) => idbNames.put(acc, jid, name),
+            unname: (acc, jid) => idbNames.remove(acc, jid),
+            mute: (acc, jid, until) => idbMutes.put(acc, jid, until),
+            unmute: (acc, jid) => idbMutes.remove(acc, jid),
         },
     };
 }

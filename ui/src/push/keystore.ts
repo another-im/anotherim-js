@@ -3,10 +3,16 @@
  * the one store both can open, and the one that keeps a `CryptoKey` as a key
  * (structured clone) rather than as exported bytes.
  *
- * One record per account: the tag its pushes carry (so a push can be traced
- * to an account without the push saying which), the X25519 key pair
- * mod_fpush seals summaries to (the private half made non-extractable), and
- * the registration last sent, so a changed subscription can withdraw it.
+ * `accounts`: one record per account: the tag its pushes carry (so a push
+ * can be traced to an account without the push saying which), the X25519
+ * key pair mod_fpush seals summaries to (the private half made
+ * non-extractable), the registration last sent, so a changed subscription
+ * can withdraw it, and `stale` once the browser rotated the subscription
+ * under it (`pushsubscriptionchange`), so the page re-registers.
+ *
+ * `names` and `mutes` (NOTIFY.md §2, push.md "Sender names"): what the page
+ * mirrors so the worker, which has no session, can name a sender and keep a
+ * muted chat's push quiet. One row per account and JID.
  */
 
 export interface PushRecord {
@@ -20,18 +26,44 @@ export interface PushRecord {
     node: string;
     /** The push service's JID it was registered with. */
     service: string;
+    /** The subscription behind `node` was replaced by the browser; register again. */
+    stale?: boolean;
+}
+
+export interface NameRow {
+    key: string;
+    acc: string;
+    jid: string;
+    name: string;
+}
+
+export interface MuteRow {
+    key: string;
+    acc: string;
+    jid: string;
+    /** `never` or an RFC 3339 stamp. */
+    until: string;
 }
 
 const DB = 'anotherim-push';
 const STORE = 'accounts';
+const NAMES = 'names';
+const MUTES = 'mutes';
+
+export function rowKey(acc: string, jid: string): string {
+    return `${acc}\n${jid}`;
+}
 
 function open(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB, 1);
+        const req = indexedDB.open(DB, 2);
         req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains(STORE)) {
                 db.createObjectStore(STORE, { keyPath: 'acc' }).createIndex('tag', 'tag', { unique: true });
+            }
+            for (const name of [NAMES, MUTES]) {
+                if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'key' }).createIndex('acc', 'acc');
             }
         };
         req.onsuccess = () => resolve(req.result);
@@ -39,11 +71,11 @@ function open(): Promise<IDBDatabase> {
     });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await open();
     try {
         return await new Promise<T>((resolve, reject) => {
-            const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+            const req = fn(db.transaction(store, mode).objectStore(store));
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
         });
@@ -53,11 +85,27 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 }
 
 export const keystore = {
-    get: (acc: string) => tx<PushRecord | undefined>('readonly', (s) => s.get(acc)),
-    byTag: (tag: string) => tx<PushRecord | undefined>('readonly', (s) => s.index('tag').get(tag)),
-    all: () => tx<PushRecord[]>('readonly', (s) => s.getAll()),
-    put: (r: PushRecord) => tx<IDBValidKey>('readwrite', (s) => s.put(r)),
-    remove: (acc: string) => tx<undefined>('readwrite', (s) => s.delete(acc)),
+    get: (acc: string) => tx<PushRecord | undefined>(STORE, 'readonly', (s) => s.get(acc)),
+    byTag: (tag: string) => tx<PushRecord | undefined>(STORE, 'readonly', (s) => s.index('tag').get(tag)),
+    all: () => tx<PushRecord[]>(STORE, 'readonly', (s) => s.getAll()),
+    put: (r: PushRecord) => tx<IDBValidKey>(STORE, 'readwrite', (s) => s.put(r)),
+    remove: (acc: string) => tx<undefined>(STORE, 'readwrite', (s) => s.delete(acc)),
+};
+
+/** The sender names the worker shows (the page writes, the worker reads). */
+export const names = {
+    get: (acc: string, jid: string) => tx<NameRow | undefined>(NAMES, 'readonly', (s) => s.get(rowKey(acc, jid))),
+    put: (acc: string, jid: string, name: string) =>
+        tx<IDBValidKey>(NAMES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, name } satisfies NameRow)),
+    remove: (acc: string, jid: string) => tx<undefined>(NAMES, 'readwrite', (s) => s.delete(rowKey(acc, jid))),
+};
+
+/** The mute list the worker honours (NOTIFY.md §2). */
+export const mutes = {
+    get: (acc: string, jid: string) => tx<MuteRow | undefined>(MUTES, 'readonly', (s) => s.get(rowKey(acc, jid))),
+    put: (acc: string, jid: string, until: string) =>
+        tx<IDBValidKey>(MUTES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, until } satisfies MuteRow)),
+    remove: (acc: string, jid: string) => tx<undefined>(MUTES, 'readwrite', (s) => s.delete(rowKey(acc, jid))),
 };
 
 /** A tag for an account: short, stable, and not the JID itself. */

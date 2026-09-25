@@ -14,8 +14,9 @@
  * when there is one, is opened with that account's private key.
  */
 import { openEnvelope, summaryOf, type Summary } from './envelope.js';
-import { notice, type PushBody } from './notice.js';
-import { keystore, type PushRecord } from './keystore.js';
+import { mutedNow, notice, type PushBody } from './notice.js';
+import { keystore, mutes, names, type PushRecord } from './keystore.js';
+import { resubscribe } from './resubscribe.js';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -116,9 +117,26 @@ async function onPush(event: PushEvent): Promise<void> {
     if (windows.some((w) => w.focused && w.visibilityState === 'visible')) return;
 
     const summary = await open(body, rec);
-    const { title, options } = notice(body, rec, summary);
+    // The roster name and the mute list the page mirrored (NOTIFY.md §2, push.md).
+    const acc = rec?.acc ?? '';
+    const sender = summary?.sender ?? '';
+    const name = acc && sender ? (await names.get(acc, sender).catch(() => undefined))?.name : undefined;
+    const mute = acc && sender ? await mutes.get(acc, sender).catch(() => undefined) : undefined;
+    const { title, options } = notice(body, rec, summary, { name, muted: mutedNow(mute?.until) });
     await self.registration.showNotification(title, options);
 }
+
+// The browser rotated the subscription: renew it, mark the registrations
+// stale, and wake any open page to register again (`state/push.ts`).
+self.addEventListener('pushsubscriptionchange', (event) => {
+    const e = event as ExtendableEvent & { oldSubscription?: PushSubscription | null };
+    e.waitUntil(
+        resubscribe(self.registration.pushManager, e.oldSubscription, keystore).then(async () => {
+            const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+            for (const w of windows) w.postMessage({ type: 'anotherim:push-changed' });
+        }),
+    );
+});
 
 async function open(body: PushBody, rec: PushRecord | undefined): Promise<Summary | null> {
     if (!body.enc || !rec?.privateKey) return null;

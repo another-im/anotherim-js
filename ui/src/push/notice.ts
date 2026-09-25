@@ -1,7 +1,7 @@
 import type { Summary } from './envelope.js';
 import type { PushRecord } from './keystore.js';
 
-/** What fpush-webpush sends: see another-fpush's README, "What the service worker receives". */
+/** What fpush-webpush sends: see another-push-server's README, "What the service worker receives". */
 export interface PushBody {
     v?: number;
     kind?: 'alert' | 'voip';
@@ -9,21 +9,33 @@ export interface PushBody {
     enc?: string;
 }
 
+/** What the page mirrored for the worker (`keystore.ts` names and mutes). */
+export interface NoticeContext {
+    /** The sender's roster name, when the page knew one. */
+    name?: string;
+    /** The chat is muted (NOTIFY.md §2): shown silent, since a push must show something. */
+    muted?: boolean;
+}
+
 /**
  * What a push's notification says. With a sealed summary it names the
- * sender and quotes the body; without one (a browser with no X25519, or a
- * server that sealed nothing) it can only say that something came, and
- * for which account.
+ * sender -- by the roster name the page mirrored, else the address's local
+ * part -- and quotes the body; without one (a browser with no X25519, or a
+ * server that sealed nothing) it can only say that something came, and for
+ * which account. A muted chat's push is shown silent: the browser promised
+ * a notice for every push (`userVisibleOnly`), so none at all would become
+ * its own generic one.
  */
 export function notice(
     body: PushBody,
     rec: Pick<PushRecord, 'acc'> | undefined,
     summary: Summary | null,
-): { title: string; options: NotificationOptions & { renotify?: boolean } } {
+    ctx: NoticeContext = {},
+): { title: string; options: NotificationOptions & { renotify?: boolean; silent?: boolean } } {
     const acc = rec?.acc ?? '';
     const sender = summary?.sender ?? '';
     const call = body.kind === 'voip';
-    const who = sender ? sender.split('@')[0] || sender : '';
+    const who = sender ? ctx.name || sender.split('@')[0] || sender : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const text = call ? 'Open another.im to answer.' : summary?.body || 'New message';
     return {
@@ -35,9 +47,18 @@ export function notice(
             // One notice per chat, replaced as more arrive; without a sender,
             // one per account.
             tag: `${acc}\n${sender || '*'}`,
-            renotify: true,
-            requireInteraction: call,
+            renotify: !ctx.muted,
+            silent: !!ctx.muted,
+            requireInteraction: call && !ctx.muted,
             data: { acc, jid: sender },
         },
     };
+}
+
+/** Whether a mirrored mute row still holds (an expired one reads unmuted). */
+export function mutedNow(until: string | undefined, now = Date.now()): boolean {
+    if (until === undefined) return false;
+    if (!until || until === 'never') return true;
+    const at = Date.parse(until);
+    return Number.isNaN(at) || at > now;
 }

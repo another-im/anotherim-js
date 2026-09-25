@@ -195,13 +195,16 @@ export class AimNotificationsSheet extends LitElement {
                       <h3>${t('While this page is closed')}</h3>
                       <ul>
                           ${accounts.map((acc) => {
-                              const a = p.accounts[acc] ?? { status: 'off' as const, detail: '' };
+                              const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
+                              const through = a.service ? t('Push through {service}', { service: a.service }) : '';
                               return html`<li>
                                   <span class="acc"
-                                      >${acc}${a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}</span
+                                      >${acc}${through ? html`<span class="detail through">${through}</span>` : nothing}${a.detail
+                                          ? html`<span class="detail">${a.detail}</span>`
+                                          : nothing}</span
                                   >
                                   <span class="status status--${a.status}">${STATUS[a.status]}</span>
-                                  ${a.status === 'error' || a.status === 'no-service'
+                                  ${a.status === 'error' || a.status === 'no-service' || a.status === 'off'
                                       ? html`<button class="btn btn--quiet" @click=${() => void pushOf(this.store).register(acc)}>
                                             ${t('Retry')}
                                         </button>`

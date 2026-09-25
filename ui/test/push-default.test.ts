@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { Push, type PushEnv } from '../src/state/push.js';
+import { PushMirror, type MirrorStore } from '../src/state/push-mirror.js';
+import type { PushRecord } from '../src/push/keystore.js';
+import { mutedNow, notice } from '../src/push/notice.js';
+import { resubscribe } from '../src/push/resubscribe.js';
+import { pushOf } from '../src/views/notifications-sheet.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+
+function env(over: Partial<PushEnv> = {}) {
+    const records = new Map<string, PushRecord>();
+    let enabled: boolean | null = null;
+    const e: PushEnv = {
+        supported: () => true,
+        permission: () => 'granted',
+        requestPermission: async () => 'granted',
+        registration: async () => null,
+        x25519: async () => false,
+        keystore: {
+            get: async (acc) => records.get(acc),
+            put: async (r) => (records.set(r.acc, r), r.acc),
+            remove: async (acc) => void records.delete(acc),
+            all: async () => [...records.values()],
+        },
+        enabled: { get: () => enabled, set: (on) => (enabled = on) },
+        ...over,
+    };
+    return { e, records };
+}
+
+async function store() {
+    const { transport, backend } = await fakeBackend();
+    return { transport, store: new Store(backend) };
+}
+
+describe('push is the default (push.md, NOTIFY.md §5)', () => {
+    it('is on when the browser granted notifications and the reader never turned it off', async () => {
+        const { store: s } = await store();
+        expect(new Push(s, env().e).state.enabled).toBe(true);
+        expect(new Push(s, env({ permission: () => 'default' }).e).state.enabled).toBe(false);
+        const off = env();
+        off.e.enabled.set(false);
+        expect(new Push(s, off.e).state.enabled).toBe(false);
+    });
+
+    it("registers every account again when the worker says the subscription changed, and clears the record's stale mark", async () => {
+        const { store: s } = await store();
+        let changed: (() => void) | undefined;
+        const { e, records } = env({ onSubscriptionChange: (cb) => (changed = cb) });
+        records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im', stale: true });
+        records.set('mole@x', { acc: 'mole@x', tag: 'U', privateKey: null, publicKey: '', node: '', service: '' });
+        const push = new Push(s, e);
+        const register = vi.spyOn(push, 'register').mockResolvedValue(undefined);
+        changed!();
+        await flush();
+        expect(register.mock.calls.map((c) => c[0])).toEqual([ACC]);
+    });
+});
+
+describe('the worker side', () => {
+    it('resubscribes with the old key and marks the registered records stale', async () => {
+        const key = new Uint8Array([1, 2, 3]).buffer;
+        const subscribe = vi.fn(async () => ({}) as PushSubscription);
+        const records: PushRecord[] = [
+            { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im' },
+            { acc: 'mole@x', tag: 'U', privateKey: null, publicKey: '', node: '', service: '' },
+        ];
+        const put = vi.fn(async (r: PushRecord) => void records.splice(records.findIndex((x) => x.acc === r.acc), 1, r));
+        const renewed = await resubscribe(
+            { subscribe, getSubscription: async () => null } as unknown as PushManager,
+            { options: { applicationServerKey: key } },
+            { all: async () => [...records], put },
+        );
+        expect(renewed).toBe(true);
+        expect(subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: new Uint8Array(key) });
+        expect(records.find((r) => r.acc === ACC)?.stale).toBe(true);
+        expect(records.find((r) => r.acc === 'mole@x')?.stale).toBeUndefined();
+    });
+
+    it('names the sender from the mirrored roster and shows a muted chat silent', () => {
+        const summary = { sender: 'mole@example.net', body: 'hello', count: 1 };
+        const plain = notice({ v: 1, kind: 'alert', t: 'T' }, { acc: ACC }, summary);
+        expect(plain.title).toBe('mole');
+        expect(plain.options.silent).toBe(false);
+        const named = notice({ v: 1, kind: 'alert', t: 'T' }, { acc: ACC }, summary, { name: 'Mole', muted: true });
+        expect(named.title).toBe('Mole');
+        expect(named.options.silent).toBe(true);
+        expect(named.options.renotify).toBe(false);
+        expect(mutedNow(undefined)).toBe(false);
+        expect(mutedNow('never')).toBe(true);
+        expect(mutedNow('2000-01-01T00:00:00Z')).toBe(false);
+        expect(mutedNow('2999-01-01T00:00:00Z')).toBe(true);
+    });
+});
+
+/** A store begun on the fake backend with one account, `chats` and `roster` seeded. */
+async function began(chats: ChatEntry[] = [], roster: unknown[] = []) {
+    const { transport, store: s } = await store();
+    const begun = s.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', chats as never);
+    transport.answer('roster', 'get', roster as never);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    return { transport, store: s };
+}
+
+describe('the mirror', () => {
+    it('writes the names and the mute list of the active account, only what changed', async () => {
+        const writes: string[] = [];
+        const into: MirrorStore = {
+            name: async (acc, jid, name) => void writes.push(`name ${acc} ${jid} ${name}`),
+            unname: async () => undefined,
+            mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
+            unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
+        };
+        const chats: ChatEntry[] = [
+            { jid: 'mole@x', name: 'Mole', groupchat: false, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], muted: 1, muted_until: 'never' },
+        ];
+        const { transport, store: s } = await began(chats, [{ jid: 'reed@x', name: 'Reed', approved: true, groups: [] }]);
+        const mirror = new PushMirror(s, into);
+        expect(writes.sort()).toEqual([`mute ${ACC} mole@x never`, `name ${ACC} mole@x Mole`, `name ${ACC} reed@x Reed`]);
+        expect(mirror.sync()).toBe(0);
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...chats[0], muted: 0, muted_until: '' } as never });
+        await flush();
+        expect(writes.at(-1)).toBe(`unmute ${ACC} mole@x`);
+    });
+});
+
+describe('the Notifications preference', () => {
+    it('names the push service beside each account', async () => {
+        const { store: s } = await began();
+        const push = new Push(s, env().e);
+        s.feature('push', () => push);
+        expect(pushOf(s)).toBe(push);
+        Object.assign(push.state.accounts, { [ACC]: { status: 'on', detail: '', service: 'push.another.im' } });
+        const sheet = document.createElement('aim-notifications-sheet');
+        sheet.store = s;
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        expect(sheet.shadowRoot!.querySelector('.through')?.textContent).toBe('Push through push.another.im');
+        expect(sheet.shadowRoot!.querySelector('.status--on')).not.toBeNull();
+        document.body.innerHTML = '';
+    });
+});
