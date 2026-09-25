@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.14.0-alpha1" date="2026-09-25">
+      <description>
+        <p>
+          One client: the Estonian edition and the normal one are the same
+          application now, with "Sign in through your organisation" beside
+          the Jabber ID and password on every build. The profile lives under
+          tacky/another-im-js from this version on (sign in again after
+          updating). The wallet is not in the packages any more; a build can
+          still ask for it.
+        </p>
+      </description>
+    </release>
     <release version="0.13.0-alpha1" date="2026-09-25">
       <description>
         <p>
