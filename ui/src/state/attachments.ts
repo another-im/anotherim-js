@@ -40,6 +40,16 @@ function fetchable(url: string): boolean {
 }
 
 /**
+ * A file that came straight from the contact's device (JINGLE-FT.md §1):
+ * `p2p:<sha-256>/<name>`. Nothing to GET -- the bytes are in the backend's
+ * store, read through `file read`, and already decrypted there when they
+ * were sealed.
+ */
+export function isDirectUrl(url: string): boolean {
+    return /^p2p:/i.test(url);
+}
+
+/**
  * The media types a blob made from an attachment may carry.
  *
  * An object URL has this page's origin, and "Open" and "Save" put one where
@@ -127,6 +137,8 @@ export class Attachments {
     #foreign = false;
     #ownDomain: () => string = () => '';
     #isContact: (jid: string) => boolean = () => false;
+    /** Whose page this is, for `file read`; the store knows. */
+    #account: () => string = () => '';
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
         this.#api = api;
@@ -191,6 +203,11 @@ export class Attachments {
         this.#isContact = fn;
     }
 
+    /** The account a `p2p:` file is read under (`file read` is per account). */
+    useAccount(fn: () => string): void {
+        this.#account = fn;
+    }
+
     get(url: string): Transfer | undefined {
         return this.#state.get(url);
     }
@@ -210,7 +227,8 @@ export class Attachments {
          * are all correct and none of them is visible, which is exactly what
          * "nothing happened and nobody said why" looks like from the outside.
          */
-        if (!fetchable(url)) {
+        const direct = isDirectUrl(url);
+        if (!direct && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
@@ -219,7 +237,9 @@ export class Attachments {
             trace('media', 'want: already in hand', { url: loggable(url), state: seen.state });
             return;
         }
-        if (opts.auto && !(this.#autofetchAllowed(opts.from ?? '') && this.#hostAllowed(url))) {
+        // A direct file is already on this device: reading it asks nobody
+        // for anything, so the policy about outbound requests does not apply.
+        if (opts.auto && !direct && !(this.#autofetchAllowed(opts.from ?? '') && this.#hostAllowed(url))) {
             trace('media', 'want: autofetch refused', {
                 url: loggable(url),
                 from: opts.from ?? '',
@@ -268,6 +288,10 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
+        if (isDirectUrl(url)) {
+            const bytes = await this.#api.fileRead(this.#account(), url);
+            return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+        }
         const secret = parseAesgcmUrl(url);
         const httpUrl = secret?.url ?? url;
         if (secret) {
@@ -329,6 +353,7 @@ export class Attachments {
     // -- the fetch -----------------------------------------------------
 
     async #fetch(url: string, auto: boolean, mime: string): Promise<void> {
+        if (isDirectUrl(url)) return this.#read(url, mime);
         const secret = parseAesgcmUrl(url);
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.
@@ -489,6 +514,33 @@ export class Attachments {
             await caches.delete(PLAIN_CACHE);
         } catch {
             // Nothing there to drop.
+        }
+    }
+
+    /**
+     * A `p2p:` file, from the backend's store rather than a host: one
+     * `file read`, then the same blob, thumbnail and object URL a fetched
+     * file gets. Not cached in the browser -- the backend is the cache, and
+     * keeps the file as the reader's at-rest setting says.
+     */
+    async #read(url: string, mime: string): Promise<void> {
+        try {
+            const bytes = await this.#api.fileRead(this.#account(), url);
+            trace('media', 'read: got bytes', { url, bytes: bytes.byteLength });
+            const blob = new Blob([bytes as BlobPart], { type: safeBlobType(mime) });
+            const thumb = mime.startsWith('image/') ? await thumbnail(blob) : null;
+            this.#set(url, {
+                state: 'done',
+                loaded: bytes.byteLength,
+                total: bytes.byteLength,
+                src: thumb?.src ?? URL.createObjectURL(blob),
+                width: thumb?.width ?? 0,
+                height: thumb?.height ?? 0,
+                error: '',
+            });
+        } catch (err) {
+            trace('media', 'read: failed', { url, error: err });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
         }
     }
 

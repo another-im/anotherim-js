@@ -1,5 +1,6 @@
 import type { TackyApi } from '../protocol/api.js';
 import { BackendError } from '../protocol/backend.js';
+import { fromBase64 } from '../protocol/bytes.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
@@ -114,10 +115,25 @@ export function noticeFor(notices: Record<string, string>, acc: string, jid: str
     return notices[noticeKey(acc, jid)] ?? '';
 }
 
+/**
+ * The data channel's low mark (JINGLE-FT.md §2): the backend hands over
+ * 256 KiB per window and waits for `dataLow`, which fires when the send
+ * buffer has drained below this.
+ */
+export const DATA_LOW_MARK = 65536;
+
 interface Peer {
     pc: RTCPeerConnection;
-    remote: MediaStream;
+    /** Null for a data-only peer connection, which carries no media. */
+    remote: MediaStream | null;
     local: MediaStream | null;
+    /**
+     * A file transfer's channel (JINGLE-FT.md §2.3): the one we made as the
+     * offerer, or the one the peer's offer brought. Null on a call's pc.
+     */
+    channel: RTCDataChannel | null;
+    /** A `dataLow` report is queued (§2 pacing): one per burst of sends, not one per chunk. */
+    lowQueued: boolean;
     /** The serialisation point for everything done to `pc`. */
     queue: Promise<void>;
     closed: boolean;
@@ -145,6 +161,8 @@ type Args = Record<string, JsonValue | undefined>;
 export class Calls {
     #calls: Record<string, Call> = {};
     #peers = new Map<string, Peer>();
+    /** The account each data pc was opened under, for the reports `#sendData` makes. */
+    #dataAcc = new Map<string, string>();
     readonly #deps: CallDeps;
     #inputs: () => { capture: string; camera: string } = () => ({ capture: '', camera: '' });
     #notices: Record<string, string> = {};
@@ -464,6 +482,12 @@ export class Calls {
                 }));
                 return;
             case 'MediaOpen':
+                // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
+                // devices, one data channel.
+                if (bool(args.data)) {
+                    this.#openData(sid, acc, str(args.role) === 'offer', servers(args.ice_servers));
+                    return;
+                }
                 this.#update(sid, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
                 this.#open(
                     sid,
@@ -484,9 +508,149 @@ export class Calls {
             case 'MediaClose':
                 this.#close(sid);
                 return;
+            case 'MediaData':
+                this.#sendData(sid, str(args.b64));
+                return;
+            case 'MediaDataClose':
+                this.#peers.get(sid)?.channel?.close();
+                return;
             default:
                 return;
         }
+    }
+
+    // -- the data channel (JINGLE-FT.md §2.3) ----------------------------
+
+    /**
+     * A peer connection for a file: the backend's `jinglefile` module runs
+     * XEP-0234 and needs from the page exactly what a call needs -- an
+     * offer or an answer, the candidates, the connection state -- plus one
+     * data channel, whose bytes cross the pipe base64. The offerer makes the
+     * channel before its offer (which is what puts the SCTP m-line in it);
+     * the answerer takes the one the offer brings, whatever its label, as
+     * Conversations does.
+     */
+    #openData(sid: string, acc: string, offer: boolean, iceServers: RTCIceServer[]): void {
+        this.#close(sid);
+        let pc: RTCPeerConnection;
+        try {
+            pc = this.#deps.peerConnection({ iceServers });
+        } catch (first) {
+            if (iceServers.length === 0) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(first)}`);
+                return;
+            }
+            try {
+                pc = this.#deps.peerConnection({ iceServers: [] });
+                console.warn('anotherim: ICE servers refused, transferring without them', message(first), iceServers);
+            } catch (second) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
+                return;
+            }
+        }
+        const peer: Peer = { pc, remote: null, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, group: null };
+        this.#peers.set(sid, peer);
+        this.#dataAcc.set(sid, acc);
+
+        const wire = (ch: RTCDataChannel) => {
+            peer.channel = ch;
+            ch.binaryType = 'arraybuffer';
+            ch.bufferedAmountLowThreshold = DATA_LOW_MARK;
+            ch.onopen = () => {
+                if (peer.closed) return;
+                this.api.callsDataState(acc, sid, 'open');
+                // Once right after open, so a sender waiting for room is released.
+                this.api.callsDataLow(acc, sid);
+            };
+            ch.onclose = () => {
+                if (!peer.closed) this.api.callsDataState(acc, sid, 'closed');
+            };
+            ch.onmessage = (e: MessageEvent) => {
+                if (peer.closed) return;
+                const d: unknown = e.data;
+                const bytes =
+                    d instanceof ArrayBuffer
+                        ? new Uint8Array(d)
+                        : ArrayBuffer.isView(d)
+                          ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength)
+                          : typeof d === 'string'
+                            ? new TextEncoder().encode(d)
+                            : new Uint8Array(0);
+                this.api.callsDataMessage(acc, sid, bytes);
+            };
+            ch.onbufferedamountlow = () => {
+                if (!peer.closed) this.api.callsDataLow(acc, sid);
+            };
+        };
+        if (offer) {
+            try {
+                wire(pc.createDataChannel('file', { protocol: 'xmpp-jingle', ordered: true }));
+            } catch (err) {
+                this.api.callsMediaFailed(acc, sid, `data channel unavailable: ${message(err)}`);
+                this.#close(sid);
+                return;
+            }
+        } else {
+            pc.ondatachannel = (e: RTCDataChannelEvent) => {
+                if (!peer.closed) wire(e.channel);
+            };
+        }
+
+        pc.onicecandidate = (e) => {
+            if (!e.candidate?.candidate) return;
+            this.api.callsLocalCandidate(acc, sid, e.candidate.candidate, e.candidate.sdpMid ?? '');
+        };
+        pc.onconnectionstatechange = () => {
+            if (!peer.closed) this.api.callsMediaState(acc, sid, pc.connectionState);
+        };
+
+        if (!offer) return;
+        this.#enqueue(sid, async () => {
+            if (peer.closed) return;
+            const description = await pc.createOffer();
+            await pc.setLocalDescription(description);
+            this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? description.sdp ?? '', 'offer');
+        });
+    }
+
+    /** One chunk from the backend onto the channel. */
+    #sendData(sid: string, b64: string): void {
+        const peer = this.#peers.get(sid);
+        const ch = peer?.channel;
+        if (!peer || peer.closed || !ch) return;
+        if (ch.readyState !== 'open') {
+            console.warn('anotherim: data channel not open', sid, ch.readyState);
+            return;
+        }
+        try {
+            ch.send(fromBase64(b64));
+        } catch (err) {
+            console.warn('anotherim: data channel send failed', message(err));
+            return;
+        }
+        /*
+         * The browser's `bufferedamountlow` fires only when the buffer
+         * crosses the mark downwards, and a channel that drains as fast as
+         * it is fed never crosses: the backend would send one window and
+         * wait for ever. So a send that left the buffer under the mark
+         * reports low itself -- once per burst, coalesced through a
+         * microtask, as `media_rtc.tcl` coalesces through `after idle`. A
+         * buffer that filled is still reported by the native event.
+         */
+        if (ch.bufferedAmount <= DATA_LOW_MARK && !peer.lowQueued) {
+            peer.lowQueued = true;
+            queueMicrotask(() => {
+                peer.lowQueued = false;
+                if (peer.closed || ch.readyState !== 'open') return;
+                if (ch.bufferedAmount <= DATA_LOW_MARK) this.#dataLow(sid);
+            });
+        }
+    }
+
+    /** `dataLow` for the account the pc was opened under. */
+    #dataLow(sid: string): void {
+        const acc = this.#dataAcc.get(sid);
+        if (acc !== undefined) this.api.callsDataLow(acc, sid);
     }
 
     // -- the peer connection -------------------------------------------
@@ -527,7 +691,7 @@ export class Calls {
             }
         }
         const remote = new MediaStream();
-        const peer: Peer = { pc, remote, local: null, queue: Promise.resolve(), closed: false, group };
+        const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, group };
         this.#peers.set(sid, peer);
 
         pc.onicecandidate = (e) => {
@@ -610,10 +774,23 @@ export class Calls {
         if (!peer) return;
         peer.closed = true;
         this.#peers.delete(sid);
+        this.#dataAcc.delete(sid);
         for (const t of peer.local?.getTracks() ?? []) t.stop();
         peer.pc.onicecandidate = null;
         peer.pc.onconnectionstatechange = null;
         peer.pc.ontrack = null;
+        peer.pc.ondatachannel = null;
+        if (peer.channel) {
+            peer.channel.onopen = null;
+            peer.channel.onclose = null;
+            peer.channel.onmessage = null;
+            peer.channel.onbufferedamountlow = null;
+            try {
+                peer.channel.close();
+            } catch {
+                // Already closed with the pc; nothing to do.
+            }
+        }
         peer.pc.close();
         this.#update(sid, (c) => ({ ...c, remoteStream: null, localStream: null }));
         if (peer.group) this.onGroupMedia({ ...peer.group, kind: 'closed', stream: null });

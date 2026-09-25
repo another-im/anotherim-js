@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
 import { slotHeaders } from '../protocol/model.js';
-import { wireThumbnail } from '../protocol/thumbs.js';
+import { wireThumbnail, type WireThumb } from '../protocol/thumbs.js';
 
 /**
  * One file on its way out, while the page is the thing carrying it.
@@ -24,6 +24,13 @@ export interface PendingUpload {
      * this url, and until that arrives there is still nothing else to draw.
      */
     url: string;
+    /**
+     * The path the bytes were handed to the backend under, when the backend
+     * carries them (a direct transfer, JINGLE-FT.md §3.2): the row that
+     * replaces this one is the `message <New>` whose attachment names it.
+     * Absent or '' for an upload the page makes itself.
+     */
+    path?: string;
     chat: string;
     name: string;
     size: number;
@@ -68,6 +75,46 @@ export async function uploadAndSend(
     file: File,
     hooks: UploadHooks = {},
 ): Promise<string> {
+    const { url, thumb, mime } = await uploadOnly(api, acc, chat, file, hooks);
+    api.messageSendFile(acc, chat, {
+        url,
+        name: file.name,
+        size: file.size,
+        mime,
+        thumb: thumb?.dataUrl,
+        thumbWidth: thumb?.width,
+        thumbHeight: thumb?.height,
+        kind: hooks.kind,
+        duration: hooks.duration,
+    });
+    return url;
+}
+
+/**
+ * The upload alone, for a row the backend already holds (JINGLE-FT.md,
+ * "Stream J"): a direct transfer that failed comes back as `message
+ * <UploadNeeded>`, the bytes go up exactly as a fresh send's would, and the
+ * url is handed back with `message uploaded` rather than as a new message.
+ * The thumbnail is left out: the row's attachment already carries what the
+ * sender chose to show.
+ */
+export async function uploadForRow(
+    api: TackyApi,
+    acc: string,
+    chat: string,
+    file: File,
+    hooks: UploadHooks = {},
+): Promise<string> {
+    return (await uploadOnly(api, acc, chat, file, hooks)).url;
+}
+
+async function uploadOnly(
+    api: TackyApi,
+    acc: string,
+    chat: string,
+    file: File,
+    hooks: UploadHooks,
+): Promise<{ url: string; mime: string; thumb: WireThumb | null }> {
     const mime = file.type || 'application/octet-stream';
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
 
@@ -112,16 +159,5 @@ export async function uploadAndSend(
      * is, and the 16 bytes of GCM tag are not part of the file.
      */
     const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
-    api.messageSendFile(acc, chat, {
-        url,
-        name: file.name,
-        size: file.size,
-        mime,
-        thumb: thumb?.dataUrl,
-        thumbWidth: thumb?.width,
-        thumbHeight: thumb?.height,
-        kind: hooks.kind,
-        duration: hooks.duration,
-    });
-    return url;
+    return { url, mime, thumb };
 }

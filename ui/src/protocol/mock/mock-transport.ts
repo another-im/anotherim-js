@@ -3,7 +3,7 @@ import type { ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } fr
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
-import { findMockHandler, mockStartups, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 
 /**
@@ -477,6 +477,30 @@ export class MockTransport implements Transport {
                 } as unknown as JsonValue;
             }
             case 'message.sendFile':
+                if (args.path && !args.url) {
+                    // The backend's row for a file handed over as a path
+                    // (JINGLE-FT.md §3.2): inserted at once, `uploading`,
+                    // its attachment naming the path. Then, with nobody to
+                    // send it to straight, the upload the browser must make.
+                    const path = String(args.path);
+                    this.#outgoing(
+                        jid,
+                        share({
+                            url: '',
+                            path,
+                            name: String(args.name ?? 'file'),
+                            size: Number(args.size ?? 0),
+                            mime: String(args.mime ?? ''),
+                            thumb: '',
+                            thumb_width: 0,
+                            thumb_height: 0,
+                        }),
+                        { server_status: 'uploading' },
+                    );
+                    const row = (this.#history[jid] ?? []).at(-1)!;
+                    this.#emit('message', 'UploadNeeded', { acc, chat: jid, timestamp: row.timestamp, path });
+                    return null;
+                }
                 // The thumbnail comes back on the row exactly as the backend
                 // returns it: `attachment_dict` builds a `data:` URI and a
                 // client renders that, never the `cid:` it arrived as.
@@ -492,6 +516,55 @@ export class MockTransport implements Transport {
                         thumb_height: Number(args['thumb-height'] ?? 0),
                     }),
                 );
+                return null;
+            /*
+             * Direct transfers (JINGLE-FT.md). The mock has no peer to send
+             * a file to, so nothing here ever goes direct: `p2pTarget` names
+             * no device and a send with a path is answered as the backend's
+             * own upload fallback would be, by asking the page to upload.
+             * The three `file` notifies answer with the `file <Update>` the
+             * real module would emit, so the offer card can be driven.
+             */
+            // `message.p2pTarget` is a handler (below the class), so a test
+            // can name a device to send to.
+            case 'message.uploaded': {
+                // The row `sendFile` with a path made, now with its url: the
+                // real backend's `OnUploaded`, re-sent whole.
+                const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
+                const att = row?.content?.attachments?.[0];
+                if (row && att) {
+                    att.url = String(args.url ?? '');
+                    row.server_status = 'pending';
+                    this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
+                }
+                return null;
+            }
+            case 'file.accept':
+                this.#emit('file', 'Update', {
+                    acc,
+                    id: Number(args.id ?? 0),
+                    message: Number(args.id ?? 0),
+                    direction: 'download',
+                    state: 'active',
+                    loaded: 0,
+                    total: 0,
+                    transport: 'p2p',
+                    peer: '',
+                });
+                return null;
+            case 'file.decline':
+            case 'file.cancel':
+                this.#emit('file', 'Update', {
+                    acc,
+                    id: Number(args.id ?? 0),
+                    message: Number(args.id ?? 0),
+                    direction: 'download',
+                    state: 'idle',
+                    loaded: 0,
+                    total: 0,
+                    transport: 'p2p',
+                    peer: '',
+                });
                 return null;
             case 'message.markOwnRead': {
                 const chat = this.#chats.find((c) => c.jid === jid);
@@ -881,6 +954,13 @@ export class MockTransport implements Transport {
 }
 
 const UNIMPLEMENTED = Symbol('unimplemented');
+
+/**
+ * Whether a file would go straight to the contact's device (JINGLE-FT.md
+ * §3.2). The mock has no peer, so nobody's; a test that wants the direct
+ * path registers its own answer over this one.
+ */
+mockHandler('message.p2pTarget', () => '');
 
 /**
  * What the mock writes for a backup: enough to inspect, refuse and restore.

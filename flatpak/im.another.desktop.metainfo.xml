@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.16.0-alpha1" date="2026-09-25">
+      <description>
+        <p>
+          Files travel peer to peer: a file sent in a private chat goes
+          straight to the other device over an encrypted data channel when
+          both are online, and by the server otherwise. HTTP leaves the
+          backend: the browser and the desktop shell move every upload and
+          download themselves. The known-issues list is worked through: the
+          gate runs every suite, the connection refuses to resume before it
+          has authenticated, a refused bind names its condition.
+        </p>
+      </description>
+    </release>
     <release version="0.15.1-alpha2" date="2026-09-25">
       <description>
         <p>

@@ -411,7 +411,7 @@ worker/                 the browser backend
                         the tests to poke at
   src/tacky.c           the backend itself: boots tackyd-embed.tcl behind
                         three globals
-  tcl/stubs/            acurl and tclwuffs as refusing stubs
+  tcl/stubs/            tclwuffs as a refusing stub (acurl is gone from the tree, 0.16)
   js/                   fsync and pthread_kill shims for emcc
   peer/                 the fake XMPP server the connect test dials
   test/                 spike, boot, omemo, connect, host -- `make test-worker`

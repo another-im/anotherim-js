@@ -383,6 +383,19 @@ export interface Attachment {
     encrypted?: boolean | number;
     hasthumb?: boolean | number;
     downloaded?: boolean | number;
+    /**
+     * JINGLE-FT.md §3.9: the file went, or is going, straight to the
+     * contact's device. With a `p2p:` url the bytes are on this device (or
+     * were sent from it); with no url and no transfer of this row in
+     * `AppState.direct`, they are on another device of ours, and the row
+     * says so instead of offering a download.
+     */
+    p2p?: boolean | number;
+    /** The Jingle session behind a direct file, and how it ended: `received`, `declined`, `cancelled`, `failed`, `expired`, or '' in flight or for a file elsewhere. */
+    p2p_sid?: string;
+    p2p_state?: string;
+    /** On the sender's row: the full JID the file went to. */
+    p2p_to?: string;
 }
 
 /**

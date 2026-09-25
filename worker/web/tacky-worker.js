@@ -195,7 +195,13 @@ async function main() {
      * identity type `web` -- a browser, whatever it runs on; the Tauri shell
      * says pc or phone for itself (src-tauri/src/app.rs).
      */
-    const args = `${dirs} -media remote -client-name {another.im (Js)} -client-form web`;
+    /*
+     * -transfer none: the page moves a file's bytes itself (message
+     * uploadSlot, its own PUT and GET), so the backend must not wait for a
+     * host answering `file <Transfer>` (docs/TRANSFER.md §4). Answering
+     * those events from this worker with fetch is the named next step.
+     */
+    const args = `${dirs} -media remote -transfer none -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

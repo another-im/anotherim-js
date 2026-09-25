@@ -18,6 +18,7 @@ import { isSelfChat } from '../state/self-chat.js';
 import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
 import { muc3Channels } from '../state/muc3-channel.js';
 import type { PendingUpload } from '../state/uploads.js';
+import type { DirectTransfer } from '../state/direct-transfers.js';
 import {
     QUICK_REACTIONS,
     canDelete,
@@ -432,6 +433,9 @@ export class AimChatView extends LitElement {
     /** Files going up in this chat, drawn after the history they will join. */
     @property({ attribute: false }) uploads: PendingUpload[] = [];
 
+    /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
+    @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
+
     /** The call with this chat's contact, if there is one; drawn under the header. */
     @property({ attribute: false }) call: Call | null = null;
 
@@ -766,6 +770,9 @@ export class AimChatView extends LitElement {
                         if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                     }}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                    @accept-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.acceptTransfer(e.detail.ts)}
+                    @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
+                    @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
                 >
                     ${this.#body()}
                 </div>
@@ -774,7 +781,7 @@ export class AimChatView extends LitElement {
             ${modules.calls ? html`<aim-voice-banner .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-voice-banner>` : nothing}
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
-                ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .chatName=${name}></aim-thread-pane>`
+                ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .direct=${this.direct} .chatName=${name}></aim-thread-pane>`
                 : nothing}
         `;
     }
@@ -908,6 +915,7 @@ export class AimChatView extends LitElement {
                     data-ts=${m.timestamp}
                     .message=${m}
                     .transfers=${this.transfers}
+                    .direct=${this.direct[String(m.timestamp)] ?? null}
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}
