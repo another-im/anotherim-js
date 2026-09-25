@@ -10,7 +10,12 @@ export interface OmemoDevice {
     trust: string;
     fingerprint: string;
     active: boolean;
+    /** The device's published name (OMEMO 2's label); "" when it has none. */
+    label: string;
 }
+
+/** What this client publishes as its device label until a person picks one. */
+export const CLIENT_NAME = 'another.im (Js)';
 
 /** The three verdicts a person can give; `compromised` is the backend's alone. */
 export type TrustChoice = 'trusted' | 'undecided' | 'untrusted';
@@ -46,6 +51,7 @@ export class OmemoDevices extends Observable {
     #blindTrust = false;
     #ownFingerprint = '';
     #ownDevice = 0;
+    #ownLabel = '';
     /** Bumped by every refresh, so a reply to an older one is dropped. */
     #epoch = 0;
 
@@ -91,6 +97,19 @@ export class OmemoDevices extends Observable {
         return this.#ownDevice;
     }
 
+    /**
+     * This device's published name: what the account's list says for our
+     * own device, or the client's name until one is set. Own subject only.
+     */
+    get ownLabel(): string {
+        return this.#ownLabel || CLIENT_NAME;
+    }
+
+    /** The label as the list carries it, "" when this device has published none. */
+    get ownLabelRaw(): string {
+        return this.#ownLabel;
+    }
+
     /** How many rows a "Set all" would change; it is offered from two. */
     get settableCount(): number {
         return this.#rows.filter(settable).length;
@@ -115,6 +134,7 @@ export class OmemoDevices extends Observable {
         this.#rows = [];
         this.#ownFingerprint = '';
         this.#ownDevice = 0;
+        this.#ownLabel = '';
         this.changed();
         if (!acc || !jid) return;
         const api = this.#store.api;
@@ -139,8 +159,22 @@ export class OmemoDevices extends Observable {
             this.#ownDevice = Number(id) || 0;
             // The list may have come first and still hold our own row.
             this.#rows = this.#visible(this.#all);
+            this.#readOwnLabel();
             this.changed();
         }, quiet);
+    }
+
+    /**
+     * Rename this device: `omemo setDeviceLabel`, optimistic here, confirmed
+     * by the `<TrustList>` that follows the republished device list.
+     */
+    setOwnLabel(label: string): void {
+        const trimmed = label.trim();
+        if (trimmed !== this.#ownLabel) {
+            this.#ownLabel = trimmed;
+            this.changed();
+        }
+        if (this.acc) this.#store.api.omemoSetDeviceLabel(this.acc, trimmed);
     }
 
     /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. */
@@ -170,9 +204,18 @@ export class OmemoDevices extends Observable {
             trust: String(m.trust ?? ''),
             fingerprint: String(m.fingerprint ?? ''),
             active: truthy(m.active as unknown as JsonValue),
+            label: String(m.label ?? ''),
         }));
         this.#rows = this.#visible(this.#all);
+        this.#readOwnLabel();
         this.changed();
+    }
+
+    /** Our own row is dropped from the rows, but its label is ours to show. */
+    #readOwnLabel(): void {
+        if (!this.isOwn || !this.#ownDevice) return;
+        const mine = this.#all.find((d) => d.device === this.#ownDevice);
+        if (mine) this.#ownLabel = mine.label;
     }
 
     #applyBlind(on: boolean): void {

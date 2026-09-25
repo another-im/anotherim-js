@@ -580,6 +580,11 @@ export class TackyApi {
         return this.backend.request<boolean>('omemo', 'isEnabled', { acc, jid });
     }
 
+    /** This device's published name (OMEMO 2's label); the outcome is the next `<TrustList>`. */
+    omemoSetDeviceLabel(acc: string, label: string): void {
+        this.backend.notify('omemo', 'setDeviceLabel', { acc, label });
+    }
+
     /** The outcome is `omemo <BlindTrust>`. */
     omemoSetBlindTrust(acc: string, value: boolean): void {
         this.backend.notify('omemo', 'setBlindTrust', { acc, value: value ? 1 : 0 });
