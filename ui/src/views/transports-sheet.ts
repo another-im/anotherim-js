@@ -4,6 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { DiscoItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { gatewayIcon, isLocked, networkName } from '../state/gateways.js';
+import { searchable } from '../state/people.js';
 import { Transports, linkKind, linkState, notableFeatures, type ServerCard, type TransportCard, type TransportsState } from '../state/transports.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -211,21 +212,30 @@ export class AimTransportsSheet extends LitElement {
         </section>`;
     }
 
-    /** A gateway's verbs: its commands, or New chat when it is reached by an address. */
+    /**
+     * A gateway's verbs: Find people on it when it answers XEP-0055, its
+     * commands, and New chat when it has neither (an address typed there is
+     * resolved by the server).
+     */
     #actions(c: TransportCard) {
         const network = networkName(c.kind);
+        const search = searchable(c)
+            ? html`<button class="btn find-people" @click=${() => this.#elsewhere('find-people', { service: c.jid })}>
+                  ${t('Find people on {network}…', { network })}
+              </button>`
+            : nothing;
         if (!c.commands) {
-            return html`<button class="btn new-chat" @click=${() => this.#elsewhere('new-chat', { network: c.kind })}>
-                ${t('New {network} chat…', { network })}
-            </button>`;
+            return html`${search}${searchable(c)
+                ? nothing
+                : html`<button class="btn new-chat" @click=${() => this.#elsewhere('new-chat', {})}>${t('New chat…')}</button>`}`;
         }
-        if (c.actions === null) return html`<span class="busy">${t('Asking {service}…', { service: c.jid })}</span>`;
+        if (c.actions === null) return html`${search}<span class="busy">${t('Asking {service}…', { service: c.jid })}</span>`;
         if (!c.actions.length) {
-            return html`<button class="btn btn--quiet commands" @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network })}>
+            return html`${search}<button class="btn btn--quiet commands" @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network })}>
                 ${t('Commands…')}
             </button>`;
         }
-        return c.actions.map(
+        return html`${search}${c.actions.map(
             (a) => html`<button
                 class="btn ${a.node === 'register' || (a.node === 'unlock' && isLocked(c.status)) ? '' : 'btn--quiet'} command"
                 data-node=${a.node}
@@ -233,7 +243,7 @@ export class AimTransportsSheet extends LitElement {
             >
                 ${shortName(a.node, a.name)}
             </button>`,
-        );
+        )}`;
     }
 
     #items(c: TransportCard) {

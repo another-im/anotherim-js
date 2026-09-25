@@ -54,7 +54,8 @@ const SERVICES: MockService[] = [
         name: 'Telegram',
         category: 'gateway',
         type: 'telegram',
-        features: [COMMANDS, 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
+        // Searchable: a public username answers with the person's address here.
+        features: [COMMANDS, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
         identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
     },
     {
@@ -277,8 +278,24 @@ mockHandler('matrix.join', (args, ctx) => {
 
 // -- the directory -------------------------------------------------------------
 
+/** Public Telegram usernames the gateway can look up (amtd's `resolve`), and the address each gets here. */
+const TELEGRAM_PEOPLE = [
+    { username: 'alice_example', name: 'Alice Example', jid: `100200300@${TELEGRAM}` },
+    { username: 'bob_builds', name: 'Bob', jid: `100200301@${TELEGRAM}` },
+];
+
 /** The form as forms::parse sends it: `var` keys, `value` lists, FORM_TYPE hidden. */
 mockHandler('search.form', (args) => {
+    if (args.service === TELEGRAM) {
+        return {
+            type: 'form',
+            instructions: 'A public username. The result is their address at this gateway.',
+            fields: [
+                { var: 'FORM_TYPE', type: 'hidden', label: 'FORM_TYPE', required: false, value: ['jabber:iq:search'] },
+                { var: 'username', type: 'text-single', label: 'Telegram username', required: true, value: [] },
+            ],
+        };
+    }
     if (args.service !== DIRECTORY) throw new Error('The directory did not answer');
     return {
         type: 'form',
@@ -301,6 +318,18 @@ const LISTED = [
 
 mockHandler('search.submit', (args) => {
     const values = (args.values ?? {}) as Record<string, string>;
+    if (args.service === TELEGRAM) {
+        const want = String(values.username ?? '').replace(/^@/, '').toLowerCase();
+        const rows = want ? TELEGRAM_PEOPLE.filter((p) => p.username.toLowerCase().startsWith(want)) : [];
+        return {
+            reported: [
+                ['jid', 'Jabber ID'],
+                ['name', 'Name'],
+                ['username', 'Username'],
+            ],
+            rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name, username: `@${p.username}` } })),
+        };
+    }
     // The mock's own matching: every criterion given is a case-insensitive
     // prefix of the same column, as vjud's mnesia match roughly is.
     const rows = LISTED.filter((p) =>

@@ -34,6 +34,8 @@ export class AimSheet extends LitElement {
                 flex-direction: column;
                 width: 100%;
                 max-width: var(--sheet-width, 480px);
+                /* --sheet-height gives a list a fixed card (the chat picker's 80%). */
+                height: var(--sheet-height, auto);
                 max-height: 100%;
                 background: var(--surface);
                 border-radius: 14px;
@@ -117,6 +119,9 @@ export class AimSheet extends LitElement {
     /** Hide the close button, for a sheet that must be answered (the PIN gate). */
     @property({ type: Boolean }) sticky = false;
 
+    /** Draw the close button before the title, as a full-height picker does. */
+    @property({ type: Boolean, attribute: 'close-first' }) closeFirst = false;
+
     #hasActions = false;
 
     override connectedCallback() {
@@ -148,19 +153,23 @@ export class AimSheet extends LitElement {
             @click=${(e: Event) => e.stopPropagation()}
         >
             <header>
+                ${this.closeFirst ? this.#x() : nothing}
                 <h2>${this.heading}</h2>
                 <slot name="header"></slot>
-                ${this.sticky
-                    ? nothing
-                    : html`<button class="x" title=${t('Close')} @click=${this.#close}>
-                          ${icon('close')}<span class="sr-only">${t('Close')}</span>
-                      </button>`}
+                ${this.closeFirst ? nothing : this.#x()}
             </header>
             <div class="body"><slot></slot></div>
             <div class="actions ${this.#hasActions ? 'has' : ''}">
                 <slot name="actions" @slotchange=${this.#slotChange}></slot>
             </div>
         </div>`;
+    }
+
+    #x() {
+        if (this.sticky) return nothing;
+        return html`<button class="x" title=${t('Close')} @click=${this.#close}>
+            ${icon('close')}<span class="sr-only">${t('Close')}</span>
+        </button>`;
     }
 
     override updated() {

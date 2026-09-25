@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { displayFormCache } from '../state/forms.js';
 import { gatewayIcon, isLocked, networkName, type Gateway } from '../state/gateways.js';
-import { PeopleSearch, type PeopleState, type PersonHit } from '../state/people.js';
+import { PeopleSearch, type PeopleState, type PersonHit, searchable } from '../state/people.js';
 import type { AimDataForm } from './data-form.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -84,6 +84,9 @@ export class AimFindPeopleSheet extends LitElement {
 
     @property({ type: String }) acc = '';
 
+    /** A service to search first (a gateway from Transports), instead of the first directory. */
+    @property({ type: String }) service = '';
+
     @state() private people!: PeopleState;
 
     #search: PeopleSearch | undefined;
@@ -94,6 +97,7 @@ export class AimFindPeopleSheet extends LitElement {
         this.#search = new PeopleSearch(this.store, this.acc);
         this.people = this.#search.state;
         this.#search.subscribe((s) => (this.people = s));
+        if (this.service) this.#search.selectService(this.service);
         this.#search.refreshServices();
     }
 
@@ -202,6 +206,7 @@ export class AimFindPeopleSheet extends LitElement {
                 class="pick gateway"
                 data-kind=${g.kind}
                 data-jid=${g.jid}
+                aria-current=${g.jid === this.people.service ? 'true' : 'false'}
                 @click=${() => this.#openGateway(g)}
             >
                 ${icon(gatewayIcon(g.kind))}
@@ -222,9 +227,20 @@ export class AimFindPeopleSheet extends LitElement {
         </li>`;
     }
 
+    /**
+     * Where a gateway row leads: its own search when it answers XEP-0055
+     * (the people behind it are found there, by whatever that network goes
+     * by), else its commands, else New chat, where an address typed is
+     * resolved by the server.
+     */
     #openGateway(g: Gateway) {
+        if (searchable(g)) {
+            this.#search?.selectService(g.jid);
+            this.renderRoot.querySelector<HTMLElement>('aim-sheet')?.scrollTo?.({ top: 0 });
+            return;
+        }
         if (g.commands) this.#elsewhere('adhoc', { jid: g.jid, name: g.name || networkName(g.kind) });
-        else this.#elsewhere('new-chat', { network: g.kind });
+        else this.#elsewhere('new-chat', {});
     }
 
     #submit = () => {
@@ -252,7 +268,7 @@ export class AimFindPeopleSheet extends LitElement {
 
 registerSheet('find-people', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-find-people-sheet .store=${store} .acc=${acc}></aim-find-people-sheet>`;
+    return html`<aim-find-people-sheet .store=${store} .acc=${acc} .service=${String(props.service ?? '')}></aim-find-people-sheet>`;
 });
 
 declare global {

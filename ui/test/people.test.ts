@@ -567,10 +567,12 @@ describe('<aim-find-people-sheet>', () => {
         // Locked: an Unlock beside the row runs the unlock command.
         root.querySelector<HTMLButtonElement>('.unlock')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', node: 'unlock' } });
+        // Neither commands nor a search: New chat, where an address typed is resolved.
         rows[1]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'matrix' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
+        expect(store.ui.state.sheets.at(-1)!.props).not.toHaveProperty('network');
         rows[2]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, network: 'sip' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
         root.querySelector<HTMLButtonElement>('.transports')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'transports', props: { acc: ACC } });
 
@@ -581,6 +583,77 @@ describe('<aim-find-people-sheet>', () => {
         await el.updateComplete;
         expect(root.querySelector('.unlock')).toBeNull();
         expect(root.querySelector('.gateway .status')!.textContent).toBe('linked');
+        el.remove();
+    });
+});
+
+describe('gateway search (XEP-0055 on the gateway)', () => {
+    const SEARCHABLE = [
+        { ...GATEWAYS[0]!, features: [COMMANDS, 'jabber:iq:search'] },
+        GATEWAYS[1]!,
+    ];
+
+    it('searches a gateway that answers jabber:iq:search with its own form, and a hit opens the chat', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        transport.answer('search', 'services', SEARCHABLE as never);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        // The gateway is a directory too, so nothing was picked for it yet... the
+        // first directory is; then the gateway row picks the gateway.
+        expect(transport.calls('search', 'form').map(([a]) => a.service)).toEqual(['tg.x']);
+        transport.answer('search', 'form', {
+            type: 'form',
+            fields: [{ var: 'username', type: 'text-single', label: 'Telegram username', required: true, value: [] }],
+        });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.gateway[data-jid="tg.x"]')!.getAttribute('aria-current')).toBe('true');
+        const form = root.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        const input = form.shadowRoot!.querySelector<HTMLInputElement>('input[name=username]')!;
+        input.value = '@alice_example';
+        input.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLButtonElement>('.search')!.click();
+        const submit = transport.calls('search', 'submit').at(-1)![0];
+        expect(submit.service).toBe('tg.x');
+        expect((submit.values as Record<string, string>).username).toBe('@alice_example');
+        transport.answer('search', 'submit', {
+            reported: [['jid', 'Jabber ID'], ['name', 'Name']],
+            rows: [{ jid: '100200300@tg.x', fields: { jid: '100200300@tg.x', name: 'Alice Example' } }],
+        });
+        await flush();
+        await el.updateComplete;
+        const hit = root.querySelector<HTMLButtonElement>('.person')!;
+        expect(hit.querySelector('.l1')!.textContent).toBe('Alice Example');
+        expect(hit.querySelector('.l2')!.textContent).toBe('100200300@tg.x');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        hit.click();
+        expect(open).toHaveBeenCalledWith('100200300@tg.x');
+        el.remove();
+    });
+
+    it('opened for a service (from Transports), searches that one and not the first directory', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        el.service = 'tg.x';
+        document.body.appendChild(el);
+        transport.answer('search', 'services', [SERVICES[1], ...SEARCHABLE] as never);
+        await flush();
+        await el.updateComplete;
+        expect(transport.calls('search', 'form').map(([a]) => a.service)).toEqual(['tg.x']);
+        // Both are offered as directories, the gateway selected.
+        const picked = el.shadowRoot!.querySelector<HTMLSelectElement>('#directory')!;
+        expect([...picked.options].map((o) => o.value)).toEqual(['vjud.x', 'tg.x']);
+        expect(picked.value).toBe('tg.x');
         el.remove();
     });
 });

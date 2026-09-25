@@ -7,7 +7,7 @@ import type { Store } from '../state/store.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
-import './sheets/forward.js';
+import './chat-picker.js';
 import './sheets/message-xml.js';
 
 /*

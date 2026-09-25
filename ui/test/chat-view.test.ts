@@ -448,18 +448,23 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('forwards from the sheet to the chat picked', async () => {
+    it('forwards from the picker to the chat ticked', async () => {
         const { store, overlays, frames, done } = await page();
         store.ui.open('forward', { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp });
         await overlays.updateComplete;
-        const sheet = overlays.shadowRoot!.querySelector('aim-forward-sheet')!;
+        const sheet = overlays.shadowRoot!.querySelector('aim-chat-picker')!;
         await sheet.updateComplete;
-        const targets = [...sheet.shadowRoot!.querySelectorAll('li button')];
-        expect(targets).toHaveLength(CHATS.length - 1);
-        (targets[0] as HTMLButtonElement).click();
-        expect(frames('message', 'forward')).toEqual([
-            { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: CHATS.find((c) => c.jid !== PAVEL)!.jid },
-        ]);
+        const targets = [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-row')];
+        // Saved messages first, then every chat but the one the message is in.
+        expect(targets).toHaveLength(CHATS.length);
+        expect(targets[0]!.dataset.jid).toBe(ACC);
+        expect(targets.map((b) => b.dataset.jid)).not.toContain(PAVEL);
+        const first = CHATS.find((c) => c.jid !== PAVEL)!.jid;
+        targets.find((b) => b.dataset.jid === first)!.click();
+        await sheet.updateComplete;
+        expect(frames('message', 'forward')).toEqual([]);
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.picker-action')!.click();
+        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
         expect(store.ui.state.sheets).toHaveLength(0);
         await done();
     });
