@@ -37,6 +37,17 @@
   </developer>
 
   <releases>
+    <release version="0.15.0-alpha1" date="2026-09-25">
+      <description>
+        <p>
+          Mute a chat for an hour, eight hours, a day or for good; a draft
+          follows you to your other devices; block and unblock contacts, with
+          the blocked list under Privacy; notifications arrive through the
+          deployment's push server even with the tab closed; your devices
+          carry names in the key list.
+        </p>
+      </description>
+    </release>
     <release version="0.14.1-alpha2" date="2026-09-25">
       <description>
         <p>
