@@ -37,6 +37,17 @@
   </developer>
 
   <releases>
+    <release version="0.15.1-alpha2" date="2026-09-25">
+      <description>
+        <p>
+          The conversation pane redrawn: Telegram-shaped chat rows, the
+          account rail, the Ubuntu font, a New chat button, the picker split
+          into Chats, Contacts and Rooms; smooth painting under WebKitGTK,
+          the composer focused when a chat opens, room bookmarks with Join
+          automatically, shortcuts that survive a renamed layout.
+        </p>
+      </description>
+    </release>
     <release version="0.15.0-alpha1" date="2026-09-25">
       <description>
         <p>
