@@ -58,6 +58,30 @@ describe('OmemoDevices', () => {
         expect(d.rows.map((r) => r.device)).toEqual([11, 12, 13]);
     });
 
+    it('carries each device\'s label, reads our own off the dropped row, and renames this device', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, ACC);
+        transport.answer('omemo', 'trustList', [
+            { ...ROWS[0]!, label: 'Laptop' },
+            { ...ROWS[1]!, label: 'Phone' },
+            ROWS[2]!,
+        ]);
+        transport.answer('omemo', 'own_fingerprint', FP);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        expect(d.rows.map((r) => r.label)).toEqual(['Phone', '']);
+        expect(d.ownLabelRaw).toBe('Laptop');
+        expect(d.ownLabel).toBe('Laptop');
+        // No published label: the client's name stands in.
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: ACC, trustList: [ROWS[0]!, ROWS[1]!] });
+        expect(d.ownLabelRaw).toBe('');
+        expect(d.ownLabel).toBe('another.im (Js)');
+        // The rename is optimistic and goes out as a notify.
+        d.setOwnLabel('  Desk ');
+        expect(d.ownLabel).toBe('Desk');
+        expect(transport.calls('omemo', 'setDeviceLabel')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
+    });
+
     it('sets trust per device as notifies, and "Set all" skips the ones already there', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, PEER);
@@ -192,5 +216,46 @@ describe('<aim-trust-list>', () => {
         fp.shadowRoot!.querySelector('button')!.click();
         expect(copied).toEqual([fingerprintGroups(FP).join(' ')]);
         el.remove();
+    });
+});
+
+describe('<aim-trust-list> device names', () => {
+    async function mounted(jid: string, own: boolean) {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-trust-list') as AimTrustList;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = jid;
+        el.own = own;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { transport, store, el };
+    }
+
+    it('names each device before its key, says "Unnamed device" for one without a label, and shows the id', async () => {
+        const { transport, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trustList', [{ ...ROWS[1]!, label: 'Phone' }, ROWS[2]!]);
+        await flush();
+        await el.updateComplete;
+        const names = [...el.shadowRoot!.querySelectorAll('.device .name .label')].map((n) => n.textContent?.trim());
+        expect(names).toEqual(['Phone', 'Unnamed device']);
+        const ids = [...el.shadowRoot!.querySelectorAll('.device .name .id')].map((n) => n.textContent?.trim());
+        expect(ids).toEqual(['#11', '#12']);
+    });
+
+    it('offers this device a name field with Rename that calls omemo setDeviceLabel', async () => {
+        const { transport, el } = await mounted(ACC, true);
+        transport.answer('omemo', 'trustList', [{ ...ROWS[0]!, label: '' }, ROWS[1]!]);
+        transport.answer('omemo', 'own_fingerprint', FP);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        await el.updateComplete;
+        const input = el.shadowRoot!.querySelector('input.own-label') as HTMLInputElement;
+        expect(input.value).toBe('another.im (Js)');
+        input.value = 'Desk';
+        (el.shadowRoot!.querySelector('form.own-name') as HTMLFormElement).requestSubmit();
+        await el.updateComplete;
+        expect(transport.calls('omemo', 'setDeviceLabel')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
+        expect((el.shadowRoot!.querySelector('input.own-label') as HTMLInputElement).value).toBe('Desk');
     });
 });

@@ -110,8 +110,10 @@ export class AimTrustPicker extends LitElement {
 /**
  * A set of OMEMO devices and what we make of each: `TrustList.qml`, with the
  * controller `OmemoDevicesModel` behind it (`state/omemo.ts`). One
- * fingerprint and picker per device, and "Set all" above them once there is
- * more than one to set. A compromised device -- its key changed under us --
+ * fingerprint and picker per device, each under the device's published
+ * name (OMEMO 2's label, "Unnamed device" when it has none) and its id, and
+ * "Set all" above them once there is more than one to set. The account's own
+ * row is a name field with Rename: `omemo setDeviceLabel`. A compromised device -- its key changed under us --
  * says so and has no picker: the backend pins it.
  *
  * The interface other pages use: `.store`, `.acc` and `.jid` name the
@@ -152,6 +154,43 @@ export class AimTrustList extends LitElement {
                 font-size: var(--font-size-small);
                 font-weight: 600;
                 color: var(--text-dim);
+            }
+
+            .name {
+                display: flex;
+                gap: 8px;
+                align-items: baseline;
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .name .label {
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .name .label.unnamed {
+                font-weight: 400;
+                color: var(--text-dim);
+            }
+
+            .name .id {
+                flex: 0 0 auto;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            form.own-name {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+            }
+
+            form.own-name input {
+                flex: 1 1 auto;
+                min-width: 0;
             }
 
             .compromised {
@@ -250,6 +289,10 @@ export class AimTrustList extends LitElement {
                 : nothing}
             ${d.rows.map(
                 (row) => html`<div class="device" data-device=${row.device}>
+                    <div class="name">
+                        <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
+                        <span class="id">#${row.device}</span>
+                    </div>
                     <aim-fingerprint
                         .value=${row.fingerprint}
                         .note=${row.active ? '' : t('(inactive)')}
@@ -274,12 +317,30 @@ export class AimTrustList extends LitElement {
     #own(d: OmemoDevices) {
         return html`<div class="own">
             ${d.ownFingerprint
-                ? html`<aim-fingerprint
-                      class="this-device"
-                      .value=${d.ownFingerprint}
-                      note=${t('this device')}
-                      .ui=${this.store.ui}
-                  ></aim-fingerprint>`
+                ? html`<form
+                          class="own-name"
+                          @submit=${(e: Event) => {
+                              e.preventDefault();
+                              const input = (e.currentTarget as HTMLFormElement).querySelector('input');
+                              if (input && input.value.trim()) d.setOwnLabel(input.value);
+                          }}
+                      >
+                          <input
+                              class="own-label"
+                              type="text"
+                              aria-label=${t('Device name')}
+                              placeholder=${t('Device name')}
+                              .value=${d.ownLabel}
+                          />
+                          <span class="id">#${d.ownDevice}</span>
+                          <button type="submit" class="rename">${t('Rename')}</button>
+                      </form>
+                      <aim-fingerprint
+                          class="this-device"
+                          .value=${d.ownFingerprint}
+                          note=${t('this device')}
+                          .ui=${this.store.ui}
+                      ></aim-fingerprint>`
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
             <h3>${t('Other devices')}</h3>
             <label class="check">

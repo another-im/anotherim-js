@@ -17,12 +17,13 @@ const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef01234
 function seed(acc: string, jid: string): OmemoTrust[] {
     if (jid === acc) {
         return [
-            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT },
+            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '' },
             {
                 device: 771001,
                 active: true,
                 trust: 'undecided',
                 fingerprint: '05aa11bb22cc33dd44ee55ff66007711882299aa33bb44cc55dd66ee77ff8800',
+                label: 'another.im (Qt)',
             },
             {
                 device: 771002,
@@ -38,6 +39,7 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             active: true,
             trust: 'trusted',
             fingerprint: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f',
+            label: 'Conversations on the phone',
         },
         {
             device: 993311,
@@ -80,6 +82,19 @@ mockHandler('omemo.setBlindTrust', (args, ctx) => {
     ctx.state.set(`blind:${ctx.acc}`, on);
     ctx.emit('omemo', 'BlindTrust', { acc: ctx.acc, value: on });
     return on;
+});
+
+// Renaming this device republishes the list with the new label; the account's
+// own trust list follows, as it does for real.
+mockHandler('omemo.setDeviceLabel', (args, ctx) => {
+    const rows = listFor(ctx, ctx.acc);
+    for (const r of rows) if (r.device === OWN_DEVICE) r.label = String(args.label ?? '');
+    ctx.emit('omemo', 'TrustList', {
+        acc: ctx.acc,
+        jid: ctx.acc,
+        trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
+    });
+    return null;
 });
 
 /** One device's verdict; the list comes back whole, as `<TrustList>`. */
