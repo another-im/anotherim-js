@@ -94,7 +94,10 @@ scheme no workers); in `make dev` only with `?sw`.
 1. **mod_fpush** instead of mod_push on the XMPP server
    (another-xmpp-server/ejabberd_modules/mod_fpush).
 2. **another-push-server** as a component, with a `webpush` module and a VAPID key
-   kept for good (a new key strands every subscription).
+   kept for good (a new key strands every subscription). The rig does this by
+   itself since 2026-09-25: `make another-xmpp-server DOMAIN=…` makes the key
+   once into `state*/push-server/vapid.pem` unless `FPUSH_VAPID_KEY_FILE`
+   names the operator's, and the `webpush` module is always configured.
 3. The web client on **https** (push and service workers need a secure
    context).
 
@@ -105,11 +108,18 @@ scheme no workers); in `make dev` only with `?sw`.
   but the D-Bus half has not met KUnifiedPush or ntfy yet. The AppImage cannot
   install the service file, so there a closed app is not woken (a running one
   is). macOS and Windows have no UnifiedPush.
-- **A real push service.** another-xmpp-server's xmpp rig (`RIG_KIND=xmpp`) runs
-  mod_fpush and another-push-server together, with the `webpush` module when
-  `FPUSH_VAPID_KEY_FILE` names a key, and `test-xmpp-rig.sh` checks the
-  account advertises XEP-0357; but no browser has subscribed through it and
-  received a push from its vendor's service here, so that last hop is tested
-  piecewise (the envelope vector, the RFC 8291 code) and not end to end.
+- **A real browser vendor's push service.** The whole chain up to that hop
+  runs end to end in another-xmpp-server's rig since 2026-09-25:
+  `test-xmpp-rig.sh` takes the VAPID key through the `#key` command, makes a
+  subscription in `rig/webpush-sink.py` (the vendor's end of RFC 8030 as a
+  Python fake: P-256 keys, `auth`, the device's X25519 key), enables push with
+  the node exactly as `encodeNode` writes it, and for a message to the offline
+  account checks the POST the `webpush` module sent -- the VAPID signature
+  against the command's key, `aud` and `exp`, the `aes128gcm` body opened
+  with the subscription's keys to `{v: 1, kind: alert, t}`, and `enc` opened
+  with the device key to the XEP-0357 summary naming the sender -- then a
+  rotated subscription (disable, enable) reaching the new endpoint only. What
+  no test has met is a real vendor (Mozilla, Google, Apple) and a real
+  browser's `PushManager`; the fake follows the RFCs, not their quirks.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.
