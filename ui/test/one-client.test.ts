@@ -118,17 +118,17 @@ describe('the organisation way in', () => {
         expect(welcome.shadowRoot!.querySelector('.wordmark')!.textContent).toBe('another.im');
         const card = await cardOf(shell);
         expect(ways(card)).toEqual(['jabber', 'sso']);
-        expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Sign in through your organisation');
+        expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Sign in via SSO');
         expect(card.shadowRoot!.querySelector('.register')).not.toBeNull();
         // The broker screen: the chooser names the build's broker while its address stands.
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await card.updateComplete;
-        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in through your organisation');
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in via SSO');
         const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
         expect(choice.value).toBe(edition.brokerUrl);
         expect(choice.options[0]!.textContent).toBe(brokerLabel(edition.brokerUrl));
         expect(card.shadowRoot!.querySelector('#broker')).toBeNull();
-        expect(card.shadowRoot!.querySelector('.sso-go')!.textContent!.trim()).toBe('Sign in through your organisation');
+        expect(card.shadowRoot!.querySelector('.sso-go')!.textContent!.trim()).toBe('Sign in via SSO');
         await backend.stop();
     });
 
