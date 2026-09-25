@@ -951,6 +951,7 @@
   "This browser cannot show notifications for another.im on a page that is not served over https.": "See brauser ei saa another.im-i teavitusi näidata lehel, mida ei serveerita üle https-i.",
   "This browser cannot show notifications for another.im.": "See brauser ei saa another.im-i teavitusi näidata.",
   "This build has no wallet engine.": "Sellel versioonil pole rahakoti mootorit.",
+  "This build has no wallet to answer a payment request with.": "Sellel väljalaskel pole rahakotti, millega maksetaotlusele vastata.",
   "This build offers no way to add an account here.": "See väljalase ei paku siin ühtegi viisi konto lisamiseks.",
   "This contact cannot take a call right now.": "See kontakt ei saa praegu kõnet vastu võtta.",
   "This device": "See seade",

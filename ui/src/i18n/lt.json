@@ -957,6 +957,7 @@
   "This browser cannot show notifications for another.im on a page that is not served over https.": "Ši naršyklė negali rodyti another.im pranešimų puslapyje, kuris pateikiamas ne per https.",
   "This browser cannot show notifications for another.im.": "Ši naršyklė negali rodyti another.im pranešimų.",
   "This build has no wallet engine.": "Šioje versijoje nėra piniginės variklio.",
+  "This build has no wallet to answer a payment request with.": "Šioje laidoje nėra piniginės, kuria būtų galima atsakyti į mokėjimo užklausą.",
   "This build offers no way to add an account here.": "Ši versija čia nesiūlo jokio būdo pridėti paskyrą.",
   "This contact cannot take a call right now.": "Šis kontaktas dabar negali atsiliepti.",
   "This device": "Šis įrenginys",

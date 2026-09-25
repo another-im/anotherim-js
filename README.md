@@ -43,7 +43,10 @@ Two make variables shape a build, both passed down by the superproject's
   built that way.
 - **`MODULES`**: the optional feature areas, a comma list out of `calls`,
   `wallet`, `transports`, `webxdc`, `threads`, `muc3`, `secret`,
-  `stickers`, `backup` and `lock`; **all by default**. A module
+  `stickers`, `backup` and `lock`; **unset, every one but the wallet**
+  (a stable build leaves the wallet out, the user's ruling of 2026-09-25;
+  `MODULES=all` or a list naming it builds it, and the desktop shell then
+  names the wallet engine to the backend, its `wallet` cargo feature). A module
   that is off is not registered and not bundled (`ui/src/views/features.ts`
   imports it behind the `__MODULE_<NAME>__` define vite sets from the
   list), and the shared views hide its buttons and sections (`modules` in

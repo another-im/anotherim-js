@@ -170,16 +170,18 @@ fn media_args(app: &AppHandle, args: &mut Vec<String>) {
 }
 
 /// The wallet engine's file name (WALLET.md §3.1).
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "wallet"))]
 const WALLET_ENGINE: &str = "awd.exe";
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), feature = "wallet"))]
 const WALLET_ENGINE: &str = "awd";
 
 /// `-wallet-daemon <path>` when `awd` is beside the executable or among the
 /// bundled resources; without it tacky reports no wallet and the UI hides
 /// the feature. Only the binary is named: tacky puts the engine's data
-/// under the profile's config directory itself.
-#[cfg(not(target_os = "android"))]
+/// under the profile's config directory itself. Compiled only with the
+/// `wallet` feature (`args::WALLET_MODULE`): a build whose MODULES leaves the
+/// wallet out never names the engine, whatever lies beside the executable.
+#[cfg(all(not(target_os = "android"), feature = "wallet"))]
 fn wallet_args(app: &AppHandle, args: &mut Vec<String>) {
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(WALLET_ENGINE)));
     let in_resources = app.path().resource_dir().ok().map(|d| d.join(WALLET_ENGINE));
@@ -188,8 +190,9 @@ fn wallet_args(app: &AppHandle, args: &mut Vec<String>) {
     }
 }
 
-/// An apk carries no separate executable the backend could spawn.
-#[cfg(target_os = "android")]
+/// An apk carries no separate executable the backend could spawn, and a
+/// build without the wallet module names none.
+#[cfg(not(all(not(target_os = "android"), feature = "wallet")))]
 fn wallet_args(_app: &AppHandle, _args: &mut Vec<String>) {}
 
 #[cfg(target_os = "android")]

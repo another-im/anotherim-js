@@ -954,6 +954,7 @@
   "This browser cannot show notifications for another.im on a page that is not served over https.": "Šī pārlūkprogramma nevar rādīt another.im paziņojumus lapā, kas nav atvērta caur https.",
   "This browser cannot show notifications for another.im.": "Šī pārlūkprogramma nevar rādīt another.im paziņojumus.",
   "This build has no wallet engine.": "Šai versijai nav maka dzinēja.",
+  "This build has no wallet to answer a payment request with.": "Šajā būvējumā nav maka, ar ko atbildēt uz maksājuma pieprasījumu.",
   "This build offers no way to add an account here.": "Šis būvējums šeit nepiedāvā nekādu veidu, kā pievienot kontu.",
   "This contact cannot take a call right now.": "Šis kontakts šobrīd nevar pieņemt zvanu.",
   "This device": "Šī ierīce",

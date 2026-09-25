@@ -12,7 +12,7 @@ import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
-import { payments } from '../state/payments.js';
+import { paymentRowFor } from '../state/payment-rows.js';
 import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
@@ -41,7 +41,6 @@ import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
 import './muc3-notice.js';
-import './payment-sheet.js';
 import './secret-chat-bar.js';
 import './voice-panel.js';
 import './voice-banner.js';
@@ -580,7 +579,9 @@ export class AimChatView extends LitElement {
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
-            <aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>
+            ${modules.wallet
+                ? html`<aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>`
+                : nothing}
             ${modules.secret ? html`<aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>` : nothing}
             <aim-voice-panel .store=${this.store} .acc=${this.acc} .chat=${this.chat} ?videoCalls=${this.videoCalls}></aim-voice-panel>
             <div class="feed">
@@ -774,7 +775,12 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         const m = this.#find(ts);
         if (!store || !chat || !m) return;
-        const row = payments(store).forMessage(this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
+        // The lookup is the wallet module's (`state/payment-rows.ts`); a build without it has no sheet to open.
+        if (!modules.wallet) {
+            store.ui.toast(t('This build has no wallet to answer a payment request with.'));
+            return;
+        }
+        const row = paymentRowFor(store, this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
         if (row) store.ui.open('payment', { acc: row.acc, session: row.session });
         else store.ui.toast(t('The payment request is no longer pending.'));
     }

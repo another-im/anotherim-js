@@ -1,3 +1,4 @@
+import { registerPaymentLookup } from '../state/payment-rows.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
@@ -504,3 +505,6 @@ declare global {
         'aim-payment-notice': AimPaymentNotice;
     }
 }
+
+// The chat page finds a "payment required" row's request through this, so it carries no wallet code of its own.
+registerPaymentLookup((store, acc, chat, ids) => payments(store).forMessage(acc, chat, ids));

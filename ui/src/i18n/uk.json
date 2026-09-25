@@ -957,6 +957,7 @@
   "This browser cannot show notifications for another.im on a page that is not served over https.": "Цей браузер не може показувати сповіщення another.im на сторінці, відкритій не через https.",
   "This browser cannot show notifications for another.im.": "Цей браузер не може показувати сповіщення another.im.",
   "This build has no wallet engine.": "У цій збірці немає рушія гаманця.",
+  "This build has no wallet to answer a payment request with.": "У цій збірці немає гаманця, щоб відповісти на запит оплати.",
   "This build offers no way to add an account here.": "Ця збірка не пропонує тут способу додати обліковий запис.",
   "This contact cannot take a call right now.": "Цей контакт зараз не може прийняти дзвінок.",
   "This device": "Цей пристрій",

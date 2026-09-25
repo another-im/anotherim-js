@@ -30,6 +30,12 @@ required-features = ["desktop"]
 
 [features]
 default = []
+## The wallet engine: with it the shell names `awd` to the backend
+## (`-wallet-daemon`) when the binary is beside the executable or among the
+## resources; without it -- a stable build, where MODULES leaves the wallet
+## out (the user's ruling of 2026-09-25) -- nothing of the wallet is passed
+## and the UI, built with the same MODULES, has none of it either.
+wallet = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.

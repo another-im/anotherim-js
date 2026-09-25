@@ -60,17 +60,25 @@ endif
 # your organisation: the build's SSO_BROKER_URL by default and changeable on
 # the screen); both when unset. MODULES: the optional feature areas, a comma
 # list out of calls, wallet, transports, webxdc, threads, muc3, secret,
-# stickers, backup, lock; all when unset. A module that is off is not
-# in the bundle (ui/src/views/features.ts). Both reach vite as VITE_*
-# (ui/src/edition.ts, ui/vite.config.ts), the same knobs another-im-qt's
-# CMake takes as ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
+# stickers, backup, lock. Unset, it is the default set: every module but the
+# wallet, which a stable build leaves out (the user's ruling of 2026-09-25);
+# `all` is every module. A module that is off is not in the bundle
+# (ui/src/views/features.ts), and the wallet's engine follows the same
+# switch into the shell (the `wallet` cargo feature: `-wallet-daemon` is
+# never passed without it). Both reach vite as VITE_* (ui/src/edition.ts,
+# ui/vite.config.ts), the same knobs another-im-qt's CMake takes as
+# ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
 #     make build AUTH_SOURCES=xmpp,sso MODULES=calls,muc3,backup
+#     make bundle MODULES=all                  # with the wallet
 ifneq ($(AUTH_SOURCES),)
 UIENV += VITE_AUTH_SOURCES=$(AUTH_SOURCES)
 endif
 ifneq ($(MODULES),)
 UIENV += VITE_MODULES=$(MODULES)
 endif
+comma := ,
+WALLET_ON := $(or $(filter all,$(MODULES)),$(findstring wallet,$(MODULES)))
+TAURI_FEATURES := desktop$(if $(WALLET_ON),$(comma)wallet,)
 # Where the UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
 UIDIST := $(UI)/$(UIDIST_NAME)
@@ -276,15 +284,15 @@ web-tar:
 
 ## app: build the UI, then run the desktop window (debug)
 app: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop
+	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES)
 
 ## app-release: the same, optimised
 app-release: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop --release
+	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES) --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
 bundle: build
-	cd $(TAURI) && $(CARGO) tauri build
+	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
 # Containerised builds, in the workspace's own pinned images (../docker). They
@@ -338,7 +346,7 @@ bundle-windows:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features desktop --bundles nsis
+	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES) --bundles nsis
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
 # something to cross-compile around. What is here is what that build needs and
@@ -373,7 +381,7 @@ bundle-macos:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features desktop --target $(MACOS_TARGET) --bundles app,dmg
+	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
