@@ -53,10 +53,9 @@ export const SITE = 'https://another.im';
  *   archive and its passphrase, or a plain XEP-0227 `.xml` and a passphrase
  *   to lock this device's storage with; `busy` and `restoreError` report back.
  *
- * The Estonian product draws the same screen on its gradient (the state
- * app's boot picture with our logo, docs/eesti-edition.md); the plain one on
- * the page's background. Which buttons the card shows is `AUTH_SOURCES`, not
- * the product (`edition.sources`).
+ * One screen for every build since 0.14 (docs/one-client.md): the Estonian
+ * gradient went with the edition. Which buttons the card shows is
+ * `AUTH_SOURCES` (`edition.sources`).
  */
 @customElement('aim-welcome')
 export class AimWelcome extends LitElement {
@@ -74,11 +73,6 @@ export class AimWelcome extends LitElement {
                 overflow-y: auto;
                 background: var(--background);
                 color: var(--welcome-ink);
-            }
-
-            :host([eesti]) {
-                --welcome-ink: #eeeeee;
-                background: linear-gradient(to bottom right, #014c8a, #00294c);
             }
 
             .safe {
@@ -292,8 +286,6 @@ export class AimWelcome extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     /** boot: the brand alone; signin: the card; the host takes the element down for `done`. */
     @property({ type: String, reflect: true }) phase: WelcomePhase = 'signin';
-    /** Drawn on the Estonian gradient; the product's, `edition.eesti`, unless a test says. */
-    @property({ type: Boolean, reflect: true }) eesti = edition.eesti;
 
     /** The open panel, if any: one at a time, both fold when the other opens. */
     @state() private panel: 'scan' | 'restore' | null = null;

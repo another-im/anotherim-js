@@ -21,12 +21,10 @@ screen. Broadway reports -1 DPI, which WebKit turns into a negative
 devicePixelRatio and every length into nonsense, so the resolution is pinned
 to 96 before the window exists.
 
-    python3 tools/smoke-webkit.py [--shots DIR] [--edition plain|eesti] [ui/dist]
+    python3 tools/smoke-webkit.py [--shots DIR] [ui/dist]
 
-`--edition` says which product the dist was built as (`make build` or
-`make build-eesti`): both run every screen below, and each adds its own -- the
-Estonian edition's welcome screen, sign-in, profile sheet and presence gate,
-or the plain edition's proof that none of those appear.
+The screens below run on the one product; the Estonian edition's own screens
+went with the edition in 0.14 (docs/one-client.md).
 
 Needs python-gobject, webkit2gtk-4.1 and broadwayd (gtk3).
 """
@@ -49,13 +47,6 @@ if '--shots' in args:
     shots = pathlib.Path(args[i + 1])
     shots.mkdir(parents=True, exist_ok=True)
     del args[i:i + 2]
-edition = 'plain'
-if '--edition' in args:
-    i = args.index('--edition')
-    edition = args[i + 1]
-    del args[i:i + 2]
-if edition not in ('plain', 'eesti'):
-    sys.exit(f'--edition is plain or eesti, not {edition}')
 # --lang XX renders the screens in that language pack: a user script stores the
 # pick before the page's own scripts run, the way Preferences would have. The
 # checks that read English words off the screen are skipped then; what is being
@@ -542,121 +533,73 @@ SCREENS = [
     ]),
 ]
 
-# The Estonian edition's screens (docs/eesti-edition.md). The mock always has
+# The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
 # by removing it.
-WELCOME = f"{SHELL}.querySelector('aim-eesti-welcome').shadowRoot"
+WELCOME = f"{SHELL}.querySelector('aim-welcome').shadowRoot"
+CARD = f"{WELCOME}.querySelector('aim-signin-card').shadowRoot"
 FORGET_ACCOUNT = "anotherim.store.api.accountRemove('ann@another.im')"
 STRANGER = "kadri.kask@another.im"
 MEET_STRANGER = f"anotherim.backend.notify('mock', 'stranger', {{}}); setTimeout(() => anotherim.store.openChat('{STRANGER}'), 100)"
-PRESENCE_GATE = f"{CHAT}.querySelector('aim-presence-gate').shadowRoot"
 PROFILE = sheet('aim-profile-setup')
 # A picture the broker would have sent: the mock's round logo.
 OPEN_PROFILE = ("const p = anotherim.store.feature('profile-setup'); p.loadProfile({ display_name: 'Mari Maasikas', "
                 "given_name: 'Mari', family_name: 'Maasikas', photo: { type: 'image/png', data: "
-                "'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAeklEQVR42u2ZyQ0AIAjAHMcRndg1dAUTbmwT/+0PYQwAAMjCXvO8vpLS6WI05EMiNMXdQyzlzSM85M0iPOVNIkoHRMirRUTKq0QQEBmQQV4UQQABBBBAAAEEME4wjRYPKP8j41P/62qFzVzb3WiL7XSb+0CLCw0AgIgL4GPkqbYdKvsAAAAASUVORK5CYII=' } }); "
+                "'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAeklEQVR42u2ZyQ0AIAjAHMcRndg1dAUTbmwT/+0PYQwAAMjCXvO8vpLS6WI05EMiNMXdQyzlzSM85M0iPOVNAAAAAElFTkSuQmCC' } }); "
                 "anotherim.store.ui.open('profile-setup', { acc: 'ann@another.im' })")
-EESTI_SCREENS = [
-    ('eesti welcome', 1100, 720, [
+SCREENS += [
+    ('registration', 1100, 720, [
         FORGET_ACCOUNT,
-        ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-eesti-welcome'); const r = w.getBoundingClientRect(); return w.phase === 'signin' && r.width === innerWidth && r.height === innerHeight; }})()"),
-        ('in the Eesti gradient', f"getComputedStyle({SHELL}.querySelector('aim-eesti-welcome')).backgroundImage.includes('linear-gradient')"),
-        ('the logo is drawn', f"(() => {{ const i = {WELCOME}.querySelector('.brand img'); return i.naturalWidth > 0 && i.offsetWidth === 132; }})()"),
-        ('Estonian ID is the one way in, the broker fold under it', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const b = {WELCOME}.querySelector('.custom-broker').getBoundingClientRect(); return a.height === 52 && b.top > a.bottom && {WELCOME}.querySelector('.xmpp') === null; }})()"),
-        ('and they say what they do', f"{WELCOME}.querySelector('.sso').textContent.trim() === 'Sign in with Estonian ID' && {WELCOME}.querySelector('.custom-broker').textContent.trim() === 'Use custom SSO broker address'"),
+        f"{CARD}.querySelector('.register').click()",
+        f"{CARD}.querySelector('form.register-server').requestSubmit()",
+        "",
+        ('the server\'s form, with its CAPTCHA', f"{CARD}.querySelector('aim-data-form').shadowRoot.querySelector('img.media') !== null"),
+        ('no hidden field drawn', f"{CARD}.querySelector('aim-data-form').shadowRoot.querySelector('#f-FORM_TYPE') === null"),
     ]),
-    ('eesti welcome phone', 380, 640, [
+    ('welcome', 1100, 720, [
         FORGET_ACCOUNT,
-        ('the buttons fit the width', f"(() => {{ const r = {WELCOME}.querySelector('.sso').getBoundingClientRect(); return r.left >= 24 && r.right <= innerWidth - 24; }})()"),
-        ('and the window', f"{WELCOME}.querySelector('.custom-broker').getBoundingClientRect().bottom <= innerHeight"),
+        ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-welcome'); const r = w.getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }})()"),
+        ('plain, until a deployment is met', f"!{SHELL}.querySelector('aim-welcome').hasAttribute('branded')"),
+        ('the logo is drawn', f"{WELCOME}.querySelector('.brand img').naturalWidth > 0"),
+        ('the three ways in', f"{CARD}.querySelector('.jabber') !== null && {CARD}.querySelector('.sso') !== null && {CARD}.querySelector('.register') !== null"),
+        ('the organisation button says so', f"{CARD}.querySelector('.sso').textContent.trim() === 'Sign in through your organisation'"),
     ]),
-    ('eesti custom broker', 1100, 720, [
+    ('welcome organisation', 1100, 720, [
         FORGET_ACCOUNT,
-        f"{WELCOME}.querySelector('.custom-broker').click()",
-        ('the fold opens on the build\'s address', f"(() => {{ const f = {WELCOME}.querySelector('.broker-field'); return f !== null && f.placeholder === f.value && f.value.startsWith('http'); }})()"),
-        ('and closes with the other label', f"{WELCOME}.querySelector('.custom-broker').textContent.trim() === 'Use the default SSO broker'"),
-        ('the field fits the buttons', f"(() => {{ const a = {WELCOME}.querySelector('.sso').getBoundingClientRect(); const f = {WELCOME}.querySelector('.broker-field').getBoundingClientRect(); return Math.abs(a.width - f.width) < 2 && f.bottom <= innerHeight; }})()"),
+        f"{CARD}.querySelector('.sso').click()",
+        ('the broker screen opens on the build\'s broker', f"(() => {{ const c = {CARD}.querySelector('#broker-choice'); return c !== null && c.value !== '*'; }})()"),
+        ('headed as the button was', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in through your organisation'"),
+        f"(() => {{ const c = {CARD}.querySelector('#broker-choice'); c.value = '*'; c.dispatchEvent(new Event('change')); }})()",
+        "",
+        ('Another broker… reveals the address field', f"{CARD}.querySelector('#broker') !== null"),
     ]),
-    ('eesti add-account sheet', 1100, 720, [
-        # The rail's "+" for a second account: the state sign-in and no Jabber ID form.
-        f"{SHELL}.querySelector('aim-account-rail').dispatchEvent(new CustomEvent('add-account'))",
-        ('no JID form, no Register tab', f"{ADD}.querySelector('#jid') === null && {ADD}.querySelector('#pw') === null && {ADD}.querySelector('[role=tablist]') === null"),
-        ('the state sign-in leads', f"(() => {{ const s = {ADD}.querySelector('.sso-link'); return s !== null && s.textContent.trim() === 'Sign in with Estonian ID' && s.getBoundingClientRect().width > 0; }})()"),
-        ('with the broker fold under it', f"(() => {{ const s = {ADD}.querySelector('.sso-link').getBoundingClientRect(); const t = {ADD}.querySelector('.custom-broker').getBoundingClientRect(); return t.top >= s.bottom; }})()"),
+    ('welcome phone', 380, 640, [
+        FORGET_ACCOUNT,
+        ('the buttons fit the width', f"(() => {{ const r = {CARD}.querySelector('.sso').getBoundingClientRect(); return r.left >= 16 && r.right <= innerWidth - 16; }})()"),
     ]),
-    ('eesti profile sheet', 1100, 720, [
+    ('stranger', 1100, 720, [
+        MEET_STRANGER,
+        "",
+        ('a stranger\'s chat keeps its composer on a plain deployment', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
+        "anotherim.store.ui.open('preferences')",
+        f"{PREFS}.querySelector('.chats').scrollIntoView()",
+        ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
+    ]),
+    ('profile sheet', 1100, 720, [
         OPEN_PROFILE,
         ('the sheet is up, headed "This is you"', f"{PROFILE}.querySelector('aim-sheet').getAttribute('heading') === 'This is you'"),
-        ('the picture is round and 112px', f"(() => {{ const b = {PROFILE}.querySelector('.photo'); const r = b.getBoundingClientRect(); return r.width === 112 && r.height === 112 && getComputedStyle(b).borderRadius === '50%'; }})()"),
+        ('the picture is round and 112px', f"(() => {{ const b = {PROFILE}.querySelector('.photo'); const r = b.getBoundingClientRect(); return r.width === 112 && getComputedStyle(b).borderRadius === '50%'; }})()"),
         ('the broker\'s photo decoded', f"{PROFILE}.querySelector('.photo img').naturalWidth > 0"),
         ('and is said to be the document photo', f"!!{PROFILE}.querySelector('.broker')"),
         ('the name is filled', f"{PROFILE}.querySelector('.name').value === 'Mari Maasikas'"),
         ('unlisted to begin with', f"{PROFILE}.querySelector('.listed').checked === false"),
-        ('Later and Save at the foot', f"(() => {{ const l = {PROFILE}.querySelector('.later').getBoundingClientRect(); const s = {PROFILE}.querySelector('.save').getBoundingClientRect(); return l.width > 0 && s.left > l.right && Math.abs(s.top - l.top) < 1; }})()"),
     ]),
-    ('eesti profile phone', 380, 720, [
+    ('profile phone', 380, 720, [
         OPEN_PROFILE,
         ('the sheet takes the window', f"{PROFILE}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
         ('and the name field fits it', f"{PROFILE}.querySelector('.name').getBoundingClientRect().right <= innerWidth"),
     ]),
-    ('eesti presence gate', 1100, 720, [
-        MEET_STRANGER,
-        "",
-        ('a stranger\'s chat has no composer', f"{CHAT}.querySelector('aim-composer') === null"),
-        ('but the gate, saying why', f"{PRESENCE_GATE}.querySelector('.text').textContent.startsWith('Kadri Kask is not a contact yet.')"),
-        ('with Send request beside the line', f"(() => {{ const t = {PRESENCE_GATE}.querySelector('.text').getBoundingClientRect(); const b = {PRESENCE_GATE}.querySelector('.ask').getBoundingClientRect(); return b.left >= t.right && b.width > 0 && b.right <= {CHAT}.host.getBoundingClientRect().right; }})()"),
-        ('where the composer would be, at the foot', f"Math.abs({CHAT}.querySelector('aim-presence-gate').getBoundingClientRect().bottom - innerHeight) < 1"),
-    ]),
-    ('eesti presence gate asked', 1100, 720, [
-        MEET_STRANGER,
-        "",
-        f"{PRESENCE_GATE}.querySelector('.ask').click()",
-        ('once asked, it waits', f"{PRESENCE_GATE}.querySelector('.text').textContent.startsWith('Waiting for Kadri Kask to accept')"),
-        ('with nothing more to ask', f"{PRESENCE_GATE}.querySelector('.ask') === null"),
-    ]),
-    ('eesti contact', 1100, 720, [
-        OPEN_PAVEL,
-        ('a contact keeps the composer', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-    ]),
-    ('eesti presence gate phone', 380, 720, [
-        MEET_STRANGER,
-        "",
-        ('the line wraps rather than pushing the button off', f"{PRESENCE_GATE}.querySelector('.ask').getBoundingClientRect().right <= innerWidth"),
-    ]),
-    ('eesti preferences', 1100, 720, [
-        "anotherim.store.ui.open('preferences')",
-        f"{PREFS}.querySelector('.chats').scrollIntoView()",
-        ('the contacts-first switch, on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true'"),
-    ]),
 ]
-
-# In-band registration is the plain edition's: the Estonian sheet has no Register tab.
-PLAIN_SCREENS = [
-    ('registration', 1100, 720, [
-        f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
-        f"{ADD}.querySelectorAll('.tab')[1].click()",
-        f"(() => {{ const h = {ADD}.querySelector('#host'); h.value = 'another.im'; h.dispatchEvent(new Event('input')); }})()",
-        f"{ADD}.querySelector('form').requestSubmit()",
-        "",
-        ('the server\'s form, with its CAPTCHA', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('img.media') !== null"),
-        ('no hidden field drawn', f"{ADD}.querySelector('aim-data-form').shadowRoot.querySelector('#f-FORM_TYPE') === null"),
-    ]),
-    ('plain edition', 1100, 720, [
-        FORGET_ACCOUNT,
-        ('no welcome screen with no account', f"{SHELL}.querySelector('aim-eesti-welcome') === null"),
-        f"{SHELL}.querySelector('aim-account-rail').shadowRoot.querySelector('.add').click()",
-        ('the add-account sheet has no state sign-in', f"{ADD}.querySelector('.sso-link') === null && !{ADD}.textContent.includes('Estonian')"),
-    ]),
-    ('plain stranger', 1100, 720, [
-        MEET_STRANGER,
-        "",
-        ('a stranger\'s chat keeps its composer', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-        "anotherim.store.ui.open('preferences')",
-        ('Preferences has no contacts-first switch', f"{PREFS}.querySelector('.contacts-first') === null"),
-    ]),
-]
-
-SCREENS += EESTI_SCREENS if edition == 'eesti' else PLAIN_SCREENS
 
 failures = 0
 

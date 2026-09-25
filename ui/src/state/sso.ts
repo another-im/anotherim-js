@@ -283,7 +283,7 @@ export const CALLBACK_PARAM = 'sso';
 /**
  * A browser tab is its own redirect URI: this page, with `?sso=callback`.
  * The exact string has to be registered with the broker, which is what
- * docs/eesti-edition.md tells a deployment. sessionStorage, not
+ * docs/one-client.md tells a deployment. sessionStorage, not
  * localStorage: the trip is one tab's, and a verifier has no business
  * outliving it.
  */

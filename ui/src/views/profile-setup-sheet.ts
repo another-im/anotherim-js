@@ -1,13 +1,13 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Store } from '../../state/store.js';
-import { encodeAvatar } from '../../state/account-settings.js';
-import { profileSetup, type ProfileSetup } from '../../state/profile-setup.js';
-import { registerSheet } from '../sheets/registry.js';
-import { sharedStyles } from '../shared-styles.js';
-import { t } from '../../i18n/index.js';
-import { formStyles } from '../form-styles.js';
-import '../sheet.js';
+import type { Store } from '../state/store.js';
+import { encodeAvatar } from '../state/account-settings.js';
+import { profileSetup, type ProfileSetup } from '../state/profile-setup.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { t } from '../i18n/index.js';
+import { formStyles } from './form-styles.js';
+import './sheet.js';
 
 /**
  * After a state sign-in: this is you. `ProfileSetupSheet.qml`. The name is

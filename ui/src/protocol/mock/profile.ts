@@ -1,14 +1,13 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
-import { edition } from '../../edition.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
 
 /*
- * The Estonian edition's corner of the mock: the frames the profile screen
- * writes (`vcard get/setName/clearName`, `nick publish`; `avatar publish` is
- * the accounts mock's), and a stranger to meet the contacts-first gate. The
- * broker is not the backend, so it is not here: `make dev-eesti`
+ * The profile screen's and the contacts-first gate's corner of the mock: the
+ * frames the profile screen writes (`vcard get/setName/clearName`, `nick
+ * publish`; `avatar publish` is the accounts mock's), and a stranger to meet
+ * the gate. The broker is not the backend, so it is not here: `make dev`
  * signs in through `mock/sso-broker.ts`, which the Vite server answers.
  */
 
@@ -84,8 +83,6 @@ mockHandler('mock.stranger', (_args, ctx) => {
     return null;
 });
 
-// In `make dev` of the edition the stranger is simply there; a built page
-// (the smoke test's) asks for them, so the plain screens keep their three rows.
-mockStartup((ctx) => {
-    if (edition.eesti && import.meta.env.DEV) addStranger(ctx);
-});
+// A built page (the smoke test's) asks for the stranger, so the screens keep
+// their three rows; `make dev` has nothing extra either.
+mockStartup(() => undefined);

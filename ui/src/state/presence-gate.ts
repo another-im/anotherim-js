@@ -1,7 +1,6 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
-import { edition } from '../edition.js';
 
 /**
  * Presence first, messages after (another-im-qt docs/discovery.md): where the
@@ -10,8 +9,9 @@ import { edition } from '../edition.js';
  * only the request to send or the wait for its answer. `ChatPage.qml`'s
  * `presenceGate`, and `ChatModel::strangerBounced` for the bounce.
  *
- * The Estonian edition's, and drawn only there (`views/eesti/presence-gate.ts`
- * registers it); the plain client keeps its composer whatever the roster says.
+ * Drawn by `views/contacts-first.ts` when the preference is on; off unless
+ * set, so a client keeps its composer whatever the roster says until someone
+ * asks for the gate (Preferences, "Ask to be a contact before messaging").
  */
 
 /** `open`: the composer. The others are the three lines the gate can say. */
@@ -21,13 +21,12 @@ export type GateState = 'open' | 'ask' | 'waiting' | 'bounced';
 export const CONTACTS_FIRST = 'contacts_first';
 
 /**
- * Whether the chat page asks first. On by default in the Estonian edition,
- * off in the plain one, and a stored value overrides either: "" was never
- * written, "0" is off, anything else on (`AppSettings::applyValue`).
+ * Whether the chat page asks first: off until set ("" was never written),
+ * "0" is off, anything else on (`AppSettings::applyValue`).
  */
 export function contactsFirst(store: Store): boolean {
     const v = store.settings.get(CONTACTS_FIRST, '');
-    return v === '' ? edition.eesti : v !== '0';
+    return v !== '' && v !== '0';
 }
 
 /**

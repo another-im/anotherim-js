@@ -20,13 +20,13 @@ in-page   libtacky.a   Tacky under Emscripten
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
-| Estonian edition | **built.** `make build-eesti` (and `web-eesti`, `app-eesti`, `bundle-eesti`; never built unless named): a preset of the universal build -- the state's broker as `SSO_BROKER_URL` and `AUTH_SOURCES=sso`, so the welcome card has *Log in with SSO broker* alone (the broker changeable on the screen) -- a loopback redirect in the desktop shell, the page as its own redirect in a browser -- the welcome screen, the profile screen, the contacts-first gate; tested against a stand-in broker, not a real one. [docs/eesti-edition.md](docs/eesti-edition.md) |
+| One client | **since 0.14.** The Estonian edition is gone: the organisation sign-in is one of every build's buttons, the profile screen and the contacts-first preference are everyone's, and a build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=…`. [docs/one-client.md](docs/one-client.md)
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the Rust session and storage crates — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 
 ## Build-time knobs: `AUTH_SOURCES` and `MODULES`
 
 Two make variables shape a build, both passed down by the superproject's
-`make another-im-js` / `another-im-js-eesti` and read by vite as `VITE_*`
+`make another-im-js` and read by vite as `VITE_*`
 (`ui/src/edition.ts`; another-im-qt takes the same two as CMake's
 `ANOTHER_QT_AUTH_SOURCES` and `ANOTHER_QT_MODULES`), since 2026-09-25:
 
@@ -35,14 +35,15 @@ Two make variables shape a build, both passed down by the superproject's
   list of `xmpp` (*Log in with Jabber* and *Create an account*: a username
   on a chosen server -- `another.im` by default, *Another server…* for any
   other -- a password, the in-band registration, the device-link code) and
-  `sso` (*Log in with SSO broker*: the sign-in through the build's broker,
-  `SSO_BROKER_URL`, with *Another broker…* on the screen the way the Jabber
-  screen chooses its server). **Both by default in every build.** The
-  Estonian product is `AUTH_SOURCES=sso` with the state's broker; there are
-  no `-eesti`-only screens any more, the `-eesti` targets are that preset.
+  `sso` (*Sign in through your organisation*: the sign-in through the
+  build's broker, `SSO_BROKER_URL`, with *Another broker…* on the screen the
+  way the Jabber screen chooses its server). **Both by default in every
+  build.** A locked-down build for one deployment is `AUTH_SOURCES=sso
+  SSO_BROKER_URL=https://sso.example.ee`; nothing on the release page is
+  built that way.
 - **`MODULES`**: the optional feature areas, a comma list out of `calls`,
   `wallet`, `transports`, `webxdc`, `threads`, `muc3`, `secret`,
-  `stickers`, `backup`, `lock` and `eesti`; **all by default**. A module
+  `stickers`, `backup` and `lock`; **all by default**. A module
   that is off is not registered and not bundled (`ui/src/views/features.ts`
   imports it behind the `__MODULE_<NAME>__` define vite sets from the
   list), and the shared views hide its buttons and sections (`modules` in
@@ -533,8 +534,7 @@ inspection.
    another-im-qt calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
    and since 2026-09-23 it has the Qt client's features, item by item, in
    [docs/porting-from-qt.md](docs/porting-from-qt.md); what is not there is
-   listed there too (pop-out windows, Ctrl+N/Ctrl+Tab, and the Estonian
-   edition's screens, which are on the `eesti-edition` branch).
+   listed there too (pop-out windows, Ctrl+N/Ctrl+Tab).
 8. **The Tauri shell.** Not in the original plan; added 2026-09-18 once the
    desktop app was decided. **Done**: it links `libtacky.a`, starts a real
    interpreter, and answers `["account","list",{},1]` with `["result",1,[]]`.

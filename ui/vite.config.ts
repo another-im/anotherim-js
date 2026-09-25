@@ -112,9 +112,9 @@ function mockUploadHost(): Plugin {
 }
 
 /**
- * A broker for `make dev-eesti`, and nothing else: the two endpoints
- * of the SSO contract at `/mock-sso/`, which the edition's dev default points
- * at (`src/edition.ts`). The state sign-in is a page round trip -- the tab
+ * A broker for `make dev`, and nothing else: the two endpoints of the SSO
+ * contract at `/mock-sso/`, which the dev default of `src/edition.ts` points
+ * at. The organisation sign-in is a page round trip -- the tab
  * leaves for the broker and comes back to itself -- so the stand-in has to be
  * an HTTP server the tab can leave for, not a handler in the mock backend;
  * `src/protocol/mock/sso-broker.ts` says why at more length. Dev only, like
@@ -165,7 +165,7 @@ function mockSsoBroker(): Plugin {
  * `if (__MODULE_WALLET__) await import('./wallet.js')` is either the import
  * or nothing, and the bundle has no wallet in it when it is off.
  */
-const ALL_MODULES = ['calls', 'wallet', 'transports', 'webxdc', 'threads', 'muc3', 'secret', 'stickers', 'backup', 'lock', 'eesti'];
+const ALL_MODULES = ['calls', 'wallet', 'transports', 'webxdc', 'threads', 'muc3', 'secret', 'stickers', 'backup', 'lock'];
 function moduleDefines(value: string | undefined): Record<string, string> {
     const text = (value ?? '').trim();
     const wanted =

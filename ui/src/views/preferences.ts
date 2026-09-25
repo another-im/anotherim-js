@@ -33,7 +33,7 @@ import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLangua
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
-import { edition, modules } from '../edition.js';
+import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { shortcut } from './shortcuts.js';
 import { sharedStyles } from './shared-styles.js';
@@ -378,20 +378,17 @@ export class AimPreferences extends LitElement {
                 cls: 'notifications',
                 onClick: () => this.store.ui.open('notifications'),
             }),
-            // The Estonian edition's contacts-first switch, `AppSettingsPage.qml`'s
-            // `contactsFirstBox`: on by default there, and what `presence-gate.ts`
-            // reads. The plain edition keeps its composer and shows no switch.
-            edition.eesti
-                ? toggleRow({
-                      title: t('Ask to be a contact before messaging'),
-                      subtitle: t(
-                          'A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.',
-                      ),
-                      checked: contactsFirst(this.store),
-                      cls: 'contacts-first',
-                      onChange: (on) => this.store.settings.set(CONTACTS_FIRST, on ? '1' : '0'),
-                  })
-                : nothing,
+            // The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
+            // what `presence-gate.ts` reads; unset, the deployment's default.
+            toggleRow({
+                title: t('Ask to be a contact before messaging'),
+                subtitle: t(
+                    'A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.',
+                ),
+                checked: contactsFirst(this.store),
+                cls: 'contacts-first',
+                onChange: (on) => this.store.settings.set(CONTACTS_FIRST, on ? '1' : '0'),
+            }),
         ]);
     }
 

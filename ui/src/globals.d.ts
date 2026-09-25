@@ -17,4 +17,3 @@ declare const __MODULE_SECRET__: boolean;
 declare const __MODULE_STICKERS__: boolean;
 declare const __MODULE_BACKUP__: boolean;
 declare const __MODULE_LOCK__: boolean;
-declare const __MODULE_EESTI__: boolean;

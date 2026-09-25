@@ -29,7 +29,7 @@ written side by side:
 | shortcuts | `shortcut('Ctrl+F', fn)` in `views/shortcuts.ts` | window-wide keys; return `false` to pass |
 | window layers | `registerShellLayer(fn)` in `views/shell-layers.ts` | something over the whole shell, storage gate included (the Estonian welcome screen); `null` draws nothing |
 | composer gates | `registerComposerGate(fn)` in `views/composer-gates.ts` | a template in a chat's composer's place (`ChatPage.qml`'s `presenceGate`); `null` keeps the composer |
-| editions | `edition.eesti` from `edition.ts` | asked when drawing or acting, never at import, so one bundle serves a test of either product |
+| editions | none since 0.14 (docs/one-client.md): one client, `AUTH_SOURCES` and `SSO_BROKER_URL` as build knobs | asked when drawing or acting, never at import, so one bundle serves a test of either product |
 | icons | `icon(name)` from `views/icon.ts` | the Qt client's Material paths; add one in `Icons.qml`, run `tools/icons-from-qml.py` |
 | avatars | `<aim-avatar .acc .jid .name>` | finds its own picture |
 | mock backend | `mockHandler('module.method', fn)` in `protocol/mock/<feature>.ts` | answers the feature's methods in `make dev` and the view tests |
@@ -202,7 +202,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `POST <broker>/v1/token {grant_type:authorization_code, client_id, code, code_verifier, redirect_uri}`
   - Default broker: `https://sso.gosplan.ee`.
 - **JS:** missing. In a browser this would need a redirect page rather than a loopback listener.
-- **Status:** done, Estonian edition only (the `-eesti` make targets; [eesti-edition.md](eesti-edition.md)). `state/sso.ts` is `SsoLogin.cpp`: S256, the authorize URL in Qt's parameter order, the redirect checked against our state, the token body field for field, `error_description` verbatim, a non-`password` credential refused. The redirect is the host's: the desktop shell listens on 127.0.0.1 (`src-tauri/src/sso.rs` over `src/loopback.rs`) and does the token POST itself, since the broker sends no CORS headers; a browser tab is its own redirect URI (`<page>?sso=callback`), the verifier in sessionStorage across the trip, which a deployment must register with the broker and allow CORS for. The welcome screen (`views/eesti/welcome.ts`) and the add-account sheet, which in this edition shows the state sign-in alone, start it; `views/eesti/index.ts` adds and enables the account and offers D6. `client_id` is `another-im-qt` unless `VITE_SSO_CLIENT_ID` says otherwise, `sso_websocket_url` gives a browser account its endpoint. `make dev-eesti` signs in through a stand-in broker (`protocol/mock/sso-broker.ts`).
+- **Status:** done, for every broker sign-in since 0.14 ([one-client.md](one-client.md); the `-eesti` targets are gone). `state/sso.ts` is `SsoLogin.cpp`: S256, the authorize URL in Qt's parameter order, the redirect checked against our state, the token body field for field, `error_description` verbatim, a non-`password` credential refused. The redirect is the host's: the desktop shell listens on 127.0.0.1 (`src-tauri/src/sso.rs` over `src/loopback.rs`) and does the token POST itself, since the broker sends no CORS headers; a browser tab is its own redirect URI (`<page>?sso=callback`), the verifier in sessionStorage across the trip, which a deployment must register with the broker and allow CORS for. The welcome screen (`views/eesti/welcome.ts`) and the add-account sheet, which in this edition shows the state sign-in alone, start it; `views/eesti/index.ts` adds and enables the account and offers D6. `client_id` is `another-im-qt` unless `VITE_SSO_CLIENT_ID` says otherwise, `sso_websocket_url` gives a browser account its endpoint. `make dev-eesti` signs in through a stand-in broker (`protocol/mock/sso-broker.ts`).
 
 ### A8. Account rail actions — size S
 - **Qt behaviour:**
@@ -491,7 +491,7 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Frames:** `roster add {acc, jid, name?}`.
 - **Qt files:** `ChatPage.qml` (`presenceGate`).
 - **JS:** missing (edition-specific).
-- **Status:** done, Estonian edition only. Qt made it a setting in a67918f: `contacts_first` (`AppSettings`), on by default in the edition, with "Ask to be a contact before messaging" in Preferences; and a `policy-violation` bounce on the newest decisive outgoing row (`ChatModel::strangerBounced`) asks even with the setting off. `state/presence-gate.ts` has the rule and the three lines; `views/eesti/index.ts` registers it through `views/composer-gates.ts`, which `chat-view.ts` asks before drawing `<aim-composer>`; `<aim-presence-gate>` sends `roster add {acc, jid, name?}`. Unlike Qt, the plain edition has no gate at all, bounce included.
+- **Status:** done, core since 0.14 (off until set, [one-client.md](one-client.md)). Qt made it a setting in a67918f: `contacts_first` (`AppSettings`), on by default in the edition, with "Ask to be a contact before messaging" in Preferences; and a `policy-violation` bounce on the newest decisive outgoing row (`ChatModel::strangerBounced`) asks even with the setting off. `state/presence-gate.ts` has the rule and the three lines; `views/eesti/index.ts` registers it through `views/composer-gates.ts`, which `chat-view.ts` asks before drawing `<aim-composer>`; `<aim-presence-gate>` sends `roster add {acc, jid, name?}`. Unlike Qt, the plain edition has no gate at all, bounce included.
 
 ### C19. Call notices in the chat — size S
 - **Qt behaviour:** a call that fails to start shows a dismissible banner in that chat (the start error, or "Microphone access is off"), which disappears after 6 s.
@@ -575,7 +575,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - If a name is set: `nick publish {acc, nick}`.
   - If a photo is set: `avatar publish {acc, data:<b64>, type}`.
 - **JS:** missing.
-- **Status:** done, Estonian edition only, as sheet kind `profile-setup` `{acc}` (`views/eesti/profile-setup-sheet.ts`, `state/profile-setup.ts`). Offered once per account, as Qt since a67918f: `begin` asks `setting get {acc, key:"profile_answered"}` and `vcard get {acc}` (a published FN prefills "listed", else it starts unlisted), and a Save whose every request answered writes `setting set {acc, key:"profile_answered", value:"1"}`. A picked picture goes through `encodeAvatar` and is published as `{data, type:"image/png"}`, the broker's as it came.
+- **Status:** done, core since 0.14 (offered after every broker sign-in, once per account), as sheet kind `profile-setup` `{acc}` (`views/profile-setup-sheet.ts`; was `views/eesti/profile-setup-sheet.ts`, `state/profile-setup.ts`). Offered once per account, as Qt since a67918f: `begin` asks `setting get {acc, key:"profile_answered"}` and `vcard get {acc}` (a published FN prefills "listed", else it starts unlisted), and a Save whose every request answered writes `setting set {acc, key:"profile_answered", value:"1"}`. A picked picture goes through `encodeAvatar` and is published as `{data, type:"image/png"}`, the broker's as it came.
 
 ### D7. Roster management (rename and remove contact) — covered by B1.
 

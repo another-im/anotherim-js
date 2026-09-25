@@ -25,7 +25,6 @@ const BROKER = 'https://sso.example.ee';
 const saved = { ...edition };
 
 beforeEach(() => {
-    edition.eesti = true;
     edition.brokerUrl = BROKER;
     edition.clientId = 'another-im-qt';
 });

@@ -1,4 +1,4 @@
-import { edition, modules } from '../edition.js';
+import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import { ssoLogin, type SsoAccount } from '../state/sso.js';
@@ -6,12 +6,12 @@ import { profileSetup } from '../state/profile-setup.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 
 /*
- * What a broker sign-in ends in, for every build that has one (`eesti` or
- * `sso` in AUTH_SOURCES, `edition.auth.sso`): the account the broker handed
- * back is added and signed in as any other, as `AppController` does with
- * `m_accounts.add`. Until 2026-09-25 this lived in the Estonian module; a
- * build with the account-provider sign-in and no Estonian module needs it
- * too, so it is core.
+ * What a broker sign-in ends in, for every build that has one (`sso` in
+ * AUTH_SOURCES, `edition.auth.sso`): the account the broker handed back is
+ * added and signed in as any other, as `AppController` does with
+ * `m_accounts.add`, and the profile screen follows (once per account).
+ * Until 2026-09-25 this lived in the Estonian module; since 0.14 there is
+ * one client and the screen is every broker sign-in's (docs/one-client.md).
  */
 onStoreOpen((store) => {
     if (!edition.auth.sso) return;
@@ -28,10 +28,7 @@ function wire(store: Store): void {
     store.feature('sso-wiring', () => {
         const sso = ssoLogin(store);
         sso.onSignedIn((account) => signedIn(store, account));
-        if (modules.eesti) {
-            // The profile screen after a state sign-in is the Estonian module's sheet.
-            profileSetup(store).onOffered((acc) => store.ui.open('profile-setup', { acc }));
-        }
+        profileSetup(store).onOffered((acc) => store.ui.open('profile-setup', { acc }));
         return true;
     });
 }
@@ -40,7 +37,7 @@ function wire(store: Store): void {
  * The credential type is checked so a broker that moves to bearer tokens
  * before the session speaks them is refused here rather than stored as a
  * password. Then the profile screen, if this account has not answered it
- * before and the build has it.
+ * before.
  */
 function signedIn(store: Store, account: SsoAccount): void {
     const sso = ssoLogin(store);
@@ -51,5 +48,5 @@ function signedIn(store: Store, account: SsoAccount): void {
     // A browser account has no TCP to dial, so it is given the WebSocket
     // this deployment names; the desktop connects to the domain as Qt does.
     store.signIn(account.jid, account.secret, TauriTransport.available() ? '' : sso.websocketUrl);
-    if (modules.eesti) void profileSetup(store).begin(account.jid, account.profile);
+    void profileSetup(store).begin(account.jid, account.profile);
 }

@@ -25,32 +25,15 @@ WORKER := worker
 WEBDIST  := dist/web
 WEBPORT  ?= 8000
 
-# Two products out of one tree, chosen by target -- another-im-qt's
-# ANOTHER_QT_ESTONIAN, which its build.mk turns into `another-im-qt` and
-# `another-im-eesti`. Every target below builds the plain client (a Jabber ID
-# and a password); the same name with `-eesti` builds the Estonian edition
-# (the state sign-in through the SSO broker as the only way in, the Eesti
-# welcome screen, the profile screen and the contacts-first gate;
-# docs/eesti-edition.md). Nothing builds the Estonian edition unless asked:
-#
-#     make build-eesti        make web-eesti         make dev-eesti
-#     make app-eesti          make bundle-eesti      make bundle-macos-eesti
-#     make webkit-smoke-eesti make web-tar-eesti
-#
-# The two editions keep apart on disk -- ui/dist and ui/dist-eesti, dist/web
-# and dist/web-eesti -- so one can be built after the other without a clean.
-# EDITION is the switch the -eesti targets set for the recursive make; the UI
-# reads it as VITE_EDITION (ui/src/edition.ts). SSO_BROKER_URL, SSO_CLIENT_ID
-# and SSO_WEBSOCKET_URL, when set, are passed on the same way (VITE_SSO_*), and
-# AUTH_PASSWORD, AUTH_MODERN and AUTH_SSO choose the ways in (below).
-# The desktop product is the base Tauri config with src-tauri/tauri.eesti.conf.json
-# merged over it: its own name, identifier, binary, UI tree and D-Bus service,
-# so the two install side by side.
-EDITION ?= plain
-ifeq ($(filter $(EDITION),plain eesti),)
-$(error EDITION must be plain or eesti, not "$(EDITION)")
-endif
-UIENV := VITE_EDITION=$(EDITION)
+# One product out of one tree since 0.14 (docs/one-client.md, the
+# superproject's ONE-CLIENT.md): the Estonian edition -- `make build-eesti`
+# and friends, EDITION=eesti, VITE_EDITION, tauri.eesti.conf.json -- is gone.
+# What it was is a build of this one client: AUTH_SOURCES=sso with the
+# state's SSO_BROKER_URL. SSO_BROKER_URL, SSO_CLIENT_ID and SSO_WEBSOCKET_URL,
+# when set, reach vite as VITE_SSO_*; AUTH_PASSWORD, AUTH_MODERN and AUTH_SSO
+# choose the ways in, AUTH_SOURCES and MODULES the buttons and the features
+# (below).
+UIENV :=
 ifneq ($(SSO_BROKER_URL),)
 UIENV += VITE_SSO_BROKER_URL=$(SSO_BROKER_URL)
 endif
@@ -60,11 +43,9 @@ endif
 ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
 endif
-# Which ways in the build offers, each 1 or 0 and otherwise the edition's
-# default (plain: a password and a device-link code; eesti: the state sign-in
-# alone) -- ui/src/edition.ts, another-im-qt's ANOTHER_QT_AUTH_*:
-#     make build AUTH_SSO=1                    # the plain client with the state sign-in beside the form
-#     make build-eesti AUTH_PASSWORD=1         # the Estonian edition with the Jabber ID form folded back in
+# Which ways in the build offers, each 1 or 0 and otherwise what AUTH_SOURCES
+# says -- ui/src/edition.ts, another-im-qt's ANOTHER_QT_AUTH_*:
+#     make build AUTH_PASSWORD=0               # the organisation sign-in alone, for a locked-down deployment
 ifneq ($(AUTH_PASSWORD),)
 UIENV += VITE_AUTH_PASSWORD=$(AUTH_PASSWORD)
 endif
@@ -75,11 +56,11 @@ ifneq ($(AUTH_SSO),)
 UIENV += VITE_AUTH_SSO=$(AUTH_SSO)
 endif
 # AUTH_SOURCES: the sign-in buttons of the welcome screen, a comma list of
-# `xmpp` (Log in with Jabber, Create an account) and `sso` (Log in with SSO
-# broker, the build's SSO_BROKER_URL by default and changeable on the
-# screen); both when unset. MODULES: the optional feature areas, a comma
+# `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
+# your organisation: the build's SSO_BROKER_URL by default and changeable on
+# the screen); both when unset. MODULES: the optional feature areas, a comma
 # list out of calls, wallet, transports, webxdc, threads, muc3, secret,
-# stickers, backup, lock, eesti; all when unset. A module that is off is not
+# stickers, backup, lock; all when unset. A module that is off is not
 # in the bundle (ui/src/views/features.ts). Both reach vite as VITE_*
 # (ui/src/edition.ts, ui/vite.config.ts), the same knobs another-im-qt's
 # CMake takes as ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
@@ -90,25 +71,9 @@ endif
 ifneq ($(MODULES),)
 UIENV += VITE_MODULES=$(MODULES)
 endif
-# Where each edition's UI lands, relative to ui/ (vite's --outDir) and to here.
+# Where the UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
-ifeq ($(EDITION),eesti)
-UIDIST_NAME := dist-eesti
-WEBDIST     := dist/web-eesti
-TAURI_OVERLAY := tauri.eesti.conf.json
-# `tauri build --config` for the bundles; TAURI_CONFIG for `cargo run`, which
-# tauri-build reads the same way when it generates the app's context.
-TAURI_CONFIG_ARG := --config $(TAURI_OVERLAY)
-TAURI_CONFIG_ENV := TAURI_CONFIG="$$(cat $(TAURI)/$(TAURI_OVERLAY))"
-endif
 UIDIST := $(UI)/$(UIDIST_NAME)
-# The recursive make behind every -eesti target: the Estonian product is a
-# universal build with the state's broker and the broker sign-in as its one
-# button (AUTH_SOURCES=sso unless the caller names the sources); nothing
-# else depends on EDITION=eesti (the profile screen and the contacts-first
-# gate read it).
-EESTI_MAKE = $(MAKE) EDITION=eesti AUTH_SOURCES=$(or $(AUTH_SOURCES),sso)
-
 # another-tacky, the backend: its script tree and crates are what the worker
 # compiles to wasm, and its dist/libtacky.a is what the Tauri shell links.
 # Three places, the first that fits wins -- the rule another-tacky's own
@@ -144,8 +109,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
-        dev-eesti build-eesti web-eesti web-serve-eesti webkit-smoke-eesti web-tar-eesti \
-        app-eesti app-release-eesti bundle-eesti bundle-windows-eesti bundle-macos-eesti
+
 
 # `make` alone is the browser client (README.md, "From this clone"); `make
 # help` lists the rest.
@@ -271,7 +235,7 @@ web: worker-host $(UI_MODULES)
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
 	@echo
 	@echo "$(WEBDIST) is ready. It is a plain static tree:"
-	@echo "    make web-serve$(if $(filter eesti,$(EDITION)),-eesti)            # or point any static server at it"
+	@echo "    make web-serve            # or point any static server at it"
 	@echo "It runs the wasm backend; ?backend=mock falls back to the in-page one."
 
 ## web-serve: build dist/web and serve it on localhost (WEBPORT=8000)
@@ -284,7 +248,7 @@ web-smoke: web
 
 ## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) --edition $(EDITION) $(UIDIST)
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(UIDIST)
 
 ## web-clean: drop dist/web
 web-clean:
@@ -296,7 +260,7 @@ web-clean:
 # version is the UI package's; the shell's tauri.conf.json carries the same.
 WEB_VERSION = $(shell $(NODE) -p "require('./$(UI)/package.json').version")
 WEB_SDE     = $(shell git log -1 --format=%ct)
-WEBNAME     = another-im-web$(if $(filter eesti,$(EDITION)),-eesti)
+WEBNAME     = another-im-web
 WEBTAR      = dist/$(WEBNAME)-$(WEB_VERSION).tar.gz
 
 ## web-tar: dist/web as dist/another-im-web-<version>.tar.gz (builds it first)
@@ -310,15 +274,15 @@ web-tar:
 
 ## app: build the UI, then run the desktop window (debug)
 app: build
-	$(TAURI_CONFIG_ENV) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop
+	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop
 
 ## app-release: the same, optimised
 app-release: build
-	$(TAURI_CONFIG_ENV) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop --release
+	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features desktop --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
 bundle: build
-	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG)
+	cd $(TAURI) && $(CARGO) tauri build
 
 # ---------------------------------------------------------------------------
 # Containerised builds, in the workspace's own pinned images (../docker). They
@@ -372,7 +336,7 @@ bundle-windows:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG) --features desktop --bundles nsis
+	cd $(TAURI) && $(CARGO) tauri build --features desktop --bundles nsis
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
 # something to cross-compile around. What is here is what that build needs and
@@ -407,55 +371,7 @@ bundle-macos:
 	    exit 1; \
 	fi
 	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build $(TAURI_CONFIG_ARG) --features desktop --target $(MACOS_TARGET) --bundles app,dmg
-
-# ---------------------------------------------------------------------------
-# The Estonian edition: the same targets, EDITION=eesti set for a recursive
-# make, so nothing above builds it unless one of these is named.
-
-## build-eesti: the Estonian edition's UI into ui/dist-eesti
-build-eesti:
-	$(EESTI_MAKE) build
-
-## dev-eesti: the vite dev server as the Estonian edition, with the stand-in SSO broker
-dev-eesti:
-	$(EESTI_MAKE) dev
-
-## web-eesti: the Estonian web client, into dist/web-eesti
-web-eesti:
-	$(EESTI_MAKE) web
-
-## web-serve-eesti: build dist/web-eesti and serve it on localhost (WEBPORT=8000)
-web-serve-eesti:
-	$(EESTI_MAKE) web-serve
-
-## web-tar-eesti: dist/web-eesti as dist/another-im-web-eesti-<version>.tar.gz
-web-tar-eesti:
-	$(EESTI_MAKE) web-tar
-
-## webkit-smoke-eesti: the Estonian edition's screens in WebKitGTK
-webkit-smoke-eesti:
-	$(EESTI_MAKE) webkit-smoke
-
-## app-eesti: the Estonian desktop window (debug), product "another.im eesti"
-app-eesti:
-	$(EESTI_MAKE) app
-
-## app-release-eesti: the same, optimised
-app-release-eesti:
-	$(EESTI_MAKE) app-release
-
-## bundle-eesti: the Estonian desktop app as .deb and AppImage on this machine
-bundle-eesti:
-	$(EESTI_MAKE) bundle
-
-## bundle-windows-eesti: the Estonian desktop app on Windows (see bundle-windows)
-bundle-windows-eesti:
-	$(EESTI_MAKE) bundle-windows
-
-## bundle-macos-eesti: the Estonian desktop app on macOS (see bundle-macos)
-bundle-macos-eesti:
-	$(EESTI_MAKE) bundle-macos
+	cd $(TAURI) && $(CARGO) tauri build --features desktop --target $(MACOS_TARGET) --bundles app,dmg
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
@@ -465,9 +381,9 @@ $(TACKY)/dist/libtacky.a:
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1
 
-## clean: drop build output of both editions, keep dependencies
+## clean: drop build output, keep dependencies
 clean: web-clean
-	rm -rf $(UI)/dist $(UI)/dist-eesti dist/web-eesti
+	rm -rf $(UI)/dist
 	$(CARGO) clean --manifest-path $(TAURI)/Cargo.toml
 	$(WORKER_MAKE) clean
 

@@ -12,6 +12,7 @@ import './contacts.js';
 import './people.js';
 import './push.js';
 import './media.js';
+import './profile.js';
 
 if (__MODULE_MUC3__) {
     await import('./rooms.js');
@@ -23,5 +24,4 @@ if (__MODULE_CALLS__) {
 }
 if (__MODULE_WEBXDC__) await import('./webxdc.js');
 if (__MODULE_WALLET__) await import('./wallet.js');
-if (__MODULE_EESTI__) await import('./eesti.js');
 if (__MODULE_SECRET__) await import('./otr.js');

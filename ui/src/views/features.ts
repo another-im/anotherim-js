@@ -21,6 +21,7 @@ import './contacts.js';
 import './chat-keys.js';
 import './notifications-sheet.js';
 import './media-browser.js';
+import './contacts-first.js';
 import './sso-signin.js';
 
 if (__MODULE_LOCK__) await import('./app-lock.js');
@@ -43,5 +44,4 @@ if (__MODULE_WALLET__) {
     await import('./payment-sheet.js');
     await import('./send-money.js');
 }
-if (__MODULE_EESTI__) await import('./eesti/index.js');
 if (__MODULE_SECRET__) await import('./secret-chat-actions.js');

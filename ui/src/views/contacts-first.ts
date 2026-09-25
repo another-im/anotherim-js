@@ -1,0 +1,30 @@
+import { html } from 'lit';
+import { onStoreOpen } from '../state/store.js';
+import { chatActions } from '../state/chat-actions.js';
+import { CONTACTS_FIRST, contactsFirst, gateText, presenceGate } from '../state/presence-gate.js';
+import { registerComposerGate } from './composer-gates.js';
+import './presence-gate.js';
+import './profile-setup-sheet.js';
+
+/*
+ * The contacts-first gate in place of a stranger's composer (C18,
+ * another-im-qt docs/discovery.md), and the profile screen after a broker
+ * sign-in (D6): the Estonian edition's two pieces, core since 0.14
+ * (docs/one-client.md). Whether the gate stands is the `contacts_first`
+ * preference, off until set; the profile screen is offered by
+ * `views/sso-signin.ts` after every broker sign-in, once per account.
+ */
+
+registerComposerGate(({ store, acc, chat, messages }) => {
+    const gate = presenceGate(chat, messages, contactsFirst(store));
+    if (gate === 'open') return null;
+    return html`<aim-presence-gate
+        .text=${gateText(gate, chat.name || chat.jid)}
+        ?canAsk=${gate !== 'waiting'}
+        @request-presence=${() => chatActions(store).addContact(acc, chat.jid, chat.name ?? '')}
+    ></aim-presence-gate>`;
+});
+
+onStoreOpen((store) => {
+    void store.settings.read(CONTACTS_FIRST).catch(() => '');
+});

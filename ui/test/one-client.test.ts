@@ -1,0 +1,338 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
+import { defaultAuth, edition, type AuthSource } from '../src/edition.js';
+import { Store } from '../src/state/store.js';
+import { contactsFirst } from '../src/state/presence-gate.js';
+import { ssoLogin, type SsoHost } from '../src/state/sso.js';
+import { brokerLabel, type AimSignInCard } from '../src/views/signin-card.js';
+import { AimAppShell } from '../src/views/app-shell.js';
+import '../src/views/features.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimAddAccount } from '../src/views/add-account.js';
+
+/*
+ * The one client (docs/one-client.md, the superproject's ONE-CLIENT.md):
+ * the organisation way in is every build's, the profile screen follows every
+ * broker sign-in, and the contacts-first gate is a preference off until set.
+ * These are the Estonian edition's cases, kept for the client that replaced
+ * it.
+ */
+
+const ACC = 'ann@another.im';
+const STRANGER = 'kadri.kask@another.im';
+const saved = { ...edition };
+
+/** One build with its sign-in buttons (`AUTH_SOURCES`), both by default. */
+function build(sources: AuthSource[] = ['xmpp', 'sso']): void {
+    edition.sources = sources;
+    edition.auth = defaultAuth(sources);
+}
+
+afterEach(() => {
+    Object.assign(edition, saved);
+    document.body.replaceChildren();
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+/** The welcome screen's sign-in card in a shell, rendered. */
+async function cardOf(shell: AimAppShell): Promise<AimSignInCard> {
+    const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+    await welcome.updateComplete;
+    const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
+    await card.updateComplete;
+    return card;
+}
+
+/** The add-account sheet's card, opened from the rail. */
+async function sheetCardOf(shell: AimAppShell): Promise<AimSignInCard> {
+    shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+    await shell.updateComplete;
+    const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
+    await add.updateComplete;
+    const card = add.shadowRoot!.querySelector('aim-signin-card')!;
+    await card.updateComplete;
+    return card;
+}
+
+const ways = (card: AimSignInCard) =>
+    [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) => b.className.split(' ').at(-1));
+
+/** Pick "Another broker…" in the broker screen's chooser, which reveals the address field. */
+async function chooseOtherBroker(card: AimSignInCard) {
+    const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+    choice.value = '*';
+    choice.dispatchEvent(new Event('change'));
+    await card.updateComplete;
+}
+
+async function typeInto(card: AimSignInCard, selector: string, value: string) {
+    const field = card.shadowRoot!.querySelector<HTMLInputElement>(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    await card.updateComplete;
+}
+
+/**
+ * The whole client on the mock with its one account removed, as a fresh
+ * install. `before` runs on the store before it opens -- where a test gives
+ * the page's sign-in a host of its own.
+ */
+async function freshShell(before: (store: Store) => void = () => undefined) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    const store = new Store(backend);
+    before(store);
+    const shell = new AimAppShell();
+    shell.store = store;
+    document.body.replaceChildren(shell);
+    await backend.start();
+    await store.begin();
+    store.api.accountRemove(ACC);
+    await settle();
+    await shell.updateComplete;
+    return { backend, store, shell };
+}
+
+function recordingHost(opened: string[]): SsoHost {
+    return {
+        prepare: async () => 'http://127.0.0.1:1/callback',
+        open: async (url) => {
+            opened.push(url);
+            return null;
+        },
+        cancel: () => undefined,
+        post: async () => ({ status: 500, text: '' }),
+    };
+}
+
+describe('the organisation way in', () => {
+    it('is one of the welcome card\'s buttons in every build, on the plain screen', async () => {
+        build();
+        const { backend, shell } = await freshShell();
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        expect(welcome.hasAttribute('eesti')).toBe(false);
+        expect(welcome.shadowRoot!.querySelector('.wordmark')!.textContent).toBe('another.im');
+        const card = await cardOf(shell);
+        expect(ways(card)).toEqual(['jabber', 'sso']);
+        expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Sign in through your organisation');
+        expect(card.shadowRoot!.querySelector('.register')).not.toBeNull();
+        // The broker screen: the chooser names the build's broker while its address stands.
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in through your organisation');
+        const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+        expect(choice.value).toBe(edition.brokerUrl);
+        expect(choice.options[0]!.textContent).toBe(brokerLabel(edition.brokerUrl));
+        expect(card.shadowRoot!.querySelector('#broker')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.sso-go')!.textContent!.trim()).toBe('Sign in through your organisation');
+        await backend.stop();
+    });
+
+    it('a locked-down build has it alone: no Jabber, no sign-up, in the sheet too', async () => {
+        build(['sso']);
+        const { backend, shell } = await freshShell();
+        const card = await cardOf(shell);
+        expect(ways(card)).toEqual(['sso']);
+        expect(card.shadowRoot!.querySelector('.jabber')).toBeNull();
+        expect(card.shadowRoot!.querySelector('.register')).toBeNull();
+        const sheet = await sheetCardOf(shell);
+        expect(sheet.closable).toBe(true);
+        expect(ways(sheet)).toEqual(['sso']);
+        await backend.stop();
+    });
+
+    it('signs in through the build\'s broker, and through another typed into the fold, which is kept', async () => {
+        build(['sso']);
+        const opened: string[] = [];
+        const { backend, store, shell } = await freshShell((s) => ssoLogin(s, recordingHost(opened)));
+        const card = await cardOf(shell);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
+        await settle();
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.startsWith(`${edition.brokerUrl}/v1/authorize?`)).toBe(true);
+        expect(store.settings.get('sso_broker_url')).toBe('');
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelector('.sso-cancel')).not.toBeNull();
+        ssoLogin(store).cancel();
+        await card.updateComplete;
+        // Another broker: plain http to somewhere else would carry the password in clear, so the button waits.
+        await chooseOtherBroker(card);
+        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.placeholder).toBe(edition.brokerUrl);
+        await typeInto(card, '#broker', 'http://rig.example');
+        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.getAttribute('aria-invalid')).toBe('true');
+        expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(true);
+        await typeInto(card, '#broker', 'https://sso.ptr.another.im/ ');
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
+        await settle();
+        expect(opened).toHaveLength(2);
+        expect(opened[1]!.startsWith('https://sso.ptr.another.im/v1/authorize?')).toBe(true);
+        expect(store.settings.get('sso_broker_url')).toBe('https://sso.ptr.another.im');
+        // A fresh card finds "Another broker…" chosen, with that address; the build's puts it back for good.
+        ssoLogin(store).cancel();
+        const again = document.createElement('aim-signin-card');
+        again.store = store;
+        again.stage = 'sso';
+        document.body.append(again);
+        await again.updateComplete;
+        expect(again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!.value).toBe('*');
+        expect(again.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.value).toBe('https://sso.ptr.another.im');
+        const choice = again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
+        choice.value = edition.brokerUrl;
+        choice.dispatchEvent(new Event('change'));
+        await again.updateComplete;
+        expect(store.settings.get('sso_broker_url')).toBe('');
+        expect(ssoLogin(store).brokerUrl).toBe(edition.brokerUrl);
+        again.remove();
+        await backend.stop();
+    });
+
+    it('a build without the sso source leads with Jabber and never asks for the broker', async () => {
+        build(['xmpp']);
+        const { backend, store, shell } = await freshShell();
+        const card = await cardOf(shell);
+        expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
+        expect(card.shadowRoot!.textContent).not.toContain('organisation');
+        expect(card.shadowRoot!.querySelector('.jabber')!.textContent!.trim()).toBe('Log in with Jabber');
+        expect(store.settings.has('sso_broker_url')).toBe(false);
+        await backend.stop();
+    });
+});
+
+/** The chat page on the mock, a stranger open, every notify kept. */
+async function strangerPage() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await backend.request('mock', 'stranger', {});
+    await settle();
+    await store.openChat(STRANGER);
+    const frames: Array<[string, string, Args]> = [];
+    const notify = backend.notify.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        frames.push([m, n, a ?? {}]);
+        notify(m, n, a);
+    });
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.appendChild(view);
+    await view.updateComplete;
+    const gate = () => view.shadowRoot!.querySelector('aim-presence-gate');
+    return { backend, store, view, frames, gate };
+}
+
+describe('the contacts-first gate, a preference in every build', () => {
+    it('is off until set: a stranger keeps their composer', async () => {
+        const { backend, store, view, gate } = await strangerPage();
+        expect(contactsFirst(store)).toBe(false);
+        expect(gate()).toBeNull();
+        expect(view.shadowRoot!.querySelector('aim-composer')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('once on, replaces a stranger\'s composer and sends the request', async () => {
+        const { backend, store, view, frames, gate } = await strangerPage();
+        store.settings.set('contacts_first', '1');
+        await view.updateComplete;
+        expect(contactsFirst(store)).toBe(true);
+        expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
+        await gate()!.updateComplete;
+        expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
+            'Kadri Kask is not a contact yet. Ask first; messages to strangers are not delivered here.',
+        );
+        gate()!.shadowRoot!.querySelector<HTMLButtonElement>('.ask')!.click();
+        expect(frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a)).toEqual([
+            { acc: ACC, jid: STRANGER, name: 'Kadri Kask' },
+        ]);
+        // The mock asks at once and is granted two seconds later.
+        await settle();
+        await view.updateComplete;
+        await gate()!.updateComplete;
+        expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('Waiting for Kadri Kask');
+        store.settings.set('contacts_first', '0');
+        await view.updateComplete;
+        expect(gate()).toBeNull();
+        await backend.stop();
+    });
+
+    it('is a switch in every Preferences, off to begin with', async () => {
+        build();
+        const { backend, store, shell } = await freshShell();
+        store.ui.open('preferences');
+        await settle();
+        const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
+        await overlays.updateComplete;
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
+        await prefs.updateComplete;
+        const box = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first')!;
+        expect(box.getAttribute('aria-checked')).toBe('false');
+        box.click();
+        expect(store.settings.get('contacts_first')).toBe('1');
+        await backend.stop();
+    });
+});
+
+describe('a broker sign-in, end to end on the mock', () => {
+    /** A host that sends the browser to the stand-in broker and follows its link back. */
+    function brokerHost(broker: MockBroker): SsoHost {
+        return {
+            async prepare() {
+                return 'http://127.0.0.1:43123/callback';
+            },
+            async open(url) {
+                const u = new URL(url);
+                const page = await broker.handle('GET', '/v1/authorize', u.searchParams, '');
+                const link = /class="go" href="([^"]+)"/.exec(page!.body)![1]!.replace(/&amp;/g, '&');
+                return link;
+            },
+            cancel() {},
+            async post(url, body) {
+                const r = await broker.handle('POST', new URL(url).pathname.replace(/^\/mock-sso/, ''), new URLSearchParams(), body);
+                return { status: r!.status, text: r!.body };
+            },
+        };
+    }
+
+    it('adds the account, signs it in and offers the profile screen, in every build', async () => {
+        build();
+        edition.brokerUrl = 'http://localhost/mock-sso';
+        const { backend, store, shell } = await freshShell((s) => ssoLogin(s, brokerHost(new MockBroker())));
+        const frames: Array<[string, string, Args]> = [];
+        const notify = backend.notify.bind(backend);
+        vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+            frames.push([m, n, a ?? {}]);
+            notify(m, n, a);
+        });
+        const card = await cardOf(shell);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
+        await settle();
+        expect(ssoLogin(store).stage).toBe('done');
+        // An ordinary account from here: added and enabled, as AccountsModel::add does it.
+        expect(frames.filter(([m]) => m === 'account').map(([m, n, a]) => [m, n, a])).toEqual([
+            ['account', 'add', { acc: MOCK_PERSON.jid, password: 'mock-secret-1' }],
+            ['account', 'enable', { acc: MOCK_PERSON.jid }],
+        ]);
+        await settle();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]);
+        // And the welcome screen has made way for the account.
+        await shell.updateComplete;
+        expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
+        await backend.stop();
+    });
+});

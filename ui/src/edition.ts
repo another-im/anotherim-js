@@ -1,25 +1,24 @@
 /**
- * Which product this build is, which ways in it offers and which feature
- * modules it carries: one tree, three build-time knobs -- the Qt client's
- * `ANOTHER_QT_ESTONIAN`, `ANOTHER_QT_AUTH_SOURCES` and `ANOTHER_QT_MODULES`
- * (CMakeLists.txt) as Vite variables.
+ * Which ways in this build offers and which feature modules it carries: one
+ * tree, two build-time knobs -- the Qt client's `ANOTHER_QT_AUTH_SOURCES`
+ * and `ANOTHER_QT_MODULES` (CMakeLists.txt) as Vite variables -- and the
+ * broker the organisation sign-in suggests (`SSO_BROKER_URL`).
  *
- * - **product**: **plain** (the default) or **eesti** (`VITE_EDITION=eesti`,
- *   which the `-eesti` make targets set): the Estonian edition has the
- *   profile screen after a broker sign-in and the contacts-first gate on
- *   the chat page (docs/eesti-edition.md). Since 2026-09-25 the product no
- *   longer decides the sign-in buttons: that is `AUTH_SOURCES`, and the
- *   Estonian product is a universal build with the state's broker
- *   (`SSO_BROKER_URL`) and `AUTH_SOURCES=sso` passed at build time; the
- *   `-eesti` targets are that preset and nothing depends on them.
+ * There is one product since 0.14 (docs/one-client.md, the superproject's
+ * ONE-CLIENT.md): the Estonian edition (`VITE_EDITION=eesti`, the `-eesti`
+ * targets) is gone. What it hard-coded is either every build's now (the
+ * profile screen after a broker sign-in, the contacts-first preference) or a
+ * build knob (`AUTH_SOURCES=sso` with the state's `SSO_BROKER_URL` makes the
+ * build the Estonian deployment used to ship).
+ *
  * - **`AUTH_SOURCES`** (`VITE_AUTH_SOURCES`, make's `AUTH_SOURCES=`): a comma
  *   list of `xmpp` (Log in with Jabber, and Create an account -- a Jabber
  *   ID and a password, the in-band registration, the device-link code) and
- *   `sso` (Log in with SSO broker: the sign-in through the build's broker,
- *   `edition.brokerUrl`, changeable on the screen). **Both by default in
- *   every build.** The older `VITE_AUTH_PASSWORD`, `VITE_AUTH_MODERN` and
- *   `VITE_AUTH_SSO` switches (`AUTH_PASSWORD=0|1` and friends) still
- *   override each way in on top of the list.
+ *   `sso` (Sign in through your organisation: the sign-in through the
+ *   build's broker, `edition.brokerUrl`, changeable on the screen). **Both
+ *   by default in every build.** The older `VITE_AUTH_PASSWORD`,
+ *   `VITE_AUTH_MODERN` and `VITE_AUTH_SSO` switches (`AUTH_PASSWORD=0|1` and
+ *   friends) still override each way in on top of the list.
  * - **`MODULES`** (`VITE_MODULES`, make's `MODULES=`): a comma list of the
  *   optional feature areas both clients share (`ALL_MODULES`), all on by
  *   default. A module that is off is not registered at all
@@ -27,10 +26,6 @@
  *   the `__MODULE_<NAME>__` define, so it is not in the bundle either), and
  *   the shared views hide its buttons and sections behind the same
  *   constants (`modules`).
- *
- * Every Estonian part asks `edition.eesti` when it draws or acts, never at
- * import time. It is an object rather than a constant so a test can build
- * either product without a second bundle.
  */
 
 /** A sign-in button on the welcome screen, and the flow behind it. */
@@ -48,8 +43,7 @@ export type Module =
     | 'secret'
     | 'stickers'
     | 'backup'
-    | 'lock'
-    | 'eesti';
+    | 'lock';
 export const ALL_MODULES: readonly Module[] = [
     'calls',
     'wallet',
@@ -61,7 +55,6 @@ export const ALL_MODULES: readonly Module[] = [
     'stickers',
     'backup',
     'lock',
-    'eesti',
 ];
 
 /** The ways in, each a build-time switch. */
@@ -74,8 +67,6 @@ export interface AuthMethods {
     sso: boolean;
 }
 export interface Edition {
-    /** The Estonian edition's switch; false in the plain client. */
-    eesti: boolean;
     /** The sign-in buttons this build offers, in the order they are shown. */
     sources: readonly AuthSource[];
     /** Which ways in this build offers; from `sources` unless `VITE_AUTH_*` says otherwise. */
@@ -90,7 +81,7 @@ export interface Edition {
     brokerUrl: string;
     /**
      * The `client_id` the broker knows this client by. The Qt client's own
-     * by default, since today's broker registers one client (docs/eesti-edition.md);
+     * by default, since today's broker registers one client (docs/one-client.md);
      * `VITE_SSO_CLIENT_ID` names another for a broker that registers the web
      * client apart.
      */
@@ -113,7 +104,7 @@ export const DEFAULT_SERVER = 'another.im';
 
 /**
  * The dev server's own stand-in broker (`vite.config.ts`, `mockSsoBroker`),
- * which `make dev-eesti` signs in through unless a broker is named.
+ * which `make dev` signs in through unless a broker is named.
  */
 export const DEV_BROKER_PATH = '/mock-sso';
 
@@ -173,12 +164,10 @@ function authFromEnv(sources: readonly AuthSource[]): AuthMethods {
     };
 }
 
-const EESTI = env.VITE_EDITION === 'eesti';
 const SOURCES = parseSources(env.VITE_AUTH_SOURCES);
 const MODULES = parseModules(env.VITE_MODULES);
 
 export const edition: Edition = {
-    eesti: EESTI,
     sources: SOURCES,
     auth: authFromEnv(SOURCES),
     modules: MODULES,
@@ -203,5 +192,4 @@ export const modules = {
     stickers: __MODULE_STICKERS__,
     backup: __MODULE_BACKUP__,
     lock: __MODULE_LOCK__,
-    eesti: __MODULE_EESTI__,
 } as const;

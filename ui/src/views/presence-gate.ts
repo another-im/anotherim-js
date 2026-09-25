@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { sharedStyles } from '../shared-styles.js';
-import { t } from '../../i18n/index.js';
+import { sharedStyles } from './shared-styles.js';
+import { t } from '../i18n/index.js';
 
 /**
  * In place of the composer while they have not let us in: `ChatPage.qml`'s

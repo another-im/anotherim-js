@@ -78,15 +78,15 @@ describe('<aim-signin-card>: the menu', () => {
     it('shows one button per source, in order, and the sign-up link with the Jabber one', async () => {
         edition.auth = { ...edition.auth, password: true, sso: true };
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
-        expect(labels(el)).toEqual(['Log in with Jabber', 'Log in with SSO broker']);
+        expect(labels(el)).toEqual(['Log in with Jabber', 'Sign in through your organisation']);
         expect(root(el).querySelector('.register')!.textContent!.trim()).toBe('Create an account');
         expect(root(el).querySelector('.back')).toBeNull();
     });
 
-    it('narrows to what the build names: the Estonian product has the broker button alone', async () => {
+    it('narrows to what the build names: a locked-down build has the organisation button alone', async () => {
         edition.auth = { ...edition.auth, password: false, sso: true };
         const el = await mount(null, { sources: ['sso'] });
-        expect(labels(el)).toEqual(['Log in with SSO broker']);
+        expect(labels(el)).toEqual(['Sign in through your organisation']);
         expect(root(el).querySelector('.register')).toBeNull();
     });
 
