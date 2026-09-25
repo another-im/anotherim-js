@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { groupCalls, ringsForVoice, voiceAlertText, voiceOf } from './group-calls.js';
 import { muc3Channels } from './muc3-channel.js';
+import { mutes } from './mute.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -55,10 +56,14 @@ export class Notifications {
     constructor(store: Store, notifier: Notifier) {
         this.#store = store;
         this.#notifier = notifier;
+        // The mute cache must be listening before the first row arrives.
+        mutes(store);
         const onNotify = (args: Record<string, unknown>) => {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
+            // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves, no notice.
+            if (mutes(this.#store).isMuted(acc, jid)) return;
             const unread = Number(args.unread ?? 0) || 0;
             const nick = str(args.nick) || jid;
             this.#notifier.show(keyFor(acc, jid), {
@@ -95,7 +100,7 @@ export class Notifications {
         const chatOf = (acc: string, jid: string) =>
             acc === this.#store.state.activeAccount ? this.#store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === jid) : undefined;
         gc.onAvailable = (c) => {
-            if (!this.#notifier.ready()) return;
+            if (!this.#notifier.ready() || mutes(this.#store).isMuted(c.acc, c.jid)) return;
             const chat = chatOf(c.acc, c.jid);
             const info = muc3Channels(this.#store).infoFor(c.acc, c.jid);
             const kind = chat ? voiceOf(chat).kind : info?.voice ?? 'text';

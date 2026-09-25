@@ -577,6 +577,16 @@ export interface ChatEntry {
      */
     last_message?: Message;
     /**
+     * NOTIFY.md §2: the chat is muted (0|1, tacky applies the expiry) and
+     * until when -- "", `never` or an RFC 3339 stamp. Absent from a backend
+     * from before muting.
+     */
+    muted?: number | boolean;
+    muted_until?: string;
+    /** NOTIFY.md §3: the draft other devices published, and its stamp. */
+    draft?: string;
+    draft_ts?: string;
+    /**
      * `1` on the chat with one's own bare JID -- Saved messages (STORAGE.md
      * §6.2), labelled by the client without comparing JIDs. Absent from a
      * backend from before it, so `state/self-chat.ts` keeps the comparison.

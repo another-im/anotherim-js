@@ -9,6 +9,7 @@ import './omemo.js';
 import './preferences.js';
 import './chat.js';
 import './contacts.js';
+import './quiet.js';
 import './people.js';
 import './push.js';
 import './media.js';

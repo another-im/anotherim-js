@@ -193,6 +193,7 @@ describe('pinned chats', () => {
             'Start secret chat',
             'Details…',
             'Pin chat',
+            'Mute…',
             ...(__MODULE_WALLET__ ? ['Send money…'] : []),
         ]);
         header.find((i) => i.label === 'Pin chat')!.run();

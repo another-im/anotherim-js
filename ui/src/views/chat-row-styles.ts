@@ -172,6 +172,28 @@ export const chatRowStyles = css`
         place-items: center;
     }
 
+    /* A muted row (NOTIFY.md §2): the bell is crossed and the count is quiet too. */
+    .marks .muted {
+        display: inline-flex;
+        color: var(--text-dim);
+    }
+
+    .badge--muted {
+        background: var(--text-dim);
+        opacity: 0.7;
+    }
+
+    /* "Draft:" leads the preview while words wait in the field (NOTIFY.md §3). */
+    .preview .draft {
+        color: var(--danger, #c0392b);
+        font-weight: 600;
+    }
+
+    .kind--blocked {
+        border-color: var(--text-dim);
+        color: var(--text-dim);
+    }
+
     .badge--mention {
         background: var(--negative);
     }

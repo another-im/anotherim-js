@@ -136,6 +136,7 @@ describe('the row menu', () => {
             'Open chat',
             'Start call',
             'Pin chat',
+            'Mute…',
             'Rename…',
             'Remove…',
             'Refresh avatar',
@@ -145,6 +146,7 @@ describe('the row menu', () => {
             'Open chat',
             'Start call',
             'Pin chat',
+            'Mute…',
             'Add to contacts',
             'Refresh avatar',
             'Copy address',
@@ -167,6 +169,7 @@ describe('the row menu', () => {
         expect(labels(store, room)).toEqual([
             'Open chat',
             'Pin chat',
+            'Mute…',
             'Join',
             'Force join request',
             'Edit name…',

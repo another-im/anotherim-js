@@ -212,6 +212,48 @@ export class TackyApi {
         return this.backend.request<BackupSummary>('storage', 'import', pin ? { path, passphrase, pin } : { path, passphrase });
     }
 
+    // -- muting, drafts and blocking (NOTIFY.md §2-§4) --------------------
+
+    /** Quiet a chat: no notices until `until` -- `never`, or seconds from now. */
+    chatMute(acc: string, jid: string, until: 'never' | number): void {
+        this.backend.notify('chats', 'mute', { acc, jid, until });
+    }
+
+    chatUnmute(acc: string, jid: string): void {
+        this.backend.notify('chats', 'unmute', { acc, jid });
+    }
+
+    /** Publish the chat's draft for the other devices; an empty text retracts it. */
+    chatDraft(acc: string, jid: string, text: string): void {
+        this.backend.notify('chats', 'draft', { acc, jid, text });
+    }
+
+    chatDrafts(acc: string): Promise<Record<string, { text: string; ts: string }>> {
+        return this.backend.request('chats', 'drafts', { acc });
+    }
+
+    /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
+    async blockingSupported(acc: string): Promise<boolean> {
+        const v = await this.backend.request<unknown>('blocking', 'supported', { acc });
+        return v === 1 || v === true || v === '1';
+    }
+
+    blockingList(acc: string): Promise<string[]> {
+        return this.backend.request<string[]>('blocking', 'list', { acc });
+    }
+
+    block(acc: string, jids: string[]): void {
+        this.backend.notify('blocking', 'block', { acc, jid: jids });
+    }
+
+    unblock(acc: string, jids: string[]): void {
+        this.backend.notify('blocking', 'unblock', { acc, jid: jids });
+    }
+
+    unblockAll(acc: string): void {
+        this.backend.notify('blocking', 'unblockAll', { acc });
+    }
+
     // -- chats and history ---------------------------------------------
 
     chatList(acc: string): Promise<ChatEntry[]> {

@@ -415,6 +415,16 @@ export class AimPreferences extends LitElement {
      * contact request still arrives, so the requests card is how a stranger
      * gets through.
      */
+    /** NOTIFY.md §4: the XEP-0191 list, unblock per row. */
+    #blocked() {
+        return actionRow({
+            title: t('Blocked contacts…'),
+            subtitle: t('They cannot message or call you.'),
+            cls: 'blocked-contacts',
+            onClick: () => this.store.ui.open('blocked-contacts'),
+        });
+    }
+
     #strangers(p: Preferences) {
         return toggleRow({
             title: t('Messages from strangers'),
@@ -430,12 +440,13 @@ export class AimPreferences extends LitElement {
     #privacy(p: Preferences) {
         // Without the lock module the card still carries the stranger rule.
         if (!modules.lock) {
-            return card({ title: t('Privacy and security'), cls: 'lock' }, [this.#strangers(p)]);
+            return card({ title: t('Privacy and security'), cls: 'lock' }, [this.#strangers(p), this.#blocked()]);
         }
         const lock = this.#lock!;
         if (!pinSupported()) {
             return card({ title: t('Privacy and security'), cls: 'lock' }, [
                 this.#strangers(p),
+                this.#blocked(),
                 infoRow({ label: t('App lock'), value: t('Not available') }),
                 noteRow(
                     t(
@@ -457,6 +468,7 @@ export class AimPreferences extends LitElement {
             },
             [
                 this.#strangers(p),
+                this.#blocked(),
                 actionRow({
                     title: set ? t('Change PIN…') : t('Set a PIN…'),
                     subtitle: set ? undefined : t('Asked for before your chats are shown.'),

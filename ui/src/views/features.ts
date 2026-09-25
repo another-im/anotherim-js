@@ -18,6 +18,7 @@ import './account-settings.js';
 import './preferences.js';
 import './chat-actions.js';
 import './contacts.js';
+import './quiet-actions.js';
 import './chat-keys.js';
 import './notifications-sheet.js';
 import './media-browser.js';

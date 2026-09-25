@@ -9,6 +9,10 @@ import { shortJid, stamp } from './format.js';
 import { t } from '../i18n/index.js';
 import { isSecretChat, resourceOf, rowTone } from '../state/secret-chats.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { blocking } from '../state/blocking.js';
+import { drafts } from '../state/drafts.js';
+import { isMuted } from '../state/mute.js';
+import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { openMenu } from './menus.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -184,6 +188,8 @@ export class AimChatList extends LitElement {
     #offAccounts: (() => void) | undefined;
 
     override willUpdate(changed: Map<string, unknown>) {
+        // The block list is loaded once the list draws for an account (NOTIFY.md §4).
+        if ((changed.has('store') || changed.has('acc')) && this.store && this.acc) blocking(this.store).ensure(this.acc);
         if (changed.has('store')) {
             this.#unsubscribe?.();
             this.#offAccounts?.();
@@ -272,6 +278,12 @@ export class AimChatList extends LitElement {
         const self = isSelfChat(c, this.acc);
         const name = self ? t('Saved messages') : c.name || shortJid(c.jid);
         const preview = c.last_message ? messagePreview(c.last_message, c.groupchat) : '';
+        // A draft outranks the last message in the preview (NOTIFY.md §3): the
+        // local words first, else what another device published.
+        const draftText = this.store ? drafts(this.store).get(this.acc, c.jid).text || c.draft || '' : c.draft || '';
+        const draft = draftText && c.jid !== this.selected ? draftText.split('\n')[0] : '';
+        const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(this.acc, c.jid) : false;
+        const muted = isMuted(c);
         const tone = isSecretChat(c) ? `name--${rowTone(c)}` : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         // "N in voice" with the speaker, or a quiet voice channel's kind (GROUPCALLS.md §2.4).
         const voice = c.groupchat ? voiceRowText(voiceOf(c).count, voiceOf(c).kind) : '';
@@ -301,18 +313,22 @@ export class AimChatList extends LitElement {
                         <span class="name ${tone}">${name}</span>
                         ${c.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                         ${isSecretChat(c) ? html`<span class="kind kind--secret" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
+                        ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                     </span>
                     <span class="preview">
-                        ${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}
+                        ${draft
+                            ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
+                            : html`${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && preview ? ' · ' : ''}${voice && !preview ? '' : preview || (isSecretChat(c) ? resourceOf(c.jid) : c.jid)}`}
                     </span>
                 </span>
                 <span class="side">
                     <span class="marks">
+                        ${mutedMark(c)}
                         ${c.pinned ? html`<span class="pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         <span class="when">${stamp(c.last_activity)}</span>
                     </span>
                     ${c.unread
-                        ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''}"
+                        ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
                               >${c.unread > 99 ? '99+' : c.unread}</span
                           >`
                         : nothing}

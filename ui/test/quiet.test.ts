@@ -1,0 +1,306 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { blocking } from '../src/state/blocking.js';
+import { Drafts } from '../src/state/drafts.js';
+import { attachDraftSync, DRAFT_SYNC_MS } from '../src/state/draft-sync.js';
+import { isMuted, mutes } from '../src/state/mute.js';
+import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
+import { Store } from '../src/state/store.js';
+import { composerGate } from '../src/views/composer-gates.js';
+import { menuItems } from '../src/views/menus.js';
+import '../src/views/contacts.js';
+import '../src/views/quiet-actions.js';
+import '../src/views/chat-list.js';
+import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const REED = 'reed@example.net';
+const MOLE = 'mole@example.net';
+
+function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
+    return {
+        name: over.jid.split('@')[0],
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        ...over,
+    };
+}
+
+/** A store whose active account is ACC and whose list holds `chats`; blocking answered. */
+async function seeded(chats: ChatEntry[], blocked: string[] = [], supported = true) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', chats as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    const b = blocking(store);
+    b.ensure(ACC);
+    await flush();
+    transport.answer('blocking', 'supported', supported ? 1 : 0);
+    await flush();
+    if (supported) {
+        transport.answer('blocking', 'list', blocked);
+        await flush();
+    }
+    transport.sent = [];
+    return { transport, backend, store, b };
+}
+
+function item(transport: FakeTransport, c: ChatEntry) {
+    transport.event('chatlist', 'Item', { acc: ACC, item: c as never });
+}
+
+class FakeNotifier implements Notifier {
+    shown: Array<[string, Alert]> = [];
+    withdrawn: string[] = [];
+    ready() {
+        return true;
+    }
+    show(key: string, a: Alert) {
+        this.shown.push([key, a]);
+    }
+    withdraw(key: string) {
+        this.withdrawn.push(key);
+    }
+    withdrawAll() {}
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+});
+
+describe('mute (NOTIFY.md §2)', () => {
+    it('reads the row with its expiry applied', () => {
+        expect(isMuted(chat({ jid: REED }))).toBe(false);
+        expect(isMuted(chat({ jid: REED, muted: 1, muted_until: 'never' }))).toBe(true);
+        expect(isMuted(chat({ jid: REED, muted: 1, muted_until: '2000-01-01T00:00:00Z' }))).toBe(false);
+        expect(isMuted(chat({ jid: REED, muted: 1, muted_until: '2999-01-01T00:00:00Z' }))).toBe(true);
+    });
+
+    it('offers Mute… on a quiet row and Unmute on a muted one, from the row and the header', async () => {
+        const { store } = await seeded([chat({ jid: REED }), chat({ jid: MOLE, muted: 1, muted_until: 'never' })]);
+        const row = menuItems('chat-row', { acc: ACC, chat: store.state.chats.find((c) => c.jid === REED)! }, store);
+        expect(row.map((i) => i.label)).toContain('Mute…');
+        const head = menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === MOLE)! }, store);
+        expect(head.map((i) => i.label)).toContain('Unmute');
+        expect(head.map((i) => i.label)).not.toContain('Mute…');
+    });
+
+    it('sends the verbs, and the sheet sends the chosen duration', async () => {
+        const { store, transport } = await seeded([chat({ jid: REED })]);
+        mutes(store).mute(ACC, REED, 3600);
+        mutes(store).unmute(ACC, REED);
+        expect(transport.calls('chats', 'mute')[0]![0]).toEqual({ acc: ACC, jid: REED, until: 3600 });
+        expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: REED });
+        store.ui.open('mute-chat', { acc: ACC, jid: REED, name: 'Reed' });
+        const sheet = document.createElement('aim-mute-sheet');
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.jid = REED;
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="forever"]')!.click();
+        expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: REED, until: 'never' });
+    });
+
+    it('keeps a muted chat quiet: no notice, the count still moves; unmuting lets the next one through', async () => {
+        const { store, transport } = await seeded([chat({ jid: REED })]);
+        const n = new FakeNotifier();
+        new Notifications(store, n);
+        item(transport, chat({ jid: REED, muted: 1, muted_until: 'never', unread: 3 }));
+        await flush();
+        transport.event('notify', 'Notify', { acc: ACC, jid: REED, nick: 'Reed', body: 'hi', unread: 3 });
+        expect(n.shown).toHaveLength(0);
+        expect(store.state.chats.find((c) => c.jid === REED)!.unread).toBe(3);
+        expect(mutes(store).isMuted(ACC, REED)).toBe(true);
+        item(transport, chat({ jid: REED, muted: 0, muted_until: '', unread: 4 }));
+        await flush();
+        transport.event('notify', 'Notify', { acc: ACC, jid: REED, nick: 'Reed', body: 'hi again', unread: 4 });
+        expect(n.shown).toHaveLength(1);
+        expect(n.shown[0]![1].body).toBe('hi again');
+    });
+
+    it('draws the crossed bell and dims the badge on a muted row', async () => {
+        const { store } = await seeded([chat({ jid: REED, muted: 1, muted_until: 'never', unread: 2 })]);
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.marks .muted')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.badge--muted')?.textContent?.trim()).toBe('2');
+    });
+});
+
+describe('drafts (NOTIFY.md §3)', () => {
+    async function synced() {
+        const { store, transport } = await seeded([chat({ jid: REED }), chat({ jid: MOLE })]);
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const d = new Drafts(store);
+        const sync = attachDraftSync(store, d);
+        /** Open a chat without waiting on the history the fake never answers. */
+        const open = async (jid: string) => {
+            void store.openChat(jid);
+            await flush();
+            try {
+                transport.answer('message', 'history', []);
+            } catch {
+                /* already answered, or not asked */
+            }
+            await flush();
+        };
+        return { store, transport, d, sync, open };
+    }
+
+    it('publishes after the quiet time, once per change, and the retraction when emptied', async () => {
+        const { transport, d } = await synced();
+        d.setText(ACC, REED, 'hel');
+        d.setText(ACC, REED, 'hello');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS - 50);
+        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(transport.calls('chats', 'draft').map((c) => c[0])).toEqual([{ acc: ACC, jid: REED, text: 'hello' }]);
+        d.setText(ACC, REED, 'hello ');
+        d.setText(ACC, REED, 'hello');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft')).toHaveLength(1);
+        d.setText(ACC, REED, '');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: REED, text: '' });
+    });
+
+    it('flushes at once when the window blurs or the chat is left, and a send resets it', async () => {
+        const { store, transport, d, sync, open } = await synced();
+        d.setText(ACC, REED, 'soon');
+        window.dispatchEvent(new Event('blur'));
+        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: REED, text: 'soon' });
+        await open(MOLE);
+        d.setText(ACC, MOLE, 'to mole');
+        await open(REED);
+        expect(transport.calls('chats', 'draft').at(-1)![0]).toEqual({ acc: ACC, jid: MOLE, text: 'to mole' });
+        expect(sync.published(ACC, MOLE)).toBe('to mole');
+        // A send: tacky retracts the draft itself; only the memory resets, no publish.
+        const before = transport.calls('chats', 'draft').length;
+        d.setText(ACC, MOLE, 'sent now');
+        vi.spyOn(store, 'send').mockImplementation(() => {});
+        d.send(ACC, MOLE);
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft')).toHaveLength(before);
+        expect(sync.published(ACC, MOLE)).toBe('');
+    });
+
+    it('applies another device\'s draft to a chat that is not being typed in, and keeps local words that are', async () => {
+        const { transport, d, open } = await synced();
+        transport.event('chats', 'Draft', { acc: ACC, jid: MOLE, text: 'from the phone', ts: new Date().toISOString() });
+        expect(d.get(ACC, MOLE).text).toBe('from the phone');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        await open(REED);
+        d.setText(ACC, REED, 'typing here');
+        transport.event('chats', 'Draft', { acc: ACC, jid: REED, text: 'older elsewhere', ts: new Date(Date.now() + 1000).toISOString() });
+        expect(d.get(ACC, REED).text).toBe('typing here');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft').at(-1)![0].text).toBe('typing here');
+        // The row's field carries it too.
+        item(transport, chat({ jid: MOLE, draft: 'row draft', draft_ts: new Date(Date.now() + 5000).toISOString() }));
+        await flush();
+        expect(d.get(ACC, MOLE).text).toBe('row draft');
+    });
+
+    it('leads the row preview with Draft:', async () => {
+        const { store } = await seeded([chat({ jid: REED, draft: 'half a thought\nmore' })]);
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const preview = el.shadowRoot!.querySelector('.preview')!;
+        expect(preview.querySelector('.draft')?.textContent).toBe('Draft:');
+        expect(preview.textContent).toContain('half a thought');
+        expect(preview.textContent).not.toContain('more');
+    });
+});
+
+describe('blocking (NOTIFY.md §4)', () => {
+    it('reads the list, offers Block… or Unblock in the menus and the details, and follows <Changed>', async () => {
+        const { store, transport, b } = await seeded([chat({ jid: REED }), chat({ jid: MOLE })], [MOLE]);
+        expect(b.supported(ACC)).toBe(true);
+        expect(b.isBlocked(ACC, MOLE)).toBe(true);
+        const reed = store.state.chats.find((c) => c.jid === REED)!;
+        const mole = store.state.chats.find((c) => c.jid === MOLE)!;
+        expect(menuItems('chat-row', { acc: ACC, chat: reed }, store).map((i) => i.label)).toContain('Block…');
+        expect(menuItems('chat-header', { acc: ACC, chat: mole }, store).map((i) => i.label)).toContain('Unblock');
+        expect(menuItems('contact-details', { acc: ACC, jid: MOLE }, store).map((i) => i.label)).toContain('Unblock');
+        menuItems('chat-row', { acc: ACC, chat: mole }, store).find((i) => i.label === 'Unblock')!.run();
+        expect(transport.calls('blocking', 'unblock')[0]![0]).toEqual({ acc: ACC, jid: [MOLE] });
+        expect(b.isBlocked(ACC, MOLE)).toBe(false);
+        transport.event('blocking', 'Changed', { acc: ACC, list: [REED] });
+        expect(b.list(ACC)).toEqual([REED]);
+    });
+
+    it('asks before blocking, then sends the verb', async () => {
+        const { store, transport } = await seeded([chat({ jid: REED })]);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const reed = store.state.chats.find((c) => c.jid === REED)!;
+        menuItems('chat-row', { acc: ACC, chat: reed }, store).find((i) => i.label === 'Block…')!.run();
+        await flush();
+        expect(transport.calls('blocking', 'block')[0]![0]).toEqual({ acc: ACC, jid: [REED] });
+    });
+
+    it('hides the surface on a server without XEP-0191', async () => {
+        const { store } = await seeded([chat({ jid: REED })], [], false);
+        const reed = store.state.chats.find((c) => c.jid === REED)!;
+        expect(menuItems('chat-row', { acc: ACC, chat: reed }, store).map((i) => i.label)).not.toContain('Block…');
+    });
+
+    it('puts an Unblock gate in the composer\'s place and marks the row', async () => {
+        const { store, b } = await seeded([chat({ jid: MOLE })], [MOLE]);
+        const mole = store.state.chats.find((c) => c.jid === MOLE)!;
+        expect(composerGate({ store, acc: ACC, chat: mole, messages: [] })).not.toBeNull();
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.kind--blocked')?.textContent).toContain('Blocked');
+        b.unblock(ACC, MOLE);
+        expect(composerGate({ store, acc: ACC, chat: mole, messages: [] })).toBeNull();
+    });
+
+    it('lists the blocked in the Privacy sheet with an Unblock each', async () => {
+        const { store, transport } = await seeded([chat({ jid: MOLE })], [MOLE, REED]);
+        const sheet = document.createElement('aim-blocked-sheet');
+        sheet.store = store;
+        sheet.acc = ACC;
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        // The list was loaded when the store began; opening the sheet asks again only after a while.
+        expect(transport.calls('blocking', 'supported')).toHaveLength(0);
+        const rows = [...sheet.shadowRoot!.querySelectorAll('li')];
+        expect(rows.map((r) => r.querySelector('.jid')?.textContent)).toEqual([MOLE, REED]);
+        rows[1]!.querySelector<HTMLButtonElement>('.unblock')!.click();
+        expect(transport.calls('blocking', 'unblock').at(-1)![0]).toEqual({ acc: ACC, jid: [REED] });
+    });
+});

@@ -1,6 +1,7 @@
 import type { Message } from '../protocol/model.js';
 import { messageAttachments, messageBody } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { attachDraftSync } from './draft-sync.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -53,6 +54,9 @@ export class Drafts {
     #stash = new Map<string, string>();
     #listeners = new Set<Listener>();
     #seq = 0;
+    /** The sync's ears (`draft-sync.ts`): the words changed by typing; a send went out. */
+    onText: ((acc: string, jid: string, text: string) => void) | null = null;
+    onSent: ((acc: string, jid: string) => void) | null = null;
 
     constructor(store: Store) {
         this.#store = store;
@@ -70,6 +74,7 @@ export class Drafts {
     setText(acc: string, jid: string, text: string): void {
         if (this.get(acc, jid).text === text) return;
         this.#put(acc, jid, { text });
+        this.onText?.(acc, jid, text);
     }
 
     /** Answer a message: the banner goes up, the draft stays. */
@@ -154,6 +159,7 @@ export class Drafts {
         }
         if (body) this.#store.send(body, d.reply?.ts ?? 0);
         this.#put(acc, jid, { text: '', tray: [], reply: null });
+        this.onSent?.(acc, jid);
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
@@ -175,5 +181,10 @@ function key(acc: string, jid: string): string {
 
 /** The store's one `Drafts`. */
 export function drafts(store: Store): Drafts {
-    return store.feature('drafts', (s) => new Drafts(s));
+    return store.feature('drafts', (s) => {
+        const d = new Drafts(s);
+        // The PEP half (NOTIFY.md §3) rides on the same object.
+        attachDraftSync(s, d);
+        return d;
+    });
 }

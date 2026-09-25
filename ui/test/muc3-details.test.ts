@@ -396,11 +396,11 @@ describe('the chat list and the menus by kind', () => {
         expect(isChannel(room)).toBe(false);
 
         const header = menuItems('chat-header', { acc: ACC, chat: channel }, store).map((i) => i.label);
-        expect(header).toEqual(['Channel details…', 'Pin chat', 'Leave channel…']);
-        expect(menuItems('chat-header', { acc: ACC, chat: room }, store).map((i) => i.label)).toEqual(['Room details…', 'Pin chat']);
+        expect(header).toEqual(['Channel details…', 'Pin chat', 'Mute…', 'Leave channel…']);
+        expect(menuItems('chat-header', { acc: ACC, chat: room }, store).map((i) => i.label)).toEqual(['Room details…', 'Pin chat', 'Mute…']);
 
         const row = menuItems('chat-row', { acc: ACC, chat: channel }, store).map((i) => i.label);
-        expect(row.slice(0, 4)).toEqual(['Open chat', 'Pin chat', 'Channel details…', 'Leave channel…']);
+        expect(row.slice(0, 5)).toEqual(['Open chat', 'Pin chat', 'Mute…', 'Channel details…', 'Leave channel…']);
         expect(menuItems('chat-row', { acc: ACC, chat: room }, store).map((i) => i.label)).not.toContain('Channel details…');
 
         menuItems('chat-header', { acc: ACC, chat: channel }, store)
