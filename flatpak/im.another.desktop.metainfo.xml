@@ -37,6 +37,15 @@
   </developer>
 
   <releases>
+    <release version="0.17.1-alpha2" date="2026-09-27">
+      <description>
+        <p>
+          A sent file shows as yours, with its picture, instead of asking to
+          be loaded. The separate transfer engine is gone: the daemons behind
+          the gateways move files the way the apps do.
+        </p>
+      </description>
+    </release>
     <release version="0.17.0-alpha1" date="2026-09-27">
       <description>
         <p>

@@ -1,7 +1,7 @@
 {
   "name": "@another-im/another-im-js-ui",
   "private": true,
-  "version": "0.17.0-alpha1",
+  "version": "0.17.1-alpha2",
   "description": "The browser client's UI: one host of Tacky's JSON protocol",
   "license": "GPL-3.0-or-later",
   "type": "module",
