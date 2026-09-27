@@ -50,6 +50,14 @@ version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.js
 # manifest can only name by branch, is checked before the long build rather
 # than after.
 ./flatpak/check-pin.sh --sync
+# And removed again when this script ends, built or not: the set is an input
+# of this one build, made from the checkouts as they are now. Left behind, it
+# is stale the moment anything under the workspace is committed, and a check
+# against it (check-pin.sh with no argument, `make check-pins`) then fails on
+# every tree that has ever built a Flatpak -- which is what it did until
+# 2026-09-27, when the Qt client's ctest case for it was dropped. With no set
+# present that check passes, and the next build writes a fresh one anyway.
+trap 'rm -f flatpak/another-im-src.tar.gz flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json' EXIT
 ./flatpak/check-runtime-pin.sh
 
 # The commit date, matching ../docker/appimage-qt.sh. An explicit value in the

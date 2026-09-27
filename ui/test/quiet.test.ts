@@ -227,6 +227,31 @@ describe('drafts (NOTIFY.md §3)', () => {
         expect(d.get(ACC, MOLE).text).toBe('row draft');
     });
 
+    it('seeds the field from the drafts the list carries, at a start and on a reload', async () => {
+        const { store, transport } = await seeded([
+            chat({ jid: REED, draft: 'left last time', draft_ts: '2026-09-25T10:00:00Z' }),
+            chat({ jid: MOLE }),
+        ]);
+        const d = new Drafts(store);
+        const sync = attachDraftSync(store, d);
+        // The list was there before the sync: read on attach.
+        expect(d.get(ACC, REED).text).toBe('left last time');
+        expect(d.get(ACC, MOLE).text).toBe('');
+        expect(sync.published(ACC, REED)).toBe('left last time');
+        // A reload brings a newer draft for a chat not being typed in and
+        // takes it; a row with no draft leaves its chat's words alone.
+        d.setText(ACC, MOLE, 'typed here');
+        transport.event('chatlist', 'Changed', { acc: ACC });
+        await flush();
+        transport.answer('chatlist', 'get', [
+            chat({ jid: REED }),
+            chat({ jid: MOLE, draft: 'from the phone', draft_ts: new Date(Date.now() + 5000).toISOString() }),
+        ] as never);
+        await flush();
+        expect(d.get(ACC, REED).text).toBe('left last time');
+        expect(d.get(ACC, MOLE).text).toBe('from the phone');
+    });
+
     it('leads the row preview with Draft:', async () => {
         const { store } = await seeded([chat({ jid: REED, draft: 'half a thought\nmore' })]);
         const el = document.createElement('aim-chat-list');

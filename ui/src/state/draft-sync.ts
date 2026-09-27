@@ -13,8 +13,14 @@ import type { Store } from './store.js';
  * for that chat is not the one being typed in -- the chat is not open, or
  * the last local edit is older than `DRAFT_SYNC_MS` -- and the incoming
  * stamp is newer than that edit; otherwise the local words win and go out
- * on the next quiet moment. Sending retracts the draft in tacky itself, so
- * a send only resets what this remembers as published.
+ * on the next quiet moment. The list's rows are read the same way whenever
+ * the list changes (`store.state.chats`: a load, a reload): at a start they
+ * are the only way the draft left in a chat at the last run reaches the
+ * field, and they carry what another device published while this one was
+ * away. A row's empty field is never applied - a retraction arrives as its
+ * own `<Draft>` - so it cannot blank words typed since the list was asked
+ * for. Sending retracts the draft in tacky itself, so a send only resets
+ * what this remembers as published.
  */
 export const DRAFT_SYNC_MS = 3000;
 
@@ -26,6 +32,7 @@ export class DraftSync {
     #lastEdit = new Map<string, number>();
     #applying = false;
     #openChat = '';
+    #seenList: readonly ChatEntry[] | undefined;
 
     constructor(store: Store, drafts: Drafts) {
         this.#store = store;
@@ -52,7 +59,9 @@ export class DraftSync {
                 this.#openChat = open;
                 if (prev) this.flush(store.state.activeAccount, prev);
             }
+            this.#seedFromList();
         });
+        this.#seedFromList();
         if (typeof window !== 'undefined') {
             window.addEventListener('blur', () => this.flushAll());
             document.addEventListener('visibilitychange', () => {
@@ -103,6 +112,18 @@ export class DraftSync {
     /** What was last published (or applied) for the chat, for tests and the list. */
     published(acc: string, jid: string): string {
         return this.#published.get(key(acc, jid)) ?? '';
+    }
+
+    /** The rows' drafts, once per list the store holds (by identity). */
+    #seedFromList(): void {
+        const chats = this.#store.state.chats;
+        if (chats === this.#seenList) return;
+        this.#seenList = chats;
+        const acc = this.#store.state.activeAccount;
+        if (!acc) return;
+        for (const c of chats) {
+            if (c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
+        }
     }
 
     #incoming(acc: string, jid: string, text: string, ts: string): void {
