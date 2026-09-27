@@ -58,6 +58,32 @@ class Tapped implements Transport {
 
 let stamp = 1_900_000_000_000_000;
 
+/**
+ * happy-dom has no ResizeObserver; the view holds the feed to the bottom
+ * through one, so a stand-in keeps the callback for the test to fire as a
+ * browser would after content grew.
+ */
+class FakeResizeObserver {
+    static last: FakeResizeObserver | null = null;
+    cb: ResizeObserverCallback;
+    targets: Element[] = [];
+    constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        FakeResizeObserver.last = this;
+    }
+    observe(el: Element) {
+        this.targets.push(el);
+    }
+    unobserve() {}
+    disconnect() {
+        this.targets = [];
+    }
+    fire() {
+        this.cb([], this as unknown as ResizeObserver);
+    }
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeResizeObserver;
+
 function incoming(over: Partial<Message> = {}): Message {
     return {
         timestamp: (stamp += 1_000_000),
@@ -104,7 +130,7 @@ async function page(jid = PAVEL) {
     Object.defineProperty(el, 'scrollTop', {
         get: () => top,
         set: (v: number) => {
-            top = Math.max(0, Math.min(v, height() - VIEW));
+            top = Math.max(0, Math.min(v, el.scrollHeight - VIEW));
         },
         configurable: true,
     });
@@ -150,6 +176,37 @@ describe('the chat feed follows, holds and counts', () => {
         expect(p.el.querySelectorAll('aim-message-row')).toHaveLength(rows + 1);
         expect(p.atBottom()).toBe(true);
         expect(p.latest()).toBeNull();
+        await p.done();
+    });
+
+    it('stays on the bottom when a row grows after the scroll, until the reader moves the feed', async () => {
+        const p = await page();
+        await p.toBottom();
+        await p.arrive();
+        expect(p.atBottom()).toBe(true);
+        const ro = FakeResizeObserver.last!;
+        expect(ro.targets).toContain(p.el);
+        expect(ro.targets.some((t) => t.classList.contains('rows'))).toBe(true);
+        // A picture in the newest row decodes: the content is taller than
+        // the scroll aimed at.
+        const base = Object.getOwnPropertyDescriptor(p.el, 'scrollHeight')!.get as () => number;
+        let extra = 0;
+        Object.defineProperty(p.el, 'scrollHeight', { get: () => base() + extra, configurable: true });
+        extra = 120;
+        expect(p.atBottom()).toBe(false);
+        ro.fire();
+        await p.scrolled();
+        expect(p.atBottom()).toBe(true);
+        // The reader scrolls up by hand: growth no longer moves them.
+        p.el.dispatchEvent(new Event('wheel'));
+        await p.up();
+        extra = 240;
+        ro.fire();
+        expect(p.el.scrollTop).toBe(500);
+        // A row arriving while they are up holds too, and counts.
+        await p.arrive();
+        expect(p.el.scrollTop).toBe(500);
+        expect(p.badge()).toBe('1');
         await p.done();
     });
 

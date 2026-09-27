@@ -502,6 +502,19 @@ export class AimChatView extends LitElement {
     #place: { jump: boolean; glide: boolean } | null = null;
     #updates = 0;
 
+    /**
+     * Held to the bottom: every scroll to the newest row sets this, and the
+     * reader's own hand on the feed (a wheel notch, a touch, the scrollbar,
+     * a key) clears it. While it holds, whatever grows the content after
+     * the scroll -- a picture decoding, a font swapping in, a nested element
+     * drawing after its row, the composer taking another line -- puts the
+     * viewport back on the bottom. Without it the scroll ends a sliver
+     * short of where the wheel reaches, and stays there.
+     */
+    #pinned = false;
+    #resize: ResizeObserver | undefined;
+    #observed = false;
+
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
 
@@ -510,6 +523,13 @@ export class AimChatView extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        if (typeof ResizeObserver === 'function') {
+            this.#resize = new ResizeObserver(() => {
+                const el = this.scroller;
+                if (this.#pinned && el) el.scrollTop = el.scrollHeight;
+            });
+        }
+        this.#observed = false;
         this.#subscribe();
         this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
         window.addEventListener('focus', this.#reading);
@@ -521,6 +541,8 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#resize?.disconnect();
+        this.#resize = undefined;
         this.#unsubscribeAll();
         if (this.#scrollFrame) cancelAnimationFrame(this.#scrollFrame);
         this.#scrollFrame = 0;
@@ -616,6 +638,14 @@ export class AimChatView extends LitElement {
         const switched = this.chat?.jid !== this.#drawnJid;
         this.#drawnJid = this.chat?.jid ?? '';
         if (!el) return;
+        if (this.#resize && !this.#observed) {
+            // The scroller for its own height (the composer growing, the
+            // window), the rows for the content's.
+            this.#observed = true;
+            this.#resize.observe(el);
+            const rows = el.querySelector('.rows');
+            if (rows) this.#resize.observe(rows);
+        }
         // A chat opens empty and fills a moment later; the first rows to
         // arrive are a jump to the bottom, not a glide past all of them.
         const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
@@ -676,7 +706,7 @@ export class AimChatView extends LitElement {
         this.#place = null;
         const atTail = this.hist?.atTail ?? true;
         if (p.jump) {
-            el.scrollTop = el.scrollHeight;
+            this.#pin(el);
         } else if (this.#jumpTo) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`);
             this.#jumpTo = 0;
@@ -687,14 +717,17 @@ export class AimChatView extends LitElement {
                 this.#toBottom = false;
                 this.#sentAfter = 0;
             }
-            el.scrollTop = el.scrollHeight;
+            this.#pin(el);
         } else if (this.#wasFollowing && atTail) {
             // A new message glides in (rule 1: at the bottom, or typing an
             // answer up in the history); anything bigger is put in place,
             // since a glide still running when the next page lands aims at
-            // a place that has moved.
+            // a place that has moved. Either way the feed is then held to
+            // the bottom, so a glide that aimed short is corrected as the
+            // row settles.
             if (p.glide) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
             else el.scrollTop = el.scrollHeight;
+            this.#pinned = true;
         } else if (this.#anchor) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
@@ -773,8 +806,12 @@ export class AimChatView extends LitElement {
                     @accept-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.acceptTransfer(e.detail.ts)}
                     @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
                     @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
+                    @wheel=${this.#unpinListener}
+                    @touchstart=${this.#unpinListener}
+                    @pointerdown=${this.#unpinListener}
+                    @keydown=${this.#unpinListener}
                 >
-                    ${this.#body()}
+                    <div class="rows">${this.#body()}</div>
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
@@ -1020,7 +1057,7 @@ export class AimChatView extends LitElement {
         if (!this.store || !el) return;
         this.unseen = 0;
         if (this.hist?.atTail) {
-            el.scrollTop = el.scrollHeight;
+            this.#pin(el);
             this.#onScroll();
             return;
         }
@@ -1081,9 +1118,23 @@ export class AimChatView extends LitElement {
         }
         this.#sentAfter = this.messages.at(-1)?.timestamp ?? 0;
         const el = this.scroller;
-        if (el) el.scrollTop = el.scrollHeight;
+        if (el) this.#pin(el);
         this.#onScroll();
     }
+
+    /** All the way down, and held there until the reader moves the feed. */
+    #pin(el: HTMLElement) {
+        el.scrollTop = el.scrollHeight;
+        this.#pinned = true;
+    }
+
+    /** The reader's own hand on the feed lets go of the bottom. */
+    #unpinListener = {
+        handleEvent: () => {
+            this.#pinned = false;
+        },
+        passive: true,
+    };
 
     /**
      * The contact's page for a 1:1 (the vCard, the keys, the media), the

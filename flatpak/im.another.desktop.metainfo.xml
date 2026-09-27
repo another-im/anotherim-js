@@ -37,6 +37,16 @@
   </developer>
 
   <releases>
+    <release version="0.17.2-alpha3" date="2026-09-27">
+      <description>
+        <p>
+          A message you send shows at once, as pending, even while the app
+          is still catching up with the server after connecting. Following
+          a conversation stays on the very bottom as pictures and the
+          composer grow.
+        </p>
+      </description>
+    </release>
     <release version="0.17.1-alpha2" date="2026-09-27">
       <description>
         <p>

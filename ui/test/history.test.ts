@@ -113,21 +113,45 @@ describe('ChatHistory paging', () => {
 });
 
 describe('ChatHistory live events', () => {
-    it('inserts <New> at the tail and drops it off the tail or while catch-up runs', async () => {
+    it('inserts <New> at the tail, lands it during a catch-up too, and never another chat\'s', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
         expect(ts(history)).toEqual([100, 200, 300, 400]);
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
         expect(history.state.catchupBusy).toBe(true);
         transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 500, message: row(500) as unknown as JsonValue });
-        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        expect(ts(history)).toEqual([100, 200, 300, 400, 500]); // on screen while the bracket is open
         // Another chat's row never lands here.
         transport.event('message', 'CatchupDone', { acc: ACC, jid: '' });
         transport.event('message', 'New', { acc: ACC, jid: 'x@y', timestamp: 600, message: row(600) as unknown as JsonValue });
-        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        expect(ts(history)).toEqual([100, 200, 300, 400, 500]);
     });
 
-    it('reconciles after catch-up with a catchup page after the newest row, applied only if it reaches the tail', async () => {
+    it('a row that landed live mid-sync is shown at once, and the reconcile pages from beneath it', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        // Our own send, stored and emitted while the sync runs.
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 500, message: row(500) as unknown as JsonValue });
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 500 });
+        expect(ts(history)).toEqual([100, 200, 300, 500]);
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        // Not after 500: what the sync stored sits between 300 and our row.
+        expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 300, tag: `${CHAT}/catchup` });
+        transport.answer('message', 'history', json([row(400), row(500)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 400, 500]);
+        expect(history.state.atTail).toBe(true);
+        // With the bracket closed a live row is as good as a page: the next
+        // reconcile starts from it.
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 600, message: row(600) as unknown as JsonValue });
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 700 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        expect(transport.calls('message', 'history')[2]![0]).toMatchObject({ after: 600, tag: `${CHAT}/catchup` });
+    });
+
+    it('reconciles after catch-up with a catchup page after the newest row; one that stops short of the tail restarts from the newest page', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 900 });
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
@@ -135,11 +159,23 @@ describe('ChatHistory live events', () => {
         expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 300, tag: `${CHAT}/catchup` });
         transport.answer('message', 'history', json([row(400)]));
         await flush();
-        expect(ts(history)).toEqual([100, 200, 300]);
-        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
-        transport.answer('message', 'history', json([row(400), row(900)]));
+        // Dropped, the window emptied, and a fresh first page out.
+        expect(ts(history)).toEqual([]);
+        expect(history.state.atTail).toBe(false);
+        const init = transport.calls('message', 'history')[2]![0];
+        expect(init).toMatchObject({ tag: `${CHAT}/init` });
+        expect(init).not.toHaveProperty('after');
+        transport.answer('message', 'history', json([row(300), row(400), row(900)]));
         await flush();
-        expect(ts(history)).toEqual([100, 200, 300, 400, 900]);
+        expect(ts(history)).toEqual([300, 400, 900]);
+        expect(history.state.atTail).toBe(true);
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 1000 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        expect(transport.calls('message', 'history')[3]![0]).toMatchObject({ after: 900, tag: `${CHAT}/catchup` });
+        transport.answer('message', 'history', json([row(950), row(1000)]));
+        await flush();
+        expect(ts(history)).toEqual([300, 400, 900, 950, 1000]);
     });
 
     it('ignores the account-wide bracket in a room', async () => {

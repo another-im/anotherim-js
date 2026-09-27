@@ -99,6 +99,12 @@ export class ChatHistory {
     #gen = 0;
     #failed = new Set<HistoryDir>();
     #tailTs = 0;
+    /**
+     * The newest row the window holds that the store vouches for: from a
+     * page, or live with no catch-up bracket open. A reconcile pages from
+     * here, not from a row that landed live mid-sync above the sync's rows.
+     */
+    #synced = 0;
     /** The last watermark sent; `markRead` never sends one at or below it. */
     #markedRead = 0;
     #fade: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +143,7 @@ export class ChatHistory {
         clearTimeout(this.#fade);
         this.#failed.clear();
         this.#tailTs = 0;
+        this.#synced = 0;
         this.#markedRead = 0;
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
@@ -174,6 +181,7 @@ export class ChatHistory {
     /** Back to the newest page, after a jump left the tail behind. */
     resetToBottom(): void {
         this.#cancelAll();
+        this.#synced = 0;
         this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
         void this.#issue('init');
     }
@@ -251,7 +259,8 @@ export class ChatHistory {
             thread,
         };
         if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
-        if (dir === 'new' || dir === 'catchup') opts.after = messages.at(-1)?.timestamp ?? 0;
+        if (dir === 'new') opts.after = messages.at(-1)?.timestamp ?? 0;
+        if (dir === 'catchup') opts.after = this.#synced;
         const gen = this.#start(dir);
         let page: Message[];
         try {
@@ -280,6 +289,7 @@ export class ChatHistory {
                 const anchor = Number(res?.anchor) || 0;
                 if (anchor && !this.#state.messages.some((m) => m.timestamp === anchor)) {
                     // A goto slice may not reach the tail, so it is not claimed.
+                    this.#synced = 0;
                     this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
                     this.#apply(res.messages ?? []);
                 }
@@ -298,11 +308,16 @@ export class ChatHistory {
         if (dir === 'catchup') {
             // A reconcile page that stops short of the tail has a hole after
             // it; appending it would walk the reader into old history without
-            // going live, so it is dropped and the jump-to-latest path left.
+            // going live. The window is at the tail and may hold rows that
+            // landed live above that hole, so it starts over from the newest
+            // page.
             const newest = page.reduce((n, m) => Math.max(n, m.timestamp), 0);
-            if (page.length && newest !== this.#tailTs) return;
+            if (page.length && newest !== this.#tailTs) {
+                this.resetToBottom();
+                return;
+            }
         }
-        this.#apply(page);
+        this.#apply(page, true);
         const added = this.#state.messages.length - before;
         if (dir === 'init') this.#patch({ atTail: true, olderExhausted: false });
         if (dir === 'old' && added === 0) this.#patch({ olderExhausted: true });
@@ -408,15 +423,22 @@ export class ChatHistory {
                 // A row of another scope is not this window's (the threads
                 // controller hears it for the count it moves).
                 if (m && !this.#inScope(m)) return;
-                if (!this.#state.atTail || this.#state.catchupBusy) return;
-                if (m) this.#apply([m]);
+                // Off the tail it would advance the "new" cursor past an
+                // unfetched run; dropped, it is durable in the store and
+                // paged in. An open catch-up bracket is no reason to drop:
+                // the row is shown at once -- our own send most of all,
+                // which used to vanish for the length of the sync -- and
+                // `#reconcile` fills in beneath it, since a row that lands
+                // during a bracket does not move `#synced`.
+                if (!this.#state.atTail) return;
+                if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;
             }
             case 'Edited': {
                 // An edit re-sends the whole row; the upsert redraws it.
                 const m = args.message as unknown as Message | undefined;
                 if (m && !this.#inScope(m)) return;
-                if (m) this.#apply([m]);
+                if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;
             }
             case 'Status': {
@@ -464,19 +486,20 @@ export class ChatHistory {
     }
 
     /**
-     * Catch-up stores without `<New>`, and live rows that landed meanwhile
-     * were dropped, so a window at the tail checks itself against the pushed
-     * tail. A window off it needs nothing: its forward paging reads the
-     * freshly synced store anyway.
+     * Catch-up stores without `<New>`, so a window at the tail checks itself
+     * against the pushed tail from the newest row the store vouched for
+     * (`#synced`): a row that landed live mid-sync sits above whatever the
+     * sync brought in, and is not where the gap ends. A window off the tail
+     * needs nothing: its forward paging reads the freshly synced store anyway.
      */
     #reconcile(): void {
         if (!this.#state.atTail) return;
         if (this.#inflight.has('new') || this.#inflight.has('catchup')) return;
-        if (!this.#state.messages.length) {
-            void this.#issue('init');
+        if (!this.#state.messages.length || !this.#synced) {
+            void this.#issue('init'); // upserts over rows that landed live
             return;
         }
-        if (this.#tailTs && this.#newest() === this.#tailTs) return;
+        if (this.#tailTs && this.#synced === this.#tailTs) return;
         void this.#issue('catchup');
     }
 
@@ -499,7 +522,12 @@ export class ChatHistory {
     // -- the rows --------------------------------------------------------
 
     /** Upsert a batch: a row already shown is merged in place, a new one sorted in. */
-    #apply(batch: Message[]): void {
+    /**
+     * `vouched`: the rows came from the store (a page), or landed live with
+     * no catch-up bracket open, when the store is in step with the archive;
+     * either moves `#synced`. A live row during a bracket is neither.
+     */
+    #apply(batch: Message[], vouched = true): void {
         let messages = this.#state.messages;
         const fresh: Message[] = [];
         for (const m of batch) {
@@ -510,6 +538,7 @@ export class ChatHistory {
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
+                if (vouched) this.#synced = Math.max(this.#synced, m.timestamp);
             }
         }
         if (messages === this.#state.messages) return;
