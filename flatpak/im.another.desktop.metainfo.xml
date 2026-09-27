@@ -37,6 +37,14 @@
   </developer>
 
   <releases>
+    <release version="0.16.2-alpha3" date="2026-09-27">
+      <description>
+        <p>
+          A draft left in a chat is back in the field when the app opens,
+          not only in the list's preview.
+        </p>
+      </description>
+    </release>
     <release version="0.16.1-alpha2" date="2026-09-25">
       <description>
         <p>
