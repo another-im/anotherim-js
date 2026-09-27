@@ -37,6 +37,14 @@
   </developer>
 
   <releases>
+    <release version="0.17.0-alpha1" date="2026-09-27">
+      <description>
+        <p>
+          The backend moves every file transfer itself; the desktop shell
+          carries no HTTP stack for them.
+        </p>
+      </description>
+    </release>
     <release version="0.16.2-alpha3" date="2026-09-27">
       <description>
         <p>
