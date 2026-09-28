@@ -5,8 +5,6 @@ import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { traffic } from '../src/state/traffic.js';
-import { SHOW_TRAFFIC, preferences } from '../src/state/preferences.js';
 
 /*
  * The conversations header, ChatListHeader.qml's: our avatar with the
@@ -133,7 +131,7 @@ describe('the chat list header', () => {
     });
 });
 
-describe('the traffic indicator', () => {
+describe('the catch-up ring', () => {
     async function connected() {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -153,45 +151,35 @@ describe('the traffic indicator', () => {
         return { transport, store, el };
     }
 
-    it('asks conn traffic once connected, shows the counts right of the presence, lights the mark when they move, and stops when switched off', async () => {
-        const { transport, store, el } = await connected();
+    it("turns right of the presence while the account's own archive walk runs, not a room's, and goes with the link", async () => {
+        const { transport, el } = await connected();
         const acc = 'ann@another.im';
-        expect(transport.calls('conn', 'traffic')[0]![0]).toEqual({ acc });
-        expect(traffic(store).running(acc)).toBe(true);
-        transport.answer('conn', 'traffic', { rx: 2048, tx: 100 });
+        const ring = () => el.shadowRoot!.querySelector('.heading .spinner');
+        expect(ring()).toBeNull();
+        // A room's bracket carries the room: the chat's business, not the header's.
+        transport.event('message', 'CatchupStarted', { acc, jid: 'room@muc.example' });
         await flush();
         await el.updateComplete;
-        const box = () => el.shadowRoot!.querySelector('.heading .traffic');
-        expect(box()!.textContent!.replace(/\s+/g, ' ')).toContain('\u2193 2.0 KB');
-        expect(box()!.textContent!.replace(/\s+/g, ' ')).toContain('\u2191 100 B');
-        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(false);
-
-        // A later tick that moved lights the mark; a still one puts it out.
-        let tick = traffic(store).poll(acc);
-        transport.answer('conn', 'traffic', { rx: 4096, tx: 100 });
-        await tick;
-        await el.updateComplete;
-        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(true);
-        expect(box()!.textContent).toContain('4.0 KB');
-        tick = traffic(store).poll(acc);
-        transport.answer('conn', 'traffic', { rx: 4096, tx: 100 });
-        await tick;
-        await el.updateComplete;
-        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(false);
-
-        // Off: gone from the header, and no more questions.
-        preferences(store).set(SHOW_TRAFFIC, '0');
-        // The preferences observable speaks only once the settings have been
-        // read from the backend, which this harness never answers; the app
-        // repaints on that, so the repaint is asked for by hand here.
-        el.requestUpdate();
+        expect(ring()).toBeNull();
+        transport.event('message', 'CatchupStarted', { acc, jid: '' });
         await flush();
         await el.updateComplete;
-        expect(box()).toBeNull();
-        expect(traffic(store).running(acc)).toBe(false);
-        // A late answer to a meter that was stopped changes nothing.
-        traffic(store).apply(acc, 9999, 9999);
-        expect(traffic(store).of(acc).known).toBe(false);
+        expect(ring()).not.toBeNull();
+        expect(ring()!.getAttribute('title')).toBe('Catching up on the archive');
+        transport.event('message', 'CatchupDone', { acc, jid: '', count: 12 });
+        await flush();
+        await el.updateComplete;
+        expect(ring()).toBeNull();
+
+        // A walk the link took down settles without a <CatchupDone>.
+        transport.event('message', 'CatchupStarted', { acc, jid: '' });
+        await flush();
+        await el.updateComplete;
+        expect(ring()).not.toBeNull();
+        transport.event('conn', 'State', { acc, state: 'waiting', retry_in: 500, attempt: 1 });
+        await flush();
+        await el.updateComplete;
+        expect(ring()).toBeNull();
         el.remove();
     });
 });

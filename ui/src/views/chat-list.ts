@@ -17,8 +17,7 @@ import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { ownPresence } from '../state/own-presence.js';
-import { SHOW_TRAFFIC, preferences } from '../state/preferences.js';
-import { shortBytes, traffic } from '../state/traffic.js';
+import { preferences } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -275,31 +274,24 @@ export class AimChatList extends LitElement {
                 white-space: nowrap;
             }
 
-            /* The traffic indicator: a mark lit while bytes move, the counts in the condensed face. */
-            .heading .traffic {
+            /* The archive catch-up on connect (LIVENESS.md §4): a small ring
+               right of the presence while the walk runs (the user,
+               2026-09-28: "like a loading circle"). */
+            .heading .spinner {
                 margin-left: auto;
-                display: inline-flex;
-                align-items: center;
-                gap: 5px;
-                flex: none;
-                color: var(--text-dim);
-                font-family: var(--font-narrow);
-                font-size: var(--font-size-tiny);
-                font-variant-numeric: tabular-nums;
-                white-space: nowrap;
-            }
-
-            .heading .traffic .mark {
-                width: 6px;
-                height: 6px;
+                width: 12px;
+                height: 12px;
+                flex: 0 0 auto;
                 border-radius: 50%;
-                background: var(--accent);
-                opacity: 0.25;
-                transition: opacity 0.2s;
+                border: 2px solid var(--hairline);
+                border-top-color: var(--accent);
+                animation: spin 0.9s linear infinite;
             }
 
-            .heading .traffic .mark.on {
-                opacity: 1;
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
             }
 
             .heading .presence {
@@ -504,10 +496,7 @@ export class AimChatList extends LitElement {
     #swallowClick = false;
     #offAccounts: (() => void) | undefined;
     #offMe: (() => void) | undefined;
-    #offTraffic: (() => void) | undefined;
     #offPrefs: (() => void) | undefined;
-    /** The account whose traffic meter this list started, '' for none. */
-    #trafficAcc = '';
 
     override willUpdate(changed: Map<string, unknown>) {
         // The block list is loaded once the list draws for an account (NOTIFY.md §4).
@@ -520,12 +509,9 @@ export class AimChatList extends LitElement {
             this.#offAccounts = this.store ? accountsState(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offMe?.();
             this.#offMe = this.store ? ownPresence(this.store).subscribe(() => this.requestUpdate()) : undefined;
-            this.#offTraffic?.();
-            this.#offTraffic = this.store ? traffic(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offPrefs?.();
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
-        this.#syncTraffic();
     }
 
     override disconnectedCallback() {
@@ -536,51 +522,11 @@ export class AimChatList extends LitElement {
         this.#offAccounts = undefined;
         this.#offMe?.();
         this.#offMe = undefined;
-        this.#offTraffic?.();
-        this.#offTraffic = undefined;
         this.#offPrefs?.();
         this.#offPrefs = undefined;
-        if (this.store && this.#trafficAcc) traffic(this.store).stop(this.#trafficAcc);
-        this.#trafficAcc = '';
         this.#cancelPress();
     }
 
-    /**
-     * The traffic meter runs only while it is on screen: this list drawn,
-     * the account connected and the setting on (ChatListHeader.qml's
-     * `running`). Off, tacky is asked nothing.
-     */
-    #syncTraffic(): void {
-        const store = this.store;
-        if (!store) return;
-        const meter = traffic(store);
-        const acc = this.acc;
-        if (this.#trafficAcc && this.#trafficAcc !== acc) {
-            meter.stop(this.#trafficAcc);
-            this.#trafficAcc = '';
-        }
-        const on = !!acc && this.isConnected && accountsState(store).connState(acc) === 'connected' && preferences(store).get(SHOW_TRAFFIC) !== '0';
-        if (on && !meter.running(acc)) {
-            meter.start(acc);
-            this.#trafficAcc = acc;
-        } else if (!on && acc && meter.running(acc)) {
-            meter.stop(acc);
-            this.#trafficAcc = '';
-        }
-    }
-
-    /** The link's traffic, right of the presence line: a mark lit while bytes move, and the counts. */
-    #traffic(online: boolean) {
-        const store = this.store;
-        if (!store || !online || !this.acc || preferences(store).get(SHOW_TRAFFIC) === '0') return nothing;
-        const s = traffic(store).of(this.acc);
-        if (!s.known) return nothing;
-        return html`<span class="traffic" title=${t('Network traffic: received and sent')}>
-            <span class="mark ${s.active ? 'on' : ''}"></span>
-            <span>\u2193 ${shortBytes(s.rx)}</span>
-            <span>\u2191 ${shortBytes(s.tx)}</span>
-        </span>`;
-    }
 
     /**
      * The header, ChatListHeader.qml's (the user, 2026-09-28: "instead of
@@ -615,7 +561,7 @@ export class AimChatList extends LitElement {
                     <strong>${acc ? name : t('Chats')}</strong>
                     <span class="line">
                         <span class="presence presence--${tone}">${line}</span>
-                        ${this.#traffic(online)}
+                        ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
                     </span>
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>

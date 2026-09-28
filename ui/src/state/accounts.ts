@@ -23,6 +23,8 @@ export class AccountsState extends Observable {
     #enabled = new Set<string>();
     #enabledKnown = false;
     #conn = new Map<string, string>();
+    /** The accounts whose own archive catch-up is walking (LIVENESS.md §4). */
+    #catchingUp = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -35,11 +37,20 @@ export class AccountsState extends Observable {
             const acc = String(a.acc ?? '');
             this.#enabled.delete(acc);
             this.#conn.delete(acc);
+            this.#catchingUp.delete(acc);
             this.changed();
         });
         backend.on('conn', 'State', (a) => this.#setConn(String(a.acc ?? ''), String(a.state ?? '')));
         backend.on('conn', 'AuthError', (a) => this.#setConn(String(a.acc ?? ''), 'auth-error'));
         backend.on('conn', 'ConnError', (a) => this.#setConn(String(a.acc ?? ''), 'conn-error'));
+        // The bracket with no jid is the account's own walk; a room's carries
+        // the room and is that chat's business (history.ts).
+        backend.on('message', 'CatchupStarted', (a) => {
+            if (String(a.jid ?? '') === '') this.#setCatchingUp(String(a.acc ?? ''), true);
+        });
+        backend.on('message', 'CatchupDone', (a) => {
+            if (String(a.jid ?? '') === '') this.#setCatchingUp(String(a.acc ?? ''), false);
+        });
         this.refresh();
     }
 
@@ -70,6 +81,11 @@ export class AccountsState extends Observable {
     /** The raw state: `conn <State>`'s word, or `auth-error`/`conn-error`; "" when none came. */
     connState(acc: string): string {
         return this.#conn.get(acc) ?? '';
+    }
+
+    /** Inside the account's own catch-up bracket: the list header's ring. */
+    catchingUp(acc: string): boolean {
+        return this.#catchingUp.has(acc);
     }
 
     /** Whether there is anything to say yet (`Account::statusKnown`). */
@@ -111,6 +127,15 @@ export class AccountsState extends Observable {
     #setConn(acc: string, state: string): void {
         if (!acc || this.#conn.get(acc) === state) return;
         this.#conn.set(acc, state);
+        // The walk settles with the link (message.tcl OnDisconnect).
+        if (state !== 'connected') this.#catchingUp.delete(acc);
+        this.changed();
+    }
+
+    #setCatchingUp(acc: string, on: boolean): void {
+        if (!acc || this.#catchingUp.has(acc) === on) return;
+        if (on) this.#catchingUp.add(acc);
+        else this.#catchingUp.delete(acc);
         this.changed();
     }
 }

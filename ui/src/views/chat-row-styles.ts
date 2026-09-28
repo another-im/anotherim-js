@@ -34,7 +34,7 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        padding: 8px var(--list-gutter);
+        padding: 6px var(--list-gutter);
         text-align: left;
         align-items: center;
     }
