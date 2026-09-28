@@ -5,12 +5,22 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import org.json.JSONObject
+import org.unifiedpush.android.connector.UnifiedPush
+import java.lang.ref.WeakReference
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -20,6 +30,11 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
   private var webView: WebView? = null
   private val bars = BarsDrawable()
+  /** A notice tapped before the page was up: handed over when it asks (takeActivation). */
+  private var pendingActivation: JSONObject? = null
+  private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -35,6 +50,8 @@ class MainActivity : TauriActivity() {
       .getMethod("initialize", android.content.Context::class.java)
       .invoke(null, applicationContext)
     super.onCreate(savedInstanceState)
+    current = WeakReference(this)
+    takeIntent(intent)
 
     // Edge to edge is the rule for an app targeting Android 16, so the
     // window runs under the status bar, the navigation bar and the keyboard.
@@ -77,6 +94,77 @@ class MainActivity : TauriActivity() {
     })
   }
 
+  // Liveness, as the Qt client's Android side does it (LIVENESS §6): coming
+  // back in front pokes the session (`conn networkChanged`: a waiting
+  // reconnect dials now, a live stream is probed and replaced if the sleep
+  // killed it -- found at once, not by the watchdog half a minute later; the
+  // user, 2026-09-28) and says the user is looking (`conn setActive 1`,
+  // XEP-0352); going away says they are not. A network change while the
+  // page is up pokes the same; while it is paused the WebView holds the
+  // script until resume, which is when it matters.
+  override fun onResume() {
+    super.onResume()
+    inFront = true
+    page("window.__anotherResumed && window.__anotherResumed()")
+  }
+
+  override fun onPause() {
+    super.onPause()
+    inFront = false
+    page("window.__anotherPaused && window.__anotherPaused()")
+  }
+
+  private val networkWatch = object : ConnectivityManager.NetworkCallback() {
+    override fun onAvailable(network: Network) {
+      page("window.__anotherNetworkChanged && window.__anotherNetworkChanged()")
+    }
+
+    override fun onLost(network: Network) {
+      page("window.__anotherNetworkChanged && window.__anotherNetworkChanged()")
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).registerDefaultNetworkCallback(networkWatch)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(networkWatch) }
+  }
+
+  override fun onDestroy() {
+    super.onDestroy()
+    if (current?.get() === this) current = null
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    takeIntent(intent)
+  }
+
+  /** A notice's tap (ShellNotifications.ACTION_OPEN): the chat to open, to the page now or when it is up. */
+  private fun takeIntent(intent: Intent?) {
+    if (intent?.action != ShellNotifications.ACTION_OPEN) return
+    val what = JSONObject()
+      .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
+      .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
+    pendingActivation = what
+    page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
+  }
+
+  /** Run a statement in the page, on its thread; nothing when there is no page yet. */
+  fun page(script: String) {
+    val wv = webView ?: return
+    runOnUiThread { wv.evaluateJavascript(script, null) }
+  }
+
+  /** The connector's word on the registration, to the page (state/push.ts, `__anotherPushEndpoint`). */
+  fun pushEndpoint(status: JSONObject) {
+    page("window.__anotherPushEndpoint && window.__anotherPushEndpoint(" + status.toString() + ")")
+  }
+
   // wry calls this before the page is loaded (setWebView, then loadUrl), so
   // the bridge is in the page's window from its first script on.
   override fun onWebViewCreate(webView: WebView) {
@@ -86,6 +174,71 @@ class MainActivity : TauriActivity() {
 
   /** What the page may ask of the shell; kept through R8 by proguard-rules.pro. */
   inner class ShellBridge {
+    // -- notices (state/notifications.ts, AndroidNotifier) --------------------
+
+    @JavascriptInterface
+    fun notificationsAllowed(): Boolean = ShellNotifications.allowed(this@MainActivity)
+
+    /** Ask for POST_NOTIFICATIONS; the answer comes as `__anotherNotificationPermission(granted)`. */
+    @JavascriptInterface
+    fun requestNotifications() {
+      if (Build.VERSION.SDK_INT >= 33) {
+        runOnUiThread { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+      } else {
+        page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + ShellNotifications.allowed(this@MainActivity) + ")")
+      }
+    }
+
+    @JavascriptInterface
+    fun notify(key: String, title: String, body: String, acc: String, jid: String) {
+      ShellNotifications.show(this@MainActivity, key, title, body, acc, jid)
+    }
+
+    @JavascriptInterface
+    fun withdraw(key: String) = ShellNotifications.withdraw(this@MainActivity, key)
+
+    @JavascriptInterface
+    fun withdrawAll() = ShellNotifications.withdrawAll(this@MainActivity)
+
+    /** The notice tapped to open the app, once: `{"acc","jid"}` JSON, or "". */
+    @JavascriptInterface
+    fun takeActivation(): String {
+      val what = pendingActivation ?: return ""
+      pendingActivation = null
+      return what.toString()
+    }
+
+    // -- push (state/push.ts, the Android environment) -------------------------
+
+    @JavascriptInterface
+    fun pushStatus(): String = PushServiceImpl.status(this@MainActivity).toString()
+
+    /** Register with the distributor; the endpoint comes as `__anotherPushEndpoint(status)`, an error the same way. */
+    @JavascriptInterface
+    fun pushRegister(vapid: String) {
+      runOnUiThread {
+        val err = PushServiceImpl.register(this@MainActivity, vapid)
+        if (err != null) {
+          pushEndpoint(JSONObject().put("endpoint", "").put("error", err))
+        } else {
+          // Registered before: the distributor may say nothing new, so the
+          // page hears what is known now and again if the endpoint changes.
+          val known = PushServiceImpl.status(this@MainActivity)
+          if (known.optString("endpoint").isNotEmpty()) pushEndpoint(known)
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun pushMap(tag: String, acc: String) = PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+
+    @JavascriptInterface
+    fun pushUnregister() {
+      runOnUiThread { UnifiedPush.unregister(this@MainActivity) }
+    }
+
+    // -- the bars (state/theme.ts) --------------------------------------------
+
     @JavascriptInterface
     fun setSystemBars(top: String, bottom: String) {
       val t = parseColor(top) ?: return
@@ -123,6 +276,14 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    /** The activity while one exists, for the push service to reach the page. */
+    private var current: WeakReference<MainActivity>? = null
+    val page: MainActivity? get() = current?.get()
+
+    /** Resumed: the live session shows its own notices, a push shows none. */
+    @Volatile
+    var inFront: Boolean = false
+
     /** A CSS hex colour (#rgb, #rrggbb, #rrggbbaa) as ARGB; anything else is refused. */
     fun parseColor(css: String): Int? {
       val s = css.trim().removePrefix("#")

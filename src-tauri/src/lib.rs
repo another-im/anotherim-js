@@ -42,6 +42,8 @@ mod notify;
 mod push_crypto;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
+#[cfg(all(feature = "desktop", target_os = "android"))]
+mod push_android;
 #[cfg(feature = "desktop")]
 mod webxdc;
 // The loopback redirect of a state sign-in: plain `std`, here rather than

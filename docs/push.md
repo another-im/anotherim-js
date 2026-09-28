@@ -80,6 +80,36 @@ registers exactly like a browser -- only the subscription is the shell's:
   notice is clicked.
 - No distributor on the bus: the Notifications sheet says which to install.
 
+## The Android app, through UnifiedPush
+
+The Tauri apk registers the same way, with the UnifiedPush Android
+connector (`org.unifiedpush.android:connector`) where the desktop has its
+D-Bus one, so a distributor app on the phone (ntfy, NextPush, …) carries
+the pushes:
+
+- The page finds the shell's bridge (`state/android-shell.ts`, the
+  `AndroidShell` object MainActivity.kt puts in the window) and `shellEnv`
+  becomes `androidEnv`: supported while a distributor is installed, the
+  permission Android's POST_NOTIFICATIONS asked through the shell.
+- `pushRegister(vapid)` has `PushServiceImpl.kt` register with the saved
+  distributor, or the first installed one, giving it the VAPID key; the
+  connector then holds the RFC 8291 keys and delivers each push decrypted.
+  The endpoint and the key set come back as `__anotherPushEndpoint`, with
+  the shell's X25519 key for mod_fpush's envelope (`src/push_android.rs`,
+  the desktop's `unifiedpush.json` shape at `filesDir/unifiedpush.json`),
+  and the page makes the node and declares the target as everywhere else.
+- A push reaches `PushServiceImpl.onMessage` whether the app is up or the
+  distributor started the process for it; the sealed summary is opened in
+  Rust over JNI (`PushCrypto.kt`) and shown by `ShellNotifications.kt`,
+  one notice per chat, whose tap opens the activity on that chat. Skipped
+  while the activity is resumed: the live session already said it.
+- The live session's notices go the same way (`AndroidNotifier`,
+  `state/notifications.ts`), which is also what gave the apk foreground
+  notices at all.
+- No distributor installed: the Notifications sheet says so, as on the
+  desktop without one on the bus. A picker among several distributors is
+  not offered yet; the first installed one is taken.
+
 ## The installable app
 
 `ui/public/manifest.webmanifest` and the icons (`tools/pwa-icons.sh`, from

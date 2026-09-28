@@ -4,11 +4,12 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
-import { installShellBack } from './state/shell.js';
+import { installShellBack, installShellLiveness } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
-import { Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
+import { androidShell } from './state/android-shell.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { traceSink, traceTopics } from './trace.js';
@@ -60,16 +61,25 @@ export async function main(): Promise<void> {
     const backend = new Backend(pickTransport());
     const store = new Store(backend);
     installShellBack(store);
+    installShellLiveness(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();
     const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
+    // The Android app shows notices through its shell (and its pushes come
+    // the same way); the desktop shell through its own; a browser itself.
+    const android = androidShell();
     const notifications = store.feature(
         'notifications',
-        (s) => new Notifications(s, inTauri ? new TauriNotifier(activate) : new WebNotifier(activate)),
+        (s) =>
+            new Notifications(
+                s,
+                android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
+            ),
     );
     if (inTauri) {
-        // Push through the shell's UnifiedPush connector, when a distributor runs.
+        // Push through the shell's UnifiedPush connector, when a distributor
+        // runs: the desktop's over D-Bus, the Android app's Kotlin one.
         const env = await shellEnv();
         store.feature('push', (st) => new Push(st, env));
     } else {

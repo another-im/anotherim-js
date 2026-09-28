@@ -65,6 +65,9 @@ dependencies {
     // are staged from another-tacky/dist by docker/in-image-tauri-android.sh
     // (webrtc.mk's `android` target makes them).
     implementation(files("libs/webrtc.jar"))
+    // The UnifiedPush connector: the distributor registration and the RFC 8291
+    // keys for the app's push (PushServiceImpl.kt, ROBOTS §10.146).
+    implementation("org.unifiedpush.android:connector:3.3.5")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")

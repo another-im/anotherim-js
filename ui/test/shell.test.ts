@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { installShellBack } from '../src/state/shell.js';
+import { installShellBack, installShellLiveness } from '../src/state/shell.js';
 import { chatSearch } from '../src/state/chat-search.js';
 
 /*
@@ -86,5 +86,27 @@ describe('the shell back gesture', () => {
         expect(back()()).toBe(true);
         expect(store.state.openChat).toBe('');
         expect(back()()).toBe(false);
+    });
+});
+
+describe('the shell liveness pokes', () => {
+    it('poke the session on resume, on a network change, and flip CSI', async () => {
+        const store = await onMock();
+        const sent: Array<[string, string, unknown]> = [];
+        vi.spyOn(store.backend, 'notify').mockImplementation((m, n, a) => void sent.push([m, n, a]));
+        installShellLiveness(store);
+        const g = globalThis as { __anotherResumed?: () => void; __anotherPaused?: () => void; __anotherNetworkChanged?: () => void };
+        g.__anotherNetworkChanged!();
+        g.__anotherResumed!();
+        g.__anotherPaused!();
+        expect(sent).toEqual([
+            ['conn', 'networkChanged', {}],
+            ['conn', 'networkChanged', {}],
+            ['conn', 'setActive', { active: 1 }],
+            ['conn', 'setActive', { active: 0 }],
+        ]);
+        delete g.__anotherResumed;
+        delete g.__anotherPaused;
+        delete g.__anotherNetworkChanged;
     });
 });

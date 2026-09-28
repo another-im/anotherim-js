@@ -2,6 +2,8 @@ import type { Store } from './store.js';
 import { groupCalls, ringsForVoice, voiceAlertText, voiceOf } from './group-calls.js';
 import { muc3Channels } from './muc3-channel.js';
 import { mutes } from './mute.js';
+import type { AndroidShell } from './android-shell.js';
+import { androidCallbacks } from './android-shell.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -227,6 +229,46 @@ export class TauriNotifier implements Notifier {
 
     withdrawAll(): void {
         for (const key of [...this.#alerts.keys()]) this.withdraw(key);
+    }
+}
+
+/**
+ * The Android app's notices: the shell's NotificationManager behind the
+ * bridge (ShellNotifications.kt), which also shows the pushes that arrive
+ * while the page is not in front. A tap comes back as `__anotherActivate`,
+ * or through `takeActivation` when the tap is what started the app.
+ */
+export class AndroidNotifier implements Notifier {
+    #shell: AndroidShell;
+
+    constructor(shell: AndroidShell, onClick: (acc: string, jid: string) => void) {
+        this.#shell = shell;
+        androidCallbacks().__anotherActivate = onClick;
+        try {
+            const first = shell.takeActivation();
+            if (first) {
+                const { acc, jid } = JSON.parse(first) as { acc?: string; jid?: string };
+                if (jid) onClick(str(acc), jid);
+            }
+        } catch (err) {
+            console.warn('anotherim: the activation could not be read', err);
+        }
+    }
+
+    ready(): boolean {
+        return this.#shell.notificationsAllowed();
+    }
+
+    show(key: string, a: Alert): void {
+        this.#shell.notify(key, a.title, a.body, a.acc, a.jid);
+    }
+
+    withdraw(key: string): void {
+        this.#shell.withdraw(key);
+    }
+
+    withdrawAll(): void {
+        this.#shell.withdrawAll();
     }
 }
 

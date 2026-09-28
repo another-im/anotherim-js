@@ -1,0 +1,114 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { androidEnv } from '../src/state/push.js';
+import { AndroidNotifier } from '../src/state/notifications.js';
+import type { AndroidShell } from '../src/state/android-shell.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+
+/*
+ * The Android app's push environment and notifier: the page over the shell's
+ * bridge (MainActivity.kt's ShellBridge), with the shell's answers arriving
+ * through the window callbacks the way Kotlin's evaluateJavascript sends them.
+ */
+function fakeShell(status: Record<string, unknown> = { available: true }) {
+    const calls: string[][] = [];
+    let allowed = false;
+    const shell: AndroidShell = {
+        setSystemBars: (a, b) => void calls.push(['setSystemBars', a, b]),
+        notificationsAllowed: () => allowed,
+        requestNotifications: () => void calls.push(['requestNotifications']),
+        notify: (...a) => void calls.push(['notify', ...a]),
+        withdraw: (k) => void calls.push(['withdraw', k]),
+        withdrawAll: () => void calls.push(['withdrawAll']),
+        takeActivation: () => '',
+        pushStatus: () => JSON.stringify(status),
+        pushRegister: (v) => void calls.push(['pushRegister', v]),
+        pushMap: (t, a) => void calls.push(['pushMap', t, a]),
+        pushUnregister: () => void calls.push(['pushUnregister']),
+    };
+    return { shell, calls, allow: (on: boolean) => (allowed = on) };
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+    delete androidCallbacks().__anotherPushEndpoint;
+    delete androidCallbacks().__anotherNotificationPermission;
+    delete androidCallbacks().__anotherActivate;
+});
+
+describe('the Android push environment', () => {
+    it('is supported when a distributor is installed, and not otherwise', () => {
+        expect(androidEnv(fakeShell({ available: true }).shell).supported()).toBe(true);
+        expect(androidEnv(fakeShell({ available: false }).shell).supported()).toBe(false);
+        expect(androidEnv(fakeShell({}).shell).supported()).toBe(false);
+    });
+
+    it('asks the shell for the notification permission and hears the answer', async () => {
+        const { shell, calls, allow } = fakeShell();
+        const env = androidEnv(shell);
+        expect(env.permission()).toBe('default');
+        const asked = env.requestPermission();
+        expect(calls).toEqual([['requestNotifications']]);
+        androidCallbacks().__anotherNotificationPermission!(true);
+        await expect(asked).resolves.toBe('granted');
+        allow(true);
+        expect(env.permission()).toBe('granted');
+        // Granted already: nothing to ask.
+        await expect(env.requestPermission()).resolves.toBe('granted');
+        expect(calls).toHaveLength(1);
+    });
+
+    it('registers through the shell and resolves with the endpoint the connector sends', async () => {
+        const { shell, calls } = fakeShell();
+        const env = androidEnv(shell);
+        const sub = env.shell!.subscribe('BVapid');
+        expect(calls).toEqual([['pushRegister', 'BVapid']]);
+        // A status without the keys yet is not an answer.
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: 'https://push.example/x' });
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: 'https://push.example/x', p256dh: 'P', auth: 'A', envelope_key: 'E' });
+        await expect(sub).resolves.toEqual({ endpoint: 'https://push.example/x', p256dh: 'P', auth: 'A', envelope_key: 'E' });
+        expect(androidCallbacks().__anotherPushEndpoint).toBeUndefined();
+        await env.shell!.map('tag1', 'ann@example.org');
+        await env.shell!.unsubscribe();
+        expect(calls.slice(1)).toEqual([
+            ['pushMap', 'tag1', 'ann@example.org'],
+            ['pushUnregister'],
+        ]);
+    });
+
+    it('rejects on the connector\'s failure, and after 30 s of silence', async () => {
+        const { shell } = fakeShell();
+        const env = androidEnv(shell);
+        const failed = env.shell!.subscribe('BVapid');
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: '', error: 'NETWORK' });
+        await expect(failed).rejects.toThrow('NETWORK');
+
+        vi.useFakeTimers();
+        const silent = env.shell!.subscribe('BVapid');
+        vi.advanceTimersByTime(30_001);
+        await expect(silent).rejects.toThrow('no endpoint');
+    });
+});
+
+describe('the Android notifier', () => {
+    it('shows and withdraws through the shell and is ready by the permission', () => {
+        const { shell, calls, allow } = fakeShell();
+        const n = new AndroidNotifier(shell, () => {});
+        expect(n.ready()).toBe(false);
+        allow(true);
+        expect(n.ready()).toBe(true);
+        n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
+        n.withdraw('a\u001fb');
+        n.withdrawAll();
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b'], ['withdraw', 'a\u001fb'], ['withdrawAll']]);
+    });
+
+    it('opens the chat a notice was tapped for: at start, and while running', () => {
+        const { shell } = fakeShell();
+        shell.takeActivation = () => JSON.stringify({ acc: 'ann@example.org', jid: 'pavel@example.org' });
+        const opened: string[][] = [];
+        new AndroidNotifier(shell, (acc, jid) => void opened.push([acc, jid]));
+        expect(opened).toEqual([['ann@example.org', 'pavel@example.org']]);
+        androidCallbacks().__anotherActivate!('ann@example.org', 'mira@example.org');
+        expect(opened).toHaveLength(2);
+    });
+});

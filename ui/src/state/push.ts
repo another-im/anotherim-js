@@ -4,6 +4,7 @@ import { keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, 
 import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
+import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -334,6 +335,8 @@ async function subscription(reg: ServiceWorkerRegistration, key: string): Promis
  * shows its own notices.
  */
 export async function shellEnv(): Promise<PushEnv> {
+    const android = androidShell();
+    if (android) return androidEnv(android);
     const { invoke } = await import('@tauri-apps/api/core');
     const { listen } = await import('@tauri-apps/api/event');
     type Public = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
@@ -378,6 +381,82 @@ export async function shellEnv(): Promise<PushEnv> {
                 }),
             map: (tag, acc) => invoke('unifiedpush_map', { tag, acc }),
             unsubscribe: () => invoke('unifiedpush_unregister'),
+        },
+    };
+}
+
+/**
+ * The Android app's environment: the shell's UnifiedPush connector
+ * (PushServiceImpl.kt) in the desktop connector's place, driven over the
+ * bridge (`android-shell.ts`) rather than Tauri commands. Supported when a
+ * distributor is installed; the permission is Android's POST_NOTIFICATIONS,
+ * asked through the shell. The connector holds the RFC 8291 keys and hands
+ * them over with the endpoint; the envelope key is the shell's
+ * (push_android.rs), as on the desktop.
+ */
+export function androidEnv(shell: AndroidShell): PushEnv {
+    type Status = { available?: boolean; endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string };
+    const status = (): Status => {
+        try {
+            return JSON.parse(shell.pushStatus()) as Status;
+        } catch {
+            return {};
+        }
+    };
+    const available = !!status().available;
+    const web = browserEnv();
+    let enabled: boolean | null = web.enabled.get();
+    const permission = (): NotificationPermission => (shell.notificationsAllowed() ? 'granted' : 'default');
+    return {
+        supported: () => available,
+        permission,
+        requestPermission: () =>
+            new Promise<NotificationPermission>((resolve) => {
+                if (permission() === 'granted') {
+                    resolve('granted');
+                    return;
+                }
+                androidCallbacks().__anotherNotificationPermission = (granted) => {
+                    delete androidCallbacks().__anotherNotificationPermission;
+                    resolve(granted ? 'granted' : 'denied');
+                };
+                shell.requestNotifications();
+            }),
+        registration: async () => null,
+        x25519: async () => false,
+        keystore: web.keystore,
+        enabled: {
+            get: () => enabled,
+            set: (on) => {
+                enabled = on;
+                web.enabled.set(on);
+            },
+        },
+        shell: {
+            subscribe: (vapid) =>
+                new Promise((resolve, reject) => {
+                    const done = () => {
+                        clearTimeout(timer);
+                        delete androidCallbacks().__anotherPushEndpoint;
+                    };
+                    const timer = setTimeout(() => {
+                        done();
+                        reject(new Error('the UnifiedPush distributor gave no endpoint'));
+                    }, 30_000);
+                    androidCallbacks().__anotherPushEndpoint = (s) => {
+                        if (s.error) {
+                            done();
+                            reject(new Error(s.error));
+                            return;
+                        }
+                        if (!s.endpoint || !s.p256dh || !s.auth || !s.envelope_key) return;
+                        done();
+                        resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
+                    };
+                    shell.pushRegister(vapid);
+                }),
+            map: async (tag, acc) => shell.pushMap(tag, acc),
+            unsubscribe: async () => shell.pushUnregister(),
         },
     };
 }

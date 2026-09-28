@@ -39,7 +39,7 @@ wallet = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots", "dep:jni"]
 # The same application on Android ("desktop" means the Tauri app; the name
 # predates the apk). Only what builds there: no single-instance plugin, no
 # notify-rust, no D-Bus.
@@ -89,6 +89,8 @@ notify-rust = { version = "4", optional = true }
 # Android only: the HTTP client's root store (src/http.rs says why).
 [target.'cfg(target_os = "android")'.dependencies]
 webpki-roots = { version = "1", optional = true }
+# The push entries Kotlin calls (src/push_android.rs).
+jni = { version = "0.21", optional = true }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

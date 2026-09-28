@@ -47,3 +47,25 @@ export function installShellBack(store: Store): void {
     };
     (globalThis as { __anotherBack?: () => boolean }).__anotherBack = back;
 }
+
+/**
+ * The Android shell's liveness pokes (MainActivity.kt, LIVENESS §6 for the
+ * Qt client's same three): back in front, the session is told the network
+ * may have changed -- a reconnect waiting out its backoff dials now, a live
+ * stream is probed and replaced if the sleep closed it -- and that the user
+ * is looking (XEP-0352); away, that they are not. The frames carry no
+ * account, so the backend fans them out to every session.
+ */
+export function installShellLiveness(store: Store): void {
+    const g = globalThis as {
+        __anotherResumed?: () => void;
+        __anotherPaused?: () => void;
+        __anotherNetworkChanged?: () => void;
+    };
+    g.__anotherNetworkChanged = () => store.backend.notify('conn', 'networkChanged', {});
+    g.__anotherResumed = () => {
+        store.backend.notify('conn', 'networkChanged', {});
+        store.backend.notify('conn', 'setActive', { active: 1 });
+    };
+    g.__anotherPaused = () => store.backend.notify('conn', 'setActive', { active: 0 });
+}
