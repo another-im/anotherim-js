@@ -39,6 +39,8 @@ export const MESSAGE_STYLING = 'message_styling';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
+/** The traffic indicator on the list header's presence line (the user, 2026-09-28). */
+export const SHOW_TRAFFIC = 'show_traffic';
 
 /** tacky's own defaults, in force until a stored value replaces them. */
 export const DEFAULTS: Readonly<Record<string, string>> = {
@@ -53,6 +55,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
+    [SHOW_TRAFFIC]: '1',
 };
 
 const KEYS = Object.keys(DEFAULTS);

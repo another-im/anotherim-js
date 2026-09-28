@@ -616,7 +616,13 @@ export class AimChatView extends LitElement {
      */
     #glideUntil = 0;
     #resize: ResizeObserver | undefined;
-    #observed = false;
+    /**
+     * The scroller the observer watches, so a scroller lit rebuilt -- the
+     * pane emptied on an account switch or a secret chat forgotten, then a
+     * chat opened again -- is observed in its turn and the old one let go.
+     * Keyed on the element, not on a "done once" flag (review 2026-09-28, M1).
+     */
+    #observedEl: HTMLElement | null = null;
 
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
@@ -632,7 +638,7 @@ export class AimChatView extends LitElement {
                 if (this.#pinned && el) el.scrollTop = el.scrollHeight;
             });
         }
-        this.#observed = false;
+        this.#observedEl = null;
         this.#subscribe();
         this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
         window.addEventListener('focus', this.#reading);
@@ -750,10 +756,12 @@ export class AimChatView extends LitElement {
         const switched = this.chat?.jid !== this.#drawnJid;
         this.#drawnJid = this.chat?.jid ?? '';
         if (!el) return;
-        if (this.#resize && !this.#observed) {
+        if (this.#resize && el !== this.#observedEl) {
             // The scroller for its own height (the composer growing, the
-            // window), the rows for the content's.
-            this.#observed = true;
+            // window), the rows for the content's; whatever was watched
+            // before is a detached node once lit has redrawn the pane.
+            this.#resize.disconnect();
+            this.#observedEl = el;
             this.#resize.observe(el);
             const rows = el.querySelector('.rows');
             if (rows) this.#resize.observe(rows);

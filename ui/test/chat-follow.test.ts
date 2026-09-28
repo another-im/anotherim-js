@@ -301,8 +301,27 @@ describe('the chat feed follows, holds and counts', () => {
 
     it('takes every send path down: files, a voice note, a forward into this chat', async () => {
         const p = await page();
-        // The uploads themselves go nowhere here; the send is reported before they start.
+        // The uploads themselves go nowhere here; the send is reported before
+        // they start. The PUT is an XMLHttpRequest (protocol/http.ts), which
+        // happy-dom would really send to its default origin and print twenty
+        // ECONNREFUSED dumps around the passing test (review 2026-09-28, L6):
+        // one that fails at once instead.
         vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+        class OfflineXhr extends EventTarget {
+            upload = new EventTarget();
+            responseType = '';
+            timeout = 0;
+            status = 0;
+            statusText = '';
+            response = null;
+            open() {}
+            setRequestHeader() {}
+            abort() {}
+            send() {
+                setTimeout(() => this.dispatchEvent(new Event('error')), 0);
+            }
+        }
+        vi.stubGlobal('XMLHttpRequest', OfflineXhr);
         for (const send of [
             () => p.store.sendFile([new File(['x'], 'x.txt', { type: 'text/plain' })]),
             () => p.store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200),
@@ -322,6 +341,7 @@ describe('the chat feed follows, holds and counts', () => {
         await settle();
         expect(p.el.scrollTop).toBe(500);
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
         await p.done();
     });
 
@@ -358,6 +378,36 @@ describe('the chat feed follows, holds and counts', () => {
         await p.up();
         expect(p.badge()).toBe('');
         await p.done();
+    });
+
+    // Review 2026-09-28 (reviews/2026-09-28/another-im-js.md, finding M1):
+    // the observer was attached once per connection, so a scroller rebuilt
+    // after the pane was emptied (an account switch, a secret chat
+    // forgotten) was never observed and the hold no longer corrected
+    // growth. The view now observes the scroller it has, not the one it had.
+    it('keeps the hold after the pane was emptied and a chat opened again', async () => {
+        const p = await page();
+        try {
+            await p.toBottom();
+            expect(FakeResizeObserver.last!.targets).toContain(p.el);
+            const entry = p.view.chat;
+            p.view.chat = null;
+            await p.view.updateComplete;
+            expect(p.view.shadowRoot!.querySelector('.scroll')).toBeNull();
+            p.view.chat = entry;
+            await p.view.updateComplete;
+            await settle();
+            const el = p.view.shadowRoot!.querySelector<HTMLElement>('.scroll')!;
+            expect(el).not.toBe(p.el);
+            const ro = FakeResizeObserver.last!;
+            expect(ro.targets).toContain(el);
+            expect(ro.targets.some((t) => t.classList.contains('rows') && t.isConnected)).toBe(true);
+            // The detached scroller was let go, not kept beside the new one.
+            expect(ro.targets).not.toContain(p.el);
+            expect(ro.targets.some((t) => !t.isConnected)).toBe(false);
+        } finally {
+            await p.done();
+        }
     });
 
     it('reads "99+" past ninety-nine', async () => {
@@ -438,6 +488,31 @@ describe('a paste the webview handed over empty', () => {
         await c.updateComplete;
         expect(c.clipboardImage).toBeNull();
         expect(await pasted(c, [])).toHaveLength(0);
+        c.remove();
+    });
+});
+
+describe('Escape over a filled tray', () => {
+    it('takes every queued file back, and does nothing with an empty tray', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        const file = new File([new Uint8Array([1])], 'a.png', { type: 'image/png' });
+        c.tray = [
+            { id: 'q1', file, name: 'a.png', size: 1, mime: 'image/png', preview: '' },
+            { id: 'q2', file, name: 'b.png', size: 1, mime: 'image/png', preview: '' },
+        ];
+        await c.updateComplete;
+        const gone: string[] = [];
+        c.addEventListener('unattach', (e) => gone.push((e as CustomEvent<{ id: string }>).detail.id));
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(gone).toEqual(['q1', 'q2']);
+        c.tray = [];
+        await c.updateComplete;
+        const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        area.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+        expect(gone).toHaveLength(2);
         c.remove();
     });
 });

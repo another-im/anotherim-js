@@ -356,6 +356,9 @@
     /* Ubuntu, shipped with the app (styles/app.css, public/fonts/), so the
        three clients read alike; the system stack only until it has loaded. */
     --font: Ubuntu, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* The condensed face, for a long name in a narrow bar (the account name
+       in the list header); one weight. */
+    --font-narrow: "Ubuntu Condensed", "Roboto Condensed", "Arial Narrow", Ubuntu, system-ui, sans-serif;
     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
     --font-size: 14px;
     --font-size-small: 12px;

@@ -5,6 +5,8 @@ import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { traffic } from '../src/state/traffic.js';
+import { SHOW_TRAFFIC, preferences } from '../src/state/preferences.js';
 
 /*
  * The conversations header, ChatListHeader.qml's: our avatar with the
@@ -127,6 +129,69 @@ describe('the chat list header', () => {
         el.acc = '';
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.title')).toBeNull();
+        el.remove();
+    });
+});
+
+describe('the traffic indicator', () => {
+    async function connected() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        el.store = store;
+        el.acc = 'ann@another.im';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        for (const [, token] of transport.calls('account', 'list')) {
+            transport.deliver(['result', token!, ['ann@another.im']]);
+        }
+        await flush();
+        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await flush();
+        await el.updateComplete;
+        return { transport, store, el };
+    }
+
+    it('asks conn traffic once connected, shows the counts right of the presence, lights the mark when they move, and stops when switched off', async () => {
+        const { transport, store, el } = await connected();
+        const acc = 'ann@another.im';
+        expect(transport.calls('conn', 'traffic')[0]![0]).toEqual({ acc });
+        expect(traffic(store).running(acc)).toBe(true);
+        transport.answer('conn', 'traffic', { rx: 2048, tx: 100 });
+        await flush();
+        await el.updateComplete;
+        const box = () => el.shadowRoot!.querySelector('.heading .traffic');
+        expect(box()!.textContent!.replace(/\s+/g, ' ')).toContain('\u2193 2.0 KB');
+        expect(box()!.textContent!.replace(/\s+/g, ' ')).toContain('\u2191 100 B');
+        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(false);
+
+        // A later tick that moved lights the mark; a still one puts it out.
+        let tick = traffic(store).poll(acc);
+        transport.answer('conn', 'traffic', { rx: 4096, tx: 100 });
+        await tick;
+        await el.updateComplete;
+        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(true);
+        expect(box()!.textContent).toContain('4.0 KB');
+        tick = traffic(store).poll(acc);
+        transport.answer('conn', 'traffic', { rx: 4096, tx: 100 });
+        await tick;
+        await el.updateComplete;
+        expect(box()!.querySelector('.mark')!.classList.contains('on')).toBe(false);
+
+        // Off: gone from the header, and no more questions.
+        preferences(store).set(SHOW_TRAFFIC, '0');
+        // The preferences observable speaks only once the settings have been
+        // read from the backend, which this harness never answers; the app
+        // repaints on that, so the repaint is asked for by hand here.
+        el.requestUpdate();
+        await flush();
+        await el.updateComplete;
+        expect(box()).toBeNull();
+        expect(traffic(store).running(acc)).toBe(false);
+        // A late answer to a meter that was stopped changes nothing.
+        traffic(store).apply(acc, 9999, 9999);
+        expect(traffic(store).of(acc).known).toBe(false);
         el.remove();
     });
 });

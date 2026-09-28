@@ -14,6 +14,7 @@ import {
     LOG_NATIVE,
     LOG_TO_FILE,
     MESSAGE_STYLING,
+    SHOW_TRAFFIC,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -355,6 +356,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Show network traffic'),
+                subtitle: t('The bytes the connection has carried, beside your presence, with a mark while they move. Off, nothing is asked for the display.'),
+                checked: p.get(SHOW_TRAFFIC) !== '0',
+                cls: 'show-traffic',
+                onChange: (on) => p.set(SHOW_TRAFFIC, on ? '1' : '0'),
             }),
             choiceRow({
                 title: t('Fetch images from'),

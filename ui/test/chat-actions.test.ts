@@ -625,6 +625,52 @@ describe('the attachment menu', () => {
         expect(tab.location.href).toBe('blob:full');
     });
 
+    // Review 2026-09-28 (L3): the desktop shell's webview answers
+    // `window.open` with null (no `create` handler in app.rs), so there Open
+    // goes through the host: the file is saved where Save… puts it and the
+    // path handed to `files.open` (`file_open`, downloads folder only).
+    it('Open in the desktop shell saves the file and hands the path to the host opener, and says so when it cannot', async () => {
+        const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+        const opened: string[] = [];
+        const host = {
+            put: async () => '',
+            scratch: async () => '',
+            take: async () => new Uint8Array(),
+            save: async () => '',
+            open: async (path: string) => void opened.push(path),
+        };
+        vi.spyOn(store.backend, 'files', 'get').mockReturnValue(host);
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('/home/ann/Downloads/notes.pdf');
+        const full = vi.spyOn(store, 'openAttachment');
+        const tabs = vi.spyOn(window, 'open');
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        items.find((i) => i.label === 'Open')!.run();
+        await flush();
+        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf');
+        expect(opened).toEqual(['/home/ann/Downloads/notes.pdf']);
+        expect(full).not.toHaveBeenCalled();
+        expect(tabs).not.toHaveBeenCalled();
+        expect(toasts).toEqual([]);
+
+        // The host refused (a path it did not save, no opener): a word, not silence.
+        host.open = async () => {
+            throw new Error('not a file the shell saved');
+        };
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        items.find((i) => i.label === 'Open')!.run();
+        await flush();
+        expect(toasts).toEqual(['Could not open the file.']);
+
+        // A browser whose blocker gives no tab is told the same, rather than nothing.
+        vi.spyOn(store.backend, 'files', 'get').mockReturnValue(undefined);
+        tabs.mockReturnValue(null);
+        items.find((i) => i.label === 'Open')!.run();
+        await flush();
+        expect(toasts).toEqual(['Could not open the file.', 'Could not open the file.']);
+        expect(full).not.toHaveBeenCalled();
+    });
+
     it('names each file when a message carries several, and skips one with no address', async () => {
         const m = withFiles({ url: 'https://x/a.pdf', name: 'a.pdf' }, { url: '', name: 'gone.pdf', p2p: true }, { url: 'https://x/b.pdf', name: 'b.pdf' });
         const { labels } = await menu(m, { 'https://x/a.pdf': done });

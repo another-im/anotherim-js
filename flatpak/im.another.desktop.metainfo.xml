@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.18.0-alpha1" date="2026-09-28">
+      <description>
+        <p>
+          Contacts without a picture take their XEP-0392 colour in the
+          desktop shell as well; the palette starts on midnight; a pasted
+          screenshot attaches in the desktop shell and Escape takes the tray
+          back; your name, picture and presence in the list header, with a
+          status you can set; the Ubuntu typeface with a condensed account
+          name; a network traffic indicator beside your presence, optional.
+        </p>
+      </description>
+    </release>
     <release version="0.17.2-alpha3" date="2026-09-27">
       <description>
         <p>

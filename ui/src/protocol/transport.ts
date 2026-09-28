@@ -57,4 +57,11 @@ export interface TransportFiles {
      * over empty (a copied screenshot on WebKitGTK).
      */
     clipboardImage?(): Promise<Uint8Array | null>;
+    /**
+     * Open a file `save` put down, with the platform's own opener: the
+     * desktop shell's `file_open`, which takes a path under the downloads
+     * folder and nothing else. A webview gives the page no window of its
+     * own to open a blob in (review 2026-09-28, L3).
+     */
+    open?(path: string): Promise<void>;
 }

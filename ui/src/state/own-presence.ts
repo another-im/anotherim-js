@@ -48,6 +48,16 @@ export class OwnPresence {
             const acc = String(args.acc ?? '');
             if (acc && String(args.jid ?? acc) === acc) void this.#readNick(acc);
         });
+        store.backend.on('vcard', 'Update', (args) => {
+            // Our own vCard was republished (the profile screen's name, a
+            // photo): the name is read again where the nick does not stand
+            // in for it. Tacky emits the event bare on some paths, so one
+            // without an account refreshes every account asked so far.
+            const acc = String(args.acc ?? '');
+            for (const a of acc ? [acc] : this.#asked) {
+                if (!this.of(a).nick) void this.#readVcard(a);
+            }
+        });
     }
 
     subscribe(fn: Listener): () => void {
@@ -82,12 +92,25 @@ export class OwnPresence {
 
     /**
      * Set our presence (PresencePopover.qml's Set): shown at once, and the
-     * backend's `<Own>` confirms or corrects it.
+     * backend's `<Own>` confirms or corrects it. A refusal puts the previous
+     * presence back, so the header does not claim what the sheet's error
+     * says was not set (review 2026-09-28, M3) -- unless an `<Own>` moved
+     * it meanwhile, which is the backend's word and stands.
      */
     async set(acc: string, show: Show, status: string): Promise<void> {
         const text = status.trim();
-        this.#set(acc, { ...this.of(acc), show, status: text });
-        await this.#store.api.presenceSet(acc, show, text);
+        const before = this.of(acc);
+        const shown = { ...before, show, status: text };
+        this.#set(acc, shown);
+        try {
+            await this.#store.api.presenceSet(acc, show, text);
+        } catch (err) {
+            const now = this.#byAcc.get(acc);
+            if (now && now.show === shown.show && now.status === shown.status) {
+                this.#set(acc, { ...now, show: before.show, status: before.status });
+            }
+            throw err;
+        }
     }
 
     async #readNick(acc: string): Promise<void> {

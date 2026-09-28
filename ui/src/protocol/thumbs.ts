@@ -35,6 +35,18 @@ export const WIRE_MAX = 160;
 /** What `file.tcl`'s `thumb_max_bytes` will accept from us. */
 export const WIRE_MAX_BYTES = 65536;
 
+/**
+ * An attachment's inline thumbnail as a row may draw it, or '' for none:
+ * only a `data:image/…` URI, which is all Tacky ever hands over (the `cid:`
+ * of the same stanza, never a remote address, `message.tcl`). Anything else
+ * -- an `http(s):` address from the mock or an older backend, a `javascript:`
+ * from nowhere good -- is dropped before it reaches an `<img src>` or a
+ * `poster` (review 2026-09-28, L1).
+ */
+export function inlineThumb(thumb: string | undefined): string {
+    return thumb && /^data:image\//i.test(thumb) ? thumb : '';
+}
+
 export interface Thumb {
     /** An object URL for the image a row should draw. */
     src: string;
@@ -211,15 +223,23 @@ async function videoFrame(blob: Blob, max: number): Promise<Frame | null> {
     const timeout = new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), FRAME_TIMEOUT_MS);
     });
+    /**
+     * Settles whichever wait the decode is in, for the teardown: a decode
+     * the timeout outran is not left pending with its element gone, nor is
+     * a late `error` from the emptied `src` its only way out.
+     */
+    let abandon: () => void = () => {};
     const work = (async (): Promise<Frame | null> => {
         await new Promise<void>((resolve, reject) => {
+            abandon = () => reject(new Error('the frame took too long'));
             video.onloadeddata = () => resolve();
             video.onerror = () => reject(new Error('not a video the browser plays'));
             video.src = url;
         });
         const durationMs = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0;
         if (video.duration > 0.6) {
-            await new Promise<void>((resolve) => {
+            await new Promise<void>((resolve, reject) => {
+                abandon = () => reject(new Error('the frame took too long'));
                 video.onseeked = () => resolve();
                 video.currentTime = Math.min(0.5, video.duration / 3);
             });
@@ -238,10 +258,22 @@ async function videoFrame(blob: Blob, max: number): Promise<Frame | null> {
         if (!small) return null;
         return { blob: small, width, height, naturalWidth, naturalHeight, durationMs };
     })();
+    // The catch sits on the decode itself, not on the race: when the timeout
+    // wins, `work` is still pending, and the rejection `abandon` gives it
+    // (or a late `error` from the element) would otherwise have nobody
+    // listening -- an unhandled rejection in the page (review 2026-09-28, M2).
+    const settled = work.catch(() => null);
     try {
-        return await Promise.race([work, timeout]).catch(() => null);
+        return await Promise.race([settled, timeout]);
     } finally {
         clearTimeout(timer);
+        // The decode ends here whether it did or not: its wait is rejected
+        // (a no-op once resolved) and the handlers go, so nothing the torn
+        // down element fires later reaches a closure.
+        abandon();
+        video.onloadeddata = null;
+        video.onerror = null;
+        video.onseeked = null;
         video.removeAttribute('src');
         try {
             video.load();

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
+import { inlineThumb } from '../protocol/thumbs.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
 import './webxdc-card.js';
@@ -928,14 +929,14 @@ export class AimMessageRow extends LitElement {
             return html`<video
                 class="round"
                 src=${tr.src}
-                poster=${tr.poster || a.thumb || nothing}
+                poster=${tr.poster || inlineThumb(a.thumb) || nothing}
                 controls
                 playsinline
                 preload="metadata"
             ></video>`;
         }
         return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
-            ${a.thumb ? html`<img class="under" src=${a.thumb} alt="" />` : nothing}
+            ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" />` : nothing}
             ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
         </button>`;
     }
@@ -954,7 +955,7 @@ export class AimMessageRow extends LitElement {
             return html`<video
                 class="clip"
                 src=${tr.src}
-                poster=${tr.poster || a.thumb || nothing}
+                poster=${tr.poster || inlineThumb(a.thumb) || nothing}
                 style=${ratio}
                 controls
                 playsinline
@@ -969,7 +970,7 @@ export class AimMessageRow extends LitElement {
             ?disabled=${tr?.state === 'active'}
             title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('Video')}
         >
-            ${a.thumb ? html`<img class="under" src=${a.thumb} alt="" decoding="async" />` : nothing}
+            ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
             <span class="play">${icon('playArrow', 28)}</span>
             <span class="clip-meta">
                 ${length ? html`<span>${length}</span>` : nothing}
@@ -994,7 +995,7 @@ export class AimMessageRow extends LitElement {
      */
     #picture(a: Attachment, tr: Transfer | undefined) {
         const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
-        const shown = tr?.state === 'done' ? tr.src : a.thumb;
+        const shown = tr?.state === 'done' ? tr.src : inlineThumb(a.thumb);
         if (shown) {
             return html`<img
                 class="shot"

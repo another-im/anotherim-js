@@ -213,6 +213,8 @@ test-shell:
 	$(TAURI)/target/loopback-test
 	rustc --edition 2024 --test $(TAURI)/src/args.rs -o $(TAURI)/target/args-test
 	$(TAURI)/target/args-test
+	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
+	$(TAURI)/target/open-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it
 test-embed: $(TACKY)/dist/libtacky.a

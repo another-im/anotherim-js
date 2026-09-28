@@ -96,19 +96,35 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
+/// Where `file_save` puts files: the downloads folder. Android has none to
+/// ask the path API for; the app's own data directory is where a file it
+/// wrote can be found again.
+fn downloads_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    match app.path().download_dir() {
+        Ok(d) => Ok(d),
+        Err(e) => app.path().app_data_dir().map(|d| d.join("Downloads")).map_err(|_| e.to_string()),
+    }
+}
+
 /// Write the request's bytes to the downloads folder under `x-name`, never
 /// over an existing file; where they went.
 #[tauri::command]
 pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
-    // Android has no downloads folder to ask the path API for; the app's own
-    // data directory is where a file it wrote can be found again.
-    let dir = match app.path().download_dir() {
-        Ok(d) => d,
-        Err(e) => app.path().app_data_dir().map(|d| d.join("Downloads")).map_err(|_| e.to_string())?,
-    };
+    let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = fresh(&dir, &name);
     std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Open a file `file_save` put down, with the platform's own opener (the
+/// page's "Open": a webview gives it no tab to show a blob in). Only a file
+/// directly in the downloads folder is opened -- the check is `open.rs`'s,
+/// tested alone -- so the page cannot make the shell open anything it did
+/// not save itself.
+#[tauri::command]
+pub fn file_open(app: AppHandle, path: String) -> Result<(), String> {
+    let file = crate::open::saved_file(&path, &downloads_dir(&app)?)?;
+    crate::open::open_file(&file)
 }

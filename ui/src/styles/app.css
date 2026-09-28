@@ -40,6 +40,16 @@
     src: url('/fonts/ubuntu-italic.woff2') format('woff2');
 }
 
+/* The condensed face (Ubuntu-C), one weight: `--font-narrow`, the account
+   name in the list header. */
+@font-face {
+    font-family: 'Ubuntu Condensed';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('/fonts/ubuntu-condensed.woff2') format('woff2');
+}
+
 html,
 body {
     margin: 0;

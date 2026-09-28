@@ -32,6 +32,7 @@ pub mod app;
 pub mod args;
 #[cfg(feature = "desktop")]
 mod clipboard;
+#[cfg(feature = "desktop")]
 mod files;
 #[cfg(feature = "desktop")]
 mod http;
@@ -46,6 +47,9 @@ mod webxdc;
 // The loopback redirect of a state sign-in: plain `std`, here rather than
 // behind the feature so its tests need no webview (`src/sso.rs` is its front).
 pub mod loopback;
+// The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
+// under `make test-shell` like the loopback.
+pub mod open;
 #[cfg(feature = "desktop")]
 mod sso;
 

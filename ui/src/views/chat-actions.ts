@@ -147,18 +147,41 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
  * opened first, in the click, so a popup blocker lets it through; it gets
  * the url once the blob exists. A blob typed as a document never reaches a
  * tab (`safeBlobType`), so a file that is not a picture downloads instead.
+ *
+ * In the desktop shell there is no tab to be had: WebKitGTK answers
+ * `window.open` with null unless the embedder handles its `create` signal,
+ * and `app.rs` does not (Tauri 2's default; review 2026-09-28, L3). There
+ * the file is put where "Save…" puts it and handed to the platform's
+ * opener through the host's `files.open`, which takes nothing outside the
+ * downloads folder; a browser with a blocker set the same way is told so.
  */
-export function openAttachment(store: Store, url: string, mime = ''): void {
+export function openAttachment(store: Store, url: string, mime = '', name = ''): void {
+    const files = store.backend.files;
+    if (files?.open && files.save) {
+        const open = files.open;
+        store
+            .saveAttachment(url, name || t('file'))
+            .then((path) => open(path))
+            .catch((err: unknown) => {
+                store.ui.toast(t('Could not open the file.'), 5000);
+                console.error('anotherim: could not open the attachment', err);
+            });
+        return;
+    }
     const tab = window.open('', '_blank');
+    if (!tab) {
+        store.ui.toast(t('Could not open the file.'), 5000);
+        return;
+    }
     // Otherwise the page we navigate to keeps a handle on this one.
-    if (tab) tab.opener = null;
+    tab.opener = null;
     store
         .openAttachment(url, mime)
         .then((src) => {
-            if (tab) tab.location.href = src;
+            tab.location.href = src;
         })
         .catch((err: unknown) => {
-            tab?.close();
+            tab.close();
             console.error('anotherim: could not open the attachment', err);
         });
 }
@@ -202,7 +225,7 @@ contribute('message', 400, ({ message: m }, store) => {
                 label: what ? t('Open ({what})', { what }) : t('Open'),
                 icon: 'openInNew',
                 separator: i === 0,
-                run: () => openAttachment(store, a.url, a.mime),
+                run: () => openAttachment(store, a.url, a.mime, a.name),
             },
             here && {
                 label: what ? t('Save… ({what})', { what }) : t('Save…'),

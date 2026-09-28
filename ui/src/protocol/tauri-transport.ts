@@ -45,6 +45,9 @@ export class TauriTransport implements Transport {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;
         },
+        open: async (path) => {
+            await this.#call<null>('file_open', { path });
+        },
     };
 
     /** True when the page is running inside a Tauri window. */

@@ -677,6 +677,12 @@ export class AimComposer extends LitElement {
             e.preventDefault();
             e.stopPropagation();
             this.#fire('cancel-banner', {});
+        } else if (e.key === 'Escape' && this.tray.length) {
+            // The next layer down: a pasted picture that was not meant goes
+            // with one key, not a hunt for the cross on its tile.
+            e.preventDefault();
+            e.stopPropagation();
+            for (const f of this.tray) this.#fire('unattach', { id: f.id });
         }
     }
 

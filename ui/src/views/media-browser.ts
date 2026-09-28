@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { MediaCounts, Message } from '../protocol/model.js';
 import { isVoiceNote } from '../protocol/model.js';
+import { inlineThumb } from '../protocol/thumbs.js';
 import type { AppState, Store } from '../state/store.js';
 import {
     MEDIA_TABS,
@@ -490,7 +491,7 @@ export class AimMediaBrowser extends LitElement {
     #cell(item: MediaItem) {
         const a = item.attachment!;
         const tr = this.snapshot.transfers[a.url];
-        const shown = tr?.state === 'done' && item.kind === 'image' ? tr.src : a.thumb;
+        const shown = tr?.state === 'done' && item.kind === 'image' ? tr.src : inlineThumb(a.thumb);
         const title = a.name || (item.kind === 'video' ? t('Video') : t('Photo'));
         const waiting = !shown && item.kind === 'image' && (!tr || tr.state === 'idle' || tr.state === 'failed');
         return html`<button
