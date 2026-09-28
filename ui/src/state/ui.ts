@@ -206,6 +206,14 @@ export class Ui {
         }
     }
 
+    /** The dialog answered as cancelled and taken down, as its Cancel button would; false when there is none. */
+    cancelDialog(): boolean {
+        if (!this.#state.dialog) return false;
+        this.#cancelDialog();
+        this.#patch({ dialog: null });
+        return true;
+    }
+
     /** A dialog replaced by another is answered as cancelled, never left hanging. */
     #cancelDialog(): void {
         const d = this.#state.dialog;

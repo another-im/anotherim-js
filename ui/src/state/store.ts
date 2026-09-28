@@ -331,6 +331,17 @@ export class Store {
     }
 
     /**
+     * Back to the list with no chat open: the phone-width pane switch
+     * (`app-shell.ts`, `data-pane`) and Android's back gesture (`state/shell.ts`).
+     * The desktop layout keeps a chat open; nothing there calls this.
+     */
+    closeChat(): void {
+        if (!this.#state.openChat) return;
+        this.#attachments.release();
+        this.#patch({ openChat: '', transfers: {} });
+    }
+
+    /**
      * Send a line of text to the open chat; `replyTo` makes it a XEP-0461
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.

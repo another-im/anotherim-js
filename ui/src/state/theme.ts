@@ -105,6 +105,7 @@ export function currentPalette(): Palette {
 /** Put the palette in force on <html>. */
 export function applyTheme(): void {
     document.documentElement.dataset.theme = currentPalette();
+    syncShellBars();
     for (const fn of [...listeners]) fn();
 }
 
@@ -152,4 +153,31 @@ export function watchSystemTheme(): void {
     // WebKitGTK has both, older embeddings only the second.
     if (typeof mq.addEventListener === 'function') mq.addEventListener('change', on);
     else mq.addListener(on);
+}
+
+/**
+ * The Android shell paints the status bar and the navigation bar itself
+ * (MainActivity pads the page off them), in the colours the page names
+ * here: the header's surface at the top, and at the bottom what the pane
+ * ends in -- the composer's surface in a chat, the list's background
+ * otherwise (`app-shell.ts` says which). Read from the computed style so a
+ * palette change and a pane change both land; nothing but the Android
+ * shell has `AndroidShell`, so everywhere else this is a no-op.
+ */
+type BarToken = '--surface' | '--background';
+let bottomToken: BarToken = '--background';
+
+export function shellBottom(token: BarToken): void {
+    if (token === bottomToken) return;
+    bottomToken = token;
+    syncShellBars();
+}
+
+export function syncShellBars(): void {
+    const shell = (globalThis as { AndroidShell?: { setSystemBars?: (top: string, bottom: string) => void } }).AndroidShell;
+    if (typeof shell?.setSystemBars !== 'function' || typeof getComputedStyle !== 'function') return;
+    const cs = getComputedStyle(document.documentElement);
+    const top = cs.getPropertyValue('--surface').trim();
+    const bottom = cs.getPropertyValue(bottomToken).trim();
+    if (top && bottom) shell.setSystemBars(top, bottom);
 }

@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { installShellBack } from '../src/state/shell.js';
+import { chatSearch } from '../src/state/chat-search.js';
+
+/*
+ * The Android shell's back gesture, answered by the page (`state/shell.ts`):
+ * one layer at a time, outermost first, and false when there is nothing to
+ * go back from -- that is when MainActivity backgrounds the app.
+ */
+const PAVEL = 'pavel@another.im';
+
+type Back = () => boolean;
+const back = () => (globalThis as { __anotherBack?: Back }).__anotherBack!;
+
+/** A phone, or a desktop: what `(max-width: 720px)` answers. */
+function width(narrow: boolean) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: narrow && q.includes('720'), media: q }));
+}
+
+async function onMock() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    installShellBack(store);
+    return store;
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (globalThis as { __anotherBack?: Back }).__anotherBack;
+});
+
+describe('the shell back gesture', () => {
+    it('has nothing to leave on the list, so the shell backgrounds the app', async () => {
+        width(true);
+        await onMock();
+        expect(back()()).toBe(false);
+    });
+
+    it('closes the open chat at phone width, and not on a desktop', async () => {
+        width(true);
+        const store = await onMock();
+        await store.openChat(PAVEL);
+        expect(store.state.openChat).toBe(PAVEL);
+        expect(back()()).toBe(true);
+        expect(store.state.openChat).toBe('');
+        expect(back()()).toBe(false);
+
+        width(false);
+        await store.openChat(PAVEL);
+        expect(back()()).toBe(false);
+        expect(store.state.openChat).toBe(PAVEL);
+    });
+
+    it('takes the layers down one at a time: menu, dialog, sheet, search, then the chat', async () => {
+        width(true);
+        const store = await onMock();
+        await store.openChat(PAVEL);
+        chatSearch(store).open();
+        store.ui.open('preferences');
+        const confirmed = store.ui.confirm({ title: 'Sure?' });
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'One', run: () => {} }] });
+
+        expect(store.ui.state.menu).not.toBeNull();
+        expect(back()()).toBe(true);
+        expect(store.ui.state.menu).toBeNull();
+        expect(store.ui.state.dialog).not.toBeNull();
+
+        expect(back()()).toBe(true);
+        expect(store.ui.state.dialog).toBeNull();
+        await expect(confirmed).resolves.toBe(false);
+        expect(store.ui.state.sheets).toHaveLength(1);
+
+        expect(back()()).toBe(true);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        expect(chatSearch(store).state.open).toBe(true);
+
+        expect(back()()).toBe(true);
+        expect(chatSearch(store).state.open).toBe(false);
+        expect(store.state.openChat).toBe(PAVEL);
+
+        expect(back()()).toBe(true);
+        expect(store.state.openChat).toBe('');
+        expect(back()()).toBe(false);
+    });
+});

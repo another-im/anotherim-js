@@ -4,6 +4,7 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
+import { installShellBack } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
@@ -58,6 +59,7 @@ function pickTransport(): Transport {
 export async function main(): Promise<void> {
     const backend = new Backend(pickTransport());
     const store = new Store(backend);
+    installShellBack(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();

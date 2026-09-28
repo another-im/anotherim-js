@@ -184,6 +184,20 @@ export class AimChatView extends LitElement {
                 flex: 0 0 auto;
             }
 
+            /* Back to the list: only where the list is not beside the chat
+               (one pane below 720px, app-shell.ts), so a phone has a way out
+               of a chat besides the system's back gesture. */
+            .back {
+                display: none;
+                margin-left: -6px;
+            }
+
+            @media (max-width: 720px) {
+                .back {
+                    display: grid;
+                }
+            }
+
             /* The name and the picture are one button: the contact's, or the room's, info. */
             .who-button {
                 flex: 1;
@@ -963,7 +977,10 @@ export class AimChatView extends LitElement {
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
         const info = chat.groupchat ? t('Room info') : t('Contact info');
-        return html`<button class="who-button" title=${info} @click=${this.#openInfo}>
+        return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
+                ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
+            </button>
+            <button class="who-button" title=${info} @click=${this.#openInfo}>
                 <aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
                 <span class="who">
                     <span class="title">

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
+import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
 import { noticeFor, type Call } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
@@ -166,6 +167,7 @@ export class AimAppShell extends LitElement {
             if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
             this.snapshot = s;
             this.dataset.pane = s.openChat ? 'chat' : 'list';
+            shellBottom(s.openChat ? '--surface' : '--background');
         });
         this.#backup = backupControl(this.store);
         this.#offBackup = this.#backup.subscribe(() => this.rev++);

@@ -34,3 +34,9 @@
 # (Dav1dDecoder$Natives, LoggingJni); with the package kept whole R8 would
 # stop on them, and at run time nothing reaches them.
 -dontwarn org.webrtc.**
+
+# The page's bridge into the shell (MainActivity.ShellBridge): its methods
+# are called by name from JavaScript, so R8 must keep them as written.
+-keepclassmembers class im.another.desktop.MainActivity$ShellBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
