@@ -1,8 +1,9 @@
 /*
  * The palettes: five light and five dark (the user's ask, 2026-09-28). Six
  * came from `another-im-qt/Theme.qml` and keep its hex values; `day` and
- * `night` are Signal Desktop's light and dark, the defaults the system's
- * preference picks between, and `slate` and `forest` are this client's own.
+ * `twilight` (it was `night`) are Signal Desktop's light and dark, the
+ * defaults the system's preference picks between, and twilight is the
+ * default, and `slate` and `forest` are this client's own.
  * The Qt client still carries its nine; a palette is a name in one place
  * and a block here, so the two lists can be brought together later.
  *
@@ -24,7 +25,7 @@
  * `--wallpaper-fill`. On a light palette the fill is the accent (or a wash
  * of it) and the ink black or the accent, which is how one drawing is every
  * palette's own wallpaper. On a dark palette the fill is a deep shade of
- * the palette's hue with white ink; the night palette's is the user's own
+ * the palette's hue with white ink; the twilight palette's is the user's own
  * #242424 (2026-09-28: a ground "a bit" darker than the navy so the
  * pattern carries -- "a bit! not black" -- then "please use 242424").
  * `Theme.qml` carries the same two keys.
@@ -170,8 +171,8 @@
     --wallpaper-ink: #000000;
 }
 
-/* Signal Desktop's dark palette: near-black, a grey incoming bubble, ultramarine for our own. The dark default. */
-[data-theme='night'] {
+/* Twilight: Signal Desktop's dark palette (it was `night`): near-black, a grey incoming bubble, ultramarine for our own. The default, and the dark default. */
+[data-theme='twilight'] {
     --background: #121212;
     --background2: #1b1b1b;
     --surface: #1b1b1b;

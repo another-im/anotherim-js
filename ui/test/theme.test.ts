@@ -71,7 +71,7 @@ function used(): Map<string, string[]> {
 
 describe('theme', () => {
     it('carries five light and five dark palettes', () => {
-        expect([...palettes().keys()]).toEqual(['day', 'duck', 'ocean', 'sage', 'wechat', 'night', 'midnight', 'slate', 'forest', 'plum']);
+        expect([...palettes().keys()]).toEqual(['day', 'duck', 'ocean', 'sage', 'wechat', 'twilight', 'midnight', 'slate', 'forest', 'plum']);
     });
 
     it('gives every palette the same twenty-four tokens', () => {
@@ -93,17 +93,18 @@ describe('theme', () => {
         expect(missing.map(([t, files]) => `${t} (used in ${files.join(', ')})`)).toEqual([]);
     });
 
-    it('starts on midnight, and following the system means day or midnight', async () => {
-        // The user (2026-09-28): the default is midnight, not Signal's blue night.
-        expect(palettes().has('midnight')).toBe(true);
+    it('starts on twilight, and following the system means day or twilight', async () => {
+        // The user (2026-09-28 evening): the default is Night, renamed Twilight,
+        // in every edition -- the morning's pick of midnight undone.
+        expect(palettes().has('twilight')).toBe(true);
         expect(palettes().has('day')).toBe(true);
         const { DEFAULT_PALETTE, SYSTEM_DARK, SYSTEM_LIGHT, currentPalette, followsSystem } = await import('../src/state/theme.js');
-        expect(DEFAULT_PALETTE).toBe('midnight');
-        expect(SYSTEM_DARK).toBe('midnight');
+        expect(DEFAULT_PALETTE).toBe('twilight');
+        expect(SYSTEM_DARK).toBe('twilight');
         expect(SYSTEM_LIGHT).toBe('day');
         // No storage and no pick here (a node environment): the default.
         expect(followsSystem()).toBe(false);
-        expect(currentPalette()).toBe('midnight');
+        expect(currentPalette()).toBe('twilight');
     });
 
     it('cycles through exactly the palettes the stylesheet has, light first', async () => {
@@ -117,6 +118,8 @@ describe('theme', () => {
         expect(paletteNamed('conversations')).toBe('day');
         expect(paletteNamed('mallard')).toBe('sage');
         expect(paletteNamed('rose')).toBe('duck');
+        // Twilight under its old name.
+        expect(paletteNamed('night')).toBe('twilight');
         expect(paletteNamed('plum')).toBe('plum');
         expect(paletteNamed('nope')).toBeNull();
         expect(paletteNamed(null)).toBeNull();

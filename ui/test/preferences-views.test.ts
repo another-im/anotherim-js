@@ -152,9 +152,9 @@ describe('the preferences sheet', () => {
         }
         expect(pr.querySelector('.swatch[data-palette="wechat"]')?.getAttribute('aria-label')).toBe('WeChat');
         expect(pr.querySelector('.swatch[data-palette="duck"]')?.getAttribute('aria-label')).toBe('Duck');
-        // Nothing picked: midnight is the pressed one, and the switch is off.
+        // Nothing picked: twilight is the pressed one, and the switch is off.
         expect(followsSystem()).toBe(false);
-        expect(pressed()).toEqual(['midnight']);
+        expect(pressed()).toEqual(['twilight']);
         expect(follow().getAttribute('aria-checked')).toBe('false');
 
         pr.querySelector<HTMLButtonElement>('.swatch[data-palette="plum"]')!.click();

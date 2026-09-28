@@ -1,8 +1,10 @@
 /**
- * The palette. Midnight until one is picked by hand in the Appearance card
- * (the user, 2026-09-28: the default is midnight, not Signal's blue night);
- * following the system's light or dark choice (`day` / `midnight`) is a
- * switch there, off by default. The ten are the five light ones and then the
+ * The palette. Twilight (Signal Desktop's dark, `twilight`, the palette that
+ * was `night`) until one is picked by hand in the Appearance card (the user,
+ * 2026-09-28 evening: "default theme for all editions should be 'Night'
+ * which should be renamed to 'Twilight'", which undid the morning's pick of
+ * midnight); following the system's light or dark choice (`day` /
+ * `twilight`) is a switch there, off by default. The ten are the five light ones and then the
  * five dark ones (`styles/theme.css`). No key cycles them any more
  * (2026-09-28).
  *
@@ -14,28 +16,29 @@
  */
 
 /** The five light palettes and then the five dark, which is the cycle order. */
-export const PALETTES = ['day', 'duck', 'ocean', 'sage', 'wechat', 'night', 'midnight', 'slate', 'forest', 'plum'] as const;
+export const PALETTES = ['day', 'duck', 'ocean', 'sage', 'wechat', 'twilight', 'midnight', 'slate', 'forest', 'plum'] as const;
 
 export type Palette = (typeof PALETTES)[number];
 
 /** The dark five, for anything that draws light and dark apart. */
-export const DARK_PALETTES: readonly Palette[] = ['night', 'midnight', 'slate', 'forest', 'plum'];
+export const DARK_PALETTES: readonly Palette[] = ['twilight', 'midnight', 'slate', 'forest', 'plum'];
 
 /** The palette in force until one is picked or the system is followed. */
-export const DEFAULT_PALETTE: Palette = 'midnight';
+export const DEFAULT_PALETTE: Palette = 'twilight';
 
 /** What following the system means: Signal's day, and the default dark. */
 export const SYSTEM_LIGHT: Palette = 'day';
-export const SYSTEM_DARK: Palette = 'midnight';
+export const SYSTEM_DARK: Palette = 'twilight';
 
 /** The stored value that means "follow the system" rather than a palette. */
 const SYSTEM = 'system';
 
 /**
  * The palettes that were, mapped to their nearest: a pick stored before
- * the list was cut to ten still lands somewhere like it.
+ * the list was cut to ten still lands somewhere like it, and `night` is
+ * twilight under its old name.
  */
-const GONE: Record<string, Palette> = { mallard: 'sage', rose: 'duck', conversations: 'day' };
+const GONE: Record<string, Palette> = { mallard: 'sage', rose: 'duck', conversations: 'day', night: 'twilight' };
 
 /** The palette a stored name means: itself, the nearest to one that is gone, or nothing. */
 export function paletteNamed(v: string | null): Palette | null {

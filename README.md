@@ -467,10 +467,11 @@ unknown type draws a line rather than refusing the form: a form is the server's
 questions, and refusing one we do not recognise would lock the user out of a
 server we could otherwise register with.
 
-The **palette** is `another-im-qt/Theme.qml`'s — the same nine names, the same
-twenty-two tokens, the same hex values, so a palette added there can be added here
-by copying one block. `conversations` is the light default and `midnight` the
-dark one, picked from `prefers-color-scheme`, as `Theme.qml` does.
+The **palette** is `another-im-qt/Theme.qml`'s — the same ten names, the same
+tokens, the same hex values, so a palette added there can be added here by
+copying one block. `twilight` (Signal Desktop's dark, once `night`) is the
+default in every edition (the user, 2026-09-28); the switch to follow
+`prefers-color-scheme` picks `day` or `twilight`, as `Theme.qml` does.
 
 ## The plan, and where it stands
 
