@@ -7,7 +7,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { styled, styledRun } from '../src/views/styled.js';
-import { followSystem } from '../src/state/theme.js';
+import { forgetPalette } from '../src/state/theme.js';
 import '../src/views/features.js';
 import '../src/views/message-row.js';
 import '../src/views/overlays.js';
@@ -238,7 +238,7 @@ describe('<aim-message-row> with a styled body', () => {
 
 describe('the "Render message styling" preference', () => {
     afterEach(() => {
-        followSystem();
+        forgetPalette();
         document.body.replaceChildren();
     });
 

@@ -51,4 +51,10 @@ export interface TransportFiles {
      * folder). Resolves to where it went, for the notice.
      */
     save?(name: string, bytes: Uint8Array): Promise<string>;
+    /**
+     * The picture on the host's clipboard as PNG bytes, or null when there
+     * is none: the desktop shell's answer to a paste the webview handed
+     * over empty (a copied screenshot on WebKitGTK).
+     */
+    clipboardImage?(): Promise<Uint8Array | null>;
 }

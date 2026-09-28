@@ -215,9 +215,10 @@ export class AimPreferences extends LitElement {
 
     /*
      * The switch and the picker share one state: following the system is
-     * `chosen === null` in `state/theme.ts`, and picking a swatch is what
-     * ends it. Turning the switch off keeps the palette in force by hand,
-     * so the pick that follows is the reader's, not the clock's.
+     * the stored pick `system` in `state/theme.ts`, and picking a swatch is
+     * what ends it; with nothing picked the palette is midnight (the user,
+     * 2026-09-28). Turning the switch off keeps the palette in force by
+     * hand, so the pick that follows is the reader's, not the clock's.
      */
     #appearance(p: Preferences) {
         const follow = followsSystem();
@@ -232,7 +233,7 @@ export class AimPreferences extends LitElement {
                     title: t('Follow the system'),
                     subtitle: follow
                         ? t('A light palette by day and a dark one by night, as the system asks.')
-                        : t('Pick a swatch below to choose by hand; turn this on to follow the system again.'),
+                        : t('Midnight until a swatch below is picked; turn this on for a light palette by day and a dark one by night.'),
                     checked: follow,
                     cls: 'follow-system',
                     onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),

@@ -360,6 +360,14 @@ export class AimComposer extends LitElement {
     /** Offer the mic when there is nothing to send and a recorder exists. */
     @property({ type: Boolean }) voice = false;
 
+    /**
+     * Where to ask for the clipboard's picture when a paste arrives with
+     * neither files nor text: the desktop shell reads its clipboard itself,
+     * since WebKitGTK hands a copied screenshot over as nothing at all.
+     * A browser has no such source and leaves this null.
+     */
+    @property({ attribute: false }) clipboardImage: (() => Promise<Uint8Array | null>) | null = null;
+
     @state() private rec: { since: number; level: number; locked: boolean } | null = null;
 
     @state() private voiceError = '';
@@ -722,9 +730,27 @@ export class AimComposer extends LitElement {
         const data = e.clipboardData;
         if (!data) return;
         const files = pastedFiles(data);
-        if (!files.length) return;
+        if (!files.length) {
+            // Nothing the page can see. With no text either, the default
+            // paste would do nothing, so nothing is lost by asking the host
+            // whether a picture sits on its clipboard (WebKitGTK gives a
+            // copied screenshot to the page as an empty paste).
+            if (this.clipboardImage && !data.types.includes('text/plain')) void this.#pasteFromHost();
+            return;
+        }
         e.preventDefault();
         this.#attach(files);
+    }
+
+    async #pasteFromHost(): Promise<void> {
+        let png: Uint8Array | null = null;
+        try {
+            png = await this.clipboardImage!();
+        } catch (err) {
+            console.warn('anotherim: the host clipboard could not be read', err);
+        }
+        if (!png?.byteLength) return;
+        this.#attach([named(new File([png as BlobPart], '', { type: 'image/png' }), 0)]);
     }
 
     #onDragOver(e: DragEvent) {

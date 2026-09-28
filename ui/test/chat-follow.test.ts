@@ -389,3 +389,55 @@ describe('<aim-composer>.typing', () => {
         c.remove();
     });
 });
+
+describe('a paste the webview handed over empty', () => {
+    const png = new Uint8Array([137, 80, 78, 71]);
+
+    async function pasted(c: HTMLElementTagNameMap['aim-composer'], types: string[]) {
+        const attached: File[][] = [];
+        c.addEventListener('attach', (e) => attached.push((e as CustomEvent<{ files: File[] }>).detail.files));
+        const ev = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'clipboardData', { value: { files: [], items: [], types } });
+        c.shadowRoot!.querySelector('textarea')!.dispatchEvent(ev);
+        await new Promise((r) => setTimeout(r, 0));
+        return attached;
+    }
+
+    it('asks the host for the picture on its clipboard and attaches it as a PNG', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        c.clipboardImage = async () => png;
+        await c.updateComplete;
+        const attached = await pasted(c, []);
+        expect(attached).toHaveLength(1);
+        expect(attached[0]![0]!.type).toBe('image/png');
+        expect(attached[0]![0]!.name).toMatch(/^paste-.*\.png$/);
+        expect(attached[0]![0]!.size).toBe(png.length);
+        c.remove();
+    });
+
+    it('leaves a text paste to the browser, and attaches nothing when the host has no picture', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        let asked = 0;
+        c.clipboardImage = async () => {
+            asked++;
+            return null;
+        };
+        await c.updateComplete;
+        expect(await pasted(c, ['text/plain'])).toHaveLength(0);
+        expect(asked).toBe(0);
+        expect(await pasted(c, [])).toHaveLength(0);
+        expect(asked).toBe(1);
+        c.remove();
+    });
+
+    it('does nothing in a browser, where no host clipboard is offered', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        await c.updateComplete;
+        expect(c.clipboardImage).toBeNull();
+        expect(await pasted(c, [])).toHaveLength(0);
+        c.remove();
+    });
+});

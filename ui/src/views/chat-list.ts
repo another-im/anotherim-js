@@ -17,6 +17,7 @@ import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { ownPresence } from '../state/own-presence.js';
+import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
@@ -502,7 +503,7 @@ export class AimChatList extends LitElement {
         const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
         const online = state === 'connected';
         const me = store ? ownPresence(store).of(acc) : null;
-        const name = me?.nick || shortJid(acc);
+        const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
         const line = !acc ? '' : !online ? stateText(state, enabled, known) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
@@ -530,9 +531,11 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the name: switch to another account, add one
-     * (the shell's sheet, asked for by event as the rail asked), then the
-     * account's own items (details, enable, remove).
+     * The account menu from the name: our presence first (what a tap on
+     * ChatListHeader.qml's own line opens, the PresencePopover), then a
+     * switch to another account, add one (the shell's sheet, asked for by
+     * event as the rail asked), then the account's own items (details,
+     * enable, remove).
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
@@ -542,8 +545,11 @@ export class AimChatList extends LitElement {
         const others = store.state.accounts.filter((x) => x !== acc);
         const a = accountsState(store);
         const items = [
-            ...others.map((x) => ({
+            // Kept for the next bind when the link is down, so no gate on it.
+            ...(acc ? [{ label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) }] : []),
+            ...others.map((x, i) => ({
                 label: t('Switch to {account}', { account: x }),
+                separator: i === 0 && acc !== '',
                 run: () => store.selectAccount(x),
             })),
             {

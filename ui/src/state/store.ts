@@ -594,6 +594,16 @@ export class Store {
         return files?.save ? files.save(name, bytes) : saveToDevice(name, bytes);
     }
 
+    /**
+     * How the composer reads the host's clipboard for a picture the webview
+     * did not hand over on a paste, or null where the host has no such door
+     * (a browser): the desktop shell's `clipboard_image`.
+     */
+    clipboardImage(): (() => Promise<Uint8Array | null>) | null {
+        const files = this.backend.files;
+        return files?.clipboardImage ? () => files.clipboardImage!() : null;
+    }
+
     /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */
     async refreshChats(): Promise<void> {
         const acc = this.#state.activeAccount;

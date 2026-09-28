@@ -355,6 +355,16 @@ happening rather than something failing.
 Only `connect-src` changed, and only by `https:`. The XMPP connection itself is
 not affected either way: it belongs to the backend, not the webview.
 
+The same policy gained `style-src 'self' 'unsafe-inline'` on 2026-09-28. The
+page's own policy (`ui/index.html`) had it from the start, because lit sets
+`style=` attributes -- the XEP-0392 tint on an avatar and a room-mate's nick
+(`--tint`), the aspect-ratio box a picture reserves, a picked wallpaper -- but
+Tauri replaces that meta tag with the one from its config, which said nothing
+about styles and so fell back to `default-src 'self'`: every inline style was
+refused in the desktop shell and honoured in a browser. Contacts without a
+picture were grey in Tauri and coloured everywhere else, and again nothing
+said why. Styles cannot run code; the allowance is the same one the page has.
+
 `--debug-level debug` traces this end to end (see *Running it*); a blocked
 request shows as `GET: transport error ... status=0`, a working one as
 `GET: answered ... status=200`.

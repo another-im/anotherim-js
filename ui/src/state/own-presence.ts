@@ -15,11 +15,13 @@ import { showText, type Show } from './peer-presence.js';
 export interface OwnIdentity {
     /** The nickname (XEP-0172), '' until known or when none is set. */
     nick: string;
+    /** Our vCard's full name or nickname, '' until known or when none is published. */
+    vcardName: string;
     show: Show;
     status: string;
 }
 
-const NONE: OwnIdentity = { nick: '', show: 'available', status: '' };
+const NONE: OwnIdentity = { nick: '', vcardName: '', show: 'available', status: '' };
 
 type Listener = () => void;
 
@@ -69,12 +71,41 @@ export class OwnPresence {
         return me.status || showText(me.show);
     }
 
+    /**
+     * The header's first line, as ChatListHeader.qml picks it: the nick,
+     * else the vCard's name, else '' and the caller shows the JID.
+     */
+    name(acc: string): string {
+        const me = this.of(acc);
+        return me.nick || me.vcardName;
+    }
+
+    /**
+     * Set our presence (PresencePopover.qml's Set): shown at once, and the
+     * backend's `<Own>` confirms or corrects it.
+     */
+    async set(acc: string, show: Show, status: string): Promise<void> {
+        const text = status.trim();
+        this.#set(acc, { ...this.of(acc), show, status: text });
+        await this.#store.api.presenceSet(acc, show, text);
+    }
+
     async #readNick(acc: string): Promise<void> {
         try {
             const nick = await this.#store.api.nickGet(acc, acc);
             this.#set(acc, { ...this.of(acc), nick: String(nick ?? '') });
         } catch {
             // No nick module, or not connected yet: the JID stands.
+        }
+        if (!this.of(acc).nick) await this.#readVcard(acc);
+    }
+
+    async #readVcard(acc: string): Promise<void> {
+        try {
+            const v = await this.#store.api.vcardFetch(acc, acc);
+            this.#set(acc, { ...this.of(acc), vcardName: v.fn || v.nickname || '' });
+        } catch {
+            // No vCard published, or the module missing: the JID stands.
         }
     }
 

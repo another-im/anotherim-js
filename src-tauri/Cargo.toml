@@ -39,7 +39,7 @@ wallet = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots"]
 # The same application on Android ("desktop" means the Tauri app; the name
 # predates the apk). Only what builds there: no single-instance plugin, no
 # notify-rust, no D-Bus.
@@ -75,6 +75,9 @@ base64 = { version = "0.22", optional = true }
 
 [target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))'.dependencies]
 zbus = { version = "5", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
+# The GTK clipboard, for a pasted screenshot the webview handed over empty
+# (src/clipboard.rs); the gtk tauri itself links on Linux.
+gtk = { version = "0.18", optional = true }
 
 # Desktop only: the plugin and notify-rust do not build for Android, and
 # neither has anything to do there (the activity is one; the system shows

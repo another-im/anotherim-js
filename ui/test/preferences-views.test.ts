@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
-import { currentPalette, followsSystem, followSystem, systemPalette } from '../src/state/theme.js';
+import { currentPalette, followsSystem, followSystem, forgetPalette, systemPalette } from '../src/state/theme.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { menuItems } from '../src/views/menus.js';
@@ -39,7 +39,7 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the preferences sheet', () => {
-    afterEach(() => followSystem());
+    afterEach(() => forgetPalette());
 
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
@@ -152,10 +152,10 @@ describe('the preferences sheet', () => {
         }
         expect(pr.querySelector('.swatch[data-palette="wechat"]')?.getAttribute('aria-label')).toBe('WeChat');
         expect(pr.querySelector('.swatch[data-palette="duck"]')?.getAttribute('aria-label')).toBe('Duck');
-        // Following the system: its palette is the pressed one, and the switch is on.
-        expect(followsSystem()).toBe(true);
-        expect(pressed()).toEqual([systemPalette()]);
-        expect(follow().getAttribute('aria-checked')).toBe('true');
+        // Nothing picked: midnight is the pressed one, and the switch is off.
+        expect(followsSystem()).toBe(false);
+        expect(pressed()).toEqual(['midnight']);
+        expect(follow().getAttribute('aria-checked')).toBe('false');
 
         pr.querySelector<HTMLButtonElement>('.swatch[data-palette="plum"]')!.click();
         await el.updateComplete;
@@ -172,7 +172,7 @@ describe('the preferences sheet', () => {
         expect(pressed()).toEqual(['duck']);
         expect(currentPalette()).toBe('duck');
 
-        // The switch turns following back on, and the pressed swatch is the system's again.
+        // The switch turns following the system on, and the pressed swatch is the system's.
         follow().click();
         await el.updateComplete;
         await picker.updateComplete;
@@ -322,7 +322,7 @@ describe('the language row', () => {
 });
 
 describe('Ctrl+T', () => {
-    afterEach(() => followSystem());
+    afterEach(() => forgetPalette());
 
     it('is not a shortcut of the app any more: the palette stays, the browser keeps its key', async () => {
         const { backend } = await fakeBackend();

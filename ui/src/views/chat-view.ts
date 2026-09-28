@@ -278,10 +278,13 @@ export class AimChatView extends LitElement {
                 gap: 6px;
             }
 
+            /* Block boxes: an inline span cannot ellipsise (the smoke's rule). */
             .pop-jid {
+                display: block;
                 font-weight: 600;
                 overflow: hidden;
                 text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .res {
@@ -297,6 +300,7 @@ export class AimChatView extends LitElement {
             }
 
             .res-name {
+                display: block;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
@@ -1441,6 +1445,7 @@ export class AimChatView extends LitElement {
             @compose=${() => drafts(store).send(this.acc, chat.jid)}
             @edit-newest=${this.#onEditNewest}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
+            .clipboardImage=${store.clipboardImage()}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);

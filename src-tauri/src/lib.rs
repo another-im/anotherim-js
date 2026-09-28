@@ -31,6 +31,7 @@
 pub mod app;
 pub mod args;
 #[cfg(feature = "desktop")]
+mod clipboard;
 mod files;
 #[cfg(feature = "desktop")]
 mod http;

@@ -93,13 +93,17 @@ describe('theme', () => {
         expect(missing.map(([t, files]) => `${t} (used in ${files.join(', ')})`)).toEqual([]);
     });
 
-    it("has a light default and a dark one, Signal Desktop's", () => {
-        // `state/theme.ts` chooses between exactly these two from prefers-color-scheme.
+    it('starts on midnight, and following the system means day or midnight', async () => {
+        // The user (2026-09-28): the default is midnight, not Signal's blue night.
+        expect(palettes().has('midnight')).toBe(true);
         expect(palettes().has('day')).toBe(true);
-        expect(palettes().has('night')).toBe(true);
-        const theme = readFileSync(join(root, 'state', 'theme.ts'), 'utf8');
-        expect(theme).toContain("SYSTEM_DARK: Palette = 'night'");
-        expect(theme).toContain("SYSTEM_LIGHT: Palette = 'day'");
+        const { DEFAULT_PALETTE, SYSTEM_DARK, SYSTEM_LIGHT, currentPalette, followsSystem } = await import('../src/state/theme.js');
+        expect(DEFAULT_PALETTE).toBe('midnight');
+        expect(SYSTEM_DARK).toBe('midnight');
+        expect(SYSTEM_LIGHT).toBe('day');
+        // No storage and no pick here (a node environment): the default.
+        expect(followsSystem()).toBe(false);
+        expect(currentPalette()).toBe('midnight');
     });
 
     it('cycles through exactly the palettes the stylesheet has, light first', async () => {

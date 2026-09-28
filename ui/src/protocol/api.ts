@@ -584,6 +584,15 @@ export class TackyApi {
         return this.backend.request('nick', 'set', { acc, nick });
     }
 
+    /**
+     * Our own presence (presencemod.tcl's `set`): the show and the status
+     * text, sent now and kept for the next bind. The status may be '' to
+     * clear it; the priority is left alone.
+     */
+    presenceSet(acc: string, show: string, status: string): Promise<unknown> {
+        return this.backend.request('presence', 'set', { acc, show, status });
+    }
+
     // -- MUC -----------------------------------------------------------
 
     mucIsJoined(acc: string, jid: string): Promise<boolean> {

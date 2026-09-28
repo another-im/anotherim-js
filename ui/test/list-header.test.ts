@@ -71,11 +71,17 @@ describe('the chat list header', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         expect(store.ui.state.menu?.title).toBe('ann@another.im');
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        expect(labels[0]).toBe('Add an account…');
+        // Our presence comes first (the Qt header's tap), once connected.
+        expect(labels[0]).toBe('Set status…');
+        expect(labels[1]).toBe('Add an account…');
         expect(labels).toContain('Account details…');
+        store.ui.state.menu!.items[0]!.run();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
+        // Running an item closed the menu; open it again for the next.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         let asked = 0;
         el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items[0]!.run();
+        store.ui.state.menu!.items[1]!.run();
         expect(asked).toBe(1);
         el.remove();
     });

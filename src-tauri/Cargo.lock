@@ -83,6 +83,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "futures-util",
+ "gtk",
  "hkdf 0.12.4",
  "notify-rust",
  "p256",
