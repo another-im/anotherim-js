@@ -12,9 +12,13 @@ The rest is what a demo server owes you: no caching, so a rebuild is one
 reload rather than a puzzle, and a log line per request.
 
 Not a deployment. It is single-threaded, it serves the tree as it finds it, and
-it binds the loopback interface only.
+it binds the loopback interface unless a host is named: `0.0.0.0` opens it to
+the local network, for a phone on the same Wi-Fi. Mind that a browser treats
+only localhost as a secure context: over a LAN address the page loads but the
+service worker and Web Push do not, so a phone test of push goes through
+`adb reverse tcp:8000 tcp:8000` and http://localhost:8000 on the phone instead.
 
-    tools/serve.py [directory] [port]
+    tools/serve.py [directory] [port] [host]
 """
 import functools
 import http.server
@@ -75,10 +79,11 @@ class Server(socketserver.TCPServer):
 def main(argv):
     root = argv[1] if len(argv) > 1 else "dist/web"
     port = int(argv[2]) if len(argv) > 2 else 8000  # 0 = any free one
+    host = argv[3] if len(argv) > 3 else "127.0.0.1"
     if not os.path.isdir(root):
         sys.exit(f"{root} is not there yet -- `make web` builds it")
     handler = functools.partial(Handler, directory=root)
-    with Server(("127.0.0.1", port), handler) as httpd:
+    with Server((host, port), handler) as httpd:
         # The port actually bound, which is not the one asked for when that was
         # 0 -- tools/smoke-web.mjs asks for 0 so that two runs cannot collide,
         # and reads the answer back off this line.
@@ -86,7 +91,8 @@ def main(argv):
         # Flushed, because it is also the readiness signal and python buffers
         # stdout whenever it is a pipe rather than a terminal.
         bound = httpd.server_address[1]
-        print(f"serving {root} at http://localhost:{bound}/  (ctrl-c to stop)", flush=True)
+        shown = "localhost" if host in ("127.0.0.1", "localhost") else host
+        print(f"serving {root} at http://{shown}:{bound}/  (ctrl-c to stop)", flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
