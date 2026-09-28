@@ -19,3 +19,18 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# libwebrtc's Java side (libs/webrtc.jar) is reached from native code, not
+# from Kotlin: libtacky_webrtc.so's JNI_OnLoad resolves org.jni_zero and
+# org.webrtc classes by name (jni_zero::InitVM, then the audio and
+# PeerConnection glue), and MainActivity finds ContextUtils by reflection.
+# R8 sees no Java caller, so without these it removes the whole package and
+# renames the rest, and the app aborts in onCreate with
+# "JNI DETECTED ERROR IN APPLICATION: java_class == null".
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-keepattributes *Annotation*
+# The jar references two generated JNI classes it does not carry
+# (Dav1dDecoder$Natives, LoggingJni); with the package kept whole R8 would
+# stop on them, and at run time nothing reaches them.
+-dontwarn org.webrtc.**
