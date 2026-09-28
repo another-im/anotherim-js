@@ -1,13 +1,14 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isVoiceNote, messageAttachments, messageBody } from '../protocol/model.js';
+import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
 import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
-import { clock, hueOf, stamp } from './format.js';
+import { clock, duration, stamp } from './format.js';
+import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
 import { styled, styledStyles } from './styled.js';
@@ -120,14 +121,28 @@ export class AimMessageRow extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            /* Our own bubble writes in its own two colours (theme.css): the
+               text tokens are re-pointed inside it, so the words, the meta
+               line, the ticks and a link read on an accent-filled bubble as
+               well as on a tinted one. */
             .row--own .bubble {
                 background: var(--bubble-out);
+                color: var(--bubble-out-text);
+                --text-primary: var(--bubble-out-text);
+                --text-dim: var(--bubble-out-dim);
+                --accent: var(--bubble-out-text);
+                --accent-deep: var(--bubble-out-text);
+                /* A code block or a file card inside it: a shade of the
+                   bubble itself, not the palette's field colour, which on
+                   an accent-filled bubble would be white under white text. */
+                --field: rgb(0 0 0 / 14%);
             }
 
+            /* The XEP-0392 colour of the nick, tacky's; the accent until it lands. */
             .nick {
                 font-size: var(--font-size-small);
                 font-weight: 600;
-                color: hsl(var(--hue) 55% 42%);
+                color: var(--tint, var(--accent));
                 margin-bottom: 2px;
             }
 
@@ -191,8 +206,22 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The ticks (the user's rule, 2026-09-28): one for sent, a pale
+               pair for delivered, the pair in the full text colour once
+               read -- contrast, not the accent, which an outgoing bubble is
+               already tinted with. One glyph, so the pair is narrow rather
+               than two ✓ side by side, and the row's height is the same in
+               every state. */
+            .tick {
+                display: inline-block;
+                width: 16px;
+                height: 12px;
+                vertical-align: -2px;
+                fill: currentColor;
+            }
+
             .tick--read {
-                color: var(--positive);
+                color: var(--text-primary);
             }
 
             .failed {
@@ -218,7 +247,7 @@ export class AimMessageRow extends LitElement {
                 flex: none;
                 padding: 1px 8px;
                 border: 0;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--negative);
                 color: var(--text-on-accent);
                 font: inherit;
@@ -229,7 +258,7 @@ export class AimMessageRow extends LitElement {
             }
             .payment-required {
                 padding: 1px 8px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--negative);
                 color: var(--text-on-accent);
                 font-size: var(--font-size-tiny);
@@ -246,7 +275,7 @@ export class AimMessageRow extends LitElement {
 
             .reaction {
                 padding: 1px 6px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--field);
                 border: var(--hairline-width) solid var(--hairline);
                 font-size: var(--font-size-small);
@@ -310,6 +339,69 @@ export class AimMessageRow extends LitElement {
                 overflow: hidden;
                 background: var(--background2);
                 color: var(--text-dim);
+            }
+
+            /* A video clip in a picture's box: the poster under a play glyph
+               and the length, then the player in the same box. */
+            .clip {
+                position: relative;
+                display: grid;
+                place-items: center;
+                margin-top: 4px;
+                width: min(320px, 100%);
+                max-height: 320px;
+                aspect-ratio: 16 / 9;
+                border-radius: var(--radius-control);
+                overflow: hidden;
+                background: #000;
+                color: #fff;
+                padding: 0;
+                border: 0;
+                cursor: pointer;
+            }
+            video.clip {
+                display: block;
+                object-fit: contain;
+                cursor: default;
+            }
+            .clip .under,
+            .round .under {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                opacity: 0.85;
+            }
+            .clip .play {
+                position: relative;
+                display: grid;
+                place-items: center;
+                width: 48px;
+                height: 48px;
+                border-radius: 50%;
+                background: rgb(0 0 0 / 55%);
+            }
+            .clip-meta {
+                position: absolute;
+                left: 8px;
+                bottom: 8px;
+                display: flex;
+                gap: 6px;
+                padding: 2px 6px;
+                border-radius: var(--radius-control);
+                background: rgb(0 0 0 / 55%);
+                font-size: var(--font-size-tiny);
+            }
+            .clip progress {
+                position: absolute;
+                left: 8px;
+                right: 8px;
+                bottom: 30px;
+                width: auto;
+            }
+            .round--idle {
+                position: relative;
             }
 
             .shot {
@@ -459,6 +551,26 @@ export class AimMessageRow extends LitElement {
     /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
     #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
 
+    override connectedCallback() {
+        super.connectedCallback();
+        watchTints(this); // the nick's colour lands after the first paint
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        unwatchTints(this);
+    }
+
+    /**
+     * The sender's nick over a room message, in its XEP-0392 colour: the
+     * nick's (the resource of `room/nick`), so it matches the avatar beside
+     * it and the same nick in any other client. Absent, the accent.
+     */
+    #nickLine(m: Message, author: string) {
+        const tint = tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author);
+        return html`<div class="nick" style=${tint ? `--tint:${tint}` : nothing}>${author}</div>`;
+    }
+
     override render() {
         if (this.upload) return this.#uploading(this.upload);
         const m = this.message;
@@ -471,7 +583,12 @@ export class AimMessageRow extends LitElement {
         const gutter = this.avatarJid
             ? html`<span class="gutter"
                   >${this.showAvatar
-                      ? html`<aim-avatar .acc=${this.avatarAcc} .jid=${this.avatarJid} .name=${author}></aim-avatar>`
+                      ? html`<aim-avatar
+                            .acc=${this.avatarAcc}
+                            .jid=${this.avatarJid}
+                            .nick=${this.showNick ? nickOf(this.avatarJid) : ''}
+                            .name=${author}
+                        ></aim-avatar>`
                       : nothing}</span
               >`
             : nothing;
@@ -486,9 +603,7 @@ export class AimMessageRow extends LitElement {
                 @pointermove=${this.#onPointerMove}
                 @click=${this.#onClick}
             >
-                ${this.showNick && !own && author
-                    ? html`<div class="nick" style="--hue:${hueOf(m.from_jid || author)}">${author}</div>`
-                    : nothing}
+                ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${m.reply_body && !m.retracted
                     ? html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
@@ -728,7 +843,7 @@ export class AimMessageRow extends LitElement {
         // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
         if (modules.webxdc && isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
         if (a.type === 'image') return this.#picture(a, tr);
-        if (isVoiceNote(a)) {
+        if (isAudio(a)) {
             return html`<aim-voice-note
                 .src=${tr?.state === 'done' ? tr.src : ''}
                 .state=${tr?.state ?? ''}
@@ -737,12 +852,19 @@ export class AimMessageRow extends LitElement {
             ></aim-voice-note>`;
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
+        if (isVideo(a)) return this.#video(a, tr);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
             <span class="dim">${size(a.size)}</span>
             ${tr?.state === 'done'
-                ? html`<a class="link" href=${tr.src} download=${a.name || 'file'}>${t('Save')}</a>`
+                ? html`<button
+                      class="link"
+                      title=${t('Save…')}
+                      @click=${() => this.#fire('save-attachment', { url: a.url, name: a.name })}
+                  >
+                      ${t('Save')}
+                  </button>`
                 : tr?.state === 'active'
                   ? html`<span class="dim">${percent(tr)}</span>
                         <button class="link" @click=${() => this.#fire('cancel-download', { url: a.url })}>
@@ -803,10 +925,57 @@ export class AimMessageRow extends LitElement {
      */
     #videoNote(a: Attachment, tr: Transfer | undefined) {
         if (tr?.state === 'done') {
-            return html`<video class="round" src=${tr.src} controls playsinline preload="metadata"></video>`;
+            return html`<video
+                class="round"
+                src=${tr.src}
+                poster=${tr.poster || a.thumb || nothing}
+                controls
+                playsinline
+                preload="metadata"
+            ></video>`;
         }
         return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
+            ${a.thumb ? html`<img class="under" src=${a.thumb} alt="" />` : nothing}
             ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
+        </button>`;
+    }
+
+    /**
+     * A video clip, drawn like a picture: the poster (the sender's XEP-0264
+     * thumbnail, or a frame taken here once the bytes are in) in a box of
+     * the clip's shape, with a play glyph and the length over it; a tap
+     * fetches it, and then it is a player in the same box, so nothing
+     * jumps. A clip nobody thumbnailed is a dark box with the glyph alone.
+     */
+    #video(a: Attachment, tr: Transfer | undefined) {
+        const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
+        const length = a.duration ? duration(a.duration) : '';
+        if (tr?.state === 'done') {
+            return html`<video
+                class="clip"
+                src=${tr.src}
+                poster=${tr.poster || a.thumb || nothing}
+                style=${ratio}
+                controls
+                playsinline
+                preload="metadata"
+                title=${a.name || t('Video')}
+            ></video>`;
+        }
+        return html`<button
+            class="clip clip--idle"
+            style=${ratio}
+            @click=${() => this.#load(a)}
+            ?disabled=${tr?.state === 'active'}
+            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('Video')}
+        >
+            ${a.thumb ? html`<img class="under" src=${a.thumb} alt="" decoding="async" />` : nothing}
+            <span class="play">${icon('playArrow', 28)}</span>
+            <span class="clip-meta">
+                ${length ? html`<span>${length}</span>` : nothing}
+                <span>${tr?.state === 'active' ? percent(tr) : size(a.size)}</span>
+            </span>
+            ${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
         </button>`;
     }
 
@@ -986,10 +1155,25 @@ export class AimMessageRow extends LitElement {
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>✓✓</span>`;
-        if (remote === 'delivered') return html`<span title=${t('Delivered')}>✓✓</span>`;
-        return html`<span title=${t('Sent')}>✓</span>`;
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
+        if (remote === 'delivered') return html`<span title=${t('Delivered')}>${tick(2)}</span>`;
+        return html`<span title=${t('Sent')}>${tick(1)}</span>`;
     }
+}
+
+/**
+ * The tick glyph: one check for sent, two overlapping ones for delivered
+ * and read. One 16×12 drawing, so the double is narrow -- the second check
+ * sits four units right of the first and shares its stroke -- and both
+ * states take the same room in the corner.
+ */
+export function tick(count: 1 | 2) {
+    const one = 'M1.5 6.5l3.2 3.2L11 3.4l-1.3-1.3-5 5-1.9-1.9z';
+    const two = 'M5.5 6.5l3.2 3.2L15 3.4l-1.3-1.3-5 5-1.9-1.9z';
+    return svg`<svg class="tick" viewBox="0 0 16 12" aria-hidden="true">
+        <path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
+        ${count === 2 ? svg`<path d=${two} />` : nothing}
+    </svg>`;
 }
 
 /**

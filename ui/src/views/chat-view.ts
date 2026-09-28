@@ -14,6 +14,8 @@ import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallp
 import pattern from '../styles/wallpaper-pattern.png';
 import { paymentRowFor } from '../state/payment-rows.js';
 import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
+import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
+import { presenceTone } from '../state/chat-actions.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
 import { muc3Channels } from '../state/muc3-channel.js';
@@ -28,6 +30,7 @@ import {
     confirmDelete,
     newestOwnEditable,
     retry,
+    saveAttachment,
     viewXml,
 } from './chat-actions.js';
 import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
@@ -167,12 +170,15 @@ export class AimChatView extends LitElement {
                 outline-offset: -4px;
             }
 
+            /* Signal Desktop's header: the name and the picture at the left,
+               a flat row of small tools at the right (.tools and .tool in
+               shared-styles.ts), one height with the chat list's header. */
             header {
                 display: flex;
                 gap: 10px;
                 align-items: center;
-                padding: 8px var(--gutter);
-                min-height: 56px;
+                padding: 6px var(--gutter);
+                min-height: var(--header-height);
                 background: var(--surface);
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 flex: 0 0 auto;
@@ -228,6 +234,97 @@ export class AimChatView extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* A contact's presence line takes the dot's colour when online. */
+            .presence--good {
+                color: var(--positive);
+            }
+
+            .presence--busy {
+                color: var(--warning);
+            }
+
+            .presence--bad {
+                color: var(--negative);
+            }
+
+            /* The devices popover: under the name, on hover or focus of the
+               header button, a plain tooltip (nothing in it is pressed). */
+            .who-button {
+                position: relative;
+            }
+
+            .presence-pop {
+                display: none;
+                position: absolute;
+                top: calc(100% + 2px);
+                left: 48px;
+                z-index: 20;
+                min-width: 220px;
+                max-width: min(360px, 80vw);
+                padding: 8px 10px;
+                border-radius: var(--radius-card);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+                color: var(--text-primary);
+                box-shadow: var(--shadow-sheet);
+                text-align: left;
+                font-weight: 400;
+                font-size: var(--font-size-small);
+            }
+
+            .who-button:hover .presence-pop,
+            .who-button:focus-visible .presence-pop {
+                display: grid;
+                gap: 6px;
+            }
+
+            .pop-jid {
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .res {
+                display: grid;
+                grid-template-columns: 10px 16px minmax(0, 1fr) auto;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .res--none {
+                display: block;
+                color: var(--text-dim);
+            }
+
+            .res-name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .res-show {
+                color: var(--text-dim);
+            }
+
+            .res .dot {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                background: var(--text-dim);
+            }
+
+            .res .dot--good {
+                background: var(--positive);
+            }
+
+            .res .dot--busy {
+                background: var(--warning);
+            }
+
+            .res .dot--bad {
+                background: var(--negative);
+            }
+
             /* "Channel" beside a MUC3 chat's name, as on its list row. */
             .kind {
                 flex: 0 0 auto;
@@ -236,7 +333,7 @@ export class AimChatView extends LitElement {
                 gap: 2px;
                 padding: 0 5px;
                 border: 1px solid var(--accent);
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 color: var(--accent);
                 font-size: var(--font-size-tiny);
                 font-weight: 600;
@@ -277,7 +374,7 @@ export class AimChatView extends LitElement {
 
             .daybreak span {
                 padding: 2px 10px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
@@ -297,32 +394,20 @@ export class AimChatView extends LitElement {
             .blank p {
                 margin: 0;
                 padding: 6px 14px;
-                border-radius: 999px;
+                border-radius: var(--radius-card);
                 background: var(--surface);
             }
 
-            /* The header's actions at the list header's size (--icon-button,
-               --icon-size in theme.css): a round 32px target, the glyph dim
-               until hovered, so the call, search and details buttons read as
-               one row with the pencil over the chat list. */
-            .icon {
-                width: var(--icon-button, 32px);
-                height: var(--icon-button, 32px);
-                border-radius: 50%;
-                display: grid;
-                place-items: center;
-                flex: 0 0 auto;
-                color: var(--text-dim);
-            }
-
-            .icon:hover:not(:disabled) {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
-
-            .icon:disabled {
-                opacity: 0.4;
-                cursor: default;
+            /* Join, emphasised, while someone else is in voice: a small pill
+               at the tools' height. */
+            .join-voice {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                height: var(--tool-button);
+                padding: 0 10px;
+                border-radius: calc(var(--tool-button) / 2);
+                font-size: var(--font-size-small);
             }
 
             /*
@@ -341,7 +426,7 @@ export class AimChatView extends LitElement {
                 max-width: calc(100% - 96px);
                 height: 26px;
                 padding: 0 10px;
-                border-radius: 13px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 box-shadow: var(--shadow-raised);
                 color: var(--text-dim);
@@ -408,7 +493,7 @@ export class AimChatView extends LitElement {
                 min-width: 18px;
                 height: 18px;
                 padding: 0 5px;
-                border-radius: 9px;
+                border-radius: var(--radius-control);
                 background: var(--accent);
                 color: var(--text-on-accent);
                 font-size: var(--font-size-tiny);
@@ -421,6 +506,8 @@ export class AimChatView extends LitElement {
     ];
 
     @property({ attribute: false }) chat: ChatEntry | null = null;
+    /** The open contact's presence, for the header's second line and its popover (`peer-presence.ts`). */
+    @state() private peer: PeerPresenceState | null = null;
 
     /** The account the chat belongs to. */
     @property({ type: String }) acc = '';
@@ -499,19 +586,31 @@ export class AimChatView extends LitElement {
     #sentAfter = 0;
 
     /** A viewport placement waiting for the rows to draw; see `#settle`. */
-    #place: { jump: boolean; glide: boolean } | null = null;
+    #place: { jump: boolean; glide: boolean; newer: boolean } | null = null;
     #updates = 0;
 
     /**
-     * Held to the bottom: every scroll to the newest row sets this, and the
-     * reader's own hand on the feed (a wheel notch, a touch, the scrollbar,
-     * a key) clears it. While it holds, whatever grows the content after
-     * the scroll -- a picture decoding, a font swapping in, a nested element
-     * drawing after its row, the composer taking another line -- puts the
-     * viewport back on the bottom. Without it the scroll ends a sliver
-     * short of where the wheel reaches, and stays there.
+     * Held to the bottom: every scroll to the newest row sets this, and any
+     * scroll that leaves the bottom clears it -- the reader's wheel, touch
+     * or key (`#unpinListener`), but also a scrollbar dragged, which sends
+     * no pointer event to the page, and a viewport put back on an anchor
+     * row (`#onScroll` sees the feed off the bottom). While it holds,
+     * whatever grows the content after the scroll -- a picture decoding, a
+     * font swapping in, a nested element drawing after its row, the
+     * composer taking another line -- puts the viewport back on the bottom.
+     * Without it the scroll ends a sliver short of where the wheel reaches,
+     * and stays there. It once cleared on input events alone: a feed
+     * scrolled up by the scrollbar, or by anything but a wheel, was pulled
+     * back down by the next row that landed.
      */
     #pinned = false;
+
+    /**
+     * Until when a glide to the bottom is under way: its own scroll events
+     * pass through the viewport off the bottom, and must not read as the
+     * reader leaving. 0 when none is.
+     */
+    #glideUntil = 0;
     #resize: ResizeObserver | undefined;
     #observed = false;
 
@@ -561,8 +660,10 @@ export class AimChatView extends LitElement {
         if (!store || !this.isConnected) return;
         const bump = () => this.rev++;
         this.hist = store.history.state;
+        this.peer = peerPresence(store).state;
         this.#unsubscribe = [
             store.history.subscribe((h) => (this.hist = h)),
+            peerPresence(store).subscribe((p) => (this.peer = p)),
             store.history.onAnchored((ts) => {
                 if (!ts) return;
                 this.#jumpTo = ts;
@@ -605,6 +706,13 @@ export class AimChatView extends LitElement {
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) this.unseen = 0;
+        // The header follows the open contact's presence; a room and the
+        // self chat have none to follow.
+        if (this.store && (changed.has('chat') || changed.has('store'))) {
+            const c = this.chat;
+            const peer = c && !c.groupchat && !isSelfChat(c, this.acc) ? c.jid : '';
+            peerPresence(this.store).track(peer ? this.acc : '', peer);
+        }
         else if (changed.has('messages') && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
         this.#wasAtTail = this.hist?.atTail ?? true;
     }
@@ -650,12 +758,14 @@ export class AimChatView extends LitElement {
         // arrive are a jump to the bottom, not a glide past all of them.
         const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
         const newest = this.messages.at(-1)?.timestamp ?? 0;
-        const appended = newest !== this.#drawnNewest && this.messages.length - this.#drawnRows <= 2;
+        const newer = newest !== this.#drawnNewest;
+        const appended = newer && this.messages.length - this.#drawnRows <= 2;
         this.#drawnRows = this.messages.length;
         this.#drawnNewest = newest;
-        const p = this.#place ?? { jump: false, glide: true };
+        const p = this.#place ?? { jump: false, glide: true, newer: false };
         p.jump ||= switched || firstFill;
         p.glide &&= appended;
+        p.newer ||= newer;
         if (this.#place) return;
         this.#place = p;
         if (switched && this.chat) this.#focusOnOpen();
@@ -693,7 +803,7 @@ export class AimChatView extends LitElement {
      * page of older rows measured before it had pushed anything down. Their
      * updates are microtasks, so waiting on them costs no painted frame.
      */
-    async #settle(el: HTMLElement, p: { jump: boolean; glide: boolean }) {
+    async #settle(el: HTMLElement, p: { jump: boolean; glide: boolean; newer: boolean }) {
         // Until a pass of waiting sees no newer update of this element: rows
         // it added meanwhile are still empty too.
         let seen: number;
@@ -718,15 +828,20 @@ export class AimChatView extends LitElement {
                 this.#sentAfter = 0;
             }
             this.#pin(el);
-        } else if (this.#wasFollowing && atTail) {
+        } else if (this.#wasFollowing && atTail && p.newer) {
             // A new message glides in (rule 1: at the bottom, or typing an
             // answer up in the history); anything bigger is put in place,
             // since a glide still running when the next page lands aims at
             // a place that has moved. Either way the feed is then held to
             // the bottom, so a glide that aimed short is corrected as the
-            // row settles.
-            if (p.glide) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-            else el.scrollTop = el.scrollHeight;
+            // row settles. Only for a newer row: a redraw for anything else
+            // -- a receipt, a reaction, the other side typing, a presence --
+            // leaves the viewport where it is, and a reader typing an
+            // answer up in the history stays up there until an answer comes.
+            if (p.glide) {
+                this.#glideUntil = performance.now() + 1500;
+                el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+            } else el.scrollTop = el.scrollHeight;
             this.#pinned = true;
         } else if (this.#anchor) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
@@ -803,6 +918,9 @@ export class AimChatView extends LitElement {
                         if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                     }}
                     @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                    @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
+                        if (this.store) void saveAttachment(this.store, e.detail);
+                    }}
                     @accept-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.acceptTransfer(e.detail.ts)}
                     @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
                     @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
@@ -841,19 +959,59 @@ export class AimChatView extends LitElement {
                         ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                         ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                     </span>
-                    ${self ? nothing : html`<span class="subject">${chat.jid}</span>`}
+                    ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
                 </span>
                 <span class="sr-only">${info}</span>
+                ${self || chat.groupchat ? nothing : this.#presencePop(chat)}
             </button>
-            ${this.#callButtons()}
-            ${store
-                ? html`<button class="icon" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
-                      ${icon('search')}<span class="sr-only">${t('Search this chat')}</span>
-                  </button>`
-                : nothing}
-            <button class="icon" title=${t('Conversation details')} @click=${this.#details}>
-                ${icon('moreHoriz')}<span class="sr-only">${t('Details')}</span>
-            </button>`;
+            <span class="tools">
+                ${this.#callButtons()}
+                ${store
+                    ? html`<button class="tool" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
+                          ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
+                      </button>`
+                    : nothing}
+                <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
+                    ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
+                </button>
+            </span>`;
+    }
+
+    /**
+     * Under a contact's name: their status text, or their show in words
+     * (Online, Away, ... Offline), as ChatHeader.qml draws it -- not the
+     * JID, which the popover carries (the user, 2026-09-28). Until the
+     * presence module has answered, the chat list row's show stands in.
+     */
+    #presenceLine(chat: ChatEntry) {
+        const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
+        const show = p ? p.show : (chat.presence ?? 'offline');
+        const text = p?.status || showText(show);
+        return html`<span class="subject presence presence--${presenceTone(show) || 'off'}" title=${showText(show)}>${text}</span>`;
+    }
+
+    /**
+     * The contact's devices, on hover or focus of the header: the JID, then
+     * one row per resource -- a dot in the show's colour, the device glyph
+     * its caps name (pc, phone, tablet, web), the client's name or the
+     * resource, and its status or show. Nothing here is a control.
+     */
+    #presencePop(chat: ChatEntry) {
+        const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
+        const rows = p?.resources ?? [];
+        return html`<span class="presence-pop" role="tooltip">
+            <span class="pop-jid">${chat.jid}</span>
+            ${rows.length
+                ? rows.map(
+                      (r) => html`<span class="res">
+                          <span class="dot dot--${presenceTone(r.show) || 'off'}"></span>
+                          ${icon(formIcon(r.form), 16)}
+                          <span class="res-name">${r.client || r.resource}</span>
+                          <span class="res-show">${r.status || showText(r.show)}</span>
+                      </span>`,
+                  )
+                : html`<span class="res res--none">${showText('offline')}</span>`}
+        </span>`;
     }
 
     /**
@@ -873,7 +1031,7 @@ export class AimChatView extends LitElement {
             if (m) fn(m);
         };
         const button = (label: string, name: Parameters<typeof icon>[0], run: () => void) =>
-            html`<button class="icon" title=${label} @click=${run}>${icon(name)}<span class="sr-only">${label}</span></button>`;
+            html`<button class="tool" title=${label} @click=${run}>${icon(name, 18)}<span class="sr-only">${label}</span></button>`;
         return html`${button(t('Clear selection'), 'close', () => sel.clear())}
             <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
             ${lone && !lone.retracted
@@ -1088,6 +1246,9 @@ export class AimChatView extends LitElement {
         if (!el) return;
         const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
         if (atBottom !== this.atBottom) this.atBottom = atBottom;
+        // Off the bottom by any means but a glide's own passage: let go.
+        if (atBottom) this.#glideUntil = 0;
+        else if (this.#pinned && performance.now() >= this.#glideUntil) this.#pinned = false;
         // Scrolled away by hand while our own message was on its way: let go.
         if (!atBottom && this.#sentAfter && !this.#place) {
             this.#toBottom = false;
@@ -1132,6 +1293,7 @@ export class AimChatView extends LitElement {
     #unpinListener = {
         handleEvent: () => {
             this.#pinned = false;
+            this.#glideUntil = 0;
         },
         passive: true,
     };
@@ -1423,12 +1585,12 @@ export class AimChatView extends LitElement {
         if (this.chat?.groupchat && this.store && groupCallable(this.chat.kind, this.#anonymity(), false)) return this.#groupCallButtons();
         if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
-        return html`<button class="icon" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
-                ${icon('call')}<span class="sr-only">${t('Call')}</span>
+        return html`<button class="tool" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
+                ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
             </button>
             ${this.videoCalls
-                ? html`<button class="icon" title=${t('Video call')} ?disabled=${busy} @click=${() => this.#startCall(true)}>
-                      ${icon('videoCam')}<span class="sr-only">${t('Video call')}</span>
+                ? html`<button class="tool" title=${t('Video call')} ?disabled=${busy} @click=${() => this.#startCall(true)}>
+                      ${icon('videoCam', 18)}<span class="sr-only">${t('Video call')}</span>
                   </button>`
                 : nothing}`;
     }
@@ -1446,8 +1608,8 @@ export class AimChatView extends LitElement {
         const gc = groupCalls(store);
         const c = gc.get(this.acc, chat.jid);
         if (inSession(c)) {
-            return html`<button class="icon icon--voice" title=${t('Open the voice call')} @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
-                ${icon('call')}<span class="sr-only">${t('Open the voice call')}</span>
+            return html`<button class="tool icon--voice" title=${t('Open the voice call')} @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
+                ${icon('call', 18)}<span class="sr-only">${t('Open the voice call')}</span>
             </button>`;
         }
         if (c?.state === 'available') {
@@ -1455,12 +1617,12 @@ export class AimChatView extends LitElement {
                 ${icon('call', 16)} ${t('Join')}
             </button>`;
         }
-        return html`<button class="icon group-call" title=${t('Start a voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
-                ${icon('call')}<span class="sr-only">${t('Start a voice call')}</span>
+        return html`<button class="tool group-call" title=${t('Start a voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
+                ${icon('call', 18)}<span class="sr-only">${t('Start a voice call')}</span>
             </button>
             ${this.videoCalls
-                ? html`<button class="icon group-video-call" title=${t('Start a video call')} @click=${() => void gc.join(this.acc, chat.jid, true)}>
-                      ${icon('videoCam')}<span class="sr-only">${t('Start a video call')}</span>
+                ? html`<button class="tool group-video-call" title=${t('Start a video call')} @click=${() => void gc.join(this.acc, chat.jid, true)}>
+                      ${icon('videoCam', 18)}<span class="sr-only">${t('Start a video call')}</span>
                   </button>`
                 : nothing}`;
     }

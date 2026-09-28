@@ -8,8 +8,9 @@ import { describe, expect, it } from 'vitest';
  * black on black, and no test that reads the DOM notices. So the tokens are
  * checked as text.
  *
- * The names come from `another-im-qt/Theme.qml`, kebab-cased. Nine palettes have
- * to agree on all twenty-two, because every view reads all twenty-two.
+ * Five light and five dark palettes (six of them from `Theme.qml`, the
+ * defaults Signal Desktop's) have to agree on all twenty-four tokens,
+ * because every view reads all twenty-four.
  */
 
 const root = join(import.meta.dirname, '..', 'src');
@@ -29,7 +30,7 @@ function palettes(): Map<string, Set<string>> {
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
  * themselves, which legitimately set a few of their own (`--size` on an
- * avatar, `--hue` on a nickname). A token declared nowhere is the typo this
+ * avatar, `--tint` on a nickname). A token declared nowhere is the typo this
  * test is for.
  */
 function declared(): Set<string> {
@@ -69,16 +70,16 @@ function used(): Map<string, string[]> {
 }
 
 describe('theme', () => {
-    it('carries the nine palettes Theme.qml defines', () => {
-        expect([...palettes().keys()].sort()).toEqual(
-            ['conversations', 'duck', 'mallard', 'midnight', 'ocean', 'plum', 'rose', 'sage', 'wechat'].sort(),
-        );
+    it('carries five light and five dark palettes', () => {
+        expect([...palettes().keys()]).toEqual(['day', 'duck', 'ocean', 'sage', 'wechat', 'night', 'midnight', 'slate', 'forest', 'plum']);
     });
 
-    it('gives every palette the same twenty-two tokens', () => {
+    it('gives every palette the same twenty-four tokens', () => {
         const all = palettes();
         const reference = [...(all.get('duck') as Set<string>)].sort();
-        expect(reference).toHaveLength(22);
+        expect(reference).toHaveLength(24);
+        expect(reference).toContain('--bubble-out-text');
+        expect(reference).toContain('--bubble-out-dim');
         expect(reference).toContain('--wallpaper-fill');
         expect(reference).toContain('--wallpaper-ink');
         for (const [name, tokens] of all) {
@@ -92,17 +93,28 @@ describe('theme', () => {
         expect(missing.map(([t, files]) => `${t} (used in ${files.join(', ')})`)).toEqual([]);
     });
 
-    it('has a light default and a dark one, as Theme.qml picks them', () => {
+    it("has a light default and a dark one, Signal Desktop's", () => {
         // `state/theme.ts` chooses between exactly these two from prefers-color-scheme.
-        expect(palettes().has('conversations')).toBe(true);
-        expect(palettes().has('midnight')).toBe(true);
+        expect(palettes().has('day')).toBe(true);
+        expect(palettes().has('night')).toBe(true);
         const theme = readFileSync(join(root, 'state', 'theme.ts'), 'utf8');
-        expect(theme).toContain("SYSTEM_DARK: Palette = 'midnight'");
-        expect(theme).toContain("SYSTEM_LIGHT: Palette = 'conversations'");
+        expect(theme).toContain("SYSTEM_DARK: Palette = 'night'");
+        expect(theme).toContain("SYSTEM_LIGHT: Palette = 'day'");
     });
 
-    it('cycles through exactly the palettes the stylesheet has, in Theme.qml order', async () => {
-        const { PALETTES } = await import('../src/state/theme.js');
+    it('cycles through exactly the palettes the stylesheet has, light first', async () => {
+        const { PALETTES, DARK_PALETTES } = await import('../src/state/theme.js');
         expect([...PALETTES]).toEqual([...palettes().keys()]);
+        expect(PALETTES.slice(5)).toEqual(DARK_PALETTES);
+    });
+
+    it('reads a stored pick of a palette that is gone as its nearest', async () => {
+        const { paletteNamed } = await import('../src/state/theme.js');
+        expect(paletteNamed('conversations')).toBe('day');
+        expect(paletteNamed('mallard')).toBe('sage');
+        expect(paletteNamed('rose')).toBe('duck');
+        expect(paletteNamed('plum')).toBe('plum');
+        expect(paletteNamed('nope')).toBeNull();
+        expect(paletteNamed(null)).toBeNull();
     });
 });

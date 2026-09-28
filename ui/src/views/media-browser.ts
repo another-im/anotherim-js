@@ -4,7 +4,6 @@ import { t, tn } from '../i18n/index.js';
 import type { MediaCounts, Message } from '../protocol/model.js';
 import { isVoiceNote } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
-import { saveToDevice } from '../state/backup.js';
 import {
     MEDIA_TABS,
     MediaList,
@@ -149,7 +148,7 @@ export class AimMediaBrowser extends LitElement {
                 align-items: center;
                 gap: 2px;
                 padding: 1px 5px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: rgba(0, 0, 0, 0.55);
                 color: #fff;
                 font-size: var(--font-size-small);
@@ -583,18 +582,15 @@ export class AimMediaBrowser extends LitElement {
 
     /**
      * Save the file where the host puts files (the desktop shell's `file_save`)
-     * or as the page's own download. The bytes come from the page's cache,
-     * decrypted, or are fetched once -- never capped, the reader asked.
+     * or as the page's own download (`Store.saveAttachment`, the bubble's Save
+     * too). The bytes come from the page's cache, decrypted, or are fetched
+     * once -- never capped, the reader asked.
      */
     async #save(item: MediaItem) {
         const a = item.attachment;
         if (!a) return;
         try {
-            const bytes = await this.store.attachmentBytes(a.url);
-            const name = a.name || t('file');
-            const files = this.store.backend.files;
-            if (files?.save) await files.save(name, bytes);
-            else saveToDevice(name, bytes);
+            await this.store.saveAttachment(a.url, a.name || t('file'));
             this.store.ui.toast(t('Saved'));
         } catch {
             this.store.ui.toast(t('Could not save the file.'), 5000);

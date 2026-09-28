@@ -6,6 +6,7 @@ import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
+import { useTints } from './views/tint.js';
 import { Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
@@ -58,6 +59,7 @@ export async function main(): Promise<void> {
     const backend = new Backend(pickTransport());
     const store = new Store(backend);
     useAvatars(store.avatars);
+    useTints(store.colors);
     const inTauri = TauriTransport.available();
     const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
     const notifications = store.feature(

@@ -37,7 +37,7 @@ export const settingsStyles = css`
         display: grid;
         margin: 0;
         padding: 0;
-        border-radius: 16px;
+        border-radius: var(--radius-card);
         background: var(--surface);
         border: var(--hairline-width) solid var(--hairline);
         overflow: hidden;
@@ -187,7 +187,7 @@ export const settingsStyles = css`
         flex: 0 0 auto;
         width: 40px;
         height: 24px;
-        border-radius: 12px;
+        border-radius: var(--radius-control);
         background: var(--field);
         box-shadow: inset 0 0 0 2px var(--text-dim);
         transition:
@@ -229,7 +229,7 @@ export const settingsStyles = css`
         display: flex;
         width: 100%;
         padding: 3px;
-        border-radius: 10px;
+        border-radius: var(--radius-control);
         background: var(--field);
         border: var(--hairline-width) solid var(--hairline);
     }
@@ -238,7 +238,7 @@ export const settingsStyles = css`
         flex: 1 1 0;
         min-width: 0;
         padding: 6px 8px;
-        border-radius: 7px;
+        border-radius: var(--radius-control);
         font-size: var(--font-size-small);
         color: var(--text-dim);
         white-space: nowrap;

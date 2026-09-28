@@ -48,9 +48,9 @@ async function cardOf(shell: AimAppShell): Promise<AimSignInCard> {
     return card;
 }
 
-/** The add-account sheet's card, opened from the rail. */
+/** The add-account sheet's card, opened as the list header's menu opens it. */
 async function sheetCardOf(shell: AimAppShell): Promise<AimSignInCard> {
-    shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+    shell.shadowRoot!.querySelector('aim-chat-list')!.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
     await shell.updateComplete;
     const add = shell.shadowRoot!.querySelector('aim-add-account') as AimAddAccount;
     await add.updateComplete;

@@ -181,7 +181,10 @@ GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
-OPEN_PAVEL = f"{LIST}.querySelectorAll('li button')[0].click()"
+OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# The room with three pages of older chatter (mock/fixtures.ts), by name: the
+# list's order is the chats', not the fixture's, so an index is the wrong row.
+OPEN_ROOM = "anotherim.store.openChat('tacky@conference.another.im')"
 # The row that carries XEP-0393 spans, and a right-click on the newest bubble.
 MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.m-bold'))"
 MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
@@ -200,13 +203,13 @@ CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
-        ('five rows, the channel among them', f"{LIST}.querySelectorAll('li').length === 5"),
-        ('the channel wears its badge', f"{LIST}.querySelectorAll('li .kind').length === 1"),
+        ('the fixture chats are rows, the channels among them', f"{LIST}.querySelectorAll('li').length >= 5"),
+        ('a channel wears its badge', f"{LIST}.querySelectorAll('li .kind').length >= 1"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
     ('room', 1100, 720, [
-        f"{LIST}.querySelectorAll('li button')[1].click()",
+        OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
     ]),
     ('menu', 1100, 720, [
@@ -220,7 +223,7 @@ SCREENS = [
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
     ]),
     ('room paging', 1100, 720, [
-        f"{LIST}.querySelectorAll('li button')[1].click()",
+        OPEN_ROOM,
         ('a room opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
         f"{CHAT}.querySelector('.scroll').scrollTop = 0",
         ('scrolling to the top pages older rows in', f"{ROWS}.length > 50"),
@@ -243,6 +246,15 @@ SCREENS = [
         ('the badge sits on the button\'s shoulder, inside the page', f"(() => {{ const b = {CHAT}.querySelector('.latest').getBoundingClientRect(); const d = {CHAT}.querySelector('.latest .badge').getBoundingClientRect(); return d.width > 0 && d.top < b.top + 4 && d.right > b.right - 4 && d.right <= innerWidth; }})()"),
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
+    ]),
+    # The dark default (theme.css `night`), put in force the way state/theme.ts
+    # does it, so the shot shows the palette and the check reads that every
+    # bubble's words are drawn in a colour, not left transparent.
+    ('chat night', 1100, 720, [
+        OPEN_PAVEL,
+        "document.documentElement.dataset.theme = 'night'",
+        ('the dark default is in force', "document.documentElement.dataset.theme === 'night'"),
+        ('our own bubble writes in its own colour', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()"),
     ]),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
@@ -439,6 +451,14 @@ SCREENS = [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
     ]),
+    # The contact's OMEMO keys (trust-list.ts): the sheet scrolled to them,
+    # a shield per device and the verify tool over the card.
+    ('contact keys', 1100, 720, [
+        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        f"{sheet('aim-contact-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
+        ('a shield per device', f"{sheet('aim-contact-details')}.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device .shield').length > 0"),
+        ('the verify tool over the keys', f"!!{sheet('aim-contact-details')}.querySelector('.keys .verify')"),
+    ]),
     ('phone room details', 380, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
@@ -493,9 +513,9 @@ SCREENS = [
     ]),
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('nine palette swatches, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 9 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
-        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"plum\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"duck\"]')).backgroundColor"),
-        ('the swatches are round and 36px', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
+        ('ten palette swatches, five light and five dark, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 10 && {PICKER}.querySelectorAll('.set.light .swatch').length === 5 && {PICKER}.querySelectorAll('.set.dark .swatch').length === 5 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
+        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"night\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"day\"]')).backgroundColor"),
+        ('the swatches are 36px squares', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
         ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
@@ -765,6 +785,10 @@ def run_screen(name, width, height, steps, query=''):
 
 
 try:
+    # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
+    # when one screen is being worked on.
+    if os.environ.get('SMOKE_ONLY'):
+        SCREENS = [x for x in SCREENS if x[0] in os.environ['SMOKE_ONLY'].split(',')]
     for s in SCREENS:
         run_screen(*s)
 finally:

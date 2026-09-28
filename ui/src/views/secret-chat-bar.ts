@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { isSecretChat, resourceOf, secretChats, stateLabel, stateTone } from '../state/secret-chats.js';
+import { encryptedLabel, isSecretChat, resourceOf, secretChats, stateLabel, stateTone, trustLabel } from '../state/secret-chats.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { endSecretChat, forgetSecretChat } from './secret-chat-flow.js';
@@ -10,9 +10,12 @@ import { t } from '../i18n/index.js';
 
 /**
  * What a secret chat says at the top of its page (GROUPCALLS.md §4.5): the
- * session's state with its colour, and the verbs -- Verify (the SMP dialog),
+ * session's state with its colour -- once encrypted, "Encrypted (OTRv3) ·
+ * <the peer's key as seven SAS emoji>" with "Verified" / "Not verified"
+ * beside it (2026-09-28) -- and the verbs -- Verify (the SMP dialog),
  * Fingerprints (the sheet with both keys and the manual switch), End secret
- * chat, or Forget once it has ended. Under it, the peer's SMP prompt while
+ * chat, or Forget once it has ended; once the key is verified only End is
+ * left, the emoji being what was compared. Under it, the peer's SMP prompt while
  * one is waiting, and the line that says the peer ended the chat, which is
  * the closest thing a page has to a system row: the module stores no row
  * for it, so the notice stays until dismissed or the chat is forgotten.
@@ -75,6 +78,26 @@ export class AimSecretChatBar extends LitElement {
                 color: var(--text-dim);
             }
 
+            .state .label {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .trust {
+                flex: 0 0 auto;
+                font-weight: 400;
+            }
+
+            .trust--verified {
+                color: var(--positive);
+            }
+
+            .trust--untrusted {
+                color: var(--text-dim);
+            }
+
             .verbs {
                 display: flex;
                 gap: 6px;
@@ -93,7 +116,7 @@ export class AimSecretChatBar extends LitElement {
                 width: min(520px, calc(100% - 24px));
                 margin: 8px auto 0;
                 padding: 7px 12px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-primary);
                 font-size: var(--font-size-small);
@@ -170,17 +193,21 @@ export class AimSecretChatBar extends LitElement {
         const who = resourceOf(chat.jid) || chat.name || chat.jid;
         const finished = s.state === 'finished';
         const encrypted = s.state === 'encrypted';
+        const verified = encrypted && s.trust === 'verified';
         const open = (kind: string, props: Record<string, unknown> = {}) => () =>
             store.ui.open(kind, { acc: this.acc, jid: chat.jid, ...props });
         return html`<div class="bar" role="status">
                 <span class="state state--${tone}" title=${t('Secret chat with {who}', { who })}>
-                    ${icon(finished ? 'lockOpen' : 'lock', 14)}<span>${stateLabel(s)}</span>
+                    ${icon(finished ? 'lockOpen' : 'lock', 14)}${encrypted
+                        ? html`<span class="label">${encryptedLabel(s)}</span
+                              ><span class="trust trust--${s.trust}">${trustLabel(s.trust)}</span>`
+                        : html`<span>${stateLabel(s)}</span>`}
                 </span>
                 <span class="verbs">
-                    ${encrypted
+                    ${encrypted && !verified
                         ? html`<button class="btn btn--quiet verify" @click=${open('secret-chat-smp', { mode: 'start' })}>${t('Verify')}</button>`
                         : nothing}
-                    ${s.fingerprint || encrypted
+                    ${!verified && (s.fingerprint || encrypted)
                         ? html`<button class="btn btn--quiet fingerprints" @click=${open('secret-chat-fingerprints')}>${t('Fingerprints')}</button>`
                         : nothing}
                     ${finished

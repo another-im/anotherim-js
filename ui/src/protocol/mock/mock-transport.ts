@@ -604,6 +604,17 @@ export class MockTransport implements Transport {
             }
             case 'avatar.data':
                 return Object.values(AVATARS).find((a) => a.hash === args.hash)?.data ?? '';
+            case 'color.batch': {
+                // tacky's XEP-0392 colours, stood in for: a colour per text,
+                // stable across runs, so the layout under a tinted disc can
+                // be looked at. Not the XEP's hash or HSLuv -- those are
+                // tacky's alone (another-tacky/lib/taco/modules/color.tcl).
+                const out: Record<string, string> = {};
+                for (const key of ['jids', 'nicks'] as const) {
+                    for (const text of (args[key] as string[] | undefined) ?? []) out[text] = mockColor(text);
+                }
+                return out;
+            }
             case 'nick.get':
                 // What `nick set` stored (mock/accounts.ts), else the node.
                 return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? jid.split('@')[0] ?? jid;
@@ -993,5 +1004,17 @@ function hasWebRtc(): boolean {
 /** The page's own origin, or a plausible one when there is no page. */
 function origin(): string {
     return typeof location === 'undefined' ? 'http://localhost' : location.origin;
+}
+
+/** A stand-in colour: a hue from the text's characters, at a saturation and lightness near the real ones. */
+function mockColor(text: string): string {
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 360;
+    const c = 0.9;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    const m = 0.45 - c / 2;
+    const hex = (v: number) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0');
+    return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 

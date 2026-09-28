@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { HttpError, httpGet } from '../protocol/http.js';
 import { decryptMedia, isAesgcmUrl, parseAesgcmUrl } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
-import { thumbnail } from '../protocol/thumbs.js';
+import { thumbnail, videoPoster } from '../protocol/thumbs.js';
 import { trace } from '../trace.js';
 
 /** The two settings taco keeps for this, under the names taco keeps them. */
@@ -408,13 +408,15 @@ export class Attachments {
              * are in the cache, and nothing here needed a second request.
              */
             const thumb = mime.startsWith('image/') ? await thumbnail(blob) : null;
+            const poster = mime.startsWith('video/') ? await videoPoster(blob) : null;
             this.#set(url, {
                 state: 'done',
                 loaded: plain.byteLength,
                 total: plain.byteLength,
                 src: thumb?.src ?? URL.createObjectURL(blob),
-                width: thumb?.width ?? 0,
-                height: thumb?.height ?? 0,
+                width: thumb?.width ?? poster?.width ?? 0,
+                height: thumb?.height ?? poster?.height ?? 0,
+                poster: poster?.src ?? '',
                 error: '',
             });
             trace('media', 'fetch: done', { url: httpUrl });
@@ -529,13 +531,15 @@ export class Attachments {
             trace('media', 'read: got bytes', { url, bytes: bytes.byteLength });
             const blob = new Blob([bytes as BlobPart], { type: safeBlobType(mime) });
             const thumb = mime.startsWith('image/') ? await thumbnail(blob) : null;
+            const poster = mime.startsWith('video/') ? await videoPoster(blob) : null;
             this.#set(url, {
                 state: 'done',
                 loaded: bytes.byteLength,
                 total: bytes.byteLength,
                 src: thumb?.src ?? URL.createObjectURL(blob),
-                width: thumb?.width ?? 0,
-                height: thumb?.height ?? 0,
+                width: thumb?.width ?? poster?.width ?? 0,
+                height: thumb?.height ?? poster?.height ?? 0,
+                poster: poster?.src ?? '',
                 error: '',
             });
         } catch (err) {

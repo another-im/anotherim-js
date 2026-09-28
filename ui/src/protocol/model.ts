@@ -493,6 +493,23 @@ export function isVoiceNote(a: Pick<Attachment, 'kind' | 'mime' | 'type' | 'dura
 }
 
 /**
+ * Anything a row plays with the voice-note player: a note, or any audio
+ * file at all -- a song someone attached is heard in place, its length read
+ * off the bytes once they are here, rather than offered as a download.
+ */
+export function isAudio(a: Pick<Attachment, 'kind' | 'mime' | 'type' | 'duration'>): boolean {
+    return isVoiceNote(a) || a.type === 'audio' || a.mime.startsWith('audio/');
+}
+
+/**
+ * Anything a row plays with a video element: a video note, or any video
+ * file, which gets a poster and a play button before its bytes are fetched.
+ */
+export function isVideo(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean {
+    return a.kind === 'video_note' || a.type === 'video' || a.mime.startsWith('video/');
+}
+
+/**
  * `message/uploadSlot` -- a XEP-0363 slot, and whether to encrypt into it.
  *
  * The two answers come together on purpose. Only the backend knows a chat's
@@ -543,6 +560,12 @@ export interface Transfer {
      */
     width: number;
     height: number;
+    /**
+     * A video's poster, an object URL of one frame scaled for a row
+     * (`protocol/thumbs.ts` videoPoster), once the bytes were decoded; ''
+     * for anything else, or a video the browser would not decode.
+     */
+    poster?: string;
     /** Only ever set on `failed`. */
     error: string;
 }
@@ -636,6 +659,15 @@ export interface ChatEntry {
      */
     otr_state?: 'plaintext' | 'awaiting' | 'encrypted' | 'finished' | (string & {});
     otr_trust?: 'untrusted' | 'verified' | (string & {});
+    /**
+     * CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`,
+     * `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot
+     * on the row's avatar; tacky re-emits the row when it moves. And the
+     * notification policy in one word, `all` | `mentions` | `none`, from
+     * which a room's bell is drawn. Both absent from a backend from before.
+     */
+    presence?: 'available' | 'chat' | 'away' | 'xa' | 'dnd' | '' | (string & {});
+    notify?: 'all' | 'mentions' | 'none' | (string & {});
     acc?: string;
 }
 

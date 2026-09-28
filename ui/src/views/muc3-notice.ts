@@ -39,7 +39,7 @@ export class AimMuc3Notice extends LitElement {
                 width: min(520px, calc(100% - 24px));
                 margin: 8px auto 0;
                 padding: 7px 12px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-primary);
                 font-size: var(--font-size-small);

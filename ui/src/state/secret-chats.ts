@@ -30,6 +30,12 @@ export interface SecretChatState {
     state: OtrState;
     /** The peer's long-term key, 40 hex; "" until the AKE has run. */
     fingerprint: string;
+    /**
+     * The same key as the seven SAS emoji the calls use, one string,
+     * space-separated (`otr <State>` -emoji, 2026-09-28); "" until the AKE
+     * has run. What the strip shows beside "Encrypted (OTRv3)".
+     */
+    emoji: string;
     trust: OtrTrust;
     /** The secure session id, when `otr state` gave one. */
     ssid: string;
@@ -54,7 +60,7 @@ export interface SecretChatNotice {
     text: string;
 }
 
-const UNKNOWN: SecretChatState = { state: 'plaintext', fingerprint: '', trust: 'untrusted', ssid: '', known: false };
+const UNKNOWN: SecretChatState = { state: 'plaintext', fingerprint: '', emoji: '', trust: 'untrusted', ssid: '', known: false };
 
 const STATES: readonly string[] = ['plaintext', 'awaiting', 'encrypted', 'finished'];
 const RESULTS: readonly string[] = ['succeeded', 'failed', 'aborted'];
@@ -85,6 +91,7 @@ export function decodeState(args: Args | Record<string, unknown>, known = true):
     return {
         state,
         fingerprint: String(args.fingerprint ?? ''),
+        emoji: String(args.emoji ?? ''),
         trust,
         ssid: String(args.ssid ?? ''),
         known,
@@ -103,6 +110,21 @@ export function stateLabel(s: SecretChatState): string {
         default:
             return t('Not encrypted');
     }
+}
+
+/**
+ * The strip's line once encrypted: the protocol and the peer's key as its
+ * seven emoji -- "Encrypted (OTRv3) · 🐶 🐱 🦁 🐎 🦄 🐷 🐘" -- the emoji left
+ * out while the module gave none.
+ */
+export function encryptedLabel(s: Pick<SecretChatState, 'emoji'>): string {
+    const head = t('Encrypted (OTRv3)');
+    return s.emoji ? `${head} · ${s.emoji}` : head;
+}
+
+/** The verdict beside the emoji: the key was compared, or not yet. */
+export function trustLabel(trust: OtrTrust): string {
+    return trust === 'verified' ? t('Verified') : t('Not verified');
 }
 
 /** The colour a state takes: the row's name and the header's line share it. */

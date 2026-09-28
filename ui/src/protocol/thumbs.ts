@@ -174,3 +174,121 @@ export async function wireThumbnail(blob: Blob, max = WIRE_MAX): Promise<WireThu
         height: scaled.height,
     };
 }
+
+/** One frame of a video, drawn through a `<video>` and a canvas. */
+interface Frame {
+    blob: Blob;
+    /** The frame's scaled size. */
+    width: number;
+    height: number;
+    /** The video's own size. */
+    naturalWidth: number;
+    naturalHeight: number;
+    /** The video's length, in milliseconds; 0 when the browser did not say. */
+    durationMs: number;
+}
+
+/** How long a poster may take before the row goes on without one. */
+const FRAME_TIMEOUT_MS = 8000;
+
+/**
+ * Decode a video far enough to draw one frame, scaled. Needs a document: a
+ * `<video>` element is the only decoder a page has, so this runs on the
+ * page, not in a worker. `null` when there is no document, the bytes are not
+ * a video the browser plays, or the decode takes too long.
+ *
+ * The frame is taken a little way in rather than at zero: the first frame
+ * of a recording is often black, or a fade.
+ */
+async function videoFrame(blob: Blob, max: number): Promise<Frame | null> {
+    if (typeof document === 'undefined' || typeof HTMLVideoElement === 'undefined') return null;
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), FRAME_TIMEOUT_MS);
+    });
+    const work = (async (): Promise<Frame | null> => {
+        await new Promise<void>((resolve, reject) => {
+            video.onloadeddata = () => resolve();
+            video.onerror = () => reject(new Error('not a video the browser plays'));
+            video.src = url;
+        });
+        const durationMs = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0;
+        if (video.duration > 0.6) {
+            await new Promise<void>((resolve) => {
+                video.onseeked = () => resolve();
+                video.currentTime = Math.min(0.5, video.duration / 3);
+            });
+        }
+        const naturalWidth = video.videoWidth;
+        const naturalHeight = video.videoHeight;
+        if (!naturalWidth || !naturalHeight) return null;
+        const [width, height] = fitWithin(naturalWidth, naturalHeight, max);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(video, 0, 0, width, height);
+        const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+        if (!small) return null;
+        return { blob: small, width, height, naturalWidth, naturalHeight, durationMs };
+    })();
+    try {
+        return await Promise.race([work, timeout]).catch(() => null);
+    } finally {
+        clearTimeout(timer);
+        video.removeAttribute('src');
+        try {
+            video.load();
+        } catch {
+            /* a video that never loaded */
+        }
+        URL.revokeObjectURL(url);
+    }
+}
+
+/**
+ * The poster a row draws for a downloaded video, or `null` for none: a frame
+ * scaled like an image's thumbnail, with the video's own size beside it so
+ * the row reserves the right box.
+ */
+export async function videoPoster(blob: Blob, max = THUMB_MAX): Promise<Thumb | null> {
+    const frame = await videoFrame(blob, max);
+    if (!frame) return null;
+    return {
+        src: URL.createObjectURL(frame.blob),
+        width: frame.naturalWidth,
+        height: frame.naturalHeight,
+        original: false,
+    };
+}
+
+/** A wire thumbnail with the clip's length beside it. */
+export interface WireVideoThumb extends WireThumb {
+    durationMs: number;
+}
+
+/**
+ * The XEP-0264 thumbnail to send with a video, and its length for the
+ * XEP-0446 <length/>: one frame, as `wireThumbnail` makes one of a picture.
+ * `null` for no thumbnail, in which case the recipient draws a play glyph.
+ */
+export async function wireVideoThumbnail(blob: Blob, max = WIRE_MAX): Promise<WireVideoThumb | null> {
+    const frame = await videoFrame(blob, max);
+    if (!frame) return null;
+    const bytes = new Uint8Array(await frame.blob.arrayBuffer());
+    if (bytes.byteLength > WIRE_MAX_BYTES) return null;
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return {
+        dataUrl: `data:${frame.blob.type};base64,${btoa(binary)}`,
+        width: frame.width,
+        height: frame.height,
+        durationMs: frame.durationMs,
+    };
+}

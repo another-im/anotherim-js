@@ -63,7 +63,7 @@ export class AimFingerprint extends LitElement {
                 column-gap: 10px;
                 row-gap: 2px;
                 font-family: var(--font-mono);
-                font-size: var(--font-size);
+                font-size: var(--fingerprint-size, var(--font-size));
                 color: var(--text-primary);
             }
 

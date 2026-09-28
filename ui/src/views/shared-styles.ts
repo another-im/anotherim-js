@@ -82,6 +82,51 @@ export const sharedStyles = css`
         background: none;
     }
 
+    /* A toolbar's button: a header's call, search and details, a sheet's
+       close, a search bar's arrows. Smaller and squarer than .icon-btn,
+       dim until hovered, a glyph of --tool-icon inside (icon(name, 18)). */
+    .tool {
+        display: grid;
+        place-items: center;
+        width: var(--tool-button);
+        height: var(--tool-button);
+        border-radius: var(--radius-control);
+        color: var(--text-dim);
+        flex: 0 0 auto;
+    }
+
+    .tool:hover:not(:disabled),
+    .tool:focus-visible {
+        background: var(--menu-hover);
+        color: var(--text-primary);
+    }
+
+    .tool:disabled {
+        opacity: 0.4;
+        cursor: default;
+        background: none;
+    }
+
+    /* A header's row of tools, hugging the far edge with a small gap. */
+    .tools {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+        flex: 0 0 auto;
+    }
+
+    /* The destructive button, one definition for every dialog and sheet. */
+    .btn--danger {
+        background: var(--negative);
+        color: #fff;
+    }
+
+    .btn--danger:hover {
+        background: var(--negative);
+        filter: brightness(0.92);
+    }
+
     .dim {
         color: var(--text-dim);
     }

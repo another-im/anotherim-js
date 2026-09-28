@@ -34,7 +34,7 @@ export class AimChatSearchBar extends LitElement {
                 padding: 0 10px;
                 height: 34px;
                 border: var(--hairline-width) solid var(--hairline);
-                border-radius: 17px;
+                border-radius: var(--radius-card);
                 background: var(--field);
                 color: var(--text-dim);
             }
@@ -49,28 +49,10 @@ export class AimChatSearchBar extends LitElement {
                 outline: none;
             }
 
-            .icon {
-                width: 32px;
-                height: 32px;
-                display: grid;
-                place-items: center;
-                border-radius: var(--radius-control);
-                flex: 0 0 auto;
-            }
-
-            .icon:hover:not(:disabled) {
-                background: var(--menu-hover);
-            }
-
-            .icon:disabled {
-                opacity: 0.35;
-                cursor: default;
-            }
-
             .server {
                 height: 28px;
                 padding: 0 10px;
-                border-radius: 14px;
+                border-radius: var(--radius-card);
                 border: var(--hairline-width) solid var(--hairline);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -131,7 +113,7 @@ export class AimChatSearchBar extends LitElement {
     override render() {
         const search = chatSearch(this.store);
         const s = this.s;
-        return html`<button class="icon" title=${t('Close search')} @click=${() => search.close()}>
+        return html`<button class="tool" title=${t('Close search')} @click=${() => search.close()}>
                 ${icon('close')}<span class="sr-only">${t('Close search')}</span>
             </button>
             <label class="field">
@@ -158,14 +140,14 @@ export class AimChatSearchBar extends LitElement {
                 : nothing}
             <span class="count" role="status">${counter(s)}</span>
             <button
-                class="icon"
+                class="tool"
                 title=${t('Previous match')}
                 ?disabled=${!s.searched || !search.hasOlder}
                 @click=${() => search.older()}
             >
                 ${icon('keyboardArrowUp', 18)}<span class="sr-only">${t('Previous match')}</span>
             </button>
-            <button class="icon" title=${t('Next match')} ?disabled=${!search.hasNewer} @click=${() => search.newer()}>
+            <button class="tool" title=${t('Next match')} ?disabled=${!search.hasNewer} @click=${() => search.newer()}>
                 ${icon('keyboardArrowDown', 18)}<span class="sr-only">${t('Next match')}</span>
             </button>`;
     }

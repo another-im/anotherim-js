@@ -1,0 +1,181 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
+
+/**
+ * A peer's presence for the chat header, as the Qt client's `PeerPresence`
+ * has it: the show and the status text of their best resource from tacky's
+ * `presence get`, every resource from `presence resources` (for the
+ * popover that lists their devices), kept fresh from `presence <Changed>`
+ * and reset to offline when a session's presence is cleared.
+ *
+ * One tracked peer at a time -- the header's -- which is what keeps this
+ * cheap: two questions on open, one on each change for that JID.
+ */
+
+/** available, chat, away, xa, dnd, or offline (also while unasked). */
+export type Show = 'available' | 'chat' | 'away' | 'xa' | 'dnd' | 'offline';
+
+export interface PeerResource {
+    /** The resource string, as the peer's client named it. */
+    resource: string;
+    show: Show;
+    status: string;
+    /** XEP-0319: idle since, microseconds; 0 for not idle. */
+    idleSince: number;
+    /** The client identity's type from its caps: pc, phone, tablet, web, ''. */
+    form: string;
+    /** The client's name from its caps, '' until resolved. */
+    client: string;
+}
+
+export interface PeerPresenceState {
+    acc: string;
+    jid: string;
+    show: Show;
+    status: string;
+    idleSince: number;
+    resources: PeerResource[];
+}
+
+const OFFLINE: PeerPresenceState = { acc: '', jid: '', show: 'offline', status: '', idleSince: 0, resources: [] };
+
+type Listener = (s: PeerPresenceState) => void;
+
+/** The words for a show: "" and offline are Offline, anything unknown too. */
+export function showText(show: string | undefined): string {
+    switch (show) {
+        case 'available':
+            return t('Online');
+        case 'chat':
+            return t('Free to chat');
+        case 'away':
+            return t('Away');
+        case 'xa':
+            return t('Extended away');
+        case 'dnd':
+            return t('Do not disturb');
+        default:
+            return t('Offline');
+    }
+}
+
+/** The device glyph for a client form (icons.ts: desktop, smartphone, globe). */
+export function formIcon(form: string): 'desktop' | 'smartphone' | 'globe' {
+    switch (form) {
+        case 'phone':
+        case 'tablet':
+        case 'handheld':
+            return 'smartphone';
+        case 'web':
+            return 'globe';
+        default:
+            return 'desktop';
+    }
+}
+
+function asShow(v: unknown): Show {
+    const s = String(v ?? '');
+    return s === 'available' || s === 'chat' || s === 'away' || s === 'xa' || s === 'dnd' ? s : 'offline';
+}
+
+export class PeerPresence {
+    #store: Store;
+    #state: PeerPresenceState = OFFLINE;
+    #listeners = new Set<Listener>();
+    /** Bumped on every track(), so a late answer for the last peer is dropped. */
+    #gen = 0;
+
+    constructor(store: Store) {
+        this.#store = store;
+        store.backend.on('presence', 'Changed', (args) => {
+            const { acc, jid } = this.#state;
+            if (!acc || String(args.acc ?? '') !== acc) return;
+            if (String(args.action ?? '') === 'clear') {
+                this.#set({ ...this.#state, show: 'offline', status: '', idleSince: 0, resources: [] });
+                return;
+            }
+            if (String(args.jid ?? '').toLowerCase() !== jid) return;
+            // <Changed> carries the best resource's show and status; the
+            // resources are asked again, since which one is best moved.
+            this.#set({ ...this.#state, show: asShow(args.show), status: String(args.status ?? '') });
+            void this.#readResources(acc, jid, this.#gen);
+        });
+    }
+
+    get state(): PeerPresenceState {
+        return this.#state;
+    }
+
+    subscribe(fn: Listener): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** Follow this peer; '' for none. A room has no presence of its own here. */
+    track(acc: string, jid: string): void {
+        jid = jid.toLowerCase();
+        if (this.#state.acc === acc && this.#state.jid === jid) return;
+        const gen = ++this.#gen;
+        this.#set({ ...OFFLINE, acc, jid });
+        if (!acc || !jid) return;
+        void this.#readBest(acc, jid, gen);
+        void this.#readResources(acc, jid, gen);
+    }
+
+    async #readBest(acc: string, jid: string, gen: number): Promise<void> {
+        let best: Record<string, JsonValue> | null = null;
+        try {
+            best = await this.#store.backend.request<Record<string, JsonValue>>('presence', 'get', { acc, jid });
+        } catch {
+            return; // a backend without the module, or gone: offline stands
+        }
+        if (gen !== this.#gen || !best) return;
+        this.#set({
+            ...this.#state,
+            show: asShow(best.show),
+            status: String(best.status ?? ''),
+            idleSince: Number(best.idle_since ?? 0) || 0,
+        });
+    }
+
+    async #readResources(acc: string, jid: string, gen: number): Promise<void> {
+        let all: Record<string, Record<string, JsonValue>> | null = null;
+        try {
+            all = await this.#store.backend.request<Record<string, Record<string, JsonValue>>>('presence', 'resources', {
+                acc,
+                jid,
+            });
+        } catch {
+            return;
+        }
+        if (gen !== this.#gen) return;
+        const rows: PeerResource[] = [];
+        for (const [resource, r] of Object.entries(all ?? {})) {
+            const client = (r.client ?? {}) as Record<string, JsonValue>;
+            rows.push({
+                resource,
+                show: asShow(r.show),
+                status: String(r.status ?? ''),
+                idleSince: Number(r.idle_since ?? 0) || 0,
+                form: String(r.client_form ?? ''),
+                client: String(client.name ?? ''),
+            });
+        }
+        // The best first, as the header reads it: the one with the highest
+        // priority, then the most present show.
+        const rank: Record<Show, number> = { chat: 0, available: 1, away: 2, xa: 3, dnd: 4, offline: 5 };
+        rows.sort((a, b) => rank[a.show] - rank[b.show] || a.resource.localeCompare(b.resource));
+        this.#set({ ...this.#state, resources: rows });
+    }
+
+    #set(next: PeerPresenceState): void {
+        this.#state = next;
+        for (const fn of this.#listeners) fn(next);
+    }
+}
+
+/** The store's one instance. */
+export function peerPresence(store: Store): PeerPresence {
+    return store.feature('peer-presence', (s) => new PeerPresence(s));
+}

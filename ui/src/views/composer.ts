@@ -64,13 +64,19 @@ export class AimComposer extends LitElement {
                 align-items: flex-end;
             }
 
+            /* border-box, and #fit() measures the same way whether the box
+               is empty or not: the box once grew 2px on the first keystroke,
+               because the empty box was its min-height while a typed line
+               was scrollHeight (padding, no border) plus the border. */
             textarea {
                 flex: 1;
+                box-sizing: border-box;
                 min-height: 40px;
                 max-height: 40vh;
                 padding: 10px 12px;
+                line-height: 20px;
                 border: var(--hairline-width) solid var(--hairline);
-                border-radius: 20px;
+                border-radius: var(--radius-card);
                 background: var(--field);
                 color: var(--text-primary);
                 font: inherit;
@@ -143,7 +149,7 @@ export class AimComposer extends LitElement {
                 align-items: center;
                 gap: 10px;
                 padding: 9px 14px;
-                border-radius: 20px;
+                border-radius: var(--radius-card);
                 background: var(--field);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -614,12 +620,18 @@ export class AimComposer extends LitElement {
         this.#fire('draft-input', { text: el.value });
     }
 
-    /** Measure from scratch: shrinking needs the height released first. */
+    /**
+     * Measure from scratch: shrinking needs the height released first. The
+     * height set is the content plus the border (scrollHeight leaves the
+     * border out), and the same rule holds for an empty box, so the box
+     * does not move when the first character lands in it.
+     */
     #fit() {
         const el = this.area;
         if (!el) return;
         el.style.height = 'auto';
-        if (el.value) el.style.height = `${el.scrollHeight}px`;
+        const border = el.offsetHeight - el.clientHeight;
+        el.style.height = `${el.scrollHeight + border}px`;
     }
 
     #fire(name: string, detail: unknown) {
@@ -709,7 +721,7 @@ export class AimComposer extends LitElement {
     #onPaste(e: ClipboardEvent) {
         const data = e.clipboardData;
         if (!data) return;
-        const files = [...data.files];
+        const files = pastedFiles(data);
         if (!files.length) return;
         e.preventDefault();
         this.#attach(files);
@@ -738,6 +750,37 @@ export class AimComposer extends LitElement {
         if (!list.length || this.disabled) return;
         this.dispatchEvent(new CustomEvent('attach', { detail: { files: list }, bubbles: true, composed: true }));
     }
+}
+
+/**
+ * The files on a paste. `clipboardData.files` is what a copied file gives;
+ * a copied *picture* -- a screenshot, an image from a browser or an editor
+ * -- arrives as an item of kind `file` with no entry in `files` on WebKit
+ * (the desktop shell's WebKitGTK and Safari), so the items are walked too,
+ * and each one that is a file is taken. An unnamed image gets a name from
+ * its type, so the tray and the upload have one.
+ */
+export function pastedFiles(data: DataTransfer): File[] {
+    const out: File[] = [];
+    const seen = new Set<File>();
+    for (const f of data.files ?? []) {
+        out.push(f);
+        seen.add(f);
+    }
+    for (const item of data.items ?? []) {
+        if (item.kind !== 'file') continue;
+        const f = item.getAsFile();
+        if (!f || seen.has(f)) continue;
+        seen.add(f);
+        out.push(f);
+    }
+    return out.map((f, i) => (f.name ? f : named(f, i)));
+}
+
+function named(f: File, i: number): File {
+    const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg') || 'bin';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    return new File([f], `paste-${stamp}${i ? `-${i + 1}` : ''}.${ext}`, { type: f.type });
 }
 
 declare global {

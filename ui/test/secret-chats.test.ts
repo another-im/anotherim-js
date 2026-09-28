@@ -9,6 +9,7 @@ import {
     SecretChats,
     composerRule,
     decodeState,
+    encryptedLabel,
     fingerprintGroups,
     resourceOf,
     rowTone,
@@ -16,6 +17,7 @@ import {
     smpResultText,
     stateLabel,
     stateTone,
+    trustLabel,
 } from '../src/state/secret-chats.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -71,9 +73,10 @@ async function mount<T extends HTMLElement>(el: T): Promise<T> {
 
 describe('the secret chat rules', () => {
     it('decodes <State> and a chat-list row alike, refusing words it does not know', () => {
-        expect(decodeState({ state: 'encrypted', fingerprint: FP, trust: 'verified', ssid: 'abc' })).toEqual({
+        expect(decodeState({ state: 'encrypted', fingerprint: FP, emoji: '🐶 🐱 🦁 🐎 🦄 🐷 🐘', trust: 'verified', ssid: 'abc' })).toEqual({
             state: 'encrypted',
             fingerprint: FP,
+            emoji: '🐶 🐱 🦁 🐎 🦄 🐷 🐘',
             trust: 'verified',
             ssid: 'abc',
             known: true,
@@ -83,7 +86,7 @@ describe('the secret chat rules', () => {
             trust: 'untrusted',
             known: false,
         });
-        expect(decodeState({ state: 'weird', trust: 'maybe' })).toMatchObject({ state: 'plaintext', trust: 'untrusted' });
+        expect(decodeState({ state: 'weird', trust: 'maybe' })).toMatchObject({ state: 'plaintext', trust: 'untrusted', emoji: '' });
     });
 
     it('words and colours each state', () => {
@@ -93,6 +96,11 @@ describe('the secret chat rules', () => {
         expect(stateLabel(s('encrypted', 'verified'))).toBe('Encrypted, verified');
         expect(stateLabel(s('finished'))).toBe('Ended');
         expect(stateLabel(s('plaintext'))).toBe('Not encrypted');
+        // The strip's own line once encrypted, and the verdict beside it.
+        expect(encryptedLabel({ emoji: '🐶 🐱 🦁 🐎 🦄 🐷 🐘' })).toBe('Encrypted (OTRv3) · 🐶 🐱 🦁 🐎 🦄 🐷 🐘');
+        expect(encryptedLabel({ emoji: '' })).toBe('Encrypted (OTRv3)');
+        expect(trustLabel('verified')).toBe('Verified');
+        expect(trustLabel('untrusted')).toBe('Not verified');
         expect(['awaiting', 'encrypted', 'finished', 'plaintext'].map((x) => stateTone(s(x)))).toEqual([
             'awaiting',
             'encrypted',
@@ -158,7 +166,7 @@ describe('SecretChats', () => {
         expect(transport.calls('otr', 'state')).toEqual([[{ acc: ACC, jid: PEER }, expect.any(Number)]]);
         transport.answer('otr', 'state', { state: 'encrypted', fingerprint: FP, trust: 'untrusted', ssid: 's1' });
         await flush();
-        expect(sc.stateOf(ACC, PEER)).toEqual({ state: 'encrypted', fingerprint: FP, trust: 'untrusted', ssid: 's1', known: true });
+        expect(sc.stateOf(ACC, PEER)).toEqual({ state: 'encrypted', fingerprint: FP, emoji: '', trust: 'untrusted', ssid: 's1', known: true });
         // A new connection means new sessions: the next open asks again.
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         sc.open(ACC, PEER);
@@ -381,20 +389,33 @@ describe('<aim-secret-chat-bar>', () => {
         secret.el.remove();
     });
 
-    it('offers Verify and Fingerprints once encrypted, Forget once ended, and shows the peer ending it', async () => {
+    it('says Encrypted (OTRv3) with the key\'s emoji and Not verified, offers Verify and Fingerprints until verified, then End alone; Forget once ended; shows the peer ending it', async () => {
         const { transport, store, el, q, labels } = await bar(entry());
-        transport.answer('otr', 'state', { state: 'encrypted', fingerprint: FP, trust: 'verified', ssid: 's' });
+        transport.answer('otr', 'state', { state: 'encrypted', fingerprint: FP, emoji: '🐶 🐱 🦁 🐎 🦄 🐷 🐘', trust: 'untrusted', ssid: 's' });
         await flush();
         await el.updateComplete;
-        expect(q('.state--verified')!.textContent!.trim()).toBe('Encrypted, verified');
+        expect(q('.state--encrypted .label')!.textContent!.trim()).toBe('Encrypted (OTRv3) · 🐶 🐱 🦁 🐎 🦄 🐷 🐘');
+        expect(q('.state .trust--untrusted')!.textContent!.trim()).toBe('Not verified');
         expect(labels()).toEqual(['Verify', 'Fingerprints', 'End secret chat']);
         q('.verify')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'secret-chat-smp', props: { acc: ACC, jid: PEER, mode: 'start' } });
         q('.fingerprints')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'secret-chat-fingerprints', props: { acc: ACC, jid: PEER } });
+        // Verified: the verdict changes colour, the emoji stay, End is all that is left.
+        transport.event('otr', 'State', { acc: ACC, jid: PEER, state: 'encrypted', fingerprint: FP, emoji: '🐶 🐱 🦁 🐎 🦄 🐷 🐘', trust: 'verified' });
+        await el.updateComplete;
+        expect(q('.state--verified .label')!.textContent!.trim()).toBe('Encrypted (OTRv3) · 🐶 🐱 🦁 🐎 🦄 🐷 🐘');
+        expect(q('.state .trust--verified')!.textContent!.trim()).toBe('Verified');
+        expect(q('.state .trust--untrusted')).toBeNull();
+        expect(labels()).toEqual(['End secret chat']);
+        // An older module without the field: the words alone.
+        transport.event('otr', 'State', { acc: ACC, jid: PEER, state: 'encrypted', fingerprint: FP, trust: 'verified' });
+        await el.updateComplete;
+        expect(q('.state .label')!.textContent!.trim()).toBe('Encrypted (OTRv3)');
         transport.event('otr', 'Ended', { acc: ACC, jid: PEER, by: 'peer' });
         await el.updateComplete;
         expect(q('.state--finished')!.textContent!.trim()).toBe('Ended');
+        expect(q('.state .trust')).toBeNull();
         expect(labels()).toEqual(['Fingerprints', 'Forget']);
         expect(q('.notice')!.textContent!.trim()).toBe('phone ended the secret chat.');
         q('.notice')!.click();
@@ -579,6 +600,7 @@ describe('the mock otr module', () => {
         const state = (await backend.request('otr', 'state', { acc: ACCOUNT, jid: PEER })) as Record<string, JsonValue>;
         expect(state.state).toBe('encrypted');
         expect(String(state.fingerprint).replace(/ /g, '')).toHaveLength(40);
+        expect(String(state.emoji).split(' ')).toHaveLength(7);
         await backend.request('otr', 'smpStart', { acc: ACCOUNT, jid: PEER, secret: 'duck', question: 'q' });
         await new Promise((r) => setTimeout(r, 1300));
         expect(results).toEqual(['succeeded']);

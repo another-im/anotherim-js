@@ -130,7 +130,7 @@ export const chatRowStyles = css`
         gap: 2px;
         padding: 0 5px;
         border: 1px solid var(--accent);
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         color: var(--accent);
         font-size: var(--font-size-tiny);
         font-weight: 600;
@@ -197,11 +197,14 @@ export const chatRowStyles = css`
         display: inline-flex;
     }
 
+    /* The count: a disc as the avatar is, 18 px (the user, 2026-09-28: the
+       20 px box was "oversized ... it may be round as avatar"); two digits
+       widen it into a pill. */
     .badge {
-        min-width: 20px;
-        height: 20px;
-        padding: 0 6px;
-        border-radius: 10px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
         background: var(--accent);
         color: var(--text-on-accent);
         font-size: var(--font-size-tiny);

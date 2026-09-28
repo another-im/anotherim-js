@@ -518,7 +518,7 @@ export class AimMucDetails extends LitElement {
         return html`<section class="card you-card">
             <h3>${t('You in this room')}</h3>
             <div class="me">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(r.myNick)} .name=${r.myNick}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(r.myNick)} .nick=${r.myNick} .name=${r.myNick}></aim-avatar>
                 <strong class="my-nick">${r.myNick}</strong>
                 <span class="chip my-role">${roleLabel(me?.role)}</span>
                 ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
@@ -563,7 +563,7 @@ export class AimMucDetails extends LitElement {
             @click=${(e: MouseEvent) => can && this.#occupantMenu(o, { x: e.clientX, y: e.clientY })}
         >
             <span class="pic">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .name=${o.nick}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
                 <span
                     class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
                     style="--tone:${tone}"

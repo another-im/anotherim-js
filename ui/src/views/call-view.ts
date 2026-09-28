@@ -76,7 +76,7 @@ export class AimCallView extends LitElement {
                 min-width: 96px;
                 aspect-ratio: 4 / 3;
                 height: auto;
-                border-radius: 6px;
+                border-radius: var(--radius-control);
                 object-fit: cover;
                 background: #222;
                 box-shadow: var(--shadow-raised);

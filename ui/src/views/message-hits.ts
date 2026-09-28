@@ -148,11 +148,11 @@ export class AimMessageHits extends LitElement {
 
     /**
      * The chat list's preview rule (`messagePreview`) over a hit: our own
-     * messages say "You:", a room's the nick after the slash, and a 1:1
+     * messages say "Me:" as the chat list does, a room's the nick after the slash, and a 1:1
      * peer's nothing, since the row is already named after them.
      */
     #author(h: SearchHit): string {
-        if (h.is_outgoing || h.from_jid === this.acc) return t('You');
+        if (h.is_outgoing || h.from_jid === this.acc) return t('Me');
         if (!this.#isRoom(h)) return '';
         const from = h.from_jid ?? '';
         const slash = from.indexOf('/');

@@ -148,7 +148,7 @@ export class AimPaymentSheet extends LitElement {
                 gap: 8px 12px;
                 padding: 12px;
                 margin-bottom: 10px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--background);
             }
@@ -175,7 +175,7 @@ export class AimPaymentSheet extends LitElement {
                 height: 96px;
                 padding: 4px;
                 background: #ffffff;
-                border-radius: 6px;
+                border-radius: var(--radius-control);
             }
 
             .option aim-qr-code {
@@ -434,7 +434,7 @@ export class AimPaymentNotice extends LitElement {
                 width: min(520px, calc(100% - 24px));
                 margin: 8px auto 0;
                 padding: 7px 12px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 border: 1px solid var(--hairline);
                 background: var(--surface);
                 color: var(--text-dim);

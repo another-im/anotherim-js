@@ -87,7 +87,7 @@ export class AimAccountSettings extends LitElement {
                 display: flex;
                 gap: 2px;
                 padding: 2px;
-                border-radius: 20px;
+                border-radius: var(--radius-card);
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
                 box-shadow: var(--shadow-raised);
@@ -186,7 +186,7 @@ export class AimAccountSettings extends LitElement {
                 height: 220px;
                 margin: 0 auto;
                 padding: 8px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: #ffffff;
                 display: grid;
                 place-items: center;
@@ -256,6 +256,7 @@ export class AimAccountSettings extends LitElement {
     }
 
     override willUpdate() {
+        this.#v = null; // the values are rebuilt from this update's fields
         if (this.#settings?.acc !== this.acc || !this.#settings) this.#bind();
     }
 
@@ -276,10 +277,18 @@ export class AimAccountSettings extends LitElement {
         const code = new DeviceLinkCode(this.store.backend, this.acc);
         this.#linkCode = code;
         this.link = code.state;
+        let ownHash = this.store.avatars.hashFor(this.acc, this.acc);
         this.#off.push(
             s.subscribe(() => this.rev++),
             s.onSaved(() => this.done()),
-            this.store.avatars.subscribe(() => this.rev++),
+            // Only our own picture is drawn here; a contact's new avatar
+            // used to re-render the whole page.
+            this.store.avatars.subscribe(() => {
+                const now = this.store.avatars.hashFor(this.acc, this.acc);
+                if (now === ownHash) return;
+                ownHash = now;
+                this.rev++;
+            }),
             this.#accounts.subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
         );
@@ -298,7 +307,15 @@ export class AimAccountSettings extends LitElement {
         this.#linkCode = null;
     }
 
+    /** The values, built once per render: five cards read them, twice each. */
+    #v: ReturnType<AimAccountSettings['_values']> | null = null;
+
     get #values() {
+        return (this.#v ??= this._values());
+    }
+
+    /** @internal what the fields show: the reader's edit, else the stored value. */
+    _values() {
         const s = this.#settings;
         return {
             password: this.password ?? s?.password ?? '',

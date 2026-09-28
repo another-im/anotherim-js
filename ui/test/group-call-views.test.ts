@@ -517,7 +517,8 @@ describe('the chat-list row', () => {
             entry({ voice: 'text', voice_count: 2 }),
             entry({ jid: 'lounge@channels.another.im', name: 'Lounge', voice: 'voice', voice_count: 0, last_activity: 0 }),
             entry({ jid: 'quiet@channels.another.im', name: 'Quiet', voice: 'text', voice_count: 0, last_activity: -1 }),
-            entry({ jid: 'pavel@another.im', name: 'Pavel', kind: 'chat', groupchat: false, voice: 'voice', voice_count: 3, last_activity: -2 }),
+            // A 1:1 row needs a message to be listed at all (CHATLIST.md §2); the order here is insertion order.
+            entry({ jid: 'pavel@another.im', name: 'Pavel', kind: 'chat', groupchat: false, voice: 'voice', voice_count: 3, last_activity: 1 }),
         ];
         await mount(el);
         const rows = [...el.shadowRoot!.querySelectorAll('li')];

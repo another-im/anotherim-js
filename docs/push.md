@@ -83,7 +83,8 @@ registers exactly like a browser -- only the subscription is the shell's:
 ## The installable app
 
 `ui/public/manifest.webmanifest` and the icons (`tools/pwa-icons.sh`, from
-another-im-qt's SVGs) make the web build installable; `sw.js`, bundled on
+the figure in `ui/public/icons/icon.svg` and `tools/icons/`) make the web
+build installable; `sw.js`, bundled on
 its own by `vite.config.ts` (`serviceWorkerPlugin`), caches the shell so an
 installed app opens without the network. The worker is registered only on a
 secure origin and never in the Tauri window (WebKitGTK gives its custom

@@ -1,7 +1,7 @@
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import themeCss from '../styles/theme.css?inline';
-import { PALETTES, choosePalette, currentPalette, followsSystem, onThemeChange, type Palette } from '../state/theme.js';
+import { DARK_PALETTES, PALETTES, choosePalette, currentPalette, followsSystem, onThemeChange, type Palette } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
@@ -12,9 +12,10 @@ export function paletteName(p: Palette): string {
 }
 
 /**
- * The palette chooser: one round swatch per palette, each drawn in its own
- * colours -- the palette's surface with its accent as the dot -- the one in
- * force ringed in its accent with a check on it; the name under the row;
+ * The palette chooser: one swatch per palette, the light five on one row
+ * and the dark five on the next, each drawn in its own colours -- the
+ * palette's surface with its accent as the dot -- the one in force ringed
+ * in its accent with a check on it; the name under the rows;
  * and a preview of the chosen palette, an incoming and an outgoing bubble
  * with an accent button, so the pick can be judged before the page follows.
  *
@@ -37,6 +38,11 @@ export class AimPalettePicker extends LitElement {
             }
 
             .swatches {
+                display: grid;
+                gap: 10px;
+            }
+
+            .swatches .set {
                 display: flex;
                 flex-wrap: wrap;
                 gap: 10px;
@@ -48,7 +54,7 @@ export class AimPalettePicker extends LitElement {
                 place-items: center;
                 width: 36px;
                 height: 36px;
-                border-radius: 50%;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
                 box-shadow: inset 0 0 0 3px var(--background);
@@ -101,7 +107,7 @@ export class AimPalettePicker extends LitElement {
                 display: grid;
                 gap: 8px;
                 padding: 12px;
-                border-radius: 12px;
+                border-radius: var(--radius-card);
                 background: var(--background);
                 border: var(--hairline-width) solid var(--hairline);
                 color: var(--text-primary);
@@ -118,13 +124,12 @@ export class AimPalettePicker extends LitElement {
             .bubble.in {
                 justify-self: start;
                 background: var(--bubble-in);
-                border-bottom-left-radius: 4px;
             }
 
             .bubble.out {
                 justify-self: end;
                 background: var(--bubble-out);
-                border-bottom-right-radius: 4px;
+                color: var(--bubble-out-text);
             }
 
             .preview .btn {
@@ -156,21 +161,22 @@ export class AimPalettePicker extends LitElement {
         // The name is marked up inside the sentence: the placeholder is left
         // unfilled and the translation split around it (docs/i18n.md).
         const [beforeName, afterName] = t('{palette}, the palette the system asks for').split('{palette}');
+        const swatch = (p: Palette) => html`<button
+            type="button"
+            class="swatch"
+            data-theme=${p}
+            data-palette=${p}
+            aria-label=${paletteName(p)}
+            aria-pressed=${p === current ? 'true' : 'false'}
+            title=${paletteName(p)}
+            @click=${() => this.#pick(p)}
+        >
+            <span class="dot">${icon('check', 14)}</span>
+        </button>`;
+        const light = PALETTES.filter((p) => !DARK_PALETTES.includes(p));
         return html`<div class="swatches" role="group" aria-label=${t('Palette')}>
-                ${PALETTES.map(
-                    (p) => html`<button
-                        type="button"
-                        class="swatch"
-                        data-theme=${p}
-                        data-palette=${p}
-                        aria-label=${paletteName(p)}
-                        aria-pressed=${p === current ? 'true' : 'false'}
-                        title=${paletteName(p)}
-                        @click=${() => this.#pick(p)}
-                    >
-                        <span class="dot">${icon('check', 14)}</span>
-                    </button>`,
-                )}
+                <div class="set light" role="group" aria-label=${t('Light')}>${light.map(swatch)}</div>
+                <div class="set dark" role="group" aria-label=${t('Dark')}>${DARK_PALETTES.map(swatch)}</div>
             </div>
             <p class="name">
                 ${followsSystem() ? beforeName : ''}<b>${paletteName(current)}</b>${followsSystem() ? afterName : ''}

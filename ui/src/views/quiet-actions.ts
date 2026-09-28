@@ -10,6 +10,8 @@ import { registerComposerGate } from './composer-gates.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { settingsStyles } from './settings-rows.js';
 import './sheet.js';
 
 /*
@@ -114,23 +116,23 @@ export class AimBlockedGate extends LitElement {
     }
 }
 
+/*
+ * The two small sheets are drawn as the Preferences are (settings-rows.ts):
+ * a card of rows, each row a whole-width button, so a duration to pick or a
+ * contact to unblock reads like any other setting.
+ */
 @customElement('aim-mute-sheet')
 export class AimMuteSheet extends LitElement {
-    static override styles = css`
-        .choices {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 8px 0;
-        }
-        .choice {
-            text-align: left;
-        }
-        .caption {
-            color: var(--text-dim);
-            font-size: var(--font-size-small);
-        }
-    `;
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        css`
+            aim-sheet {
+                --sheet-width: 420px;
+                --sheet-body: var(--background);
+            }
+        `,
+    ];
     @property({ attribute: false }) store?: Store;
     @property() acc = '';
     @property() jid = '';
@@ -138,13 +140,20 @@ export class AimMuteSheet extends LitElement {
 
     override render() {
         return html`<aim-sheet heading=${t('Mute {name}', { name: this.name || this.jid })}>
-            <p class="caption">${t('No notifications and no sound from this chat. Unread counts keep moving.')}</p>
-            <div class="choices">
-                ${MUTE_CHOICES.map(
-                    (c) => html`<button class="btn btn--quiet choice" data-choice=${c.id} @click=${() => this.#pick(c.until)}>
-                        ${muteChoiceLabel(c.id)}
-                    </button>`,
-                )}
+            <div class="settings">
+                <section class="card" aria-label=${t('For how long')}>
+                    <header>
+                        <h3>${t('For how long')}</h3>
+                        <p class="desc">${t('No notifications and no sound from this chat. Unread counts keep moving.')}</p>
+                    </header>
+                    <div class="rows">
+                        ${MUTE_CHOICES.map(
+                            (c) => html`<button type="button" class="row action choice" data-choice=${c.id} @click=${() => this.#pick(c.until)}>
+                                <span class="text"><span class="title">${muteChoiceLabel(c.id)}</span></span>
+                            </button>`,
+                        )}
+                    </div>
+                </section>
             </div>
         </aim-sheet>`;
     }
@@ -164,29 +173,35 @@ registerSheet('mute-chat', (props, { store }) => {
 
 @customElement('aim-blocked-sheet')
 export class AimBlockedSheet extends LitElement {
-    static override styles = css`
-        ul {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-        li {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 10px 0;
-            border-bottom: var(--hairline-width, 1px) solid var(--hairline);
-        }
-        .jid {
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .caption {
-            color: var(--text-dim);
-            font-size: var(--font-size-small);
-        }
-    `;
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        css`
+            aim-sheet {
+                --sheet-width: 480px;
+                --sheet-body: var(--background);
+            }
+
+            ul.rows {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+            }
+
+            li.row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+
+            .jid {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        `,
+    ];
     @property({ attribute: false }) store?: Store;
     @property() acc = '';
     @state() private tick = 0;
@@ -210,19 +225,26 @@ export class AimBlockedSheet extends LitElement {
     override render() {
         const b = this.store ? blocking(this.store) : null;
         const list = b?.list(this.acc) ?? [];
+        const note = !b || !b.supported(this.acc) ? t('This server does not offer blocking (XEP-0191).') : list.length ? '' : t('Nobody is blocked.');
         return html`<aim-sheet heading=${t('Blocked contacts')}>
-            ${!b || !b.supported(this.acc)
-                ? html`<p class="caption">${t('This server does not offer blocking (XEP-0191).')}</p>`
-                : list.length
-                  ? html`<ul>
-                        ${list.map(
-                            (jid) => html`<li>
-                                <span class="jid">${jid}</span>
-                                <button class="btn btn--quiet unblock" @click=${() => b.unblock(this.acc, jid)}>${t('Unblock')}</button>
-                            </li>`,
-                        )}
-                    </ul>`
-                  : html`<p class="caption">${t('Nobody is blocked.')}</p>`}
+            <div class="settings">
+                <section class="card" aria-label=${t('Blocked contacts')}>
+                    <header>
+                        <h3>${t('Blocked contacts')}</h3>
+                        <p class="desc">${t('They cannot message or call you, and are not told.')}</p>
+                    </header>
+                    ${note
+                        ? html`<div class="rows"><p class="row note caption">${note}</p></div>`
+                        : html`<ul class="rows">
+                              ${list.map(
+                                  (jid) => html`<li class="row">
+                                      <span class="jid">${jid}</span>
+                                      <button class="btn btn--quiet unblock" @click=${() => b!.unblock(this.acc, jid)}>${t('Unblock')}</button>
+                                  </li>`,
+                              )}
+                          </ul>`}
+                </section>
+            </div>
         </aim-sheet>`;
     }
 }

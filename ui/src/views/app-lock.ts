@@ -35,7 +35,7 @@ export class AimAppLock extends LitElement {
             :host {
                 position: fixed;
                 inset: 0;
-                z-index: 70;
+                z-index: var(--z-lock);
                 display: grid;
                 place-items: center;
                 padding: var(--gutter);

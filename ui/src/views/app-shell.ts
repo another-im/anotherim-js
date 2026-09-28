@@ -13,7 +13,6 @@ import { reason } from '../state/reason.js';
 import { threads } from '../state/threads.js';
 import { webxdcApps } from '../state/webxdc.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
-import './account-rail.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
@@ -29,15 +28,17 @@ import './overlays.js';
 import './incoming-call.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
+import { openAttachment } from './chat-actions.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { shellLayers } from './shell-layers.js';
 
 /**
- * The window: rail, conversation list, conversation. The layout is the Qt
- * client's `AppShell.qml` -- one rail, one list, one open chat -- narrowed to
- * a single pane below 720px, where a phone has room for exactly one of the
- * three.
+ * The window: conversation list, conversation. The layout is the Qt
+ * client's `AppShell.qml` -- one list, one open chat; the account rail went
+ * on 2026-09-28, its accounts into the list header's menu and its "…" into
+ * the burger beside the pencil -- narrowed to a single pane below 720px,
+ * where a phone has room for exactly one of the two.
  *
  * Everything the user does leaves here as a call on the store; nothing below
  * this element knows a backend exists.
@@ -208,27 +209,13 @@ export class AimAppShell extends LitElement {
             ${elsewhere.length
                 ? html`<div class="elsewhere">${elsewhere.map((c) => this.#elsewhereCard(c))}</div>`
                 : nothing}
-            <aim-account-rail
-                .store=${this.store}
-                .accounts=${s.accounts}
-                .active=${s.activeAccount}
-                .connState=${s.connState}
-                @select-account=${(e: CustomEvent<{ acc: string }>) => this.store.selectAccount(e.detail.acc)}
-                @add-account=${() => this.#openSheet()}
-                @open-settings=${(e: CustomEvent<{ x: number; y: number }>) =>
-                    openMenu(this.store, 'app', {}, e.detail)}
-                @account-menu=${(e: CustomEvent<{ acc: string; label?: string; x: number; y: number }>) =>
-                    openMenu(this.store, 'account', { acc: e.detail.acc }, e.detail, {
-                        title: e.detail.acc,
-                        subtitle: e.detail.label,
-                    })}
-            ></aim-account-rail>
             <div class="panes">
                 <aim-chat-list
                     .store=${this.store}
                     .acc=${s.activeAccount}
                     .chats=${chats}
                     .selected=${s.openChat}
+                    @add-account=${() => this.#openSheet()}
                     @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
                     @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                 ></aim-chat-list>
@@ -512,19 +499,9 @@ export class AimAppShell extends LitElement {
         if (m) void webxdcApps(this.store).start(m, a);
     }
 
+    /** A tap on a picture: the original, in a tab (`chat-actions.ts`, shared with the bubble menu). */
     #openAttachment(url: string, mime: string) {
-        const tab = window.open('', '_blank');
-        // Otherwise the page we navigate to keeps a handle on this one.
-        if (tab) tab.opener = null;
-        this.store
-            .openAttachment(url, mime)
-            .then((src) => {
-                if (tab) tab.location.href = src;
-            })
-            .catch((err: unknown) => {
-                tab?.close();
-                console.error('anotherim: could not open the attachment', err);
-            });
+        openAttachment(this.store, url, mime);
     }
 }
 

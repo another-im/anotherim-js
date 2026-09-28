@@ -33,6 +33,8 @@ import { icon } from './icon.js';
 import './avatar.js';
 import './media-browser.js';
 import './sheet.js';
+import './trust-list.js';
+import './verify-keys.js';
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
@@ -135,6 +137,19 @@ export class AimContactDetails extends LitElement {
                 align-items: center;
                 gap: 8px;
                 justify-self: start;
+            }
+        `,
+        css`
+            /* A card's title with a tool at its right (the keys' verify). */
+            .card-head {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .card-head h3 {
+                flex: 1;
+                min-width: 0;
             }
         `,
     ];
@@ -324,9 +339,18 @@ export class AimContactDetails extends LitElement {
                       </p>`}
             </section>
 
-            <section class="card">
-                <h3>${t('Their devices')}</h3>
-                <p class="caption">${t('Compare a key with them over another channel before trusting it.')}</p>
+            <section class="card keys">
+                <div class="card-head">
+                    <h3>${t('Their devices')}</h3>
+                    <button
+                        class="tool verify"
+                        title=${t('Verify keys with a QR code')}
+                        @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: this.jid })}
+                    >
+                        ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
+                    </button>
+                </div>
+                <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it.")}</p>
                 <aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
 

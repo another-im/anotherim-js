@@ -63,7 +63,7 @@ export class AimWalletReceive extends LitElement {
                 height: 236px;
                 margin: 0 auto 10px;
                 padding: 8px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: #ffffff;
                 display: grid;
                 place-items: center;
@@ -86,7 +86,7 @@ export class AimWalletReceive extends LitElement {
                 display: grid;
                 gap: 8px;
                 padding: 14px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--field);
                 border: 1px solid var(--positive);
                 text-align: center;

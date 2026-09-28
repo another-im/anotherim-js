@@ -74,7 +74,7 @@ describe('the welcome screen in the shell', () => {
         await backend.stop();
     });
 
-    it('opens a way in inside the card, and the rail opens the same card as a sheet', async () => {
+    it('opens a way in inside the card, and the list header opens the same card as a sheet', async () => {
         const { shell, backend } = await boot({ accounts: [] });
         const welcome = welcomeOf(shell)!;
         const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
@@ -88,7 +88,7 @@ describe('the welcome screen in the shell', () => {
         await card.updateComplete;
         expect(card.stage).toBe('menu');
 
-        shell.shadowRoot!.querySelector('aim-account-rail')!.dispatchEvent(new CustomEvent('add-account'));
+        shell.shadowRoot!.querySelector('aim-chat-list')!.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
         await shell.updateComplete;
         const sheet = sheetOf(shell)!;
         await sheet.updateComplete;

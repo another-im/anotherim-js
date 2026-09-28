@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChatEntry } from '../src/protocol/model.js';
-import { CHATS } from '../src/protocol/mock/fixtures.js';
-import { byName, chatActions, roomStatusLine } from '../src/state/chat-actions.js';
+import type { Attachment, ChatEntry, Message, Transfer } from '../src/protocol/model.js';
+import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
+import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
+import { previewParts, rowStamp, tickStatus } from '../src/views/chat-list.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/common-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
+import '../src/views/chat-actions.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -251,19 +253,21 @@ describe('the app menu', () => {
     });
 });
 
-describe('<aim-chat-list> with a store', () => {
-    async function list(chats: ChatEntry[]) {
-        const { transport, store } = await seeded(chats);
-        const el = document.createElement('aim-chat-list');
-        el.store = store;
-        el.acc = ACC;
-        el.chats = store.state.chats;
-        document.body.appendChild(el);
-        await el.updateComplete;
-        return { el, store, transport };
-    }
+/** A mounted list over a store seeded with `chats`. */
+async function list(chats: ChatEntry[]) {
+    const { transport, store } = await seeded(chats);
+    const el = document.createElement('aim-chat-list');
+    el.store = store;
+    el.acc = ACC;
+    el.chats = store.state.chats;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return { el, store, transport };
+}
 
-    const names = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll('.name')].map((n) => n.textContent?.trim());
+const names = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll('.name')].map((n) => n.textContent?.trim());
+
+describe('<aim-chat-list> with a store', () => {
 
     it('colours a room by its join and follows the sort', async () => {
         const { el, store } = await list([
@@ -295,7 +299,7 @@ describe('<aim-chat-list> with a store', () => {
 
     it('opens the row menu on right-click, with the room status under the title', async () => {
         const { el, store } = await list([
-            chat({ jid: 'r@x?join', name: 'Room', groupchat: true, room_state: 'error', room_reason: 'gone' }),
+            chat({ jid: 'r@x?join', name: 'Room', groupchat: true, room_state: 'error', room_reason: 'gone', last_activity: 1 }),
         ]);
         el.shadowRoot!.querySelector('li button')!.dispatchEvent(
             new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 6 }),
@@ -305,7 +309,7 @@ describe('<aim-chat-list> with a store', () => {
     });
 
     it('opens the same menu on a long press, and the click that ends it opens no chat', async () => {
-        const { el, store } = await list([chat({ jid: 'p@x', name: 'Pavel', source: 'roster' })]);
+        const { el, store } = await list([chat({ jid: 'p@x', name: 'Pavel', source: 'roster', last_activity: 1 })]);
         vi.useFakeTimers();
         let opened = 0;
         el.addEventListener('open-chat', () => opened++);
@@ -327,5 +331,306 @@ describe('<aim-chat-list> with a store', () => {
         expect(store.ui.state.menu).toBeNull();
         vi.useRealTimers();
         el.remove();
+    });
+});
+
+// -- the conversations, not the address book (CHATLIST.md §2) ----------------
+
+describe('the active rule', () => {
+    it('keeps a messaged chat, a room we are in or meant to be, a secret chat, a draft and Saved messages', () => {
+        expect(isActive(chat({ jid: 'said@x', source: 'roster', last_activity: 300 }))).toBe(true);
+        expect(
+            isActive(chat({ jid: 'tail@x', source: 'free', last_message: { ...CHATS[0]!.last_message!, content: { type: 'text', body: 'hi' } } })),
+        ).toBe(true);
+        expect(isActive(chat({ jid: 'in@m?join', groupchat: true, room_state: 'joined' }))).toBe(true);
+        expect(isActive(chat({ jid: 'way@m?join', groupchat: true, room_state: 'joining' }))).toBe(true);
+        expect(isActive(chat({ jid: 'auto@m?join', groupchat: true, room_state: 'error', autojoin: true }))).toBe(true);
+        expect(isActive(chat({ jid: 'sec@x/phone', kind: 'secret' }))).toBe(true);
+        expect(isActive(chat({ jid: 'draft@x', source: 'roster', draft: 'soon' }))).toBe(true);
+        expect(isActive(chat({ jid: ACC, self: 1 }))).toBe(true);
+    });
+
+    it('leaves out the roster contact nothing was said to and the room we left', () => {
+        expect(isActive(chat({ jid: 'quiet@x', source: 'roster' }))).toBe(false);
+        expect(isActive(chat({ jid: 'left@m?join', groupchat: true, room_state: 'idle', autojoin: false, source: 'bookmarks' }))).toBe(false);
+        expect(isActive(chat({ jid: 'gone@m?join', groupchat: true, room_state: 'disconnected' }))).toBe(false);
+    });
+
+    it('the controller lists the active rows alone, ordered, and the search narrows them', async () => {
+        const { store } = await seeded([
+            chat({ jid: 'quiet@x', name: 'Quiet', source: 'roster' }),
+            chat({ jid: 'said@x', name: 'Said', source: 'roster', last_activity: 300 }),
+            chat({ jid: 'left@m?join', name: 'Left', groupchat: true, room_state: 'idle', source: 'bookmarks' }),
+            chat({ jid: 'in@m?join', name: 'In', groupchat: true, room_state: 'joined', source: 'bookmarks' }),
+        ]);
+        const a = chatActions(store);
+        expect(a.active(store.state.chats).map((c) => c.jid)).toEqual(['said@x', 'in@m?join']);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['said@x', 'in@m?join']);
+        a.setFilter('quiet');
+        expect(a.visible(store.state.chats)).toEqual([]);
+        // The store keeps every row: the picker and the roster lookups lean on it.
+        expect(store.state.chats).toHaveLength(4);
+    });
+
+    it('the list draws the active rows, says No conversations yet over an address book alone, and shows a contact once written to', async () => {
+        const { el, store, transport } = await list([
+            chat({ jid: 'quiet@x', name: 'Quiet', source: 'roster' }),
+            chat({ jid: 'left@m?join', name: 'Left', groupchat: true, room_state: 'idle', source: 'bookmarks' }),
+        ]);
+        expect(el.shadowRoot!.querySelectorAll('li')).toHaveLength(0);
+        expect(el.shadowRoot!.querySelector('.empty')!.textContent).toBe('No conversations yet.');
+        transport.event('chatlist', 'Item', {
+            acc: ACC,
+            item: chat({ jid: 'quiet@x', name: 'Quiet', source: 'roster', last_activity: 5 }) as never,
+        });
+        await flush();
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        expect(names(el)).toEqual(['Quiet']);
+        el.remove();
+    });
+});
+
+// -- the indicators (CHATLIST.md §4) -------------------------------------------
+
+describe('the row indicators', () => {
+    const NOW = Date.UTC(2026, 8, 18, 12, 0, 0);
+    const us = (ms: number) => ms * 1000;
+
+    it('stamps the corner in the old app\'s words', () => {
+        expect(rowStamp(us(NOW - 20_000), NOW)).toBe('just now');
+        expect(rowStamp(us(NOW - 60_000), NOW)).toBe('1 min ago');
+        expect(rowStamp(us(NOW - 6 * 60_000), NOW)).toBe('6 mins ago');
+        expect(rowStamp(us(NOW - 59 * 60_000 - 59_000), NOW)).toBe('59 mins ago');
+        expect(rowStamp(us(NOW - 3 * 3_600_000), NOW)).toMatch(/^\d{1,2}:\d{2}/);
+        const older = rowStamp(us(Date.UTC(2026, 5, 3, 12)), NOW);
+        expect(older).toMatch(/3/);
+        expect(older).toMatch(/Jun/);
+        expect(older).not.toMatch(/2026/);
+        expect(rowStamp(us(Date.UTC(2025, 5, 3, 12)), NOW)).toMatch(/2025/);
+        expect(rowStamp(0, NOW)).toBe('');
+    });
+
+    it('splits the newest message into who, the media glyph and the words', () => {
+        const base = CHATS[0]!.last_message!;
+        const plain = { ...base, forward_author: undefined, forward_from: undefined };
+        expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'text', body: 'see you' } }, false)).toEqual({ lead: 'Me:', kind: '', words: 'see you' });
+        expect(previewParts({ ...plain, is_outgoing: false, from_jid: 'r@m/bo', content: { type: 'text', body: 'hi' } }, true)).toEqual({ lead: 'bo:', kind: '', words: 'hi' });
+        expect(previewParts({ ...plain, is_outgoing: false, content: { type: 'text', body: 'hi' } }, false)).toEqual({ lead: '', kind: '', words: 'hi' });
+        // A picture with no caption is the prefix and the glyph; a caption follows the glyph.
+        expect(
+            previewParts({ ...plain, is_outgoing: true, content: { type: 'media', caption: '', attachments: [{ type: 'image', name: 'roof.jpg' }] as never } }, false),
+        ).toEqual({ lead: 'Me:', kind: 'image', words: '' });
+        expect(
+            previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: 'the roof', attachments: [{ type: 'file', name: 'c.mp4', mime: 'video/mp4' }] as never } }, false),
+        ).toEqual({ lead: '', kind: 'video', words: 'the roof' });
+        expect(
+            previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'audio', name: 'n.ogg', kind: 'voice' }] as never } }, false),
+        ).toEqual({ lead: '', kind: 'voice', words: '' });
+        // A file keeps its name, the one thing its glyph cannot say.
+        expect(
+            previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'file', name: 'notes.pdf' }] as never } }, false),
+        ).toEqual({ lead: '', kind: 'file', words: 'notes.pdf' });
+        // A tombstone and a call are words, not a glyph; nobody says a call.
+        expect(previewParts({ ...plain, is_outgoing: true, retracted: true, content: undefined }, false)).toEqual({ lead: 'Me:', kind: '', words: 'Message deleted' });
+        expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'call', state: 'missed', direction: 'in' } }, false).lead).toBe('');
+    });
+
+    it('folds the delivery as the bubble does, only for our own message', () => {
+        const base = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false };
+        expect(tickStatus(undefined)).toBe('');
+        expect(tickStatus({ ...base, is_outgoing: false })).toBe('');
+        expect(tickStatus({ ...base, retracted: true })).toBe('');
+        expect(tickStatus({ ...base, server_status: 'failed' })).toBe('failed');
+        expect(tickStatus({ ...base, server_status: 'pending' })).toBe('pending');
+        expect(tickStatus({ ...base, server_status: '', remote_status: '' })).toBe('sent');
+        expect(tickStatus({ ...base, server_status: '', remote_status: 'delivered' })).toBe('delivered');
+        expect(tickStatus({ ...base, server_status: '', remote_status: 'read' })).toBe('read');
+        expect(presenceTone('available')).toBe('good');
+        expect(presenceTone('chat')).toBe('good');
+        expect(presenceTone('away')).toBe('busy');
+        expect(presenceTone('xa')).toBe('busy');
+        expect(presenceTone('dnd')).toBe('bad');
+        expect(presenceTone('')).toBe('');
+        expect(presenceTone(undefined)).toBe('');
+    });
+
+    it('draws the glyph after a room\'s name, the ticks, one state glyph, the badge and the presence dot', async () => {
+        const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, forward_author: undefined, forward_from: undefined };
+        const { el } = await list([
+            chat({
+                jid: 'amy@x',
+                name: 'Amy',
+                source: 'roster',
+                last_activity: 400,
+                presence: 'away',
+                pinned: 1,
+                notify: 'all',
+                last_message: { ...own, server_status: '', remote_status: 'read', content: { type: 'media', caption: '', attachments: [{ type: 'image', name: 'r.jpg' }] as never } },
+            }),
+            chat({
+                jid: 'room@m?join',
+                name: 'Room',
+                groupchat: true,
+                kind: 'muc',
+                room_state: 'joined',
+                last_activity: 300,
+                notify: 'all',
+                muted: 0,
+                last_message: { ...own, is_outgoing: false, from_jid: 'room@m/bo', content: { type: 'text', body: 'hey' } },
+            }),
+            chat({
+                jid: 'bob@x',
+                name: 'Bob',
+                source: 'roster',
+                last_activity: 200,
+                presence: 'available',
+                last_message: { ...own, server_status: '', remote_status: 'delivered', content: { type: 'text', body: 'see you' } },
+            }),
+            chat({
+                jid: 'cy@x',
+                name: 'Cy',
+                source: 'roster',
+                last_activity: 100,
+                presence: 'dnd',
+                muted: 1,
+                muted_until: 'never',
+                notify: 'none',
+                unread: 2,
+                last_message: { ...own, is_outgoing: false, content: { type: 'text', body: 'hi' } },
+            }),
+        ]);
+        const rows = [...el.shadowRoot!.querySelectorAll('li')];
+        expect(rows).toHaveLength(4);
+        const q = (i: number, sel: string) => rows[i]!.querySelector(sel);
+        // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:" and the picture; away.
+        expect(q(0, '.tick')!.classList.contains('tick--read')).toBe(true);
+        expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
+        expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('star');
+        expect(q(0, '.bell')).toBeNull();
+        expect(q(0, '.preview .lead')!.textContent).toBe('Me:');
+        expect(q(0, '.preview .media svg')!.getAttribute('data-icon')).toBe('image');
+        expect(q(0, '.preview')!.textContent!.trim()).toBe('Me:');
+        expect(q(0, '.face .dot')!.classList.contains('dot--busy')).toBe(true);
+        expect(q(0, '.room-glyph')).toBeNull();
+        // The room: the group glyph after the name, the bell, no ticks on a mate's words, the nick, no dot.
+        expect(q(1, '.title .room-glyph svg')!.getAttribute('data-icon')).toBe('group');
+        expect(q(1, '.bell svg')!.getAttribute('data-icon')).toBe('notifications');
+        expect(q(1, '.tick')).toBeNull();
+        expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');
+        expect(q(1, '.face .dot')).toBeNull();
+        // Bob: delivered is two plain ticks; a 1:1 chat wears no bell; about is the good dot.
+        expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
+        expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
+        expect(q(2, '.bell')).toBeNull();
+        expect(q(2, '.face .dot')!.classList.contains('dot--good')).toBe(true);
+        // Cy: no ticks on her words, the crossed bell, the dimmed badge, busy.
+        expect(q(3, '.tick')).toBeNull();
+        expect(q(3, '.marks .muted svg')!.getAttribute('data-icon')).toBe('notificationsOff');
+        expect(q(3, '.badge--muted')!.textContent!.trim()).toBe('2');
+        expect(q(3, '.face .dot')!.classList.contains('dot--bad')).toBe(true);
+        el.remove();
+    });
+});
+
+/*
+ * The attachment entries of the message menu (`ChatBubble.qml`'s, where a
+ * page can follow them): what each state of a file offers, and Copy URL
+ * greyed for anything that is not a plain web address.
+ */
+describe('the attachment menu', () => {
+    const PAVEL = 'pavel@another.im';
+    const ATT = new Set([
+        'Open', 'Save…', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
+    ]);
+    const done: Transfer = { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' };
+    const active: Transfer = { ...done, state: 'active', src: '' };
+
+    function withFiles(...atts: Array<Partial<Attachment> & Pick<Attachment, 'url'>>): Message {
+        return {
+            ...HISTORY[PAVEL]![0]!,
+            content: {
+                type: 'media',
+                caption: '',
+                attachments: atts.map((a) => attachment({ type: 'file', name: 'notes.pdf', mime: 'application/pdf', ...a })),
+            },
+        };
+    }
+
+    /** The menu of `m`, with the page holding `transfers`; only the attachment entries. */
+    async function menu(m: Message, transfers: Record<string, Transfer> = {}) {
+        const { store } = await seeded();
+        vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, transfers });
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        const items = menuItems('message', { acc: ACC, chat, message: m }, store).filter((i) => {
+            const bare = i.label.replace(/ \(.*\)$/, '');
+            return ATT.has(bare);
+        });
+        return { store, items, labels: items.map((i) => i.label) };
+    }
+
+    it('offers Open, Save…, Copy URL and the cache for a fetched file, in that order', async () => {
+        const { items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+        expect(labels).toEqual(['Open', 'Save…', 'Copy URL', 'Delete from cache']);
+        expect(items.map((i) => !!i.disabled)).toEqual([false, false, false, false]);
+        expect(items.map((i) => !!i.separator)).toEqual([true, false, false, true]);
+    });
+
+    it('offers Download instead of Open and Save until the bytes are here', async () => {
+        const { store, items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }));
+        expect(labels).toEqual(['Download', 'Copy URL']);
+        const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => {});
+        items[0]!.run();
+        expect(load).toHaveBeenCalledWith('https://x/notes.pdf', 'application/pdf');
+    });
+
+    it('offers only Copy URL and Cancel download while a fetch is under way', async () => {
+        const { store, items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': active });
+        expect(labels).toEqual(['Copy URL', 'Cancel download']);
+        const cancel = vi.spyOn(store, 'cancelDownload').mockImplementation(() => {});
+        items[1]!.run();
+        expect(cancel).toHaveBeenCalledWith('https://x/notes.pdf');
+    });
+
+    it('greys Copy URL for an encrypted share and for a direct transfer', async () => {
+        for (const url of ['aesgcm://x/notes.pdf#ff00', 'p2p:abc/notes.pdf']) {
+            const { items } = await menu(withFiles({ url }), { [url]: done });
+            const copy = items.find((i) => i.label === 'Copy URL')!;
+            expect(copy.disabled).toBe(true);
+            expect(items.map((i) => i.label)).toEqual(['Open', 'Save…', 'Copy URL', 'Delete from cache']);
+        }
+    });
+
+    it('Copy URL puts the address on the clipboard, Save… saves by url and name, Open opens a tab', async () => {
+        const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (text) => void copied.push(text));
+        items.find((i) => i.label === 'Copy URL')!.run();
+        expect(copied).toEqual(['https://x/notes.pdf']);
+
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('');
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        items.find((i) => i.label === 'Save…')!.run();
+        await flush();
+        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf');
+        expect(toasts).toEqual(['Saved']);
+
+        const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+        vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+        vi.spyOn(store, 'openAttachment').mockResolvedValue('blob:full');
+        items.find((i) => i.label === 'Open')!.run();
+        await flush();
+        expect(tab.opener).toBeNull();
+        expect(tab.location.href).toBe('blob:full');
+    });
+
+    it('names each file when a message carries several, and skips one with no address', async () => {
+        const m = withFiles({ url: 'https://x/a.pdf', name: 'a.pdf' }, { url: '', name: 'gone.pdf', p2p: true }, { url: 'https://x/b.pdf', name: 'b.pdf' });
+        const { labels } = await menu(m, { 'https://x/a.pdf': done });
+        expect(labels).toEqual([
+            'Open (a.pdf)', 'Save… (a.pdf)', 'Copy URL (a.pdf)', 'Delete from cache (a.pdf)',
+            'Download (b.pdf)', 'Copy URL (b.pdf)',
+        ]);
     });
 });

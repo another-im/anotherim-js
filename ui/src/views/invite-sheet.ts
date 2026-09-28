@@ -34,7 +34,7 @@ export class AimInviteSheet extends LitElement {
                 height: 220px;
                 margin: 0 auto 10px;
                 padding: 8px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: #ffffff;
                 display: grid;
                 place-items: center;

@@ -773,6 +773,23 @@ export class TackyApi {
     }
 
     /**
+     * XEP-0392 colours for a list of JIDs and a list of nicks in one round
+     * trip, keyed by the input as given (a JID by the JID asked with, not its
+     * prepared form). tacky hashes and converts; the page never does. See
+     * `state/colors.ts`.
+     */
+    colorBatch(jids: string[], nicks: string[]): Promise<Record<string, string>> {
+        return this.backend.request<Record<string, string>>('color', 'batch', { jids, nicks });
+    }
+
+    /** One XEP-0392 colour, with the angle and the bytes beside the hex. */
+    colorFor(text: string): Promise<{ text: string; angle: number; hex: string; rgb: number[] }> {
+        return this.backend.request<{ text: string; angle: number; hex: string; rgb: number[] }>('color', 'for', {
+            text,
+        });
+    }
+
+    /**
      * Publish this account's own picture (XEP-0084). `data` is base64 -- the
      * transport is JSON, so tacky declares the argument base64 and decodes it
      * before publishing. A request; an empty reply is success, and the new

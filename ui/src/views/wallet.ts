@@ -72,7 +72,7 @@ export class AimWalletSheet extends LitElement {
                 gap: 6px;
                 padding: 16px;
                 margin-bottom: 12px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--accent);
                 color: var(--text-on-accent);
             }
@@ -158,7 +158,7 @@ export class AimWalletSheet extends LitElement {
                 gap: 6px 10px;
                 margin: 0 0 12px;
                 padding: 12px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--field);
                 font-family: var(--font-mono, monospace);
                 counter-reset: word;

@@ -21,12 +21,12 @@ export class AimSheet extends LitElement {
             :host {
                 position: fixed;
                 inset: 0;
-                z-index: 20;
+                z-index: var(--z-sheet);
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 padding: 24px;
-                background: rgb(0 0 0 / 32%);
+                background: var(--scrim);
             }
 
             .card {
@@ -38,7 +38,7 @@ export class AimSheet extends LitElement {
                 height: var(--sheet-height, auto);
                 max-height: 100%;
                 background: var(--surface);
-                border-radius: 14px;
+                border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 overflow: hidden;
             }
@@ -63,19 +63,6 @@ export class AimSheet extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            .x {
-                display: grid;
-                place-items: center;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                color: var(--text-dim);
-            }
-
-            .x:hover {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
 
             /* --sheet-body lets a page of cards sit on the window colour. */
             .body {
@@ -167,8 +154,8 @@ export class AimSheet extends LitElement {
 
     #x() {
         if (this.sticky) return nothing;
-        return html`<button class="x" title=${t('Close')} @click=${this.#close}>
-            ${icon('close')}<span class="sr-only">${t('Close')}</span>
+        return html`<button class="x tool" title=${t('Close')} @click=${this.#close}>
+            ${icon('close', 18)}<span class="sr-only">${t('Close')}</span>
         </button>`;
     }
 

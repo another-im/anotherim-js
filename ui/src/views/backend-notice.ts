@@ -29,7 +29,7 @@ export class AimBackendNotice extends LitElement {
                 display: block;
                 width: 100%;
                 padding: 10px 12px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 border: 1px solid var(--negative);
                 box-shadow: var(--shadow-raised);

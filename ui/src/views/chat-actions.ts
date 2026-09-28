@@ -1,4 +1,4 @@
-import type { ChatEntry, Message } from '../protocol/model.js';
+import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
@@ -138,26 +138,100 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
     },
 ]);
 
+/**
+ * "Open": the full-size bytes behind an attachment, in a tab of their own.
+ *
+ * Not the row's `src`: that is the *scaled* copy a bubble holds, so opening
+ * it would quietly show a 320-pixel version of the photograph someone asked
+ * to see. The store re-derives the original from the cache, and the tab is
+ * opened first, in the click, so a popup blocker lets it through; it gets
+ * the url once the blob exists. A blob typed as a document never reaches a
+ * tab (`safeBlobType`), so a file that is not a picture downloads instead.
+ */
+export function openAttachment(store: Store, url: string, mime = ''): void {
+    const tab = window.open('', '_blank');
+    // Otherwise the page we navigate to keeps a handle on this one.
+    if (tab) tab.opener = null;
+    store
+        .openAttachment(url, mime)
+        .then((src) => {
+            if (tab) tab.location.href = src;
+        })
+        .catch((err: unknown) => {
+            tab?.close();
+            console.error('anotherim: could not open the attachment', err);
+        });
+}
+
+/**
+ * "Save…": the attachment's bytes, through the host's file save (the desktop
+ * shell) or as the page's own download, and a word either way.
+ */
+export async function saveAttachment(store: Store, a: Pick<Attachment, 'url' | 'name'>): Promise<void> {
+    try {
+        await store.saveAttachment(a.url, a.name || t('file'));
+        store.ui.toast(t('Saved'));
+    } catch {
+        store.ui.toast(t('Could not save the file.'), 5000);
+    }
+}
+
+/** Only a plain web address is worth putting on the clipboard (`ChatBubble.qml`'s Copy URL rule). */
+export function copyableUrl(url: string): boolean {
+    return /^https?:\/\//i.test(url);
+}
+
 /*
- * The attachment menu of `ChatBubble.qml`, where it applies in a page: the
- * bytes are the page's, so "Delete from cache" empties the browser's copy,
- * and a fetch under way can be stopped. "Show in folder" has no folder here.
+ * The attachment menu of `ChatBubble.qml`, where it applies in a page: Open,
+ * Save…, Copy URL, then the cache. The bytes are the page's, so "Delete
+ * from cache" empties the browser's copy and a fetch under way can be
+ * stopped; one not fetched yet is offered a "Download" instead of Open and
+ * Save. "Show in folder" has no folder here. Copy URL is there for every
+ * file, greyed for an `aesgcm://` share (the fragment is the key) and for a
+ * direct transfer, which has no address at all -- as the Qt menu greys it.
  */
 contribute('message', 400, ({ message: m }, store) => {
-    const atts = messageAttachments(m);
+    const atts = messageAttachments(m).filter((a) => a.url);
     return atts.flatMap((a, i) => {
         const tr = store.state.transfers[a.url];
         const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
+        const here = tr?.state === 'done';
+        const fetching = tr?.state === 'active';
         return [
-            tr?.state === 'done' && {
-                label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
+            here && {
+                label: what ? t('Open ({what})', { what }) : t('Open'),
+                icon: 'openInNew',
                 separator: i === 0,
+                run: () => openAttachment(store, a.url, a.mime),
+            },
+            here && {
+                label: what ? t('Save… ({what})', { what }) : t('Save…'),
+                icon: 'save',
+                run: () => void saveAttachment(store, a),
+            },
+            !here &&
+                !fetching && {
+                    label: what ? t('Download ({what})', { what }) : t('Download'),
+                    icon: 'download',
+                    separator: i === 0,
+                    run: () => store.loadAttachment(a.url, a.mime),
+                },
+            {
+                label: what ? t('Copy URL ({what})', { what }) : t('Copy URL'),
+                icon: 'link',
+                separator: i === 0 && fetching,
+                disabled: !copyableUrl(a.url),
+                run: () => void store.ui.copy(a.url),
+            },
+            here && {
+                label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
+                separator: true,
                 run: () => void store.uncacheAttachment(a.url),
             },
-            tr?.state === 'active' && {
+            fetching && {
                 label: what ? t('Cancel download ({what})', { what }) : t('Cancel download'),
                 icon: 'close',
-                separator: i === 0,
+                separator: true,
                 run: () => store.cancelDownload(a.url),
             },
         ];

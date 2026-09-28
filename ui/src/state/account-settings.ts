@@ -123,8 +123,16 @@ export class AccountSettings extends Observable {
         return () => this.#savedFns.delete(fn);
     }
 
+    #refreshedAt = 0;
+
     /** (Re)read the stored credential and the cached nickname. */
     refresh(): void {
+        // The sheet asks on every opening and the constructor once, so a
+        // first opening read the account twice; a read within half a second
+        // of the last is the same read.
+        const now = Date.now();
+        if (now - this.#refreshedAt < 500) return;
+        this.#refreshedAt = now;
         // A failed read (no such account yet) leaves the fields alone rather
         // than blanking what the reader typed; only a write is reported.
         this.#store.api.accountGet(this.acc).then(

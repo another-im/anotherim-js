@@ -197,7 +197,7 @@ export class AimCallCard extends LitElement {
                 min-width: 96px;
                 height: auto;
                 aspect-ratio: 4 / 3;
-                border-radius: 6px;
+                border-radius: var(--radius-control);
                 object-fit: cover;
                 box-shadow: var(--shadow-raised);
                 background: #222;

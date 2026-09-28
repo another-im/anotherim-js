@@ -30,7 +30,7 @@ export class AimOverlays extends LitElement {
             .menu-scrim {
                 position: fixed;
                 inset: 0;
-                z-index: 30;
+                z-index: var(--z-menu);
             }
 
             .menu {
@@ -41,7 +41,7 @@ export class AimOverlays extends LitElement {
                 overflow-y: auto;
                 padding: 6px 0;
                 background: var(--surface);
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 box-shadow: var(--shadow-sheet);
                 border: var(--hairline-width) solid var(--hairline);
             }
@@ -131,11 +131,11 @@ export class AimOverlays extends LitElement {
             .dialog-scrim {
                 position: fixed;
                 inset: 0;
-                z-index: 40;
+                z-index: var(--z-dialog);
                 display: grid;
                 place-items: center;
                 padding: 24px;
-                background: rgb(0 0 0 / 36%);
+                background: var(--scrim);
             }
 
             .dialog {
@@ -143,7 +143,7 @@ export class AimOverlays extends LitElement {
                 max-width: 380px;
                 padding: 18px var(--gutter) 12px;
                 background: var(--surface);
-                border-radius: 14px;
+                border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 display: grid;
                 gap: 12px;
@@ -175,15 +175,6 @@ export class AimOverlays extends LitElement {
                 gap: 8px;
             }
 
-            .btn--danger {
-                background: var(--negative);
-            }
-
-            .btn--danger:hover {
-                background: var(--negative);
-                filter: brightness(0.92);
-            }
-
             /* -- toast ------------------------------------------------ */
 
             .toast {
@@ -193,7 +184,7 @@ export class AimOverlays extends LitElement {
                 transform: translateX(-50%);
                 z-index: 50;
                 padding: 8px 16px;
-                border-radius: 18px;
+                border-radius: var(--radius-card);
                 background: var(--text-primary);
                 color: var(--surface);
                 font-size: var(--font-size-small);

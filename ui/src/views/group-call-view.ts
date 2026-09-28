@@ -127,7 +127,7 @@ export class AimGroupCallView extends LitElement {
                 left: 8px;
                 bottom: 6px;
                 padding: 1px 6px;
-                border-radius: 6px;
+                border-radius: var(--radius-control);
                 background: rgb(0 0 0 / 50%);
             }
 
@@ -177,7 +177,7 @@ export class AimGroupCallView extends LitElement {
             .marks .chip {
                 padding: 0 6px;
                 border: 1px solid var(--hairline);
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 line-height: 1.5;
             }
 

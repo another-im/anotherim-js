@@ -36,7 +36,7 @@ export class AimVoiceBanner extends LitElement {
                 margin: 0 auto 8px;
                 padding: 7px 8px 7px 12px;
                 border: 1px solid var(--accent);
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-primary);
                 font-size: var(--font-size-small);

@@ -63,6 +63,9 @@ fn main() {
                 PeerEvent::FooterReceived => "footer".to_owned(),
                 PeerEvent::Pong(payload) => format!("pong {}", payload.len()),
                 PeerEvent::Closed => "closed".to_owned(),
+                // The peer was told to leave a resume unanswered (LIVENESS.md
+                // §4's probe): the client's watchdog is what the test watches.
+                PeerEvent::ResumeHung => "resume-hung".to_owned(),
             };
             println!("{line}");
             let _ = std::io::stdout().flush();

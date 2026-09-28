@@ -141,9 +141,11 @@ describe('the preferences sheet', () => {
         const pressed = () => [...pr.querySelectorAll('.swatch[aria-pressed="true"]')].map((b) => b.getAttribute('data-palette'));
         const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
 
-        // Nine swatches, one per palette, each a button drawn in its own colours and named.
+        // Ten swatches, one per palette, five light and five dark, each a button drawn in its own colours and named.
         const swatches = pr.querySelectorAll<HTMLButtonElement>('.swatch');
-        expect(swatches).toHaveLength(9);
+        expect(swatches).toHaveLength(10);
+        expect(pr.querySelectorAll('.set.light .swatch')).toHaveLength(5);
+        expect(pr.querySelectorAll('.set.dark .swatch')).toHaveLength(5);
         for (const b of swatches) {
             expect(b.tagName).toBe('BUTTON');
             expect(b.getAttribute('data-theme')).toBe(b.getAttribute('data-palette'));
@@ -322,14 +324,15 @@ describe('the language row', () => {
 describe('Ctrl+T', () => {
     afterEach(() => followSystem());
 
-    it('cycles the palettes in Theme.qml order', async () => {
+    it('is not a shortcut of the app any more: the palette stays, the browser keeps its key', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         followSystem();
         const from = currentPalette();
-        dispatchShortcut(new KeyboardEvent('keydown', { key: 't', ctrlKey: true }), store);
-        expect(currentPalette()).not.toBe(from);
-        expect(followsSystem()).toBe(false);
+        const taken = dispatchShortcut(new KeyboardEvent('keydown', { key: 't', ctrlKey: true }), store);
+        expect(taken).toBe(false);
+        expect(currentPalette()).toBe(from);
+        expect(followsSystem()).toBe(true);
     });
 });
 

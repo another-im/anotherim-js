@@ -1,36 +1,42 @@
 #!/usr/bin/env bash
-# The web app's icons, rasterised from another-im-qt's SVGs so the installed
-# PWA and the desktop app wear the same figure. Run by hand and commit the
-# output (ui/public/icons/), as another-im-qt/icons/generate.sh does.
+# The web app's icons, rasterised from the web favicon (2026-09-28, the
+# user's https://web.another.im/images/favicon.svg, placed as is):
+# ui/public/icons/icon.svg is the favicon and the PWA icon (the figure on a
+# #222222 tile, rounded), tools/icons/
+# maskable.svg the same full-bleed with the figure inside the 80% safe
+# circle, tools/icons/badge.svg the figure in white on transparency (Android
+# draws a notification badge from its alpha alone). Run by hand and commit
+# the output (ui/public/icons/).
 #
-# Needs rsvg-convert (librsvg) and magick (ImageMagick 7).
+# Rasterised by `cargo tauri icon` (resvg inside; no librsvg or ImageMagick
+# needed), which writes a platform set per source; the sizes the manifest
+# names are picked out of it.
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(dirname "$here")
-qt=${QT_ROOT:-$root/../another-im-qt}/icons
 out=$root/ui/public/icons
-mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
-for size in 192 512; do
-    rsvg-convert -w $size -h $size "$qt/another_qt.svg" -o "$out/icon-$size.png"
-done
+pick() { # <set dir> <size> <destination>
+    local found
+    # Android's set has a round launcher icon beside the square one at the
+    # same size; the manifest's icons are the square ones.
+    found=$(find "$1" -name '*.png' -not -name '*_round*' -print0 | sort -z | xargs -0 file | grep -F ", $2 x $2," | head -1 | cut -d: -f1)
+    [ -n "$found" ] || { echo "no $2 px icon in $1" >&2; exit 1; }
+    cp "$found" "$3"
+}
 
-# Maskable: the platform crops to its own shape, so the figure sits inside
-# the 80% safe circle (the SVG pads it there itself) on a full-bleed
-# background of the icon's own green.
-for size in 192 512; do
-    inner=$((size * 96 / 100))
-    rsvg-convert -w $inner -h $inner "$qt/another_qt-foreground.svg" -o "$out/.fg.png"
-    magick -size ${size}x${size} gradient:'#66bb6a-#2e7d32' "$out/.fg.png" -gravity center -composite \
-        "$out/maskable-$size.png"
-done
+cargo tauri icon "$out/icon.svg" -o "$tmp/icon" >/dev/null
+pick "$tmp/icon" 192 "$out/icon-192.png"
+pick "$tmp/icon" 512 "$out/icon-512.png"
 
-# A notification badge is drawn from its alpha alone (Android's status bar):
-# the figure in white on transparency.
-rsvg-convert -w 96 -h 96 "$qt/another_qt-foreground.svg" -o "$out/.fg.png"
-magick "$out/.fg.png" -fill white -colorize 100 "$out/badge-96.png"
-rm -f "$out/.fg.png"
+cargo tauri icon "$here/icons/maskable.svg" -o "$tmp/maskable" >/dev/null
+pick "$tmp/maskable" 192 "$out/maskable-192.png"
+pick "$tmp/maskable" 512 "$out/maskable-512.png"
 
-cp "$qt/another_qt.svg" "$out/icon.svg"
+cargo tauri icon "$here/icons/badge.svg" -o "$tmp/badge" >/dev/null
+pick "$tmp/badge" 96 "$out/badge-96.png"
+
 echo "icons written to $out"

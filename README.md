@@ -16,7 +16,7 @@ in-page   libtacky.a   Tacky under Emscripten
 
 | | Status |
 |---|---|
-| The UI | **runs.** 502 tests, type-clean; at parity with another-im-qt's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
+| The UI | **runs.** 1027 tests in 78 files, type-clean; at parity with another-im-qt's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
@@ -386,8 +386,8 @@ ui/                     the client, and the only place any UI lives
   src/push/             the service worker, the push envelope, its key store
   src/views/            lit components; sheets/ holds the sheet registry
   src/vendor/qrcodegen.ts  Nayuki's QR encoder, ported from the Qt tree
-  src/styles/theme.css  the nine palettes, transcribed from Theme.qml
-  test/                 502 tests: protocol, framing, controllers against a
+  src/styles/theme.css  the ten palettes, five light and five dark
+  test/                 1027 tests: protocol, framing, controllers against a
                         fake transport, components under happy-dom, a full boot
 src-tauri/              the desktop shell
   src/lib.rs            a safe binding over embed/tacky.h

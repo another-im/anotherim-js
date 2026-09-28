@@ -189,7 +189,7 @@ describe('<aim-message-hits>', () => {
             expect(row.querySelector('.when')).toBeTruthy();
         }
         expect(rows.map((r) => r.querySelector('.name')!.textContent)).toEqual(['pavel', 'room', 'mira']);
-        expect(rows.map((r) => r.querySelector('.preview')!.textContent)).toEqual(['duck', 'mira: ducks', 'You: duct']);
+        expect(rows.map((r) => r.querySelector('.preview')!.textContent)).toEqual(['duck', 'mira: ducks', 'Me: duct']);
         expect(rows[0]!.querySelector('aim-avatar')!.getAttribute('room')).toBeNull();
         expect(rows[1]!.querySelector('aim-avatar')!.hasAttribute('room')).toBe(true);
         expect(root.querySelector('.preview b')!.textContent).toBe('duc');

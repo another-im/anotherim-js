@@ -261,6 +261,32 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
+    it('puts the roster rows without a conversation under Contacts, with their presence dot (CHATLIST.md §6)', async () => {
+        const { store, chatList, el, root, jids, row } = await mounted('new-chat');
+        // Against tacky every contact has a chat-list row: Nadia's has no
+        // message, so it is the address book, not a chat.
+        const nadia = store.state.chats.find((c) => c.jid === NADIA)!;
+        expect(nadia.source).toBe('roster');
+        chatList.mockResolvedValue(
+            store.state.chats.map((c) => (c.jid === NADIA ? { ...c, last_activity: 0, last_message: undefined, presence: 'dnd' } : { ...c, presence: c.jid === PAVEL ? 'away' : '' })),
+        );
+        await store.refreshChats();
+        await el.updateComplete;
+        expect(sections(root)).toEqual(['Chats', 'Contacts']);
+        expect(jids().at(-2)).toBe(NADIA);
+        expect(jids().at(-1)).toBe(REED);
+        expect(row(NADIA).parentElement!.previousElementSibling!.textContent!.trim()).toBe('Contacts');
+        expect(row(NADIA).querySelector('.dot')!.classList.contains('dot--bad')).toBe(true);
+        expect(row(PAVEL).querySelector('.dot')!.classList.contains('dot--busy')).toBe(true);
+        expect(row(REED).querySelector('.dot')).toBeNull();
+        expect(row(MIRA).querySelector('.dot')).toBeNull();
+        // Under Contacts alone: both, by name.
+        root.querySelector<HTMLButtonElement>('.segment[data-tab="contacts"]')!.click();
+        await el.updateComplete;
+        expect(jids()).toEqual([NADIA, REED]);
+        el.remove();
+    });
+
     it('splits the rows under Chats and Contacts, and the segmented control narrows them', async () => {
         const { store, el, root, jids, type } = await mounted('new-chat');
         const rooms = store.state.chats.filter((c) => c.groupchat).map((c) => c.jid);

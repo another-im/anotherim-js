@@ -5,6 +5,7 @@ import { Push, type PushState, type PushStatus } from '../state/push.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
+import { actionRow, card, noteRow, settingsStyles } from './settings-rows.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { t } from '../i18n/index.js';
 
@@ -15,6 +16,9 @@ import { t } from '../i18n/index.js';
  * Asking for permission is a button, not something done at start: browsers
  * refuse a prompt that no click caused, and a prompt before the reader knows
  * what it is for is one they learn to dismiss.
+ *
+ * Drawn as the Preferences are (settings-rows.ts): a card per question, a
+ * row per account, so the page it opens from and this one read alike.
  */
 
 /** The page's one Push controller. */
@@ -36,48 +40,49 @@ const STATUS: Record<PushStatus, string> = {
 export class AimNotificationsSheet extends LitElement {
     static override styles = [
         sharedStyles,
+        settingsStyles,
         css`
             /* The box is the <aim-sheet> inside, which is fixed to the window. */
             :host {
                 display: contents;
             }
 
-            section + section {
-                margin-top: 20px;
+            aim-sheet {
+                --sheet-width: 560px;
+                --sheet-body: var(--background);
             }
 
-            h3 {
-                margin: 0 0 6px;
-                font-size: var(--font-size-small);
-                text-transform: uppercase;
-                letter-spacing: 0.04em;
-                color: var(--text-dim);
-            }
-
-            p {
-                margin: 0 0 10px;
-            }
-
-            ul {
-                list-style: none;
-                margin: 0;
-                padding: 0;
-            }
-
-            li {
+            /* An account's row: the address and what push does for it, the
+               state at the right, Retry beside it when there is something
+               to retry. */
+            .row.account {
                 display: flex;
-                align-items: baseline;
+                align-items: center;
                 gap: 12px;
-                padding: 8px 0;
-                border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
-            .acc {
+            .row.account .text {
                 flex: 1;
                 min-width: 0;
+            }
+
+            .row.account .acc {
+                display: block;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            .row.account .detail {
+                display: block;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .status {
+                flex: 0 0 auto;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
             }
 
             .status--on {
@@ -87,19 +92,6 @@ export class AimNotificationsSheet extends LitElement {
             .status--error,
             .status--denied {
                 color: var(--negative);
-            }
-
-            .detail {
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: normal;
-            }
-
-            .row {
-                display: flex;
-                gap: 8px;
-                flex-wrap: wrap;
             }
         `,
     ];
@@ -125,95 +117,99 @@ export class AimNotificationsSheet extends LitElement {
     override render() {
         const desktop = TauriTransport.available();
         return html`<aim-sheet heading=${t('Notifications')}>
-            ${desktop ? this.#desktop() : nothing}
-            ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
+            <div class="settings">
+                ${desktop ? this.#desktop() : nothing}
+                ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
+            </div>
         </aim-sheet>`;
     }
 
     #desktop() {
-        return html`<section>
-            <p>
-                ${t(
+        return card({ title: t('This device'), cls: 'desktop' }, [
+            noteRow(
+                t(
                     'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
-                )}
-            </p>
-        </section>`;
+                ),
+            ),
+        ]);
     }
 
     /** The desktop without a UnifiedPush distributor: nothing wakes a closed app. */
     #noDistributor() {
-        return html`<section>
-            <h3>${t('While another.im is closed')}</h3>
-            <p>
-                ${t(
+        return card({ title: t('While another.im is closed'), cls: 'closed' }, [
+            noteRow(
+                t(
                     'To hear about messages while the app is closed, install a UnifiedPush distributor — KUnifiedPush on KDE, or ntfy — and open this again.',
-                )}
-            </p>
-        </section>`;
+                ),
+            ),
+        ]);
     }
 
     #browser() {
         const p = this.push;
         const accounts = this.store.state.accounts;
+        const here = TauriTransport.available() ? t('This device') : t('This browser');
         if (p.permission === 'unsupported') {
-            return html`<section>
-                <p>
-                    ${window.isSecureContext
+            return card({ title: here, cls: 'browser' }, [
+                noteRow(
+                    window.isSecureContext
                         ? t('This browser cannot show notifications for another.im.')
-                        : t('This browser cannot show notifications for another.im on a page that is not served over https.')}
-                </p>
-            </section>`;
+                        : t('This browser cannot show notifications for another.im on a page that is not served over https.'),
+                ),
+            ]);
         }
-        return html`<section>
-                <h3>${TauriTransport.available() ? t('This device') : t('This browser')}</h3>
-                ${p.permission === 'denied'
-                    ? html`<p>
-                          ${t(
-                              "Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.",
-                          )}
-                      </p>`
-                    : p.enabled && p.permission === 'granted'
-                      ? html`<p>
-                                ${t(
-                                    "New messages are announced while this page is open, and — where the server offers it — while it is closed. Summaries are sealed to this browser: neither the push service nor the browser's vendor can read them.",
-                                )}
-                            </p>
-                            <div class="row">
-                                <button class="btn btn--quiet" @click=${() => void pushOf(this.store).disable()}>
-                                    ${t('Turn off')}
-                                </button>
-                            </div>`
-                      : html`<p>${t('Be told about new messages, including while this page is closed.')}</p>
-                            <div class="row">
-                                <button class="btn" @click=${() => void pushOf(this.store).enable(accounts)}>
-                                    ${t('Turn on notifications')}
-                                </button>
-                            </div>`}
-            </section>
-            ${p.enabled && accounts.length
-                ? html`<section>
-                      <h3>${t('While this page is closed')}</h3>
-                      <ul>
-                          ${accounts.map((acc) => {
-                              const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
-                              const through = a.service ? t('Push through {service}', { service: a.service }) : '';
-                              return html`<li>
-                                  <span class="acc"
-                                      >${acc}${through ? html`<span class="detail through">${through}</span>` : nothing}${a.detail
-                                          ? html`<span class="detail">${a.detail}</span>`
-                                          : nothing}</span
-                                  >
-                                  <span class="status status--${a.status}">${STATUS[a.status]}</span>
-                                  ${a.status === 'error' || a.status === 'no-service' || a.status === 'off'
-                                      ? html`<button class="btn btn--quiet" @click=${() => void pushOf(this.store).register(acc)}>
-                                            ${t('Retry')}
-                                        </button>`
-                                      : nothing}
-                              </li>`;
-                          })}
-                      </ul>
-                  </section>`
-                : nothing}`;
+        const on = p.enabled && p.permission === 'granted';
+        const browser = card({ title: here, cls: 'browser' }, [
+            p.permission === 'denied'
+                ? noteRow(
+                      t("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here."),
+                  )
+                : on
+                  ? noteRow(
+                        t(
+                            "New messages are announced while this page is open, and — where the server offers it — while it is closed. Summaries are sealed to this browser: neither the push service nor the browser's vendor can read them.",
+                        ),
+                    )
+                  : noteRow(t('Be told about new messages, including while this page is closed.')),
+            p.permission === 'denied'
+                ? nothing
+                : on
+                  ? actionRow({
+                        title: t('Turn off'),
+                        cls: 'turn-off',
+                        trailing: 'none',
+                        onClick: () => void pushOf(this.store).disable(),
+                    })
+                  : actionRow({
+                        title: t('Turn on notifications'),
+                        cls: 'turn-on',
+                        trailing: 'none',
+                        onClick: () => void pushOf(this.store).enable(accounts),
+                    }),
+        ]);
+        if (!p.enabled || !accounts.length) return browser;
+        return html`${browser}
+        ${card(
+            { title: t('While this page is closed'), cls: 'closed' },
+            accounts.map((acc) => {
+                const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
+                const through = a.service ? t('Push through {service}', { service: a.service }) : '';
+                const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';
+                return html`<div class="row account" data-acc=${acc}>
+                    <span class="text">
+                        <span class="acc">${acc}</span>
+                        ${through ? html`<span class="detail through">${through}</span>` : nothing}
+                        ${a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
+                    </span>
+                    <span class="status status--${a.status}">${STATUS[a.status]}</span>
+                    ${retry
+                        ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>
+                              ${t('Retry')}
+                          </button>`
+                        : nothing}
+                </div>`;
+            }),
+        )}`;
     }
 }
 

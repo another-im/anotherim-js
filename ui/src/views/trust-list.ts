@@ -1,16 +1,49 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, settable, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
+import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 
-const OPTIONS: ReadonlyArray<{ value: TrustChoice; label: string }> = [
-    { value: 'trusted', label: t('Trust') },
-    { value: 'undecided', label: t('Undecided') },
-    { value: 'untrusted', label: t("Don't trust") },
+const OPTIONS: ReadonlyArray<{ value: TrustChoice; label: string; glyph: IconName }> = [
+    { value: 'trusted', label: t('Trust'), glyph: 'check' },
+    { value: 'undecided', label: t('Undecided'), glyph: 'questionMark' },
+    { value: 'untrusted', label: t("Don't trust"), glyph: 'close' },
 ];
+
+/** The shield a device wears for its trust: green, yellow, red, or the broken one. */
+export function shieldFor(trust: string): IconName {
+    switch (trust) {
+        case 'trusted':
+            return 'shieldCheck';
+        case 'undecided':
+            return 'shieldQuestion';
+        case 'untrusted':
+        case 'compromised':
+            return 'shieldCross';
+        default:
+            return 'shield';
+    }
+}
+
+/** The word under a device's name. */
+export function trustWord(trust: string): string {
+    switch (trust) {
+        case 'trusted':
+            return t('Trusted');
+        case 'undecided':
+            return t('Undecided');
+        case 'untrusted':
+            return t('Not trusted');
+        case 'compromised':
+            return t('Compromised - key changed');
+        default:
+            return '';
+    }
+}
 
 /**
  * OMEMO trust as one segmented control: `TrustPicker.qml`. Trust is
@@ -31,26 +64,24 @@ export class AimTrustPicker extends LitElement {
                 max-width: 100%;
             }
 
+            /* Three glyphs in one pill -- tick, question, cross -- rather
+               than three words: the row beside it says the word. */
             .track {
                 display: flex;
-                padding: 3px;
-                border-radius: 17px;
+                padding: 2px;
+                border-radius: var(--radius-card);
                 background: var(--field);
                 border: var(--hairline-width) solid var(--hairline);
             }
 
             button {
-                flex: 1 1 0;
-                min-width: 0;
-                display: block;
-                padding: 5px 12px;
-                border-radius: 14px;
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 24px;
+                border-radius: var(--radius-control);
                 border: 1px solid transparent;
-                font-size: var(--font-size-small);
                 color: var(--text-dim);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
             /* Tinted by border and text rather than filled, so the label
@@ -92,10 +123,11 @@ export class AimTrustPicker extends LitElement {
                     type="button"
                     role="radio"
                     data-value=${o.value}
+                    title=${o.label}
                     aria-checked=${this.trust === o.value ? 'true' : 'false'}
                     @click=${() => this.#pick(o.value)}
                 >
-                    ${o.label}
+                    ${icon(o.glyph, 16)}<span class="sr-only">${o.label}</span>
                 </button>`,
             )}
         </div>`;
@@ -129,17 +161,77 @@ export class AimTrustList extends LitElement {
         css`
             :host {
                 display: grid;
-                gap: 14px;
+                gap: 10px;
             }
 
+            /* A device: its shield, its name and state, the picker at the
+               right, and the key under the three -- Conversations' key list
+               in the settings' row shape. */
             .device {
                 display: grid;
-                gap: 6px;
-                justify-items: start;
+                grid-template-columns: auto 1fr auto;
+                grid-template-areas:
+                    'shield text picker'
+                    'shield key key';
+                column-gap: 10px;
+                row-gap: 4px;
+                align-items: center;
+                padding: 8px 10px;
+                border-radius: var(--radius-card);
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+            }
+
+            .shield {
+                grid-area: shield;
+                align-self: start;
+                display: grid;
+                place-items: center;
+                width: 28px;
+                height: 28px;
+                color: var(--text-dim);
+            }
+
+            .trust--trusted .shield {
+                color: var(--positive);
+            }
+
+            .trust--undecided .shield {
+                color: var(--warning);
+            }
+
+            .trust--untrusted .shield,
+            .trust--compromised .shield {
+                color: var(--negative);
+            }
+
+            .device.inactive {
+                opacity: 0.7;
+            }
+
+            .text {
+                grid-area: text;
+                min-width: 0;
+                display: grid;
+                gap: 1px;
+            }
+
+            .state {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .trust--trusted .state {
+                color: var(--positive);
+            }
+
+            .device aim-trust-picker {
+                grid-area: picker;
             }
 
             .device aim-fingerprint {
-                justify-self: stretch;
+                grid-area: key;
+                --fingerprint-size: var(--font-size-small);
             }
 
             .set-all {
@@ -193,11 +285,9 @@ export class AimTrustList extends LitElement {
                 min-width: 0;
             }
 
-            .compromised {
-                margin: 0;
+            .state.compromised {
                 color: var(--negative);
                 font-weight: 600;
-                font-size: var(--font-size-small);
             }
 
             .note {
@@ -287,17 +377,20 @@ export class AimTrustList extends LitElement {
                       ></aim-trust-picker>
                   </div>`
                 : nothing}
-            ${d.rows.map(
-                (row) => html`<div class="device" data-device=${row.device}>
-                    <div class="name">
-                        <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
-                        <span class="id">#${row.device}</span>
+            ${repeat(
+                d.rows,
+                (row) => row.device,
+                (row) => html`<div class="device trust--${row.trust} ${row.active ? '' : 'inactive'}" data-device=${row.device}>
+                    <span class="shield" title=${trustWord(row.trust)}>${icon(shieldFor(row.trust), 22)}</span>
+                    <div class="text">
+                        <div class="name">
+                            <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
+                            <span class="id">#${row.device}</span>
+                        </div>
+                        <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"
+                            >${trustWord(row.trust)}${row.active ? '' : ` · ${t('inactive')}`}</span
+                        >
                     </div>
-                    <aim-fingerprint
-                        .value=${row.fingerprint}
-                        .note=${row.active ? '' : t('(inactive)')}
-                        .ui=${this.store.ui}
-                    ></aim-fingerprint>
                     ${settable(row)
                         ? html`<aim-trust-picker
                               .trust=${row.trust}
@@ -305,7 +398,12 @@ export class AimTrustList extends LitElement {
                               @pick=${(e: CustomEvent<{ trust: TrustChoice }>) =>
                                   d.setTrust(row.device, e.detail.trust)}
                           ></aim-trust-picker>`
-                        : html`<p class="compromised">${t('Compromised - key changed')}</p>`}
+                        : nothing}
+                    <aim-fingerprint
+                        .value=${row.fingerprint}
+                        .note=${row.active ? '' : t('(inactive)')}
+                        .ui=${this.store.ui}
+                    ></aim-fingerprint>
                 </div>`,
             )}
             ${d.rows.length === 0

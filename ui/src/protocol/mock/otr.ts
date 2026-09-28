@@ -6,7 +6,8 @@ import { mockHandler, type MockContext } from './handlers.js';
  * Secret chats (GROUPCALLS.md §4.3), the `otr` module as the dev server and
  * the view tests see it. A stand-in for the shape, not the protocol: the AKE
  * is a timer, the peer answers every SMP with the secret "duck", and the
- * fingerprints are made up. The entry it creates is what the real module
+ * fingerprints are made up (and their seven emoji picked off the hex, not
+ * the SHA-256 the module takes: a shape, not the derivation). The entry it creates is what the real module
  * creates -- `kind secret`, the peer's full JID, `otr_state`/`otr_trust` --
  * and every state change is a `chatlist <Item>` and an `otr <State>`, in
  * that order, as the real one emits them.
@@ -55,6 +56,19 @@ function fingerprintFor(jid: string): string {
     return hex.slice(0, 40).replace(/(.{8})(?=.)/g, '$1 ').toUpperCase();
 }
 
+// The sixty-four SAS emoji, in the module's order (another-tacky sas.tcl).
+const SAS_EMOJI =
+    '🐶 🐱 🦁 🐎 🦄 🐷 🐘 🐰 🐼 🐓 🐧 🐢 🐟 🐙 🦋 🌷 🌳 🌵 🍄 🌏 🌙 ☁️ 🔥 🍌 🍎 🍓 🌽 🍕 🎂 ❤️ 😀 🤖 🎩 👓 🔧 🎅 👍 ☂️ ⌛ ⏰ 🎁 💡 📕 ✏️ 📎 ✂️ 🔒 🔑 🔨 ☎️ 🏁 🚂 🚲 ✈️ 🚀 🏆 ⚽ 🎸 🎺 🔔 ⚓ 🎧 📁 📌'.split(' ');
+
+/** Seven emoji for a fingerprint, "" for none: successive hex pairs mod 64. */
+function emojiFor(fingerprint: string): string {
+    const hex = fingerprint.replace(/[^0-9a-f]/gi, '');
+    if (!hex) return '';
+    const out: string[] = [];
+    for (let i = 0; i < 7; i++) out.push(SAS_EMOJI[parseInt(hex.slice(i * 2, i * 2 + 2) || '0', 16) % 64]!);
+    return out.join(' ');
+}
+
 function entryFor(ctx: MockContext, jid: string, s: Session): ChatEntry {
     let chat = ctx.chats.find((c) => c.jid === jid);
     if (!chat) {
@@ -85,7 +99,7 @@ function entryFor(ctx: MockContext, jid: string, s: Session): ChatEntry {
 function publish(ctx: MockContext, jid: string, s: Session): void {
     const chat = entryFor(ctx, jid, s);
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
-    ctx.emit('otr', 'State', { acc: ctx.acc, jid, state: s.state, fingerprint: s.fingerprint, trust: s.trust });
+    ctx.emit('otr', 'State', { acc: ctx.acc, jid, state: s.state, fingerprint: s.fingerprint, emoji: emojiFor(s.fingerprint), trust: s.trust });
 }
 
 function session(ctx: MockContext, jid: string, must = true): Session {
@@ -123,7 +137,7 @@ mockHandler('otr.start', (_args, ctx) => {
 
 mockHandler('otr.state', (_args, ctx) => {
     const s = session(ctx, fullJid(ctx), false);
-    return { state: s.state, fingerprint: s.fingerprint, trust: s.trust, ssid: s.ssid };
+    return { state: s.state, fingerprint: s.fingerprint, emoji: emojiFor(s.fingerprint), trust: s.trust, ssid: s.ssid };
 });
 
 mockHandler('otr.end', (_args, ctx) => {

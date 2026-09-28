@@ -24,7 +24,8 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
         source: 'roster',
         groupchat: false,
         autojoin: false,
-        last_activity: 0,
+        // A messaged chat, so the list shows it (CHATLIST.md §2).
+        last_activity: 1,
         unread: 0,
         unread_mentions: 0,
         approved: true,

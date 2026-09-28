@@ -31,7 +31,8 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
     return {
         groupchat: false,
         autojoin: false,
-        last_activity: 0,
+        // A messaged chat, so the list shows it (CHATLIST.md §2).
+        last_activity: 1,
         unread: 0,
         unread_mentions: 0,
         approved: true,
@@ -129,7 +130,9 @@ describe('the list and the header', () => {
         expect((header.querySelector('aim-avatar') as AimAvatar).mark).toBe('bookmark');
         view.chat = chat({ jid: PAVEL, name: 'Pavel' });
         await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe(PAVEL);
+        // A contact's line is their presence, not their JID (the popover has that).
+        expect(view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe('Offline');
+        expect(view.shadowRoot!.querySelector('header .presence-pop .pop-jid')?.textContent?.trim()).toBe(PAVEL);
         expect((view.shadowRoot!.querySelector('header aim-avatar') as AimAvatar).mark).toBe('');
         view.remove();
     });

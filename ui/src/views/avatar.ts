@@ -1,8 +1,9 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { hueOf, initial } from './format.js';
+import { initial } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
 export interface AvatarSource {
@@ -39,6 +40,11 @@ const live = new Set<AimAvatar>();
  * With `acc` set it finds its own picture through `useAvatars`; `src` wins
  * when given, for a picture that is not a contact's (a sheet's preview).
  *
+ * The initial sits on an opaque disc in the XEP-0392 colour of the JID (or
+ * of the nick, in a room), the colour tacky computed (`state/colors.ts`), so
+ * the same contact is the same colour in every client. Until the colour has
+ * arrived the disc is the dim text colour, and it is repainted when it does.
+ *
  * The picture is drawn over a neutral surface with a hairline ring once it
  * has loaded, as `Avatar.qml` does: many avatars are transparent PNGs meant
  * to sit on white, and the coloured initial showing through would be wrong.
@@ -62,7 +68,7 @@ export class AimAvatar extends LitElement {
                 display: grid;
                 place-items: center;
                 overflow: hidden;
-                background: hsl(var(--hue) 45% 62%);
+                background: var(--tint, var(--text-dim));
                 color: #fff;
                 font-weight: 600;
                 user-select: none;
@@ -75,7 +81,7 @@ export class AimAvatar extends LitElement {
 
             /* A mark in place of a face: Saved messages' bookmark. */
             .shape--mark {
-                background: var(--accent, hsl(var(--hue) 45% 62%));
+                background: var(--accent);
             }
             .shape--mark svg {
                 width: 55%;
@@ -105,6 +111,12 @@ export class AimAvatar extends LitElement {
     /** The display name the initial comes from. */
     @property({ type: String }) name = '';
 
+    /**
+     * In a room, the occupant's nick: the colour is then the nick's (XEP-0392
+     * §5.2), not the room JID's, so two occupants of one room differ.
+     */
+    @property({ type: String }) nick = '';
+
     /** The account the JID is a contact of; enables the lookup. */
     @property({ type: String }) acc = '';
 
@@ -119,11 +131,19 @@ export class AimAvatar extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         live.add(this);
+        watchTints(this);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         live.delete(this);
+        unwatchTints(this);
+    }
+
+    /** The XEP-0392 colour this avatar's disc takes, '' while unknown. */
+    tint(): string {
+        if (this.nick) return tintOfNick(this.nick);
+        return tintOfJid(this.jid || this.name);
     }
 
     override render() {
@@ -132,9 +152,10 @@ export class AimAvatar extends LitElement {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
         }
         const src = this.src || (this.acc && source ? source.src(this.acc, this.jid) : '');
+        const tint = src ? '' : this.tint();
         return html`<div
             class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"
-            style="--hue:${hueOf(this.jid || label)}"
+            style=${tint ? `--tint:${tint}` : nothing}
             role="img"
             aria-label=${label}
         >

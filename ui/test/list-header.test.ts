@@ -7,8 +7,9 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
- * The conversations header: "Chats", the account, and its badge with the
- * connection's dot -- ConversationsPage.qml's accountStatusBadge.
+ * The conversations header, ChatListHeader.qml's: our avatar with the
+ * connection's dot, our name over our presence (the connection's words
+ * while the link is down), the burger and the pencil.
  */
 describe('the chat list header', () => {
     async function mounted() {
@@ -22,11 +23,31 @@ describe('the chat list header', () => {
         return { transport, store, el };
     }
 
-    it('names the account under "Chats"', async () => {
+    it('names us, with the connection in words under the name until it is up', async () => {
         const { el } = await mounted();
         const heading = el.shadowRoot!.querySelector('.heading')!;
-        expect(heading.querySelector('strong')!.textContent).toBe('Chats');
-        expect(heading.querySelector('span')!.textContent).toBe('ann@another.im');
+        expect(heading.querySelector('strong')!.textContent).toBe('ann');
+        expect(heading.querySelector('.presence')!.textContent).toBe('checking…');
+        el.remove();
+    });
+
+    it('says Online under the name once connected, and the status text when there is one', async () => {
+        const { transport, el } = await mounted();
+        for (const [, token] of transport.calls('account', 'list')) {
+            transport.deliver(['result', token!, ['ann@another.im']]);
+        }
+        await flush();
+        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.heading .presence')!.textContent).toBe('Online');
+        transport.event('presence', 'Own', { acc: 'ann@another.im', show: 'dnd', status: 'In a meeting' });
+        await flush();
+        await el.updateComplete;
+        const presence = el.shadowRoot!.querySelector('.heading .presence')!;
+        expect(presence.textContent).toBe('In a meeting');
+        expect(presence.classList.contains('presence--bad')).toBe(true);
         el.remove();
     });
 
@@ -41,14 +62,30 @@ describe('the chat list header', () => {
         transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         await flush();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.badge-btn .state')!.classList.contains('state--good')).toBe(true);
+        expect(el.shadowRoot!.querySelector('.me .state')!.classList.contains('state--good')).toBe(true);
         el.remove();
     });
 
-    it("opens the account's menu from the badge", async () => {
+    it("opens the account's menu from the name: add an account, then the account's own items", async () => {
         const { store, el } = await mounted();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.badge-btn')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         expect(store.ui.state.menu?.title).toBe('ann@another.im');
+        const labels = store.ui.state.menu!.items.map((i) => i.label);
+        expect(labels[0]).toBe('Add an account…');
+        expect(labels).toContain('Account details…');
+        let asked = 0;
+        el.addEventListener('add-account', () => asked++);
+        store.ui.state.menu!.items[0]!.run();
+        expect(asked).toBe(1);
+        el.remove();
+    });
+
+    it('opens the app menu from the burger beside the pencil', async () => {
+        const { store, el } = await mounted();
+        const burger = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .burger')!;
+        expect(burger.nextElementSibling!.classList.contains('compose')).toBe(true);
+        burger.click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Preferences…');
         el.remove();
     });
 

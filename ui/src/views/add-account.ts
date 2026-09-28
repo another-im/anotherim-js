@@ -26,17 +26,17 @@ export class AimAddAccount extends LitElement {
                 inset: 0;
                 display: grid;
                 place-items: center;
-                background: rgb(0 0 0 / 45%);
-                z-index: 10;
+                background: var(--scrim);
+                z-index: var(--z-account);
             }
 
             .sheet {
                 width: min(420px, calc(100vw - 2 * var(--gutter)));
                 max-height: calc(100vh - 2 * var(--gutter));
                 overflow-y: auto;
-                padding: 20px;
+                padding: var(--gutter);
                 box-sizing: border-box;
-                border-radius: 16px;
+                border-radius: var(--radius-sheet);
                 background: var(--surface);
                 box-shadow: var(--shadow-sheet);
             }

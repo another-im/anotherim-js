@@ -35,6 +35,14 @@ async function child<K extends keyof HTMLElementTagNameMap>(
     return el.shadowRoot!;
 }
 
+/** The add-account sheet, as the list header opens it: the name, then "Add an account…". */
+async function addAccountFromHeader(shell: AimAppShell): Promise<void> {
+    const list = await child(shell, 'aim-chat-list');
+    list.querySelector<HTMLButtonElement>('.me')!.click();
+    shell.store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
+    await shell.updateComplete;
+}
+
 describe('boot', () => {
     it('holds the UI behind the storage gate until storage.status answers', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -48,16 +56,13 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it('draws the rail, the list and the empty chat pane once it is up', async () => {
+    it('draws the list with its header and the empty chat pane once it is up', async () => {
         const { shell, backend } = await boot();
-        expect(shell.shadowRoot!.querySelector('aim-account-rail')).toBeTruthy();
+        expect(shell.shadowRoot!.querySelector('aim-account-rail')).toBeNull();
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
-        const rail = await child(shell, 'aim-account-rail');
-        expect(rail.querySelectorAll('.slot')).toHaveLength(1);
-        expect(rail.querySelector('.slot')?.getAttribute('title')).toContain(ACCOUNT);
-
         const list = await child(shell, 'aim-chat-list');
+        expect(list.querySelector('.me')?.getAttribute('title')).toContain(ACCOUNT);
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
 
         const view = await child(shell, 'aim-chat-view');
@@ -80,13 +85,13 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it('turns the account rail dot green when the session connects', async () => {
+    it("turns the header's dot green when the session connects", async () => {
         const { shell, backend } = await boot();
         await new Promise((r) => setTimeout(r, 600));
         await shell.updateComplete;
-        const rail = await child(shell, 'aim-account-rail');
-        expect(rail.querySelector('.dot--good')).toBeTruthy();
-        expect(rail.querySelector('.slot')?.getAttribute('title')).toContain('connected');
+        const list = await child(shell, 'aim-chat-list');
+        await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
+        expect(list.querySelector('.me .state--good')).toBeTruthy();
         await backend.stop();
     });
 
@@ -96,9 +101,7 @@ describe('boot', () => {
         backend.on('account', 'Added', (a) => sent.push(`added:${String(a.acc)}`));
         backend.on('account', 'Enabled', (a) => sent.push(`enabled:${String(a.acc)}`));
 
-        const rail = await child(shell, 'aim-account-rail');
-        rail.querySelector<HTMLButtonElement>('.add')!.click();
-        await shell.updateComplete;
+        await addAccountFromHeader(shell);
 
         const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
         await sheet.updateComplete;
@@ -128,9 +131,7 @@ describe('boot', () => {
         const { shell, backend, store } = await boot();
         const frames: string[] = [];
         backend.on('register', null, (_a, _m, name) => frames.push(name));
-        const rail = await child(shell, 'aim-account-rail');
-        rail.querySelector<HTMLButtonElement>('.add')!.click();
-        await shell.updateComplete;
+        await addAccountFromHeader(shell);
 
         const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
         await sheet.updateComplete;

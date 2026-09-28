@@ -40,7 +40,7 @@ export class AimStorageGate extends LitElement {
                 gap: 10px;
                 width: min(380px, 100%);
                 padding: 20px var(--gutter) 14px;
-                border-radius: 14px;
+                border-radius: var(--radius-card);
                 background: var(--surface);
                 box-shadow: var(--shadow-sheet);
             }

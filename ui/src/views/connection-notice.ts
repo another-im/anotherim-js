@@ -32,7 +32,7 @@ export class AimConnectionNotice extends LitElement {
                 align-items: center;
                 gap: 10px;
                 padding: 8px 12px 8px 14px;
-                border-radius: 22px;
+                border-radius: var(--radius-card);
                 background: var(--surface);
                 border: 1px solid var(--warning);
                 box-shadow: var(--shadow-raised);
@@ -91,7 +91,7 @@ export class AimConnectionNotice extends LitElement {
             button.retry {
                 flex: none;
                 padding: 4px 10px;
-                border-radius: 14px;
+                border-radius: var(--radius-card);
                 border: 1px solid var(--accent);
                 color: var(--accent);
                 background: transparent;

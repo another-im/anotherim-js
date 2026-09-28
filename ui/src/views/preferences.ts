@@ -19,7 +19,7 @@ import {
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
-import { choosePalette, currentPalette, cyclePalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { choosePalette, currentPalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import {
     WallpaperError,
     chooseWallpaperImage,
@@ -36,7 +36,6 @@ import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
-import { shortcut } from './shortcuts.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import './palette-picker.js';
@@ -50,8 +49,10 @@ contribute('app', 100, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
 ]);
 
-// Every window cycles the palettes, as `AppWindow.qml`'s Shortcut does.
-shortcut('Ctrl+T', () => cyclePalette());
+// No Ctrl+T here any more (the user, 2026-09-28: the palette "changes by its
+// own, randomly"): in a browser tab that key is the new-tab shortcut, and in
+// the desktop shell a stray press walked the palette one step along with
+// nothing to say why. A palette is picked in the Appearance card only.
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
@@ -169,15 +170,31 @@ export class AimPreferences extends LitElement {
         this.#prefs = preferences(this.store);
         this.#storage = storageControl(this.store);
         this.#lock = appLock(this.store);
+        // Of the store's state the page draws two fields; the store notifies
+        // on every patch (a message, a presence), so the seven cards were
+        // re-rendered on all of the app's traffic while open. Only a change
+        // in what is drawn bumps now.
+        let drawn = this.#drawnState();
         this.#off.push(
             this.#prefs.subscribe(bump),
             this.#storage.subscribe(bump),
             this.#lock.subscribe(bump),
-            this.store.subscribe(bump),
+            this.store.subscribe(() => {
+                const now = this.#drawnState();
+                if (now === drawn) return;
+                drawn = now;
+                bump();
+            }),
             this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
             onThemeChange(bump),
             onWallpaperChange(bump),
         );
+    }
+
+    /** The two store fields the page reads (`#calls`, `#storage`), as one key. */
+    #drawnState(): string {
+        const st = this.store.state;
+        return `${st.mediaEngine}\n${st.storageStatus}`;
     }
 
     override disconnectedCallback() {
@@ -204,14 +221,11 @@ export class AimPreferences extends LitElement {
      */
     #appearance(p: Preferences) {
         const follow = followsSystem();
-        // Markup inside a sentence: the placeholder is left unfilled and the
-        // translation split around it, so a language may put the key last.
-        const [beforeKey, afterKey] = t('{key} cycles the palettes.').split('{key}');
         return card(
             {
                 title: t('Appearance'),
                 cls: 'appearance',
-                desc: html`${t('Kept in this browser.')} ${beforeKey}<kbd>Ctrl+T</kbd>${afterKey}`,
+                desc: t('Kept in this browser.'),
             },
             [
                 toggleRow({
@@ -368,7 +382,7 @@ export class AimPreferences extends LitElement {
             }),
             // JINGLE-FT.md §0.7. Unset reads as on; `0` is off.
             toggleRow({
-                title: t('Send files directly to contacts when possible'),
+                title: t('Send files directly in secret chats'),
                 subtitle: t('A file in a private chat goes straight to the contact\'s device when one of theirs can take it; otherwise, and in rooms, it is uploaded to the server.'),
                 checked: p.get(FILE_TRANSFER_P2P) !== '0',
                 cls: 'file-transfer-p2p',

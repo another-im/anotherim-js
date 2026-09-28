@@ -56,7 +56,7 @@ export class AimWebxdcSheet extends LitElement {
                 flex: 0 0 36px;
                 width: 36px;
                 height: 36px;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--field);
                 display: grid;
                 place-items: center;

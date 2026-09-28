@@ -237,7 +237,7 @@ export class AimMuc3Details extends LitElement {
                 margin: 0 0 12px;
                 padding: 8px 12px;
                 border: 1px solid var(--warning);
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 color: var(--text-primary);
                 font-size: var(--font-size-small);
             }
@@ -488,7 +488,7 @@ export class AimMuc3Details extends LitElement {
         return html`<section class="card you-card">
             <h3>${t('You in this channel')}</h3>
             <div class="me">
-                <aim-avatar .acc=${this.acc} .jid=${muc3.memberJid(info.my_nick)} .name=${info.my_nick}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${muc3.memberJid(info.my_nick)} .nick=${info.my_nick} .name=${info.my_nick}></aim-avatar>
                 <strong class="my-nick">${info.my_nick || t('(no nickname)')}</strong>
                 ${role ? html`<span class="chip my-role">${role}</span>` : nothing}
                 ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
@@ -519,7 +519,7 @@ export class AimMuc3Details extends LitElement {
             data-nick=${m.nick}
             @click=${(e: MouseEvent) => can && this.#memberMenu(m, { x: e.clientX, y: e.clientY })}
         >
-            <aim-avatar .acc=${this.acc} .jid=${muc3.memberJid(m.nick)} .name=${m.nick || m.id}></aim-avatar>
+            <aim-avatar .acc=${this.acc} .jid=${muc3.memberJid(m.nick)} .nick=${m.nick} .name=${m.nick || m.id}></aim-avatar>
             <span class="two">
                 <span class="nickline">
                     <strong>${m.nick || m.id}</strong>

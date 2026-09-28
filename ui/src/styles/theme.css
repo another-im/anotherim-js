@@ -1,24 +1,64 @@
 /*
- * The palettes, transcribed from `another-im-qt/Theme.qml` -- the same nine
- * names, the same twenty-two tokens, the same hex values, so the web client is
- * recognisably the same application as the Qt one and a palette added there
- * can be added here by copying one block.
+ * The palettes: five light and five dark (the user's ask, 2026-09-28). Six
+ * came from `another-im-qt/Theme.qml` and keep its hex values; `day` and
+ * `night` are Signal Desktop's light and dark, the defaults the system's
+ * preference picks between, and `slate` and `forest` are this client's own.
+ * The Qt client still carries its nine; a palette is a name in one place
+ * and a block here, so the two lists can be brought together later.
  *
- * `conversations` is the light default and `midnight` the dark one, which is
- * what `Theme.qml` calls `systemLight` and `systemDark`. `data-theme` on
- * <html> selects; `main.ts` sets it from `prefers-color-scheme` until the user
- * picks one by hand, again as the Qt client does.
+ * `data-theme` on <html> selects; `state/theme.ts` sets it from
+ * `prefers-color-scheme` until the user picks one by hand. A palette that
+ * is gone (mallard, rose, conversations) maps to its nearest in theme.ts,
+ * so a stored pick still lands somewhere.
  *
- * Do not add a token to one palette only: every view reads all twenty-two.
+ * Do not add a token to one palette only: every view reads all twenty-four.
+ *
+ * `--bubble-out-text` and `--bubble-out-dim` are the words and the meta line
+ * (the time, the ticks) on our own bubble: the palettes from Theme.qml tint
+ * that bubble lightly and keep the text colours, Signal's fill it with the
+ * accent and write in white. `views/message-row.ts` scopes the text tokens
+ * to them inside the bubble.
  *
  * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
  * is one drawing tiled in `--wallpaper-ink` at a low opacity over
- * `--wallpaper-fill` -- the accent, or on a dark palette the wallpaper
- * tinted with the accent -- which is how one drawing is every palette's own
- * wallpaper. `Theme.qml` carries the same two keys.
+ * `--wallpaper-fill`. On a light palette the fill is the accent (or a wash
+ * of it) and the ink black or the accent, which is how one drawing is every
+ * palette's own wallpaper. On a dark palette the fill is a deep shade of
+ * the palette's hue with white ink; the night palette's is the user's own
+ * #242424 (2026-09-28: a ground "a bit" darker than the navy so the
+ * pattern carries -- "a bit! not black" -- then "please use 242424").
+ * `Theme.qml` carries the same two keys.
  */
 
+/* Signal Desktop's light palette (the user's ask, 2026-09-28): white, a grey incoming bubble, ultramarine for our own with white words on it. The light default. */
+[data-theme='day'] {
+    --background: #ffffff;
+    --background2: #f6f6f6;
+    --surface: #ffffff;
+    --rail: #f6f6f6;
+    --field: #f0f0f0;
+    --hairline: #e2e2e2;
+    --bubble-in: #e9e9e9;
+    --bubble-out: #2c6bed;
+    --bubble-out-text: #ffffff;
+    --bubble-out-dim: #c9d8f8;
+    --text-primary: #1b1b1b;
+    --text-dim: #6b6b6b;
+    --accent: #2c6bed;
+    --accent2: #5b8def;
+    --accent-deep: #1d4fc4;
+    --positive: #2e9d5b;
+    --quote: #1d4fc4;
+    --negative: #d93025;
+    --warning: #d98c00;
+    --text-on-accent: #ffffff;
+    --selection: #e9e9e9;
+    --menu-hover: #f0f0f0;
+    --wallpaper-fill: #e8eefb;
+    --wallpaper-ink: #2c6bed;
+}
 
+/* Light, warm "mallard duck", from Theme.qml. */
 [data-theme='duck'] {
     --background: #f7f1e6;
     --background2: #efe6d2;
@@ -28,6 +68,8 @@
     --hairline: #e7ddc8;
     --bubble-in: #ffffff;
     --bubble-out: #ffe6b0;
+    --bubble-out-text: #33302a;
+    --bubble-out-dim: #a89a80;
     --text-primary: #33302a;
     --text-dim: #a89a80;
     --accent: #f5a623;
@@ -44,31 +86,7 @@
     --wallpaper-ink: #000000;
 }
 
-[data-theme='mallard'] {
-    --background: #eef3f1;
-    --background2: #e2ebe7;
-    --surface: #ffffff;
-    --rail: #dde8e3;
-    --field: #eaf1ee;
-    --hairline: #d9e4df;
-    --bubble-in: #ffffff;
-    --bubble-out: #d5ece2;
-    --text-primary: #2b332f;
-    --text-dim: #93a49c;
-    --accent: #14a087;
-    --accent2: #4cc4ad;
-    --accent-deep: #0d7d69;
-    --positive: #e0a325;
-    --quote: #0f8a6e;
-    --negative: #d9534f;
-    --warning: #e0a325;
-    --text-on-accent: #ffffff;
-    --selection: #7fd0be;
-    --menu-hover: #e6f2ee;
-    --wallpaper-fill: #14a087;
-    --wallpaper-ink: #000000;
-}
-
+/* Light, cool blue, from Theme.qml. */
 [data-theme='ocean'] {
     --background: #eef2f7;
     --background2: #e2e9f2;
@@ -78,6 +96,8 @@
     --hairline: #d7e0ec;
     --bubble-in: #ffffff;
     --bubble-out: #d7e6fb;
+    --bubble-out-text: #29323d;
+    --bubble-out-dim: #93a1b3;
     --text-primary: #29323d;
     --text-dim: #93a1b3;
     --accent: #3b82c4;
@@ -94,31 +114,7 @@
     --wallpaper-ink: #000000;
 }
 
-[data-theme='rose'] {
-    --background: #faf1f2;
-    --background2: #f3e3e6;
-    --surface: #ffffff;
-    --rail: #f0dde1;
-    --field: #f6e9eb;
-    --hairline: #ecd8dc;
-    --bubble-in: #ffffff;
-    --bubble-out: #fbdfe6;
-    --text-primary: #3a2f33;
-    --text-dim: #b39aa1;
-    --accent: #d96a8f;
-    --accent2: #e892ac;
-    --accent-deep: #c14f77;
-    --positive: #4fae8a;
-    --quote: #3c8f6c;
-    --negative: #d1495b;
-    --warning: #d99a2b;
-    --text-on-accent: #ffffff;
-    --selection: #f3b9cb;
-    --menu-hover: #f7e6ea;
-    --wallpaper-fill: #d96a8f;
-    --wallpaper-ink: #000000;
-}
-
+/* Light, muted green, from Theme.qml. */
 [data-theme='sage'] {
     --background: #f1f3ee;
     --background2: #e6ebe0;
@@ -128,6 +124,8 @@
     --hairline: #dde3d5;
     --bubble-in: #ffffff;
     --bubble-out: #e2ecd6;
+    --bubble-out-text: #333630;
+    --bubble-out-dim: #9aa392;
     --text-primary: #333630;
     --text-dim: #9aa392;
     --accent: #7a9a5f;
@@ -144,6 +142,7 @@
     --wallpaper-ink: #000000;
 }
 
+/* Light, WeChat's greys and green, from Theme.qml. */
 [data-theme='wechat'] {
     --background: #ededed;
     --background2: #e6e6e6;
@@ -153,6 +152,8 @@
     --hairline: #d9d9d9;
     --bubble-in: #ffffff;
     --bubble-out: #95ec69;
+    --bubble-out-text: #191919;
+    --bubble-out-dim: #8f8f8f;
     --text-primary: #191919;
     --text-dim: #8f8f8f;
     --accent: #07c160;
@@ -169,31 +170,35 @@
     --wallpaper-ink: #000000;
 }
 
-[data-theme='conversations'] {
-    --background: #eceff1;
-    --background2: #e2e7ea;
-    --surface: #ffffff;
-    --rail: #dde3e7;
-    --field: #eceff1;
-    --hairline: #dbe0e3;
-    --bubble-in: #ffffff;
-    --bubble-out: #dcedc8;
-    --text-primary: #263238;
-    --text-dim: #90a4ae;
-    --accent: #43a047;
-    --accent2: #66bb6a;
-    --accent-deep: #2e7d32;
-    --positive: #43a047;
-    --quote: #2e7d32;
-    --negative: #e53935;
-    --warning: #fb8c00;
+/* Signal Desktop's dark palette: near-black, a grey incoming bubble, ultramarine for our own. The dark default. */
+[data-theme='night'] {
+    --background: #121212;
+    --background2: #1b1b1b;
+    --surface: #1b1b1b;
+    --rail: #171717;
+    --field: #2e2e2e;
+    --hairline: #2a2a2a;
+    --bubble-in: #343434;
+    --bubble-out: #2c6bed;
+    --bubble-out-text: #ffffff;
+    --bubble-out-dim: #c9d8f8;
+    --text-primary: #e9e9e9;
+    --text-dim: #a3a3a3;
+    --accent: #5b8def;
+    --accent2: #7fa6f5;
+    --accent-deep: #3a76f0;
+    --positive: #4ec27b;
+    --quote: #7fa6f5;
+    --negative: #f26d6d;
+    --warning: #f0b04b;
     --text-on-accent: #ffffff;
-    --selection: #c5e1a5;
-    --menu-hover: #eef4e8;
-    --wallpaper-fill: #43a047;
-    --wallpaper-ink: #000000;
+    --selection: #2e2e2e;
+    --menu-hover: #2a2a2a;
+    --wallpaper-fill: #242424;
+    --wallpaper-ink: #ffffff;
 }
 
+/* Dark, deep blue, from Theme.qml. */
 [data-theme='midnight'] {
     --background: #0e1621;
     --background2: #0b111a;
@@ -201,8 +206,10 @@
     --rail: #0a121b;
     --field: #242f3d;
     --hairline: #0a0f16;
-    --bubble-in: #1e2b38;
+    --bubble-in: #1a2530;
     --bubble-out: #2b5278;
+    --bubble-out-text: #e9eef2;
+    --bubble-out-dim: #8fa5b0;
     --text-primary: #e9eef2;
     --text-dim: #8fa5b0;
     --accent: #5eb5f7;
@@ -215,10 +222,67 @@
     --text-on-accent: #ffffff;
     --selection: #3d6a99;
     --menu-hover: #22303c;
-    --wallpaper-fill: #264661;
+    --wallpaper-fill: #192e3f;
     --wallpaper-ink: #ffffff;
 }
 
+/* Dark, cool grey-blue with a periwinkle accent. */
+[data-theme='slate'] {
+    --background: #1a1d24;
+    --background2: #1f232b;
+    --surface: #21252e;
+    --rail: #1c2027;
+    --field: #2a2f3a;
+    --hairline: #2b303b;
+    --bubble-in: #252a34;
+    --bubble-out: #34508a;
+    --bubble-out-text: #eef2ff;
+    --bubble-out-dim: #b7c4e6;
+    --text-primary: #e6e9ef;
+    --text-dim: #98a2b3;
+    --accent: #7aa2f7;
+    --accent2: #a4c1ff;
+    --accent-deep: #5b83d6;
+    --positive: #9ece6a;
+    --quote: #7dcfff;
+    --negative: #f7768e;
+    --warning: #e0af68;
+    --text-on-accent: #0f1420;
+    --selection: #2d3a55;
+    --menu-hover: #2a2f3a;
+    --wallpaper-fill: #182133;
+    --wallpaper-ink: #ffffff;
+}
+
+/* Dark, deep green with a mint accent. */
+[data-theme='forest'] {
+    --background: #0f1a14;
+    --background2: #132119;
+    --surface: #15241c;
+    --rail: #12201a;
+    --field: #1d3027;
+    --hairline: #1b2a22;
+    --bubble-in: #1a2b23;
+    --bubble-out: #245a42;
+    --bubble-out-text: #eaf6ef;
+    --bubble-out-dim: #a9cbb9;
+    --text-primary: #e4efe8;
+    --text-dim: #8fa79b;
+    --accent: #3ecf8e;
+    --accent2: #7fe3b5;
+    --accent-deep: #23a06b;
+    --positive: #3ecf8e;
+    --quote: #7fe3b5;
+    --negative: #f26d6d;
+    --warning: #e8c15a;
+    --text-on-accent: #052b1c;
+    --selection: #1f4a37;
+    --menu-hover: #1d3027;
+    --wallpaper-fill: #12281e;
+    --wallpaper-ink: #ffffff;
+}
+
+/* Dark, aubergine with a coral accent, from Theme.qml. */
 [data-theme='plum'] {
     --background: #1c1322;
     --background2: #150e1a;
@@ -226,8 +290,10 @@
     --rail: #150e1a;
     --field: #33243d;
     --hairline: #100a15;
-    --bubble-in: #33243d;
+    --bubble-in: #2e2037;
     --bubble-out: #6c3f7a;
+    --bubble-out-text: #f0e9f4;
+    --bubble-out-dim: #b39ec4;
     --text-primary: #f0e9f4;
     --text-dim: #b39ec4;
     --accent: #ff7a59;
@@ -240,7 +306,7 @@
     --text-on-accent: #2a0f04;
     --selection: #7a4d8f;
     --menu-hover: #33243d;
-    --wallpaper-fill: #603233;
+    --wallpaper-fill: #3e2121;
     --wallpaper-ink: #ffffff;
 }
 
@@ -250,8 +316,11 @@
     /* The conversation pane's own gutter: the rail, the list and the picker
        sit on a 12px grid, tighter than a page's 16. */
     --list-gutter: 12px;
-    --radius-bubble: 12px;
-    --radius-control: 8px;
+    /* Squarer than a messenger's usual pill (the user's ask, 2026-09-28:
+       "round should be more square, like 4-5px"): every control, card and
+       bubble reads one of these; only pictures and avatars stay round. */
+    --radius-bubble: 5px;
+    --radius-control: 4px;
     --rail-width: 64px;
     --list-width: 320px;
     --avatar: 40px;
@@ -262,6 +331,27 @@
        is the --icon-button box around it. */
     --icon-size: 20px;
     --icon-button: 32px;
+    /* A header's tools (a chat's call, search and details; a sheet's close):
+       flatter and smaller than the round --icon-button, as a toolbar's are
+       (Signal Desktop's header, which the user pointed at on 2026-09-28):
+       `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
+    --tool-button: 28px;
+    --tool-icon: 18px;
+    --header-height: 52px;
+
+    /* One frame for everything that floats: the sheet, the confirm dialog,
+       the sign-in card and the incoming call share the radius, the scrim
+       and the card's own radius, and stack in this order. */
+    --radius-sheet: 6px;
+    --radius-card: 6px;
+    --scrim: rgb(0 0 0 / 36%);
+    --z-welcome: 5;
+    --z-account: 10;
+    --z-sheet: 20;
+    --z-menu: 30;
+    --z-dialog: 40;
+    --z-call: 60;
+    --z-lock: 70;
 
     /* Ubuntu, shipped with the app (styles/app.css, public/fonts/), so the
        three clients read alike; the system stack only until it has loaded. */

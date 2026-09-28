@@ -78,7 +78,7 @@ export const formStyles = css`
         gap: 10px;
         padding: 14px;
         margin-bottom: 14px;
-        border-radius: 12px;
+        border-radius: var(--radius-card);
         background: var(--background);
         border: var(--hairline-width) solid var(--hairline);
     }
@@ -91,7 +91,7 @@ export const formStyles = css`
     .chip {
         display: inline-block;
         padding: 2px 8px;
-        border-radius: 11px;
+        border-radius: var(--radius-control);
         font-size: var(--font-size-tiny);
         font-weight: 700;
         white-space: nowrap;

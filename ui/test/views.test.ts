@@ -15,6 +15,7 @@ import type { Call } from '../src/state/calls.js';
 import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
 import { callLength, duration, shortJid, stamp } from '../src/views/format.js';
+import { rowStamp } from '../src/views/chat-list.js';
 import '../src/views/call-card.js';
 import { callLogText } from '../src/views/call-log-row.js';
 import '../src/views/chat-list.js';
@@ -244,7 +245,7 @@ describe('<aim-chat-list>', () => {
         ];
         await el.updateComplete;
         const previews = [...el.shadowRoot!.querySelectorAll('.preview')].map((p) => p.textContent?.trim());
-        expect(previews).toEqual(['You: see you', 'mira@example.org']);
+        expect(previews).toEqual(['Me: see you', 'mira@example.org']);
     });
 
     it('lays a row out as two lines: the name with the time, the preview with the marks', async () => {
@@ -254,10 +255,10 @@ describe('<aim-chat-list>', () => {
         const lines = [...el.shadowRoot!.querySelectorAll('li .who > .line')];
         expect(lines).toHaveLength(2);
         expect(lines[0]!.querySelector('.title .name')).not.toBeNull();
-        expect(lines[0]!.querySelector('.when')!.textContent).toBe(stamp(CHATS[0]!.last_activity));
+        expect(lines[0]!.querySelector('.when')!.textContent).toBe(rowStamp(CHATS[0]!.last_activity));
         expect(lines[1]!.querySelector('.preview')).not.toBeNull();
         const marks = lines[1]!.querySelector('.marks')!;
-        expect(marks.querySelector('.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
+        expect(marks.querySelector('.pin svg')!.getAttribute('data-icon')).toBe('star');
         expect(marks.querySelector('.badge')!.textContent!.trim()).toBe('3');
         // Without the line's marks there is still a marks box, so the preview's width is stable.
         el.chats = [{ ...CHATS[0]!, pinned: 0, unread: 0 }];
@@ -469,6 +470,25 @@ describe('<aim-message-row>', () => {
         el.addEventListener('open-attachment', (e) => opened.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector('img')!.click();
         expect(opened).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+    });
+
+    /*
+     * A download link does nothing in the desktop shell's webview, so the
+     * card's Save is a request to whoever knows where files go.
+     */
+    it('asks to save a fetched file, by url and name', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/notes.pdf', { type: 'file', name: 'notes.pdf', mime: 'application/pdf' });
+        el.transfers = {
+            'https://x/notes.pdf': { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' },
+        };
+        await el.updateComplete;
+        const saved: Array<{ url: string; name: string }> = [];
+        el.addEventListener('save-attachment', (e) => saved.push((e as CustomEvent).detail));
+        const save = el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Save…"]')!;
+        expect(save.textContent?.trim()).toBe('Save');
+        save.click();
+        expect(saved).toEqual([{ url: 'https://x/notes.pdf', name: 'notes.pdf' }]);
     });
 
     it('draws a file on its way up, with a way to give up on it', async () => {

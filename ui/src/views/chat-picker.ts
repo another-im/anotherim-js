@@ -4,6 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { ChatEntry, GatewayResolution, RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
+import { isActive, presenceTone } from '../state/chat-actions.js';
 import { muc3Channels } from '../state/muc3-channel.js';
 import { reason } from '../state/reason.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
@@ -32,6 +33,8 @@ interface Row {
     section: Section;
     /** Not a target: a forward reaches only the message's own account. */
     disabled: boolean;
+    /** A person's show (CHATLIST.md §4), the dot on their avatar; "" for a room or offline. */
+    presence: string;
 }
 
 /** What the new-chat picker has chosen: a row, or the typed address. */
@@ -53,8 +56,11 @@ export function addressShaped(text: string): boolean {
  * The chat picker: one full-height sheet for "Forward to" and "New chat"
  * (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
  * the rows of the account picked under two strips: "Chats" -- Saved messages
- * first, then the list's order -- and "Contacts", the roster items nobody
- * has a chat with yet, by name. Each row has a round check at its right;
+ * first, then the conversations in the list's order, and the bookmarked
+ * rooms -- and "Contacts", the address book: the roster rows the chat list
+ * holds without a conversation (`source === 'roster'`, not `isActive`) and
+ * the roster items with no row at all, by name, each with their presence
+ * dot (CHATLIST.md §2, §6). Each row has a round check at its right;
  * the action button along the bottom says what will happen. New chat adds a
  * segmented control over the strips -- All, Chats (people), Contacts, Rooms
  * (the bookmarked and joined rooms the list holds) -- and the search
@@ -92,7 +98,7 @@ export class AimChatPicker extends LitElement {
                 gap: 10px;
                 height: 44px;
                 padding: 0 14px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-dim);
             }
@@ -113,7 +119,7 @@ export class AimChatPicker extends LitElement {
                 gap: 10px;
                 margin-top: 12px;
                 padding: 12px 8px 10px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 overflow-x: auto;
                 scrollbar-width: thin;
@@ -179,7 +185,7 @@ export class AimChatPicker extends LitElement {
                 gap: 2px;
                 margin-top: 12px;
                 padding: 3px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
             }
 
@@ -187,7 +193,7 @@ export class AimChatPicker extends LitElement {
                 flex: 1;
                 min-width: 0;
                 padding: 6px 8px;
-                border-radius: 9px;
+                border-radius: var(--radius-control);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 font-weight: 600;
@@ -209,7 +215,7 @@ export class AimChatPicker extends LitElement {
                 list-style: none;
                 margin: 12px 0 0;
                 padding: 4px 0;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
             }
 
@@ -244,6 +250,36 @@ export class AimChatPicker extends LitElement {
 
             .picker-row:disabled:hover {
                 background: transparent;
+            }
+
+            /* The presence dot on a person's avatar, as the chat list draws it. */
+            .face {
+                position: relative;
+                flex: 0 0 auto;
+                display: block;
+            }
+
+            .face .dot {
+                position: absolute;
+                right: -1px;
+                bottom: -1px;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                border: 2px solid var(--surface);
+                background: var(--text-dim);
+            }
+
+            .dot--good {
+                background: var(--positive);
+            }
+
+            .dot--busy {
+                background: var(--warning);
+            }
+
+            .dot--bad {
+                background: var(--negative);
             }
 
             /* .who and .name are chat-row-styles.ts'; the line under the name is the picker's own. */
@@ -322,7 +358,7 @@ export class AimChatPicker extends LitElement {
             .picker-action {
                 width: 100%;
                 padding: 12px;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 font-size: var(--font-size);
             }
         `,
@@ -413,7 +449,9 @@ export class AimChatPicker extends LitElement {
         const { chats, roster } = this.#listOf(acc);
         const foreign = forward && acc !== this.acc;
         const skip = (jid: string) => forward && acc === this.acc && jid === this.chat;
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid));
+        // The conversations, and the rooms we are bookmarked in but left:
+        // a room is a chat to pick whatever its join stands at.
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {
@@ -426,6 +464,7 @@ export class AimChatPicker extends LitElement {
                 self: true,
                 section: 'chats',
                 disabled: foreign,
+                presence: '',
             });
         }
         for (const c of rest) {
@@ -438,13 +477,20 @@ export class AimChatPicker extends LitElement {
                 self: false,
                 section: 'chats',
                 disabled: foreign,
+                presence: c.groupchat ? '' : c.presence ?? '',
             });
         }
-        // The roster items nobody has a chat with yet, by name: a forward
-        // to one starts the chat as a new chat would.
-        const contacts = roster
+        // The address book, by name: the chat list's own roster rows with no
+        // conversation yet (against tacky every contact has a row, so this
+        // is where the contacts are), plus any roster item the list has no
+        // row for. A forward to one starts the chat as a new chat would.
+        const listed = chats
+            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isActive(c) && c.jid !== acc)
+            .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: c.presence ?? '' }));
+        const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
-            .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
+            .map((r) => ({ jid: r.jid, name: r.name ?? '', presence: '' }));
+        const contacts = [...listed, ...unlisted].sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
         for (const r of contacts) {
             out.push({
                 acc,
@@ -455,6 +501,7 @@ export class AimChatPicker extends LitElement {
                 self: false,
                 section: 'contacts',
                 disabled: foreign,
+                presence: r.presence,
             });
         }
         return out;
@@ -649,14 +696,17 @@ export class AimChatPicker extends LitElement {
                 ?disabled=${r.disabled}
                 @click=${() => this.#tap(r)}
             >
-                <aim-avatar
-                    style="--size:44px"
-                    .acc=${r.acc}
-                    .jid=${r.jid}
-                    .name=${r.name}
-                    ?room=${r.groupchat}
-                    .mark=${r.self ? 'bookmark' : ''}
-                ></aim-avatar>
+                <span class="face">
+                    <aim-avatar
+                        style="--size:44px"
+                        .acc=${r.acc}
+                        .jid=${r.jid}
+                        .name=${r.name}
+                        ?room=${r.groupchat}
+                        .mark=${r.self ? 'bookmark' : ''}
+                    ></aim-avatar>
+                    ${presenceTone(r.presence) ? html`<span class="dot dot--${presenceTone(r.presence)}" data-presence=${r.presence}></span>` : nothing}
+                </span>
                 <span class="who">
                     <span class="name">${r.name}</span>
                     <span class="sub">${r.sub}</span>

@@ -45,13 +45,13 @@ export class AimCallHost extends LitElement {
             .scrim {
                 position: fixed;
                 inset: 0;
-                z-index: 60;
+                z-index: var(--z-call);
                 display: grid;
                 place-items: center;
                 align-content: center;
                 gap: 16px;
                 padding: 24px;
-                background: rgb(0 0 0 / 40%);
+                background: var(--scrim);
             }
 
             .dialog {
@@ -62,7 +62,7 @@ export class AimCallHost extends LitElement {
                 max-width: 340px;
                 padding: 22px var(--gutter) 18px;
                 background: var(--surface);
-                border-radius: 14px;
+                border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 text-align: center;
                 outline: none;

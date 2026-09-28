@@ -38,7 +38,7 @@ export class AimCallNotice extends LitElement {
                 margin: 10px auto;
                 padding: 10px 12px;
                 border: 1px solid var(--negative);
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-primary);
                 font-size: var(--font-size-small);

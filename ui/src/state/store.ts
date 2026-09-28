@@ -14,7 +14,9 @@ import { messageAttachments, storageGating } from '../protocol/model.js';
 import { TackyApi } from '../protocol/api.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
+import { saveToDevice } from './backup.js';
 import { Avatars } from './avatars.js';
+import { Colors } from './colors.js';
 import { Settings } from './settings.js';
 import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
@@ -140,6 +142,8 @@ export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
     readonly avatars: Avatars;
+    /** XEP-0392 colours by JID and by nick; see `colors.ts`. */
+    readonly colors: Colors;
     /** tacky's `setting` table, cached; see `settings.ts`. */
     readonly settings: Settings;
     /** Sheets, menus, dialogs and toasts; see `ui.ts`. */
@@ -190,6 +194,7 @@ export class Store {
         this.#backend = backend;
         this.api = new TackyApi(backend);
         this.avatars = new Avatars(backend, this.api);
+        this.colors = new Colors(this.api);
         this.settings = new Settings(backend, this.api);
         this.backend = backend;
         this.#attachments = new Attachments(this.api, (url, t) =>
@@ -574,6 +579,19 @@ export class Store {
     /** The bytes of an attachment, for a WebXDC app's zip (`state/webxdc.ts`). */
     attachmentBytes(url: string): Promise<Uint8Array> {
         return this.#attachments.bytes(url);
+    }
+
+    /**
+     * "Save…": the plain bytes of an attachment, put where the host puts
+     * files -- the desktop shell's `file_save`, which is its downloads
+     * folder, since that webview handles no download link of its own -- or
+     * offered as the page's own download. Never capped: the reader asked.
+     * Resolves to where the host put it, or '' when a browser took it.
+     */
+    async saveAttachment(url: string, name: string): Promise<string> {
+        const bytes = await this.#attachments.bytes(url);
+        const files = this.backend.files;
+        return files?.save ? files.save(name, bytes) : saveToDevice(name, bytes);
     }
 
     /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */

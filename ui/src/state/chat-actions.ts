@@ -144,10 +144,20 @@ export class ChatActions {
         return [...rows].sort((a, b) => byPin(a, b) || under(a, b));
     }
 
-    /** What the list shows: `ordered`, narrowed by the search box. */
+    /**
+     * The conversations among `rows` (CHATLIST.md §2), in list order: the
+     * address book -- the roster's untouched contacts, the rooms we left --
+     * is the picker's, not the list's. The store keeps every row; only the
+     * views narrow.
+     */
+    active(rows: readonly ChatEntry[]): ChatEntry[] {
+        return this.ordered(rows.filter(isActive));
+    }
+
+    /** What the list shows: `active`, narrowed by the search box. */
     visible(rows: readonly ChatEntry[]): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
-        const all = this.ordered(rows);
+        const all = this.active(rows);
         if (!q) return all;
         return all.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
     }
@@ -155,6 +165,41 @@ export class ChatActions {
     #edit(module: string, method: string, acc: string, args: Args): void {
         if (!acc || !args.jid) return;
         this.#store.backend.notify(module, method, { acc, ...args });
+    }
+}
+
+/**
+ * The rule of CHATLIST.md §2 (`ChatListFilter::isActive`): a chat with a
+ * message either way -- `last_message`, or the `last_activity` stamp a
+ * backend from before it sends -- a room we are in or meant to be (joined,
+ * joining, or set to autojoin; a bookmark we left is the address book), a
+ * secret chat (a session, with or without words yet), a chat with a draft,
+ * or Saved messages (a row that exists to be opened).
+ */
+export function isActive(c: ChatEntry): boolean {
+    if (c.last_activity > 0 || c.last_message) return true;
+    if (c.groupchat) {
+        if (c.room_state === 'joined' || c.room_state === 'joining') return true;
+        if (c.autojoin === true || (c.autojoin as unknown) === 1) return true;
+    }
+    if (c.kind === 'secret') return true;
+    if (c.draft) return true;
+    return c.self === 1 || c.self === true;
+}
+
+/** The presence dot's tone for a show (CHATLIST.md §4): green about, orange away, red busy, none offline. */
+export function presenceTone(show: string | undefined): '' | 'good' | 'busy' | 'bad' {
+    switch (show) {
+        case 'available':
+        case 'chat':
+            return 'good';
+        case 'away':
+        case 'xa':
+            return 'busy';
+        case 'dnd':
+            return 'bad';
+        default:
+            return '';
     }
 }
 

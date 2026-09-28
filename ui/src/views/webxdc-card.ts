@@ -53,7 +53,7 @@ export class AimWebxdcCard extends LitElement {
                 align-items: flex-start;
                 max-width: 300px;
                 padding: 10px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--field);
             }
 
@@ -61,7 +61,7 @@ export class AimWebxdcCard extends LitElement {
                 flex: 0 0 44px;
                 width: 44px;
                 height: 44px;
-                border-radius: 10px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 display: grid;
                 place-items: center;
@@ -111,7 +111,7 @@ export class AimWebxdcCard extends LitElement {
                 align-self: flex-start;
                 margin-top: 4px;
                 padding: 5px 12px;
-                border-radius: 14px;
+                border-radius: var(--radius-card);
                 font-size: var(--font-size-small);
                 font-weight: 600;
             }

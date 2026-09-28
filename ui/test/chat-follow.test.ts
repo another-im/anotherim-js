@@ -233,6 +233,44 @@ describe('the chat feed follows, holds and counts', () => {
         await p.done();
     });
 
+    it('lets go of the bottom when the scrollbar takes the reader up, with no wheel or pointer event', async () => {
+        const p = await page();
+        await p.toBottom();
+        await p.arrive();
+        const ro = FakeResizeObserver.last!;
+        const base = Object.getOwnPropertyDescriptor(p.el, 'scrollHeight')!.get as () => number;
+        let extra = 0;
+        Object.defineProperty(p.el, 'scrollHeight', { get: () => base() + extra, configurable: true });
+        // A scrollbar dragged sends the page a scroll and nothing else.
+        await p.up();
+        extra = 120;
+        ro.fire();
+        expect(p.el.scrollTop).toBe(500);
+        await p.arrive();
+        expect(p.el.scrollTop).toBe(500);
+        expect(p.badge()).toBe('1');
+        await p.done();
+    });
+
+    it('leaves a reader typing up in the history where they are until a newer row comes', async () => {
+        const p = await page();
+        await p.up();
+        const area = p.composer().shadowRoot!.querySelector('textarea')!;
+        area.focus();
+        area.value = 'on my way';
+        area.dispatchEvent(new Event('input'));
+        // A redraw that brings no new row: an edit of an old one.
+        const [a] = HISTORY[PAVEL]!;
+        await p.arrive({ ...a!, content: { type: 'text', body: 'corrected' }, edited: true });
+        expect(p.el.scrollTop).toBe(500);
+        p.view.requestUpdate();
+        await p.view.updateComplete;
+        expect(p.el.scrollTop).toBe(500);
+        await p.arrive();
+        expect(p.atBottom()).toBe(true);
+        await p.done();
+    });
+
     it('follows while the reader is typing an answer up in the history', async () => {
         const p = await page();
         await p.up();

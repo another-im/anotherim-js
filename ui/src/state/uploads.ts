@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
 import { slotHeaders } from '../protocol/model.js';
-import { wireThumbnail, type WireThumb } from '../protocol/thumbs.js';
+import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 
 /**
  * One file on its way out, while the page is the thing carrying it.
@@ -75,7 +75,7 @@ export async function uploadAndSend(
     file: File,
     hooks: UploadHooks = {},
 ): Promise<string> {
-    const { url, thumb, mime } = await uploadOnly(api, acc, chat, file, hooks);
+    const { url, thumb, mime, durationMs } = await uploadOnly(api, acc, chat, file, hooks);
     api.messageSendFile(acc, chat, {
         url,
         name: file.name,
@@ -85,7 +85,9 @@ export async function uploadAndSend(
         thumbWidth: thumb?.width,
         thumbHeight: thumb?.height,
         kind: hooks.kind,
-        duration: hooks.duration,
+        // A clip's length read off its bytes while making its poster, unless
+        // the caller measured one (a voice note's recorder did).
+        duration: hooks.duration || durationMs || undefined,
     });
     return url;
 }
@@ -114,7 +116,7 @@ async function uploadOnly(
     chat: string,
     file: File,
     hooks: UploadHooks,
-): Promise<{ url: string; mime: string; thumb: WireThumb | null }> {
+): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number }> {
     const mime = file.type || 'application/octet-stream';
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
 
@@ -125,7 +127,18 @@ async function uploadOnly(
      * thumbnail in the clear is a preview of the picture the reader asked us
      * to encrypt. Not made at all here, rather than made and dropped there.
      */
-    const thumb = !slot.encrypt && mime.startsWith('image/') ? await wireThumbnail(file) : null;
+    let thumb: WireThumb | null = null;
+    let durationMs = 0;
+    if (!slot.encrypt && mime.startsWith('image/')) {
+        thumb = await wireThumbnail(file);
+    } else if (mime.startsWith('video/')) {
+        // A video's poster frame goes as its thumbnail, in the clear only,
+        // like a picture's; its length goes either way, since a number is
+        // not a preview of the content.
+        const frame = await wireVideoThumbnail(file);
+        durationMs = frame?.durationMs ?? 0;
+        if (!slot.encrypt && frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height };
+    }
 
     let body: XMLHttpRequestBodyInit = file;
     let secret: MediaSecret | null = null;
@@ -159,5 +172,5 @@ async function uploadOnly(
      * is, and the 16 bytes of GCM tag are not part of the file.
      */
     const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
-    return { url, mime, thumb };
+    return { url, mime, thumb, durationMs };
 }
