@@ -56,8 +56,9 @@ describe('<aim-welcome>', () => {
         expect(others).toEqual(['Scan a QR code', 'Restore from a backup']);
         // Panels are folded until asked for.
         expect(root(el).querySelector('.panel')).toBeNull();
-        // The footer's three pages.
-        expect([...root(el).querySelectorAll('footer a')].map((a) => a.textContent!.trim())).toEqual(['About', 'Source code', 'Privacy policy']);
+        // The footer's three pages, and the version line under them, as WelcomeScreen.qml has it.
+        expect([...root(el).querySelectorAll('footer nav a')].map((a) => a.textContent!.trim())).toEqual(['About', 'Source code', 'Privacy policy']);
+        expect(root(el).querySelector('footer .version')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^another\.im \S+ · another\.im$/);
     });
 
     it('opens a way in as a process screen inside the card, with Back to the menu', async () => {

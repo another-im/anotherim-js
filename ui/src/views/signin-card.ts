@@ -91,10 +91,17 @@ export class AimSignInCard extends LitElement {
                 display: block;
             }
 
+            /* The column only: the frame is the host's (welcome.ts's card, the
+               add-account sheet), and formStyles' .card would draw a second
+               box inside it. */
             .card {
                 display: grid;
                 gap: 12px;
                 width: 100%;
+                margin: 0;
+                padding: 0;
+                border: 0;
+                background: none;
             }
 
             .head {
@@ -120,7 +127,7 @@ export class AimSignInCard extends LitElement {
                 height: 36px;
                 padding: 0;
                 border: 0;
-                border-radius: 18px;
+                border-radius: var(--radius-card);
                 background: transparent;
                 color: var(--text-primary);
                 cursor: pointer;
@@ -143,10 +150,11 @@ export class AimSignInCard extends LitElement {
                 justify-content: center;
                 gap: 8px;
                 width: 100%;
-                min-height: 48px;
+                min-height: 44px;
                 padding: 10px 14px;
-                border-radius: 24px;
-                font-weight: 600;
+                border-radius: var(--radius-card);
+                font-size: 15px;
+                font-weight: 700;
             }
 
             .way.secondary {
@@ -252,9 +260,10 @@ export class AimSignInCard extends LitElement {
 
             .go {
                 width: 100%;
-                min-height: 48px;
-                border-radius: 24px;
-                font-weight: 600;
+                min-height: 44px;
+                border-radius: var(--radius-card);
+                font-size: 15px;
+                font-weight: 700;
             }
 
             .link-row {

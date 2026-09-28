@@ -63,15 +63,22 @@ export class AimWelcome extends LitElement {
         sharedStyles,
         formStyles,
         css`
-            /* Over the shell, under the sheets (10) and the lock (70). */
+            /* Over the shell, under the sheets (10) and the lock (70). The
+               picture is WelcomeScreen.qml's whatever the palette: the deep
+               blue gradient, a soft light from the top, the logo and the
+               words in ink on it, and the card the one light surface. */
             :host {
-                --welcome-ink: var(--text-primary);
+                --welcome-ink: #eeeeee;
+                --welcome-start: #014c8a;
+                --welcome-end: #00294c;
                 position: fixed;
                 inset: 0;
                 z-index: 5;
                 display: block;
                 overflow-y: auto;
-                background: var(--background);
+                background:
+                    radial-gradient(ellipse 120% 55% at 50% -10%, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 55%, transparent 100%),
+                    linear-gradient(180deg, var(--welcome-start) 0%, var(--welcome-end) 100%);
                 color: var(--welcome-ink);
             }
 
@@ -83,18 +90,6 @@ export class AimWelcome extends LitElement {
                 min-height: 100%;
                 padding: max(16px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom));
                 box-sizing: border-box;
-            }
-
-            .top {
-                display: flex;
-                justify-content: flex-end;
-                width: 100%;
-                font-size: var(--font-size-small);
-                opacity: 0.75;
-            }
-
-            .top b {
-                font-weight: 700;
             }
 
             .brand {
@@ -112,7 +107,7 @@ export class AimWelcome extends LitElement {
 
             .brand img {
                 display: block;
-                width: min(30vw, 88px);
+                width: min(42vw, 132px);
                 height: auto;
                 transition: width 420ms ease-in-out;
                 animation: breathe 700ms ease-out both;
@@ -156,24 +151,26 @@ export class AimWelcome extends LitElement {
             }
 
             .tagline {
-                margin: 0;
+                margin: 16px 0 0;
                 max-width: 360px;
                 text-align: center;
                 font-size: 15px;
-                opacity: 0.85;
+                line-height: 1.35;
+                opacity: 0.9;
             }
 
-            /* The card: the screenshot's proportions, a surface with a hairline and a soft radius. */
+            /* The card: WelcomeScreen.qml's welcomeCard -- 420 wide at most, a
+               surface with a hairline and the card radius, 20 px inside, no
+               shadow; the one light thing on the gradient. */
             .card {
                 width: min(420px, 100%);
-                margin-top: 24px;
+                margin-top: 20px;
                 padding: 20px;
                 box-sizing: border-box;
-                border-radius: 16px;
+                border-radius: var(--radius-card);
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--surface);
                 color: var(--text-primary);
-                box-shadow: var(--shadow-sheet);
             }
 
             .others {
@@ -186,15 +183,23 @@ export class AimWelcome extends LitElement {
             }
 
             .others .way {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
                 padding: 0;
                 border: 0;
                 background: none;
                 color: var(--welcome-ink);
                 font: inherit;
-                font-size: var(--font-size-small);
+                font-size: 13px;
                 text-decoration: underline;
+                text-underline-offset: 2px;
                 cursor: pointer;
-                opacity: 0.85;
+                opacity: 0.9;
+            }
+
+            .others .way:hover {
+                opacity: 1;
             }
 
             .others .way[aria-expanded='true'] {
@@ -209,7 +214,7 @@ export class AimWelcome extends LitElement {
                 margin-top: 12px;
                 padding: 14px;
                 box-sizing: border-box;
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-primary);
                 border: var(--hairline-width) solid var(--hairline);
@@ -219,7 +224,7 @@ export class AimWelcome extends LitElement {
                 position: relative;
                 aspect-ratio: 1;
                 overflow: hidden;
-                border-radius: 8px;
+                border-radius: var(--radius-control);
                 background: #000;
             }
 
@@ -236,7 +241,7 @@ export class AimWelcome extends LitElement {
                 position: absolute;
                 inset: 18%;
                 border: 2px solid rgb(255 255 255 / 80%);
-                border-radius: 12px;
+                border-radius: var(--radius-control);
                 pointer-events: none;
             }
 
@@ -264,20 +269,31 @@ export class AimWelcome extends LitElement {
 
             footer {
                 display: flex;
-                gap: 18px;
+                flex-direction: column;
+                align-items: center;
+                gap: 6px;
                 margin-top: 24px;
-                font-size: var(--font-size-small);
+                font-size: 12px;
+                color: var(--welcome-ink);
+                opacity: 0.7;
+            }
+
+            footer nav {
+                display: flex;
+                gap: 18px;
             }
 
             footer a {
-                color: var(--welcome-ink);
-                opacity: 0.75;
+                color: inherit;
                 text-decoration: none;
             }
 
             footer a:hover {
-                opacity: 1;
                 text-decoration: underline;
+            }
+
+            footer .version b {
+                font-weight: 700;
             }
         `,
     ];
@@ -336,7 +352,6 @@ export class AimWelcome extends LitElement {
     override render() {
         const boot = this.phase === 'boot';
         return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
-            <div class="top">${boot ? nothing : html`<span><b>another.im</b> ${__APP_VERSION__}</span>`}</div>
             <div class="brand">
                 <img src=${logo} alt="" />
                 <p class="wordmark">another.im</p>
@@ -375,9 +390,12 @@ export class AimWelcome extends LitElement {
                       ${this.panel === 'restore' ? this.#restorePanel() : nothing}
                       <div class="grow"></div>
                       <footer>
-                          <a href="${SITE}/#about" target="_blank" rel="noopener noreferrer">${t('About')}</a>
-                          <a href="${SITE}/#source" target="_blank" rel="noopener noreferrer">${t('Source code')}</a>
-                          <a href="${SITE}/#privacy" target="_blank" rel="noopener noreferrer">${t('Privacy policy')}</a>
+                          <nav>
+                              <a href="${SITE}/#about" target="_blank" rel="noopener noreferrer">${t('About')}</a>
+                              <a href="${SITE}/#source" target="_blank" rel="noopener noreferrer">${t('Source code')}</a>
+                              <a href="${SITE}/#privacy" target="_blank" rel="noopener noreferrer">${t('Privacy policy')}</a>
+                          </nav>
+                          <span class="version"><b>another.im</b> ${__APP_VERSION__} · <a href=${SITE} target="_blank" rel="noopener noreferrer">another.im</a></span>
                       </footer>`}
         </div>`;
     }
