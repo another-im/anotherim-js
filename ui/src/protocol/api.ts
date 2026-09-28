@@ -230,7 +230,7 @@ export class TackyApi {
         this.backend.notify('chats', 'draft', { acc, jid, text });
     }
 
-    chatDrafts(acc: string): Promise<Record<string, { text: string; ts: string }>> {
+    chatDrafts(acc: string): Promise<Record<string, { text: string; ts: number }>> {
         return this.backend.request('chats', 'drafts', { acc });
     }
 
