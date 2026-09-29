@@ -18,7 +18,10 @@ import './trust-list.js';
 import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
-import { certDate } from './certificate-prompt.js';
+import { certificateSummary } from './certificate-prompt.js';
+
+// Where it lived first; the preferences' app-wide card shows the same lines.
+export { certificateSummary };
 
 /**
  * One account's details: `AccountSettingsPage.qml`, as a sheet (`kind:
@@ -844,18 +847,4 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-account-settings': AimAccountSettings;
     }
-}
-
-/** One line for a trusted-certificate row: the pin's fingerprint and/or the exception's end. */
-export function certificateSummary(c: CertificateTrust): string {
-    const parts: string[] = [];
-    if (c.sha256) parts.push(t('Trusted certificate {sha256}', { sha256: c.sha256 }));
-    if (c.ignore_until) {
-        parts.push(
-            c.expired
-                ? t('Ignoring errors ended {date}', { date: certDate(c.ignore_until) })
-                : t('Errors ignored until {date}', { date: certDate(c.ignore_until) }),
-        );
-    }
-    return parts.join(' · ');
 }

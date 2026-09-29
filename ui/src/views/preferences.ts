@@ -38,6 +38,9 @@ import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
+import { certificates, certificatesByBrowser } from '../state/certificates.js';
+import type { CertificateTrust } from '../protocol/generated/api.js';
+import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import './palette-picker.js';
@@ -117,7 +120,10 @@ const LEVEL_OPTIONS = [
  * The preferences that belong to the app rather than to an account:
  * `AppSettingsPage.qml`, as the `preferences` sheet. One column of cards
  * (`settings-rows.ts`): Appearance, Chats, Calls, Privacy and security,
- * Storage and backup, Diagnostics, About. Each control writes as it is
+ * Certificates, Storage and backup, Diagnostics, About. Certificates is the
+ * app's own list (CERTPIN, `setting certificates`): what the user accepted
+ * for the requests that belong to no account -- the sign-in broker, the
+ * directory lookup -- beside each account's own in its settings. Each control writes as it is
  * picked, so there is no Save; a control follows the setting rather than
  * the click, so a write that never lands leaves the row where it was.
  *
@@ -163,6 +169,8 @@ export class AimPreferences extends LitElement {
     @state() private rev = 0;
     // Why the last picture was refused, in words; '' after one that was taken.
     @state() private wallpaperError = '';
+    /** The app's pinned certificates and exceptions; null until read. */
+    @state() private appCerts: CertificateTrust[] | null = null;
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -195,6 +203,20 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
         );
+        if (!certificatesByBrowser()) {
+            // An answer to the certificate prompt changes the list.
+            this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
+            void this.#loadCerts();
+        }
+    }
+
+    async #loadCerts() {
+        try {
+            const list = await certificates(this.store).listApp();
+            this.appCerts = Array.isArray(list) ? list : [];
+        } catch {
+            this.appCerts = [];
+        }
     }
 
     /** The two store fields the page reads (`#calls`, `#storage`), as one key. */
@@ -213,7 +235,8 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
-                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)} ${this.#storageCard()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)} ${this.#certificatesCard()}
+                ${this.#storageCard()}
                 ${this.#diagnostics(p)} ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -533,6 +556,56 @@ export class AimPreferences extends LitElement {
                     : nothing,
             ],
         );
+    }
+
+    /**
+     * The certificates accepted app-wide although they do not verify, each a
+     * row whose button forgets it (asked first). In a browser tab the page's
+     * requests are the browser's, which decides alone, so the card says where
+     * to accept a certificate instead.
+     */
+    #certificatesCard() {
+        const desc = t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.');
+        if (certificatesByBrowser()) {
+            return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
+                noteRow(
+                    t(
+                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
+                    ),
+                    { cls: 'certs-browser' },
+                ),
+            ]);
+        }
+        const list = this.appCerts ?? [];
+        return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
+            ...(list.length
+                ? list.map((c) =>
+                      actionRow({
+                          title: c.host,
+                          subtitle: certificateSummary(c),
+                          cls: 'cert',
+                          trailing: { button: t('Remove') },
+                          onClick: () => void this.#untrust(c.host),
+                      }),
+                  )
+                : [noteRow(t('None.'), { cls: 'certs-none' })]),
+        ]);
+    }
+
+    async #untrust(host: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop trusting this certificate?'),
+            text: t('The next time {host} is connected to, its certificate is checked as any other.', { host }),
+            confirm: t('Remove'),
+            danger: true,
+        });
+        if (!ok) return;
+        try {
+            await certificates(this.store).removeApp(host);
+        } catch (err) {
+            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+        }
+        await this.#loadCerts();
     }
 
     /*

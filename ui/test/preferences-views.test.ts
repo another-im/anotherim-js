@@ -117,12 +117,14 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.media-fixed')?.textContent).toContain('libwebrtc');
         expect(root.querySelector('.media-running')).toBeFalsy();
         expect(root.querySelectorAll('.calls .seg, .calls select').length).toBe(0);
-        // The cards, in the order the Qt page has them.
+        // The cards, in the order the Qt page has them, and the app's
+        // certificates (CERTPIN), which the Qt page does not have.
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
             'Appearance',
             'Chats',
             'Calls',
             'Privacy and security',
+            'Certificates',
             'Storage and backup',
             'Diagnostics',
             'About',

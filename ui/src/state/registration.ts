@@ -1,6 +1,7 @@
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { certificates } from './certificates.js';
 
 /** `RegistrationController::State`, by name. */
 export type RegistrationState = 'idle' | 'connecting' | 'ready' | 'submitting' | 'registered' | 'failed';
@@ -141,7 +142,11 @@ export class Registration extends Observable {
 
     /** End the session, if there is one, and forget everything. */
     cancel(): void {
-        if (this.#state !== 'idle') this.#store.api.registerCancel(this.token);
+        if (this.#state !== 'idle') {
+            this.#store.api.registerCancel(this.token);
+            // Its certificate question, if one is open, goes with it.
+            certificates(this.#store).dropRegistration(this.token);
+        }
         this.#formAsked++;
         this.#form = null;
         this.#media = {};

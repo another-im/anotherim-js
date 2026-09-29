@@ -185,13 +185,13 @@ export interface CapsSoftwareVersionReply {
     error?: boolean;
 }
 
-/** What `account trust_certificate` answers: the host and the fingerprint as stored. */
+/** What `account trust_certificate` and `setting trust_certificate` answer: the host and the fingerprint as stored. */
 export interface CertificatePin {
     host: string;
     sha256: string;
 }
 
-/** One host's entry in `account certificates`: the pin and/or the exception the user accepted. */
+/** One host's entry in `account certificates` or `setting certificates`: the pin and/or the exception the user accepted. */
 export interface CertificateTrust {
     /** The exception has ended. */
     expired: boolean;
@@ -691,7 +691,7 @@ export type AccountAddFromUriArgs = {
 };
 
 export type AccountCertificatesArgs = {
-    /** The account's bare JID. */
+    /** The account's bare JID, or the domain an in-band registration is dialling while no account has it (what `<CertificateUntrusted>` gave with `registration`): the answer is then held for the registration, which dials again with it, and copied into the account `add` makes on that domain. */
     acc: Jid;
 };
 
@@ -725,7 +725,7 @@ export type AccountGetArgs = {
 };
 
 export type AccountIgnoreCertificateErrorsArgs = {
-    /** The account's bare JID. */
+    /** The account's bare JID, or the domain an in-band registration is dialling while no account has it (what `<CertificateUntrusted>` gave with `registration`): the answer is then held for the registration, which dials again with it, and copied into the account `add` makes on that domain. */
     acc: Jid;
     /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
     host: string;
@@ -772,7 +772,7 @@ export type AccountSetArgs = {
 };
 
 export type AccountTrustCertificateArgs = {
-    /** The account's bare JID. */
+    /** The account's bare JID, or the domain an in-band registration is dialling while no account has it (what `<CertificateUntrusted>` gave with `registration`): the answer is then held for the registration, which dials again with it, and copied into the account `add` makes on that domain. */
     acc: Jid;
     /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
     host: string;
@@ -786,7 +786,7 @@ export type AccountUnregisterArgs = {
 };
 
 export type AccountUntrustCertificateArgs = {
-    /** The account's bare JID. */
+    /** The account's bare JID, or the domain an in-band registration is dialling while no account has it (what `<CertificateUntrusted>` gave with `registration`): the answer is then held for the registration, which dials again with it, and copied into the account `add` makes on that domain. */
     acc: Jid;
     /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
     host: string;
@@ -2643,14 +2643,10 @@ export type RegisterConnectArgs = {
     host: string;
     /** The port to dial. */
     port?: number;
-    /** On the Telegram engine's domain: the secret that seals the account's vault. */
-    secret?: string;
     /** The session's token; the only session when left out. */
     token?: string;
     /** A WebSocket endpoint to dial instead. */
     url?: string;
-    /** On the Telegram engine's domain: the account's name, which a registration there needs. */
-    username?: string;
 };
 
 export type RegisterFormArgs = {
@@ -2811,6 +2807,8 @@ export type SearchSubmitArgs = {
     values: Dict;
 };
 
+export type SettingCertificatesArgs = Record<string, never>;
+
 export type SettingGetArgs = {
     /** The account's bare JID. */
     acc?: Jid;
@@ -2818,10 +2816,15 @@ export type SettingGetArgs = {
     key: string;
 };
 
+export type SettingIgnoreCertificateErrorsArgs = {
+    /** The host the certificate was checked against, as `setting <CertificateUntrusted>` named it; ASCII case does not count. */
+    host: string;
+};
+
 export type SettingListArgs = Record<string, never>;
 
 export type SettingPullArgs = {
-    /** Ignored; `setting` has one event. */
+    /** Ignored; the event re-emitted is <Changed>. */
     event?: string;
     /** The setting key. */
     key: string;
@@ -2834,6 +2837,18 @@ export type SettingSetArgs = {
     key: string;
     /** The value; empty clears it. */
     value: string;
+};
+
+export type SettingTrustCertificateArgs = {
+    /** The host the certificate was checked against, as `setting <CertificateUntrusted>` named it; ASCII case does not count. */
+    host: string;
+    /** The leaf's SHA-256 as the event gave it (hex, colons and case optional). */
+    sha256: string;
+};
+
+export type SettingUntrustCertificateArgs = {
+    /** The host the certificate was checked against, as `setting <CertificateUntrusted>` named it; ASCII case does not count. */
+    host: string;
 };
 
 export type StorageCancelPendingArgs = Record<string, never>;
@@ -2987,7 +3002,7 @@ export type AccountAddedEvent = {
 
 /** A connection of the account refused the server's certificate (unknown issuer or self-signed, expired or not yet valid, a name it does not carry); the connect failed as before, and `trust_certificate` or `ignore_certificate_errors` is the user's answer. */
 export type AccountCertificateUntrustedEvent = {
-    /** The account the event is about. */
+    /** The account the event is about; with `registration`, the domain the registration is dialling (the certificate comes before the form that names the user). */
     acc: Jid;
     /** A pin for this host existed and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. */
     changed: boolean;
@@ -3007,12 +3022,16 @@ export type AccountCertificateUntrustedEvent = {
     previous_sha256?: string;
     /** `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`. */
     reason: string;
+    /** The connection is an in-band registration's (register connect), not an account's: no account exists yet, `acc` is the domain, and the answer (the same methods, with that `acc`) retries the registration. */
+    registration?: boolean;
     /** The leaf certificate's SHA-256, upper-case hex, colon-separated. */
     sha256: string;
     /** `xmpp` (the account's connection) or `https` (one of its HTTP transfers). */
     source: string;
     /** The leaf's subject, `CN=..., O=...`; empty when it could not be read. */
     subject?: string;
+    /** With `registration`: the registration session's token (register connect -token). */
+    token?: string;
 };
 
 /** An account was disabled. */
@@ -3825,6 +3844,34 @@ export type SearchServicesEvent = {
     services?: Service[];
 };
 
+/** A request of no account (`http request`: the SSO broker; the directory lookup) refused the server's certificate; the request failed as before, and `setting trust_certificate` or `setting ignore_certificate_errors` is the user's answer. */
+export type SettingCertificateUntrustedEvent = {
+    /** A pin for this host existed and this is another certificate: the UI warns strongly. */
+    changed: boolean;
+    /** The TLS library's own words for the failure. */
+    detail?: string;
+    /** An ignore_certificate_errors exception for this host existed and has ended. */
+    exception_ended?: boolean;
+    /** The name the certificate was checked against: what the answers take. */
+    host: string;
+    /** The leaf's issuer. */
+    issuer?: string;
+    /** notAfter, seconds since the epoch (0 when unknown). */
+    not_after?: TimestampS;
+    /** notBefore, seconds since the epoch (0 when unknown). */
+    not_before?: TimestampS;
+    /** The pinned fingerprint when `changed`, else empty. */
+    previous_sha256?: string;
+    /** `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`. */
+    reason: string;
+    /** The leaf certificate's SHA-256, upper-case hex, colon-separated. */
+    sha256: string;
+    /** `https`, the one kind of request of no account. */
+    source: string;
+    /** The leaf's subject, `CN=..., O=...`; empty when it could not be read. */
+    subject?: string;
+};
+
 /** A setting changed. */
 export type SettingChangedEvent = {
     key?: string;
@@ -3977,6 +4024,7 @@ export interface TackyEvents {
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
     'search.Services': SearchServicesEvent;
+    'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
     'sm.Ack': SmAckEvent;
     'storage.Destroyed': StorageDestroyedEvent;
@@ -5573,7 +5621,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -5581,9 +5629,19 @@ export class SettingWire {
         this.#backend = backend;
     }
 
+    /** The certificates the user accepted although they do not verify for the requests of no account (`http request`: the SSO broker; the directory lookup): one entry per host, its pin and/or its exception. The installation's list, kept beside tls_ca_file and not a setting (`setting list` does not show it). An account's connection and transfers use the account's list instead (`account certificates`). */
+    certificates<T = CertificateTrust[]>(args: SettingCertificatesArgs = {}): Promise<T> {
+        return this.#backend.request<T>('setting', 'certificates', args);
+    }
+
     /** A setting's value, empty when unset. */
     get<T = string>(args: SettingGetArgs): Promise<T> {
         return this.#backend.request<T>('setting', 'get', args);
+    }
+
+    /** Accept any certificate on the host that fails verification for seven days in the requests of no account, answering the end (seconds since the epoch). A pin held for the host stays. Nothing is retried: the host repeats the request it made. */
+    ignore_certificate_errors<T = TimestampS>(args: SettingIgnoreCertificateErrorsArgs): Promise<T> {
+        return this.#backend.request<T>('setting', 'ignore_certificate_errors', args);
     }
 
     /** The setting keys. */
@@ -5599,6 +5657,16 @@ export class SettingWire {
     /** Write a setting; emits <Changed>. */
     set(args: SettingSetArgs): void {
         this.#backend.notify('setting', 'set', args);
+    }
+
+    /** Pin the exact certificate a `setting <CertificateUntrusted>` named for its host, for the requests of no account, until removed; an exception held there ends. As `account trust_certificate`: only that certificate is accepted, and the handshake's signature is still checked. Nothing is retried: the host repeats the request it made. The browser build cannot honour it. */
+    trust_certificate<T = CertificatePin>(args: SettingTrustCertificateArgs): Promise<T> {
+        return this.#backend.request<T>('setting', 'trust_certificate', args);
+    }
+
+    /** Forget the installation's pin and exception for the host: its next certificate is judged as any other. */
+    untrust_certificate<T = string>(args: SettingUntrustCertificateArgs): Promise<T> {
+        return this.#backend.request<T>('setting', 'untrust_certificate', args);
     }
 }
 
@@ -7121,8 +7189,16 @@ export class SettingTell {
         this.#backend = backend;
     }
 
+    certificates(args: SettingCertificatesArgs = {}): void {
+        this.#backend.notify('setting', 'certificates', args);
+    }
+
     get(args: SettingGetArgs): void {
         this.#backend.notify('setting', 'get', args);
+    }
+
+    ignore_certificate_errors(args: SettingIgnoreCertificateErrorsArgs): void {
+        this.#backend.notify('setting', 'ignore_certificate_errors', args);
     }
 
     list(args: SettingListArgs = {}): void {
@@ -7135,6 +7211,14 @@ export class SettingTell {
 
     set(args: SettingSetArgs): void {
         this.#backend.notify('setting', 'set', args);
+    }
+
+    trust_certificate(args: SettingTrustCertificateArgs): void {
+        this.#backend.notify('setting', 'trust_certificate', args);
+    }
+
+    untrust_certificate(args: SettingUntrustCertificateArgs): void {
+        this.#backend.notify('setting', 'untrust_certificate', args);
     }
 }
 
@@ -7721,10 +7805,14 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'search.form': 'request',
     'search.services': 'request',
     'search.submit': 'request',
+    'setting.certificates': 'request',
     'setting.get': 'request',
+    'setting.ignore_certificate_errors': 'request',
     'setting.list': 'request',
     'setting.pull': 'request',
     'setting.set': 'notify',
+    'setting.trust_certificate': 'request',
+    'setting.untrust_certificate': 'request',
     'storage.cancelPending': 'request',
     'storage.clearDeviceKey': 'request',
     'storage.clearPin': 'request',

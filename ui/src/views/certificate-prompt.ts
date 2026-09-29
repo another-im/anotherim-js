@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, formatLocale } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { certificates, type Certificates, type UntrustedCertificate } from '../state/certificates.js';
+import type { CertificateTrust } from '../protocol/generated/api.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
 
@@ -15,6 +16,11 @@ import './sheet.js';
  * host had a pinned certificate and this is another one the sheet says so
  * first and loudly: that is what an attacker in the middle looks like, and
  * trusting is then the dangerous button.
+ *
+ * The same sheet asks for a sign-up (the answer lets it dial again and goes
+ * with the account made there) and for the app's own requests (the sign-in
+ * broker, the directory lookup), whose answers are kept app-wide; see
+ * `state/certificates.ts`.
  */
 export function reasonText(reason: string): string {
     switch (reason) {
@@ -35,10 +41,33 @@ export function reasonText(reason: string): string {
     }
 }
 
+/** What was being done when the certificate was refused, and by whom. */
+export function leadText(c: UntrustedCertificate): string {
+    if (c.scope === 'app') return t('another.im could not verify the certificate of {host}.', { host: c.host });
+    if (c.scope === 'registration') return t('Signing up at {acc} could not connect securely to {host}.', { acc: c.acc, host: c.host });
+    return c.source === 'https'
+        ? t('A file transfer of {acc} could not verify the certificate of {host}.', { acc: c.acc, host: c.host })
+        : t('{acc} could not connect securely to {host}.', { acc: c.acc, host: c.host });
+}
+
 /** A day, as the certificate's validity is read: "29 Sep 2026". */
 export function certDate(secs: number): string {
     if (!secs) return '';
     return new Date(secs * 1000).toLocaleDateString(formatLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/** One line for a trusted-certificate row: the pin's fingerprint and/or the exception's end. */
+export function certificateSummary(c: CertificateTrust): string {
+    const parts: string[] = [];
+    if (c.sha256) parts.push(t('Trusted certificate {sha256}', { sha256: c.sha256 }));
+    if (c.ignore_until) {
+        parts.push(
+            c.expired
+                ? t('Ignoring errors ended {date}', { date: certDate(c.ignore_until) })
+                : t('Errors ignored until {date}', { date: certDate(c.ignore_until) }),
+        );
+    }
+    return parts.join(' · ');
 }
 
 @customElement('aim-certificate-prompt')
@@ -128,12 +157,7 @@ export class AimCertificatePrompt extends LitElement {
         const heading = c.changed ? t('The certificate of {host} has changed', { host: c.host }) : t('Untrusted certificate');
         return html`<aim-sheet heading=${heading} @close=${() => this.#certs?.dismiss()}>
             ${c.changed ? this.#alarm(c) : nothing}
-            <p class="lead">
-                ${c.source === 'https'
-                    ? t('A file transfer of {acc} could not verify the certificate of {host}.', { acc: c.acc, host: c.host })
-                    : t('{acc} could not connect securely to {host}.', { acc: c.acc, host: c.host })}
-                ${reasonText(c.reason)}
-            </p>
+            <p class="lead">${leadText(c)} ${reasonText(c.reason)}</p>
             <dl>
                 <dt>${t('Server')}</dt>
                 <dd class="host">${c.host}</dd>

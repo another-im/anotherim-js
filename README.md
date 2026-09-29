@@ -417,6 +417,18 @@ a pin is announced as a possible attack before anything else. Account
 settings lists what is held, each removable. The TLS handshake's own
 signature is checked either way.
 
+The same sheet asks in two more places. A sign-up (in-band registration)
+whose server's certificate does not verify reports it with `registration`
+and the domain as `acc`, since no account exists yet; the answer goes back
+through the same account methods, the backend dials the sign-up again with
+it (a fresh form follows) and the account then added on that server starts
+with it. A request that belongs to no account -- the sign-in broker, the
+directory lookup -- reports `setting <CertificateUntrusted>` instead, is
+answered with `setting trust_certificate` or `setting
+ignore_certificate_errors`, and is listed app-wide in the preferences'
+Certificates card; nothing is retried there, the user repeats what they
+were doing.
+
 That is the Tauri shells, which run native Tacky and its own TLS. In a
 browser tab it cannot be done: the page's WebSocket and fetches are the
 browser's, which checks the certificate itself and neither shows it to the

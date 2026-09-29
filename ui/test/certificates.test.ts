@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { certificates, certificatesByBrowser } from '../src/state/certificates.js';
-import { AimCertificatePrompt, reasonText } from '../src/views/certificate-prompt.js';
+import { AimCertificatePrompt, leadText, reasonText } from '../src/views/certificate-prompt.js';
 import { certificateSummary } from '../src/views/account-settings.js';
+import { Registration } from '../src/state/registration.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -184,6 +185,124 @@ describe('the certificates card', () => {
         expect(both).toMatch(/^Trusted certificate .* · Errors ignored until /);
         const ended = certificateSummary({ host: 'h', sha256: '', trusted_at: 0, ignore_until: 1_700_000_000, ignored_at: 1, expired: true });
         expect(ended).toMatch(/^Ignoring errors ended /);
+    });
+});
+
+describe('a sign-up’s and the app’s certificates', () => {
+    it('asks about a sign-up’s certificate as the domain’s, and answers with the account methods for it', async () => {
+        const { transport, certs } = await setup();
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 'another-im-js-x-1' }));
+        expect(certs.pending).toMatchObject({ scope: 'registration', acc: 'example.org', token: 'another-im-js-x-1', host: 'example.org' });
+        expect(leadText(certs.pending!)).toBe('Signing up at example.org could not connect securely to example.org.');
+        const done = certs.trust();
+        expect(transport.calls('account', 'trust_certificate').at(-1)![0]).toEqual({ acc: 'example.org', host: 'example.org', sha256: SHA });
+        transport.answer('account', 'trust_certificate', { host: 'example.org', sha256: SHA });
+        await done;
+        expect(certs.pending).toBeNull();
+    });
+
+    it('a sign-up’s question outlives an account removed with the same name, an account’s does not', async () => {
+        const { transport, certs } = await setup();
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: 1, token: 't' }));
+        transport.event('account', 'Removed', { acc: 'example.org' });
+        expect(certs.pending?.scope).toBe('registration');
+    });
+
+    it('drops a sign-up’s question when the sign-up is cancelled, and no other', async () => {
+        const { transport, store, certs } = await setup();
+        const reg = new Registration(store);
+        reg.start('example.org');
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: reg.token }));
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 'another' }));
+        transport.event('account', 'CertificateUntrusted', report());
+        reg.cancel();
+        const left: string[] = [];
+        while (certs.pending) {
+            left.push(`${certs.pending.scope}:${certs.pending.token}`);
+            certs.dismiss();
+        }
+        expect(left).toEqual(['registration:another', 'account:']);
+        reg.dispose();
+    });
+
+    it('asks about the app’s own request with no account, and answers with the setting methods', async () => {
+        const { transport, certs } = await setup();
+        const { acc: _acc, ...noAcc } = report({ source: 'https', host: 'sso.example.org' });
+        transport.event('setting', 'CertificateUntrusted', noAcc);
+        expect(certs.pending).toMatchObject({ scope: 'app', acc: '', host: 'sso.example.org', source: 'https' });
+        expect(leadText(certs.pending!)).toBe('another.im could not verify the certificate of sso.example.org.');
+        let done = certs.ignore();
+        expect(transport.calls('setting', 'ignore_certificate_errors').at(-1)![0]).toEqual({ host: 'sso.example.org' });
+        transport.answer('setting', 'ignore_certificate_errors', 1_900_000_000);
+        await done;
+        expect(certs.pending).toBeNull();
+        transport.event('setting', 'CertificateUntrusted', noAcc);
+        done = certs.trust();
+        expect(transport.calls('setting', 'trust_certificate').at(-1)![0]).toEqual({ host: 'sso.example.org', sha256: SHA });
+        transport.answer('setting', 'trust_certificate', { host: 'sso.example.org', sha256: SHA });
+        await done;
+        expect(transport.calls('account', 'trust_certificate')).toEqual([]);
+    });
+
+    it('lists and removes what the app holds', async () => {
+        const { transport, certs } = await setup();
+        const listed = certs.listApp();
+        expect(transport.calls('setting', 'certificates').at(-1)![0]).toEqual({});
+        transport.answer('setting', 'certificates', [{ host: 'sso.example.org', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, expired: false }]);
+        expect((await listed)[0]!.host).toBe('sso.example.org');
+        const removed = certs.removeApp('sso.example.org');
+        expect(transport.calls('setting', 'untrust_certificate').at(-1)![0]).toEqual({ host: 'sso.example.org' });
+        transport.answer('setting', 'untrust_certificate', '');
+        await removed;
+    });
+
+    it('keeps an account’s, a sign-up’s and the app’s questions about one host apart', async () => {
+        const { transport, certs } = await setup();
+        transport.event('account', 'CertificateUntrusted', report());
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 't' }));
+        const { acc: _acc, ...noAcc } = report();
+        transport.event('setting', 'CertificateUntrusted', noAcc);
+        const seen: string[] = [];
+        while (certs.pending) {
+            seen.push(certs.pending.scope);
+            certs.dismiss();
+        }
+        expect(seen).toEqual(['account', 'registration', 'app']);
+    });
+});
+
+describe('the app-wide certificates card in preferences', () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    async function prefs(tauri: boolean) {
+        if (tauri) (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        store.ui.open('preferences');
+        await wait(50);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await el.updateComplete;
+        return { backend, root: el.shadowRoot! };
+    }
+
+    it('says in a browser tab that the browser decides', async () => {
+        const { backend, root } = await prefs(false);
+        expect(root.querySelector('.app-certificates .certs-browser')?.textContent).toContain('the browser checks the server’s certificate');
+        expect(root.querySelector('.app-certificates .cert')).toBeNull();
+        await backend.stop();
+    });
+
+    it('in a Tauri shell lists what the app holds, none at first', async () => {
+        const { backend, root } = await prefs(true);
+        expect(root.querySelector('.app-certificates .certs-browser')).toBeNull();
+        expect(root.querySelector('.app-certificates .certs-none')).not.toBeNull();
+        await backend.stop();
     });
 });
 
