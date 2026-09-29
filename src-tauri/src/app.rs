@@ -88,7 +88,7 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 /// client passes the same pair for the same reason (`AppController.cpp`).
 ///
 /// No `-config-dir` either: with none, taco derives the directories from
-/// `-app-name another-im-js` (`args.rs`), `~/.config/tacky/another-im-js` and
+/// `-app-name another-im-js` (`args.rs`), `~/.config/libtacky/another-im-js` and
 /// its siblings, this product's own since 0.14.
 ///
 /// The media backend is `webrtc`, and it is not a choice: this shell is
@@ -194,7 +194,7 @@ fn webrtc_lib_path(app: &AppHandle) -> String {
 }
 
 /// Where the backend keeps its store on Android: the app's own private
-/// directories, named outright, under the product's `tacky/another-im-js`
+/// directories, named outright, under the product's `libtacky/another-im-js`
 /// segment as the desktop's are (`args.rs`). Tacky's `appdirs` derives its
 /// directories from `$HOME` and the XDG variables, and an Android process
 /// has neither; the Qt client has the same three directories set by its
