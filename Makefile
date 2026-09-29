@@ -236,8 +236,11 @@ backend-wasm: worker-host
 ## ui-install: install the UI's dependencies (once; `make` does it too)
 ui-install: $(UI_MODULES)
 
+# `npm ci`, not `npm install`: the lockfile is what is installed, exactly,
+# and a package.json it no longer matches is an error rather than a lockfile
+# rewritten in the middle of a build (the 2026-09-29 review, M5).
 $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
-	cd $(UI) && $(NPM) install --no-audit --no-fund
+	cd $(UI) && $(NPM) ci --no-audit --no-fund
 	touch $@
 
 ## dev: vite dev server against the in-page mock backend
