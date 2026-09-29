@@ -306,13 +306,34 @@ For UI work, `make dev` in a browser against the mock is faster than either.
 
 The shell starts taco with `-transient 0`, `-app-name another-im-js` and
 **no** `-config-dir`: taco keeps this product's profile under
-`~/.config/tacky/another-im-js` (data and cache under their XDG siblings),
-since 0.14 every client's own -- the Qt client is under
-`tacky/another-im-qt`, so the two no longer share accounts; whoever had them
-shared logs in again (no migration, by the user's ruling). On Android the
-same three directories are named outright under the app's private storage,
-with the same `tacky/another-im-js` segment. The browser build's tree on
-IDBFS (`/store/...`) is unchanged.
+`~/.config/libtacky/another-im-js` (data and cache under their XDG siblings,
+`~/.local/share/libtacky/another-im-js` and `~/.cache/libtacky/another-im-js`;
+on macOS `~/Library/Application Support/libtacky/another-im-js` and
+`~/Library/Caches/libtacky/another-im-js`, on Windows `%APPDATA%\libtacky\another-im-js`
+and `%LOCALAPPDATA%\libtacky\another-im-js`), since 0.14 every client's own --
+the Qt client is under `libtacky/another-im-qt`, so the two no longer share
+accounts; whoever had them shared logs in again (no migration, by the user's
+ruling). On Android the same three directories are named outright under the
+app's private storage, with the same `libtacky/another-im-js` segment. The
+browser build's tree on IDBFS (`/store/...`) is unchanged.
+
+**Upgrading from a build before the `libtacky` roots** (another-tacky's
+appdirs, 2026-09-29): the profile used to be under `tacky/` in the same
+places (`~/.config/tacky/another-im-js` and its siblings) and nothing reads
+or moves it -- the new build starts with no accounts and the old store sits
+where it was. To keep it, quit the app and move the three directories
+across before starting the new one, for example on Linux:
+
+```
+for d in ~/.config ~/.local/share ~/.cache; do
+    [ -d "$d/tacky/another-im-js" ] && mkdir -p "$d/libtacky" &&
+        mv "$d/tacky/another-im-js" "$d/libtacky/another-im-js"
+done
+```
+
+(on Android the app's own `tacky/another-im-js` under its data and cache
+directories, which only the app can reach -- there the accounts are added
+again).
 
 Two copies of this shell cannot run against the profile at the same time,
 and since 2026-09-18 they no longer can by accident: taco takes an exclusive
@@ -320,7 +341,7 @@ lock on the profile directory when it opens one, so the second refuses to
 start and says who holds it.
 
 ```
-~/.config/tacky/another-im-js is already open by another-im-js (pid 4711).
+~/.config/libtacky/another-im-js is already open by another-im-js (pid 4711).
 This profile is shared, including the XMPP resource, so two would knock each
 other offline. Close the other one, or start this with a profile of its own:
 -config-dir DIR.

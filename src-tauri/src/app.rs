@@ -256,9 +256,9 @@ pub fn run() {
         //
         // Two reasons, and the second is the serious one. A second window is
         // never what was wanted from a chat client -- but more than that, two
-        // instances sharing `~/.config/tacky` would connect as the *same* full
-        // JID, because taco keeps a stable per-account resource (`tacky.<hex>`)
-        // in that store. The server then kicks one session, the loser
+        // instances sharing `~/.config/libtacky/another-im-js` would connect
+        // as the *same* full JID, because taco keeps a stable per-account
+        // resource (`tacky.<hex>`) in that store. The server then kicks one session, the loser
         // reconnects, and the two clients knock each other off the server
         // indefinitely: `stream error: conflict`, then `undefined-condition`.
         // Focusing the window that already exists is what stops that.
