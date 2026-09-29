@@ -39,22 +39,29 @@
  * The extensions this build has, linked in rather than loaded -- see
  * tclboot.c, which says why at length. `tackycore` is the core, whose XMPP
  * accounts run the browser driver woken by the page's WebSocket callbacks;
- * `axs` the XML boundary; `tackystorage` is storage, which under Emscripten
+ * `tackyxml` the XML boundary, `tackyhttp` the transfer client; `tackystorage` is storage, which under Emscripten
  * is the same SQLite the desktop uses.
  */
 extern int Tackystorage_Init(Tcl_Interp *);
-extern int Axs_Init(Tcl_Interp *);
+extern int Tackyxml_Init(Tcl_Interp *);
+extern int Tackyhttp_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
-extern int Aotr_Init(Tcl_Interp *);
-extern int Axcrypto_Init(Tcl_Interp *);
+extern int Tclotr_Init(Tcl_Interp *);
+extern int Tclcrypto_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
     { "tackystorage", Tackystorage_Init },
-    { "axs", Axs_Init },
+    /* The XML boundary (tacky::xml::parse / write). */
+    { "tackyxml", Tackyxml_Init },
+    /*
+     * The builtin transfer backend's client (tacky::http::*). transfer.tcl
+     * requires it at load; the page moves the bytes here (-transfer none).
+     */
+    { "tackyhttp", Tackyhttp_Init },
     /*
      * The core: every XMPP session is an account on a tacky::core handle
      * (lib/taco/modules/connection.tcl), over the browser driver here.
@@ -70,14 +77,14 @@ static const struct {
      */
     { "tackyomemo", Tackyomemo_Init },
     /* OTRv3 for secret chats: the engine is C over the same libcrypto. */
-    { "aotr", Aotr_Init },
+    { "tclotr", Tclotr_Init },
     /*
-     * The push envelope and the registration hashcash, over another-xmpp-
-     * ffi's crypto (RustCrypto, so it compiles here). Registering against a
+     * The push envelope and the registration hashcash, C over the same
+     * libcrypto (another-tacky's tclcrypto/). Registering against a
      * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
      * Emscripten is far too slow to find a difficulty-5 stamp.
      */
-    { "axcrypto", Axcrypto_Init },
+    { "tclcrypto", Tclcrypto_Init },
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */

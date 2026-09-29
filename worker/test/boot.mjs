@@ -117,17 +117,24 @@ check(
 );
 
 /*
- * axcrypto, compiled in: the registration hashcash (mod_registry_pow) is
+ * Every linked-in extension answers `package require` with its own version,
+ * not a stand-in's 0.0: the bindings of another-tacky's crates (ext/), the
+ * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto and tclotr.
+ */
+for (const pkg of ['tackystorage', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
+    check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === 'ok 0.1', log.at(-1));
+}
+
+/*
+ * tclcrypto, compiled in: the registration hashcash (mod_registry_pow) is
  * solved natively here as on the desktop. A counter it finds must hash, by
  * node's own SHA-256, to a digest ending in the label, and a difficulty-5
  * stamp -- about a million digests -- must take seconds, not the minutes
  * pure Tcl needed.
  */
-check('axcrypto is the real extension, not the stand-in', !evalTcl('package require axcrypto').endsWith(' 0.0'), log.at(-1));
-check('aotr is the real extension, not the stand-in', evalTcl('package require aotr').endsWith(' 0.1'), log.at(-1));
 {
     const started = Date.now();
-    const out = evalTcl('set c [::axcrypto::hashcash_solve example.org 5bd3a 0 5000000]');
+    const out = evalTcl('set c [::tclcrypto::hashcash_solve example.org 5bd3a 0 5000000]');
     const counter = out.replace(/^ok /, '');
     const { createHash } = await import('node:crypto');
     const hex = createHash('sha256').update(`example.org${counter}`).digest('hex');
@@ -143,13 +150,11 @@ check('aotr is the real extension, not the stand-in', evalTcl('package require a
  * at. A package that stops on something that is *not* a missing extension is a
  * real problem rather than unfinished work, and fails the run.
  *
- * `tackyomemo`, `acurl` and `tclwuffs` are stubbed (tcl/stubs), so they no longer
- * appear here; the a/v extensions were already stubbed upstream. `acurl` and
- * the a/v three are not ports at all -- a browser has fetch and it has WebRTC.
- *
- * `axcrypto` is compiled in now (checked above), for the hashcash.
+ * `tclwuffs` is stubbed (tcl/stubs), so it no longer appears here; the a/v
+ * extensions were already stubbed upstream and are not ports at all -- a
+ * browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'axs', 'tackycore', 'acurl', 'axcrypto', 'Thread'];
+const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'apstore', 'taco']) {

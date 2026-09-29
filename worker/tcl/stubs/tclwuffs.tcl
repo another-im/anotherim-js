@@ -1,7 +1,7 @@
 package provide tclwuffs 0.0
 
 # Image decoding and scaling, absent. tclwuffs is first-party C over wuffs and
-# stb (another-tcl-libs/tclwuffs) and is expected to compile under emcc as is.
+# stb (another-tacky's tclwuffs/) and is expected to compile under emcc as is.
 # A browser can also do it with createImageBitmap and a canvas, which is the
 # same trade the a/v and HTTP extensions now take -- use the platform rather
 # than carry a port. Which way to go is a decision for whoever needs

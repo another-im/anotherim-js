@@ -34,12 +34,12 @@
 # so it is no longer staged here. That is the whole of what retiring a stub
 # takes; nothing else in this file or in Tacky changed.
 #
-# `axcrypto` went the way tackyomemo did (2026-09-23). It was staged here as
-# permanent, on the reading that it only ever decrypts fpushEncrypted for a
-# native process an OS push woke; then the registration hashcash
-# (mod_registry_pow) moved into it too, and a browser registers accounts.
-# Its Rust half moved off aws-lc onto RustCrypto so it compiles under emcc,
-# and the extension is now registered from src/tacky.c.
+# `tclcrypto` (axcrypto until 2026-09-29) went the way tackyomemo did
+# (2026-09-23). It was staged here as permanent, on the reading that it only
+# ever decrypts fpushEncrypted for a native process an OS push woke; then the
+# registration hashcash (mod_registry_pow) moved into it too, and a browser
+# registers accounts. It is C over the same libcrypto as the ratchet now, and
+# is registered from src/tacky.c.
 #
 # Every command in every stub here refuses. A stub that returned a plausible
 # value would turn a missing feature into corrupt state somewhere downstream

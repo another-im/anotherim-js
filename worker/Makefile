@@ -32,9 +32,17 @@ TACKY    ?= ../../another-tacky
 else
 TACKY    ?= ../another-tacky
 endif
-ATCL     ?= $(TACKY)/another-tcl-libs
+# The Tcl C extensions (another-tacky's README, "The Tcl extensions"): the
+# bindings of its own crates in ext/ on the headers in ext/common, the OMEMO
+# binding beside its library in tacky-omemo/tcl, and the standalone
+# tclcrypto/, tclotr/ and tclemnotify/.
+EXT      ?= $(TACKY)/ext
+EXT_COMMON := $(EXT)/common
 FFI      ?= $(TACKY)/another-xmpp-ffi
 OMEMO    ?= $(TACKY)/tacky-omemo
+OMEMO_TCL := $(OMEMO)/tcl
+TCLCRYPTO := $(TACKY)/tclcrypto
+TCLOTR   := $(TACKY)/tclotr
 CARGO    ?= cargo
 # Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
@@ -121,7 +129,7 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/deb
 #                 cmake tree: cmake's `find_package(OpenSSL)` would look for
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
-#   tackyomemo.c      the Tcl extension, linked in beside axs and tackystorage.
+#   tackyomemo.c      the Tcl extension (tacky-omemo/tcl), linked in beside the others.
 # The version is another-tacky/deps.mk's (LIBRESSL_VER), whose rule fetches
 # the tarball, checksum and all; only the name is repeated here, for the paths.
 SSL_VER  := 4.3.2
@@ -193,7 +201,7 @@ $(BUILD)/emscripten.config: $(EM_DEB_CONF)
 	sed 's/^FROZEN_CACHE *=.*/FROZEN_CACHE = False/' $< > $@
 
 # Asyncify is what lets `vwait` hand the thread back to JavaScript; see
-# another-tcl-libs/tclemnotify/tclemnotify.c. Without it `emscripten_sleep` is
+# another-tacky's tclemnotify/tclemnotify.c. Without it `emscripten_sleep` is
 # a link error, which is the right failure -- a build that busy-waited would
 # freeze the tab.
 EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
@@ -219,9 +227,10 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            --js-library js/fsync.js --js-library js/pthread_stub.js \
            -lwebsocket.js -lidbfs.js
 # The Emscripten notifier is ours but not this client's: it is Tcl's C API with
-# nothing browser-client-specific in it, so it lives with the other Tcl C code
-# in another-tcl-libs and is compiled in from there (README.md 3).
-NOTIFY   := $(ATCL)/tclemnotify
+# nothing browser-client-specific in it, so it is a standalone extension of
+# another-tacky's (tclemnotify/, with its own test) and is compiled in from
+# there (README.md 3).
+NOTIFY   := $(TACKY)/tclemnotify
 NOTIFY_SRC := $(NOTIFY)/tclemnotify.c $(NOTIFY)/tclemnotify.h
 
 INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY)
@@ -230,9 +239,9 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/tackystorage -I$(ATCL)/axs -I$(ATCL)/tackycore
-EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/axs.o $(BUILD)/tackycore.o $(BUILD)/tackyomemo.o $(BUILD)/axcrypto.o \
-            $(BUILD)/aotr.o $(BUILD)/otr.o
+EXT_INCLUDES := -I$(EXT_COMMON) -I$(EXT)/tackystorage -I$(EXT)/tackyxml -I$(EXT)/tackyhttp -I$(EXT)/tackycore
+EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/tackyxml.o $(BUILD)/tackyhttp.o $(BUILD)/tackycore.o \
+            $(BUILD)/tackyomemo.o $(BUILD)/tclcrypto.o $(BUILD)/tclotr.o $(BUILD)/otr.o
 # Everything tackyomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
 # of them.
@@ -414,33 +423,39 @@ $(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB) | $(EM_READY)
 	mkdir -p $(OMEMO_OBJDIR)
 	$(EMCC) $(EMFLAGS) $(OMEMO_INCLUDES) -c $< -o $@
 
-$(BUILD)/tackyomemo.o: $(ATCL)/tackyomemo/tackyomemo.c $(ATCL)/another_tcl.h \
-                   $(OMEMO)/include/tacky_omemo.h $(TCL_LIB) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(OMEMO)/include -c $< -o $@
+$(BUILD)/tackyomemo.o: $(OMEMO_TCL)/tackyomemo.c $(OMEMO)/include/tacky_omemo.h $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(OMEMO)/include -c $< -o $@
 
-# aotr: the OTRv3 engine (otr.c, over the libcrypto already linked through
+# tclotr: the OTRv3 engine (otr.c, over the libcrypto already linked through
 # OMEMO_LIBS) and its Tcl glue, for secret chats in the browser.
-$(BUILD)/aotr.o: $(ATCL)/aotr/aotr.c $(ATCL)/aotr/otr.h $(ATCL)/another_tcl.h $(TCL_LIB) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/aotr -c $< -o $@
+$(BUILD)/tclotr.o: $(TCLOTR)/tclotr.c $(TCLOTR)/otr.h $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(TCLOTR) -c $< -o $@
 
-$(BUILD)/otr.o: $(ATCL)/aotr/otr.c $(ATCL)/aotr/otr.h $(SSL_LIB) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) -I$(ATCL)/aotr -I$(SSL_SRC)/include -c $< -o $@
+$(BUILD)/otr.o: $(TCLOTR)/otr.c $(TCLOTR)/otr.h $(SSL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) -I$(TCLOTR) -I$(SSL_SRC)/include -c $< -o $@
 
-# axcrypto: its C half here, its Rust half (crypto.rs) in $(FFI_A).
-$(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/axcrypto -c $< -o $@
+# tclcrypto: the push envelope and the hashcash, C over the same libcrypto.
+$(BUILD)/tclcrypto.o: $(TCLCRYPTO)/tclcrypto.c $(SSL_LIB) $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(SSL_SRC)/include -c $< -o $@
 
-$(BUILD)/tackystorage.o: $(ATCL)/tackystorage/tackystorage.c $(ATCL)/tackystorage/tackystorage.h $(ATCL)/another_tcl.h \
+$(BUILD)/tackystorage.o: $(EXT)/tackystorage/tackystorage.c $(EXT)/tackystorage/tackystorage.h $(EXT_COMMON)/another_tcl.h \
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
-$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/atcl_json.h $(ATCL)/another_tcl.h \
-                $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+# tackyxml: the XML boundary (tacky::xml::parse / write).
+$(BUILD)/tackyxml.o: $(EXT)/tackyxml/tackyxml.c $(EXT)/tackyxml/tackyxml.h $(EXT_COMMON)/atcl_json.h \
+                     $(EXT_COMMON)/another_tcl.h $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
+
+# tackyhttp: the builtin transfer backend's client (tacky::http::*), linked so
+# `package require tackyhttp` resolves; the worker's taco runs `-transfer none`.
+$(BUILD)/tackyhttp.o: $(EXT)/tackyhttp/tackyhttp.c $(EXT)/tackyhttp/tackyhttp.h $(EXT_COMMON)/atcl_json.h \
+                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 # tackycore: the core's frames (tacky::core), which connection.tcl drives.
-$(BUILD)/tackycore.o: $(ATCL)/tackycore/tackycore.c $(ATCL)/tackycore/tackycore.h $(ATCL)/atcl_json.h \
-                      $(ATCL)/another_tcl.h $(FFI)/include/tacky_core.h $(FFI)/include/another_xmpp_ffi.h \
+$(BUILD)/tackycore.o: $(EXT)/tackycore/tackycore.c $(EXT)/tackycore/tackycore.h $(EXT_COMMON)/atcl_json.h \
+                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_core.h $(FFI)/include/another_xmpp_ffi.h \
                       $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
