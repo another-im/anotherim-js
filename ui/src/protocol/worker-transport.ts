@@ -10,7 +10,7 @@ import type { Transport, TransportFiles } from './transport.js';
  *
  * The worker is `worker/web/tacky-worker.js` (copied to `dist/web/tacky/` by
  * `make web`), and the backend behind it
- * is `another-tacky/bin/tackyd-embed.tcl` -- the same entry point the Qt
+ * is `another-tacky/bin/tacky-embed.tcl` -- the same entry point the Qt
  * client's linked copy uses, sourced unchanged. The contract:
  *
  * - the worker posts `{type: 'ready'}` once the interpreter is up;

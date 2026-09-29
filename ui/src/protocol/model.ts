@@ -1,6 +1,6 @@
 /**
  * The row types the backend actually sends, transcribed from the `-types` and
- * `-schemas` tables of `another-tacky/lib/tackyd-json/tackyd-json.tcl`. That
+ * `-schemas` tables of `another-tacky/lib/tackywire/tackywire.tcl`. That
  * table is the wire contract: every field named there is typed, and every
  * field not named there arrives as a string.
  *
@@ -954,7 +954,7 @@ export type { ConnState };
  * `storage.status` -- a **bare string**, not an object.
  *
  * `storage.tcl`'s `status` method returns the store's state directly, and the
- * `tackyd-json` schema table has no entry for it, so it crosses as a JSON
+ * `tackywire` schema table has no entry for it, so it crosses as a JSON
  * string. Getting this wrong is quiet rather than loud: reading a `.state`
  * property off a string yields `undefined`, the gate opens, and the UI happily
  * writes into a store that is still locked.

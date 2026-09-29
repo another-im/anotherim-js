@@ -42,7 +42,7 @@ const elapsed = Date.now() - t0;
 result('after + vwait', rc === 0, `${elapsed}ms`);
 result('worker event loop kept running', beats >= 10, `${beats} interval ticks during vwait`);
 
-// Now the shape `tackyd_main` ends in, stopped by a message from the page.
+// Now the shape the daemon's `main` ends in, stopped by a message from the page.
 beats = 0;
 postMessage({ type: 'ready-for-stop' });
 const foreverRc = await callAsync('spike_forever');

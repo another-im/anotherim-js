@@ -2,7 +2,7 @@
  * Bytes across the JSON pipe.
  *
  * The transport carries strings, so a chunk of a data channel or a file's
- * contents read from the backend crosses as base64 (`tackyd-json.tcl`
+ * contents read from the backend crosses as base64 (`tackywire.tcl`
  * declares such fields `base64` and decodes them itself). These two are the
  * page's half, in the 32 KiB steps `String.fromCharCode` tolerates.
  */

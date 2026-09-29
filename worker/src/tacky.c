@@ -6,7 +6,7 @@
  * Tauri shell. Here the backend is Tcl 9 compiled to wasm, running in a Web
  * Worker, and the "pipe" to the client is `postMessage`.
  *
- * Nothing new is invented on the Tcl side. `another-tacky/bin/tackyd-embed.tcl`
+ * Nothing new is invented on the Tcl side. `another-tacky/bin/tacky-embed.tcl`
  * is sourced verbatim -- it is already the entry point for a host that carries
  * whole JSON messages across a native callback rather than over stdio, which is
  * exactly this situation. So the Tcl half of the browser backend is a file this
@@ -16,7 +16,7 @@
  *   JS -> Tcl   the page posts lenpipe frames; they are queued on the JS side,
  *               drained by the pump (see tclemnotify.c for why it must be
  *               pulled and not pushed), reassembled here, and each complete
- *               message is handed to `tackyd_dispatch` from a Tcl event.
+ *               message is handed to `::tacky::wire::dispatch` from a Tcl event.
  *   Tcl -> JS   `tacky_native_emit` is a C command; it frames its argument and
  *               hands it to JavaScript, which posts it to the page.
  *
@@ -99,7 +99,7 @@ static const struct {
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */
-#define EMBED_SCRIPT "/tcl/bin/tackyd-embed.tcl"
+#define EMBED_SCRIPT "/tcl/bin/tacky-embed.tcl"
 
 static Tcl_Interp *interp = NULL;
 
@@ -195,7 +195,7 @@ report(const char *fmt, ...)
 /* -- Tcl -> the page ----------------------------------------------------- */
 
 /*
- * `tacky_native_emit {json}`, the sink bin/tackyd-embed.tcl installs.
+ * `tacky_native_emit {json}`, the sink bin/tacky-embed.tcl installs.
  *
  * The length is in bytes of UTF-8, not characters, which is the one thing
  * about lenpipe that is easy to get wrong -- the Tcl and TypeScript readers
@@ -255,7 +255,7 @@ SyncCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
  * It has to be an event rather than a call: `Tcl_DoOneEvent` in blocking mode
  * does not return until it has processed something, and the pump runs from
  * inside it. Dispatching straight from the pump would re-enter the interpreter
- * from the notifier -- and `tackyd_dispatch` can reach `vwait`, so that is not
+ * from the notifier -- and `::tacky::wire::dispatch` can reach `vwait`, so that is not
  * a theoretical objection. The spike in src/spike.c found the same thing from
  * the other direction and left a note saying the real worker would do this.
  */
@@ -291,15 +291,15 @@ DispatchProc(Tcl_Event *evPtr, int flags)
         }
         return 1;
     }
-    objv[0] = Tcl_NewStringObj("tackyd_dispatch", -1);
+    objv[0] = Tcl_NewStringObj("::tacky::wire::dispatch", -1);
     objv[1] = Tcl_NewStringObj(ev->json, ev->len);
     Tcl_IncrRefCount(objv[0]);
     Tcl_IncrRefCount(objv[1]);
     /*
-     * A request that throws must not kill the worker. tackyd_dispatch already
+     * A request that throws must not kill the worker. ::tacky::wire::dispatch already
      * answers a token before it can throw, so anything arriving here is either
      * a malformed frame or a genuine bug; either way it belongs in bgerror,
-     * which lib/tackyd routed to jlog, and the next frame still gets served.
+     * which tackywire routed to jlog, and the next frame still gets served.
      */
     if (Tcl_EvalObjv(interp, 2, objv, TCL_EVAL_GLOBAL) != TCL_OK) {
         Tcl_BackgroundException(interp, TCL_ERROR);
@@ -521,19 +521,19 @@ tacky_start(const char *args)
         report("FAIL tacky_start before tacky_boot");
         return 1;
     }
-    script = Tcl_ObjPrintf("tackyd_embed_init %s", args);
+    script = Tcl_ObjPrintf("tacky_embed_init %s", args);
     Tcl_IncrRefCount(script);
     code = Tcl_EvalObjEx(interp, script, TCL_EVAL_GLOBAL);
     Tcl_DecrRefCount(script);
     if (code != TCL_OK) {
-        report("FAIL tackyd_embed_init: %s",
+        report("FAIL tacky_embed_init: %s",
             Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }
     /*
      * The persistence loop, and the durability receipt (LOCALSTORE.md §4).
      *
-     * Here rather than in `bin/tackyd-embed.tcl`, which this build uses
+     * Here rather than in `bin/tacky-embed.tcl`, which this build uses
      * unchanged: writing the filesystem back to IndexedDB is a browser's
      * problem and no other host has it. On Tcl's own timer, so it runs between
      * events with nothing in flight.
@@ -590,7 +590,7 @@ tacky_start(const char *args)
 
 /*
  * The main loop, and the whole reason src/tclemnotify.c exists: this is
- * `tackyd_main`'s `vwait forever` in a thread that is not allowed to block.
+ * the daemon's `main`'s `vwait forever` in a thread that is not allowed to block.
  * Asyncify unwinds the C stack inside it, so JavaScript keeps running and the
  * call must be made with `{async: true}`.
  *

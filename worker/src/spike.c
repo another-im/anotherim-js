@@ -117,7 +117,7 @@ SpikeMessageProc(Tcl_Event *evPtr, int flags)
  *
  * The spike understands one message, `stop`, because that is all it needs to
  * show the mechanism. The real worker will parse a lenpipe frame here and hand
- * it to `tackyd_dispatch` instead.
+ * it to `::tacky::wire::dispatch` instead.
  */
 static void
 SpikePump(void *clientData)
@@ -210,7 +210,7 @@ spike_after_vwait(int delayMs)
 }
 
 /*
- * `vwait forever` with an escape hatch, which is the shape `tackyd_main` has.
+ * `vwait forever` with an escape hatch, which is the shape the daemon's `main` has (examples/tackyd-json).
  *
  * Nothing in Tcl ever writes ::forever; the JS side calls `spike_stop` from a
  * timer, and the write reaches Tcl through the event queue. If this returns,

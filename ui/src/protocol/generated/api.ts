@@ -5837,7 +5837,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'setPin', args);
     }
 
-    /** The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tackyd-json schema entry, so it crosses as a JSON string. */
+    /** The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tackywire schema entry, so it crosses as a JSON string. */
     status<T = StorageStatus>(args: StorageStatusArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'status', args);
     }

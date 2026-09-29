@@ -195,7 +195,7 @@ TCLLIB_MODULES := snit json base64 sha1 control
 # The Tcl half of the browser backend, used verbatim: it is already the entry
 # point for a host that carries whole JSON messages across a native callback
 # rather than over stdio. src/tacky.c supplies the callback.
-EMBED_TCL := $(TACKY)/bin/tackyd-embed.tcl
+EMBED_TCL := $(TACKY)/bin/tacky-embed.tcl
 
 # Everything staged into the interpreter's filesystem, so the stamp below
 # rebuilds when the backend's scripts change rather than only when Tcl does.
@@ -327,8 +327,8 @@ toolchain:
 	    echo "    or name a toolchain that has it: WASM_CARGO=<cargo> WASM_RUSTC=<rustc>, or the same in the environment"; \
 	    echo "    as ANOTHER_IM_WASM_CARGO and ANOTHER_IM_WASM_RUSTC, which is how the build images say theirs"; \
 	    exit 1; }
-	@test -f $(TACKY)/bin/tackyd-embed.tcl || { \
-	    echo "another-tacky is not checked out at $(TACKY) (no bin/tackyd-embed.tcl)."; \
+	@test -f $(TACKY)/bin/tacky-embed.tcl || { \
+	    echo "another-tacky is not checked out at $(TACKY) (no bin/tacky-embed.tcl)."; \
 	    echo "    make -C .. deps                    # initialises the nested submodule (tacky) when the clone was not recursive"; \
 	    exit 1; }
 

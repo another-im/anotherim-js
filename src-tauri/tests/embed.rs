@@ -112,7 +112,7 @@ fn a_panicking_sink_does_not_unwind_into_c() {
 /// anything else, so the shape of that reply is load-bearing.
 ///
 /// It is a **bare JSON string**, not an object: `storage.tcl`'s `status`
-/// returns the state directly and the `tackyd-json` schema table gives it no
+/// returns the state directly and the `tackywire` schema table gives it no
 /// shape. The web client got this wrong first time round -- it read a `.state`
 /// property, which is `undefined` on a string, so the gate opened on a store
 /// that might still have been locked. Hence this test rather than a comment.

@@ -55,7 +55,7 @@ check('the timer actually waited', elapsed >= 250 && elapsed < 2000, `${elapsed}
 // loop kept running. Zero would mean the thread was blocked.
 check('JS kept running during vwait', ticks >= 10, `${ticks} timer ticks while Tcl waited`);
 
-// 4. `vwait forever`, the shape tackyd_main ends in, left by a message from JS.
+// 4. `vwait forever`, the shape the daemon's main ends in, left by a message from JS.
 //
 // The message goes on a queue rather than through a ccall. JS cannot call into
 // the interpreter while it is suspended in Asyncify, so a direct call from

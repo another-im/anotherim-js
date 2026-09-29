@@ -468,7 +468,7 @@ worker/                 the browser backend
   src/spike.c           the event-loop exit test's C half
   src/tclboot.c         the same interpreter, with its script library, for
                         the tests to poke at
-  src/tacky.c           the backend itself: boots tackyd-embed.tcl behind
+  src/tacky.c           the backend itself: boots tacky-embed.tcl behind
                         three globals
   tcl/stubs/            the place for refusing stubs, empty now (acurl left in 0.16, tclwuffs 2026-09-29)
   js/                   fsync and pthread_kill shims for emcc
@@ -594,7 +594,7 @@ inspection.
    share sends none, because SIMS sits outside the encryption (README.md
    §10.35).
 9. **The host.** **Done 2026-09-18.** `worker/src/tacky.c` boots the
-   interpreter, sources `another-tacky/bin/tackyd-embed.tcl` verbatim, and
+   interpreter, sources `another-tacky/bin/tacky-embed.tcl` verbatim, and
    carries lenpipe frames to the page over `postMessage`; `make web` copies the
    worker (`worker/web/tacky-worker.js`) and the Emscripten output into
    `dist/web/tacky/`, after vite has run, so the desktop bundle never carries
