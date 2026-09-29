@@ -286,8 +286,8 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(EXT_COMMON) -I$(EXT)/tackykeyring -I$(EXT)/tackyxml -I$(EXT)/tackyhttp -I$(EXT)/tackycore
-EXT_OBJS := $(BUILD)/tackykeyring.o $(BUILD)/tackyxml.o $(BUILD)/tackyhttp.o $(BUILD)/tackycore.o \
+EXT_INCLUDES := -I$(EXT_COMMON) -I$(EXT)/tackykeyring -I$(EXT)/tackyxml -I$(EXT)/tackycore
+EXT_OBJS := $(BUILD)/tackykeyring.o $(BUILD)/tackyxml.o $(BUILD)/tackycore.o \
             $(BUILD)/tackyomemo.o $(BUILD)/tclcrypto.o $(BUILD)/tclotr.o $(BUILD)/otr.o
 # Everything tackyomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
@@ -514,12 +514,6 @@ $(BUILD)/tackykeyring.o: $(EXT)/tackykeyring/tackykeyring.c $(EXT)/tackykeyring/
 # tackyxml: the XML boundary (tacky::xml::parse / write).
 $(BUILD)/tackyxml.o: $(EXT)/tackyxml/tackyxml.c $(EXT)/tackyxml/tackyxml.h $(EXT_COMMON)/atcl_json.h \
                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
-
-# tackyhttp: the builtin transfer backend's client (tacky::http::*), linked so
-# `package require tackyhttp` resolves; the worker's taco runs `-transfer none`.
-$(BUILD)/tackyhttp.o: $(EXT)/tackyhttp/tackyhttp.c $(EXT)/tackyhttp/tackyhttp.h $(EXT_COMMON)/atcl_json.h \
-                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 # tackycore: the core's frames (tacky::core), which connection.tcl drives.

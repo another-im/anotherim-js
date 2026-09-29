@@ -39,7 +39,7 @@
  * The extensions this build has, linked in rather than loaded -- see
  * tclboot.c, which says why at length. `tackycore` is the core, whose XMPP
  * accounts run the browser driver woken by the page's WebSocket callbacks;
- * `tackyxml` the XML boundary, `tackyhttp` the transfer client; `sqlite3` is
+ * `tackyxml` the XML boundary; `sqlite3` is
  * the store -- the sqlite3 Tcl package from the same amalgamation the desktop
  * builds, without the codec (LOCALSTORE.md §2) -- and `tackykeyring` the
  * keyring file beside it, the storage side's one Rust-backed extension.
@@ -47,7 +47,6 @@
 extern int Sqlite3_Init(Tcl_Interp *);
 extern int Tackykeyring_Init(Tcl_Interp *);
 extern int Tackyxml_Init(Tcl_Interp *);
-extern int Tackyhttp_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tclotr_Init(Tcl_Interp *);
@@ -68,11 +67,6 @@ static const struct {
     { "tackykeyring", Tackykeyring_Init },
     /* The XML boundary (tacky::xml::parse / write). */
     { "tackyxml", Tackyxml_Init },
-    /*
-     * The builtin transfer backend's client (tacky::http::*). transfer.tcl
-     * requires it at load; the page moves the bytes here (-transfer none).
-     */
-    { "tackyhttp", Tackyhttp_Init },
     /*
      * The core: every XMPP session is an account on a tacky::core handle
      * (lib/taco/modules/connection.tcl), over the browser driver here.

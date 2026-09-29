@@ -39,7 +39,6 @@
 extern int Sqlite3_Init(Tcl_Interp *);
 extern int Tackykeyring_Init(Tcl_Interp *);
 extern int Tackyxml_Init(Tcl_Interp *);
-extern int Tackyhttp_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tclotr_Init(Tcl_Interp *);
@@ -58,11 +57,6 @@ static const struct {
     { "tackykeyring", Tackykeyring_Init },
     /* The XML boundary (tacky::xml::parse / write). */
     { "tackyxml", Tackyxml_Init },
-    /*
-     * The builtin transfer backend's client (tacky::http::*). transfer.tcl
-     * requires it at load; the page moves the bytes here (-transfer none).
-     */
-    { "tackyhttp", Tackyhttp_Init },
     /*
      * The core: every XMPP session is an account on a tacky::core handle
      * (lib/taco/modules/connection.tcl), over the browser driver here.

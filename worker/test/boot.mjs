@@ -182,9 +182,19 @@ check(
  * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto and tclotr.
  * sqlite3 answered above with the amalgamation's version.
  */
-for (const pkg of ['tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
+for (const pkg of ['tackykeyring', 'tackyxml', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
     check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === 'ok 0.1', log.at(-1));
 }
+
+/*
+ * tackyhttp is Tcl since 2026-09-29 (another-tacky's lib/tackyhttp, staged
+ * under /tcl/tacky), not a linked-in extension: transfer.tcl's `package
+ * require tackyhttp` resolves to its 0.2 from source. Its https would load
+ * tackytls, which the worker does not have and never needs: the page moves
+ * the bytes (-transfer none), so nothing here asks for it.
+ */
+check('tackyhttp is the Tcl package', evalTcl('package require tackyhttp') === 'ok 0.2', log.at(-1));
+check('and brings no tackytls with it', evalTcl('package provide tackytls') === 'ok ', log.at(-1));
 
 /*
  * tclcrypto, compiled in: the registration hashcash (mod_registry_pow) is
@@ -215,7 +225,7 @@ for (const pkg of ['tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyo
  * hosts' job), so it no longer appears here; the a/v extensions were
  * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
+const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'tacky::storage', 'taco']) {

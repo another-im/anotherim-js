@@ -553,8 +553,11 @@ inspection.
    and taco's own scripts followed (`worker/src/tclboot.c`, `make -C worker
    test-boot`), and stage 9 put the backend itself behind the pipe.
 6. **Extensions for wasm.** `sqlite3`, `tackykeyring`, `tackyxml`,
-   `tackyhttp`, `tackycore`, `tackyomemo`, `tclotr` and `tclcrypto` (`aps`,
-   `axs`, `aomemo` and `axcrypto` until 2026-09-29) are built and driven --
+   `tackycore`, `tackyomemo`, `tclotr` and `tclcrypto` (`aps`,
+   `axs`, `aomemo` and `axcrypto` until 2026-09-29) are built and driven
+   (`tackyhttp` was one of them until 2026-09-29; it is Tcl now, from
+   another-tacky's lib/, and the worker never loads the `tackytls` under
+   its https: the page moves the bytes, `-transfer none`) --
    `tclcrypto` so the registration hashcash (XEP-0158,
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
    `acurl` and `tclwuffs` were refusing stubs in `worker/tcl/stubs`; acurl left
