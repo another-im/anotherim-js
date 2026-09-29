@@ -132,6 +132,23 @@ const failed = await until((f) => f[0] === 'error' && f[1] === 3);
 check('an unknown method answers with an error, not silence', failed !== null, JSON.stringify(failed));
 
 /*
+ * A lone surrogate (review 2026-09-29, L11). The page can send "\ud800" --
+ * JSON.stringify escapes it, the Tcl parser makes it the character -- and
+ * the error echoes the name back. Tcl keeps the character as ED A0 80, which
+ * the page's decoder reads as three U+FFFD: nine bytes where a header that
+ * counted Tcl's bytes said three, and the reader misframes everything after.
+ * Every frame's header has to be the byte length of what the page decodes.
+ */
+send(['account', 'no_such_\ud800', {}, 8]);
+const lone = await until((f) => f[0] === 'error' && f[1] === 8);
+check('a lone surrogate echoed back arrives as a frame', lone !== null, JSON.stringify(lone));
+const misframed = frames.filter((text) => {
+    const nl = text.indexOf('\n');
+    return Number(text.slice(0, nl)) !== encoder.encode(text.slice(nl + 1)).length;
+});
+check('every frame\'s length is the byte length the page reads', misframed.length === 0, misframed.slice(0, 1).join(''));
+
+/*
  * Framing, on purpose. The page posts whole frames, but nothing in the
  * contract promises one frame per message: the reader in src/tacky.c
  * reassembles across chunk boundaries, and this is the only place that is

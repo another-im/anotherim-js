@@ -195,6 +195,14 @@ report(const char *fmt, ...)
  * about lenpipe that is easy to get wrong -- the Tcl and TypeScript readers
  * both count bytes, and a body with one non-ASCII character in it is where a
  * character count starts silently truncating.
+ *
+ * And the bytes are real UTF-8, not Tcl's own form of it: a string can hold a
+ * lone surrogate (a page's "\ud800", which the JSON parser turns into the
+ * character), and Tcl keeps it as the three bytes ED A0 80, which no UTF-8
+ * decoder accepts -- the page's TextDecoder reads them as three U+FFFD, nine
+ * bytes where the header said three, and the frames after it are misread for
+ * good (review 2026-09-29, L11). Converted with the replace profile, the
+ * surrogate is one U+FFFD on both sides of the count.
  */
 static int
 EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
@@ -204,13 +212,25 @@ EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
     char header[24];
     int headerLen;
     char *frame;
+    Tcl_DString utf8;
+    static Tcl_Encoding encoding = NULL;
 
     (void)clientData;
     if (objc != 2) {
         Tcl_WrongNumArgs(ip, 1, objv, "json");
         return TCL_ERROR;
     }
+    if (encoding == NULL) {
+        encoding = Tcl_GetEncoding(NULL, "utf-8");
+    }
     json = Tcl_GetStringFromObj(objv[1], &len);
+    Tcl_DStringInit(&utf8);
+    if (encoding != NULL) {
+        (void)Tcl_UtfToExternalDStringEx(NULL, encoding, json, len,
+                TCL_ENCODING_PROFILE_REPLACE, &utf8, NULL);
+        json = Tcl_DStringValue(&utf8);
+        len = Tcl_DStringLength(&utf8);
+    }
     headerLen = snprintf(header, sizeof(header), "%" TCL_SIZE_MODIFIER "d\n", len);
     frame = (char *)Tcl_Alloc((size_t)headerLen + (size_t)len + 1);
     memcpy(frame, header, (size_t)headerLen);
@@ -218,6 +238,7 @@ EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
     frame[(size_t)headerLen + (size_t)len] = '\0';
     tacky_post(frame);
     Tcl_Free(frame);
+    Tcl_DStringFree(&utf8);
     return TCL_OK;
 }
 
