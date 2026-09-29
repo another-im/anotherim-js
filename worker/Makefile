@@ -91,7 +91,8 @@ WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
 RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/tacky-storage/src \
-                          $(TACKY)/another-xmpp-session/src -name '*.rs' 2>/dev/null)
+                          $(TACKY)/another-xmpp-session/src $(TACKY)/tacky-core/src -name '*.rs' 2>/dev/null) \
+             $(TACKY)/tacky-core/Cargo.toml
 # The fake peer's manifest names the session crate by a path, and there are
 # two layouts to name it in (the checkout beside this repository, or its
 # nested submodule), so the manifest cargo builds is written into build/peer
@@ -229,8 +230,8 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/tackystorage -I$(ATCL)/axs
-EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/axs.o $(BUILD)/tackyomemo.o $(BUILD)/axcrypto.o \
+EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/tackystorage -I$(ATCL)/axs -I$(ATCL)/tackycore
+EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/axs.o $(BUILD)/tackycore.o $(BUILD)/tackyomemo.o $(BUILD)/axcrypto.o \
             $(BUILD)/aotr.o $(BUILD)/otr.o
 # Everything tackyomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
@@ -433,8 +434,14 @@ $(BUILD)/tackystorage.o: $(ATCL)/tackystorage/tackystorage.c $(ATCL)/tackystorag
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
-$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/tackystorage/tackystorage.h $(ATCL)/another_tcl.h \
+$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/atcl_json.h $(ATCL)/another_tcl.h \
                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
+
+# tackycore: the core's frames (tacky::core), which connection.tcl drives.
+$(BUILD)/tackycore.o: $(ATCL)/tackycore/tackycore.c $(ATCL)/tackycore/tackycore.h $(ATCL)/atcl_json.h \
+                      $(ATCL)/another_tcl.h $(FFI)/include/tacky_core.h $(FFI)/include/another_xmpp_ffi.h \
+                      $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 ## rust: the FFI archive for wasm (storage half only, plain SQLite)

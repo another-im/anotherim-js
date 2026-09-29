@@ -1,10 +1,12 @@
 /*
  * The one that matters: does the browser build actually connect?
  *
- * Everything below `axs::connect` here is real -- SCRAM-SHA-256 over a real
- * WebSocket, a real resource bind, real XEP-0198 -- and all of it runs inside
- * the wasm module: Tcl's event loop, the session driver in
- * another-xmpp-session/src/browser, and SQLite underneath the ack gate.
+ * Everything below `tacky::session::connect` here is real -- SCRAM-SHA-256
+ * over a real WebSocket, a real resource bind, real XEP-0198 -- and all of it
+ * runs inside the wasm module: Tcl's event loop, the core (tacky-core, an
+ * XMPP account on a tacky::core handle, the way connection.tcl holds one),
+ * the session driver in another-xmpp-session/src/browser under it, and
+ * SQLite underneath the ack gate.
  *
  * The peer is another-xmpp-session's own `FakePeer`, spawned by this test on
  * loopback (ROBOTS.md 8: never an installed server). It is the same peer the
@@ -70,11 +72,11 @@ check('package require taco', (await evalTcl('package require taco')).startsWith
 
 /*
  * The session, driven directly rather than through `taco_type`: this is a test
- * of the connection layer, and going through the whole client would mean a
- * failure anywhere in 39,000 lines of Tcl reported as "did not connect".
+ * of the connection layer (tacky::session, the commands conn calls), and
+ * going through the whole client would mean a failure anywhere in 39,000
+ * lines of Tcl reported as "did not connect".
  */
 const script = `
-    package require axs
     set ::events {}
     set ::done ""
 
@@ -91,10 +93,10 @@ const script = `
     # is the rule the whole storage layer exists for; without it the ack path
     # under test is a different one.
     set ::store [tacky::storage::ephemeral]
-    set ::h [axs::open -command onev -store $::store]
-    axs::configure $::h -domain example.test -url ${url} \\
+    set ::h [tacky::session::open -command onev -store $::store]
+    tacky::session::configure $::h -domain example.test -url ${url} \\
         -username me -password secret -resource browser
-    axs::connect $::h
+    tacky::session::connect $::h
 
     after 20000 {if {$::done eq ""} {set ::done timeout}}
     vwait ::done
@@ -113,7 +115,7 @@ const jid = await evalTcl(
 );
 check('it bound the JID we asked for', jid === 'ok me@example.test/browser', jid);
 
-const status = await evalTcl('axs::status $::h');
+const status = await evalTcl('tacky::session::status $::h');
 check('status says connected and ready', /state connected/.test(status) && /ready 1/.test(status), status);
 check('the stream is managed (XEP-0198)', /sm_enabled 1/.test(status), status);
 
@@ -127,18 +129,18 @@ check('the stream is managed (XEP-0198)', /sm_enabled 1/.test(status), status);
 // ({tag message ns {} attrs {id 12} body {} tail {} children {}}), not a list
 // of pairs -- the list-of-pairs form is the JSON one, a layer further down.
 const sent = await evalTcl(`
-    axs::send $::h [dict create tag message ns jabber:client \
+    tacky::session::send $::h [dict create tag message ns jabber:client \
         attrs {to you@example.test type chat id m1} body {} tail {} \
         children [list [dict create tag body ns jabber:client attrs {} \
             body hello tail {} children {}]]]
 `);
-check('axs::send was accepted', sent.startsWith('ok '), sent);
+check('the send was accepted', sent.startsWith('ok '), sent);
 // Let the peer answer <r/> with <a/>; the runner clears the unacked queue then.
 const drained = await evalTcl(`
     set ::done ""
     after 3000 {set ::done tick}
     vwait ::done
-    dict get [axs::status $::h] unacked
+    dict get [tacky::session::status $::h] unacked
 `);
 check('the sent stanza was acknowledged', drained === 'ok 0', drained);
 
@@ -149,7 +151,7 @@ const got = seen.find((l) => l.startsWith('stanza ') && l.includes('hello'));
 check('the peer received the message', Boolean(got), seen.join(' | '));
 if (got) console.log(`  peer saw: ${got.slice(7)}`);
 
-await evalTcl('axs::close $::h; axs::destroy $::h; tacky::storage::close $::store');
+await evalTcl('tacky::session::close $::h; tacky::session::destroy $::h; tacky::storage::close $::store');
 
 peer.stdin.end();
 peer.kill();

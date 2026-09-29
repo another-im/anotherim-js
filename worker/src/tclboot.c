@@ -35,6 +35,7 @@
  */
 extern int Tackystorage_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
+extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Aotr_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
@@ -45,6 +46,11 @@ static const struct {
 } EXTENSIONS[] = {
     { "tackystorage", Tackystorage_Init },
     { "axs", Axs_Init },
+    /*
+     * The core: every XMPP session is an account on a tacky::core handle
+     * (lib/taco/modules/connection.tcl), over the browser driver here.
+     */
+    { "tackycore", Tackycore_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an
      * answer for WebRTC and for HTTP and none at all for a double ratchet --

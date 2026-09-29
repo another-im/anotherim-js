@@ -149,7 +149,7 @@ check('aotr is the real extension, not the stand-in', evalTcl('package require a
  *
  * `axcrypto` is compiled in now (checked above), for the hashcash.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'axs', 'acurl', 'axcrypto', 'Thread'];
+const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'axs', 'tackycore', 'acurl', 'axcrypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'apstore', 'taco']) {
