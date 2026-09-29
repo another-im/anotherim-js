@@ -1620,18 +1620,24 @@ export type MamMetadataArgs = {
 export type MamQueryArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Page backwards from this stamp (microseconds). */
-    before?: TimestampUs;
+    /** Page forwards from this archive id (RSM <after/>). */
+    after?: string;
+    /** Page backwards from this archive id (RSM <before/>); empty asks for the last page. */
+    before?: string;
+    /** The latest stamp to query up to (XEP-0082). */
+    end?: string;
     /** The archive form field that carries the text. */
     'field-var'?: string;
     /** Full-text search terms. */
     fulltext?: string;
-    /** The earliest stamp to query from. */
-    start: string;
+    /** The page size (RSM <max/>). */
+    max?: number;
+    /** The earliest stamp to query from (XEP-0082). */
+    start?: string;
     /** The JID the call is addressed to. */
     to?: Jid;
     /** The JID to query the archive for. */
-    with: string;
+    with?: string;
 };
 
 export type MatrixChatArgs = {
@@ -3470,6 +3476,8 @@ export type MessageCatchupDoneEvent = {
     acc: Jid;
     count?: number;
     jid?: Jid;
+    /** Why the walk ended short of the server's `complete` (`repeating-last`, `page-cap`); absent on a normal end. */
+    reason?: string;
 };
 
 /** A chat's catch-up started. */
