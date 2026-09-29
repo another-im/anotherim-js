@@ -16,6 +16,7 @@ import { welcomePhase } from './welcome.js';
 import './add-account.js';
 import './app-lock.js';
 import './backend-notice.js';
+import './certificate-prompt.js';
 import './connection-notice.js';
 import './pane-divider.js';
 import './storage-gate.js';
@@ -261,6 +262,7 @@ export class AimAppShell extends LitElement {
             <aim-overlays .store=${this.store}></aim-overlays>
             <aim-call-host .store=${this.store}></aim-call-host>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
+            <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
             <aim-app-lock .store=${this.store}></aim-app-lock>
         `;

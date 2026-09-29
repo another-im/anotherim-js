@@ -185,6 +185,27 @@ export interface CapsSoftwareVersionReply {
     error?: boolean;
 }
 
+/** What `account trust_certificate` answers: the host and the fingerprint as stored. */
+export interface CertificatePin {
+    host: string;
+    sha256: string;
+}
+
+/** One host's entry in `account certificates`: the pin and/or the exception the user accepted. */
+export interface CertificateTrust {
+    /** The exception has ended. */
+    expired: boolean;
+    host: string;
+    /** The end of the exception, 0 when there is none. */
+    ignore_until: TimestampS;
+    /** When the exception was taken, 0 when there is none. */
+    ignored_at: TimestampS;
+    /** The pinned leaf's SHA-256 (AB:CD:...), empty when none is pinned. */
+    sha256: string;
+    /** When it was pinned, 0 when not. */
+    trusted_at: TimestampS;
+}
+
 /** One chat list row. Other fields may arrive, as strings. */
 export interface ChatEntry {
     acc?: string;
@@ -674,6 +695,11 @@ export type AccountAddFromUriArgs = {
     uri: string;
 };
 
+export type AccountCertificatesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type AccountChangePasswordArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -701,6 +727,13 @@ export type AccountGetArgs = {
     acc: Jid;
     /** One column to answer instead of the whole row. */
     field?: string;
+};
+
+export type AccountIgnoreCertificateErrorsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
+    host: string;
 };
 
 export type AccountLinkDeviceArgs = {
@@ -743,9 +776,25 @@ export type AccountSetArgs = {
     websocket_url?: string;
 };
 
+export type AccountTrustCertificateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
+    host: string;
+    /** The leaf's SHA-256 as the event gave it (hex, colons and case optional). */
+    sha256: string;
+};
+
 export type AccountUnregisterArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type AccountUntrustCertificateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
+    host: string;
 };
 
 export type AccountUserAgentIdArgs = {
@@ -3022,6 +3071,36 @@ export type AccountAddedEvent = {
     acc?: Jid;
 };
 
+/** A connection of the account refused the server's certificate (unknown issuer or self-signed, expired or not yet valid, a name it does not carry); the connect failed as before, and `trust_certificate` or `ignore_certificate_errors` is the user's answer. */
+export type AccountCertificateUntrustedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** A pin for this host existed and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. */
+    changed: boolean;
+    /** The TLS library's own words for the failure. */
+    detail?: string;
+    /** An ignore_certificate_errors exception for this host existed and has ended. */
+    exception_ended?: boolean;
+    /** The name the certificate was checked against: what trust_certificate and ignore_certificate_errors take. */
+    host: string;
+    /** The leaf's issuer, the same way. */
+    issuer?: string;
+    /** notAfter, seconds since the epoch (0 when unknown). */
+    not_after?: TimestampS;
+    /** notBefore, seconds since the epoch (0 when unknown). */
+    not_before?: TimestampS;
+    /** The pinned fingerprint when `changed`, else empty. */
+    previous_sha256?: string;
+    /** `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`. */
+    reason: string;
+    /** The leaf certificate's SHA-256, upper-case hex, colon-separated. */
+    sha256: string;
+    /** `xmpp` (the account's connection) or `https` (one of its HTTP transfers). */
+    source: string;
+    /** The leaf's subject, `CN=..., O=...`; empty when it could not be read. */
+    subject?: string;
+};
+
 /** An account was disabled. */
 export type AccountDisabledEvent = {
     acc?: Jid;
@@ -3956,6 +4035,7 @@ export type VideoPreferredCameraEvent = {
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
 export interface TackyEvents {
     'account.Added': AccountAddedEvent;
+    'account.CertificateUntrusted': AccountCertificateUntrustedEvent;
     'account.Disabled': AccountDisabledEvent;
     'account.Enabled': AccountEnabledEvent;
     'account.Removed': AccountRemovedEvent;
@@ -4093,6 +4173,11 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'addFromUri', args);
     }
 
+    /** The certificates the user accepted for the account although they do not verify: one entry per host, its pin and/or its exception. */
+    certificates<T = CertificateTrust[]>(args: AccountCertificatesArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'certificates', args);
+    }
+
     /** Change the account's password at the server (XEP-0077). */
     changePassword<T = string>(args: AccountChangePasswordArgs): Promise<T> {
         return this.#backend.request<T>('account', 'changePassword', args);
@@ -4118,6 +4203,11 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'get', args);
     }
 
+    /** Accept any certificate on the host that fails verification for seven days, answering the end (seconds since the epoch); an enabled account reconnects. A pin held for the host stays, so a changed certificate is flagged again once the week is over. After the end the next connect fails and `<CertificateUntrusted>` comes again with exception_ended. The browser build cannot honour it. */
+    ignore_certificate_errors<T = TimestampS>(args: AccountIgnoreCertificateErrorsArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'ignore_certificate_errors', args);
+    }
+
     /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. */
     linkDevice<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'linkDevice', args);
@@ -4138,9 +4228,19 @@ export class AccountWire {
         this.#backend.notify('account', 'set', args);
     }
 
+    /** Pin the exact certificate a `<CertificateUntrusted>` named for its host, until removed; an exception held there ends, and an enabled account reconnects. Only that certificate is accepted on the host, whatever the verification said of it (issuer, expiry, name); the TLS handshake's signature is still checked. The browser build cannot honour it: the page's TLS is the browser's. */
+    trust_certificate<T = CertificatePin>(args: AccountTrustCertificateArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'trust_certificate', args);
+    }
+
     /** Remove the account at the server (XEP-0077). */
     unregister<T = string>(args: AccountUnregisterArgs): Promise<T> {
         return this.#backend.request<T>('account', 'unregister', args);
+    }
+
+    /** Forget the pin and the exception for the host: its next certificate is judged as any other. No reconnect. */
+    untrust_certificate<T = string>(args: AccountUntrustCertificateArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'untrust_certificate', args);
     }
 
     /** This device's XEP-0388 user-agent id for the account, made once and kept. */
@@ -5951,6 +6051,10 @@ export class AccountTell {
         this.#backend.notify('account', 'addFromUri', args);
     }
 
+    certificates(args: AccountCertificatesArgs): void {
+        this.#backend.notify('account', 'certificates', args);
+    }
+
     changePassword(args: AccountChangePasswordArgs): void {
         this.#backend.notify('account', 'changePassword', args);
     }
@@ -5971,6 +6075,10 @@ export class AccountTell {
         this.#backend.notify('account', 'get', args);
     }
 
+    ignore_certificate_errors(args: AccountIgnoreCertificateErrorsArgs): void {
+        this.#backend.notify('account', 'ignore_certificate_errors', args);
+    }
+
     linkDevice(args: AccountLinkDeviceArgs): void {
         this.#backend.notify('account', 'linkDevice', args);
     }
@@ -5987,8 +6095,16 @@ export class AccountTell {
         this.#backend.notify('account', 'set', args);
     }
 
+    trust_certificate(args: AccountTrustCertificateArgs): void {
+        this.#backend.notify('account', 'trust_certificate', args);
+    }
+
     unregister(args: AccountUnregisterArgs): void {
         this.#backend.notify('account', 'unregister', args);
+    }
+
+    untrust_certificate(args: AccountUntrustCertificateArgs): void {
+        this.#backend.notify('account', 'untrust_certificate', args);
     }
 
     userAgentId(args: AccountUserAgentIdArgs): void {
@@ -7675,16 +7791,20 @@ export class TackyWire {
 export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.add': 'notify',
     'account.addFromUri': 'request',
+    'account.certificates': 'request',
     'account.changePassword': 'request',
     'account.disable': 'notify',
     'account.enable': 'notify',
     'account.exists': 'request',
     'account.get': 'request',
+    'account.ignore_certificate_errors': 'request',
     'account.linkDevice': 'request',
     'account.list': 'request',
     'account.remove': 'notify',
     'account.set': 'notify',
+    'account.trust_certificate': 'request',
     'account.unregister': 'request',
+    'account.untrust_certificate': 'request',
     'account.userAgentId': 'request',
     'adhoc.execute': 'request',
     'adhoc.list': 'request',

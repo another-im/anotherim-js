@@ -382,6 +382,29 @@ obey the same level as everything else -- so the Diagnostics card's "Log
 level" and "Write a log file" switches turn them on from inside a running
 window too, with the file's path shown on the card.
 
+### A certificate that does not verify: the shells ask, the browser tab cannot
+
+When an account's server presents a certificate that does not verify
+(self-signed or from an unknown issuer, expired or not yet valid, for another
+name), the backend fails the connect as before and says `account
+<CertificateUntrusted>` with the server, the reason, the leaf's SHA-256 and
+its validity (another-tacky's account.tcl, CERTPIN). The page asks
+(`views/certificate-prompt.ts`): "Trust this certificate" pins exactly that
+one for that server until it is removed, "Ignore for 7 days" accepts any
+failing certificate there for a week, and a certificate that changed under
+a pin is announced as a possible attack before anything else. Account
+settings lists what is held, each removable. The TLS handshake's own
+signature is checked either way.
+
+That is the Tauri shells, which run native Tacky and its own TLS. In a
+browser tab it cannot be done: the page's WebSocket and fetches are the
+browser's, which checks the certificate itself and neither shows it to the
+page nor takes an answer about it, and the wasm backend drops any
+overrides it is given. The event never comes there, and the account
+settings card says instead that the certificate is accepted in the browser
+(open the server's address in a tab) or in the desktop or Android app
+(`state/certificates.ts`'s `certificatesByBrowser`).
+
 ### The webview reaches `https:` for media, and nothing else new
 
 `src-tauri/tauri.conf.json`'s `connect-src` lists `https:`, which it did not

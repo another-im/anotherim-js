@@ -208,7 +208,7 @@ describe('the account settings sheet', () => {
         await backend.stop();
     });
 
-    it('is one column of cards: profile, account, encryption, link a device, the danger zone', async () => {
+    it('is one column of cards: profile, account, encryption, certificates, link a device, the danger zone', async () => {
         const { backend, store, overlays } = await opened();
         accountsState(store);
         store.ui.open('account-settings', { acc: ACCOUNT });
@@ -219,6 +219,7 @@ describe('the account settings sheet', () => {
             'Profile',
             'Account',
             'Encryption',
+            'Certificates',
             'Link a device',
             'Danger zone',
         ]);
