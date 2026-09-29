@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { t } from '../i18n/index.js';
 
 /** How long an advisory notice stands, as `BackendNotice.qml`'s timer. */
 export const NOTICE_MS = 6000;
@@ -21,16 +22,23 @@ export class BackendNotices extends Observable {
             const message = typeof args.message === 'string' ? args.message : '';
             if (message) this.report(message);
         });
+        // A backend that went away stays said until tapped away: nothing
+        // will answer again until the page is reloaded (review 2026-09-29, M8).
+        const closed = (reason: string) => this.report(t('The backend stopped: {reason}', { reason }), true);
+        store.backend.onClosed(closed);
+        const already = store.backend.closedReason;
+        if (already !== null) closed(already);
     }
 
     get message(): string {
         return this.#message;
     }
 
-    report(message: string): void {
+    /** Show `message`; for `NOTICE_MS`, or until dismissed when `sticky`. */
+    report(message: string, sticky = false): void {
         clearTimeout(this.#timer);
         this.#message = message;
-        this.#timer = setTimeout(() => this.dismiss(), NOTICE_MS);
+        this.#timer = sticky ? undefined : setTimeout(() => this.dismiss(), NOTICE_MS);
         this.changed();
     }
 

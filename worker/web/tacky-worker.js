@@ -99,6 +99,19 @@ function onFile(msg) {
             case 'scratch':
                 reply.path = `${XFER}/${++fileSeq}-${name}`;
                 break;
+            case 'drop': {
+                // What `put` left, once the backend is done with it: a
+                // restore's copy is the whole backup, and MEMFS holds it
+                // until a reload otherwise (review 2026-09-29, M7).
+                const path = String(msg.path ?? '');
+                if (!path.startsWith(`${XFER}/`)) throw new Error('not a transfer path');
+                try {
+                    fs.unlink(path);
+                } catch {
+                    // Already gone is what was asked for.
+                }
+                break;
+            }
             case 'take': {
                 const path = String(msg.path ?? '');
                 if (!path.startsWith(`${XFER}/`)) throw new Error('not a transfer path');

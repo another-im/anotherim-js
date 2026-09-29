@@ -63,8 +63,10 @@ export interface SsoHost {
     /**
      * Get ready to be called back and say at which URI. The loopback host
      * binds its port here, which is why the URI is not known before.
+     * `broker` is the one this sign-in goes to: the loopback host's shell
+     * posts the token exchange to its `/v1/token` and nowhere else.
      */
-    prepare(state: string): Promise<string>;
+    prepare(state: string, broker: string): Promise<string>;
     /**
      * Send the person to `url`. Resolves with the URL the browser came back
      * to, or null when the answer will arrive some other way -- the redirect
@@ -252,8 +254,8 @@ export function loopbackHost(load: () => Promise<Invoke> = tauriInvoke): SsoHost
     let loaded: Promise<Invoke> | null = null;
     const invoke = () => (loaded ??= load());
     return {
-        async prepare(state) {
-            return (await invoke())<string>('sso_listen', { state });
+        async prepare(state, broker) {
+            return (await invoke())<string>('sso_listen', { state, broker });
         },
         async open(url) {
             const i = await invoke();
@@ -457,7 +459,7 @@ export class SsoLogin extends Observable {
         const verifier = randomUrlSafe(32);
         let redirectUri: string;
         try {
-            redirectUri = await this.#host.prepare(state);
+            redirectUri = await this.#host.prepare(state, this.#broker);
         } catch {
             if (run === this.#run) this.#fail(t('Could not open a local port for the browser to come back to.'));
             return;

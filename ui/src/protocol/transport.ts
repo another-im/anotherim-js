@@ -11,8 +11,14 @@ import type { InboundFrame, OutboundFrame } from './frames.js';
  * belongs to `another-xmpp-session` behind the worker.
  */
 export interface Transport {
-    /** Called by `Backend` once, before anything is sent. */
-    start(onFrame: (frame: InboundFrame) => void): Promise<void>;
+    /**
+     * Called by `Backend` once, before anything is sent. `onClosed` is for a
+     * backend that goes away after `start` resolved -- a worker's `fatal`,
+     * its `error`, framing that can no longer be trusted: nothing more will
+     * arrive, and the page must stop waiting (review 2026-09-29, M8). A
+     * failure before that rejects `start` instead.
+     */
+    start(onFrame: (frame: InboundFrame) => void, onClosed?: (reason: string) => void): Promise<void>;
 
     /** Deliver one frame. Must not throw for a backend that is merely busy. */
     send(frame: OutboundFrame): void;
@@ -45,6 +51,14 @@ export interface TransportFiles {
     scratch(name: string): Promise<string>;
     /** The bytes the backend left at `path`, which is removed. */
     take(path: string): Promise<Uint8Array>;
+    /**
+     * Remove what `put` left at `path`, once the backend is done with it.
+     * A restore's copy is the whole backup -- in a plain one the passwords
+     * and the OTR key in the clear -- and was otherwise kept for good in the
+     * shell's cache, or in the worker's memory until a reload (review
+     * 2026-09-29, M7). A path already gone is not an error.
+     */
+    drop?(path: string): Promise<void>;
     /**
      * Hand a file to the user to keep, where the host has a better way than
      * the page's own download (the desktop shell writes to the downloads

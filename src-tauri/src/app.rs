@@ -43,6 +43,23 @@ fn tracing() -> bool {
 /// The running backend, once the app has one.
 struct Backend(Mutex<Option<Tacky>>);
 
+/// Stop the backend, if one runs: `Tacky::drop` is `tacky_destroy`, which
+/// runs `taco destroy` -- the stores closed, every stream closed politely.
+///
+/// Managed state is never dropped by Tauri, so without this the process
+/// exited with the backend still in it (review 2026-09-29, M6): the server
+/// kept a hibernated stream-management session and held or lost what was
+/// sent to it meanwhile, and no store was closed. Called from
+/// `RunEvent::Exit` and before the push-started path's own `exit`. The
+/// backend is taken out under the lock and dropped after it, so a
+/// `tacky_send` racing the exit finds "not running" rather than waiting on
+/// the destroy.
+fn stop_backend(app: &AppHandle) {
+    let Some(state) = app.try_state::<Backend>() else { return };
+    let tacky = state.0.lock().ok().and_then(|mut guard| guard.take());
+    drop(tacky);
+}
+
 /// Set once, so the emit callback -- which fires on the backend thread, and
 /// can fire before `Tacky::new` has even returned -- has somewhere to put a
 /// frame without borrowing anything from the app's setup closure.
@@ -239,9 +256,9 @@ pub fn run() {
         //
         // Two reasons, and the second is the serious one. A second window is
         // never what was wanted from a chat client -- but more than that, two
-        // instances sharing `~/.config/tacky` would connect as the *same* full
-        // JID, because taco keeps a stable per-account resource (`tacky.<hex>`)
-        // in that store. The server then kicks one session, the loser
+        // instances sharing `~/.config/libtacky/another-im-js` would connect
+        // as the *same* full JID, because taco keeps a stable per-account
+        // resource (`tacky.<hex>`) in that store. The server then kicks one session, the loser
         // reconnects, and the two clients knock each other off the server
         // indefinitely: `stream error: conflict`, then `undefined-condition`.
         // Focusing the window that already exists is what stops that.
@@ -263,7 +280,7 @@ pub fn run() {
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -283,6 +300,7 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(90));
                     let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
                     if !shown {
+                        stop_backend(&handle);
                         handle.exit(0);
                     }
                 });
@@ -310,6 +328,11 @@ pub fn run() {
             *guard = Some(tacky);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("anotherim: the Tauri app failed to start");
+        .build(tauri::generate_context!())
+        .expect("anotherim: the Tauri app failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                stop_backend(app);
+            }
+        });
 }

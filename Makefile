@@ -294,9 +294,9 @@ test-shell:
 	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
 	$(TAURI)/target/open-test
 
-## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it
+## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)
-	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --test embed -- --test-threads=1
+	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --lib --test embed -- --test-threads=1
 
 ## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
 worker:

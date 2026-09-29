@@ -138,6 +138,9 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
     },
 ]);
 
+/** The prefix of the shell's refusal of a kind it does not open (`open.rs` `NOT_OPENED`). */
+const NOT_OPENED = 'not opened';
+
 /**
  * "Open": the full-size bytes behind an attachment, in a tab of their own.
  *
@@ -154,6 +157,10 @@ contribute('message', 300, ({ acc, chat, message: m }, store) => [
  * the file is put where "Save…" puts it and handed to the platform's
  * opener through the host's `files.open`, which takes nothing outside the
  * downloads folder; a browser with a blocker set the same way is told so.
+ * The shell opens only a kind of file a viewer shows (`open.rs`'s
+ * `OPENABLE`; review 2026-09-29, H3): a program a sender named is left in
+ * the downloads folder, and the toast says it was saved rather than that
+ * it failed.
  */
 export function openAttachment(store: Store, url: string, mime = '', name = ''): void {
     const files = store.backend.files;
@@ -163,6 +170,10 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
             .saveAttachment(url, name || t('file'))
             .then((path) => open(path))
             .catch((err: unknown) => {
+                if ((err instanceof Error ? err.message : String(err)).startsWith(NOT_OPENED)) {
+                    store.ui.toast(t('Saved to your downloads. Files of this kind are not opened from the app.'), 5000);
+                    return;
+                }
                 store.ui.toast(t('Could not open the file.'), 5000);
                 console.error('anotherim: could not open the attachment', err);
             });

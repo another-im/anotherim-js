@@ -20,7 +20,7 @@ import type { Transport, TransportFiles } from './transport.js';
  *   `{type: 'stopped'}`;
  * - `{type: 'file', id, op, ...}` moves a file across (`TransportFiles`):
  *   `put {name, data}` and `scratch {name}` answer `{path}`, `take {path}`
- *   answers `{data}`, any of them `{error}` instead. The worker's tree is
+ *   answers `{data}`, `drop {path}` answers `{}`, any of them `{error}` instead. The worker's tree is
  *   Emscripten's, which the page cannot see, and a `File` picked in the page
  *   has no path the backend could open -- this is how a backup gets in and out.
  *
@@ -34,6 +34,9 @@ export class WorkerTransport implements Transport {
     #worker: Worker | null = null;
     #reader = new FrameReader();
     #onFrame: ((frame: InboundFrame) => void) | null = null;
+    #onClosed: ((reason: string) => void) | null = null;
+    #ready = false;
+    #bootReject: ((err: Error) => void) | null = null;
     #stopped: (() => void) | null = null;
     #fileSeq = 0;
     #fileWaits = new Map<number, { resolve: (msg: FileReply) => void; reject: (err: Error) => void }>();
@@ -47,17 +50,22 @@ export class WorkerTransport implements Transport {
         },
         scratch: async (name) => (await this.#file({ op: 'scratch', name })).path ?? '',
         take: async (path) => new Uint8Array((await this.#file({ op: 'take', path })).data ?? new ArrayBuffer(0)),
+        drop: async (path) => {
+            await this.#file({ op: 'drop', path });
+        },
     };
 
     constructor(url: URL) {
         this.#url = url;
     }
 
-    start(onFrame: (frame: InboundFrame) => void): Promise<void> {
+    start(onFrame: (frame: InboundFrame) => void, onClosed?: (reason: string) => void): Promise<void> {
         this.#onFrame = onFrame;
+        this.#onClosed = onClosed ?? null;
         const worker = new Worker(this.#url, { type: 'module', name: 'tacky' });
         this.#worker = worker;
         return new Promise<void>((resolve, reject) => {
+            this.#bootReject = reject;
             /*
              * One listener, installed before anything can arrive. An earlier
              * version swapped a boot listener for a frame listener on `ready`,
@@ -69,13 +77,15 @@ export class WorkerTransport implements Transport {
                 const msg = ev.data as { type?: string; message?: string; data?: string };
                 switch (msg?.type) {
                     case 'ready':
+                        this.#ready = true;
                         resolve();
                         break;
                     case 'fatal':
                         // Before `ready` this is a boot failure and belongs to
-                        // the caller; after it, there is no caller left to tell.
-                        reject(new Error(msg.message ?? 'the backend worker failed'));
+                        // the caller; after it, to `onClosed` (review
+                        // 2026-09-29, M8: it used to be a log line only).
                         console.error('anotherim: backend worker died:', msg.message);
+                        this.#fail(msg.message ?? 'the backend worker failed');
                         break;
                     case 'stopped':
                         this.#stopped?.();
@@ -90,8 +100,24 @@ export class WorkerTransport implements Transport {
                         break;
                 }
             });
-            worker.addEventListener('error', (e) => reject(new Error(e.message)));
+            worker.addEventListener('error', (e) => this.#fail(e.message || 'the backend worker failed'));
         });
+    }
+
+    /** The worker is gone: a boot failure before `ready`, `onClosed` after it (once). */
+    #fail(reason: string): void {
+        if (!this.#ready) {
+            this.#bootReject?.(new Error(reason));
+            return;
+        }
+        const closed = this.#onClosed;
+        this.#onClosed = null;
+        this.#onFrame = null;
+        this.#worker?.terminate();
+        this.#worker = null;
+        for (const w of this.#fileWaits.values()) w.reject(new Error(`the backend worker stopped: ${reason}`));
+        this.#fileWaits.clear();
+        closed?.(reason);
     }
 
     send(frame: OutboundFrame): void {
@@ -118,6 +144,7 @@ export class WorkerTransport implements Transport {
         }
         this.#worker = null;
         this.#onFrame = null;
+        this.#onClosed = null;
         this.#stopped = null;
         for (const w of this.#fileWaits.values()) w.reject(new Error('the backend worker stopped'));
         this.#fileWaits.clear();
@@ -141,9 +168,33 @@ export class WorkerTransport implements Transport {
         else wait.resolve(msg);
     }
 
+    /*
+     * A reader that threw keeps the bad bytes at the head of its buffer, so
+     * every later push would throw again and the page would hear nothing
+     * more (review 2026-09-29, M8). Framing lost is not recoverable -- where
+     * the next frame starts is unknown -- so it is the end of this backend.
+     * One frame that parses to nothing sensible is only that frame's loss.
+     */
     #onFrames(data: string): void {
-        for (const text of this.#reader.push(data)) {
-            this.#onFrame?.(parseInbound(text));
+        let texts: string[];
+        try {
+            texts = this.#reader.push(data);
+        } catch (err) {
+            this.#reader = new FrameReader();
+            const reason = `framing lost: ${err instanceof Error ? err.message : String(err)}`;
+            console.error('anotherim: backend worker', reason);
+            this.#fail(reason);
+            return;
+        }
+        for (const text of texts) {
+            let frame: InboundFrame;
+            try {
+                frame = parseInbound(text);
+            } catch (err) {
+                console.error('anotherim: unparseable frame from the backend', text, err);
+                continue;
+            }
+            this.#onFrame?.(frame);
         }
     }
 }

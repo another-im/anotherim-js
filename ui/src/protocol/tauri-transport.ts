@@ -40,6 +40,9 @@ export class TauriTransport implements Transport {
         put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
+        drop: async (path) => {
+            await this.#call<null>('file_drop', { path });
+        },
         save: (name, bytes) => this.#call<string>('file_save', bytes, { 'x-name': name }),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});

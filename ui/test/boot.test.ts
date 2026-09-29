@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { AimAppShell } from '../src/views/app-shell.js';
+import { stopOnPageHide } from '../src/boot.js';
 
 /**
  * The whole client, booted the way `main.ts` boots it: a backend over the mock
@@ -44,6 +45,23 @@ async function addAccountFromHeader(shell: AimAppShell): Promise<void> {
 }
 
 describe('boot', () => {
+    // Review 2026-09-29, L12: nothing called Backend.stop, so the worker's
+    // clean stop (taco destroy, the last sync) never ran.
+    it('stops the backend when the page goes for good, and not when it is only cached', async () => {
+        const target = new EventTarget();
+        let stops = 0;
+        stopOnPageHide(target as unknown as Window, { stop: async () => void stops++ });
+        const hide = (persisted: boolean) => {
+            const e = new Event('pagehide');
+            Object.defineProperty(e, 'persisted', { value: persisted });
+            target.dispatchEvent(e);
+        };
+        hide(true);
+        expect(stops).toBe(0);
+        hide(false);
+        expect(stops).toBe(1);
+    });
+
     it('holds the UI behind the storage gate until storage.status answers', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         const shell = new AimAppShell();

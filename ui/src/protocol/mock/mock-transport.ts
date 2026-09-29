@@ -70,7 +70,15 @@ export class MockTransport implements Transport {
             this.#xfer.delete(path);
             return bytes;
         },
+        drop: async (path) => {
+            this.#xfer.delete(path);
+        },
     };
+
+    /** The transfer folder's paths, for a test that wants it empty. */
+    get xferPaths(): string[] {
+        return [...this.#xfer.keys()];
+    }
 
     constructor(
         options: {

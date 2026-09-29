@@ -13,7 +13,10 @@
 //!   GovSSO's and belongs in a real browser, not in this window;
 //! - `sso_token {url, body}` does the `POST /v1/token`. From the page it would
 //!   be a cross-origin request from `tauri://localhost`, and the broker sends
-//!   no CORS headers (it has no reason to: its app clients are native).
+//!   no CORS headers (it has no reason to: its app clients are native). Only
+//!   to `<broker>/v1/token` of the broker `sso_listen` was told of, once per
+//!   listen, and only over https or to this machine (`loopback::token_url`;
+//!   review 2026-09-29, L8), so it is not a general POST without CORS.
 //!   Answered as `{status, text}` either way, so the page reads the broker's
 //!   `error_description` itself rather than this saying "HTTP 400".
 
@@ -37,9 +40,11 @@ struct Pending {
     back: Option<oneshot::Receiver<Option<String>>>,
 }
 
-/// The one sign-in this window may have in flight.
+/// The one sign-in this window may have in flight, and the token address of
+/// its broker: kept apart, since the page gives the port back
+/// (`sso_cancel`) before it trades the code.
 #[derive(Default)]
-pub struct Sso(Mutex<Option<Pending>>);
+pub struct Sso(Mutex<Option<Pending>>, Mutex<Option<String>>);
 
 impl Sso {
     fn stop(&self) {
@@ -50,8 +55,10 @@ impl Sso {
 }
 
 #[tauri::command]
-pub fn sso_listen(state: String, sso: State<'_, Sso>) -> Result<String, String> {
+pub fn sso_listen(state: String, broker: String, sso: State<'_, Sso>) -> Result<String, String> {
     sso.stop();
+    let token = crate::loopback::token_url(&broker).ok_or("the broker is not an https address")?;
+    *sso.1.lock().map_err(|_| "lock poisoned")? = Some(token);
     let lb = Loopback::bind().map_err(|e| format!("no local port: {e}"))?;
     let uri = lb.redirect_uri();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -127,9 +134,10 @@ fn opener(url: &str) -> std::process::Command {
 }
 
 #[tauri::command]
-pub async fn sso_token(url: String, body: String) -> Result<serde_json::Value, String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("only http and https".into());
+pub async fn sso_token(url: String, body: String, sso: State<'_, Sso>) -> Result<serde_json::Value, String> {
+    let token = sso.1.lock().map_err(|_| "lock poisoned")?.take();
+    if token.as_deref() != Some(url.as_str()) {
+        return Err("not the token address of the sign-in under way".into());
     }
     let resp = crate::http::client()?
         .post(&url)

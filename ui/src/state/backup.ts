@@ -98,9 +98,15 @@ export class BackupControl extends Observable {
         return this.#act(async () => {
             const files = this.#files();
             const path = await files.put(file.name || `restore${BACKUP_EXTENSION}`, new Uint8Array(await file.arrayBuffer()));
-            this.#info = await this.#store.api.storageInspectBackup(path);
-            this.changed();
-            return this.#store.api.storageImport(path, passphrase, pin);
+            // The copy is the whole backup; it goes once the backend has
+            // read it, restored or not (review 2026-09-29, M7).
+            try {
+                this.#info = await this.#store.api.storageInspectBackup(path);
+                this.changed();
+                return await this.#store.api.storageImport(path, passphrase, pin);
+            } finally {
+                await files.drop?.(path).catch(() => {});
+            }
         });
     }
 
