@@ -1148,6 +1148,7 @@ dependencies = [
  "rxml",
  "sasl",
  "sha1 0.10.7",
+ "sha2",
  "tungstenite",
  "windows-sys 0.61.2",
 ]
