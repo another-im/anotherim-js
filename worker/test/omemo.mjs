@@ -1,11 +1,11 @@
 /*
  * Does the ratchet actually run under Emscripten?
  *
- * `aomemo` was the last stub in this build, and the only one that had to
+ * `tackyomemo` was the last stub in this build, and the only one that had to
  * become real rather than become a browser API: a page has WebRTC and it has
  * `fetch`, and it has nothing at all that is a double ratchet. Underneath this
  * file are LibreSSL's libcrypto, libomemo-c (libsignal-protocol-c) and
- * another-omemo, all compiled for wasm32 and linked into the same binary as
+ * tacky-omemo, all compiled for wasm32 and linked into the same binary as
  * Tcl and SQLite.
  *
  * What is asserted is the whole X3DH handshake and one ratchet step, both ends
@@ -40,14 +40,14 @@ check('the interpreter came up', Module.ccall('boot_init', 'number', [], []) ===
  * advertise the OMEMO feature and whether to encrypt at all, so a build that
  * got the stub is a build that tells the network it does not do OMEMO.
  */
-const version = await evalTcl('package require aomemo');
-check('aomemo is the real extension, not the stand-in', version === 'ok 0.1', version);
+const version = await evalTcl('package require tackyomemo');
+check('tackyomemo is the real extension, not the stand-in', version === 'ok 0.1', version);
 
-const random = await evalTcl('string length [aomemo::random 32]');
+const random = await evalTcl('string length [tacky::omemo::random 32]');
 check('the CSPRNG answers', random === 'ok 32', random);
 
 const profiles = await evalTcl(
-    'list [aomemo::profile_namespace legacy] [aomemo::profile_namespace v2]',
+    'list [tacky::omemo::profile_namespace legacy] [tacky::omemo::profile_namespace v2]',
 );
 check(
     'both deployed generations are named',
@@ -66,17 +66,17 @@ check(
  */
 const e2e = async (profile) =>
     evalTcl(`
-    set A [aomemo::new alice@example.test 1111 20 [clock seconds]]
-    set B [aomemo::new bob@example.test   2222 20 [clock seconds]]
-    aomemo::set_device_list $A alice@example.test ${profile} 1111
-    aomemo::set_device_list $A bob@example.test   ${profile} 2222
-    aomemo::set_bundle $A bob@example.test 2222 [aomemo::bundle $B ${profile}]
-    set out [aomemo::encrypt $A ${profile} bob@example.test "the ratchet runs in a browser"]
+    set A [tacky::omemo::new alice@example.test 1111 20 [clock seconds]]
+    set B [tacky::omemo::new bob@example.test   2222 20 [clock seconds]]
+    tacky::omemo::set_device_list $A alice@example.test ${profile} 1111
+    tacky::omemo::set_device_list $A bob@example.test   ${profile} 2222
+    tacky::omemo::set_bundle $A bob@example.test 2222 [tacky::omemo::bundle $B ${profile}]
+    set out [tacky::omemo::encrypt $A ${profile} bob@example.test "the ratchet runs in a browser"]
     if {[dict get $out status] ne "ok"} { return "encrypt: $out" }
-    set in [aomemo::decrypt $B alice@example.test [dict get $out enc]]
+    set in [tacky::omemo::decrypt $B alice@example.test [dict get $out enc]]
     if {[dict get $in status] ne "ok"} { return "decrypt: $in" }
-    set r [list [dict get $in plaintext] [string length [aomemo::fingerprint $A]]]
-    aomemo::close $A; aomemo::close $B
+    set r [list [dict get $in plaintext] [string length [tacky::omemo::fingerprint $A]]]
+    tacky::omemo::close $A; tacky::omemo::close $B
     set r
 `);
 

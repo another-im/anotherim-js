@@ -60,43 +60,43 @@ for (const pkg of ['jid', 'lenpipe']) {
  * rather than writing a second backend.
  */
 console.log('\n  storage:');
-const store = evalTcl('set h [aps::ephemeral]');
-check('aps::ephemeral opens a store', store.startsWith('ok '), store);
+const store = evalTcl('set h [tacky::storage::ephemeral]');
+check('tacky::storage::ephemeral opens a store', store.startsWith('ok '), store);
 
 check(
     'add_account returns an id',
-    evalTcl(`aps::call $h add_account {{"jid":"me@example.test"}}`) === 'ok {"account":1}',
+    evalTcl(`tacky::storage::call $h add_account {{"jid":"me@example.test"}}`) === 'ok {"account":1}',
     log.at(-1),
 );
 check(
     'accounts reads it back',
-    evalTcl('aps::call $h accounts {}').includes('me@example.test'),
+    evalTcl('tacky::storage::call $h accounts {}').includes('me@example.test'),
     log.at(-1),
 );
 check(
     'a second account with the same JID is refused',
-    evalTcl(`catch {aps::call $h add_account {{"jid":"me@example.test"}}} e; lindex $::errorCode 3`)
+    evalTcl(`catch {tacky::storage::call $h add_account {{"jid":"me@example.test"}}} e; lindex $::errorCode 3`)
         === 'ok DUPLICATE_ACCOUNT',
     log.at(-1),
 );
 check(
     'flush reports a watermark',
-    evalTcl('aps::call $h flush {}').startsWith('ok {"committed"'),
+    evalTcl('tacky::storage::call $h flush {}').startsWith('ok {"committed"'),
     log.at(-1),
 );
-check('close releases the handle', evalTcl('aps::close $h') === 'ok ', log.at(-1));
+check('close releases the handle', evalTcl('tacky::storage::close $h') === 'ok ', log.at(-1));
 
 // A file, in WAL mode, on Emscripten's filesystem.
 check(
     'a file-backed store opens, writes and reopens',
     evalTcl(`
-        set f [aps::open /tmp/boot.db]
-        aps::call $f add_account {{"jid":"disk@example.test"}}
-        aps::call $f flush {}
-        aps::close $f
-        set f [aps::open /tmp/boot.db]
-        set out [aps::call $f accounts {}]
-        aps::close $f
+        set f [tacky::storage::open /tmp/boot.db]
+        tacky::storage::call $f add_account {{"jid":"disk@example.test"}}
+        tacky::storage::call $f flush {}
+        tacky::storage::close $f
+        set f [tacky::storage::open /tmp/boot.db]
+        set out [tacky::storage::call $f accounts {}]
+        tacky::storage::close $f
         set out
     `).includes('disk@example.test'),
     log.at(-1),
@@ -111,7 +111,7 @@ check(
  */
 check(
     'a passphrase is refused rather than quietly ignored',
-    evalTcl('catch {aps::open /tmp/keyed.db -passphrase hunter2} e; set e')
+    evalTcl('catch {tacky::storage::open /tmp/keyed.db -passphrase hunter2} e; set e')
         .includes('no SQLCipher'),
     log.at(-1),
 );
@@ -143,13 +143,13 @@ check('aotr is the real extension, not the stand-in', evalTcl('package require a
  * at. A package that stops on something that is *not* a missing extension is a
  * real problem rather than unfinished work, and fails the run.
  *
- * `aomemo`, `acurl` and `tclwuffs` are stubbed (tcl/stubs), so they no longer
+ * `tackyomemo`, `acurl` and `tclwuffs` are stubbed (tcl/stubs), so they no longer
  * appear here; the a/v extensions were already stubbed upstream. `acurl` and
  * the a/v three are not ports at all -- a browser has fetch and it has WebRTC.
  *
  * `axcrypto` is compiled in now (checked above), for the hashcash.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'aomemo', 'aps', 'axs', 'acurl', 'axcrypto', 'Thread'];
+const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'axs', 'acurl', 'axcrypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'apstore', 'taco']) {

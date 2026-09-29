@@ -28,13 +28,13 @@
 # to libdatachannel, and the upstream stubs stay in place with nothing
 # reaching them (ROBOTS.md 10.36).
 #
-# `aomemo` was the third, and was always the odd one out: it is the ratchet,
+# `tackyomemo` was the third, and was always the odd one out: it is the ratchet,
 # and nothing in a browser replaces it. It is now compiled -- OpenSSL,
-# libomemo-c and another-omemo all under emcc, registered from src/tacky.c --
+# libomemo-c and tacky-omemo all under emcc, registered from src/tacky.c --
 # so it is no longer staged here. That is the whole of what retiring a stub
 # takes; nothing else in this file or in Tacky changed.
 #
-# `axcrypto` went the way aomemo did (2026-09-23). It was staged here as
+# `axcrypto` went the way tackyomemo did (2026-09-23). It was staged here as
 # permanent, on the reading that it only ever decrypts fpushEncrypted for a
 # native process an OS push woke; then the registration hashcash
 # (mod_registry_pow) moved into it too, and a browser registers accounts.

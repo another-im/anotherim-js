@@ -34,7 +34,7 @@ TACKY    ?= ../another-tacky
 endif
 ATCL     ?= $(TACKY)/another-tcl-libs
 FFI      ?= $(TACKY)/another-xmpp-ffi
-OMEMO    ?= $(TACKY)/another-omemo
+OMEMO    ?= $(TACKY)/tacky-omemo
 CARGO    ?= cargo
 # Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
@@ -90,7 +90,7 @@ WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
-RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/another-persistent-storage/src \
+RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/tacky-storage/src \
                           $(TACKY)/another-xmpp-session/src -name '*.rs' 2>/dev/null)
 # The fake peer's manifest names the session crate by a path, and there are
 # two layouts to name it in (the checkout beside this repository, or its
@@ -115,12 +115,12 @@ PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/deb
 #                 no assembly (there is no wasm assembly to choose).
 #   libomemo-c    the ratchet itself (libsignal-protocol-c), which takes its
 #                 crypto through a provider interface and so needs no OpenSSL
-#                 of its own -- another-omemo supplies the provider.
-#   another-omemo eight .c files, compiled straight rather than through their
+#                 of its own -- tacky-omemo supplies the provider.
+#   tacky-omemo eight .c files, compiled straight rather than through their
 #                 cmake tree: cmake's `find_package(OpenSSL)` would look for
 #                 the *host's* libcrypto and find it, which is the one failure
 #                 here that produces a binary rather than an error.
-#   aomemo.c      the Tcl extension, linked in beside axs and aps.
+#   tackyomemo.c      the Tcl extension, linked in beside axs and tackystorage.
 # The version is another-tacky/deps.mk's (LIBRESSL_VER), whose rule fetches
 # the tarball, checksum and all; only the name is repeated here, for the paths.
 SSL_VER  := 4.3.2
@@ -229,10 +229,10 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/aps -I$(ATCL)/axs
-EXT_OBJS := $(BUILD)/aps.o $(BUILD)/axs.o $(BUILD)/aomemo.o $(BUILD)/axcrypto.o \
+EXT_INCLUDES := -I$(ATCL) -I$(ATCL)/tackystorage -I$(ATCL)/axs
+EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/axs.o $(BUILD)/tackyomemo.o $(BUILD)/axcrypto.o \
             $(BUILD)/aotr.o $(BUILD)/otr.o
-# Everything aomemo.o calls, in link order: its library, the ratchet under it,
+# Everything tackyomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
 # of them.
 OMEMO_LIBS := $(OMEMO_OBJS) $(LIBOMEMO_LIB) $(SSL_LIB)
@@ -294,7 +294,7 @@ test-spike: $(BUILD)/spike.mjs
 test-boot: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/boot.mjs
 
-## test-omemo: the ratchet -- LibreSSL, libomemo-c and another-omemo under wasm
+## test-omemo: the ratchet -- LibreSSL, libomemo-c and tacky-omemo under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
 
@@ -381,7 +381,7 @@ $(SSL_TAR):
 #
 # Its cmake tree knows Emscripten (it turns assembly off and skips what a page
 # has no use for), so this is the same configure as the desktop build's minus
-# apps and tests, and only the `crypto` target is built: aomemo needs no TLS.
+# apps and tests, and only the `crypto` target is built: tackyomemo needs no TLS.
 # The tarball is the desktop build's when it left one (deps.mk's
 # LIBRESSL_BUILD), and fetched through it -- pinned by checksum -- when
 # nothing did.
@@ -413,8 +413,8 @@ $(OMEMO_OBJDIR)/%.o: $(OMEMO)/src/%.c $(SSL_LIB) | $(EM_READY)
 	mkdir -p $(OMEMO_OBJDIR)
 	$(EMCC) $(EMFLAGS) $(OMEMO_INCLUDES) -c $< -o $@
 
-$(BUILD)/aomemo.o: $(ATCL)/aomemo/aomemo.c $(ATCL)/another_tcl.h \
-                   $(OMEMO)/include/another_omemo.h $(TCL_LIB) | $(EM_READY)
+$(BUILD)/tackyomemo.o: $(ATCL)/tackyomemo/tackyomemo.c $(ATCL)/another_tcl.h \
+                   $(OMEMO)/include/tacky_omemo.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(OMEMO)/include -c $< -o $@
 
 # aotr: the OTRv3 engine (otr.c, over the libcrypto already linked through
@@ -429,11 +429,11 @@ $(BUILD)/otr.o: $(ATCL)/aotr/otr.c $(ATCL)/aotr/otr.h $(SSL_LIB) | $(EM_READY)
 $(BUILD)/axcrypto.o: $(ATCL)/axcrypto/axcrypto.c $(ATCL)/axcrypto/axcrypto.h $(ATCL)/another_tcl.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(ATCL) -I$(ATCL)/axcrypto -c $< -o $@
 
-$(BUILD)/aps.o: $(ATCL)/aps/aps.c $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
+$(BUILD)/tackystorage.o: $(ATCL)/tackystorage/tackystorage.c $(ATCL)/tackystorage/tackystorage.h $(ATCL)/another_tcl.h \
                  $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
-$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/aps/aps.h $(ATCL)/another_tcl.h \
+$(BUILD)/axs.o: $(ATCL)/axs/axs.c $(ATCL)/axs/axs.h $(ATCL)/tackystorage/tackystorage.h $(ATCL)/another_tcl.h \
                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 

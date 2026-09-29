@@ -28,14 +28,14 @@
  *
  * There is no `load` here and there never will be: the Makefile configures Tcl
  * with --disable-load, and a wasm binary is one module. So rather than
- * registering a static package and reaching it through `load {} Aps`, the
+ * registering a static package and reaching it through `load {} Tackystorage`, the
  * init function is simply called -- it ends in `Tcl_PkgProvide`, which is all
- * `package require aps` needs to be satisfied. One fewer moving part, and the
+ * `package require tackystorage` needs to be satisfied. One fewer moving part, and the
  * failure mode is a link error instead of a runtime one.
  */
-extern int Aps_Init(Tcl_Interp *);
+extern int Tackystorage_Init(Tcl_Interp *);
 extern int Axs_Init(Tcl_Interp *);
-extern int Aomemo_Init(Tcl_Interp *);
+extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Aotr_Init(Tcl_Interp *);
 extern int Axcrypto_Init(Tcl_Interp *);
 
@@ -43,17 +43,17 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "aps", Aps_Init },
+    { "tackystorage", Tackystorage_Init },
     { "axs", Axs_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an
      * answer for WebRTC and for HTTP and none at all for a double ratchet --
      * and because a client that cannot decrypt is a client half the network
-     * is invisible to. `package provide aomemo 0.1` from here is also what
+     * is invisible to. `package provide tackyomemo 0.1` from here is also what
      * tells taco's omemo module it may advertise the feature and encrypt;
      * the 0.0 the stand-in provided meant the opposite.
      */
-    { "aomemo", Aomemo_Init },
+    { "tackyomemo", Tackyomemo_Init },
     /* OTRv3 for secret chats: the engine is C over the same libcrypto. */
     { "aotr", Aotr_Init },
     /*

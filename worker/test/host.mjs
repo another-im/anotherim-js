@@ -156,15 +156,15 @@ check('two frames in one post are both delivered', five !== null && six !== null
  *
  * This used to assert the shape of a *degradation*. `taco_mam`'s constructor
  * asks for eight random bytes to tag its queries with, and that call lives in
- * the `aomemo` extension because that is where the crypto library already was;
- * a stub that refused all of `aomemo` refused those too, so no account could
+ * the `tackyomemo` extension because that is where the crypto library already was;
+ * a stub that refused all of `tackyomemo` refused those too, so no account could
  * be enabled at all and the failure arrived as an OMEMO stack trace from a
  * client that had not begun to connect.
  *
- * `aomemo` is compiled now (test/omemo.mjs runs the ratchet), so nothing here
+ * `tackyomemo` is compiled now (test/omemo.mjs runs the ratchet), so nothing here
  * is degraded and the assertion means the plainer thing it says: a client is
  * built, it reports what it is doing about the connection, and no module went
- * missing on the way. The `aomemo` check stays because the failure it caught
+ * missing on the way. The `tackyomemo` check stays because the failure it caught
  * was never really about OMEMO -- it was about one module's constructor taking
  * the whole client down, and the next extension to be stubbed or to fail its
  * init will do it the same way.
@@ -192,7 +192,7 @@ send(['account', 'enable', { acc: 'user@example.test' }]);
  */
 const dialing = await until((f) => f[0] === 'event' && f[1] === 'conn', 20_000);
 check('a client is built, and no module took it down on the way',
-    !notes.some((n) => n.includes('aomemo')), notes.filter((n) => n.includes('aomemo')).join(' | '));
+    !notes.some((n) => n.includes('tackyomemo')), notes.filter((n) => n.includes('tackyomemo')).join(' | '));
 check('and it reaches the transport and dials', dialing !== null, JSON.stringify(dialing));
 
 /* A clean stop: the loop leaves `vwait`, having destroyed the backend. */
