@@ -466,7 +466,11 @@ tacky_boot(void)
         report("FAIL Tcl_Init: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }
-    if (Tcl_Eval(interp, "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm") != TCL_OK) {
+    /* The receipt is this host's (tacky_persist_loop below), so the client's
+     * own per-batch durable stands down: client.tcl reads the flag. Before
+     * Tacky starts, so no batch is ever acked ahead of a sync. */
+    if (Tcl_Eval(interp, "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm\n"
+                         "namespace eval ::tacky {variable durable_by_host 1}") != TCL_OK) {
         report("FAIL auto_path: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }
@@ -559,19 +563,15 @@ tacky_start(const char *args)
      * make the store safer; here nothing could either, since a reload loses
      * everything a sync could not have saved. Withholding acks would only
      * make the server resend what the next session cannot recognise as
-     * seen. The client (client.tcl, Durable) also says durable itself after
-     * each batch it handles, on the same reading; a second word is harmless.
+     * seen. The client (client.tcl, Durable) says durable after each batch
+     * it handles on hosts whose commit is the durable point; here it is
+     * not, so ::tacky::durable_by_host tells it to stand down and this loop
+     * is the only voice -- otherwise the ack would go out before the copy.
      */
     if (Tcl_Eval(interp,
             "proc tacky_durable {} {\n"
-            "    set cores {}\n"
-            "    foreach {h core} [array get ::tacky::session::Core] {\n"
-            "        lappend cores $core\n"
-            "    }\n"
-            "    foreach core [lsort -unique $cores] {\n"
-            "        if {[catch {tacky::core durable $core} err]} {\n"
-            "            catch {jlog warn \"durable: $err\"}\n"
-            "        }\n"
+            "    if {[catch {::tacky::session::durable_all} err]} {\n"
+            "        catch {jlog warn \"durable: $err\"}\n"
             "    }\n"
             "}\n"
             "proc tacky_persist_loop {} {\n"
