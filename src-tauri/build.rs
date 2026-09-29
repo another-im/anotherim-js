@@ -38,7 +38,7 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", dir.display());
     println!("cargo:rustc-link-lib=static={lib_name}");
 
-    // What the archive itself reaches for, the same set another-im-qt's
+    // What the archive itself reaches for, the same set another-im-desktop's
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
     // Tcl and OpenSSL use, rt and pthread for the notifier and the backend
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
@@ -48,7 +48,7 @@ fn main() {
         // The MinGW archive, so the shell has to be Rust's x86_64-pc-windows-gnu
         // (the Makefile's bundle-windows says why). No libdl, no librt, and no
         // -lz: another-zippy's merge folds zlib into the archive. What is left
-        // is the import libraries another-im-qt's CMakeLists names for the
+        // is the import libraries another-im-desktop's CMakeLists names for the
         // same archive (its WIN32 block, found by diffing the archive's
         // undefined symbols against each library): winsock and the crypto
         // and network APIs LibreSSL, libcurl and the Rust std reach for,
@@ -62,7 +62,7 @@ fn main() {
         }
     } else if target_os == "macos" {
         // No libdl or librt there (both are in libSystem), and the C++ runtime
-        // is libc++. The frameworks are what another-im-qt names for the same
+        // is libc++. The frameworks are what another-im-desktop names for the same
         // archive (its CMakeLists.txt APPLE block) and the TLS stacks need:
         // CoreFoundation for Tcl's CFRunLoop notifier, Security for the
         // system trust store, SystemConfiguration for the proxy settings
@@ -239,9 +239,9 @@ fn tacky_root() -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     let candidates = [
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
-        // src-tauri/ -> another-im-js/ -> the workspace holding the siblings.
+        // src-tauri/ -> another-im-web/ -> the workspace holding the siblings.
         Some(manifest.join("..").join("..").join("another-tacky")),
-        // src-tauri/ -> another-im-js/another-tacky, the nested submodule of a
+        // src-tauri/ -> another-im-web/another-tacky, the nested submodule of a
         // clone alone (`make deps` fetches it; `make -C another-tacky` builds
         // the archive).
         Some(manifest.join("..").join("another-tacky")),
@@ -251,7 +251,7 @@ fn tacky_root() -> Option<PathBuf> {
 
 /// The archive's name for the target platform. another-tacky names the
 /// Windows archive apart (`make win-lib` writes dist/libtacky-win.a,
-/// cross-built with MinGW), as another-im-qt's CMakeLists reads it, and
+/// cross-built with MinGW), as another-im-desktop's CMakeLists reads it, and
 /// android.mk's cross-built one likewise (`make -f android.mk
 /// libtacky-android`, arm64-v8a, API 30, the one the Qt apk links too);
 /// every other platform's is dist/libtacky.a.

@@ -8,7 +8,7 @@
 //!   browser came back to, and `sso_cancel` gives the port back. The broker
 //!   takes `http://127.0.0.1:<port>/callback` exactly, any port (RFC 8252
 //!   §7.3, another-xmpp-server `util::redirect_uri_allowed`), which is what
-//!   another-im-qt's `SsoLogin::openLoopback` registers too;
+//!   another-im-desktop's `SsoLogin::openLoopback` registers too;
 //! - `sso_open {url}` opens the system browser, since the sign-in page is
 //!   GovSSO's and belongs in a real browser, not in this window;
 //! - `sso_token {url, body}` does the `POST /v1/token`. From the page it would

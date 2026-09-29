@@ -1,4 +1,4 @@
-# another-im-js — the web client and the Tauri desktop shell.
+# another-im-web — the web client and the Tauri desktop shell.
 #
 # npm is not on PATH on every machine that has node (Debian ships npm's sources
 # under /usr/share/nodejs without the wrapper), so it is addressed through node.
@@ -44,7 +44,7 @@ ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
 endif
 # Which ways in the build offers, each 1 or 0 and otherwise what AUTH_SOURCES
-# says -- ui/src/edition.ts, another-im-qt's ANOTHER_QT_AUTH_*:
+# says -- ui/src/edition.ts, another-im-desktop's ANOTHER_QT_AUTH_*:
 #     make build AUTH_PASSWORD=0               # the organisation sign-in alone, for a locked-down deployment
 ifneq ($(AUTH_PASSWORD),)
 UIENV += VITE_AUTH_PASSWORD=$(AUTH_PASSWORD)
@@ -66,7 +66,7 @@ endif
 # (ui/src/views/features.ts), and the wallet's engine follows the same
 # switch into the shell (the `wallet` cargo feature: `-wallet-daemon` is
 # never passed without it). Both reach vite as VITE_* (ui/src/edition.ts,
-# ui/vite.config.ts), the same knobs another-im-qt's CMake takes as
+# ui/vite.config.ts), the same knobs another-im-desktop's CMake takes as
 # ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
 #     make build AUTH_SOURCES=xmpp,sso MODULES=calls,muc3,backup
 #     make bundle MODULES=all                  # with the wallet
@@ -308,8 +308,8 @@ bundle-appimage:
 ## bundle-android: the same app as an Android apk (arm64-v8a, API 30), built in
 ## the tauri-android container over android.mk's libtacky-android.a. Signed
 ## with the project key when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS /
-## _KEYSTORE_PASS are set (another-im-qt/release.env has them; the keystore
-## is mounted read-only, as another-im-qt/docker/android.sh mounts it).
+## _KEYSTORE_PASS are set (another-im-desktop/release.env has them; the keystore
+## is mounted read-only, as the workspace's docker/android.sh mounts it).
 bundle-android:
 	@if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
 	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \

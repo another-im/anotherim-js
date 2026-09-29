@@ -6,7 +6,7 @@ import { WorkerTransport } from '../src/protocol/worker-transport.js';
 /**
  * A stand-in for the real worker: it records what the transport posts and lets
  * a test post back, which is all of the boundary that matters here. The actual
- * backend is exercised in another-im-js/worker/test/host.mjs, against the wasm.
+ * backend is exercised in another-im-web/worker/test/host.mjs, against the wasm.
  */
 class FakeWorker {
     static last: FakeWorker;

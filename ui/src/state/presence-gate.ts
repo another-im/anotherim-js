@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 
 /**
- * Presence first, messages after (another-im-qt docs/discovery.md): where the
+ * Presence first, messages after (another-im-desktop docs/discovery.md): where the
  * server bounces a message to anyone who has not granted us their presence
  * -- mod_block_strangers -- a 1:1 chat with such a person has no composer,
  * only the request to send or the wait for its answer. `ChatPage.qml`'s

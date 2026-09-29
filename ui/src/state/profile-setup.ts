@@ -10,7 +10,7 @@ import { Observable, errorText } from './observable.js';
  * Nothing is asked that the state already said -- the name comes from
  * GovSSO's claims through the broker, the picture from the broker when the
  * deployment has a source for one -- and nothing is published until Save
- * (another-im-qt docs/discovery.md).
+ * (another-im-desktop docs/discovery.md).
  *
  * Listed means FN, N and NICKNAME in the account's vCard, which is what the
  * directory (XEP-0055) searches. Unlisted keeps the vCard's name fields

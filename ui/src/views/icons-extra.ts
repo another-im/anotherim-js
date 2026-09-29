@@ -1,6 +1,6 @@
 /*
  * Material Icons path data (Apache-2.0, google/material-design-icons,
- * src/av/<name>/materialicons/24px.svg) that another-im-qt's Icons.qml does
+ * src/av/<name>/materialicons/24px.svg) that another-im-desktop's Icons.qml does
  * not carry yet, pasted the same way. Move an entry to Icons.qml -- and
  * regenerate icons.ts -- once the Qt client draws it too.
  */

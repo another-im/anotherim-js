@@ -19,7 +19,7 @@ The picture is taken from the GTK window (Gdk.pixbuf_get_from_window) rather
 than WebKit's own snapshot: under broadway the snapshot path has aborted the
 web process. Runs in the tauri image, the one with webkit2gtk-4.1:
 
-    docker/run.sh tauri python3 another-im-js/tools/screenshots-webkit.py another-website/site/img/shots
+    docker/run.sh tauri python3 another-im-web/tools/screenshots-webkit.py another-website/site/img/shots
 
 Needs python3-gi, python3-gi-cairo, gir1.2-webkit2-4.1, gir1.2-gtk-3.0 and broadwayd.
 """

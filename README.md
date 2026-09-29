@@ -1,4 +1,4 @@
-# another-im-js
+# another-im-web
 
 **One UI, two shells.** A web client for another.im, and the Tauri desktop app
 built from the same code. Both are hosts of the JSON protocol the Qt client
@@ -16,7 +16,7 @@ in-page   libtacky.a   Tacky under Emscripten
 
 | | Status |
 |---|---|
-| The UI | **runs.** 1027 tests in 78 files, type-clean; at parity with another-im-qt's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
+| The UI | **runs.** 1027 tests in 78 files, type-clean; at parity with another-im-desktop's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
@@ -26,8 +26,8 @@ in-page   libtacky.a   Tacky under Emscripten
 ## Build-time knobs: `AUTH_SOURCES` and `MODULES`
 
 Two make variables shape a build, both passed down by the superproject's
-`make another-im-js` and read by vite as `VITE_*`
-(`ui/src/edition.ts`; another-im-qt takes the same two as CMake's
+`make another-im-web` and read by vite as `VITE_*`
+(`ui/src/edition.ts`; another-im-desktop takes the same two as CMake's
 `ANOTHER_QT_AUTH_SOURCES` and `ANOTHER_QT_MODULES`), since 2026-09-25:
 
 - **`AUTH_SOURCES`**: the sign-in buttons of the welcome card
@@ -58,10 +58,10 @@ Two make variables shape a build, both passed down by the superproject's
 
 Two properties of the existing architecture were put there for exactly this:
 
-- **The backend does not know what the UI is.** `another-im-qt` links
+- **The backend does not know what the UI is.** `another-im-desktop` links
   `libtacky.a` and exchanges `["module","method",{args},token]` frames with
   it; `tackyd-json` speaks the same frames over a pipe, and the iOS client is
-  moving onto the same archive (another-im-ios/TACKY-MIGRATION.md). A browser
+  moving onto the same archive (another-im-swift/TACKY-MIGRATION.md). A browser
   window and a Tauri window are two more hosts of that protocol, not new
   protocols.
 - **`another-xmpp-session` is sans-io.** Its `net` feature is optional, and
@@ -152,8 +152,8 @@ not have yet.
 On the wire this client is `another.im (Js)`: the XMPP resource and XEP-0388 software name the backend is started with (`-client-name`; `worker/web/tacky-worker.js` for the browser, `src-tauri/src/app.rs` for the shell), plus `-client-form`: `web` in a browser, `pc` in the desktop shell, `phone` on Android -- the XEP-0030 identity type in its caps, drawn as a desktop, phone or globe glyph beside a contact's resources on the contact details sheet (another-tacky/README.md).
 
 ```sh
-git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-js.git
-cd another-im-js
+git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-web.git
+cd another-im-web
 make deps       # the backend's checkout, the source tarballs, the UI's node modules
 make            # dist/web: the browser client, its backend compiled to wasm
 make test       # the UI's tests, the Tauri shell's, the wasm worker's five suites
@@ -228,7 +228,7 @@ toolchain and the build trees it knows passed down (`build.mk`'s
 
 ```sh
 make docker-shell                       # the linux image, the workspace at /src
-make -f build.mk another-im-js          # this Makefile's `web`, after the backend's floor
+make -f build.mk another-im-web         # this Makefile's `web`, after the backend's floor
 make -f build.mk test-js                # `test`, after libtacky.a (so the embed test runs)
 make -f build.mk another-im-web         # `web-serve` on localhost:8000
 ```
@@ -460,14 +460,14 @@ Strophe stack are not used:
   alone, fed SDP by the backend (stage 6 below).
 
 The **type-to-control mapping** in the form renderer is *not* Converse's. It is
-`another-im-qt/DataForm.qml`'s, because that is what our backend's `form_field`
+`another-im-desktop/DataForm.qml`'s, because that is what our backend's `form_field`
 rows mean: `fixed` → prose, `boolean` → a tick, `text-multi` → a block,
 `list-single` → a choice, `list-multi` → ticks, anything else → a line. An
 unknown type draws a line rather than refusing the form: a form is the server's
 questions, and refusing one we do not recognise would lock the user out of a
 server we could otherwise register with.
 
-The **palette** is `another-im-qt/Theme.qml`'s — the same ten names, the same
+The **palette** is `another-im-desktop/Theme.qml`'s — the same ten names, the same
 tokens, the same hex values, so a palette added there can be added here by
 copying one block. `twilight` (Signal Desktop's dark, once `night`) is the
 default in every edition (the user, 2026-09-28); the switch to follow
@@ -552,7 +552,7 @@ inspection.
    still to come.
 7. **The UI.** **Done**, and it came first rather than last, because it is
    the only stage that depends on nothing upstream. It speaks the methods
-   another-im-qt calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
+   another-im-desktop calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
    and since 2026-09-23 it has the Qt client's features, item by item, in
    [docs/porting-from-qt.md](docs/porting-from-qt.md); what is not there is
    listed there too (pop-out windows, Ctrl+N/Ctrl+Tab).
@@ -568,7 +568,7 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
   bundled expat, so the binary exported 69 `XML_*` symbols, and
   `libfontconfig.so.1` bound to them during GTK startup instead of to
   `libexpat.so.1`. The window segfaulted before any of our code ran, with no
-  message. `-Wl,--exclude-libs,ALL` fixes it here; another-im-qt exports the
+  message. `-Wl,--exclude-libs,ALL` fixes it here; another-im-desktop exports the
   same symbols and has the same latent exposure.
 - **A message can arrive twice.** `message <New>` and a re-read of the history
   both report a row, and the store appended both, so a sent message showed up
