@@ -1,4 +1,4 @@
-# another-im-web
+# anotherim-web
 
 **One UI, two shells.** A web client for another.im, and the Tauri desktop app
 built from the same code. Both are hosts of the JSON protocol the Qt client
@@ -16,7 +16,7 @@ in-page   libtacky.a   Tacky under Emscripten
 
 | | Status |
 |---|---|
-| The UI | **runs.** 1027 tests in 78 files, type-clean; at parity with another-im-desktop's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
+| The UI | **runs.** 1027 tests in 78 files, type-clean; at parity with anotherim-desktop's features ([docs/porting-from-qt.md](docs/porting-from-qt.md)), files, thumbnails and calls in the browser |
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
@@ -27,7 +27,7 @@ in-page   libtacky.a   Tacky under Emscripten
 
 Two make variables shape a build, both passed down by the superproject's
 `make another-im-web` and read by vite as `VITE_*`
-(`ui/src/edition.ts`; another-im-desktop takes the same two as CMake's
+(`ui/src/edition.ts`; anotherim-desktop takes the same two as CMake's
 `ANOTHER_QT_AUTH_SOURCES` and `ANOTHER_QT_MODULES`), since 2026-09-25:
 
 - **`AUTH_SOURCES`**: the sign-in buttons of the welcome card
@@ -57,10 +57,10 @@ Two make variables shape a build, both passed down by the superproject's
 
 Two properties of the existing architecture were put there for exactly this:
 
-- **The backend does not know what the UI is.** `another-im-desktop` links
+- **The backend does not know what the UI is.** `anotherim-desktop` links
   `libtacky.a` and exchanges `["module","method",{args},token]` frames with
   it; `tackyd-json` speaks the same frames over a pipe, and the iOS client is
-  moving onto the same archive (another-im-swift/TACKY-MIGRATION.md). A browser
+  moving onto the same archive (anotherim-swift/TACKY-MIGRATION.md). A browser
   window and a Tauri window are two more hosts of that protocol, not new
   protocols.
 - **`tacky-xmpp` (the session crate) is sans-io.** Its `net` feature is optional, and
@@ -150,13 +150,12 @@ nothing later could make its store safer (`tacky.c`, "the persistence loop").
 ### Building from a clean clone
 
 This repository builds by itself: the backend is the nested submodule
-`tacky/` (today's another-tacky, pinned; `.gitmodules` notes that its URL
-becomes libtacky's), and `docker/` is this client's own build image. From a
+`tacky/` (libtacky, pinned; `.gitmodules` has its URL), and `docker/` is this client's own build image. From a
 clone and nothing beside it:
 
 ```sh
-git clone --recurse-submodules ssh://git@dev.narayana.im/another-im/another-im-web.git
-cd another-im-web
+git clone --recurse-submodules ssh://git@dev.another.im:3022/another-im/anotherim-web.git
+cd anotherim-web
 make docker-build       # the backend, dist/web, the web tarball, the AppImage
 ```
 
@@ -165,13 +164,13 @@ nothing else. On this side it makes sure the backend's one third-party
 submodule is there (`tacky/tacky-media/third_party/libdatachannel`, which a
 recursive clone brings; `make tacky-media` is that step alone), then
 runs `docker/in-image.sh` in the image `docker/run.sh` builds from
-`docker/web.Dockerfile` (tagged `another-im-web-build:web`, rebuilt when the
+`docker/web.Dockerfile` (tagged `anotherim-web-build:web`, rebuilt when the
 Dockerfile changes), with this checkout alone mounted at `/src`:
 
 | Step | Target | Output |
 |---|---|---|
 | the backend | `make libtacky`, `make webrtc` | `build/backend/root/dist/libtacky.a`, `libtacky_webrtc.so` |
-| the browser client | `make web-tar` | `dist/web/`, `dist/another-im-web-<version>.tar.gz` |
+| the browser client | `make web-tar` | `dist/web/`, `dist/anotherim-web-<version>.tar.gz` |
 | the desktop shell | `make appimage` (`docker/appimage.sh`) | `dist/another-im-tauri-<version>-x86_64.AppImage` |
 
 The first run builds the image (Debian stable with Tcl 9, cmake and ninja,
@@ -210,8 +209,9 @@ front and is the one target that touches the network outside the image).
 
 The backend is resolved in this order, in the Makefile, `worker/Makefile` and
 `src-tauri/build.rs` alike: `TACKY_ROOT=<dir>` in the environment (or
-`TACKY=<dir>` on the make command line), else `../another-tacky` beside this
-checkout (the superproject's layout, below), else the nested `tacky/`.
+`TACKY=<dir>` on the make command line), else `../libtacky` beside this
+checkout (libtacky cloned next to it), else `../another-tacky` (the
+superproject's layout, below), else the nested `tacky/`.
 
 On the wire this client is `another.im (Js)`: the XMPP resource and XEP-0388 software name the backend is started with (`-client-name`; `worker/web/tacky-worker.js` for the browser, `src-tauri/src/app.rs` for the shell), plus `-client-form`: `web` in a browser, `pc` in the desktop shell, `phone` on Android -- the XEP-0030 identity type in its caps, drawn as a desktop, phone or globe glyph beside a contact's resources on the contact details sheet (another-tacky/README.md).
 
@@ -222,7 +222,7 @@ make docker-android     # the backend for bionic, its webrtc library, the apk
 ```
 
 `make docker-android` makes sure of the same submodule, then runs
-`docker/in-image-android.sh` in `another-im-web-build:android`, which
+`docker/in-image-android.sh` in `anotherim-web-build:android`, which
 `docker/run.sh android` builds from `docker/android.Dockerfile` *on top of*
 the web image (so the web image comes first, and a change to either
 Dockerfile rebuilds this one): a JDK 21, the Android NDK r29, the SDK
@@ -241,7 +241,7 @@ keeps a tree of its own):
 
 The apk is signed with the project key when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are in
-the environment (another-im-desktop's `release.env` has them; the keystore
+the environment (anotherim-desktop's `release.env` has them; the keystore
 is mounted read-only at `/keystore`), and left as
 `another-im-tauri-<version>-unsigned.apk` otherwise;
 `ANOTHER_IM_ANDROID_DEBUG=1` makes gradle's debug build instead, signed with
@@ -317,7 +317,7 @@ ruling). On Android the same three directories are named outright under the
 app's private storage, with the same `libtacky/another-im-js` segment. The
 browser build's tree on IDBFS (`/store/...`) is unchanged.
 
-**Upgrading from a build before the `libtacky` roots** (another-tacky's
+**Upgrading from a build before the `libtacky` roots** (libtacky's
 appdirs, 2026-09-29): the profile used to be under `tacky/` in the same
 places (`~/.config/tacky/another-im-js` and its siblings) and nothing reads
 or moves it -- the new build starts with no accounts and the old store sits
@@ -409,7 +409,7 @@ When an account's server presents a certificate that does not verify
 (self-signed or from an unknown issuer, expired or not yet valid, for another
 name), the backend fails the connect as before and says `account
 <CertificateUntrusted>` with the server, the reason, the leaf's SHA-256 and
-its validity (another-tacky's account.tcl, CERTPIN). The page asks
+its validity (libtacky's account.tcl, CERTPIN). The page asks
 (`views/certificate-prompt.ts`): "Trust this certificate" pins exactly that
 one for that server until it is removed, "Ignore for 7 days" accepts any
 failing certificate there for a week, and a certificate that changed under
@@ -510,7 +510,7 @@ src-tauri/              the desktop shell
   src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
-tacky/                  the backend (today's another-tacky), a nested submodule
+tacky/                  the backend (libtacky), a nested submodule
                         pinned by this repository; `make backend` builds it
                         into build/backend
 docker/                 this clone's build image: web.Dockerfile, run.sh,
@@ -520,7 +520,7 @@ worker/                 the browser backend
   (tacky/tclemnotify/
                         the Tcl notifier for Emscripten: sleep instead of
                         select -- ours, but not this client's, so it lives
-                        with the other Tcl C code, inside another-tacky)
+                        with the other Tcl C code, inside libtacky)
   src/spike.c           the event-loop exit test's C half
   src/tclboot.c         the same interpreter, with its script library, for
                         the tests to poke at
@@ -565,14 +565,14 @@ Strophe stack are not used:
   alone, fed SDP by the backend (stage 6 below).
 
 The **type-to-control mapping** in the form renderer is *not* Converse's. It is
-`another-im-desktop/DataForm.qml`'s, because that is what our backend's `form_field`
+`anotherim-desktop/DataForm.qml`'s, because that is what our backend's `form_field`
 rows mean: `fixed` → prose, `boolean` → a tick, `text-multi` → a block,
 `list-single` → a choice, `list-multi` → ticks, anything else → a line. An
 unknown type draws a line rather than refusing the form: a form is the server's
 questions, and refusing one we do not recognise would lock the user out of a
 server we could otherwise register with.
 
-The **palette** is `another-im-desktop/Theme.qml`'s — the same ten names, the same
+The **palette** is `anotherim-desktop/Theme.qml`'s — the same ten names, the same
 tokens, the same hex values, so a palette added there can be added here by
 copying one block. `twilight` (Signal Desktop's dark, once `night`) is the
 default in every edition (the user, 2026-09-28); the switch to follow
@@ -612,7 +612,7 @@ inspection.
    `tackycore`, `tackyomemo`, `tclotr` and `tclcrypto` (`aps`,
    `axs`, `aomemo` and `axcrypto` until 2026-09-29) are built and driven
    (`tackyhttp` was one of them until 2026-09-29; it is Tcl now, from
-   another-tacky's lib/, and the worker never loads the `tackytls` under
+   libtacky's lib/, and the worker never loads the `tackytls` under
    its https: the page moves the bytes, `-transfer none`) --
    `tclcrypto` so the registration hashcash (XEP-0158,
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
@@ -667,7 +667,7 @@ inspection.
    still to come.
 7. **The UI.** **Done**, and it came first rather than last, because it is
    the only stage that depends on nothing upstream. It speaks the methods
-   another-im-desktop calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
+   anotherim-desktop calls -- 96 of them, typed, in `ui/src/protocol/api.ts` --
    and since 2026-09-23 it has the Qt client's features, item by item, in
    [docs/porting-from-qt.md](docs/porting-from-qt.md); what is not there is
    listed there too (pop-out windows, Ctrl+N/Ctrl+Tab).
@@ -683,7 +683,7 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
   bundled expat, so the binary exported 69 `XML_*` symbols, and
   `libfontconfig.so.1` bound to them during GTK startup instead of to
   `libexpat.so.1`. The window segfaulted before any of our code ran, with no
-  message. `-Wl,--exclude-libs,ALL` fixes it here; another-im-desktop exports the
+  message. `-Wl,--exclude-libs,ALL` fixes it here; anotherim-desktop exports the
   same symbols and has the same latent exposure.
 - **A message can arrive twice.** `message <New>` and a re-read of the history
   both report a row, and the store appended both, so a sent message showed up

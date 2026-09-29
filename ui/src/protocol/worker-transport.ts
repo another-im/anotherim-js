@@ -5,7 +5,7 @@ import type { Transport, TransportFiles } from './transport.js';
 
 /**
  * Frames to and from Tacky running under Emscripten in a Web Worker -- one
- * embedding of the backend beside `libtacky.a` (another-im-qt, the Tauri
+ * embedding of the backend beside `libtacky.a` (anotherim-desktop, the Tauri
  * shell) and the `tackyd-json` daemon on a server.
  *
  * The worker is `worker/web/tacky-worker.js` (copied to `dist/web/tacky/` by

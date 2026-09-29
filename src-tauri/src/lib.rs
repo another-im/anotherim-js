@@ -1,8 +1,8 @@
 //! A safe Rust binding over `embed/tacky.h` -- the same three C functions
-//! `another-im-desktop` links.
+//! `anotherim-desktop` links.
 //!
 //! This makes the Tauri shell the **fourth host** of the JSON protocol, beside
-//! another-im-desktop (links `libtacky.a` in process), anotherim-gtk (spawns
+//! anotherim-desktop (links `libtacky.a` in process), anotherim-gtk (spawns
 //! `tackyd-json`) and the browser worker (Tacky under Emscripten, planned).
 //! None of them reimplements Tacky's ~230 methods of business logic; they
 //! exchange the frames of README.md §4.5 and nothing else.

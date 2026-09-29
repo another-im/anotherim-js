@@ -1,4 +1,4 @@
-# Porting another-im-desktop (the Qt client) to another-im-web
+# Porting anotherim-desktop (the Qt client) to anotherim-web
 
 The web client and the Tauri desktop app are meant to do everything the Qt
 client does. This file is the map: how a feature is added to the JS UI, and,

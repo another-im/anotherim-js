@@ -56,7 +56,7 @@ function fingerprintFor(jid: string): string {
     return hex.slice(0, 40).replace(/(.{8})(?=.)/g, '$1 ').toUpperCase();
 }
 
-// The sixty-four SAS emoji, in the module's order (another-tacky sas.tcl).
+// The sixty-four SAS emoji, in the module's order (libtacky sas.tcl).
 const SAS_EMOJI =
     '🐶 🐱 🦁 🐎 🦄 🐷 🐘 🐰 🐼 🐓 🐧 🐢 🐟 🐙 🦋 🌷 🌳 🌵 🍄 🌏 🌙 ☁️ 🔥 🍌 🍎 🍓 🌽 🍕 🎂 ❤️ 😀 🤖 🎩 👓 🔧 🎅 👍 ☂️ ⌛ ⏰ 🎁 💡 📕 ✏️ 📎 ✂️ 🔒 🔑 🔨 ☎️ 🏁 🚂 🚲 ✈️ 🚀 🏆 ⚽ 🎸 🎺 🔔 ⚓ 🎧 📁 📌'.split(' ');
 

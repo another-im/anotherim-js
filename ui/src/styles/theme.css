@@ -1,6 +1,6 @@
 /*
  * The palettes: five light and five dark (the user's ask, 2026-09-28). Six
- * came from `another-im-desktop/Theme.qml` and keep its hex values; `day` and
+ * came from `anotherim-desktop/Theme.qml` and keep its hex values; `day` and
  * `twilight` (it was `night`) are Signal Desktop's light and dark, the
  * defaults the system's preference picks between, and twilight is the
  * default, and `slate` and `forest` are this client's own.

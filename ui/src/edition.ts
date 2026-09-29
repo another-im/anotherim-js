@@ -35,7 +35,7 @@
 export type AuthSource = 'xmpp' | 'sso';
 export const ALL_SOURCES: readonly AuthSource[] = ['xmpp', 'sso'];
 
-/** The optional feature areas, the same names as another-im-desktop's `ANOTHER_QT_MODULES`. */
+/** The optional feature areas, the same names as anotherim-desktop's `ANOTHER_QT_MODULES`. */
 export type Module =
     | 'calls'
     | 'transports'

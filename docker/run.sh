@@ -11,7 +11,7 @@
 # (docker/android.Dockerfile, derived from the web image: the NDK, the SDK,
 # a JDK and Rust's Android targets, for the apk). The first argument names
 # the profile when it is one of the two. Each image is built as
-# another-im-web-build:<profile> and labelled with its Dockerfile's checksum
+# anotherim-web-build:<profile> and labelled with its Dockerfile's checksum
 # (the android one with both, since it is built FROM the web one), so it is
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
@@ -64,11 +64,11 @@ fi
     exit 1
 }
 
-# ensure_image <profile> <checksum> [build args...]: build another-im-web-build:<profile>
+# ensure_image <profile> <checksum> [build args...]: build anotherim-web-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
 ensure_image() {
     local p=$1 sum=$2; shift 2
-    local img=another-im-web-build:$p have
+    local img=anotherim-web-build:$p have
     have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
@@ -78,11 +78,11 @@ ensure_image() {
 }
 web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
 ensure_image web "$web_sum"
-image=another-im-web-build:web
+image=anotherim-web-build:web
 if [ "$profile" = android ]; then
     android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
-    ensure_image android "$android_sum" --build-arg BASE=another-im-web-build:web
-    image=another-im-web-build:android
+    ensure_image android "$android_sum" --build-arg BASE=anotherim-web-build:web
+    image=anotherim-web-build:android
 fi
 
 : "${SOURCE_DATE_EPOCH:=$(git -C "$checkout" log -1 --format=%ct 2>/dev/null || echo 0)}"

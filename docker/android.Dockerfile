@@ -5,7 +5,7 @@
 # backend for arm64 (tacky/platforms/webrtc.mk's `android`,
 # libtacky_webrtc-android.so and webrtc-android.jar), and the Tauri shell
 # packaged by gradle (`cargo tauri android build`). Driven by docker/run.sh,
-# which builds it as another-im-web-build:android.
+# which builds it as anotherim-web-build:android.
 #
 # Derived from this client's own web image (docker/web.Dockerfile, which
 # run.sh builds first and passes in as BASE): that one already has the
@@ -16,7 +16,7 @@
 # docker/tauri-android.Dockerfile carried: a JDK for gradle, the NDK r29 the
 # archive and the wrapper are built against, the SDK with the platforms and
 # build-tools the gradle project names, and Rust's Android targets.
-ARG BASE=another-im-web-build:web
+ARG BASE=anotherim-web-build:web
 FROM ${BASE}
 
 ENV DEBIAN_FRONTEND=noninteractive

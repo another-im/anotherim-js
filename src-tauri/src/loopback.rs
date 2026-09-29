@@ -1,7 +1,7 @@
 //! The loopback redirect of a state sign-in (RFC 8252 §7.3): one HTTP request
 //! on 127.0.0.1, read to the end of its headers and answered with a page that
 //! says to go back to the app. `SsoLogin::openLoopback` and
-//! `onLoopbackConnection` in another-im-desktop, in Rust.
+//! `onLoopbackConnection` in anotherim-desktop, in Rust.
 //!
 //! Plain `std`, no webview and no runtime, so it lives in the library and is
 //! tested without a window; `src/sso.rs` puts it behind the page's commands.

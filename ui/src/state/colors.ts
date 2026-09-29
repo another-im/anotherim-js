@@ -7,7 +7,7 @@ type Listener = () => void;
  * same in every client, for the initial that stands in for a missing picture
  * and for a room-mate's nick.
  *
- * tacky owns the algorithm (`color batch`; another-tacky's modules/color.tcl),
+ * tacky owns the algorithm (`color batch`; libtacky's modules/color.tcl),
  * so the page never hashes a JID itself. A read is synchronous and answers
  * '' until the colour has arrived; the first read of a key queues it, and
  * every key read in one turn goes out as one request at the end of that

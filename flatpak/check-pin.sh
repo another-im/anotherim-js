@@ -3,7 +3,7 @@
 # checkouts, which ../../tools/flatpak-sources.py writes into this directory
 # (another-im-src.tar.gz, another-im-sources.json, another-im-cargo-sources.json;
 # none committed). flatpak-builder cannot fetch those repositories itself --
-# they are private on the forge (dev.narayana.im) -- and builds from its own copy of the sources,
+# they are private on the forge (dev.another.im) -- and builds from its own copy of the sources,
 # so the copy has to be made from the checkouts this repo was tested against.
 #
 # With no argument: regenerate into a scratch directory and compare, so a

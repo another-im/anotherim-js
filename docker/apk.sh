@@ -9,7 +9,7 @@
 # Leaves dist/another-im-tauri-<version>.apk, aligned and signed with the
 # project key when ANOTHER_QT_ANDROID_KEYSTORE names one (with
 # ANOTHER_QT_ANDROID_KEY_ALIAS and ANOTHER_QT_ANDROID_KEYSTORE_PASS: the
-# same key and variables as the Qt apk, another-im-desktop's release.env;
+# same key and variables as the Qt apk, anotherim-desktop's release.env;
 # the Makefile mounts the file at /keystore), or
 # dist/another-im-tauri-<version>-unsigned.apk otherwise, or with
 # ANOTHER_IM_ANDROID_DEBUG=1 gradle's debug build, signed with its debug key,

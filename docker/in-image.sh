@@ -6,7 +6,7 @@
 #   1. the backend from the nested tacky/: libtacky.a and the libwebrtc media
 #      backend into build/backend/root/dist (`make backend`'s native half);
 #   2. the browser client: the wasm backend and the UI into dist/web, and
-#      dist/another-im-web-<version>.tar.gz (`make web-tar`);
+#      dist/anotherim-web-<version>.tar.gz (`make web-tar`);
 #   3. the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 #      (`make appimage`, docker/appimage.sh).
 #

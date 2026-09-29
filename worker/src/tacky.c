@@ -85,7 +85,7 @@ static const struct {
     { "tclotr", Tclotr_Init },
     /*
      * The push envelope and the registration hashcash, C over the same
-     * libcrypto (another-tacky's tclcrypto/). Registering against a
+     * libcrypto (libtacky's tclcrypto/). Registering against a
      * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
      * Emscripten is far too slow to find a difficulty-5 stamp.
      */

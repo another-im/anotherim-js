@@ -32,7 +32,7 @@
  * init function is simply called -- it ends in `Tcl_PkgProvide`, which is all
  * `package require sqlite3` needs to be satisfied. One fewer moving part, and
  * the failure mode is a link error instead of a runtime one. (The zipfs-only
- * `load {} Sqlite3` / `load {} Tackykeyring` in another-tacky's lib/ indexes
+ * `load {} Sqlite3` / `load {} Tackykeyring` in libtacky's lib/ indexes
  * are for the desktop's bundled image and never fire here: the staged tree
  * is MEMFS, not //zipfs:.)
  */
@@ -75,7 +75,7 @@ static const struct {
     { "tclotr", Tclotr_Init },
     /*
      * The push envelope and the registration hashcash, C over the same
-     * libcrypto (another-tacky's tclcrypto/). Registering against a
+     * libcrypto (libtacky's tclcrypto/). Registering against a
      * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
      * Emscripten is far too slow to find a difficulty-5 stamp.
      */
@@ -135,7 +135,7 @@ boot_init(void)
     /*
      * Tcl scans one level of subdirectories of every auto_path entry, so a
      * directory of module directories is all a package index needs. That is
-     * the same rule that makes another-tacky's ext-tcl9/ layout work, and the
+     * the same rule that makes libtacky's ext-tcl9/ layout work, and the
      * same one that once broke a build by picking up a stray rtc.so in lib/.
      */
     if (Tcl_Eval(interp,

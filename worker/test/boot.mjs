@@ -178,7 +178,7 @@ check(
 
 /*
  * Every linked-in extension answers `package require` with its own version,
- * not a stand-in's 0.0: the bindings of another-tacky's crates (ext/), the
+ * not a stand-in's 0.0: the bindings of libtacky's crates (ext/), the
  * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto and tclotr.
  * sqlite3 answered above with the amalgamation's version.
  */
@@ -187,7 +187,7 @@ for (const pkg of ['tackykeyring', 'tackyxml', 'tackycore', 'tackyomemo', 'tclcr
 }
 
 /*
- * tackyhttp is Tcl since 2026-09-29 (another-tacky's lib/tackyhttp, staged
+ * tackyhttp is Tcl since 2026-09-29 (libtacky's lib/tackyhttp, staged
  * under /tcl/tacky), not a linked-in extension: transfer.tcl's `package
  * require tackyhttp` resolves to its 0.2 from source. Its https would load
  * tackytls, which the worker does not have and never needs: the page moves

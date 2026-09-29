@@ -7,7 +7,7 @@
 
 [package]
 name = "anotherim-tauri"
-description = "The Tauri desktop shell for another-im-web: a host of Tacky's JSON protocol over libtacky.a"
+description = "The Tauri desktop shell for anotherim-web: a host of Tacky's JSON protocol over libtacky.a"
 version = "0.18.0-alpha1"
 edition = "2024"
 rust-version = "1.85"

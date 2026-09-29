@@ -1,4 +1,4 @@
-# another-im-web — the web client and the Tauri desktop shell.
+# anotherim-web — the web client and the Tauri desktop shell.
 #
 # npm is not on PATH on every machine that has node (Debian ships npm's sources
 # under /usr/share/nodejs without the wrapper), so it is addressed through node.
@@ -42,7 +42,7 @@ ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
 endif
 # Which ways in the build offers, each 1 or 0 and otherwise what AUTH_SOURCES
-# says -- ui/src/edition.ts, another-im-desktop's ANOTHER_QT_AUTH_*:
+# says -- ui/src/edition.ts, anotherim-desktop's ANOTHER_QT_AUTH_*:
 #     make build AUTH_PASSWORD=0               # the organisation sign-in alone, for a locked-down deployment
 ifneq ($(AUTH_PASSWORD),)
 UIENV += VITE_AUTH_PASSWORD=$(AUTH_PASSWORD)
@@ -61,7 +61,7 @@ endif
 # Unset, or `all`, it is every module. A module that is off is not in the
 # bundle (ui/src/views/features.ts). Both reach vite as VITE_*
 # (ui/src/edition.ts, ui/vite.config.ts), the same knobs
-# another-im-desktop's CMake takes as ANOTHER_QT_AUTH_SOURCES and
+# anotherim-desktop's CMake takes as ANOTHER_QT_AUTH_SOURCES and
 # ANOTHER_QT_MODULES:
 #     make build AUTH_SOURCES=xmpp,sso MODULES=calls,backup,lock
 ifneq ($(AUTH_SOURCES),)
@@ -81,17 +81,22 @@ UIDIST := $(UI)/$(UIDIST_NAME)
 #   TACKY_ROOT=<dir>   a checkout anywhere: the Flatpak manifest's /app/lib/tacky
 #                      (src-tauri/build.rs reads the same name); TACKY= on the
 #                      command line says the same thing
-#   ../another-tacky   beside this checkout -- the superproject's layout, whose
-#                      build.mk builds that checkout and drives this Makefile
-#                      from its root (README.md, "From the superproject")
+#   ../libtacky        beside this checkout -- libtacky and this repository
+#                      cloned side by side
+#   ../another-tacky   the same under the old name -- the superproject's
+#                      layout, whose build.mk builds that checkout and drives
+#                      this Makefile from its root (README.md, "From the
+#                      superproject")
 #   tacky              the nested submodule (.gitmodules): the backend pinned
 #                      by this repository, and what a clone of it alone builds
 #                      (README.md, "Building from a clone")
 #
-# The worker's Makefile resolves the same three from its own directory, and is
+# The worker's Makefile resolves the same four from its own directory, and is
 # told this one's answer besides (WORKER_MAKE), so the two never disagree.
 ifneq ($(TACKY_ROOT),)
 TACKY ?= $(TACKY_ROOT)
+else ifneq ($(wildcard ../libtacky/Makefile),)
+TACKY ?= ../libtacky
 else ifneq ($(wildcard ../another-tacky/Makefile),)
 TACKY ?= ../another-tacky
 else
@@ -277,7 +282,7 @@ test: test-ui test-shell test-worker test-embed-if-built
 test-ui: $(UI_MODULES)
 	cd $(UI) && $(NPM) test
 
-# The embed test wants the archive, which is another-tacky's whole build (its
+# The embed test wants the archive, which is libtacky's whole build (its
 # `make`; the a/v stack included). A clone that only builds the browser client
 # has no reason to make it, so `test` runs the embed test when the archive is
 # there and says so when it is not; `make test-embed` insists.
@@ -357,10 +362,10 @@ WEB_VERSION = $(shell $(NODE) -p "require('./$(UI)/package.json').version")
 # since a container that mounts this checkout alone cannot always reach its
 # git directory (under the superproject it is the superproject's).
 WEB_SDE     = $(or $(SOURCE_DATE_EPOCH),$(shell git log -1 --format=%ct))
-WEBNAME     = another-im-web
+WEBNAME     = anotherim-web
 WEBTAR      = dist/$(WEBNAME)-$(WEB_VERSION).tar.gz
 
-## web-tar: dist/web as dist/another-im-web-<version>.tar.gz (builds it first)
+## web-tar: dist/web as dist/anotherim-web-<version>.tar.gz (builds it first)
 web-tar:
 	test -f $(WEBDIST)/index.html || SOURCE_DATE_EPOCH=$(WEB_SDE) $(MAKE) web
 	rm -f $(WEBTAR)
@@ -512,7 +517,7 @@ webrtc-android: libtacky-android
 ## apk: the Tauri shell as dist/another-im-tauri-<version>[-unsigned].apk over
 ##   this clone's Android backend (in the android image: docker/apk.sh). Signed
 ##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
-##   (another-im-desktop's release.env has them), unsigned otherwise;
+##   (anotherim-desktop's release.env has them), unsigned otherwise;
 ##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
 apk: libtacky-android webrtc-android
 	TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
@@ -535,7 +540,7 @@ bundle-android: docker-prep
 
 # Windows, and why there is no container for it.
 #
-# The shell links another-tacky's libtacky.a, whose Windows build is MinGW --
+# The shell links libtacky's libtacky.a, whose Windows build is MinGW --
 # so the executable has to be Rust's `x86_64-pc-windows-gnu`, the only target
 # with a matching ABI. `cargo-xwin`, the usual way to cross-build Windows from
 # Linux, produces MSVC objects, which will not link against a MinGW archive:
@@ -553,7 +558,7 @@ bundle-android: docker-prep
 bundle-windows:
 	@if [ "$$OS" != "Windows_NT" ]; then \
 	    echo "bundle-windows must run on Windows."; \
-	    echo "The shell links another-tacky's MinGW libtacky.a, so the binary needs"; \
+	    echo "The shell links libtacky's MinGW libtacky.a, so the binary needs"; \
 	    echo "Rust's x86_64-pc-windows-gnu; cargo-xwin gives MSVC, which cannot link"; \
 	    echo "against it, and Tauri supports neither cross-compiling nor the gnu ABI."; \
 	    echo "See the comment above this target."; \
@@ -585,7 +590,7 @@ bundle-windows:
 #   that was never written, which failed the whole a/v build there.
 #
 # MACOS_TARGET is aarch64-apple-darwin (Apple silicon) or x86_64-apple-darwin;
-# a universal binary needs libtacky.a for both, which another-tacky does not
+# a universal binary needs libtacky.a for both, which libtacky does not
 # build yet.
 MACOS_TARGET ?= aarch64-apple-darwin
 

@@ -5,7 +5,7 @@
 # `vwait forever`, but a browser thread cannot block. `make spike` answers that
 # question and `make test` proves the answer.
 #
-# Nothing here writes into another-tacky: the backend for wasm is its own
+# Nothing here writes into libtacky: the backend for wasm is its own
 # platforms/wasm.mk (BACKEND_MAKE below), told to build under build/.
 
 EMCC     ?= emcc
@@ -16,16 +16,19 @@ NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.sp
 PYTHON   ?= python3
 PORT     ?= 8099
 
-# another-tacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
+# libtacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
 # inside it since 2026-09-24 (the crates in its Cargo workspace,
 # another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
-# this directory: TACKY_ROOT, else the checkout beside this repository (the
-# superproject's layout), else this repository's nested submodule, ../tacky.
+# this directory: TACKY_ROOT, else the checkout beside this repository
+# (../libtacky, or ../another-tacky in the superproject's layout), else this
+# repository's nested submodule, ../tacky.
 # The root Makefile passes its own answer down, so the two agree. The sibling
 # is tried before the nested submodule on purpose: the submodule is a pin,
 # and in the superproject's layout it may lag the checkout beside us.
 ifneq ($(TACKY_ROOT),)
 TACKY    ?= $(TACKY_ROOT)
+else ifneq ($(wildcard ../../libtacky/Makefile),)
+TACKY    ?= ../../libtacky
 else ifneq ($(wildcard ../../another-tacky/Makefile),)
 TACKY    ?= ../../another-tacky
 else
@@ -142,7 +145,7 @@ $(BUILD)/emscripten.config: $(EM_DEB_CONF)
 	sed 's/^FROZEN_CACHE *=.*/FROZEN_CACHE = False/' $< > $@
 
 # Asyncify is what lets `vwait` hand the thread back to JavaScript; see
-# another-tacky's tclemnotify/tclemnotify.c. Without it `emscripten_sleep` is
+# libtacky's tclemnotify/tclemnotify.c. Without it `emscripten_sleep` is
 # a link error, which is the right failure -- a build that busy-waited would
 # freeze the tab.
 EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
@@ -189,7 +192,7 @@ all: spike boot host
 
 ## deps: the sources the backend compiles -- Tcl and tcllib into DEPS,
 ##   LibreSSL into LIBRESSL_DIR, the SQLCipher tree and its amalgamation into
-##   SQLCIPHER_DIR -- fetched through another-tacky's own make when they are
+##   SQLCIPHER_DIR -- fetched through libtacky's own make when they are
 ##   not there (platforms/wasm.mk's wasm-sources: tcl.mk's pins and deps.mk's,
 ##   with their checksums); the toolchain is checked first
 deps: toolchain
@@ -218,7 +221,7 @@ toolchain:
 	    exit 1; }
 
 ## backend: the backend for wasm, BACKEND_WASM (build/backend), through
-##   another-tacky's platforms/wasm.mk: its lib/, include/ and fs/
+##   libtacky's platforms/wasm.mk: its lib/, include/ and fs/
 # Run first by every target that links, as a make of its own, so that the
 # link below sees what it wrote; the backend's make is incremental. The
 # grouped rule is for a link target asked for by name when nothing is there.

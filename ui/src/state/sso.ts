@@ -9,7 +9,7 @@ import { t } from '../i18n/index.js';
  * The page never speaks OpenID Connect to GovSSO. GovSSO registers
  * confidential clients, whose secret must sit on a server, so -- like the
  * Estonian state app with its `authenticator` -- this talks to our own broker
- * (another-im-desktop `docs/sso-broker.md`, the contract), which does the GovSSO
+ * (anotherim-desktop `docs/sso-broker.md`, the contract), which does the GovSSO
  * half and hands back an XMPP account. The shape is RFC 8252's: a browser,
  * PKCE S256 and a redirect back. What differs from Qt is only where the
  * redirect lands, which is the host's business (`SsoHost` below):

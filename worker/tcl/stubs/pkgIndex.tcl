@@ -6,7 +6,7 @@
 # their top level. Without a stand-in, `package require taco` fails on the
 # first one and nothing at all can be measured.
 #
-# These live here rather than in another-tacky because they are a property of
+# These live here rather than in libtacky because they are a property of
 # *this* build, not of the backend. When each is implemented it simply stops
 # being staged (see the worker Makefile's fs rule) and nothing else changes.
 #
@@ -20,7 +20,7 @@
 # the seam is the XMPP/HTTP line. `message uploadSlot` and `file slot` answer
 # the half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the
 # page does the PUT, the GET, the XEP-0454 crypto and the caching with its own
-# HTTP and its own WebCrypto (another-im-web/ui/src/protocol/{http,media}.ts).
+# HTTP and its own WebCrypto (anotherim-web/ui/src/protocol/{http,media}.ts).
 #
 # The a/v extensions -- `rtc`, `rtcma`, `rtcmv`, already stubbed by
 # another-tacky/lib/stubs -- went the way acurl did: the worker starts taco

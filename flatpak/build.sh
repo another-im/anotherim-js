@@ -75,7 +75,7 @@ if [ "$keep_repo" -eq 0 ]; then
     rm -rf flatpak/repo
 fi
 
-# No --disable-updates, whatever another-tacky's own Makefile does: it stops
+# No --disable-updates, whatever libtacky's own Makefile does: it stops
 # flatpak-builder refreshing an already-mirrored git repo, so a stale mirror
 # gets built while the right sources sit unread.
 flatpak-builder --force-clean --ccache \

@@ -5,7 +5,7 @@ import type { CertificateTrust } from '../protocol/generated/api.js';
 
 /**
  * Certificates that do not verify (CERTPIN, account.tcl's header in
- * another-tacky): when an account's connection -- or one of its HTTPS
+ * libtacky): when an account's connection -- or one of its HTTPS
  * transfers -- refuses the server's certificate, the backend says
  * `account <CertificateUntrusted>` and the connect fails as it always did.
  * This queues those reports for the prompt (`views/certificate-prompt.ts`)

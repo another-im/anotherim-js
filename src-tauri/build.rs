@@ -1,8 +1,9 @@
 //! Find the backend and link its archive.
 //!
 //! `$TACKY_ROOT` when set (the Makefile sets it: `build/backend/root` for the
-//! nested backend, whose `make backend` builds there), else `../another-tacky`
-//! beside this checkout (the superproject's layout, ROBOTS.md §10.20), else
+//! nested backend, whose `make backend` builds there), else `../libtacky`
+//! beside this checkout (the two cloned side by side), else `../another-tacky`
+//! (the superproject's layout, ROBOTS.md §10.20), else
 //! this clone's own `build/backend/root`, else the nested submodule `./tacky`
 //! when its own make has left a `dist/` there. Nothing is vendored.
 
@@ -37,7 +38,7 @@ fn main() {
     println!("cargo:rustc-link-search=native={}", dir.display());
     println!("cargo:rustc-link-lib=static={lib_name}");
 
-    // What the archive itself reaches for, the same set another-im-desktop's
+    // What the archive itself reaches for, the same set anotherim-desktop's
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
     // Tcl and OpenSSL use, rt and pthread for the notifier and the backend
     // thread. libdatachannel is C++, so the archive also needs a C++ runtime
@@ -47,7 +48,7 @@ fn main() {
         // The MinGW archive, so the shell has to be Rust's x86_64-pc-windows-gnu
         // (the Makefile's bundle-windows says why). No libdl, no librt, and no
         // -lz: tcl.mk's merge folds zlib into the archive. What is left
-        // is the import libraries another-im-desktop's CMakeLists names for the
+        // is the import libraries anotherim-desktop's CMakeLists names for the
         // same archive (its WIN32 block, found by diffing the archive's
         // undefined symbols against each library): winsock and the crypto
         // and network APIs LibreSSL, libcurl and the Rust std reach for,
@@ -61,7 +62,7 @@ fn main() {
         }
     } else if target_os == "macos" {
         // No libdl or librt there (both are in libSystem), and the C++ runtime
-        // is libc++. The frameworks are what another-im-desktop names for the same
+        // is libc++. The frameworks are what anotherim-desktop names for the same
         // archive (its CMakeLists.txt APPLE block) and the TLS stacks need:
         // CoreFoundation for Tcl's CFRunLoop notifier, Security for the
         // system trust store, SystemConfiguration for the proxy settings
@@ -127,7 +128,7 @@ fn main() {
         // Rust links PIE by default -- but the answer is to build the archive
         // with -fPIC (which `make lib` does), not to make every host that links
         // it non-PIE. If a link fails with "can not be used when making a PIE
-        // object", rebuild another-tacky rather than reaching for -no-pie.
+        // object", rebuild libtacky rather than reaching for -no-pie.
         //
         // `--exclude-libs` makes every symbol taken from the named archives
         // local. Nothing outside this binary is meant to call into libtacky --
@@ -238,21 +239,24 @@ fn tacky_root() -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     let candidates = [
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
-        // src-tauri/ -> another-im-web/ -> the workspace holding the siblings.
+        // src-tauri/ -> anotherim-web/ -> the directory holding the siblings:
+        // libtacky cloned beside this repository, or the superproject's
+        // libtacky.
+        Some(manifest.join("..").join("..").join("libtacky")),
         Some(manifest.join("..").join("..").join("another-tacky")),
-        // src-tauri/ -> another-im-web/build/backend/root, where `make backend`
+        // src-tauri/ -> anotherim-web/build/backend/root, where `make backend`
         // puts the nested backend's archive beside a link to its embed/.
         Some(manifest.join("..").join("build").join("backend").join("root")),
-        // src-tauri/ -> another-im-web/tacky, the nested submodule, when its
+        // src-tauri/ -> anotherim-web/tacky, the nested submodule, when its
         // own `make` built dist/ in place.
         Some(manifest.join("..").join("tacky")),
     ];
     candidates.into_iter().flatten().find(|p| complete(p))
 }
 
-/// The archive's name for the target platform. another-tacky names the
+/// The archive's name for the target platform. libtacky names the
 /// Windows archive apart (`make win-lib` writes dist/libtacky-win.a,
-/// cross-built with MinGW), as another-im-desktop's CMakeLists reads it, and
+/// cross-built with MinGW), as anotherim-desktop's CMakeLists reads it, and
 /// the backend's platforms/android.mk cross-built one likewise (`make
 /// libtacky-android`, arm64-v8a, API 30, the one the Qt apk links too);
 /// every other platform's is dist/libtacky.a.

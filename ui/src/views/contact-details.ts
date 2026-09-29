@@ -10,7 +10,7 @@ import { menuItems } from './menus.js';
 
 /**
  * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
- * web; another-tacky's `client_form`): a desktop, a phone, a globe; a
+ * web; libtacky's `client_form`): a desktop, a phone, a globe; a
  * desktop for anything unknown.
  */
 export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
@@ -166,7 +166,7 @@ export class AimContactDetails extends LitElement {
 
     /** What their resources (or the service) advertise; null until answered. */
     @state() private features: string[] | null = null;
-    /** Their online resources and the device form their caps say (another-tacky's `presence resources`, `client_form`). */
+    /** Their online resources and the device form their caps say (libtacky's `presence resources`, `client_form`). */
     @state() private devices: { resource: string; form: string }[] = [];
 
     /** The name fields of their vCard; null until answered, all empty when they published none. */

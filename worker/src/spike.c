@@ -86,7 +86,7 @@ report(const char *fmt, ...)
  * the first version of this spike did. Queueing an event makes
  * `Tcl_DoOneEvent` return, and `vwait` notices.
  *
- * This is the same shape another-tacky's `ext/tackycore/tackycore.c` uses to deliver stanzas
+ * This is the same shape libtacky's `ext/tackycore/tackycore.c` uses to deliver stanzas
  * from the transport thread, minus the thread.
  */
 typedef struct {
