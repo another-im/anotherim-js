@@ -160,6 +160,21 @@ describe('the backup file', () => {
         await backend.stop();
     });
 
+    // Review 2026-09-29, M7: the copy handed over for a restore is the whole
+    // backup, and it stayed in the transfer folder for good.
+    it('leaves no copy of the backup behind, whether the restore worked or not', async () => {
+        const bytes = await backupBytes();
+        const { transport, backend, backup } = await opened({ accounts: [] });
+        const file = new File([bytes as BlobPart], 'from-my-phone.aimbak');
+        expect(await backup.restore(file, 'wrong')).toBeNull();
+        expect(transport.xferPaths).toEqual([]);
+        expect(await backup.restore(new File(['not a backup'], 'notes.txt'), 'x')).toBeNull();
+        expect(transport.xferPaths).toEqual([]);
+        expect(await backup.restore(file, 'correct horse')).not.toBeNull();
+        expect(transport.xferPaths).toEqual([]);
+        await backend.stop();
+    });
+
     it('refuses a file that is not a backup before asking anything of the passphrase', async () => {
         const { backend, backup } = await opened({ accounts: [] });
         const file = new File(['not a backup at all'], 'notes.txt');

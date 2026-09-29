@@ -87,6 +87,24 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
+/// Remove what `file_put` left at `path`, once the backend is done with it
+/// (review 2026-09-29, M7): a restore's copy is the whole backup, a plain
+/// one with the passwords and the OTR key in the clear, and it otherwise
+/// stayed in the cache for good. Only the transfer folder, as `file_take`;
+/// a path already gone is not an error.
+#[tauri::command]
+pub fn file_drop(app: AppHandle, path: String) -> Result<(), String> {
+    let dir = xfer_dir(&app)?;
+    let path = PathBuf::from(path);
+    if path.parent() != Some(dir.as_path()) {
+        return Err("not a transfer path".into());
+    }
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
+        _ => Ok(()),
+    }
+}
+
 /// Where `file_save` puts files: the downloads folder. Android has none to
 /// ask the path API for; the app's own data directory is where a file it
 /// wrote can be found again.
