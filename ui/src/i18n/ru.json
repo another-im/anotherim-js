@@ -484,7 +484,7 @@
   "Nobody is here yet.": "Здесь пока никого нет.",
   "Nobody online": "Никого в сети",
   "None.": "Нет.",
-  "Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.": "Это не адрес, до которого дотягивается этот сервер: кто-то@сервер, @пользователь:сервер, #комната:сервер или номер телефона.",
+  "Not an address this server can reach: someone@server or a phone number.": "Это не адрес, до которого дотягивается этот сервер: кто-то@сервер или номер телефона.",
   "Not available": "Недоступно",
   "Not available in this browser": "Недоступно в этом браузере",
   "Not connected": "Нет подключения",

@@ -256,24 +256,24 @@ describe('gateways', () => {
         expect(r.state.resolution).toMatchObject({ kind: 'xmpp', jid: 'alice@example.org', ok: true });
         expect(r.ready()!.jid).toBe('alice@example.org');
         expect(transport.sent).toEqual([]);
-        r.set('@alice:matrix.org');
+        r.set('+372 5550 0002');
         expect(r.state.resolution).toBeNull();
         expect(r.ready()).toBeNull();
         expect(r.state.busy).toBe(true);
         expect(transport.sent).toEqual([]);
         await new Promise((done) => setTimeout(done, 300));
-        expect(transport.calls('gateway', 'resolve')).toEqual([[{ acc: ACC, address: '@alice:matrix.org' }, expect.any(Number)]]);
+        expect(transport.calls('gateway', 'resolve')).toEqual([[{ acc: ACC, address: '+372 5550 0002' }, expect.any(Number)]]);
         transport.answer('gateway', 'resolve', {
-            kind: 'matrix',
-            jid: 'alice%matrix.org@matrix.x',
-            gateway: 'matrix.x',
-            label: 'Alice on Matrix',
+            kind: 'sip',
+            jid: '+37255500002@sip.x',
+            gateway: 'sip.x',
+            label: '+372 5550 0002 by telephone',
             ok: true,
             error: '',
         });
         await flush();
         expect(r.state.busy).toBe(false);
-        expect(resolutionText(r.state.resolution)).toBe('Alice on Matrix via matrix.x');
+        expect(resolutionText(r.state.resolution)).toBe('+372 5550 0002 by telephone via sip.x');
         expect(await r.resolve()).toBe(r.state.resolution);
         expect(transport.calls('gateway', 'resolve')).toHaveLength(1);
 

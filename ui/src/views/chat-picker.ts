@@ -5,7 +5,6 @@ import type { ChatEntry, GatewayResolution, RosterItem } from '../protocol/model
 import type { Store } from '../state/store.js';
 import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
-import { reason } from '../state/reason.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -40,9 +39,9 @@ interface Row {
 type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | null;
 
 /**
- * Text that could be an address rather than a name to search for: a JID, a
- * Matrix `@user:server` or `#room:server`, a Telegram `@username`, a phone
- * number -- whatever `gateway resolve` might make something of. The verdict
+ * Text that could be an address rather than a name to search for: a JID, an
+ * `@name` or `#name` some gateway might know, a phone number -- whatever
+ * `gateway resolve` might make something of. The verdict
  * is the resolver's; this only decides whether to ask.
  */
 export function addressShaped(text: string): boolean {
@@ -70,9 +69,8 @@ export function addressShaped(text: string): boolean {
  * accounts' chats are listed but disabled. New chat is single-select: a chat
  * opens, a contact with no chat yet gets one, and text shaped like an address
  * adds a first row "Start a chat with …" carrying the resolver's verdict --
- * the old address form's whole behaviour (a roster item for XMPP, Telegram
- * and SIP with the "Add to my contacts" tick; `matrix chat` or `matrix join`
- * for Matrix). There is no per-network mode: finding someone behind a
+ * the old address form's whole behaviour (a roster item, for XMPP or behind a
+ * gateway, with the "Add to my contacts" tick). There is no per-network mode: finding someone behind a
  * gateway is the gateway's own search (Find people, XEP-0055 on the
  * gateway), and an address typed here is whatever the server resolves it
  * to. A second tap on the chosen row confirms; Enter confirms.
@@ -714,10 +712,9 @@ export class AimChatPicker extends LitElement {
     #addressRow() {
         const { resolution: r, busy, error, address } = this.resolving;
         const on = this.chosen?.kind === 'address';
-        const isMatrix = r?.kind === 'matrix';
         let verdict;
         if (r) {
-            const glyph = r.kind === 'telegram' || r.kind === 'matrix' || r.kind === 'sip' ? icon(r.kind, 14) : nothing;
+            const glyph = r.kind === 'telegram' || r.kind === 'sip' ? icon(r.kind, 14) : nothing;
             verdict = html`<span class="sub resolution ${r.ok ? '' : 'bad'}" data-kind=${r.kind}>${glyph}<span>${resolutionText(r)}</span></span>`;
         } else if (busy) {
             verdict = html`<span class="sub resolution">${t('Looking up…')}</span>`;
@@ -741,17 +738,15 @@ export class AimChatPicker extends LitElement {
                 </span>
                 <span class="picker-check">${icon('check', 14)}</span>
             </button>
-            ${isMatrix
-                ? nothing
-                : html`<label class="tick">
-                      <input
-                          id="new-chat-add"
-                          type="checkbox"
-                          .checked=${this.add}
-                          @change=${(e: Event) => (this.add = (e.target as HTMLInputElement).checked)}
-                      />
-                      ${t('Add to my contacts')}
-                  </label>`}
+            <label class="tick">
+                <input
+                    id="new-chat-add"
+                    type="checkbox"
+                    .checked=${this.add}
+                    @change=${(e: Event) => (this.add = (e.target as HTMLInputElement).checked)}
+                />
+                ${t('Add to my contacts')}
+            </label>
         </li>`;
     }
 
@@ -842,27 +837,13 @@ export class AimChatPicker extends LitElement {
         );
     }
 
-    /**
-     * Start with a resolution that stands. A Matrix chat waits for the
-     * gateway's JID before it can open; the rest open at once.
-     */
+    /** Start with a resolution that stands: the chat opens at once. */
     #start(r: GatewayResolution) {
         if (!r.ok) return;
         const acc = this.account;
-        const address = this.query;
         if (acc && acc !== this.store.state.activeAccount) this.store.selectAccount(acc);
         const o = { name: '', add: this.add };
-        if (r.kind === 'matrix') {
-            this.starting = true;
-            startResolved(this.store, acc, address, r, o)
-                .then(
-                    () => this.#close(),
-                    (err: unknown) => (this.error = reason(err)),
-                )
-                .finally(() => (this.starting = false));
-            return;
-        }
-        void startResolved(this.store, acc, address, r, o).catch(() => {
+        void startResolved(this.store, acc, r, o).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });
         this.#close();

@@ -5,21 +5,18 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
  * disco#info identity in `identities`, GATEWAYS-CONTRACT.md): a vjud-style
- * directory answering jabber:iq:search with a real data form, and three
+ * directory answering jabber:iq:search with a real data form, and two
  * gateways -- Telegram (another-telegram-gateway: the `register`, `unlock`,
  * `lock` and `unregister` commands of gateway.tcl, the QR as an inline BoB
- * image, a presence status that says `locked` until unlocked), Matrix
- * (ejabberd's mod_matrix_gw: no commands, reached by `@user:server`) and
- * SIP (mod_jingle: no commands, reached by a phone number). `gateway
- * resolve` classifies an address the way search.tcl does, `matrix chat` and
- * `matrix join` translate like matrix.tcl, and `disco info` answers for each
- * service.
+ * image, a presence status that says `locked` until unlocked) and SIP
+ * (mod_jingle: no commands, reached by a phone number). `gateway resolve`
+ * classifies an address the way search.tcl does, and `disco info` answers
+ * for each service.
  */
 
 const DOMAIN = 'another.im';
 const DIRECTORY = `vjud.${DOMAIN}`;
 const TELEGRAM = `telegram.${DOMAIN}`;
-const MATRIX = `matrix.${DOMAIN}`;
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
 
@@ -57,18 +54,6 @@ const SERVICES: MockService[] = [
         // Searchable: a public username answers with the person's address here.
         features: [COMMANDS, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
         identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
-    },
-    {
-        jid: MATRIX,
-        name: 'Matrix',
-        category: 'gateway',
-        type: 'matrix',
-        features: ['http://jabber.org/protocol/disco#info'],
-        // mod_matrix_gw lists itself as a gateway and a room service both.
-        identities: [
-            { category: 'gateway', type: 'matrix', name: 'Matrix' },
-            { category: 'conference', type: 'text', name: 'Matrix rooms' },
-        ],
     },
     {
         jid: SIP,
@@ -125,7 +110,7 @@ mockHandler('presence.get', (args, ctx) => {
         const s = tgState(ctx);
         return { show: s.linked && s.locked ? 'away' : '', status: tgStatus(ctx), priority: 0, idle_since: 0, client: {} };
     }
-    if (jid === MATRIX || jid === SIP) return { show: '', status: '', priority: 0, idle_since: 0, client: {} };
+    if (jid === SIP) return { show: '', status: '', priority: 0, idle_since: 0, client: {} };
     return { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} };
 });
 
@@ -190,16 +175,6 @@ mockStartup((ctx) => {
 
 // -- addresses ---------------------------------------------------------------
 
-/** matrix.tcl's escaping of a Matrix id into a JID node (`%` between user and server). */
-function matrixNode(id: string): string {
-    const body = id.slice(1);
-    const colon = body.indexOf(':');
-    const user = colon < 0 ? body : body.slice(0, colon);
-    const server = colon < 0 ? '' : body.slice(colon + 1);
-    const esc = (s: string) => s.replace(/[%@/]/g, (c) => `\\${c.charCodeAt(0).toString(16)}`);
-    return `${esc(user)}%${esc(server)}`;
-}
-
 /** E.164 after cleaning; digits without a + get one, as search.tcl does. */
 function e164(text: string): string {
     let digits = text.replace(/[\s().-]/g, '');
@@ -210,11 +185,8 @@ function e164(text: string): string {
 mockHandler('gateway.resolve', (args) => {
     const address = String(args.address ?? '').trim();
     const no = (kind: string, error: string, label = '') => ({ kind, jid: '', gateway: '', label, ok: false, error });
-    // search.tcl's words: "<matrix id> on Matrix", "<as typed> by telephone",
-    // "<digits> on Telegram", the bare JID itself; unknown text is not-an-address.
-    if (/^[@#!][^:\s]+:[^\s:]+$/.test(address)) {
-        return { kind: 'matrix', jid: `${matrixNode(address)}@${MATRIX}`, gateway: MATRIX, label: `${address} on Matrix`, ok: true, error: '' };
-    }
+    // search.tcl's words: "<as typed> by telephone", "<digits> on Telegram",
+    // the bare JID itself; unknown text is not-an-address.
     const number = e164(address);
     if (number) return { kind: 'sip', jid: `${number}@${SIP}`, gateway: SIP, label: `${address} by telephone`, ok: true, error: '' };
     const bare = address.toLowerCase().replace(/[/?].*$/, '');
@@ -222,65 +194,8 @@ mockHandler('gateway.resolve', (args) => {
     const user = bare.slice(0, bare.indexOf('@'));
     const domain = bare.slice(bare.indexOf('@') + 1);
     if (domain === TELEGRAM) return { kind: 'telegram', jid: bare, gateway: TELEGRAM, label: `${user} on Telegram`, ok: true, error: '' };
-    if (domain === MATRIX) return { kind: 'matrix', jid: bare, gateway: MATRIX, label: `${bare} on Matrix`, ok: true, error: '' };
     if (domain === SIP) return { kind: 'sip', jid: bare, gateway: SIP, label: `${user} by telephone`, ok: true, error: '' };
     return { kind: 'xmpp', jid: bare, gateway: '', label: bare, ok: true, error: '' };
-});
-
-mockHandler('matrix.gateway', () => MATRIX);
-
-mockHandler('matrix.status', () => ({ gateway: MATRIX, domain: DOMAIN, available: true }));
-
-mockHandler('matrix.chat', (args, ctx) => {
-    const id = String(args.id ?? '');
-    if (!id.startsWith('@')) throw new Error(`not a Matrix user id: "${id}"`);
-    const peer = `${matrixNode(id)}@${MATRIX}`;
-    for (const [jid, name] of [
-        [MATRIX, 'Matrix'],
-        [peer, id],
-    ] as const) {
-        if (!ctx.chats.some((c) => c.jid === jid)) {
-            ctx.chats.push({
-                jid,
-                name,
-                groupchat: false,
-                autojoin: false,
-                last_activity: 0,
-                unread: 0,
-                unread_mentions: 0,
-                approved: false,
-                groups: [],
-                source: 'roster',
-                subscription: 'none',
-            });
-            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: ctx.chats.at(-1) as unknown as JsonValue });
-        }
-    }
-    return peer;
-});
-
-mockHandler('matrix.join', (args, ctx) => {
-    const id = String(args.id ?? '');
-    if (!/^[#!]/.test(id)) throw new Error(`not a Matrix room: "${id}"`);
-    const room = `${matrixNode(id)}@${MATRIX}`;
-    if (!ctx.chats.some((c) => c.jid === `${room}?join`)) {
-        ctx.chats.push({
-            jid: `${room}?join`,
-            name: id,
-            groupchat: true,
-            kind: 'muc',
-            autojoin: true,
-            last_activity: 0,
-            unread: 0,
-            unread_mentions: 0,
-            approved: false,
-            groups: [],
-            source: 'bookmarks',
-            room_state: 'joined',
-        });
-        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: ctx.chats.at(-1) as unknown as JsonValue });
-    }
-    return `${room}?join`;
 });
 
 // -- the directory -------------------------------------------------------------

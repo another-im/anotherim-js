@@ -483,7 +483,7 @@
   "Nobody is here yet.": "Šeit vēl nav neviena.",
   "Nobody online": "Neviens nav tiešsaistē",
   "None.": "Nav.",
-  "Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.": "Šī nav adrese, ko šis serveris var sasniegt: kāds@serveris, @lietotājs:serveris, #istaba:serveris vai tālruņa numurs.",
+  "Not an address this server can reach: someone@server or a phone number.": "Šī nav adrese, ko šis serveris var sasniegt: kāds@serveris vai tālruņa numurs.",
   "Not available": "Nav pieejams",
   "Not available in this browser": "Šajā pārlūkprogrammā nav pieejams",
   "Not connected": "Nav savienojuma",

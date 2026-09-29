@@ -228,7 +228,7 @@ export function resolutionText(r: GatewayResolution | null): string {
             case 'lookup-unsupported':
                 return t('Telegram contacts cannot be looked up by phone number; they appear once they write to you.');
             case 'not-an-address':
-                return t('Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.');
+                return t('Not an address this server can reach: someone@server or a phone number.');
             default:
                 return r.label || r.error || t('That address leads nowhere on this server.');
         }
@@ -386,30 +386,18 @@ export function resolutionOf(v: JsonValue | Record<string, JsonValue> | null | u
 }
 
 /**
- * Start a chat with a resolved address, the way its network wants it:
- * XMPP, Telegram and SIP peers are roster items (`roster add`, when asked
- * to add; the chat opens either way); a Matrix user is `matrix chat` and a
- * Matrix room `matrix join`, which add the gateway host to the roster
- * themselves so the server's stranger rule lets its messages through
- * (matrix.tcl). Resolves to the JID of the chat opened.
+ * Start a chat with a resolved address: whatever network it is on, the peer
+ * is a roster item (`roster add`, when asked to add; the chat opens either
+ * way) -- an XMPP JID, or the JID a gateway (XEP-0100) gives the address.
+ * Resolves to the JID of the chat opened.
  */
 export async function startResolved(
     store: Store,
     acc: string,
-    address: string,
     r: GatewayResolution,
     o: { name?: string; add?: boolean } = {},
 ): Promise<string> {
     if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
-    if (r.kind === 'matrix') {
-        const id = address.trim();
-        const room = /^[#!]/.test(id);
-        const jid = String(
-            await store.backend.request<JsonValue>('matrix', room ? 'join' : 'chat', { acc, id }),
-        );
-        await store.openChat(jid || r.jid);
-        return jid || r.jid;
-    }
     if (o.add !== false) {
         const name = (o.name ?? '').trim();
         store.backend.notify('roster', 'add', name ? { acc, jid: r.jid, name } : { acc, jid: r.jid });

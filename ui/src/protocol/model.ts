@@ -872,9 +872,9 @@ export type GatewayKind = 'telegram' | 'matrix' | 'sip';
 
 /**
  * `gateway resolve {acc address}` -- what a typed address is and where it
- * leads. `kind` is `xmpp`, `matrix`, `sip`, `telegram` or `unknown`; `jid` is
- * what to chat with once resolved; `gateway` the gateway's own JID; `label`
- * the words to show ("Alice on Matrix"); `ok` false with `error` (`no-gateway`,
+ * leads. `kind` is `xmpp`, `sip` or `unknown`; `jid` is what to chat with
+ * once resolved; `gateway` the gateway's own JID; `label` the words to show
+ * ("+372 5550 0001 by telephone"); `ok` false with `error` (`no-gateway`,
  * `lookup-unsupported`, ...) when the address leads nowhere on this server.
  */
 export interface GatewayResolution {

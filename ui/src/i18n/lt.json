@@ -484,7 +484,7 @@
   "Nobody is here yet.": "Čia dar nieko nėra.",
   "Nobody online": "Niekas neprisijungęs",
   "None.": "Nėra.",
-  "Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.": "Tai ne adresas, kurį šis serveris gali pasiekti: kažkas@serveris, @naudotojas:serveris, #kambarys:serveris arba telefono numeris.",
+  "Not an address this server can reach: someone@server or a phone number.": "Tai ne adresas, kurį šis serveris gali pasiekti: kažkas@serveris arba telefono numeris.",
   "Not available": "Nepasiekiama",
   "Not available in this browser": "Šioje naršyklėje nepasiekiama",
   "Not connected": "Neprisijungta",

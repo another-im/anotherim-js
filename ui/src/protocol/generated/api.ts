@@ -389,11 +389,6 @@ export interface MamQueryReply {
     messages?: string[];
 }
 
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface MatrixStatusReply {
-    available?: boolean;
-}
-
 /** Which side holds the peer connection (`audio engine`). */
 export type MediaEngine = 'native' | 'remote';
 export const MediaEngineValues = ['native', 'remote'] as const;
@@ -1384,42 +1379,6 @@ export type DiscoItemsArgs = {
     node?: string;
 };
 
-export type EngineLockArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type EnginePasswordArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** A password. */
-    password: string;
-};
-
-export type EngineRegisterArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The secret the step needs (a PIN or an SMP answer). */
-    secret: string;
-};
-
-export type EngineRemoveArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type EngineStatusArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type EngineUnlockArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The secret the step needs (a PIN or an SMP answer). */
-    secret: string;
-};
-
 export type ExtdiscoFetchArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1687,59 +1646,6 @@ export type MamQueryArgs = {
     to?: Jid;
     /** The JID to query the archive for. */
     with?: string;
-};
-
-export type MatrixChatArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The id of the item the call is about. */
-    id: string;
-};
-
-export type MatrixGatewayArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type MatrixIdArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type MatrixJidArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The id of the item the call is about. */
-    id: string;
-    /** The server to route a room id through when it names none. */
-    via?: string;
-};
-
-export type MatrixJoinArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The id of the item the call is about. */
-    id: string;
-    /** A nickname. */
-    nick?: string;
-    /** The server to route a room id through when it names none. */
-    via?: string;
-};
-
-export type MatrixLeaveArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The id of the item the call is about. */
-    id: string;
-    /** The server to route a room id through when it names none. */
-    via?: string;
-};
-
-export type MatrixStatusArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
 };
 
 export type MediaBackendArgs = Record<string, never>;
@@ -3408,69 +3314,6 @@ export type DiscoEmptyEvent = {
     node?: string;
 };
 
-/** A Telegram call's ICE candidate. */
-export type EngineCallCandidateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    mid?: string;
-};
-
-/** A Telegram call is ringing. */
-export type EngineCallIncomingEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-};
-
-/** A Telegram call's SDP. */
-export type EngineCallSdpEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-};
-
-/** A Telegram call's state changed. */
-export type EngineCallStateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    reason?: string;
-};
-
-/** The engine reported an error. */
-export type EngineErrorEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    message?: string;
-    what?: string;
-};
-
-/** The engine's vault is locked. */
-export type EngineLockedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-};
-
-/** A QR login token to show. */
-export type EngineLoginTokenEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    expires?: number;
-};
-
-/** The engine account's state changed. */
-export type EngineStateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    state?: string;
-};
-
-/** A Telegram contact is typing. */
-export type EngineTypingEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    on?: boolean;
-    user?: string;
-};
-
 /** A background error. */
 export type ErrorBackgroundEvent = {
     errorinfo?: string;
@@ -3525,13 +3368,6 @@ export type MamQueryEndEvent = {
     /** The account the event is about. */
     acc: Jid;
     id?: string;
-};
-
-/** The Matrix gateway was found. */
-export type MatrixGatewayEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    gateway?: string;
 };
 
 /** A command for the host's media stack (the host backend). */
@@ -4084,22 +3920,12 @@ export interface TackyEvents {
     'conn.State': ConnStateEvent;
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;
-    'engine.CallCandidate': EngineCallCandidateEvent;
-    'engine.CallIncoming': EngineCallIncomingEvent;
-    'engine.CallSdp': EngineCallSdpEvent;
-    'engine.CallState': EngineCallStateEvent;
-    'engine.Error': EngineErrorEvent;
-    'engine.Locked': EngineLockedEvent;
-    'engine.LoginToken': EngineLoginTokenEvent;
-    'engine.State': EngineStateEvent;
-    'engine.Typing': EngineTypingEvent;
     'error.Background': ErrorBackgroundEvent;
     'error.MethodError': ErrorMethodErrorEvent;
     'file.Transfer': FileTransferEvent;
     'file.TransferCancel': FileTransferCancelEvent;
     'file.Update': FileUpdateEvent;
     'mam.QueryEnd': MamQueryEndEvent;
-    'matrix.Gateway': MatrixGatewayEvent;
     'media.HostCommand': MediaHostCommandEvent;
     'message.Blocked': MessageBlockedEvent;
     'message.CatchupDone': MessageCatchupDoneEvent;
@@ -4765,45 +4591,6 @@ export class DiscoWire {
     }
 }
 
-/** An account of kind `engine` (Telegram through the amtd child): its login and the operations message.tcl routes to it. */
-export class EngineWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Lock the engine's vault. */
-    lock<T = string>(args: EngineLockArgs): Promise<T> {
-        return this.#backend.request<T>('engine', 'lock', args);
-    }
-
-    /** Answer the engine's two-factor password prompt. */
-    password(args: EnginePasswordArgs): void {
-        this.#backend.notify('engine', 'password', args);
-    }
-
-    /** Create the vault under a secret and start the QR login (the gateway role). */
-    register<T = string>(args: EngineRegisterArgs): Promise<T> {
-        return this.#backend.request<T>('engine', 'register', args);
-    }
-
-    /** Remove the engine account's vault. */
-    remove<T = string>(args: EngineRemoveArgs): Promise<T> {
-        return this.#backend.request<T>('engine', 'remove', args);
-    }
-
-    /** The engine account's state. */
-    status<T = Dict>(args: EngineStatusArgs): Promise<T> {
-        return this.#backend.request<T>('engine', 'status', args);
-    }
-
-    /** Unlock the engine's vault with its secret. */
-    unlock(args: EngineUnlockArgs): void {
-        this.#backend.notify('engine', 'unlock', args);
-    }
-}
-
 /** XEP-0215 external services (STUN/TURN) from our server. */
 export class ExtdiscoWire {
     readonly #backend: WireBackend;
@@ -4897,7 +4684,7 @@ export class FileWire {
     }
 }
 
-/** On an account, `gateway resolve` (what an address means on this domain); in a taco run with -gateway, the transport role. */
+/** On an account, `gateway resolve`: what an address means on this domain. */
 export class GatewayWire {
     readonly #backend: WireBackend;
 
@@ -4905,7 +4692,7 @@ export class GatewayWire {
         this.#backend = backend;
     }
 
-    /** What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself). With -acc, the account's `search resolve`; without, the gateway role's own verbs (a taco run with -gateway), which no client calls. */
+    /** What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself): the account's `search resolve`. */
     resolve<T = GatewayResolution>(args: GatewayResolveArgs): Promise<T> {
         return this.#backend.request<T>('gateway', 'resolve', args);
     }
@@ -5005,50 +4792,6 @@ export class MamWire {
     /** Query the archive directly. */
     query<T = MamQueryReply>(args: MamQueryArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'query', args);
-    }
-}
-
-/** Matrix rooms and users through the server's Matrix gateway (§4.2). */
-export class MatrixWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Start a 1:1 with a Matrix user through the gateway and answer the chat JID. */
-    chat<T = string>(args: MatrixChatArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'chat', args);
-    }
-
-    /** The Matrix gateway's JID on this domain, empty until discovered. */
-    gateway<T = string>(args: MatrixGatewayArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'gateway', args);
-    }
-
-    /** The Matrix id behind a gateway JID. */
-    id<T = string>(args: MatrixIdArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'id', args);
-    }
-
-    /** The JID for a Matrix user, room alias or room id. */
-    jid<T = string>(args: MatrixJidArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'jid', args);
-    }
-
-    /** Join a Matrix room through the gateway and answer the room JID. */
-    join<T = string>(args: MatrixJoinArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'join', args);
-    }
-
-    /** Leave a Matrix room and turn autojoin off. */
-    leave<T = string>(args: MatrixLeaveArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'leave', args);
-    }
-
-    /** Whether the domain has a Matrix gateway, and ours on it. */
-    status<T = MatrixStatusReply>(args: MatrixStatusArgs): Promise<T> {
-        return this.#backend.request<T>('matrix', 'status', args);
     }
 }
 
@@ -6552,39 +6295,6 @@ export class DiscoTell {
     }
 }
 
-/** `engine` with every method sent as a notify (no token, no reply). */
-export class EngineTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    lock(args: EngineLockArgs): void {
-        this.#backend.notify('engine', 'lock', args);
-    }
-
-    password(args: EnginePasswordArgs): void {
-        this.#backend.notify('engine', 'password', args);
-    }
-
-    register(args: EngineRegisterArgs): void {
-        this.#backend.notify('engine', 'register', args);
-    }
-
-    remove(args: EngineRemoveArgs): void {
-        this.#backend.notify('engine', 'remove', args);
-    }
-
-    status(args: EngineStatusArgs): void {
-        this.#backend.notify('engine', 'status', args);
-    }
-
-    unlock(args: EngineUnlockArgs): void {
-        this.#backend.notify('engine', 'unlock', args);
-    }
-}
-
 /** `extdisco` with every method sent as a notify (no token, no reply). */
 export class ExtdiscoTell {
     readonly #backend: WireBackend;
@@ -6756,43 +6466,6 @@ export class MamTell {
 
     query(args: MamQueryArgs): void {
         this.#backend.notify('mam', 'query', args);
-    }
-}
-
-/** `matrix` with every method sent as a notify (no token, no reply). */
-export class MatrixTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    chat(args: MatrixChatArgs): void {
-        this.#backend.notify('matrix', 'chat', args);
-    }
-
-    gateway(args: MatrixGatewayArgs): void {
-        this.#backend.notify('matrix', 'gateway', args);
-    }
-
-    id(args: MatrixIdArgs): void {
-        this.#backend.notify('matrix', 'id', args);
-    }
-
-    jid(args: MatrixJidArgs): void {
-        this.#backend.notify('matrix', 'jid', args);
-    }
-
-    join(args: MatrixJoinArgs): void {
-        this.#backend.notify('matrix', 'join', args);
-    }
-
-    leave(args: MatrixLeaveArgs): void {
-        this.#backend.notify('matrix', 'leave', args);
-    }
-
-    status(args: MatrixStatusArgs): void {
-        this.#backend.notify('matrix', 'status', args);
     }
 }
 
@@ -7638,14 +7311,12 @@ export class TackyTell {
     readonly conn: ConnTell;
     readonly debugtap: DebugtapTell;
     readonly disco: DiscoTell;
-    readonly engine: EngineTell;
     readonly extdisco: ExtdiscoTell;
     readonly file: FileTell;
     readonly gateway: GatewayTell;
     readonly http: HttpTell;
     readonly log: LogTell;
     readonly mam: MamTell;
-    readonly matrix: MatrixTell;
     readonly media: MediaTell;
     readonly message: MessageTell;
     readonly muc: MucTell;
@@ -7680,14 +7351,12 @@ export class TackyTell {
         this.conn = new ConnTell(backend);
         this.debugtap = new DebugtapTell(backend);
         this.disco = new DiscoTell(backend);
-        this.engine = new EngineTell(backend);
         this.extdisco = new ExtdiscoTell(backend);
         this.file = new FileTell(backend);
         this.gateway = new GatewayTell(backend);
         this.http = new HttpTell(backend);
         this.log = new LogTell(backend);
         this.mam = new MamTell(backend);
-        this.matrix = new MatrixTell(backend);
         this.media = new MediaTell(backend);
         this.message = new MessageTell(backend);
         this.muc = new MucTell(backend);
@@ -7726,14 +7395,12 @@ export class TackyWire {
     readonly conn: ConnWire;
     readonly debugtap: DebugtapWire;
     readonly disco: DiscoWire;
-    readonly engine: EngineWire;
     readonly extdisco: ExtdiscoWire;
     readonly file: FileWire;
     readonly gateway: GatewayWire;
     readonly http: HttpWire;
     readonly log: LogWire;
     readonly mam: MamWire;
-    readonly matrix: MatrixWire;
     readonly media: MediaWire;
     readonly message: MessageWire;
     readonly muc: MucWire;
@@ -7769,14 +7436,12 @@ export class TackyWire {
         this.conn = new ConnWire(backend);
         this.debugtap = new DebugtapWire(backend);
         this.disco = new DiscoWire(backend);
-        this.engine = new EngineWire(backend);
         this.extdisco = new ExtdiscoWire(backend);
         this.file = new FileWire(backend);
         this.gateway = new GatewayWire(backend);
         this.http = new HttpWire(backend);
         this.log = new LogWire(backend);
         this.mam = new MamWire(backend);
-        this.matrix = new MatrixWire(backend);
         this.media = new MediaWire(backend);
         this.message = new MessageWire(backend);
         this.muc = new MucWire(backend);
@@ -7892,12 +7557,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'debugtap.write': 'notify',
     'disco.info': 'request',
     'disco.items': 'request',
-    'engine.lock': 'request',
-    'engine.password': 'notify',
-    'engine.register': 'request',
-    'engine.remove': 'request',
-    'engine.status': 'request',
-    'engine.unlock': 'notify',
     'extdisco.fetch': 'request',
     'file.accept': 'request',
     'file.cancel': 'notify',
@@ -7928,13 +7587,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mam.fulltextSupported': 'request',
     'mam.metadata': 'request',
     'mam.query': 'request',
-    'matrix.chat': 'request',
-    'matrix.gateway': 'request',
-    'matrix.id': 'request',
-    'matrix.jid': 'request',
-    'matrix.join': 'request',
-    'matrix.leave': 'request',
-    'matrix.status': 'request',
     'media.backend': 'request',
     'media.backends': 'request',
     'media.capabilities': 'request',

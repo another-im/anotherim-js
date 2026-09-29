@@ -482,7 +482,7 @@
   "Nobody is here yet.": "Siin pole veel kedagi.",
   "Nobody online": "Keegi pole võrgus",
   "None.": "Puuduvad.",
-  "Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.": "See pole aadress, kuhu see server ulatub: keegi@server, @kasutaja:server, #ruum:server või telefoninumber.",
+  "Not an address this server can reach: someone@server or a phone number.": "See pole aadress, kuhu see server ulatub: keegi@server või telefoninumber.",
   "Not available": "Pole saadaval",
   "Not available in this browser": "Selles brauseris pole saadaval",
   "Not connected": "Pole ühendatud",

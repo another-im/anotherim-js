@@ -482,7 +482,7 @@
   "Nobody is here yet.": "Ketään ei ole vielä paikalla.",
   "Nobody online": "Ei ketään paikalla",
   "None.": "Ei yhtään.",
-  "Not an address this server can reach: someone@server, @user:server, #room:server or a phone number.": "Tämä ei ole osoite, johon tämä palvelin ulottuu: joku@palvelin, @käyttäjä:palvelin, #huone:palvelin tai puhelinnumero.",
+  "Not an address this server can reach: someone@server or a phone number.": "Tämä ei ole osoite, johon tämä palvelin ulottuu: joku@palvelin tai puhelinnumero.",
   "Not available": "Ei käytettävissä",
   "Not available in this browser": "Ei käytettävissä tässä selaimessa",
   "Not connected": "Ei yhteyttä",
