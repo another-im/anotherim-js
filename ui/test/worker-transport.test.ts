@@ -19,9 +19,9 @@ class FakeWorker {
         FakeWorker.last = this;
     }
 
-    addEventListener(type: string, fn: (ev: MessageEvent & ErrorEvent) => void): void {
-        if (type === 'message') this.#listeners.push(fn);
-        if (type === 'error') this.#errors.push(fn);
+    addEventListener(type: string, fn: ((ev: MessageEvent) => void) | ((ev: ErrorEvent) => void)): void {
+        if (type === 'message') this.#listeners.push(fn as (ev: MessageEvent) => void);
+        if (type === 'error') this.#errors.push(fn as (ev: ErrorEvent) => void);
     }
 
     /** The worker's own `error` event, as an uncaught throw in it raises. */

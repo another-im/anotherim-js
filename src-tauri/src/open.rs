@@ -268,11 +268,13 @@ mod tests {
 
     #[test]
     fn marking_a_file_as_downloaded_leaves_its_bytes_alone() {
-        let (dir, file) = downloads();
-        let _ = dir;
+        let (dir, _) = downloads();
+        // A file of its own: the other tests rewrite notes.pdf meanwhile.
+        let file = dir.join("marked.pdf");
+        std::fs::write(&file, b"%PDF-1.7").unwrap();
         mark_downloaded(&file);
         mark_downloaded(Path::new("/nonexistent/anotherim-open-test"));
-        assert_eq!(std::fs::read(&file).unwrap(), b"%PDF");
+        assert_eq!(std::fs::read(&file).unwrap(), b"%PDF-1.7");
     }
 
     #[test]
