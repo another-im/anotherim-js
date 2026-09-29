@@ -28,12 +28,16 @@
  *
  * There is no `load` here and there never will be: the Makefile configures Tcl
  * with --disable-load, and a wasm binary is one module. So rather than
- * registering a static package and reaching it through `load {} Tackystorage`, the
+ * registering a static package and reaching it through `load {} Sqlite3`, the
  * init function is simply called -- it ends in `Tcl_PkgProvide`, which is all
- * `package require tackystorage` needs to be satisfied. One fewer moving part, and the
- * failure mode is a link error instead of a runtime one.
+ * `package require sqlite3` needs to be satisfied. One fewer moving part, and
+ * the failure mode is a link error instead of a runtime one. (The zipfs-only
+ * `load {} Sqlite3` / `load {} Tackykeyring` in another-tacky's lib/ indexes
+ * are for the desktop's bundled image and never fire here: the staged tree
+ * is MEMFS, not //zipfs:.)
  */
-extern int Tackystorage_Init(Tcl_Interp *);
+extern int Sqlite3_Init(Tcl_Interp *);
+extern int Tackykeyring_Init(Tcl_Interp *);
 extern int Tackyxml_Init(Tcl_Interp *);
 extern int Tackyhttp_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
@@ -45,7 +49,13 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "tackystorage", Tackystorage_Init },
+    /*
+     * The store: the sqlite3 Tcl package from SQLCipher's amalgamation
+     * without the codec (the Makefile, "The sqlite3 Tcl package").
+     */
+    { "sqlite3", Sqlite3_Init },
+    /* The keyring (tacky_keyring_*), under `package require tacky::keyring`. */
+    { "tackykeyring", Tackykeyring_Init },
     /* The XML boundary (tacky::xml::parse / write). */
     { "tackyxml", Tackyxml_Init },
     /*

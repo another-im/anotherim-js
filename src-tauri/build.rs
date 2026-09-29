@@ -140,7 +140,7 @@ fn main() {
 /// A copy of libtacky.a whose Rust objects are one object with every symbol
 /// local except those the archive's own C code calls.
 ///
-/// The archive carries another-xmpp-ffi's Rust staticlib, and a staticlib
+/// The archive carries tacky-core's Rust staticlib, and a staticlib
 /// carries a whole Rust std. This binary brings its own. When one toolchain
 /// built both the link works by luck -- the archive's std objects satisfy the
 /// binary's references and the second copy's twins are never pulled -- and

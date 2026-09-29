@@ -70,9 +70,11 @@ const call = (fn, types = [], args = []) => Module.ccall(fn, 'number', types, ar
 check('the interpreter and the embed script came up', call('tacky_boot') === 0, notes.at(-1));
 
 /*
- * Transient, which for a browser means the store never touches a file. That is
- * a placeholder rather than a decision: persistence is an IDBFS mount and an
- * explicit FS.syncfs, and until that exists a reload is a fresh account list.
+ * Transient, which is what the worker itself starts with when there is no
+ * IDBFS mount (web/tacky-worker.js) -- node has none. The store is a temp
+ * file the sqlite3 package writes in MEMFS and drops on destroy, and the
+ * persistence loop's sync answers true at once, so the acks are released on
+ * its timer as they would be in a private window (src/tacky.c says why).
  */
 check('the backend started', call('tacky_start', ['string'], ['-transient 1 -media remote']) === 0, notes.at(-1));
 

@@ -122,10 +122,12 @@ function onFile(msg) {
  *
  * Emscripten's default filesystem is memory, so without this an account lasts
  * until the tab is reloaded. IDBFS is the same POSIX filesystem backed by
- * IndexedDB: SQLite goes on using ordinary file calls, and what makes it
- * persist is copying the tree in and out at deliberate moments -- in here at
- * boot, and out again on a timer the interpreter drives (see
- * `tacky_persist_loop` in src/tacky.c).
+ * IndexedDB: the sqlite3 Tcl package goes on using ordinary file calls, and
+ * what makes it persist is copying the tree in and out at deliberate moments
+ * -- in here at boot, and out again on a timer the interpreter drives (see
+ * `tacky_persist_loop` in src/tacky.c). A copy that succeeded is also the
+ * receipt that lets the backend acknowledge the server's stanzas as kept
+ * (the superproject's LOCALSTORE.md §4); one that failed releases nothing.
  *
  * Returns whether the mount is real. It may not be: a private window or a
  * browser with site data blocked refuses IndexedDB, and node -- where the
@@ -176,8 +178,9 @@ async function main() {
      * `-transient 0` and directories under the mount, so accounts.db and the
      * per-account stores are files that survive a reload. Without a mount
      * there is nothing to survive onto, and transient is the honest answer:
-     * taco then keeps an ephemeral store rather than writing to a filesystem
-     * that evaporates.
+     * taco then keeps a temp-file store rather than writing to a filesystem
+     * that evaporates, and the acks are released on the loop's timer with
+     * nothing to wait for (src/tacky.c, the persistence loop).
      */
     const dirs = persistent
         ? `-transient 0 -config-dir ${STORE}/config -data-dir ${STORE}/data -cache-dir ${STORE}/cache`

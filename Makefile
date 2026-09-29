@@ -126,7 +126,8 @@ LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 # What the backend's make is told. On the command line, because another-zippy
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
-    LIBRESSL_BUILD=$(BACKEND_ABS)/libressl OMEMO_BUILD=$(BACKEND_ABS)/omemo \
+    LIBRESSL_BUILD=$(BACKEND_ABS)/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
+    OMEMO_BUILD=$(BACKEND_ABS)/omemo \
     LIBOMEMO_BUILD=$(BACKEND_ABS)/libomemo-c RTC_BUILD=$(BACKEND_ABS)/rtc \
     CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
     $(if $(JOBS),JOBS=$(JOBS))
@@ -137,11 +138,13 @@ BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
 ifeq ($(TACKY),tacky)
 DEPS            ?= $(BACKEND_ABS)/deps
 LIBRESSL_DIR    ?= $(BACKEND_ABS)/libressl
+SQLCIPHER_DIR   ?= $(BACKEND_ABS)/sqlcipher
 WASM_TARGET_DIR ?= $(BACKEND_ABS)/target-wasm
 endif
 WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
     $(if $(DEPS),DEPS=$(abspath $(DEPS))) \
     $(if $(LIBRESSL_DIR),LIBRESSL_DIR=$(abspath $(LIBRESSL_DIR))) \
+    $(if $(SQLCIPHER_DIR),SQLCIPHER_DIR=$(abspath $(SQLCIPHER_DIR))) \
     $(if $(WASM_TARGET_DIR),WASM_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)))
 
 # The UI's node modules, as a file the targets that need them can depend on,

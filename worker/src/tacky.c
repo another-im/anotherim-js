@@ -39,10 +39,13 @@
  * The extensions this build has, linked in rather than loaded -- see
  * tclboot.c, which says why at length. `tackycore` is the core, whose XMPP
  * accounts run the browser driver woken by the page's WebSocket callbacks;
- * `tackyxml` the XML boundary, `tackyhttp` the transfer client; `tackystorage` is storage, which under Emscripten
- * is the same SQLite the desktop uses.
+ * `tackyxml` the XML boundary, `tackyhttp` the transfer client; `sqlite3` is
+ * the store -- the sqlite3 Tcl package from the same amalgamation the desktop
+ * builds, without the codec (LOCALSTORE.md §2) -- and `tackykeyring` the
+ * keyring file beside it, the storage side's one Rust-backed extension.
  */
-extern int Tackystorage_Init(Tcl_Interp *);
+extern int Sqlite3_Init(Tcl_Interp *);
+extern int Tackykeyring_Init(Tcl_Interp *);
 extern int Tackyxml_Init(Tcl_Interp *);
 extern int Tackyhttp_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
@@ -54,7 +57,15 @@ static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
-    { "tackystorage", Tackystorage_Init },
+    /*
+     * The store: `package require sqlite3` is what tackystorage.tcl
+     * (taco_store) and the history SQL run on. Called rather than registered as a static package
+     * (tclboot.c says why), so lib/sqlite3/pkgIndex.tcl's zipfs-only
+     * `load {} Sqlite3` is never needed here.
+     */
+    { "sqlite3", Sqlite3_Init },
+    /* The keyring (tacky_keyring_*): what `package require tacky::keyring` sits on. */
+    { "tackykeyring", Tackykeyring_Init },
     /* The XML boundary (tacky::xml::parse / write). */
     { "tackyxml", Tackyxml_Init },
     /*
@@ -144,7 +155,9 @@ EM_JS(void, tacky_post, (const char *text), {
  *
  * Returns 0, or 1 if IndexedDB refused. A private window, or a browser with
  * site data blocked, is a refusal rather than a crash: the session keeps
- * working, in memory, for as long as the tab is open.
+ * working, in memory, for as long as the tab is open. With no mount at all
+ * (tackyPersistent false) there is nothing to write and the answer is 0: see
+ * tacky_persist_loop for what that means for the acks.
  */
 EM_ASYNC_JS(int, tacky_syncfs, (void), {
     if (!globalThis.tackyPersistent) {
@@ -252,9 +265,15 @@ typedef struct {
     Tcl_Size len;  /* its length, so the payload is never measured by strlen */
 } DispatchEvent;
 
-/* What the worker asks for when the page is going away; see tacky_take_stop. */
+/*
+ * What the worker asks for when the page is going away; see tacky_take_stop.
+ * One last sync after the backend is destroyed -- its stores closed and
+ * checkpointed -- so a clean stop does not lose the seconds since the loop's
+ * last pass.
+ */
 static const char STOP_SCRIPT[] =
     "catch {taco destroy}\n"
+    "catch {tacky_sync}\n"
     "set ::forever stopped";
 
 static int
@@ -508,7 +527,7 @@ tacky_start(const char *args)
         return 1;
     }
     /*
-     * The persistence loop.
+     * The persistence loop, and the durability receipt (LOCALSTORE.md §4).
      *
      * Here rather than in `bin/tackyd-embed.tcl`, which this build uses
      * unchanged: writing the filesystem back to IndexedDB is a browser's
@@ -521,10 +540,43 @@ tacky_start(const char *args)
      * that a tab closed within it loses those seconds; the alternative -- an
      * `fd_sync` that synced -- is the trap in ROBOTS.md §9, and would be one
      * IndexedDB transaction per SQLite commit.
+     *
+     * The receipt: the core defers the <a/> for every inbound stanza until the
+     * host says what it was handed is on disk, and here "on disk" means "in
+     * IndexedDB". So after a sync that *succeeded* every core connection.tcl
+     * has opened (its Core array: session handle -> core; taco opens one
+     * core for all its accounts) is told `tacky::core durable`, which
+     * releases the acks of every account on it. A sync that failed releases
+     * nothing -- a receipt, not a window -- and the stanzas stay unacked
+     * until one succeeds, which is the honest answer when the tab may not
+     * have kept them.
+     *
+     * A memory-only session (no IDBFS mount: a private window, node, site
+     * data blocked; the worker then starts taco with -transient 1) has
+     * nothing to sync, and `tacky_sync` answers true at once, so the acks
+     * are released on the same timer. That is the desktop's rule: there,
+     * "on disk" is where the commit already put it and nothing later could
+     * make the store safer; here nothing could either, since a reload loses
+     * everything a sync could not have saved. Withholding acks would only
+     * make the server resend what the next session cannot recognise as
+     * seen. The client (client.tcl, Durable) also says durable itself after
+     * each batch it handles, on the same reading; a second word is harmless.
      */
     if (Tcl_Eval(interp,
+            "proc tacky_durable {} {\n"
+            "    set cores {}\n"
+            "    foreach {h core} [array get ::tacky::session::Core] {\n"
+            "        lappend cores $core\n"
+            "    }\n"
+            "    foreach core [lsort -unique $cores] {\n"
+            "        if {[catch {tacky::core durable $core} err]} {\n"
+            "            catch {jlog warn \"durable: $err\"}\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
             "proc tacky_persist_loop {} {\n"
-            "    catch {tacky_sync}\n"
+            "    if {[catch {tacky_sync} synced]} {set synced 0}\n"
+            "    if {$synced} {tacky_durable}\n"
             "    after 5000 tacky_persist_loop\n"
             "}\n"
             "after 5000 tacky_persist_loop") != TCL_OK) {

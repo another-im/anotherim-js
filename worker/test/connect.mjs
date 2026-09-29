@@ -5,13 +5,13 @@
  * over a real WebSocket, a real resource bind, real XEP-0198 -- and all of it
  * runs inside the wasm module: Tcl's event loop, the core (tacky-core, an
  * XMPP account on a tacky::core handle, the way connection.tcl holds one),
- * the session driver in another-xmpp-session/src/browser under it, and
- * SQLite underneath the ack gate.
+ * the session driver in tacky-xmpp/src/browser under it, and the ack gate
+ * that waits for the host's `durable` (LOCALSTORE.md §4).
  *
- * The peer is another-xmpp-session's own `FakePeer`, spawned by this test on
- * loopback (ROBOTS.md 8: never an installed server). It is the same peer the
- * desktop runner's 21 tests use, which is the point: one peer, two drivers, so
- * a difference between them is a difference in the driver rather than in what
+ * The peer is tacky-xmpp's own `FakePeer`, spawned by this test on loopback
+ * (ROBOTS.md 8: never an installed server). It is the same peer the desktop
+ * runner's tests use, which is the point: one peer, two drivers, so a
+ * difference between them is a difference in the driver rather than in what
  * it was tested against.
  */
 import { spawn } from 'node:child_process';
@@ -88,12 +88,10 @@ const script = `
         }
     }
 
-    # The store is not incidental. With -store, an inbound stanza is acked to
-    # the server only once SQLite says the writes it caused are durable, which
-    # is the rule the whole storage layer exists for; without it the ack path
-    # under test is a different one.
-    set ::store [tacky::storage::ephemeral]
-    set ::h [tacky::session::open -command onev -store $::store]
+    # No store handle: the core defers the <a/> for an inbound stanza until
+    # the host says durable (LOCALSTORE.md 4), which the worker's sync loop
+    # and the client say for themselves; here the test says it below.
+    set ::h [tacky::session::open -command onev]
     tacky::session::configure $::h -domain example.test -url ${url} \\
         -username me -password secret -resource browser
     tacky::session::connect $::h
@@ -118,6 +116,12 @@ check('it bound the JID we asked for', jid === 'ok me@example.test/browser', jid
 const status = await evalTcl('tacky::session::status $::h');
 check('status says connected and ready', /state connected/.test(status) && /ready 1/.test(status), status);
 check('the stream is managed (XEP-0198)', /sm_enabled 1/.test(status), status);
+// The receipt the worker's persistence loop gives after a sync (src/tacky.c,
+// tacky_persist_loop): every account on the session's core releases what it
+// deferred. Accepted on a live session, and not an error on one with nothing
+// deferred.
+const durable = await evalTcl('tacky::session::durable $::h');
+check('durable is accepted by the session', durable === 'ok ', durable);
 
 /*
  * A round trip. The peer echoes nothing, so what is asserted is the send path:
@@ -151,7 +155,7 @@ const got = seen.find((l) => l.startsWith('stanza ') && l.includes('hello'));
 check('the peer received the message', Boolean(got), seen.join(' | '));
 if (got) console.log(`  peer saw: ${got.slice(7)}`);
 
-await evalTcl('tacky::session::close $::h; tacky::session::destroy $::h; tacky::storage::close $::store');
+await evalTcl('tacky::session::close $::h; tacky::session::destroy $::h');
 
 peer.stdin.end();
 peer.kill();

@@ -21,7 +21,7 @@ in-page   libtacky.a   Tacky under Emscripten
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
 | One client | **since 0.14.** The Estonian edition is gone: the organisation sign-in is one of every build's buttons, the profile screen and the contacts-first preference are everyone's, and a build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=…`. [docs/one-client.md](docs/one-client.md)
-| Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the Rust session and storage crates — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
+| Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the sqlite3 Tcl package (plain SQLite, no codec) and the Rust core with the session's browser driver and the keyring — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 
 ## Build-time knobs: `AUTH_SOURCES` and `MODULES`
 
@@ -63,7 +63,7 @@ Two properties of the existing architecture were put there for exactly this:
   moving onto the same archive (another-im-swift/TACKY-MIGRATION.md). A browser
   window and a Tauri window are two more hosts of that protocol, not new
   protocols.
-- **`another-xmpp-session` is sans-io.** Its `net` feature is optional, and
+- **`tacky-xmpp` is sans-io.** Its `net` feature is optional, and
   RFC 7395 WebSocket framing (`Framing::Framed`) is already implemented and
   tested.
 
@@ -128,21 +128,22 @@ notifier now carries Tacky itself: `worker/src/tacky.c`, with Tcl's script
 library, the extensions and the storage layer under `emcc` (stages 6 and 9
 below).
 
-**What "stored" means in the worker.** `worker/js/fsync.js` makes
-Emscripten's `fd_sync` a no-op (it is asynchronous and unwinds the whole
-stack on every SQLite commit), so the store lives in MEMFS/IDBFS and
+**What "stored" means in the worker.** The store is the sqlite3 Tcl package
+-- SQLCipher's amalgamation and its `tclsqlite.c` compiled under `emcc`
+without the codec, the same two files the desktop's package is built from
+(the superproject's `docs/LOCALSTORE.md` §2) -- and Tacky's own
+`tackystorage.tcl` and history SQL run on it unchanged. `worker/js/fsync.js`
+makes Emscripten's `fd_sync` a no-op (it is asynchronous and unwinds the
+whole stack on every SQLite commit), so the store lives in MEMFS/IDBFS and
 `tacky_persist_loop` in `worker/src/tacky.c` copies it to IndexedDB every
 5 s. A commit is therefore in the file at once and on disk only after the
-next copy. The storage crate knows this: on the Emscripten target its
-durability watermark -- what the session acks to the server with
-`<a h='N'/>` -- advances to a write only once that write is two periods
-(10 s) old, so an ack no longer goes out for stanzas a closed tab may not
-have kept (`another-persistent-storage/src/seq.rs`, "Hosts that cannot
-fsync"). It is a window, not a receipt: a persist loop later than that, or
-a sync IndexedDB refuses (a private window, site data blocked), still loses
-what was acked inside it. The end state is a watermark the loop advances
-itself after a successful `FS.syncfs`, through a storage call the FFI does
-not have yet.
+next copy. The ack follows the copy, not a guess: the core defers the
+`<a h='N'/>` for every inbound stanza until the host says `durable`
+(LOCALSTORE.md §4), and the worker says it after a copy that *succeeded* --
+a receipt, so a stanza a closed tab may not have kept is never acked; a copy
+that failed releases nothing. A memory-only session (no IndexedDB: a private
+window, node) has nothing to copy and releases on the same timer, since
+nothing later could make its store safer (`tacky.c`, "the persistence loop").
 
 ## Running it
 
@@ -343,7 +344,7 @@ launchctl setenv ANOTHERIM_DEBUG_FILE ~/Desktop/anotherim.log
 SRV lookup and its candidates, every address a host resolved to and how each
 TCP connect fared, the STARTTLS upgrade, the resume or the fresh bind, the
 bind's JID and features, the reason a connection ended and how long the next
-wait is. Those lines come out of another-xmpp-session as `log` events, are
+wait is. Those lines come out of tacky-xmpp as `log` events, are
 filed by the backend under the object `axs` with the endpoint in front, and
 obey the same level as everything else -- so the Diagnostics card's "Log
 level" and "Write a log file" switches turn them on from inside a running
@@ -497,27 +498,32 @@ inspection.
 1. **Toolchain.** `rustup target add wasm32-unknown-unknown` — **done**. No
    browser can dial a TCP XMPP port, so a browser account's service must offer
    RFC 7395 WebSocket; that is a deployment fact, not a task.
-2. **Storage crate builds for wasm.** **Done 2026-09-18** (ROBOTS.md §10.27):
-   the SQLite backend is behind a default-on `sqlite` feature and the
-   chat-history vocabulary moved to `another-persistent-storage/src/history.rs`.
+2. **Storage crate builds for wasm.** **Done 2026-09-18, superseded
+   2026-09-29:** the storage crate is gone (the superproject's
+   `docs/LOCALSTORE.md`). What the worker compiles for wasm now is
+   `tacky-core` with the session's browser driver and `tacky-keyring` (pure
+   Rust); the store is the sqlite3 Tcl package, below.
 3. **Session over a browser WebSocket.** **Done 2026-09-18.** A second driver
-   in `another-xmpp-session/src/browser.rs` behind a `browser` feature, beside
+   in `tacky-xmpp/src/browser.rs` behind a `browser` feature, beside
    `runner.rs` and sharing `src/api.rs` with it, rather than the new crate
    planned here — the `web-sys` isolation that would have justified one does
    not apply under `emcc`, and a separate crate would have duplicated ~800
    lines of transport-independent FFI glue (ROBOTS.md §10.31).
 4. ~~**Browser storage backend.**~~ **Not needed.** SQLite compiles under
-   `emcc` and runs — file-backed, WAL and all — so the browser reuses the whole
-   storage crate, history SQL included (ROBOTS.md §10.30). Persistence is now
-   a filesystem choice (IDBFS + an explicit `FS.syncfs`), not a second
-   backend.
+   `emcc` and runs — file-backed, WAL and all. Since 2026-09-29 it is the
+   sqlite3 Tcl package, from the same SQLCipher amalgamation the desktop's
+   is built from, without the codec (LOCALSTORE.md §2); Tacky's store and
+   history SQL run on it as on the desktop. Persistence is a filesystem
+   choice (IDBFS + an explicit `FS.syncfs`), not a second backend.
 5. **Tacky under Emscripten — the crux.** **Done.** The event loop was spiked
    first (above): Tcl 9.0.3 runs in a Worker, `vwait forever` included, and a
    message from the page ends it. Tcl's script library, tcllib's five modules
    and taco's own scripts followed (`worker/src/tclboot.c`, `make -C worker
    test-boot`), and stage 9 put the backend itself behind the pipe.
-6. **Extensions for wasm.** `aps`, `axs`, `aomemo` and `axcrypto` are built
-   and driven -- `axcrypto` so the registration hashcash (XEP-0158,
+6. **Extensions for wasm.** `sqlite3`, `tackykeyring`, `tackyxml`,
+   `tackyhttp`, `tackycore`, `tackyomemo`, `tclotr` and `tclcrypto` (`aps`,
+   `axs`, `aomemo` and `axcrypto` until 2026-09-29) are built and driven --
+   `tclcrypto` so the registration hashcash (XEP-0158,
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
    `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are
    now unreachable from a browser rather than pending. The crypto under

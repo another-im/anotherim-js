@@ -1,6 +1,6 @@
 # The in-process XMPP peer, as a process the node test can spawn.
 #
-# ROBOTS.md 8: interoperability is verified against another-xmpp-session's own
+# ROBOTS.md 8: interoperability is verified against tacky-xmpp's own
 # `FakePeer` on loopback, never against an installed server. That peer already
 # speaks RFC 7395 over a WebSocket with real SCRAM, bind, XEP-0198 and resume,
 # so the browser driver can be tested against exactly the same peer the desktop
@@ -31,7 +31,7 @@ publish = false
 # the Makefile builds a copy of this manifest under build/peer with the path
 # resolved to wherever another-tacky was found (`make -C worker peer`); this
 # file stays the one `cargo` in this directory reads.
-another-xmpp-session = { path = "../../../another-tacky/another-xmpp-session" }
+tacky-xmpp = { path = "../../../another-tacky/tacky-xmpp" }
 
 [[bin]]
 name = "fakepeer"
