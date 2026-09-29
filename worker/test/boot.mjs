@@ -2,9 +2,10 @@
  * The next rung: can the interpreter load its own library, tcllib, and
  * Tacky's own packages?
  *
- * The C extensions are not here yet, so the last checks are about *how far*
- * the tree gets and exactly what it stops on -- which is the useful answer at
- * this stage. A package that fails is named, not hidden.
+ * Every C extension the browser build has is linked in now (tclboot.c), so
+ * the last checks are about *how far* the tree gets and exactly what it stops
+ * on -- which is still the useful answer when one goes missing. A package
+ * that fails is named, not hidden.
  */
 import createBoot from '../build/tclboot.mjs';
 
@@ -52,67 +53,126 @@ for (const pkg of ['jid', 'lenpipe']) {
 /*
  * Storage, for real.
  *
- * `package require apstore` succeeding only says the Tcl layer loaded. These
- * drive it: SQLite itself, compiled from Rust's bundled copy under emcc, with
- * the whole schema and the chat-history tables in it. The interesting one is
- * the last: the database is a *file*, on Emscripten's filesystem, in WAL mode
- * -- which is what makes persistence later a matter of choosing a filesystem
- * rather than writing a second backend.
+ * The store is the sqlite3 Tcl package (the superproject's LOCALSTORE.md §2):
+ * SQLCipher's amalgamation and its tclsqlite.c, the same two files the
+ * desktop's package is built from, compiled under emcc without the codec.
+ * These drive it: a database that is a *file*, on Emscripten's filesystem,
+ * in WAL mode, with FTS5 for the history -- which is what makes persistence
+ * a matter of choosing a filesystem rather than writing a second backend.
  */
 console.log('\n  storage:');
-const store = evalTcl('set h [tacky::storage::ephemeral]');
-check('tacky::storage::ephemeral opens a store', store.startsWith('ok '), store);
-
+const sqlite = evalTcl('package require sqlite3');
+check('sqlite3 is the linked-in package, at the amalgamation’s version', sqlite === 'ok 3.51.3', sqlite);
 check(
-    'add_account returns an id',
-    evalTcl(`tacky::storage::call $h add_account {{"jid":"me@example.test"}}`) === 'ok {"account":1}',
+    'a file-backed database opens in WAL mode',
+    evalTcl('sqlite3 bootdb /tmp/boot.db; bootdb eval {PRAGMA journal_mode = WAL}') === 'ok wal',
     log.at(-1),
 );
 check(
-    'accounts reads it back',
-    evalTcl('tacky::storage::call $h accounts {}').includes('me@example.test'),
-    log.at(-1),
-);
-check(
-    'a second account with the same JID is refused',
-    evalTcl(`catch {tacky::storage::call $h add_account {{"jid":"me@example.test"}}} e; lindex $::errorCode 3`)
-        === 'ok DUPLICATE_ACCOUNT',
-    log.at(-1),
-);
-check(
-    'flush reports a watermark',
-    evalTcl('tacky::storage::call $h flush {}').startsWith('ok {"committed"'),
-    log.at(-1),
-);
-check('close releases the handle', evalTcl('tacky::storage::close $h') === 'ok ', log.at(-1));
-
-// A file, in WAL mode, on Emscripten's filesystem.
-check(
-    'a file-backed store opens, writes and reopens',
+    'it writes, closes and reopens',
     evalTcl(`
-        set f [tacky::storage::open /tmp/boot.db]
-        tacky::storage::call $f add_account {{"jid":"disk@example.test"}}
-        tacky::storage::call $f flush {}
-        tacky::storage::close $f
-        set f [tacky::storage::open /tmp/boot.db]
-        set out [tacky::storage::call $f accounts {}]
-        tacky::storage::close $f
-        set out
-    `).includes('disk@example.test'),
+        bootdb eval {CREATE TABLE accounts (id INTEGER PRIMARY KEY, jid TEXT UNIQUE NOT NULL)}
+        bootdb eval {INSERT INTO accounts (jid) VALUES ('disk@example.test')}
+        bootdb close
+        sqlite3 bootdb /tmp/boot.db
+        bootdb eval {SELECT jid FROM accounts}
+    `) === 'ok disk@example.test',
+    log.at(-1),
+);
+check(
+    'a second row with the same JID is refused by the constraint',
+    evalTcl(`catch {bootdb eval {INSERT INTO accounts (jid) VALUES ('disk@example.test')}} e; set e`)
+        .includes('UNIQUE'),
+    log.at(-1),
+);
+check(
+    'FTS5 is compiled in',
+    evalTcl(`
+        bootdb eval {CREATE VIRTUAL TABLE ft USING fts5(body)}
+        bootdb eval {INSERT INTO ft (body) VALUES ('the store runs in a browser')}
+        bootdb eval {SELECT count(*) FROM ft WHERE ft MATCH 'browser'}
+    `) === 'ok 1',
     log.at(-1),
 );
 
 /*
  * The guard that matters more than it looks. `PRAGMA key` against plain SQLite
- * is an unknown pragma, and SQLite ignores unknown pragmas *silently* -- so
- * without an explicit refusal a passphrase would look accepted and the
- * database would be written in the clear. There is no SQLCipher in this build
- * and there is not meant to be one.
+ * is an unknown pragma, and SQLite ignores unknown pragmas *silently* -- so a
+ * passphrase would look accepted and the database would be written in the
+ * clear. tackystorage.tcl asks `PRAGMA cipher_version` first and refuses a key
+ * when it is empty (HasCodec); this build must answer empty, and must refuse.
+ * There is no SQLCipher in this build and there is not meant to be one.
  */
+check('the package carries no codec', evalTcl('bootdb eval {PRAGMA cipher_version}') === 'ok ', log.at(-1));
+evalTcl('bootdb close');
 check(
-    'a passphrase is refused rather than quietly ignored',
-    evalTcl('catch {tacky::storage::open /tmp/keyed.db -passphrase hunter2} e; set e')
-        .includes('no SQLCipher'),
+    'a keyed store is refused rather than quietly written in the clear',
+    evalTcl(`
+        package require tacky::storage
+        catch {taco_store %AUTO% -path /tmp/keyed.db -rawkey [string repeat a 32]} e; set e
+    `).includes('SQLCipher'),
+    log.at(-1),
+);
+check(
+    'taco_store opens a transient store and runs the schema',
+    evalTcl(`
+        set s [taco_store %AUTO% -transient 1]
+        set v [[$s db] onecolumn {PRAGMA user_version}]
+        $s destroy
+        set v
+    `) === 'ok 1',
+    log.at(-1),
+);
+
+/*
+ * The keyring, the storage side's one Rust-backed extension: the <store>.keys
+ * file, Argon2id, XChaCha20-Poly1305 and random bytes over tacky_keyring_*
+ * (LOCALSTORE.md §3), through the typed Tcl layer. A keyring written here
+ * unwraps here; the KDF is the full one (64 MiB, three passes), so the timing
+ * is printed -- it is the cost of unlocking a profile in a browser.
+ */
+console.log('\n  keyring:');
+check('package require tacky::keyring', evalTcl('package require tacky::keyring') === 'ok 0.1', log.at(-1));
+check('random bytes come from the keyring', evalTcl('string length [tackykeyring::random 16]') === 'ok 16', log.at(-1));
+check('no keyring where none was written', evalTcl('tackykeyring::exists /tmp/none.keys') === 'ok 0', log.at(-1));
+{
+    const started = Date.now();
+    const dek = evalTcl('set dek [tackykeyring::new /tmp/boot.keys {kind passphrase secret hunter2}]; string length $dek');
+    check('a keyring is written with a fresh 32-byte DEK', dek === 'ok 32', `${dek} in ${Date.now() - started}ms`);
+    check(
+        'and the file it wrote reads back as one passphrase slot',
+        evalTcl('dict get [tackykeyring::info /tmp/boot.keys] slots') === 'ok passphrase',
+        log.at(-1),
+    );
+    /*
+     * Not asserted: `tackykeyring::exists` on that same file. It answers 0
+     * here while Tcl's `file exists` says 1 and `info` above reads the file:
+     * the crate's `Keyring::exists` is `Path::is_file()`, and Rust 1.85.1's
+     * std for wasm32-unknown-emscripten does not agree with Emscripten
+     * 3.1.69 about what `stat` returns (a toolchain trap, reported to the
+     * keyring's package on 2026-09-29). Printed so a fixed toolchain or
+     * crate shows up here.
+     */
+    console.log(`  --  tackykeyring::exists on the file just written: ${evalTcl('tackykeyring::exists /tmp/boot.keys')} (Tcl: ${evalTcl('file exists /tmp/boot.keys')})`);
+    check(
+        'the passphrase unwraps the same DEK',
+        evalTcl('expr {[tackykeyring::unwrap /tmp/boot.keys {kind passphrase secret hunter2}] eq $dek}') === 'ok 1',
+        log.at(-1),
+    );
+    check(
+        'a wrong passphrase is refused with its code',
+        evalTcl('catch {tackykeyring::unwrap /tmp/boot.keys {kind passphrase secret nope}} e; lindex $::errorCode 3')
+            === 'ok WRONG_SECRET',
+        log.at(-1),
+    );
+    console.log(`  keyring new + 2 unwraps: ${Date.now() - started}ms`);
+}
+check(
+    'seal and open round-trip (XChaCha20-Poly1305)',
+    evalTcl(`
+        set key [tackykeyring::random 32]; set nonce [tackykeyring::random 24]
+        tackykeyring::open $key $nonce aad [tackykeyring::seal $key $nonce aad "sealed in a browser"]
+    `) === 'ok sealed in a browser',
     log.at(-1),
 );
 
@@ -120,8 +180,9 @@ check(
  * Every linked-in extension answers `package require` with its own version,
  * not a stand-in's 0.0: the bindings of another-tacky's crates (ext/), the
  * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto and tclotr.
+ * sqlite3 answered above with the amalgamation's version.
  */
-for (const pkg of ['tackystorage', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
+for (const pkg of ['tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
     check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === 'ok 0.1', log.at(-1));
 }
 
@@ -150,14 +211,14 @@ for (const pkg of ['tackystorage', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyo
  * at. A package that stops on something that is *not* a missing extension is a
  * real problem rather than unfinished work, and fails the run.
  *
- * `tclwuffs` is stubbed (tcl/stubs), so it no longer appears here; the a/v
- * extensions were already stubbed upstream and are not ports at all -- a
- * browser has WebRTC.
+ * `tclwuffs` is gone (the user's ruling of 2026-09-29: thumbnails are the
+ * hosts' job), so it no longer appears here; the a/v extensions were
+ * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'tackystorage', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
+const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
-for (const pkg of ['xmppnode', 'apstore', 'taco']) {
+for (const pkg of ['xmppnode', 'tacky::storage', 'taco']) {
     const out = evalTcl(`package require ${pkg}`);
     if (out.startsWith('ok ')) {
         check(`package require ${pkg}`, true, out);

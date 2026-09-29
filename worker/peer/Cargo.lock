@@ -9,33 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "tacky-storage"
-version = "0.1.0"
-dependencies = [
- "jid",
-]
-
-[[package]]
-name = "another-xmpp-session"
-version = "0.1.0"
-dependencies = [
- "tacky-storage",
- "base64 0.23.1",
- "flate2",
- "hickory-resolver",
- "jid",
- "libc",
- "minidom",
- "rustls",
- "rustls-native-certs",
- "rxml",
- "sasl",
- "sha1 0.10.7",
- "tungstenite",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "async-trait"
 version = "0.1.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -301,7 +274,7 @@ dependencies = [
 name = "fakepeer-cli"
 version = "0.0.0"
 dependencies = [
- "another-xmpp-session",
+ "tacky-xmpp",
 ]
 
 [[package]]
@@ -1201,6 +1174,25 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "tacky-xmpp"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "hickory-resolver",
+ "jid",
+ "libc",
+ "minidom",
+ "rustls",
+ "rustls-native-certs",
+ "rxml",
+ "sasl",
+ "sha1 0.10.7",
+ "tungstenite",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

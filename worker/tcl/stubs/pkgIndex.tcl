@@ -10,7 +10,7 @@
 # *this* build, not of the backend. When each is implemented it simply stops
 # being staged (see the worker Makefile's fs rule) and nothing else changes.
 #
-# The one left is not a port. `acurl` was staged here until 2026-09-25, when
+# None is left. `acurl` was staged here until 2026-09-25, when
 # HTTP left Tacky altogether (TRANSFER.md): file.tcl requires no extension for
 # its transfers any more but asks the taco's transfer object, and the worker's
 # boot (web/tacky-worker.js) starts taco with `-transfer none`, so every
@@ -46,9 +46,14 @@
 # (ROBOTS.md 2.4) -- an OMEMO stub that "encrypted" by returning the
 # plaintext is the example that writes itself, and the reason that one had to
 # become real rather than better.
+#
+# `tclwuffs` was the last one staged here, as a refusing stub for thumbnails.
+# It left with the extension itself (the user's ruling of 2026-09-29): Tacky
+# no longer decodes or scales pictures, every host makes its own thumbnails
+# from the bytes, and this page always did (ui/src/protocol/thumbs.ts with
+# createImageBitmap and an OffscreenCanvas, the views' <img> with object-fit). Nothing requires it any
+# more, so the list is empty; a future stand-in goes back into it.
 set dir [file dirname [info script]]
-foreach {pkg file} {
-    tclwuffs tclwuffs.tcl
-} {
+foreach {pkg file} {} {
     package ifneeded $pkg 0.0 [list source [file join $dir $file]]
 }

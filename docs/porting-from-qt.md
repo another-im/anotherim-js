@@ -457,11 +457,11 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt files:** `MessageAttachment.qml`, `ChatBubble.qml`, `ChatPage.qml`, `backend/ChatSession.cpp` (`attach`, `unattach`), `backend/ChatModel.cpp`, `backend/PickedFile.cpp`.
 - **Frames (native file path):**
   - `message sendFile {acc, chat, path}`
-  - `file download {acc, url|path, thumbmax, auto:0|1, from:<from_jid>}` — notify for thumbnails; request for open or save → local path, `""` = failed
+  - `file download {acc, url|path, auto:0|1, from:<from_jid>}` — notify for an automatic fetch; request for open or save → local path, `""` = failed
   - `file cancel {acc, id:<ts>}` for uploads, `{acc, url|path}` for downloads
   - `file uncache {acc, url|path}`
   - `message retryUpload`
-  - Event `file Update {acc, id, url, direction:"upload"|"download", state:""|active|done|failed|idle, loaded, total, error, localpath, thumbpath}`
+  - Event `file Update {acc, id, url, direction:"upload"|"download", state:""|active|done|failed|idle, loaded, total, error, localpath}`
 - **JS:** mostly present, by design different. The page uploads itself (`message uploadSlot` + PUT + `message sendFile {url,…}`) and downloads through `state/attachments.ts`. Gaps:
   - no pre-send tray: files go out immediately
   - no "Delete from cache"

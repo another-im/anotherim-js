@@ -24,7 +24,9 @@ PORT     ?= 8099
 # another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository (the
 # superproject's layout), else this repository's nested submodule, ../tacky.
-# The root Makefile passes its own answer down, so the two agree.
+# The root Makefile passes its own answer down, so the two agree. The sibling
+# is tried before the nested submodule on purpose: the submodule is a pin,
+# and in the superproject's layout it may lag the checkout beside us.
 ifneq ($(TACKY_ROOT),)
 TACKY    ?= $(TACKY_ROOT)
 else ifneq ($(wildcard ../../another-tacky/Makefile),)
@@ -38,7 +40,14 @@ endif
 # tclcrypto/, tclotr/ and tclemnotify/.
 EXT      ?= $(TACKY)/ext
 EXT_COMMON := $(EXT)/common
+# The crates (another-tacky/Cargo.toml, renamed 2026-09-29): tacky-core is
+# the one every host links and carries the C ABI (include/tacky_ffi.h,
+# tacky_core.h), tacky-xmpp the session with its browser driver, tacky-keyring
+# the keyring file and its primitives -- all of the Rust half this build has,
+# since Tcl owns SQLite (docs/LOCALSTORE.md in the superproject).
 FFI      ?= $(TACKY)/tacky-core
+XMPP     ?= $(TACKY)/tacky-xmpp
+KEYRING  ?= $(TACKY)/tacky-keyring
 OMEMO    ?= $(TACKY)/tacky-omemo
 OMEMO_TCL := $(OMEMO)/tcl
 TCLCRYPTO := $(TACKY)/tclcrypto
@@ -71,11 +80,11 @@ FS       := $(BUILD)/fs
 #
 # `--no-default-features --features browser` picks the other session driver:
 # `net`'s owns a thread and a poll(2), `browser`'s is woken by the page's
-# WebSocket and timer callbacks. Dropping the default `sqlcipher` leaves plain
-# bundled
-# SQLite, which does compile under emcc and does run -- file-backed, WAL and
-# all. That is the whole reason the browser gets the real storage layer rather
-# than a second implementation of it.
+# WebSocket and timer callbacks. What the archive holds is the core, that
+# driver and the keyring (pure Rust, wasm-clean); there is no SQLite in it.
+# The store is the sqlite3 Tcl package below, the same one the desktop has,
+# which is what makes the browser's storage the desktop's rather than a
+# second implementation (LOCALSTORE.md §1, §2).
 #
 # The wasm archive may come from a Rust other than the host's: a distribution
 # rustc has no wasm32-unknown-emscripten std, so the build images carry a
@@ -98,9 +107,8 @@ WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
 FFI_A    := $(RUST_OUT)/libtacky_core.a
-RUST_SRCS := $(shell find $(TACKY)/tacky-core/src $(TACKY)/tacky-storage/src \
-                          $(TACKY)/tacky-xmpp/src -name '*.rs' 2>/dev/null) \
-             $(TACKY)/tacky-core/Cargo.toml
+RUST_SRCS := $(shell find $(FFI)/src $(XMPP)/src $(KEYRING)/src -name '*.rs' 2>/dev/null) \
+             $(FFI)/Cargo.toml $(XMPP)/Cargo.toml $(KEYRING)/Cargo.toml
 # The fake peer's manifest names the session crate by a path, and there are
 # two layouts to name it in (the checkout beside this repository, or its
 # nested submodule), so the manifest cargo builds is written into build/peer
@@ -147,6 +155,36 @@ OMEMO_OBJS := $(patsubst $(OMEMO)/src/%.c,$(OMEMO_OBJDIR)/%.o,$(OMEMO_SRCS)) \
               $(OMEMO_OBJDIR)/protobuf-c.o
 OMEMO_INCLUDES := -I$(OMEMO)/include -I$(OMEMO)/src -I$(LIBOMEMO_SRC)/src \
                   -I$(PBC_SRC) -I$(SSL_SRC)/include
+
+# ---------------------------------------------------------------------------
+# The sqlite3 Tcl package (LOCALSTORE.md §2, the wasm paragraph).
+#
+# The same two files the desktop's package is built from -- SQLCipher's
+# amalgamation and its src/tclsqlite.c, from the tarball another-tacky's
+# deps.mk pins by version and checksum (SQLCIPHER_VER) and turns into
+# sqlite3.c with the image's tclsh (its `sqlcipher-sources` target) --
+# compiled here with emcc and *without* the codec: no SQLITE_HAS_CODEC, no
+# EXTRA_INIT, no provider, no LibreSSL in the store. Plain SQLite, as the
+# browser's storage always was; a `PRAGMA key` against it is an unknown
+# pragma, which lib/tackystorage/tackystorage.tcl refuses up front (HasCodec)
+# rather than letting a key look accepted. The other flags are deps.mk's SQLCIPHER_CFLAGS minus
+# the codec's: TEMP_STORE=2 and FTS5 for the history, DQS=0, HAVE_STDINT_H
+# because the amalgamation includes <stdint.h> only when told; THREADSAFE=0
+# since there is one thread here and no pthreads; OMIT_LOAD_EXTENSION
+# because a wasm module has nothing to dlopen. The version is the one the
+# package reports (lib/sqlite3/pkgIndex.tcl repeats it for the zipfs build).
+#
+# The sources are the desktop build's when it left them (deps.mk's
+# SQLCIPHER_BUILD, handed over as SQLCIPHER_DIR), and made through it when
+# nothing did -- the same way the LibreSSL tarball is fetched (SSL_TAR).
+SQLCIPHER_VER := 4.14.0
+SQLCIPHER_DIR ?= $(TACKY)/_build/sqlcipher
+SQLCIPHER_SRC := $(SQLCIPHER_DIR)/sqlcipher-$(SQLCIPHER_VER)
+SQLCIPHER_AMALG := $(SQLCIPHER_SRC)/sqlite3.c
+SQLCIPHER_TCLSRC := $(SQLCIPHER_SRC)/src/tclsqlite.c
+SQLITE_CFLAGS := -DSQLITE_TEMP_STORE=2 -DSQLITE_THREADSAFE=0 -DSQLITE_DQS=0 -DSQLITE_ENABLE_FTS5 \
+                 -DSQLITE_OMIT_LOAD_EXTENSION -DHAVE_STDINT_H=1
+SQLITE_OBJS := $(BUILD)/sqlite3.o $(BUILD)/tclsqlite.o
 
 # Only the tcllib modules the Tcl tree actually requires. All of tcllib is
 # 56MB, which is not a download; these five are under 1.5MB.
@@ -220,7 +258,16 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #   idbfs.js      the IndexedDB-backed filesystem, which is what makes an
 #                 account survive a reload; FS and IDBFS are exported for the
 #                 worker to mount it with
-EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
+#   STACK_SIZE    1 MiB for the one thread's C stack, against Emscripten's
+#                 64 KiB default. The keyring's Argon2id (tacky-keyring, in
+#                 the debug-profile archive below) overran the default on
+#                 its first block -- Emscripten puts the stack at the bottom
+#                 of linear memory, so the overrun traps as "memory access
+#                 out of bounds" rather than corrupting anything -- and a
+#                 recursive Tcl evaluator deserves more than 64 KiB anyway.
+#                 Not the Asyncify buffer (ASYNCIFY_STACK_SIZE), which holds
+#                 the unwound frames and is a different number.
+EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS \
@@ -239,8 +286,8 @@ INCLUDES := -I$(TCL_SRC)/generic -I$(TCL_SRC)/unix -I$(TCL_OBJ) -Isrc -I$(NOTIFY
 # the absence of -DUSE_TCL_STUBS: the stubs mechanism exists so one shared
 # object can load into any Tcl 9, and there is no loading here at all. Without
 # it `Tcl_InitStubs` is `Tcl_PkgInitStubsCheck`, which libtcl9.0.a provides.
-EXT_INCLUDES := -I$(EXT_COMMON) -I$(EXT)/tackystorage -I$(EXT)/tackyxml -I$(EXT)/tackyhttp -I$(EXT)/tackycore
-EXT_OBJS := $(BUILD)/tackystorage.o $(BUILD)/tackyxml.o $(BUILD)/tackyhttp.o $(BUILD)/tackycore.o \
+EXT_INCLUDES := -I$(EXT_COMMON) -I$(EXT)/tackykeyring -I$(EXT)/tackyxml -I$(EXT)/tackyhttp -I$(EXT)/tackycore
+EXT_OBJS := $(BUILD)/tackykeyring.o $(BUILD)/tackyxml.o $(BUILD)/tackyhttp.o $(BUILD)/tackycore.o \
             $(BUILD)/tackyomemo.o $(BUILD)/tclcrypto.o $(BUILD)/tclotr.o $(BUILD)/otr.o
 # Everything tackyomemo.o calls, in link order: its library, the ratchet under it,
 # the protobuf runtime the ratchet's wire format needs, and libcrypto under all
@@ -256,11 +303,12 @@ help:
 ## all: everything below
 all: spike boot host
 
-## deps: the source tarballs the build unpacks -- Tcl and tcllib into DEPS,
-##   LibreSSL into LIBRESSL_DIR -- fetched through another-tacky's own make
-##   when they are not there (the pins and checksums are its: tcl.mk's
-##   for Tcl and tcllib, deps.mk's for LibreSSL); the toolchain is checked first
-deps: toolchain $(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR)
+## deps: the sources the build compiles -- Tcl and tcllib into DEPS,
+##   LibreSSL into LIBRESSL_DIR, the SQLCipher tree and its amalgamation into
+##   SQLCIPHER_DIR -- fetched through another-tacky's own make when they are
+##   not there (the pins and checksums are its: tcl.mk's for Tcl and
+##   tcllib, deps.mk's for LibreSSL and SQLCipher); the toolchain is checked first
+deps: toolchain $(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR) $(SQLCIPHER_AMALG)
 
 ## toolchain: say what is missing for a wasm build -- emcc, node, a Rust with the wasm32-unknown-emscripten std
 toolchain:
@@ -387,6 +435,14 @@ $(TCL_TAR) $(TCLLIB_DIR):
 $(SSL_TAR):
 	$(MAKE) -C $(TACKY) LIBRESSL_BUILD=$(abspath $(LIBRESSL_DIR)) $(abspath $@)
 
+# The SQLCipher tree with its amalgamation generated: deps.mk's rule, which
+# fetches the tarball by checksum, runs its configure with the tclsh the
+# image has (deps.mk's TCLSH9) and makes sqlite3.c. Named by file, as the
+# tarballs above are, so a tree the desktop build already made is used as it
+# is (SQLCIPHER_DIR is deps.mk's SQLCIPHER_BUILD).
+$(SQLCIPHER_AMALG):
+	$(MAKE) -C $(TACKY) SQLCIPHER_BUILD=$(abspath $(SQLCIPHER_DIR)) $(abspath $@)
+
 # LibreSSL's libcrypto, for wasm.
 #
 # Its cmake tree knows Emscripten (it turns assembly off and skips what a page
@@ -438,7 +494,20 @@ $(BUILD)/otr.o: $(TCLOTR)/otr.c $(TCLOTR)/otr.h $(SSL_LIB) | $(EM_READY)
 $(BUILD)/tclcrypto.o: $(TCLCRYPTO)/tclcrypto.c $(SSL_LIB) $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(SSL_SRC)/include -c $< -o $@
 
-$(BUILD)/tackystorage.o: $(EXT)/tackystorage/tackystorage.c $(EXT)/tackystorage/tackystorage.h $(EXT_COMMON)/another_tcl.h \
+# The sqlite3 Tcl package, in two objects: the amalgamation (third-party
+# code, compiled quietly) and the Tcl binding beside it. tclsqlite.c includes
+# "sqlite3.h", which `make sqlite3.c` writes next to the amalgamation.
+$(BUILD)/sqlite3.o: $(SQLCIPHER_AMALG) | $(EM_READY)
+	mkdir -p $(BUILD)
+	$(EMCC) $(EMFLAGS) $(SQLITE_CFLAGS) -w -c $< -o $@
+
+$(BUILD)/tclsqlite.o: $(SQLCIPHER_AMALG) $(TCL_LIB) | $(EM_READY)
+	$(EMCC) $(EMFLAGS) $(SQLITE_CFLAGS) $(INCLUDES) -I$(SQLCIPHER_SRC) -c $(SQLCIPHER_TCLSRC) -o $@
+
+# tackykeyring: the Tcl binding of tacky_keyring_* (the keyring file, Argon2id,
+# XChaCha20-Poly1305, random bytes), the storage side's one C extension since
+# Tcl owns SQLite; lib/tackykeyring/tackykeyring.tcl is the typed layer over it.
+$(BUILD)/tackykeyring.o: $(EXT)/tackykeyring/tackykeyring.c $(EXT)/tackykeyring/tackykeyring.h $(EXT_COMMON)/another_tcl.h \
                  $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
@@ -459,7 +528,7 @@ $(BUILD)/tackycore.o: $(EXT)/tackycore/tackycore.c $(EXT)/tackycore/tackycore.h 
                       $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
-## rust: the FFI archive for wasm (storage half only, plain SQLite)
+## rust: tacky-core for wasm -- the core, the session's browser driver and the keyring
 rust: $(FFI_A)
 
 #
@@ -469,7 +538,9 @@ rust: $(FFI_A)
 # otherwise. Aborting is also the only honest answer in a browser backend:
 # there is no thread boundary for a panic to stop at, and a half-unwound
 # interpreter is worse than a dead one.
-$(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml | $(EM_READY)
+# `--lib`: the crate has a [[bin]] as well (its fake engine, for tests), and
+# a crate type can only be handed to rustc for one target.
+$(FFI_A): $(RUST_SRCS) | $(EM_READY)
 	cd $(FFI) && CARGO_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)) \
 	    $(if $(WASM_RUSTC),RUSTC=$(WASM_RUSTC)) RUSTFLAGS="-C panic=abort" \
 	    $(WASM_CARGO) rustc --lib --target $(RUST_TGT) \
@@ -480,17 +551,17 @@ $(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml | $(EM_READY)
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
 $(BUILD)/tacky.mjs: src/tacky.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
-                    $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
+                    $(EXT_OBJS) $(SQLITE_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
+	    src/tacky.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(SQLITE_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js \
-                      $(EXT_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
+                      $(EXT_OBJS) $(SQLITE_OBJS) $(OMEMO_LIBS) $(FFI_A) $(TCL_LIB) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
+	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(SQLITE_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
 # Tcl's own source, from the tarball tcl.mk downloaded (or fetches
@@ -529,7 +600,7 @@ clean:
 	rm -f $(BUILD)/spike.mjs $(BUILD)/spike.wasm
 	rm -f $(BUILD)/tclboot.mjs $(BUILD)/tclboot.wasm $(BUILD)/tclboot.data
 	rm -f $(BUILD)/tacky.mjs $(BUILD)/tacky.wasm $(BUILD)/tacky.data
-	rm -f $(EXT_OBJS)
+	rm -f $(EXT_OBJS) $(SQLITE_OBJS)
 	rm -rf $(FS) $(OMEMO_OBJDIR)
 
 ## distclean: drop the whole build tree, Tcl included
