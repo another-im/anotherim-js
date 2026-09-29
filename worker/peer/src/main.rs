@@ -55,7 +55,6 @@ fn main() {
                 PeerEvent::Stanza(el) => format!("stanza {}", String::from(&el)),
                 PeerEvent::Ack(h) => format!("ack {h}"),
                 PeerEvent::AckRequested(h) => format!("ack-requested {h}"),
-                PeerEvent::Compressed => "compressed".to_owned(),
                 PeerEvent::TlsEstablished => "tls".to_owned(),
                 // The client's stream footer: it left politely (a hibernated
                 // session is one that dropped the socket instead). `closed`
