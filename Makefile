@@ -104,8 +104,9 @@ endif
 # the nested checkout is only read, and a root the shell links,
 # build/backend/root: embed/ (a link to the checkout's) and dist/, which holds
 # libtacky.a and the libwebrtc media backend beside it (webrtc.mk). The wasm
-# half builds in worker/build/ as always, from the source tarballs the native
-# half fetched (DEPS, LIBRESSL_DIR below) and with a cargo tree of its own.
+# half is the backend's platforms/wasm.mk, which the worker runs into
+# worker/build/backend, from the source tarballs the native half fetched
+# (DEPS, LIBRESSL_DIR below) and with a cargo tree of its own.
 BACKEND   ?= build/backend
 BACKEND_ABS := $(abspath $(BACKEND))
 TACKY_ABS   := $(abspath $(TACKY))
