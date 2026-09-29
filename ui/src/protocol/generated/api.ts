@@ -2492,8 +2492,6 @@ export type OmemoTrustArgs = {
     acc: Jid;
     /** The device id. */
     device: number;
-    /** Internal. */
-    errorcode?: string;
     /** The peer's bare JID. */
     jid: Jid;
     /** undecided, trusted or untrusted. */
@@ -2684,10 +2682,14 @@ export type RegisterConnectArgs = {
     host: string;
     /** The port to dial. */
     port?: number;
+    /** On the Telegram engine's domain: the secret that seals the account's vault. */
+    secret?: string;
     /** The session's token; the only session when left out. */
     token?: string;
     /** A WebSocket endpoint to dial instead. */
     url?: string;
+    /** On the Telegram engine's domain: the account's name, which a registration there needs. */
+    username?: string;
 };
 
 export type RegisterFormArgs = {
