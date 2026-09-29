@@ -364,16 +364,16 @@ export interface Attachment {
     /**
      * What `message media` adds to a row's attachments (MEDIA.md §4, `file
      * describe`): the file's hash, where the backend has a plaintext copy on
-     * disk, whether it holds the file as ciphertext instead, whether a
-     * thumbnail exists, and whether it is on disk at all. Absent on a history
-     * row; the browser client keeps its own copy of every file
-     * (`state/attachments.ts`), so it reads only `downloaded` and `hash`.
+     * disk, whether it holds the file as ciphertext instead, and whether it
+     * is on disk at all. Absent on a history row; the browser client keeps
+     * its own copy of every file (`state/attachments.ts`), so it reads only
+     * `downloaded` and `hash`. Thumbnails are the host's own (the user's
+     * ruling of 2026-09-29): this page draws the XEP-0264 `thumb` the
+     * message carried, else the bytes it fetched, scaled by the view.
      */
     hash?: string;
     localpath?: string;
-    thumbpath?: string;
     encrypted?: boolean | number;
-    hasthumb?: boolean | number;
     downloaded?: boolean | number;
     /**
      * JINGLE-FT.md §3.9: the file went, or is going, straight to the

@@ -64,9 +64,8 @@ export interface Attachment {
     /** A note's length, in milliseconds. */
     duration?: number;
     encrypted?: boolean;
-    /** What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, whether a thumbnail exists, and whether it is on disk at all. */
+    /** What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, and whether it is on disk at all. Thumbnails are the host's own, decoded from the bytes `file read` hands it. */
     hash?: string;
-    hasthumb?: boolean;
     /** `voice` or `video_note` for a recorded note, '' for any other file. */
     kind?: string;
     localpath?: string;
@@ -86,7 +85,6 @@ export interface Attachment {
     thumb_height: number;
     /** The thumbnail's size, as XEP-0264 defines those attributes. */
     thumb_width: number;
-    thumbpath?: string;
     type: string;
     url: string;
 }
@@ -295,9 +293,7 @@ export interface FileDescribeReply {
     downloaded?: boolean;
     encrypted?: boolean;
     hash?: string;
-    hasthumb?: boolean;
     localpath?: string;
-    thumbpath?: string;
 }
 
 /** One field of a data form. Other fields may arrive, as strings. */
@@ -1386,8 +1382,6 @@ export type FileDescribeArgs = {
     acc: Jid;
     /** A file path on the host running Tacky. */
     path: string;
-    /** The largest thumbnail edge, in pixels. */
-    thumbmax: number;
     /** A URL. */
     url: string;
 };
@@ -1401,8 +1395,6 @@ export type FileDownloadArgs = {
     from?: Jid;
     /** Where to put it. */
     path?: string;
-    /** The thumbnail edge to render. */
-    thumbmax?: number;
     /** The source's URL. */
     url: string;
 };
@@ -1458,17 +1450,6 @@ export type FileSlotArgs = {
     personal: boolean | 0 | 1;
     /** A size in bytes. */
     size: number;
-};
-
-export type FileThumbArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The thumbnail's largest edge in pixels. */
-    max: number;
-    /** The source's path. */
-    path?: string;
-    /** The source's URL. */
-    url?: string;
 };
 
 export type FileTransferDoneArgs = {
@@ -1820,8 +1801,6 @@ export type MessageMediaArgs = {
     kind: string;
     /** The most rows. */
     limit?: number;
-    /** The thumbnail edge to describe files for. */
-    thumbmax?: number;
 };
 
 export type MessageMediaCountsArgs = {
@@ -1995,11 +1974,11 @@ export type MessageSendFileArgs = {
     thread?: string;
     /** The thread this one branched from. */
     thread_parent?: string;
-    /** A thumbnail file path. */
+    /** A `data:` URI of the XEP-0264 thumbnail the host made from the file, forwarded as given. */
     thumb?: string;
-    /** The thumbnail's height in pixels. */
+    /** The host thumbnail's height in pixels. */
     'thumb-height'?: number;
-    /** The thumbnail's width in pixels. */
+    /** The host thumbnail's width in pixels. */
     'thumb-width'?: number;
     /** An already uploaded file's URL, in place of -path. */
     url?: string;
@@ -3415,14 +3394,12 @@ export type FileUpdateEvent = {
     direction?: string;
     encrypted?: boolean;
     error?: string;
-    hasthumb?: boolean;
     id?: number;
     loaded?: number;
     localpath?: string;
     message?: number;
     peer?: string;
     state?: string;
-    thumbpath?: string;
     total?: number;
     transport?: string;
     url?: string;
@@ -4698,7 +4675,7 @@ export class ExtdiscoWire {
     }
 }
 
-/** Attachments on disk: downloads, reads, thumbnails, exports, and the direct (Jingle) file offers of JINGLE-FT.md. */
+/** Attachments on disk: downloads, reads, exports, and the direct (Jingle) file offers of JINGLE-FT.md. */
 export class FileWire {
     readonly #backend: WireBackend;
 
@@ -4721,7 +4698,7 @@ export class FileWire {
         return this.#backend.request<T>('file', 'decline', args);
     }
 
-    /** What is on disk for a source, without transferring or rendering anything. */
+    /** What is on disk for a source, without transferring anything. */
     describe<T = FileDescribeReply>(args: FileDescribeArgs): Promise<T> {
         return this.#backend.request<T>('file', 'describe', args);
     }
@@ -4754,11 +4731,6 @@ export class FileWire {
     /** An upload slot for a caller that does the PUT itself. */
     slot<T = string>(args: FileSlotArgs): Promise<T> {
         return this.#backend.request<T>('file', 'slot', args);
-    }
-
-    /** The PNG thumbnail of a source at -max pixels. */
-    thumb<T = Base64>(args: FileThumbArgs): Promise<T> {
-        return this.#backend.request<T>('file', 'thumb', args);
     }
 
     /** The host finished a `file <Transfer>` (the host transfer backend). Tcl: the `done` method (snit keeps `transferDone` for itself). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
@@ -6501,10 +6473,6 @@ export class FileTell {
         this.#backend.notify('file', 'slot', args);
     }
 
-    thumb(args: FileThumbArgs): void {
-        this.#backend.notify('file', 'thumb', args);
-    }
-
     transferDone(args: FileTransferDoneArgs = {}): void {
         this.#backend.notify('file', 'transferDone', args);
     }
@@ -7755,7 +7723,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.plainCopy': 'request',
     'file.read': 'request',
     'file.slot': 'request',
-    'file.thumb': 'request',
     'file.transferDone': 'notify',
     'file.transferProgress': 'notify',
     'file.uncache': 'notify',

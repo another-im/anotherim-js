@@ -438,7 +438,7 @@ worker/                 the browser backend
                         the tests to poke at
   src/tacky.c           the backend itself: boots tackyd-embed.tcl behind
                         three globals
-  tcl/stubs/            tclwuffs as a refusing stub (acurl is gone from the tree, 0.16)
+  tcl/stubs/            the place for refusing stubs, empty now (acurl left in 0.16, tclwuffs 2026-09-29)
   js/                   fsync and pthread_kill shims for emcc
   peer/                 the fake XMPP server the connect test dials
   test/                 spike, boot, omemo, connect, host -- `make test-worker`
@@ -525,8 +525,9 @@ inspection.
    `axs`, `aomemo` and `axcrypto` until 2026-09-29) are built and driven --
    `tclcrypto` so the registration hashcash (XEP-0158,
    `mod_register_pow`) is solved natively rather than by the pure-Tcl fallback;
-   `acurl` and `tclwuffs` are refusing stubs in `worker/tcl/stubs` and both are
-   now unreachable from a browser rather than pending. The crypto under
+   `acurl` and `tclwuffs` were refusing stubs in `worker/tcl/stubs`; acurl left
+   Tacky in 0.16 and tclwuffs left it on 2026-09-29, when thumbnails became
+   each host's job (the user's ruling). The crypto under
    `aomemo` is LibreSSL's libcrypto, the tree's library (ROBOTS.md §10.41),
    configured again for wasm by `worker/Makefile`.
 
@@ -552,9 +553,10 @@ inspection.
    engine -- which the desktop shell keeps, since `libtacky.a` links it and
    Debian's WebKitGTK has no `RTCPeerConnection` -- is audio only (README.md
    §10.36). `make dev` has a loopback peer in the mock, so a call there really
-   connects and you hear yourself. `tclwuffs` is thumbnails, and the browser makes
-   its own with `createImageBitmap` and an `OffscreenCanvas` -- the ones that
-   matter, though, are not derived at all: the client speaks **XEP-0385
+   connects and you hear yourself. Thumbnails are no longer Tacky's at all (the
+   user's ruling of 2026-09-29), and the browser always made its own with
+   `createImageBitmap` and an `OffscreenCanvas` -- the ones that matter,
+   though, are not derived at all: the client speaks **XEP-0385
    (SIMS)** with **XEP-0264** thumbnails carried as **XEP-0231** Bits of
    Binary, so a picture draws before any HTTP request exists. An encrypted
    share sends none, because SIMS sits outside the encryption (README.md

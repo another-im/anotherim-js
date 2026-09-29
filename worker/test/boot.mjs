@@ -211,11 +211,11 @@ for (const pkg of ['tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tackyo
  * at. A package that stops on something that is *not* a missing extension is a
  * real problem rather than unfinished work, and fails the run.
  *
- * `tclwuffs` is stubbed (tcl/stubs), so it no longer appears here; the a/v
- * extensions were already stubbed upstream and are not ports at all -- a
- * browser has WebRTC.
+ * `tclwuffs` is gone (the user's ruling of 2026-09-29: thumbnails are the
+ * hosts' job), so it no longer appears here; the a/v extensions were
+ * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tclwuffs', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
+const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackyhttp', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'tacky::storage', 'taco']) {
