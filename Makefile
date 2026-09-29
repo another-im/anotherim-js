@@ -104,8 +104,9 @@ endif
 # the nested checkout is only read, and a root the shell links,
 # build/backend/root: embed/ (a link to the checkout's) and dist/, which holds
 # libtacky.a and the libwebrtc media backend beside it (webrtc.mk). The wasm
-# half builds in worker/build/ as always, from the source tarballs the native
-# half fetched (DEPS, LIBRESSL_DIR below) and with a cargo tree of its own.
+# half is the backend's platforms/wasm.mk, which the worker runs into
+# worker/build/backend, from the source tarballs the native half fetched
+# (DEPS, LIBRESSL_DIR below) and with a cargo tree of its own.
 BACKEND   ?= build/backend
 BACKEND_ABS := $(abspath $(BACKEND))
 TACKY_ABS   := $(abspath $(TACKY))
@@ -235,8 +236,11 @@ backend-wasm: worker-host
 ## ui-install: install the UI's dependencies (once; `make` does it too)
 ui-install: $(UI_MODULES)
 
+# `npm ci`, not `npm install`: the lockfile is what is installed, exactly,
+# and a package.json it no longer matches is an error rather than a lockfile
+# rewritten in the middle of a build (the 2026-09-29 review, M5).
 $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
-	cd $(UI) && $(NPM) install --no-audit --no-fund
+	cd $(UI) && $(NPM) ci --no-audit --no-fund
 	touch $@
 
 ## dev: vite dev server against the in-page mock backend

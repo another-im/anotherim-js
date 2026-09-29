@@ -89,8 +89,15 @@ ARG RUST_VERSION=1.90.0
 ARG RUST_WASM_VERSION=1.85.1
 ENV RUSTUP_HOME=/opt/rustup
 ENV PATH=/opt/cargo/bin:$PATH
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
-    && CARGO_HOME=/opt/cargo sh /tmp/rustup-init.sh -y --no-modify-path \
+# rustup-init pinned by version and checksum, as common.Dockerfile pins it
+# (the 2026-09-29 review, M5: this piped whatever the installer URL served).
+ARG RUSTUP_VERSION=1.29.1
+ARG RUSTUP_SHA256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71
+RUN curl -fsSL -o /tmp/rustup-init.sh \
+        https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init \
+    && printf '%s  %s\n' "${RUSTUP_SHA256}" /tmp/rustup-init.sh | sha256sum -c - \
+    && chmod +x /tmp/rustup-init.sh \
+    && CARGO_HOME=/opt/cargo /tmp/rustup-init.sh -y --no-modify-path \
         --profile minimal --default-toolchain ${RUST_VERSION} \
     && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup toolchain install ${RUST_WASM_VERSION} \
         --profile minimal --target wasm32-unknown-emscripten \
