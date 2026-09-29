@@ -112,8 +112,8 @@ the pushes:
 
 ## The installable app
 
-`ui/public/manifest.webmanifest` and the icons (`tools/pwa-icons.sh`, from
-the figure in `ui/public/icons/icon.svg` and `tools/icons/`) make the web
+`ui/public/manifest.webmanifest` and the icons (`tools/icons.sh`, from
+the "Another.im Icons" design in `tools/icons/design/`) make the web
 build installable; `sw.js`, bundled on
 its own by `vite.config.ts` (`serviceWorkerPlugin`), caches the shell so an
 installed app opens without the network. The worker is registered only on a
