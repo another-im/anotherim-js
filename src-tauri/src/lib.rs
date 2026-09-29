@@ -44,8 +44,6 @@ mod push_crypto;
 mod unifiedpush;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
-#[cfg(feature = "desktop")]
-mod webxdc;
 // The loopback redirect of a state sign-in: plain `std`, here rather than
 // behind the feature so its tests need no webview (`src/sso.rs` is its front).
 pub mod loopback;

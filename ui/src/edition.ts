@@ -20,12 +20,12 @@
  *   `VITE_AUTH_MODERN` and `VITE_AUTH_SSO` switches (`AUTH_PASSWORD=0|1` and
  *   friends) still override each way in on top of the list.
  * - **`MODULES`** (`VITE_MODULES`, make's `MODULES=`): a comma list of the
- *   optional feature areas both clients share (`ALL_MODULES`). Unset or
- *   empty means the **default set**: every module but `wallet`, which a
- *   stable build leaves out (the user's decision of 2026-09-25: the wallet
- *   is experimental); the literal `all` is every module, and a named list
- *   is taken as it is. A module that is off is not registered at all
- *   (`views/features.ts` and `protocol/mock/features.ts` import it behind
+ *   optional feature areas both clients share (`ALL_MODULES`). Unset,
+ *   empty or the literal `all` is every module, and a named list is taken
+ *   as it is (WebXDC, MUC3 channels, the wallet and payments and group
+ *   calls live on the `experimental` branch, docs/STABILIZE.md). A module
+ *   that is off is not registered at all (`views/features.ts` and
+ *   `protocol/mock/features.ts` import it behind
  *   the `__MODULE_<NAME>__` define, so it is not in the bundle either), and
  *   the shared views hide its buttons and sections behind the same
  *   constants (`modules`).
@@ -38,22 +38,16 @@ export const ALL_SOURCES: readonly AuthSource[] = ['xmpp', 'sso'];
 /** The optional feature areas, the same names as another-im-desktop's `ANOTHER_QT_MODULES`. */
 export type Module =
     | 'calls'
-    | 'wallet'
     | 'transports'
-    | 'webxdc'
     | 'threads'
-    | 'muc3'
     | 'secret'
     | 'stickers'
     | 'backup'
     | 'lock';
 export const ALL_MODULES: readonly Module[] = [
     'calls',
-    'wallet',
     'transports',
-    'webxdc',
     'threads',
-    'muc3',
     'secret',
     'stickers',
     'backup',
@@ -118,8 +112,8 @@ function defaultBroker(): string {
     return DEFAULT_BROKER;
 }
 
-/** The modules a build carries unless it names them: every one but the experimental wallet. */
-export const DEFAULT_MODULES: readonly Module[] = ALL_MODULES.filter((m) => m !== 'wallet');
+/** The modules a build carries unless it names them: every one. */
+export const DEFAULT_MODULES: readonly Module[] = ALL_MODULES;
 
 /**
  * A comma list of names against a catalogue: `all` is all of them, empty or
@@ -194,11 +188,8 @@ export const edition: Edition = {
  */
 export const modules = {
     calls: __MODULE_CALLS__,
-    wallet: __MODULE_WALLET__,
     transports: __MODULE_TRANSPORTS__,
-    webxdc: __MODULE_WEBXDC__,
     threads: __MODULE_THREADS__,
-    muc3: __MODULE_MUC3__,
     secret: __MODULE_SECRET__,
     stickers: __MODULE_STICKERS__,
     backup: __MODULE_BACKUP__,

@@ -24,7 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
-use crate::{clipboard, files, http, notify, sso, unifiedpush, webxdc};
+use crate::{clipboard, files, http, notify, sso, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -169,32 +169,6 @@ fn media_args(app: &AppHandle, args: &mut Vec<String>) {
     args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
 }
 
-/// The wallet engine's file name (WALLET.md §3.1).
-#[cfg(all(target_os = "windows", feature = "wallet"))]
-const WALLET_ENGINE: &str = "awd.exe";
-#[cfg(all(not(target_os = "windows"), feature = "wallet"))]
-const WALLET_ENGINE: &str = "awd";
-
-/// `-wallet-daemon <path>` when `awd` is beside the executable or among the
-/// bundled resources; without it tacky reports no wallet and the UI hides
-/// the feature. Only the binary is named: tacky puts the engine's data
-/// under the profile's config directory itself. Compiled only with the
-/// `wallet` feature (`args::WALLET_MODULE`): a build whose MODULES leaves the
-/// wallet out never names the engine, whatever lies beside the executable.
-#[cfg(all(not(target_os = "android"), feature = "wallet"))]
-fn wallet_args(app: &AppHandle, args: &mut Vec<String>) {
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(WALLET_ENGINE)));
-    let in_resources = app.path().resource_dir().ok().map(|d| d.join(WALLET_ENGINE));
-    if let Some(p) = [beside, in_resources].into_iter().flatten().find(|p| p.exists()) {
-        args.splice(2..2, ["-wallet-daemon".to_owned(), p.to_string_lossy().into_owned()]);
-    }
-}
-
-/// An apk carries no separate executable the backend could spawn, and a
-/// build without the wallet module names none.
-#[cfg(not(all(not(target_os = "android"), feature = "wallet")))]
-fn wallet_args(_app: &AppHandle, _args: &mut Vec<String>) {}
-
 #[cfg(target_os = "android")]
 fn webrtc_lib_path(_app: &AppHandle) -> String {
     WEBRTC_LIB.to_owned()
@@ -288,13 +262,8 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(http::Transfers::default())
-        .manage(webxdc::Apps::default())
         .manage(sso::Sso::default())
-        // WebXDC apps' frames load from here (src/webxdc.rs): one origin per
-        // app instance, `webxdc://<id>.localhost`, apart from tauri://localhost
-        // and from one another.
-        .register_uri_scheme_protocol("webxdc", |ctx, request| webxdc::serve(ctx.app_handle(), request))
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, webxdc::webxdc_mount, webxdc::webxdc_unmount, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -321,7 +290,6 @@ pub fn run() {
 
             let mut args = backend_args();
             media_args(app.handle(), &mut args);
-            wallet_args(app.handle(), &mut args);
             android_dirs(app.handle(), &mut args)?;
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();
             let tacky = Tacky::new(&argv, |frame| {

@@ -27,7 +27,7 @@ import './voice-note.js';
 /*
  * The media browser (MEDIA.md §5.1): a chat's pictures and videos, files,
  * voice notes and links, newest first, in month sections, paged from the
- * last row. The sheet `ContactDetails`, `MucDetails` and `Muc3Details`
+ * last row. The sheets `ContactDetails` and `MucDetails`
  * open through `<aim-media-entry>`.
  *
  * What a cell shows is decided as a bubble decides it (`message-row.ts`):
@@ -542,7 +542,7 @@ export class AimMediaBrowser extends LitElement {
             </div>`;
         }
         return html`<div class="row file" data-key=${item.key}>
-            <span class="kind">${icon(a.webxdc ? 'extension' : 'attachFile', 20)}</span>
+            <span class="kind">${icon('attachFile', 20)}</span>
             <div class="two">
                 <span class="l1">${a.name || a.url}</span>
                 <span class="l2">${a.size ? `${sizeText(a.size)} · ` : ''}${when}</span>

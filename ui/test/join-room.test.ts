@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { RoomDiscovery } from '../src/state/room-discovery.js';
+import { RoomDiscovery, probeRoom } from '../src/state/room-discovery.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
 import { defaultService } from '../src/views/join-room-sheet.js';
@@ -49,6 +49,22 @@ describe('RoomDiscovery', () => {
     });
 });
 
+describe('probeRoom', () => {
+    it('is a room when disco#info names a conference identity, and not on anything else or a failure', async () => {
+        const { transport, backend } = await fakeBackend();
+        const room = probeRoom(backend, ACC, 'r@conference.x');
+        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACC, jid: 'r@conference.x' });
+        transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text', name: 'r' }], features: [] });
+        expect(await room).toBe(true);
+        const person = probeRoom(backend, ACC, 'mira@example.org');
+        transport.answer('disco', 'info', { identities: [{ category: 'account', type: 'registered' }], features: [] });
+        expect(await person).toBe(false);
+        const gone = probeRoom(backend, ACC, 'nobody@conference.x');
+        transport.fail('disco', 'info', 'item-not-found');
+        expect(await gone).toBe(false);
+    });
+});
+
 describe('<aim-join-room-sheet>', () => {
     async function mounted() {
         const { transport, backend } = await fakeBackend();
@@ -67,6 +83,19 @@ describe('<aim-join-room-sheet>', () => {
         };
         return { transport, el, root, type };
     }
+
+    it('says Room under the box once the typed address answers as one', async () => {
+        const { transport, el, root, type } = await mounted();
+        await type('#join-room-jid', 'pond@conference.another.im');
+        expect(root.querySelector('.kind-hint')).toBeNull();
+        await new Promise((r) => setTimeout(r, 350));
+        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im' });
+        transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text' }], features: [] });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.kind-hint')!.textContent).toBe('Room');
+        el.remove();
+    });
 
     it('guesses the service and fills the default nick unless one was typed', async () => {
         expect(defaultService('ann@another.im')).toBe('conference.another.im');

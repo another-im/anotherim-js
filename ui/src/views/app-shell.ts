@@ -1,6 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Attachment } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
@@ -11,8 +10,6 @@ import { chatActions } from '../state/chat-actions.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
-import { threads } from '../state/threads.js';
-import { webxdcApps } from '../state/webxdc.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
@@ -250,7 +247,6 @@ export class AimAppShell extends LitElement {
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
                     @open-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
                         this.#openAttachment(e.detail.url, e.detail.mime)}
-                    @start-webxdc=${(e: CustomEvent<{ attachment: Attachment | null }>) => this.#startWebxdc(e)}
                 ></aim-chat-view>
             </div>
             ${this.#welcome(s)}
@@ -494,15 +490,6 @@ export class AimAppShell extends LitElement {
      * HTML file called a picture -- into a download rather than a document
      * that could run script as this origin.
      */
-    /** Start a WebXDC app (XEP-0491): the row the card sits in is found by its attachment. */
-    #startWebxdc(e: CustomEvent<{ attachment: Attachment | null }>) {
-        const a = e.detail.attachment;
-        if (!a) return;
-        const rows = [...this.store.state.messages, ...(threads(this.store).pane ? threads(this.store).history.state.messages : [])];
-        const m = rows.find((r) => r.content?.attachments?.some((x) => x.url === a.url && x.webxdc === a.webxdc));
-        if (m) void webxdcApps(this.store).start(m, a);
-    }
-
     /** A tap on a picture: the original, in a tab (`chat-actions.ts`, shared with the bubble menu). */
     #openAttachment(url: string, mime: string) {
         openAttachment(this.store, url, mime);

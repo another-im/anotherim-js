@@ -90,6 +90,13 @@ mockHandler('disco.info', (args) => {
             features: [COMMANDS, 'jabber:iq:register', 'urn:xmpp:mam:2', 'vcard-temp'],
         };
     }
+    // A room on the MUC service (the join sheet's hint asks, `probeRoom`).
+    if (jid.endsWith('@conference.another.im')) {
+        return {
+            identities: [{ category: 'conference', type: 'text', name: jid.split('@')[0]! }],
+            features: ['http://jabber.org/protocol/muc'],
+        };
+    }
     const s = SERVICES.find((x) => x.jid === jid);
     if (!s) throw new Error('item-not-found');
     return { identities: s.identities, features: s.features } as unknown as JsonValue;

@@ -123,11 +123,6 @@ describe('<aim-message-row> for the chat page', () => {
         el.message = row({ timestamp: 13, is_outgoing: true, server_status: '' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
-        // The payment chip has the row: no second line for that failure.
-        el.message = row({ timestamp: 13, is_outgoing: true, server_status: 'failed', fail_reason: 'payment-required' });
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.payment-required')).not.toBeNull();
     });
 
     it('draws the search marks over the body as sent', async () => {

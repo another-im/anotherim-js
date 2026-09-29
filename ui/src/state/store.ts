@@ -587,11 +587,6 @@ export class Store {
         return this.#attachments.full(url, mime);
     }
 
-    /** The bytes of an attachment, for a WebXDC app's zip (`state/webxdc.ts`). */
-    attachmentBytes(url: string): Promise<Uint8Array> {
-        return this.#attachments.bytes(url);
-    }
-
     /**
      * "Save…": the plain bytes of an attachment, put where the host puts
      * files -- the desktop shell's `file_save`, which is its downloads
@@ -828,9 +823,8 @@ export class Store {
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            // Pictures, and WebXDC apps (their launcher wants the icon and the
-            // name inside the file); both under the policy.
-            if ((a.type !== 'image' && !a.webxdc) || !a.url) continue;
+            // Pictures, under the policy.
+            if (a.type !== 'image' || !a.url) continue;
             this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
         }
     }

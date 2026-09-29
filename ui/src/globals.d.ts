@@ -8,11 +8,8 @@ declare const __APP_VERSION__: string;
  * `modules` is the same set as an object.
  */
 declare const __MODULE_CALLS__: boolean;
-declare const __MODULE_WALLET__: boolean;
 declare const __MODULE_TRANSPORTS__: boolean;
-declare const __MODULE_WEBXDC__: boolean;
 declare const __MODULE_THREADS__: boolean;
-declare const __MODULE_MUC3__: boolean;
 declare const __MODULE_SECRET__: boolean;
 declare const __MODULE_STICKERS__: boolean;
 declare const __MODULE_BACKUP__: boolean;

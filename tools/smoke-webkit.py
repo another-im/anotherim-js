@@ -203,8 +203,8 @@ CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
 SCREENS = [
     ('chat list', 1100, 720, [
-        ('the fixture chats are rows, the channels among them', f"{LIST}.querySelectorAll('li').length >= 5"),
-        ('a channel wears its badge', f"{LIST}.querySelectorAll('li .kind').length >= 1"),
+        ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
+        ('a room wears its glyph', f"{LIST}.querySelectorAll('li .room-glyph').length >= 1"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
@@ -335,11 +335,6 @@ SCREENS = [
         ('the pane sits over the chat with the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
     ]),
-    ('webxdc card', 1100, 720, [
-        OPEN_PAVEL,
-        ('the newest row is the app\'s card, with its name and the launcher\'s line', f"(() => {{ const c = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card'); if (!c) return false; const t = c.shadowRoot.textContent; return t.includes('Poll.xdc') && t.includes('Lunch on Friday?') && t.includes('3 votes'); }})()"),
-        ('and a Start button that is drawn', f"(() => {{ const b = {ROWS}.at(-1).shadowRoot.querySelector('aim-webxdc-card').shadowRoot.querySelector('button.start'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
-    ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
@@ -365,26 +360,6 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
-    ]),
-    ('channel details', 1100, 720, [
-        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
-        ('every member is listed', f"{sheet('aim-muc3-details')}.querySelectorAll('.member').length === 5"),
-        ('the semi-anonymity notice is there', f"{sheet('aim-muc3-details')}.querySelector('.semi').textContent.includes('hides members')"),
-        ('a timed mute says until when', f"!!{sheet('aim-muc3-details')}.querySelector('[data-nick=bob] .expires')"),
-        ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc3-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
-    ]),
-    ('channel member menu', 1100, 720, [
-        "anotherim.store.ui.open('muc3-details', { acc: 'ann@another.im', jid: 'team@channels.another.im' })",
-        f"{sheet('aim-muc3-details')}.querySelector('[data-nick=mira] .member-menu').click()",
-        ('the menu offers the moderation verbs', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
-        ('the mute dialog carries a reason line and the expiry picker', f"!!{sheet('aim-muc3-details')}.querySelector('#pending-reason') && {sheet('aim-muc3-details')}.querySelectorAll('#pending-expiry option').length === 4"),
-    ]),
-    ('channel chat', 1100, 720, [
-        f"[...{LIST}.querySelectorAll('li button')].find((b) => b.querySelector('.kind')).click()",
-        ('the header wears the badge', f"!!{CHAT}.querySelector('header .kind')"),
-        ('the semi-anonymity line is over the feed', f"{CHAT}.querySelector('aim-muc3-notice').shadowRoot.querySelector('.semi').textContent.includes('hides members')"),
-        ('no padlock for a channel', f"!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
@@ -546,49 +521,6 @@ SCREENS = [
         ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
-    ('wallet', 1100, 720, [
-        "anotherim.store.ui.open('wallet')",
-        "",
-        ('the balance card shows the mock\'s balance', f"{sheet('aim-wallet-sheet')}.querySelector('.balance .main').textContent.startsWith('1.25')"),
-        ('the sync line names the height', f"{sheet('aim-wallet-sheet')}.querySelector('.sync').textContent.includes('height')"),
-        ('three history rows, each with a glyph that has a size', f"(() => {{ const rows = [...{sheet('aim-wallet-sheet')}.querySelectorAll('.tx')]; return rows.length === 3 && rows.every((r) => r.querySelector('.glyph svg').getBoundingClientRect().width > 0); }})()"),
-        ('the memo ellipsises in a block box, not inline', f"getComputedStyle({sheet('aim-wallet-sheet')}.querySelector('.tx .l2')).display === 'block'"),
-        ('the settings cards are all there', f"['.publish', '.lightning', '.mweb', '.electrum', '.keys'].every((c) => !!{sheet('aim-wallet-sheet')}.querySelector(c))"),
-    ]),
-    ('wallet receive', 1100, 720, [
-        "anotherim.store.ui.open('wallet-receive')",
-        "",
-        ('the code is drawn, square, and fills its white box', f"(() => {{ const q = {sheet('aim-wallet-receive')}.querySelector('aim-qr-code'); const r = q.getBoundingClientRect(); return q.shadowRoot.querySelector('path').getAttribute('d').length > 100 && Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
-        ('the address is under it, in one piece', f"{sheet('aim-wallet-receive')}.querySelector('.address').textContent.startsWith('ltc1q')"),
-    ]),
-    ('wallet send', 1100, 720, [
-        "anotherim.store.ui.open('wallet-send', { text: 'litecoin:ltc1qd8kqz2ghzn9k2cf2rz7t3t3w8snhkv3q3l2xqd?amount=0.5&label=Shop' })",
-        "",
-        ('the form adapts to the parsed URI: kind, beneficiary, a locked amount', f"(() => {{ const r = {sheet('aim-wallet-send')}; return r.querySelector('.kind').textContent === 'Litecoin' && r.querySelector('.beneficiary').textContent.startsWith('ltc1q') && r.querySelector('#send-amount').readOnly; }})()"),
-        ('three fee speeds side by side', f"(() => {{ const b = [...{sheet('aim-wallet-send')}.querySelectorAll('.speeds button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
-        f"{sheet('aim-wallet-send')}.querySelector('.review').click()",
-        ('the Review names amount, fee, total and the beneficiary from the URI', f"(() => {{ const r = {sheet('aim-wallet-send')}; return ['.amount', '.fee', '.total', '.beneficiary'].every((c) => r.querySelector('.facts ' + c) && r.querySelector('.facts ' + c).textContent.length > 0); }})()"),
-    ]),
-    ('payment required', 1100, 720, [
-        "anotherim.backend.notify('mock', 'paymentRequired', {})",
-        "",
-        ('the sheet opened by itself on the <Required>', f"!!{OVERLAYS}.querySelector('aim-payment-sheet')"),
-        ('two option cards, in the service\'s order', f"(() => {{ const c = [...{sheet('aim-payment-sheet')}.querySelectorAll('.option')]; return c.length === 2 && c[0].dataset.kind === 'bolt11' && c[1].dataset.kind === 'unknown'; }})()"),
-        ('each card draws its code with a size', f"[...{sheet('aim-payment-sheet')}.querySelectorAll('.option aim-qr-code')].every((q) => q.getBoundingClientRect().width > 80)"),
-        ('the countdown is running', f"/^Expires in \\d+:\\d\\d$/.test({sheet('aim-payment-sheet')}.querySelector('.expires').textContent.trim())"),
-        ('the SEPA card offers Open and I have paid', f"(() => {{ const c = {sheet('aim-payment-sheet')}.querySelector('.option[data-index=\"1\"]'); return !!c.querySelector('.open') && !!c.querySelector('.paid-elsewhere'); }})()"),
-        "anotherim.store.openChat('pavel@another.im')",
-        ('the chip is a sized button on the failed row', f"(() => {{ const chip = {ROWS}.map((r) => r.shadowRoot.querySelector('.payment-required')).find(Boolean); return !!chip && chip.getBoundingClientRect().width > 0; }})()"),
-    ]),
-    ('send money', 1100, 720, [
-        "anotherim.store.ui.open('send-money', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        "",
-        f"(() => {{ const i = {sheet('aim-send-money')}.querySelector('#money-amount'); i.value = '0.5'; i.dispatchEvent(new Event('input')); }})()",
-        f"{sheet('aim-send-money')}.querySelector('.review').click()",
-        "",
-        ('the Review shows the method Pavel published', f"(() => {{ const m = {sheet('aim-send-money')}.querySelector('.method'); return !!m && m.dataset.via === 'pep' && m.querySelector('.to').textContent.startsWith('ltcmweb1'); }})()"),
-        ('and Send is live', f"!{sheet('aim-send-money')}.querySelector('.confirm').disabled"),
-    ]),
 ]
 
 # The one client's sign-in screens (docs/one-client.md). The mock always has

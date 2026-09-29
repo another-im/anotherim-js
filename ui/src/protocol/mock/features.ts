@@ -14,15 +14,7 @@ import './people.js';
 import './push.js';
 import './media.js';
 import './profile.js';
+import './rooms.js';
 
-if (__MODULE_MUC3__) {
-    await import('./rooms.js');
-    await import('./muc3.js');
-}
-if (__MODULE_CALLS__) {
-    await import('./calls.js');
-    await import('./groupcall.js');
-}
-if (__MODULE_WEBXDC__) await import('./webxdc.js');
-if (__MODULE_WALLET__) await import('./wallet.js');
+if (__MODULE_CALLS__) await import('./calls.js');
 if (__MODULE_SECRET__) await import('./otr.js');

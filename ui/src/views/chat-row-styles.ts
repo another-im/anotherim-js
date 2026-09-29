@@ -63,7 +63,7 @@ export const chatRowStyles = css`
         min-width: 0;
     }
 
-    /* The name and, for a channel, its badge: the name gives way, the
+    /* The name and its badge (Secret, Blocked): the name gives way, the
        badge never does, and neither is inside the other's ellipsis. */
     .title {
         flex: 1;
@@ -121,7 +121,7 @@ export const chatRowStyles = css`
         color: var(--text-dim);
     }
 
-    /* "Channel", beside a MUC3 row's name (MUC3.md §3): a small capsule
+    /* A badge beside a row's name (Secret, Blocked): a small capsule
        that ellipsises with the name rather than pushing the stamp out. */
     .kind {
         flex: 0 0 auto;
@@ -159,15 +159,6 @@ export const chatRowStyles = css`
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    /* "N in voice" (GROUPCALLS.md §2.4): the speaker and the count lead the line. */
-    .preview .voice {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        color: var(--accent-deep);
-        font-weight: 600;
     }
 
     /* The run a search matched: bold alone is easy to lose in a dimmed line,

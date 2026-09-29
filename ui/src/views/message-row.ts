@@ -3,9 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
-import { isWebxdc } from '../protocol/webxdc.js';
 import './voice-note.js';
-import './webxdc-card.js';
 import type { PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, stamp } from './format.js';
@@ -256,15 +254,6 @@ export class AimMessageRow extends LitElement {
                 font-weight: 700;
                 white-space: nowrap;
                 cursor: pointer;
-            }
-            .payment-required {
-                padding: 1px 8px;
-                border-radius: var(--radius-control);
-                background: var(--negative);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                white-space: nowrap;
             }
 
             .reactions {
@@ -790,20 +779,14 @@ export class AimMessageRow extends LitElement {
      * wrong. The user's ruling for a message the encryption refused is an
      * error and a retry button, never a silent fallback to the clear. The
      * words are tacky's (`error`) when it gave any, else drawn from the code.
-     * A service wanting payment has its own chip in the status and no line.
      */
     #failedLine(m: Message) {
-        if (m.server_status !== 'failed' || m.retracted || m.fail_reason === 'payment-required') return nothing;
+        if (m.server_status !== 'failed' || m.retracted) return nothing;
         return html`<div class="failed-line">
             <span class="why">${m.error || failReasonText(m.fail_reason)}</span>
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
     }
-
-    #paymentRequired = (e: Event) => {
-        e.stopPropagation();
-        if (this.message) this.#fire('payment-required', { ts: this.message.timestamp });
-    };
 
     #fire(name: string, detail: unknown) {
         this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
@@ -841,8 +824,6 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         const tr = this.transfers[a.url];
-        // A WebXDC app (XEP-0491): its card, whose Start the chat view answers.
-        if (modules.webxdc && isWebxdc(a)) return html`<aim-webxdc-card .attachment=${a} .transfer=${tr}></aim-webxdc-card>`;
         if (a.type === 'image') return this.#picture(a, tr);
         if (isAudio(a)) {
             return html`<aim-voice-note
@@ -1145,12 +1126,6 @@ export class AimMessageRow extends LitElement {
         const server = m.server_status ?? '';
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
-            // A service that wants paying first: the chip re-opens its invoice (WALLET.md §5).
-            if (m.fail_reason === 'payment-required') {
-                return html`<button class="payment-required" title=${t('Payment required')} @click=${this.#paymentRequired}>
-                    ${t('Payment required')}
-                </button>`;
-            }
             return html`<span class="failed" title=${m.fail_reason ?? t('Not sent')}>!</span>`;
         }
         if (server !== '') {

@@ -274,7 +274,7 @@ export class Attachments {
 
     /**
      * The plain bytes behind an attachment, for a reader that is not the
-     * browser: a WebXDC app's zip (state/webxdc.ts). Cached like `full`,
+     * browser: "Save…" (`Store.saveAttachment`). Cached like `full`,
      * decrypted when the url carries a key, never capped -- the reader asked.
      */
     async bytes(url: string): Promise<Uint8Array> {

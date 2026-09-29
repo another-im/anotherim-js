@@ -413,7 +413,7 @@ describe('the row indicators', () => {
 
     it('splits the newest message into who, the media glyph and the words', () => {
         const base = CHATS[0]!.last_message!;
-        const plain = { ...base, forward_author: undefined, forward_from: undefined };
+        const plain = { ...base, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };
         expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'text', body: 'see you' } }, false)).toEqual({ lead: 'Me:', kind: '', words: 'see you' });
         expect(previewParts({ ...plain, is_outgoing: false, from_jid: 'r@m/bo', content: { type: 'text', body: 'hi' } }, true)).toEqual({ lead: 'bo:', kind: '', words: 'hi' });
         expect(previewParts({ ...plain, is_outgoing: false, content: { type: 'text', body: 'hi' } }, false)).toEqual({ lead: '', kind: '', words: 'hi' });
@@ -456,7 +456,7 @@ describe('the row indicators', () => {
     });
 
     it('draws the glyph after a room\'s name, the ticks, one state glyph, the badge and the presence dot', async () => {
-        const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, forward_author: undefined, forward_from: undefined };
+        const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };
         const { el } = await list([
             chat({
                 jid: 'amy@x',

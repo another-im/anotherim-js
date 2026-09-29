@@ -34,7 +34,7 @@ mockHandler('message.media', (args, ctx) => {
 });
 
 mockHandler('message.mediaCounts', (args, ctx) => {
-    const counts: MediaCounts = { media: 0, image: 0, video: 0, audio: 0, file: 0, webxdc: 0, link: 0 };
+    const counts: MediaCounts = { media: 0, image: 0, video: 0, audio: 0, file: 0, link: 0 };
     for (const m of rows(ctx.history, String(args.chat ?? ''))) {
         const kinds = messageMediaKinds(m);
         for (const k of kinds) counts[k] = (counts[k] ?? 0) + 1;

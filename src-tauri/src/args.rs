@@ -14,11 +14,6 @@
 pub const APP_NAME: &str = "another-im-js";
 pub const PRODUCT_SEGMENT: &str = "tacky/another-im-js";
 
-/// Whether this build carries the wallet module (`--features wallet`, which
-/// the Makefile adds when MODULES is `all` or names the wallet): only then
-/// does `app.rs` name the wallet engine to the backend.
-pub const WALLET_MODULE: bool = cfg!(feature = "wallet");
-
 /// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
 /// defaults to **1**, which puts every store in a temporary directory that
 /// vanishes with the process. Then the product, then what this client is on
@@ -44,12 +39,5 @@ mod tests {
         );
         assert_eq!(fixed_backend_args("phone")[7], "phone");
         assert_eq!(PRODUCT_SEGMENT, format!("tacky/{APP_NAME}"));
-    }
-
-    #[test]
-    fn a_build_without_the_wallet_module_names_no_engine() {
-        // This file is compiled alone by `make test-shell`, with no feature: the stable build's case.
-        assert!(!WALLET_MODULE);
-        assert!(!fixed_backend_args("pc").iter().any(|a| a == "-wallet-daemon"));
     }
 }

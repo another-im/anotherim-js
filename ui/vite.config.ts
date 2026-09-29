@@ -160,17 +160,14 @@ function mockSsoBroker(): Plugin {
 // decorators straight from tsconfig.
 /*
  * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
- * comma list out of ALL_MODULES (src/edition.ts keeps the same list). Unset
- * or empty is the default set -- every module but the experimental wallet
- * (on with `MODULES=all` or when named; the user's decision of 2026-09-25)
- * -- and `all` is every module. Each becomes a literal `__MODULE_<NAME>__`
- * boolean, so `if (__MODULE_WALLET__) await import('./wallet.js')` is either
- * the import or nothing, and the bundle has no wallet in it when it is off.
- * The tests run with every module unless VITE_MODULES says otherwise, so the
- * wallet suites are not skipped by the default.
+ * comma list out of ALL_MODULES (src/edition.ts keeps the same list). Unset,
+ * empty or `all` is every module. Each becomes a literal `__MODULE_<NAME>__`
+ * boolean, so `if (__MODULE_LOCK__) await import('./app-lock.js')` is either
+ * the import or nothing, and the bundle has no app lock in it when it is off.
+ * The tests run with every module unless VITE_MODULES says otherwise.
  */
-const ALL_MODULES = ['calls', 'wallet', 'transports', 'webxdc', 'threads', 'muc3', 'secret', 'stickers', 'backup', 'lock'];
-const DEFAULT_MODULES = ALL_MODULES.filter((m) => m !== 'wallet');
+const ALL_MODULES = ['calls', 'transports', 'threads', 'secret', 'stickers', 'backup', 'lock'];
+const DEFAULT_MODULES = ALL_MODULES;
 function moduleDefines(value: string | undefined): Record<string, string> {
     const text = (value ?? (process.env.VITEST ? 'all' : '')).trim();
     const wanted = !text

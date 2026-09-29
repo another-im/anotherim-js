@@ -47,8 +47,8 @@ function pickTransport(): Transport {
             // starts the mock behind the storage gate, to work on it;
             // `?fresh` starts it with no account, for the welcome screen;
             // `?quiet` turns its timed script off (the message that arrives
-            // at 6 s, the call at 20 s, the wallet's refused message at
-            // 2.5 s), for screens that must not change under a check.
+            // at 6 s, the call at 20 s), for screens that must not change
+            // under a check.
             return new MockTransport({
                 storageStatus: new URLSearchParams(location.search).get('storage') ?? undefined,
                 accounts: new URLSearchParams(location.search).has('fresh') ? [] : undefined,

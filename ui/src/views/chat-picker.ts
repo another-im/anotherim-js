@@ -5,7 +5,6 @@ import type { ChatEntry, GatewayResolution, RosterItem } from '../protocol/model
 import type { Store } from '../state/store.js';
 import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
-import { muc3Channels } from '../state/muc3-channel.js';
 import { reason } from '../state/reason.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
@@ -472,7 +471,7 @@ export class AimChatPicker extends LitElement {
                 acc,
                 jid: c.jid,
                 name: c.name || shortJid(c.jid),
-                sub: foreign ? t('Another account') : this.#subtitle(acc, c),
+                sub: foreign ? t('Another account') : this.#subtitle(c),
                 groupchat: c.groupchat,
                 self: false,
                 section: 'chats',
@@ -507,14 +506,9 @@ export class AimChatPicker extends LitElement {
         return out;
     }
 
-    /** Under the name: the member count or the kind for a room, the address for a person. */
-    #subtitle(acc: string, c: ChatEntry): string {
-        if (!c.groupchat) return c.jid;
-        if (c.kind === 'muc3') {
-            const n = muc3Channels(this.store).infoFor(acc, c.jid)?.members ?? 0;
-            return n ? tn('{n} member', '{n} members', n) : t('Channel');
-        }
-        return t('Room');
+    /** Under the name: the kind for a room, the address for a person. */
+    #subtitle(c: ChatEntry): string {
+        return c.groupchat ? t('Room') : c.jid;
     }
 
     /** The rows the segmented control lets through (every row in a forward). */

@@ -12,13 +12,10 @@ import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
-import { paymentRowFor } from '../state/payment-rows.js';
 import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { isSelfChat } from '../state/self-chat.js';
-import { groupCallable, groupCalls, inSession } from '../state/group-calls.js';
-import { muc3Channels } from '../state/muc3-channel.js';
 import type { PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import {
@@ -44,10 +41,7 @@ import './avatar.js';
 import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
-import './muc3-notice.js';
 import './secret-chat-bar.js';
-import './voice-panel.js';
-import './voice-banner.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -343,7 +337,7 @@ export class AimChatView extends LitElement {
                 background: var(--negative);
             }
 
-            /* "Channel" beside a MUC3 chat's name, as on its list row. */
+            /* "Secret" beside a secret chat's name, as on its list row. */
             .kind {
                 flex: 0 0 auto;
                 display: inline-flex;
@@ -414,18 +408,6 @@ export class AimChatView extends LitElement {
                 padding: 6px 14px;
                 border-radius: var(--radius-card);
                 background: var(--surface);
-            }
-
-            /* Join, emphasised, while someone else is in voice: a small pill
-               at the tools' height. */
-            .join-voice {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                height: var(--tool-button);
-                padding: 0 10px;
-                border-radius: calc(var(--tool-button) / 2);
-                font-size: var(--font-size-small);
             }
 
             /*
@@ -701,8 +683,6 @@ export class AimChatView extends LitElement {
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             secretChats(store).subscribe(bump),
-            groupCalls(store).subscribe(bump),
-            muc3Channels(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling') bump();
@@ -918,12 +898,7 @@ export class AimChatView extends LitElement {
                   ></aim-call-card>`
                 : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
-            <aim-muc3-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-muc3-notice>
-            ${modules.wallet
-                ? html`<aim-payment-notice .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-payment-notice>`
-                : nothing}
             ${modules.secret ? html`<aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>` : nothing}
-            <aim-voice-panel .store=${this.store} .acc=${this.acc} .chat=${this.chat} ?videoCalls=${this.videoCalls}></aim-voice-panel>
             <div class="feed">
                 <div
                     class="scroll"
@@ -936,7 +911,6 @@ export class AimChatView extends LitElement {
                         if (this.store && m) void threads(this.store).open(m);
                     }}
                     @swipe-reply=${this.#onSwipeReply}
-                    @payment-required=${(e: CustomEvent<{ ts: number }>) => this.#paymentRequired(e.detail.ts)}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                     @retry-message=${(e: CustomEvent<{ ts: number }>) => {
@@ -959,7 +933,6 @@ export class AimChatView extends LitElement {
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
-            ${modules.calls ? html`<aim-voice-banner .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-voice-banner>` : nothing}
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .direct=${this.direct} .chatName=${name}></aim-thread-pane>`
@@ -985,7 +958,6 @@ export class AimChatView extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
-                        ${chat.kind === 'muc3' ? html`<span class="kind" title=${t('Channel')}>${icon('group', 11)}${t('Channel')}</span>` : nothing}
                         ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                     </span>
                     ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
@@ -1165,25 +1137,6 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The "Payment required" chip on a failed row: the invoice the service
-     * sent back for it, else the newest one for this chat (WALLET.md §5).
-     */
-    #paymentRequired(ts: number) {
-        const store = this.store;
-        const chat = this.chat;
-        const m = this.#find(ts);
-        if (!store || !chat || !m) return;
-        // The lookup is the wallet module's (`state/payment-rows.ts`); a build without it has no sheet to open.
-        if (!modules.wallet) {
-            store.ui.toast(t('This build has no wallet to answer a payment request with.'));
-            return;
-        }
-        const row = paymentRowFor(store, this.acc, chat.jid, [m.own_id ?? '', m.origin_id ?? '', m.server_id ?? '']);
-        if (row) store.ui.open('payment', { acc: row.acc, session: row.session });
-        else store.ui.toast(t('The payment request is no longer pending.'));
-    }
-
-    /**
      * Who a forward is from, when the row only has a JID: tacky's name wins,
      * and a bare JID goes through the same lookup as a reply header.
      */
@@ -1329,14 +1282,14 @@ export class AimChatView extends LitElement {
 
     /**
      * The contact's page for a 1:1 (the vCard, the keys, the media), the
-     * room's for a room, the channel's for a channel: `ContactDetailsPage`
+     * room's for a room: `ContactDetailsPage`
      * from the header, as the Qt client opens it from the name.
      */
     #openInfo = () => {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        const kind = chat.kind === 'muc3' ? 'muc3-details' : chat.groupchat ? 'muc-details' : 'contact-details';
+        const kind = chat.groupchat ? 'muc-details' : 'contact-details';
         store.ui.open(kind, { acc: this.acc, jid: chat.jid });
     };
 
@@ -1612,7 +1565,6 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (this.chat?.groupchat && this.store && groupCallable(this.chat.kind, this.#anonymity(), false)) return this.#groupCallButtons();
         if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button class="tool" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
@@ -1623,49 +1575,6 @@ export class AimChatView extends LitElement {
                       ${icon('videoCam', 18)}<span class="sr-only">${t('Video call')}</span>
                   </button>`
                 : nothing}`;
-    }
-
-    /**
-     * The group call's buttons (GROUPCALLS.md §3.1), for a channel whose
-     * members' addresses are visible: Join, emphasised, while someone else
-     * is in voice; the view while we are; else the plain call, with video
-     * where the page owns the media. Every press is `groupcall join` through
-     * the controller, which keeps the refusal for the banner.
-     */
-    #groupCallButtons() {
-        const store = this.store!;
-        const chat = this.chat!;
-        const gc = groupCalls(store);
-        const c = gc.get(this.acc, chat.jid);
-        if (inSession(c)) {
-            return html`<button class="tool icon--voice" title=${t('Open the voice call')} @click=${() => store.ui.open('group-call', { acc: this.acc, jid: c!.jid })}>
-                ${icon('call', 18)}<span class="sr-only">${t('Open the voice call')}</span>
-            </button>`;
-        }
-        if (c?.state === 'available') {
-            return html`<button class="btn join-voice" title=${t('Join the voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
-                ${icon('call', 16)} ${t('Join')}
-            </button>`;
-        }
-        return html`<button class="tool group-call" title=${t('Start a voice call')} @click=${() => void gc.join(this.acc, chat.jid)}>
-                ${icon('call', 18)}<span class="sr-only">${t('Start a voice call')}</span>
-            </button>
-            ${this.videoCalls
-                ? html`<button class="tool group-video-call" title=${t('Start a video call')} @click=${() => void gc.join(this.acc, chat.jid, true)}>
-                      ${icon('videoCam', 18)}<span class="sr-only">${t('Start a video call')}</span>
-                  </button>`
-                : nothing}`;
-    }
-
-    /**
-     * What the channel says about its members' addresses (`muc3 info`'s
-     * `anonymity`); a XEP-0045 room's `muc_nonanonymous` feature is not
-     * something this client learns, so a room reads as unknown, and no
-     * group call is offered there (`groupCallable`'s third argument).
-     */
-    #anonymity(): string | undefined {
-        if (!this.store || !this.chat || this.chat.kind !== 'muc3') return undefined;
-        return muc3Channels(this.store).infoFor(this.acc, this.chat.jid)?.anonymity;
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */

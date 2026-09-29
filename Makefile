@@ -59,26 +59,20 @@ endif
 # `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
 # your organisation: the build's SSO_BROKER_URL by default and changeable on
 # the screen); both when unset. MODULES: the optional feature areas, a comma
-# list out of calls, wallet, transports, webxdc, threads, muc3, secret,
-# stickers, backup, lock. Unset, it is the default set: every module but the
-# wallet, which a stable build leaves out (the user's ruling of 2026-09-25);
-# `all` is every module. A module that is off is not in the bundle
-# (ui/src/views/features.ts), and the wallet's engine follows the same
-# switch into the shell (the `wallet` cargo feature: `-wallet-daemon` is
-# never passed without it). Both reach vite as VITE_* (ui/src/edition.ts,
-# ui/vite.config.ts), the same knobs another-im-desktop's CMake takes as
-# ANOTHER_QT_AUTH_SOURCES and ANOTHER_QT_MODULES:
-#     make build AUTH_SOURCES=xmpp,sso MODULES=calls,muc3,backup
-#     make bundle MODULES=all                  # with the wallet
+# list out of calls, transports, threads, secret, stickers, backup, lock.
+# Unset, or `all`, it is every module. A module that is off is not in the
+# bundle (ui/src/views/features.ts). Both reach vite as VITE_*
+# (ui/src/edition.ts, ui/vite.config.ts), the same knobs
+# another-im-desktop's CMake takes as ANOTHER_QT_AUTH_SOURCES and
+# ANOTHER_QT_MODULES:
+#     make build AUTH_SOURCES=xmpp,sso MODULES=calls,backup,lock
 ifneq ($(AUTH_SOURCES),)
 UIENV += VITE_AUTH_SOURCES=$(AUTH_SOURCES)
 endif
 ifneq ($(MODULES),)
 UIENV += VITE_MODULES=$(MODULES)
 endif
-comma := ,
-WALLET_ON := $(or $(filter all,$(MODULES)),$(findstring wallet,$(MODULES)))
-TAURI_FEATURES := desktop$(if $(WALLET_ON),$(comma)wallet,)
+TAURI_FEATURES := desktop
 # Where the UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
 UIDIST := $(UI)/$(UIDIST_NAME)

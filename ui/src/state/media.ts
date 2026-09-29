@@ -266,6 +266,6 @@ export function mediaCounts(store: Store): MediaCountsCache {
 /** Everything a details row sums: files of every kind and links, once each. */
 export function totalMedia(counts: MediaCounts | undefined): number {
     if (!counts) return 0;
-    const kinds: MediaQueryKind[] = ['image', 'video', 'audio', 'file', 'webxdc', 'link'];
+    const kinds: MediaQueryKind[] = ['image', 'video', 'audio', 'file', 'link'];
     return kinds.reduce((n, k) => n + (counts[k] ?? 0), 0);
 }

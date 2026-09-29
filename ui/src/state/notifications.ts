@@ -1,6 +1,4 @@
 import type { Store } from './store.js';
-import { groupCalls, ringsForVoice, voiceAlertText, voiceOf } from './group-calls.js';
-import { muc3Channels } from './muc3-channel.js';
 import { mutes } from './mute.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
@@ -46,11 +44,6 @@ export function keyFor(acc: string, jid: string): string {
     return `${acc}\u001f${jid}`;
 }
 
-/** The voice notice's key: beside the room's message notice, never in its place. */
-export function voiceKeyFor(acc: string, jid: string): string {
-    return `${acc}\u001fvoice\u001f${jid}`;
-}
-
 export class Notifications {
     #store: Store;
     #notifier: Notifier;
@@ -86,38 +79,6 @@ export class Notifications {
         // Bare on the JSON wire, bracketed in the Qt client's C++; both.
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
-        this.#wireVoice();
-    }
-
-    /**
-     * Voice started by someone else (GROUPCALLS.md §3.1): "Voice in <room>",
-     * "N in voice", under a key of its own beside the chat's message notice,
-     * withdrawn when the session ends or we join. Where the rule rings
-     * (`ringsForVoice`: a text channel of at most five members) the
-     * incoming-call host draws its dialog as well; this client has no call
-     * sound to play for either, which is reported rather than faked.
-     */
-    #wireVoice(): void {
-        const gc = groupCalls(this.#store);
-        const chatOf = (acc: string, jid: string) =>
-            acc === this.#store.state.activeAccount ? this.#store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === jid) : undefined;
-        gc.onAvailable = (c) => {
-            if (!this.#notifier.ready() || mutes(this.#store).isMuted(c.acc, c.jid)) return;
-            const chat = chatOf(c.acc, c.jid);
-            const info = muc3Channels(this.#store).infoFor(c.acc, c.jid);
-            const kind = chat ? voiceOf(chat).kind : info?.voice ?? 'text';
-            const name = chat?.name || info?.name || c.jid;
-            const { title, body } = voiceAlertText(name, c.participants);
-            this.#notifier.show(voiceKeyFor(c.acc, c.jid), {
-                acc: c.acc,
-                jid: c.jid,
-                title,
-                body,
-                unread: 0,
-                mention: ringsForVoice(kind, info?.members ?? 0),
-            });
-        };
-        gc.onSettled = (acc, jid) => this.#notifier.withdraw(voiceKeyFor(acc, jid));
     }
 
     /** A notice was clicked: raise the window and open that chat. */

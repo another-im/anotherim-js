@@ -3,8 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
-import { RoomDiscovery, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
-import { probeChannel } from '../state/muc3-channel.js';
+import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -74,10 +73,6 @@ export class AimJoinRoomSheet extends LitElement {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
-
-            .kind-hint--channel {
-                color: var(--accent);
-            }
         `,
     ];
 
@@ -91,8 +86,8 @@ export class AimJoinRoomSheet extends LitElement {
     @state() private service = '';
     @state() private found!: DiscoveryState;
 
-    /** What `muc3 probe` said of the typed address: a channel, a room, or nothing yet. */
-    @state() private probed: { jid: string; channel: boolean } | null = null;
+    /** What `disco info` said of the typed address: a room or not, or nothing yet. */
+    @state() private probed: { jid: string; room: boolean } | null = null;
 
     #discovery: RoomDiscovery | undefined;
     #probeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -119,9 +114,9 @@ export class AimJoinRoomSheet extends LitElement {
     }
 
     /**
-     * Once an address is plausible, ask whether it speaks MUC3 (MUC3.md §3:
-     * "Channel (persistent)" vs "Room"), a moment after the last keystroke.
-     * Tacky decides the join either way; this only says what will happen.
+     * Once an address is plausible, ask whether it is a room (its disco#info
+     * names a `conference` identity), a moment after the last keystroke.
+     * Tacky decides the join either way; this only says what is there.
      */
     #probe(target: string) {
         clearTimeout(this.#probeTimer);
@@ -131,15 +126,10 @@ export class AimJoinRoomSheet extends LitElement {
         }
         if (this.probed?.jid === target) return;
         this.#probeTimer = setTimeout(() => {
-            void probeChannel(this.store.backend, this.acc, target).then((channel) => {
-                if (bareJid(this.room) === target) this.probed = { jid: target, channel };
+            void probeRoom(this.store.backend, this.acc, target).then((room) => {
+                if (bareJid(this.room) === target) this.probed = { jid: target, room };
             });
         }, 300);
-    }
-
-    /** The hint's words, for tests. */
-    static kindLabel(channel: boolean): string {
-        return channel ? t('Channel (persistent)') : t('Room');
     }
 
     override render() {
@@ -166,11 +156,7 @@ export class AimJoinRoomSheet extends LitElement {
                         }}
                     />
                 </label>
-                ${probed
-                    ? html`<span class="kind-hint ${probed.channel ? 'kind-hint--channel' : ''}"
-                          >${AimJoinRoomSheet.kindLabel(probed.channel)}</span
-                      >`
-                    : nothing}
+                ${probed?.room ? html`<span class="kind-hint">${t('Room')}</span>` : nothing}
                 <label class="field">
                     <span>${t('Nickname')}</span>
                     <input

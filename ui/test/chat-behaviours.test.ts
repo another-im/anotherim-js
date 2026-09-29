@@ -194,7 +194,6 @@ describe('pinned chats', () => {
             'Details…',
             'Pin chat',
             'Mute…',
-            ...(__MODULE_WALLET__ ? ['Send money…'] : []),
         ]);
         header.find((i) => i.label === 'Pin chat')!.run();
         expect(transport.sent).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);
@@ -234,13 +233,12 @@ describe('pinned chats', () => {
         chatActions(store).pin(ACC, PAVEL);
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
-        // The unpinned rest keeps its activity order: the room, the channel,
-        // then the fixture contact who has never spoken.
+        // The unpinned rest keeps its activity order: the room, then the
+        // fixture contact who has never spoken.
         expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([
             MIRA,
             PAVEL,
             ROOM,
-            'team@channels.another.im',
             'nadia@example.org',
         ]);
         chatActions(store).unpin(ACC, MIRA);

@@ -5,7 +5,6 @@ import { messageAttachments, messageCall, messagePreview, type ChatEntry, type M
 import type { Store } from '../state/store.js';
 import { byPin, chatActions, isActive, presenceTone, roomStatusLine } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
-import { voiceOf, voiceRowText } from '../state/group-calls.js';
 import { asDate, clock, shortJid } from './format.js';
 import { formatLocale, t } from '../i18n/index.js';
 import { isSecretChat, resourceOf, rowTone } from '../state/secret-chats.js';
@@ -681,8 +680,6 @@ export class AimChatList extends LitElement {
         const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(this.acc, c.jid) : false;
         const muted = isMuted(c);
         const tone = isSecretChat(c) ? `name--${rowTone(c)}` : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
-        // "N in voice" with the speaker, or a quiet voice channel's kind (GROUPCALLS.md §2.4).
-        const voice = c.groupchat ? voiceRowText(voiceOf(c).count, voiceOf(c).kind) : '';
         const tick = tickStatus(c.last_message);
         const dot = c.groupchat || self ? '' : presenceTone(c.presence);
         const media =
@@ -723,11 +720,7 @@ export class AimChatList extends LitElement {
                     <span class="line">
                         <span class="title">
                             <span class="name ${tone}">${name}</span>
-                            ${c.kind === 'muc3'
-                                ? html`<span class="kind" title=${t('Channel')}>${icon('tag', 11)}${t('Channel')}</span>`
-                                : c.groupchat
-                                  ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
-                                  : nothing}
+                            ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${isSecretChat(c) ? html`<span class="kind kind--secret" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                         </span>
@@ -737,13 +730,11 @@ export class AimChatList extends LitElement {
                         <span class="preview">
                             ${draft
                                 ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
-                                : html`${voice ? html`<span class="voice">${icon('volumeUp', 12)}${voice}</span>` : nothing}${voice && hasPreview ? ' · ' : ''}${voice && !hasPreview
-                                      ? ''
-                                      : hasPreview
-                                        ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
-                                        : isSecretChat(c)
-                                          ? resourceOf(c.jid)
-                                          : c.jid}`}
+                                : hasPreview
+                                  ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
+                                  : isSecretChat(c)
+                                    ? resourceOf(c.jid)
+                                    : c.jid}
                         </span>
                         <span class="marks">
                             ${tick

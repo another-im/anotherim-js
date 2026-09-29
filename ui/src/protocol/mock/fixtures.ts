@@ -280,69 +280,6 @@ export const HISTORY: Record<string, Message[]> = {
             forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
             content: text('The pond froze over last night.'),
         }),
-        // Newest: a WebXDC app (XEP-0491) pavel shared, the card with its
-        // Start and the launcher's line from the last update. The file behind the url is
-        // not served by the mock, so Start on `make dev` says so; the card
-        // itself is what the smoke looks at.
-        msg({
-            timestamp: NOW - 3 * MINUTE,
-            is_outgoing: false,
-            from_jid: 'pavel@another.im',
-            server_id: 'srv-xdc-1',
-            content: share({
-                url: 'https://share.another.im/pavel/poll.xdc',
-                name: 'Poll.xdc',
-                size: 48_213,
-                mime: 'application/webxdc+zip',
-                webxdc: '018fe972-ea89-7f4b-90f8-729b85b7f32d',
-                document: 'Lunch on Friday?',
-                summary: '3 votes',
-                serial: 3,
-            }),
-        }),
-    ],
-    /*
-     * A MUC3 channel (MUC3.md §2): each row's author is `channel/nick` with
-     * the PID as `occupant_id`, exactly as a room row is stored, which is
-     * what lets the chat page draw a channel with the room code unchanged.
-     */
-    'team@channels.another.im': [
-        msg({
-            timestamp: NOW - 18 * HOUR,
-            is_outgoing: false,
-            from_jid: 'team@channels.another.im/pavel',
-            occupant_id: 'p9d8e7f6',
-            content: text('The channel facade is up on channels.another.im'),
-        }),
-        msg({
-            timestamp: NOW - 18 * HOUR + 7 * MINUTE,
-            is_outgoing: true,
-            server_status: 'delivered',
-            from_jid: 'team@channels.another.im/ann',
-            occupant_id: 'p1a0b2c3',
-            content: text('Joining without presence works from the Tauri shell'),
-        }),
-        msg({
-            timestamp: NOW - 18 * HOUR + 14 * MINUTE,
-            is_outgoing: false,
-            from_jid: 'team@channels.another.im/mira',
-            occupant_id: 'p3c4d5e6',
-            content: text('Members list paged fine with 40 rows'),
-        }),
-        msg({
-            timestamp: NOW - 18 * HOUR + 21 * MINUTE,
-            is_outgoing: false,
-            from_jid: 'team@channels.another.im/bob',
-            occupant_id: 'p7f3a91c',
-            content: text('can someone unmute me'),
-        }),
-        msg({
-            timestamp: NOW - 18 * HOUR + 28 * MINUTE,
-            is_outgoing: false,
-            from_jid: 'team@channels.another.im/pavel',
-            occupant_id: 'p9d8e7f6',
-            content: text('After the sprint, bob'),
-        }),
     ],
     'mira@example.org': [
         msg({
@@ -521,28 +458,7 @@ export const CHATS: ChatEntry[] = [
         pinned: 0,
         callable: false,
     },
-    {
-        jid: 'team@channels.another.im',
-        name: 'Team',
-        source: 'bookmarks',
-        kind: 'muc3',
-        room_state: 'joined',
-        groupchat: true,
-        autojoin: true,
-        last_activity: NOW - 18 * HOUR + 28 * MINUTE,
-        last_message: tail('team@channels.another.im'),
-        unread: 0,
-        unread_mentions: 0,
-        approved: true,
-        groups: [],
-        pinned: 0,
-        voice: 'text',
-        voice_count: 0,
-    },
 ];
-// The voice channel (`lounge@channels.another.im`, mock/muc3.ts) is not
-// listed here: mock/groupcall.ts adds its row once the account connects, as
-// a `chatlist <Item>`, so the tests that count these rows keep their count.
 
 /**
  * Published avatars, by JID: the hash an `avatar <Update>` names and the

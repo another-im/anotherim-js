@@ -20,6 +20,22 @@ export interface DiscoveryState {
 }
 
 /**
+ * Whether an address is a XEP-0045 room: its disco#info names a `conference`
+ * identity. Any failure -- no such entity, no answer -- is "not known to be a
+ * room", never an error: the join-room sheet only uses it for a hint, and
+ * tacky decides the join either way.
+ */
+export function probeRoom(backend: Backend, acc: string, jid: string): Promise<boolean> {
+    return backend.request<JsonValue>('disco', 'info', { acc, jid }).then(
+        (v) => {
+            const ids = v && typeof v === 'object' && !Array.isArray(v) ? v.identities : undefined;
+            return Array.isArray(ids) && ids.some((i) => !!i && typeof i === 'object' && !Array.isArray(i) && i.category === 'conference');
+        },
+        () => false,
+    );
+}
+
+/**
  * What the join-room sheet asks: `MucRoomsModel.cpp`. The rooms a service
  * hosts, in the service's own order -- what it lists and in what sequence is
  * its answer, not ours to rearrange -- and the default nick.

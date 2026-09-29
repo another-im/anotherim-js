@@ -45,7 +45,7 @@ CSP = (
     "img-src 'self' data: blob:; "
     "media-src 'self' blob:; "
     "connect-src 'self' https: wss: ipc: http://ipc.localhost; "
-    "worker-src 'self'; frame-src 'self' webxdc: http://*.localhost; "
+    "worker-src 'self'; "
     "object-src 'none'; "
     "base-uri 'none'; "
     "form-action 'self'"

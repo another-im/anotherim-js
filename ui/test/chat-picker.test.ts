@@ -89,7 +89,6 @@ describe('the forward picker', () => {
         // A person carries the address, a room its kind.
         expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
         expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
-        expect(root.querySelector('.picker-row[data-jid="team@channels.another.im"] .sub')!.textContent).toBe('Channel');
         expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search');
         el.remove();
     });

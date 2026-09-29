@@ -182,11 +182,8 @@ contribute('app', 300, (_ctx, store) => {
  * for a group chat.
  */
 contribute('chat-header', 100, ({ acc, chat }, store) => [
-    // A channel's page is muc3.ts's (`kind == "muc3"`, MUC3.md §3).
-    chat.kind === 'muc3'
-        ? null
-        : chat.groupchat
-          ? { label: t('Room details\u2026'), icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
-          : { label: t('Details\u2026'), icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+    chat.groupchat
+        ? { label: t('Room details\u2026'), icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
+        : { label: t('Details\u2026'), icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
     pinEntry(acc, chat, store),
 ]);

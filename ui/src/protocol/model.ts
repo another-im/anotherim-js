@@ -51,8 +51,8 @@ export interface Message {
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;
     /**
-     * XEP-0421 occupant id -- in a MUC3 channel the sender's PID (MUC3.md
-     * §2), the stable key a nick change does not move. Absent elsewhere.
+     * XEP-0421 occupant id -- in a room that assigns one, the stable key a
+     * nick change does not move. Absent elsewhere.
      */
     occupant_id?: string;
     nick?: string;
@@ -314,7 +314,6 @@ export function attachmentPreview(attachments: Attachment[]): string {
     // name is a timestamp the recorder made up.
     if (att.kind === 'voice') return t('Voice message');
     if (att.kind === 'video_note') return t('Video message');
-    if (att.webxdc) return t('App: {name}', { name: att.name || t('app') });
     if (att.type === 'image') return t('Photo');
     return att.name || t('File');
 }
@@ -363,16 +362,6 @@ export interface Attachment {
     /** A note's length, in milliseconds. */
     duration?: number;
     /**
-     * XEP-0491 (WEBXDC.md §2): the WebXDC instance this attachment is, i.e.
-     * the message's `<thread/>`; '' or absent for any other file. With it
-     * ride the launcher's line as the store has it: the latest `document`
-     * and `summary` an update named, and the highest `serial` handed out.
-     */
-    webxdc?: string;
-    document?: string;
-    summary?: string;
-    serial?: number;
-    /**
      * What `message media` adds to a row's attachments (MEDIA.md §4, `file
      * describe`): the file's hash, where the backend has a plaintext copy on
      * disk, whether it holds the file as ciphertext instead, whether a
@@ -406,7 +395,7 @@ export interface Attachment {
  * indexed under, and what the media browser's tabs ask for. `media` is the
  * browser's word for image-or-video and is never stored.
  */
-export type MediaKind = 'image' | 'video' | 'audio' | 'file' | 'webxdc' | 'link';
+export type MediaKind = 'image' | 'video' | 'audio' | 'file' | 'link';
 
 /** The `kind` argument `message media` takes: a stored kind, or image ∪ video. */
 export type MediaQueryKind = MediaKind | 'media';
@@ -416,11 +405,10 @@ export type MediaCounts = Partial<Record<MediaQueryKind, number>>;
 
 /**
  * Which of the media kinds one attachment is, by the same rule Tacky's
- * `media_kinds` files a row under (MEDIA.md §3): a WebXDC app first, then the
- * media type, then the note kinds a client that sends no media type marks.
+ * `media_kinds` files a row under (MEDIA.md §3): the media type, then the
+ * note kinds a client that sends no media type marks.
  */
-export function attachmentMediaKind(a: Pick<Attachment, 'type' | 'mime' | 'kind' | 'webxdc'>): Exclude<MediaKind, 'link'> {
-    if (a.webxdc) return 'webxdc';
+export function attachmentMediaKind(a: Pick<Attachment, 'type' | 'mime' | 'kind'>): Exclude<MediaKind, 'link'> {
     const mime = (a.mime ?? '').split(';')[0]!.trim().toLowerCase();
     if (a.type === 'image' || mime.startsWith('image/')) return 'image';
     if (a.kind === 'video_note' || a.type === 'video' || mime.startsWith('video/')) return 'video';
@@ -579,13 +567,11 @@ export interface ChatEntry {
     name?: string;
     groupchat: boolean;
     /**
-     * What kind of conversation the row is (MUC3.md §2): `muc3` for a
-     * persistent channel, `muc` for a XEP-0045 room, `chat` for anyone else.
-     * A channel is still a `groupchat` for rendering; `kind` only picks the
-     * badge, the details page and the verbs. Absent from a backend from
-     * before channels, which reads as `groupchat ? 'muc' : 'chat'`.
+     * What kind of conversation the row is: `muc` for a XEP-0045 room,
+     * `secret` for an OTR secret chat, `chat` for anyone else. Absent from
+     * an older backend, which reads as `groupchat ? 'muc' : 'chat'`.
      */
-    kind?: 'chat' | 'muc' | 'muc3' | 'secret';
+    kind?: 'chat' | 'muc' | 'secret';
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -648,13 +634,6 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
-    /**
-     * Voice (GROUPCALLS.md §2.3): a channel's `muc3#voice` kind (`text` by
-     * default, `voice` for a voice channel) and how many are in its voice
-     * session right now; absent from a backend without the module.
-     */
-    voice?: 'text' | 'voice' | (string & {});
-    voice_count?: number;
     /**
      * Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR
      * session with one resource, its `jid` the peer's full JID; where the

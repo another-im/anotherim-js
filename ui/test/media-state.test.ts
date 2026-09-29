@@ -26,8 +26,7 @@ function shared(ts: number, atts: Array<Partial<Attachment> & Pick<Attachment, '
 }
 
 describe('the media kinds (MEDIA.md §3)', () => {
-    it('files an attachment by app, media type, then note kind, else file', () => {
-        expect(attachmentMediaKind(attachment({ url: 'u', webxdc: 'x', mime: 'image/png' }))).toBe('webxdc');
+    it('files an attachment by media type, then note kind, else file', () => {
         expect(attachmentMediaKind(attachment({ url: 'u', type: 'image' }))).toBe('image');
         expect(attachmentMediaKind(attachment({ url: 'u', mime: 'image/jpeg; charset=x' }))).toBe('image');
         expect(attachmentMediaKind(attachment({ url: 'u', mime: 'video/mp4' }))).toBe('video');
@@ -235,7 +234,6 @@ describe('the mock backend answers the two queries over its history', () => {
             video: 1,
             audio: 0,
             file: 1,
-            webxdc: 0,
             link: 2,
         });
         const links = media({ acc: ACC, chat: CHAT, kind: 'link', limit: 60 }, ctx(history)) as unknown as Message[];

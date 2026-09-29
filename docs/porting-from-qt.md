@@ -134,8 +134,8 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 - **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18). Since 0.6.1 the sheet is one column of cards from `views/settings-rows.ts` -- Appearance, Chats, Calls, Privacy and security, Storage and backup, Diagnostics, About (the version, from `package.json` at build time) -- in a few fixed row kinds (toggle, choice as segmented control or select, action, info, field, note); the palette chooser is `<aim-palette-picker>`: one round swatch per palette in its own colours, the one in force ringed with a check, the name and a two-bubble preview under it, with a "Follow the system" switch above.
 
 ### A3a. Media browser — size M (0.13.0, MEDIA.md §5.1)
-- **Qt behaviour:** the details page of a contact, room or channel has "Media, files and links"; the page lists the chat's pictures and videos, files, voice notes and links, newest first, in month sections, with a viewer that steps through the pictures.
-- **Frames:** `message media {acc, chat, kind, limit, before?}` → the rows (`kind` is `media` for image-or-video, else one of `image|video|audio|file|link|webxdc`; `chat` `""` spans the account; `before` pages back from a stamp); `message mediaCounts {acc, chat}` → `{kind: count}`. Nothing else: what a cell shows comes from `state/attachments.ts`, as in a bubble.
+- **Qt behaviour:** the details page of a contact or room has "Media, files and links"; the page lists the chat's pictures and videos, files, voice notes and links, newest first, in month sections, with a viewer that steps through the pictures.
+- **Frames:** `message media {acc, chat, kind, limit, before?}` → the rows (`kind` is `media` for image-or-video, else one of `image|video|audio|file|link`; `chat` `""` spans the account; `before` pages back from a stamp); `message mediaCounts {acc, chat}` → `{kind: count}`. Nothing else: what a cell shows comes from `state/attachments.ts`, as in a bubble.
 - **Status:** done. `state/media.ts` (`MediaList`: a tab at a time, 60 rows a page, `itemsOf` one item per attachment or link, `groupByMonth`; `MediaCountsCache` per chat) and `views/media-browser.ts` (sheet `media-browser`, props `{acc, jid, name}`; tabs Media, Files, Voice, Links; a grid with the sender's thumbnail or the fetched copy, a download glyph where the policy declined; file and voice rows with Save and "Show in chat"; the viewer with arrows and Escape). `<aim-media-entry>` is the row on the three details sheets, with the count once it has arrived. The mock answers both frames over its history (`protocol/mock/media.ts`).
 
 ### A4. Registration (in-band sign-up) — size M
@@ -501,12 +501,8 @@ Archive and mute: **the Qt client has none**, so there is no gap.
   - `<aim-call-notice .text .acc .jid>` (`views/call-notice.ts`) draws it and fires `dismiss-call-notice {acc, jid}`; it draws nothing while `text` is empty.
   - A `getUserMedia` refusal after the call has a sid is the card's "Call failed" line instead, in words (`mediaErrorText`), not a second notice.
 
-### C20. WebXDC apps (XEP-0491) — size L
-- **Qt behaviour** (`docs/webxdc.md`, `WEBXDC.md`): a `.xdc` attachment is a card (icon, name, `document · summary`, Start); Start unpacks the file and runs it in `WebxdcSheet` over a loopback origin the engine sandboxes by a CSP header; updates go out as `webxdc send`, come back as `webxdc <Update>`; `sendToChat` fills the composer and closes the app; a link out is asked about.
-- **Frames:** requests `webxdc self {acc, chat}` → `{addr, name, stable}`, `webxdc updates {acc, chat, instance, since, limit?}` → the update list (`serial`, `payload` as JSON text, `info`, `document`, `summary`, `sender`, `is_own`); notify `webxdc send {acc, chat, instance, payload?, info?, document?, summary?}`; event `webxdc Update {acc, jid, instance, update, document, summary, max_serial}`. The attachment carries `webxdc`, `document`, `summary`, `serial`; `message sendFile` takes `webxdc: 1` for a `.xdc` (the composer's upload path does not yet, see status). The Qt client also asks `webxdc extract` and `webxdc info`; the page has the bytes and reads the zip itself.
-- **JS:** done, differently for the frame. A browser page has one origin and an app must not have it, so `protocol/webxdc.ts` bundles `index.html` with every file inlined (the API first, a virtual filesystem for `fetch`) and the service worker serves it under `xdc/<id>/index.html` from the `anotherim-webxdc` cache with its own sandboxing policy (`sandbox allow-scripts …`, `connect-src 'none'`); the desktop shell serves the files as they are from `webxdc://<id>.localhost/`, one origin per app instance, with the same `sandbox` directive in every response (`src-tauri/src/webxdc.rs`, `webxdc_mount`/`webxdc_unmount`); the frame carries the sandbox as an attribute in both hosts. The frame talks to the host over postMessage only (`ready`/`init`, `listen`/`updates`, `sendUpdate`, `sendToChat`, `openLink`, `storage`).
-- **Files:** `state/webxdc.ts` (`webxdcApps(store)`: the cards' manifest cache, the run, the frame protocol, `<Update>` → `history.amendRows`), `views/webxdc-card.ts` (`<aim-webxdc-card>`, drawn by message-row.ts, fires `start-webxdc`; `useWebxdcInfos` as `usePlayback`), `views/webxdc.ts` (sheet `webxdc`), `protocol/zip.ts`, `protocol/webxdc.ts` (`readXdc`, `bundleXdc`, `WEBXDC_API`, `BUNDLE_CSP`), `protocol/mock/webxdc.ts`, the fixture app row at the end of pavel's chat; `Attachments.bytes`, `store.attachmentBytes`, `ChatHistory.amendRows`, the `extension` icon. Tests `test/webxdc.test.ts`; smoke screen "webxdc card".
-- **Status:** done against the mock and the fixtures. Not done: sending a `.xdc` from the composer as an app (`uploadAndSend` passes no `webxdc`; a browser `File` has no type for `.xdc`, so tacky's `attachment_mime` decides by name and the row comes back as an app, but with no `<thread/>` -- the instance needs `webxdc: 1` on `message sendFile`); the desktop scheme is unverified in a running window; an app on the mock cannot start (`make dev` serves no `.xdc`), so Start there reports the fetch error.
+### C20. WebXDC apps (XEP-0491) — on the `experimental` branch
+- Not on master (the superproject's docs/STABILIZE.md): the card, the app sheet, the zip reader, the service worker's `xdc/` documents and the desktop shell's `webxdc:` scheme live on this repository's `experimental` branch with their tests. On master an `.xdc` is a plain file attachment.
 
 Typing indicators and chat states: **the Qt client has none**, so there is no gap.
 
@@ -671,79 +667,8 @@ What the client does with them:
   (`bookmarks notificationGet/Set`); the Qt client has no control for them
   either.
 
-### E6. MUC3 channels — size L
-Persistent group chats without presence: the ProtoXEP in
-`another-xmpp-server/ejabberd_modules/mod_muc3/XEP-muc3.md`, the tree-wide
-contract in `MUC3.md` (§2 is the Tacky surface, §3 the client rules). Written
-against §2 in parallel with the Qt client's `Muc3Model`/`Muc3DetailsPage.qml`,
-so the frames below are §2's, not yet checked against the C++; where the two
-disagree, the C++ wins and this table is fixed.
-
-- **Behaviour:** a channel is a groupchat to everything else (author line,
-  mentions, no OMEMO padlock); its chat-list row carries `kind: "muc3"`
-  (`ChatEntry.kind`, `chat` | `muc` | `muc3`) and a "Channel" badge, in the
-  list and in the chat header. The header and row menus offer **Channel
-  details…** in place of Room details… and **Leave channel…**. The details
-  page: subject (moderators edit it), the metadata chips (Open / Invite only,
-  Password, Hides addresses / Addresses visible, Temporary), the one-line
-  notice "Not encrypted: this channel hides members' addresses" for
-  `anonymity == semi`, a You card (nick, role, affiliation, your PID), the
-  member list ordered owner > admin > member then by nick, each with their
-  affiliation, a non-default role, and "Muted until …" / "Member until …"
-  from `role_expires` / `affiliation_expires`; a hidden JID shows `id <PID>`.
-  The member menu follows the XEP's §7.4: an admin acts on those below them
-  (Mute…, Unmute, Make moderator…, Make participant, Make member, Remove…,
-  Ban…), only an owner has Make admin…, only a moderator has Who is this? on a
-  hidden PID, nobody acts on themselves. Mute, Ban, Make moderator and Make
-  admin open the page's own dialog: a reason line and an expiry picker (1
-  hour, 1 day, 1 week, Forever) that becomes an ISO-8601 UTC `expires`
-  (`2026-09-14T18:00:00Z`; Forever sends none). Owners get Configure channel…
-  over the XEP-0045 owner form, drawn by `<aim-data-form>`. §7.3 events are a
-  transient line over the feed (six seconds, never a message row); a `muc3
-  <Invite>` is a confirm dialog whose Join is `muc3 join`. The join sheet asks
-  `muc3 probe` once an address is plausible and says "Channel (persistent)"
-  or "Room"; the join itself stays the bookmark (E1), Tacky decides.
-- **Frames** (every one a request; `jid` is the channel's bare JID, never
-  `?join`):
-  - Reads, from Tacky's registry: `muc3 info {acc, jid}` → `{jid, name,
-    subject, members, open, history, anonymity, password_protected, lifetime,
-    seq, my_id, my_nick, my_affiliation, my_role, encrypted}`; `muc3 members
-    {acc, jid}` → `[{id, jid, nick, affiliation, role, role_expires,
-    affiliation_expires}]` (`jid` empty when hidden).
-  - Back to the server: `muc3 refreshInfo {acc, jid}` (answered by `<Info>`),
-    `muc3 refreshMembers {acc, jid}` (answered by `<Members>`), `muc3 probe
-    {acc, jid}` → 1/0.
-  - Moderation: `muc3 role {acc, jid, target, value, expires?, reason?}`,
-    `muc3 affiliation {acc, jid, target, value, expires?, reason?}` -- `target`
-    is the member's real JID when shown, else their PID as the list gave it;
-    a mute is `role` with `value:"visitor"` and an `expires`, a ban
-    `affiliation` with `value:"outcast"`; `muc3 nick {acc, jid, nick}`; `muc3
-    subject {acc, jid, subject}`; `muc3 invite {acc, jid, to, reason?}`; `muc3
-    whois {acc, jid, id}` → `{id, jid}`; `muc3 leave {acc, jid}`; `muc3 join
-    {acc, jid, nick?, password?}`.
-  - Configuration: `muc3 configGet {acc, jid}` → the wire form; `muc3
-    configSet {acc, jid, form}` with the same form, `type:"submit"` and each
-    field's `value` replaced by the answer (as `muc configSet -form` takes it).
-  - Events `muc3 … {acc, jid}`: `Joined {seq}` → re-read both; `Left` →
-    clear; `Info {…info}` → patch; `Members` → re-read the list; `Subject
-    {subject}`; `Event {seq, kind, target, target_jid, value, expires, actor,
-    reason, body}` → re-read the list, patch the subject for `kind:"subject"`,
-    show the line; `Invite {from, reason, name}`; `Error {condition, text}` →
-    the page's error line and a toast. Re-read on connected.
-- **Files:** `state/muc3-channel.ts` (`Muc3Channel` per sheet; `Muc3Channels`
-  per store: info cache, notices, invites), `views/muc3.ts` (menus, invite
-  dialog, error toast), `views/muc3-details.ts` (sheet `muc3-details`
-  `{acc, jid}`), `views/muc3-notice.ts` (over the feed, drawn by
-  `chat-view.ts`), `protocol/mock/muc3.ts`; the channel row and history are
-  in `mock/fixtures.ts`. Tests `test/muc3-channel.test.ts`,
-  `test/muc3-details.test.ts`; smoke screens "channel details", "channel
-  member menu", "channel chat".
-- **Open against §2:** every method is sent as a request (an error reply is
-  the refusal); `target` is the bare PID with no `id:` prefix; `configSet`
-  sends the filled form under `form` alone (no `values`). If the Qt client
-  chose otherwise, change these three here.
-- **Status:** done on `muc-v3`, against the mock; unverified against Tacky's
-  `muc3` module, which is being written in parallel.
+### E6. MUC3 channels — on the `experimental` branch
+- Not on master (the superproject's docs/STABILIZE.md): the channel rows, the channel details sheet, the notices and invites, and the voice of a channel (group calls, voice channels) live on this repository's `experimental` branch with their tests. XEP-0045 rooms (E1-E5) are not behind any module on master; the join sheet's hint asks `disco info` whether the address is a room.
 
 ---
 
@@ -973,56 +898,6 @@ of them is sent by the page yet (`protocol/api.ts` has no method for any):
   host, the attachment rows look the same. XEP-0490 read points are published
   from `markDisplayed` and applied from siblings without any new frame.
 
-## W. Wallet and payments (WALLET.md, branch `wallet-ltc`)
+## W. Wallet and payments — on the `experimental` branch
 
-The Litecoin light wallet, Lightning through a backend the user already has,
-MWEB, and the ProtoXEP *Payment Required* (`urn:xmpp:payment:0`) with the
-PubSub node for money between contacts. The Qt models are `backend/Wallet`
-and `backend/Payments` (`PaymentRequests` + `PaymentRequest`), written in
-the same wave; the frames below are the contract's (WALLET.md §3.2, §3.3),
-which both sides build against. When the C++ and this section disagree, the
-contract's §8 decides.
-
-### W1. The wallet — size L
-- **Qt behaviour:** `WalletSheet.qml` (app menu → Wallet): `none` offers
-  Create (twelve words shown once behind a "written down" tick) and Restore;
-  `locked` an Unlock; `ready` the balance card with its sync line, Receive,
-  Send, the history, and the settings (publish switch + access, Lightning
-  Address, Lightning backend form with Connect, MWEB switch with its warning,
-  Electrum server, Show recovery phrase behind the app lock, Remove with a
-  typed word). `WalletReceiveSheet.qml`: kind toggle, amount/label, the QR of
-  the URI, the address with Copy, a BOLT11 for Lightning, "Received" on a
-  matching event. `WalletSendSheet.qml`: one paste field → `validate` → the
-  form adapts; fee choice; Review with amount, fee, total and the
-  beneficiary **from the parsed URI**; Send; the result with Copy.
-- **Frames** (module `wallet`, **no `acc`**: the wallet is the install's):
-  - `status {}` → `{state: none|locked|ready, available?, network, has_seed, height, synced, server, ln_backend: ""|lndhub|lnd, mweb}`; `available: 0` means Tacky runs without an engine and the feature hides.
-  - `create {words?: 24}` → `{mnemonic}`; `restore {mnemonic, passphrase?}`; `unlock {}`; `lock {}`; `remove {}`; `mnemonic {}` → `{mnemonic}`; `xpub {}` → `{xpub, zpub, descriptor, fingerprint}`. No `secret` from the client: the component supplies it.
-  - `balance {}` → `{onchain: {confirmed, unconfirmed}, mweb: {…}, lightning?: {msat, available}}` (litoshi; msat for `lightning`).
-  - `receive {kind?: onchain|mweb, amount?, label?, fresh?: 1}` → `{address, kind, index, uri}`.
-  - `validate {text}` → `{kind: onchain|mweb|bolt11|lightning_address|lnurl|unknown, …}` (the fields of WALLET.md §2.4).
-  - `estimate {address, amount, fee_rate?, subtract_fee?: 1}` → `{fee, fee_rate, vsize, amount, change}`; `fees {}` → `{fast, normal, slow, relay}`.
-  - `send {address, amount?, fee_rate?, subtract_fee?: 1, memo?, confirmed: 1}` → `{txid, fee, amount, raw}`; `address` may be a `litecoin:` URI, whose amount wins when `amount` is absent.
-  - `history {limit?, before?, kind?}` → `{items: [tx…]}`; `tx {txid}` → one `tx`; `verify {proof_type, proof, uri, amount?}` → `{state, reference, amount, settled_at}`.
-  - `lnConfigure {backend: lndhub|lnd|none, url?, login?, password?, macaroon?, cert?}`; `lnStatus {}` → `{backend, connected, balance_msat, alias?, node_id?, error?}`; `lnInvoice {amount_msat, memo?, expiry?}` → `{bolt11, payment_hash, expires}`; `lnDecode {bolt11}`; `lnResolve {address}` → `{callback, min_msat, max_msat, metadata, description, comment_allowed, domain, identifier?}`; `lnPay {invoice? | address?, amount_msat?, comment?, max_fee_msat?, confirmed: 1}` → `{payment_hash, preimage, amount_msat, fee_msat, bolt11}`; `lnLookup {payment_hash}`.
-  - `mwebStatus {}` → `{enabled, synced, height, peers, utxos}`; `mwebEnable {on: 0|1}`; `mwebReceive {amount?}` → `{address, index, uri}`; `mwebSend {address, amount, fee_rate?, confirmed: 1}` → `{txid, fee, kind: mweb|pegout}`; `mwebPegin {amount, fee_rate?, confirmed: 1}` → `{txid, fee}`; `mwebCoins {}` → `{coins: […]}`.
-  - **`send`, `lnPay`, `mwebSend`, `mwebPegin` always carry `confirmed: 1`** (WALLET.md §0 rule 1): the only caller is a Review screen. Tacky refuses without it.
-  - Events (bare names, brackets accepted): `State {state, server, server_error?}`, `Sync {height, synced}`, `Balance {…}`, `Tx {tx}` (inserts or replaces by txid; `tx.amount` is msat when `tx.kind` is `lightning`), `AddressUsed {address, index}`, `LnState {backend, connected, balance_msat, error?}`, `LnPaid {payment_hash, preimage, amount_msat, memo, settled_at}`, `MwebSync {height, synced, peers}`. Re-read (`status`, then `balance`, `history {limit: 50}`, `lnStatus` and `mwebStatus` as the state allows) on `conn State connected` and on `State ready`.
-- **Settings** (tacky's `setting` table): `payment.publish` (0/1), `payment.publish_access` (`presence`|`open`), `payment.lightning_address`, `wallet.electrum_server` (`host:port:s`), `wallet.mweb` (0/1).
-- **Formatting:** LTC with up to eight decimals trimmed (`0.5 LTC`, `0.00012 LTC`), Lightning in whole sats with the msat dropped (`1 200 sats`); the thousands separator and the unit gap are a no-break space. `parseLtc` is decimal-string arithmetic over `BigInt`, never a float.
-- **JS:** `state/wallet.ts` (`WalletController`, `store.feature('wallet')`, one method per frame with the contract's names; `formatLtc`, `formatSats`, `parseLtc`, `parseSats`), `views/wallet.ts` (sheet `wallet`), `views/wallet-receive.ts` (sheet `wallet-receive`, props `{kind?}`), `views/wallet-send.ts` (sheet `wallet-send`, props `{text?}`); mock `protocol/mock/wallet.ts`; tests `test/wallet.test.ts`, `test/wallet-views.test.ts`.
-- **Status:** done, against the contract; the Qt side is stream Q's and the backend stream T's, both written in parallel. Not verified against a live engine. The QR scanner on Send is not in the browser (Qt has `QrScanner`).
-
-### W2. Payment required, and money between contacts — size L
-- **Qt behaviour:** `PaymentSheet.qml`, opened on `payment <Required>`: the `<text/>`, purpose, description, an expiry countdown; the options as cards in the service's order, each with its label, the amount and beneficiary parsed from the URI (never the label), a QR (`qr` text, else the URI), *Pay with wallet* when the wallet is ready and the kind is payable, *Open* (external handler) plus *I have paid…* → a reference → `retry -proof_type reference`; *Dismiss*. "Paid, retrying" after `pay`; a `payment-pending` refusal re-opens with the wait; a receipt closes it with a toast. `SendMoneySheet.qml` (contact details / chat header → Send money…): amount + currency + memo → Review with the method the peer offered → `payment send -confirmed 1`. In the chat, `<Incoming>` and `<Receipt>` are a notice line, and a failed row with `fail_reason payment-required` wears a "Payment required" chip that re-opens the sheet.
-- **Frames** (module `payment`, per account):
-  - `list {acc}` → `[{session, kind, jid, chat, id, text, purpose, description, expires, reason, retry_after, options: [{uri, label, proof, qr, …validate fields}], received}]`; re-read on `conn State connected`.
-  - `pay {acc, session, uri, comment?, amount_msat?, confirmed: 1}` → `{proof_type, proof, txid?, payment_hash?, preimage?}`.
-  - `retry {acc, session, proof_type, proof}` → `{}`; `dismiss {acc, session}` → `{}`.
-  - `requestInvoice {acc, to, service, target?, amount?, currency?: LTC|BTC, memo?}` → the invoice dict as in `list` (joins the rows with `kind iq-request`).
-  - `methods {acc, jid}` → `{options: […], updated}`; `publish {acc, enable?: 0|1, access?: presence|open}` → `{}`; `receipts {acc, limit?}` → `[{session, jid, reference, settled, direction, amount?, currency?, memo?}]`.
-  - `send {acc, to, amount, currency: LTC|BTC, memo?, confirmed: 1}` → `{session, proof_type, proof, option}`.
-  - **`pay` and `send` always carry `confirmed: 1`.**
-  - Events: `Required {acc, session, kind: message|presence|iq|offer, jid, chat, id, text, purpose, description, expires, reason, retry_after, options}` (a second one for a listed session replaces the row: the `payment-pending` wait), `Paid {session, proof_type, proof}`, `Receipt {session, jid, reference, settled, direction}` (drops the row), `Incoming {session, jid, proof_type, proof, state, amount, currency}`, `Methods {jid, options}`.
-- **JS:** `state/payments.ts` (`PaymentsController`, `store.feature('payments')`; rows, a notice feed, `forMessage` for the chip), `views/payment-sheet.ts` (sheet `payment`, props `{acc, session}`; auto-opened from `onStoreOpen` for the active account; `<aim-payment-notice>` for the chat page; the receipt toast), `views/send-money.ts` (sheet `send-money`, props `{acc, jid}`; Review stands on the PEP item and sends with `payment send`, or on an invoice asked for now with `requestInvoice … service transfer` and pays it with `payment pay`, so no second invoice is minted; greyed with the reason when the peer offers nothing), `contribute('contact-details', …)` (a new menu name drawn as buttons on the contact's details sheet), the chip in `views/message-row.ts` (`payment-required` event) and its handler in `views/chat-view.ts`; tests `test/payments.test.ts`, `test/wallet-views.test.ts`.
-- **Status:** done, against the contract. The chip matches the row's `own_id`/`origin_id`/`server_id` to the invoice's `id`, else the chat's newest invoice.
+Not on master (the superproject's docs/STABILIZE.md): the wallet, *Payment Required* and money between contacts live on this repository's `experimental` branch with their tests and the desktop shell's `wallet` feature. On master a send the server refuses with `payment-required` is an ordinary failed row, its reason and Retry on the row.
