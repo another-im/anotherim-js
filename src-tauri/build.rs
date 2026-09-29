@@ -1,10 +1,10 @@
-//! Find `another-tacky` and link its archive.
+//! Find the backend and link its archive.
 //!
-//! The rule is the one both other clients already follow (ROBOTS.md §10.20):
-//! look for `../another-tacky` beside this checkout, overridable with
-//! `$TACKY_ROOT`; a clone of this repository alone has it as the nested
-//! submodule `./another-tacky` instead (the Makefile resolves the same three,
-//! in the same order). Nothing is vendored.
+//! `$TACKY_ROOT` when set (the Makefile sets it: `build/backend/root` for the
+//! nested backend, whose `make backend` builds there), else `../another-tacky`
+//! beside this checkout (the superproject's layout, ROBOTS.md §10.20), else
+//! this clone's own `build/backend/root`, else the nested submodule `./tacky`
+//! when its own make has left a `dist/` there. Nothing is vendored.
 
 use std::path::{Path, PathBuf};
 
@@ -18,10 +18,9 @@ fn main() {
 
     let root = tacky_root().unwrap_or_else(|| {
         panic!(
-            "another-tacky not found (need embed/tacky.h and dist/libtacky.a).\n\
-             Build it beside this repo, or as this repo's nested submodule:\n    \
-             make deps                        (fetches ./another-tacky when nothing beside resolves)\n    \
-             make -C another-tacky            (dist/libtacky.a; win-lib on Windows: dist/libtacky-win.a)\n\
+            "the backend was not found (need embed/tacky.h and dist/libtacky.a).\n\
+             Build the nested one (./tacky) into build/backend/root:\n    \
+             make libtacky                    (or make docker-build, in this clone's image)\n\
              A checkout elsewhere is named with $TACKY_ROOT."
         )
     });
@@ -241,10 +240,12 @@ fn tacky_root() -> Option<PathBuf> {
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
         // src-tauri/ -> another-im-web/ -> the workspace holding the siblings.
         Some(manifest.join("..").join("..").join("another-tacky")),
-        // src-tauri/ -> another-im-web/another-tacky, the nested submodule of a
-        // clone alone (`make deps` fetches it; `make -C another-tacky` builds
-        // the archive).
-        Some(manifest.join("..").join("another-tacky")),
+        // src-tauri/ -> another-im-web/build/backend/root, where `make backend`
+        // puts the nested backend's archive beside a link to its embed/.
+        Some(manifest.join("..").join("build").join("backend").join("root")),
+        // src-tauri/ -> another-im-web/tacky, the nested submodule, when its
+        // own `make` built dist/ in place.
+        Some(manifest.join("..").join("tacky")),
     ];
     candidates.into_iter().flatten().find(|p| complete(p))
 }

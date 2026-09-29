@@ -51,3 +51,4 @@ flatpak/node-modules.tar.gz
 
 # Review renders of tools/screenshots-webkit.py, never committed.
 /.shots/
+/build/

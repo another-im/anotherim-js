@@ -9,10 +9,11 @@ PYTHON ?= python3
 NODE   ?= node
 CHROME ?= chromium
 
-# The workspace's container runner (../docker/run.sh), which builds the pinned
-# image a profile names and runs a command in it with the whole workspace
-# mounted at /src. The whole workspace and not just this checkout: libtacky.a
-# is assembled from several siblings.
+# The workspace's container runner (../docker/run.sh), for the one target
+# that still needs the superproject: the apk (bundle-android), whose image and
+# libtacky-android.a are the workspace's (README.md, "Packaging the desktop
+# shell"). Everything else builds from this clone in its own image
+# (docker/run.sh here; `make docker-build`).
 DOCKER_RUN ?= cd .. && docker/run.sh
 UI     := ui
 TAURI  := src-tauri
@@ -76,20 +77,19 @@ TAURI_FEATURES := desktop
 # Where the UI lands, relative to ui/ (vite's --outDir) and to here.
 UIDIST_NAME := dist
 UIDIST := $(UI)/$(UIDIST_NAME)
-# another-tacky, the backend: its script tree and crates are what the worker
-# compiles to wasm, and its dist/libtacky.a is what the Tauri shell links.
-# Three places, the first that fits wins -- the rule another-tacky's own
-# Makefile has for another-rtc (its README.md, "From this clone"):
+# The backend: its script tree and crates are what the worker compiles to
+# wasm, and its libtacky.a is what the Tauri shell links. Three places, the
+# first that fits wins:
 #
 #   TACKY_ROOT=<dir>   a checkout anywhere: the Flatpak manifest's /app/lib/tacky
 #                      (src-tauri/build.rs reads the same name); TACKY= on the
 #                      command line says the same thing
-#   ../another-tacky   beside this checkout -- the superproject's layout, and
-#                      how the two other clients resolve it (ROBOTS.md §10.20)
-#   ./another-tacky    the nested submodule of a clone of this repository alone.
-#                      `update = none` in .gitmodules keeps a recursive clone
-#                      from fetching a second copy under the superproject;
-#                      `make deps` fetches it when nothing else resolves.
+#   ../another-tacky   beside this checkout -- the superproject's layout, whose
+#                      build.mk builds that checkout and drives this Makefile
+#                      from its root (README.md, "From the superproject")
+#   tacky              the nested submodule (.gitmodules): the backend pinned
+#                      by this repository, and what a clone of it alone builds
+#                      (README.md, "Building from a clone")
 #
 # The worker's Makefile resolves the same three from its own directory, and is
 # told this one's answer besides (WORKER_MAKE), so the two never disagree.
@@ -98,16 +98,59 @@ TACKY ?= $(TACKY_ROOT)
 else ifneq ($(wildcard ../another-tacky/Makefile),)
 TACKY ?= ../another-tacky
 else
-TACKY ?= another-tacky
+TACKY ?= tacky
 endif
-WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(abspath $(TACKY))
+
+# Where this clone builds the backend (`make backend`): every build tree of
+# the backend's own make moved under build/backend -- another-zippy's
+# BUILDDIR and DEPSDIR, deps.mk's LibreSSL, OMEMO, a/v and cargo trees -- so
+# the nested checkout is only read, and a root the shell links,
+# build/backend/root: embed/ (a link to the checkout's) and dist/, which holds
+# libtacky.a and the libwebrtc media backend beside it (webrtc.mk). The wasm
+# half builds in worker/build/ as always, from the source tarballs the native
+# half fetched (DEPS, LIBRESSL_DIR below) and with a cargo tree of its own.
+BACKEND   ?= build/backend
+BACKEND_ABS := $(abspath $(BACKEND))
+TACKY_ABS   := $(abspath $(TACKY))
+# What `make libtacky` and `make webrtc` write, whichever TACKY resolved: the
+# backend checkout is only read.
+BACKEND_ROOT := $(BACKEND_ABS)/root
+ROOT_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky.a
+WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtacky_webrtc.so
+# The root build.rs links (TACKY_ROOT for cargo: make app, test-embed,
+# bundle): this clone's own for the nested backend, the checkout itself for
+# one beside or named, whose own make left a dist/ (build.mk's libtacky).
+LINK_ROOT ?= $(if $(filter tacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
+LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
+
+# What the backend's make is told. On the command line, because another-zippy
+# assigns BUILDDIR with := and a command-line value is the one it cannot undo.
+BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
+    LIBRESSL_BUILD=$(BACKEND_ABS)/libressl OMEMO_BUILD=$(BACKEND_ABS)/omemo \
+    LIBOMEMO_BUILD=$(BACKEND_ABS)/libomemo-c RTC_BUILD=$(BACKEND_ABS)/rtc \
+    CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
+    $(if $(JOBS),JOBS=$(JOBS))
+
+# The worker's tarballs and wasm cargo tree follow the nested backend's
+# build trees; under the superproject build.mk names all three on the command
+# line (JS_MAKE_VARS), which wins over these.
+ifeq ($(TACKY),tacky)
+DEPS            ?= $(BACKEND_ABS)/deps
+LIBRESSL_DIR    ?= $(BACKEND_ABS)/libressl
+WASM_TARGET_DIR ?= $(BACKEND_ABS)/target-wasm
+endif
+WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
+    $(if $(DEPS),DEPS=$(abspath $(DEPS))) \
+    $(if $(LIBRESSL_DIR),LIBRESSL_DIR=$(abspath $(LIBRESSL_DIR))) \
+    $(if $(WASM_TARGET_DIR),WASM_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)))
 
 # The UI's node modules, as a file the targets that need them can depend on,
 # so `make` from a fresh clone installs them once and a later `make` does not
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout ui-install dev build check i18n-extract i18n-check \
+.PHONY: help all deps tacky-checkout tacky-rtc backend libtacky webrtc backend-wasm \
+        appimage docker-build docker-shell docker-image ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
@@ -123,30 +166,68 @@ help:
 ## all: the browser client, dist/web (the default)
 all: web
 
-## deps: what a build needs and the clone did not bring -- the nested
-##   another-tacky when nothing else resolves it, the Tcl, tcllib and LibreSSL
-##   source tarballs (fetched through another-tacky's own make, so the pins are
-##   its), and the UI's node modules. The one target that touches the network;
-##   it checks the toolchain first (emcc, node, a Rust with the wasm target).
+## deps: what a build needs and the clone did not bring -- the nested backend
+##   and its a/v stack when a clone was not recursive, the Tcl, tcllib and
+##   LibreSSL source tarballs (fetched through the backend's own make, so the
+##   pins are its), and the UI's node modules. The one target that touches
+##   the network; it checks the toolchain first (emcc, node, a Rust with the
+##   wasm target).
 deps: tacky-checkout $(UI_MODULES)
 	$(WORKER_MAKE) deps
 
-# The nested submodule, fetched only when nothing else resolves TACKY: under
-# the superproject the same repository sits beside this one, and a checkout
-# named by TACKY_ROOT or TACKY is the caller's. another-tacky's own nested
-# another-rtc (the a/v stack, `update = none` there too) is not fetched: the
-# wasm backend does not carry calls' media, and `make app` says how to get it
-# when libtacky.a is wanted (another-tacky/README.md).
+# The nested submodule, initialised when a clone was not recursive. Only for
+# the nested one: a checkout beside this one or named by TACKY_ROOT/TACKY is
+# the caller's. The backend's own nested another-rtc (the a/v stack) is
+# `update = none` in its .gitmodules -- the superproject carries it beside
+# the backend -- so a recursive clone of this repository skips it, and
+# tacky-rtc fetches it: libtacky.a links it, the wasm backend does not.
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
-	    if [ "$(TACKY)" = another-tacky ]; then \
-	        echo "==> fetching the nested another-tacky (nothing beside this checkout resolves it)"; \
-	        git submodule update --init --checkout another-tacky && \
-	        git -C another-tacky submodule update --init --recursive; \
+	    if [ "$(TACKY)" = tacky ]; then \
+	        echo "==> fetching the nested backend (tacky)"; \
+	        git submodule update --init --recursive tacky; \
 	    else \
-	        echo "$(TACKY) is not an another-tacky checkout (no Makefile there)."; exit 1; \
+	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
+
+tacky-rtc: tacky-checkout
+	@if [ ! -f $(TACKY)/another-rtc/third_party/libdatachannel/CMakeLists.txt ] && \
+	    [ ! -d $(TACKY)/../another-rtc/third_party ]; then \
+	    echo "==> fetching the backend's a/v stack ($(TACKY)/another-rtc)"; \
+	    git -C $(TACKY) submodule update --init --checkout another-rtc && \
+	    git -C $(TACKY)/another-rtc submodule update --init --recursive; \
+	fi
+
+# ---------------------------------------------------------------------------
+# The backend, from the nested checkout (or whichever TACKY resolved).
+
+## backend: libtacky.a and the libwebrtc media backend (what the Tauri shell
+##   links and ships), and the wasm backend the browser runs
+backend: libtacky webrtc backend-wasm
+
+## libtacky: build/backend/root/dist/libtacky.a, through the backend's own make
+##   (its `lib`: LibreSSL, tacky-omemo, the Rust FFI, the a/v stack, the Tcl
+##   extensions, another-zippy's static Tcl), every build tree under build/backend
+# MAKEOVERRIDES emptied, so this Makefile's command-line variables stay here:
+# a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) is
+# another-zippy's list of packages there.
+libtacky webrtc: MAKEOVERRIDES :=
+libtacky: tacky-rtc
+	mkdir -p $(BACKEND_ROOT)/dist
+	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
+
+## webrtc: build/backend/root/dist/libtacky_webrtc.so (webrtc.mk: the prebuilt
+##   libwebrtc, Chromium's clang and libc++, the wrapper in the backend's
+##   another-rtc/webrtc), built against the interpreter libtacky.a carries
+webrtc: libtacky
+	$(MAKE) -f webrtc.mk linux-so TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
+	    WEBRTC_TCL_PREFIX=$(BACKEND_ABS)/tacky/local LINUX_SO=$(WEBRTC_SO) \
+	    $(if $(JOBS),JOBS=$(JOBS)) $(if $(WEBRTC_LIBCXX_SEED),WEBRTC_LIBCXX_SEED=$(WEBRTC_LIBCXX_SEED))
+
+## backend-wasm: the browser backend, worker/build/tacky.{mjs,wasm,data}
+backend-wasm: worker-host
 
 ## ui-install: install the UI's dependencies (once; `make` does it too)
 ui-install: $(UI_MODULES)
@@ -182,7 +263,7 @@ i18n-check:
 	$(NODE) tools/i18n-extract.mjs --check $(if $(STRICT),--strict)
 
 ## test: every test this clone can run -- the UI's, the Tauri shell's, the wasm
-##   worker's, and the embed test when $(TACKY)/dist/libtacky.a has been built
+##   worker's, and the embed test when libtacky.a has been built (make backend)
 test: test-ui test-shell test-worker test-embed-if-built
 
 ## test-ui: the UI's own tests (protocol, framing, components, a full boot)
@@ -194,8 +275,8 @@ test-ui: $(UI_MODULES)
 # has no reason to make it, so `test` runs the embed test when the archive is
 # there and says so when it is not; `make test-embed` insists.
 test-embed-if-built:
-	@if [ -f $(TACKY)/dist/libtacky.a ]; then $(MAKE) test-embed; else \
-	    echo "test-embed: skipped, $(TACKY)/dist/libtacky.a is not built (make -C $(TACKY), then make test-embed)"; fi
+	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
+	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
 ## test-shell: the shell's plain-std modules (the SSO loopback), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
@@ -211,8 +292,8 @@ test-shell:
 	$(TAURI)/target/open-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it
-test-embed: $(TACKY)/dist/libtacky.a
-	$(CARGO) test --manifest-path $(TAURI)/Cargo.toml --test embed -- --test-threads=1
+test-embed: $(LIBTACKY)
+	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --test embed -- --test-threads=1
 
 ## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
 worker:
@@ -265,7 +346,10 @@ web-clean:
 # commit gives one archive (sw.js reads the same SOURCE_DATE_EPOCH). The
 # version is the UI package's; the shell's tauri.conf.json carries the same.
 WEB_VERSION = $(shell $(NODE) -p "require('./$(UI)/package.json').version")
-WEB_SDE     = $(shell git log -1 --format=%ct)
+# SOURCE_DATE_EPOCH when the caller set one: docker/run.sh passes the host's,
+# since a container that mounts this checkout alone cannot always reach its
+# git directory (under the superproject it is the superproject's).
+WEB_SDE     = $(or $(SOURCE_DATE_EPOCH),$(shell git log -1 --format=%ct))
 WEBNAME     = another-im-web
 WEBTAR      = dist/$(WEBNAME)-$(WEB_VERSION).tar.gz
 
@@ -280,24 +364,47 @@ web-tar:
 
 ## app: build the UI, then run the desktop window (debug)
 app: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES)
+	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES)
 
 ## app-release: the same, optimised
 app-release: build
-	$(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES) --release
+	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES) --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
 bundle: build
-	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES)
+	cd $(TAURI) && TACKY_ROOT=$(LINK_ROOT) $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
-# Containerised builds, in the workspace's own pinned images (../docker). They
-# need nothing on this machine but docker or podman, and leave the host
-# toolchain alone; ../DEPLOY.md says what each image is.
+# Containerised builds. This clone's own image (docker/web.Dockerfile, run
+# by docker/run.sh with this checkout alone at /src) builds everything from
+# the nested backend: `make docker-build` is the backend, dist/web, the web
+# tarball and the AppImage, needing nothing on this machine but docker or
+# podman and git. The apk is the one artefact that still comes from the
+# workspace's images (bundle-android below).
 
-## bundle-appimage: the desktop app as a portable AppImage, built in a container
-bundle-appimage:
-	$(DOCKER_RUN) tauri docker/in-image-tauri-appimage.sh
+## docker-build: in this clone's image -- the backend, dist/web, the web
+##   tarball and the Tauri AppImage (docker/in-image.sh)
+# The submodules first, on this side: fetching them is git over the network
+# (ssh to the forge), which is this machine's to do, not the container's.
+docker-build: tacky-rtc
+	docker/run.sh docker/in-image.sh
+
+## docker-shell: a shell in this clone's image, the checkout at /src
+docker-shell:
+	docker/run.sh bash
+
+## docker-image: build (or confirm) the image alone
+docker-image:
+	docker/run.sh true
+
+## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
+##   over this clone's backend (in the image: docker/appimage.sh)
+appimage: libtacky webrtc
+	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
+
+## bundle-appimage: the same, from outside: `make appimage` in this clone's image
+bundle-appimage: tacky-rtc
+	docker/run.sh make appimage
 
 ## bundle-android: the same app as an Android apk (arm64-v8a, API 30), built in
 ## the tauri-android container over android.mk's libtacky-android.a. Signed
@@ -381,11 +488,16 @@ bundle-macos:
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
-$(TACKY)/dist/libtacky.a:
-	@echo "$@ is missing. Build the backend (another-tacky/README.md, \"From this clone\"):"; \
+ifneq ($(filter tacky,$(TACKY)),tacky)
+$(LIBTACKY):
+	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
 	 echo "    make -C $(TACKY)        # dist/libtacky.a; the a/v stack needs its nested another-rtc fetched first"; \
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1
+else
+$(LIBTACKY): libtacky
+endif
+# (the nested case: $(LIBTACKY) is $(ROOT_LIBTACKY), which `libtacky` makes)
 
 ## clean: drop build output, keep dependencies
 clean: web-clean
@@ -395,5 +507,5 @@ clean: web-clean
 
 ## distclean: also drop node_modules and the wasm build tree
 distclean: clean
-	rm -rf $(UI)/node_modules
+	rm -rf $(UI)/node_modules build
 	$(WORKER_MAKE) distclean

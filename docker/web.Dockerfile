@@ -1,0 +1,168 @@
+# This client's build image: everything `make docker-build` needs to turn a
+# clone of this repository -- the UI, the wasm worker, the Tauri shell and the
+# backend nested at tacky/ -- into dist/web, the web tarball and the Tauri
+# AppImage, with nothing else on disk. Driven by docker/run.sh, which builds
+# it as another-im-web-build:web (this client's own tag: a workspace image of
+# the same name would be rebuilt by every tree that shares it).
+#
+# The layers are the superproject's docker/linux.Dockerfile and
+# docker/tauri.Dockerfile folded into one, minus what only the workspace
+# builds (the Qt kit, Go, PostgreSQL): the backend's toolchain (Tcl 9, cmake,
+# ninja, LibreSSL's build dependencies, the a/v stack's), the wasm toolchain
+# (emscripten and a Rust with the wasm32-unknown-emscripten std), node for
+# the UI, and WebKitGTK with the AppImage tooling for the shell.
+#
+# The AppImage's glibc floor is this distribution's: Tauri needs
+# webkit2gtk-4.1 and libsoup3, which no older enterprise distribution
+# carries. WebKitGTK itself travels inside the bundle (docker/appimage.sh).
+#
+# Pinned by digest; take a new one from
+# `docker buildx imagetools inspect debian:trixie-slim`.
+FROM docker.io/library/debian:trixie-slim@sha256:d7e12182ce18b85b93007c1dedf31f2d29e01ccf3182cc4017c709b6259bc132
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# The backend. The ones that are not obvious:
+#
+#   tcl9.0, tcl9.0-dev, tcllib  the backend's own suites and the system Tcl its
+#                        shared extensions build against; libtacky.a carries
+#                        another-zippy's static Tcl, built from its tarball
+#   no libssl-dev: the tree's crypto library is LibreSSL, which the backend's
+#                        deps.mk builds from its pinned tarball; leaving the
+#                        distribution's out is what proves nothing reaches for it
+#   libspeexdsp-dev      rtc-ma vendors speexdsp's jitter.c but includes
+#                        <speex/speex_jitter.h> from the system
+#   nasm                 libvpx's x86 assembly (rtc-mv)
+#   libx11-dev & co.     another-zippy's Tk, for the backend's reference client
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential pkg-config cmake ninja-build ccache \
+        git curl ca-certificates zip unzip xz-utils bzip2 file patch perl \
+        diffutils nasm python3 \
+        tcl9.0 tcl9.0-dev tcllib \
+        zlib1g-dev libspeexdsp-dev libdbus-1-dev libglib2.0-dev \
+        libx11-dev libxext-dev libxss-dev libxft-dev libfontconfig-dev libfreetype-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# The browser client: emscripten for Tcl, the extensions and the crates under
+# wasm (worker/), node and npm for the UI. Stable's emscripten is 3.1.69, the
+# generation Rust's emscripten target was built against.
+#
+# The shell: webkit2gtk-4.1 and libsoup-3.0 are what Tauri v2 links on Linux;
+# librsvg2-dev and libayatana-appindicator3-dev are what its build script
+# looks for. The rest is what linuxdeploy's GTK plugin reaches for while it
+# bundles (the schema compiler, the pixbuf loader query, the SVG loader, an
+# icon theme), and patchelf for the WebKit helpers docker/appimage.sh deploys.
+#
+# python3-gi and the typelibs are the WebKit smoke's (tools/smoke-webkit.py,
+# `make webkit-smoke`), which renders ui/dist in this same engine.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        emscripten nodejs npm \
+        libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
+        libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libgtk-3-dev \
+        libglib2.0-bin libgdk-pixbuf2.0-bin librsvg2-common adwaita-icon-theme \
+        desktop-file-utils patchelf \
+        python3-gi python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-gtk-3.0 libgtk-3-bin \
+        fonts-dejavu-core fonts-noto-color-emoji \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust, from rustup, two toolchains in one RUSTUP_HOME.
+#
+# 1.90.0 is the one on PATH and builds everything native -- the backend's
+# crates inside libtacky.a, the Tauri shell, the fake peer, the embed test --
+# so one standard library meets itself in every link. Tauri's dependency
+# tree does not keep to the backend's 1.85 floor (yoke-derive 0.8.3 calls an
+# inherent stabilised in 1.87), which is why the native one is this and not
+# the distribution's 1.85.
+#
+# 1.85.1 carries wasm32-unknown-emscripten and builds only the worker's wasm
+# archive, named by ANOTHER_IM_WASM_CARGO / ANOTHER_IM_WASM_RUSTC (the names
+# worker/Makefile reads): the version the superproject's images prove against
+# this emscripten. Both named, because rustup's cargo proxy off PATH would
+# look up `rustc` on PATH and find the native one, which has no emscripten std.
+#
+# CARGO_HOME is set for these RUNs and not kept: docker/run.sh runs as the
+# invoking user, who cannot write a root-owned registry; run.sh points
+# CARGO_HOME under build/ instead. Only the binaries go on PATH.
+ARG RUST_VERSION=1.90.0
+ARG RUST_WASM_VERSION=1.85.1
+ENV RUSTUP_HOME=/opt/rustup
+ENV PATH=/opt/cargo/bin:$PATH
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh \
+    && CARGO_HOME=/opt/cargo sh /tmp/rustup-init.sh -y --no-modify-path \
+        --profile minimal --default-toolchain ${RUST_VERSION} \
+    && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup toolchain install ${RUST_WASM_VERSION} \
+        --profile minimal --target wasm32-unknown-emscripten \
+    && rm -f /tmp/rustup-init.sh \
+    && chmod -R a+rX /opt/rustup /opt/cargo
+ENV ANOTHER_IM_WASM_CARGO=/opt/rustup/toolchains/${RUST_WASM_VERSION}-x86_64-unknown-linux-gnu/bin/cargo
+ENV ANOTHER_IM_WASM_RUSTC=/opt/rustup/toolchains/${RUST_WASM_VERSION}-x86_64-unknown-linux-gnu/bin/rustc
+
+# The Tauri CLI, pinned, `--locked` so its own dependency tree is the one its
+# authors tested.
+ARG TAURI_CLI_VERSION=2.9.1
+RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI_VERSION} \
+    && rm -rf /opt/cargo/registry /opt/cargo/git \
+    && chmod -R a+rX /opt/cargo
+
+# Debian's emscripten config freezes its cache (a read-only prebuilt sysroot
+# with no ports, so `-sUSE_ZLIB=1` dies fetching zlib into it). The same
+# config with the freeze off; worker/Makefile then keeps a writable copy of
+# the cache under worker/build/, seeded from the distribution's.
+RUN sed 's/^FROZEN_CACHE *=.*/FROZEN_CACHE = False/' /usr/share/emscripten/.emscripten \
+        > /opt/emscripten.config \
+    && grep -q 'FROZEN_CACHE = False' /opt/emscripten.config
+ENV EM_CONFIG=/opt/emscripten.config
+
+# The AppImage tools, pinned by release (or commit) and checksum. They are
+# AppImages themselves; extract-and-run spares them /dev/fuse. Tauri's own
+# AppImage bundler is not used: it downloads linuxdeploy and three plugins at
+# packaging time from moving branches and cannot be told --exclude-library
+# (docker/appimage.sh says what that broke).
+ENV APPIMAGE_EXTRACT_AND_RUN=1
+ARG LINUXDEPLOY_RELEASE=1-alpha-20251107-1
+ARG LINUXDEPLOY_SHA256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+ARG LINUXDEPLOY_GTK_COMMIT=7a3fbc31a9e5075073ff8790f26effbac5f84453
+ARG LINUXDEPLOY_GTK_SHA256=b0f4cbc684a0103a9651f0955b635eaea0096b3a66c0f5a2c2aa337960375171
+ARG LINUXDEPLOY_GST_COMMIT=2a2e67491c32995a3f279ad0ecbe77abd512b42a
+ARG LINUXDEPLOY_GST_SHA256=c107b49d84edbffc6ab226ed1007e0626a4f7aa2c3a36b7782bef62351d49e94
+ARG APPIMAGETOOL_RELEASE=1.9.1
+ARG APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+RUN base=https://github.com/linuxdeploy \
+    && curl -sSLf -o /usr/local/bin/linuxdeploy \
+        $base/linuxdeploy/releases/download/${LINUXDEPLOY_RELEASE}/linuxdeploy-x86_64.AppImage \
+    && curl -sSLf -o /usr/local/bin/linuxdeploy-plugin-gtk \
+        https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/${LINUXDEPLOY_GTK_COMMIT}/linuxdeploy-plugin-gtk.sh \
+    && curl -sSLf -o /usr/local/bin/linuxdeploy-plugin-gstreamer \
+        https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gstreamer/${LINUXDEPLOY_GST_COMMIT}/linuxdeploy-plugin-gstreamer.sh \
+    && curl -sSLf -o /usr/local/bin/appimagetool \
+        https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_RELEASE}/appimagetool-x86_64.AppImage \
+    && printf '%s  %s\n' \
+        "${LINUXDEPLOY_SHA256}"     /usr/local/bin/linuxdeploy \
+        "${LINUXDEPLOY_GTK_SHA256}" /usr/local/bin/linuxdeploy-plugin-gtk \
+        "${LINUXDEPLOY_GST_SHA256}" /usr/local/bin/linuxdeploy-plugin-gstreamer \
+        "${APPIMAGETOOL_SHA256}"    /usr/local/bin/appimagetool \
+        | sha256sum -c - \
+    && chmod +x /usr/local/bin/linuxdeploy /usr/local/bin/linuxdeploy-plugin-gtk \
+        /usr/local/bin/linuxdeploy-plugin-gstreamer /usr/local/bin/appimagetool
+
+# The type-2 runtime prepended to the finished AppImage, staged from a dated
+# release rather than fetched by appimagetool from `continuous` at packaging.
+ARG APPIMAGE_RUNTIME_RELEASE=20251108
+ARG APPIMAGE_RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+ENV APPIMAGE_RUNTIME_FILE=/usr/local/share/appimage/runtime-x86_64
+RUN mkdir -p "$(dirname "${APPIMAGE_RUNTIME_FILE}")" \
+    && curl -sSLf -o "${APPIMAGE_RUNTIME_FILE}" \
+        https://github.com/AppImage/type2-runtime/releases/download/${APPIMAGE_RUNTIME_RELEASE}/runtime-x86_64 \
+    && printf '%s  %s\n' "${APPIMAGE_RUNTIME_SHA256}" "${APPIMAGE_RUNTIME_FILE}" \
+        | sha256sum -c -
+
+# The backend's Makefile reads these for the system interpreter its shared
+# extensions and suites use (Debian's stub library carries the version).
+ENV ANOTHER_IM_TCLSH9=/usr/bin/tclsh9.0
+ENV ANOTHER_IM_TCL9_INCLUDE=/usr/include/tcl9.0
+ENV ANOTHER_IM_TCL9_STUB=/usr/lib/x86_64-linux-gnu/libtclstub9.0.a
+ENV PATH=/usr/lib/ccache:$PATH
+
+WORKDIR /src

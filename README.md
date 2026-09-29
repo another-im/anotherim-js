@@ -146,69 +146,85 @@ not have yet.
 
 ## Running it
 
-### From this clone
+### Building from a clean clone
+
+This repository builds by itself: the backend is the nested submodule
+`tacky/` (today's another-tacky, pinned; `.gitmodules` notes that its URL
+becomes libtacky's), and `docker/` is this client's own build image. From a
+clone and nothing beside it:
+
+```sh
+git clone --recurse-submodules ssh://git@dev.narayana.im/another-im/another-im-web.git
+cd another-im-web
+make docker-build       # the backend, dist/web, the web tarball, the AppImage
+```
+
+`make docker-build` needs git and docker or podman on the machine and
+nothing else. On this side it initialises the backend's a/v stack
+(`tacky/another-rtc`, `update = none` in the backend's own `.gitmodules`,
+so a recursive clone skips it; `make tacky-rtc` is that step alone), then
+runs `docker/in-image.sh` in the image `docker/run.sh` builds from
+`docker/web.Dockerfile` (tagged `another-im-web-build:web`, rebuilt when the
+Dockerfile changes), with this checkout alone mounted at `/src`:
+
+| Step | Target | Output |
+|---|---|---|
+| the backend | `make libtacky`, `make webrtc` | `build/backend/root/dist/libtacky.a`, `libtacky_webrtc.so` |
+| the browser client | `make web-tar` | `dist/web/`, `dist/another-im-web-<version>.tar.gz` |
+| the desktop shell | `make appimage` (`docker/appimage.sh`) | `dist/another-im-tauri-<version>-x86_64.AppImage` |
+
+The first run builds the image (Debian stable with Tcl 9, cmake and ninja,
+emscripten, node, two Rusts -- 1.90 for everything native, 1.85.1 with
+`wasm32-unknown-emscripten` for the worker -- WebKitGTK and the pinned
+AppImage tools), then LibreSSL, another-zippy's Tcl, the a/v stack and the
+crates from source, and fetches the prebuilt libwebrtc (`webrtc.mk`); every
+later run is incremental, with every build tree under `build/` (cargo's, npm's
+and ccache's caches too). `JOBS=<n>` caps the parallelism; every core is the
+default. The libc++ headers the webrtc wrapper compiles against come from
+chromium.googlesource.com, which answers 503 for hours at a time; with
+`WEBRTC_LIBCXX_SEED=<dir>` (and the directory mounted:
+`ANOTHER_IM_RUN_MOUNTS=<dir>:<dir>:ro`) the three trees are copied from an
+earlier build (`build/backend/webrtc/<release>`, or the superproject's
+`third_party/webrtc/<release>`) instead. `make docker-shell` is a shell in the same image, where every target
+below runs as it is:
+
+```sh
+make docker-shell
+make ui-install test-ui check test-shell   # the UI's suites and the shell's own
+make test-worker                           # the wasm worker's five suites, under node
+make backend                               # libtacky, webrtc and the wasm backend
+make test-embed                            # boots a real interpreter out of libtacky.a
+```
+
+`make backend` builds everything of the backend's through its own make
+(`make -C tacky lib` with its build trees moved under `build/backend`: the
+nested checkout is only read), and links `build/backend/root` for the shell
+-- `embed/` from the checkout, `dist/` with the archive and the media backend
+beside it; `src-tauri/build.rs` finds it there, or wherever `TACKY_ROOT`
+says. `make` alone (`all`, `web`) is still the browser client and needs no
+native backend at all: the worker compiles Tcl, the extensions and the crates
+to wasm from the same sources, and fetches the Tcl, tcllib and LibreSSL
+tarballs through the backend's make on first use (`make deps` does it up
+front and is the one target that touches the network outside the image).
+
+The backend is resolved in this order, in the Makefile, `worker/Makefile` and
+`src-tauri/build.rs` alike: `TACKY_ROOT=<dir>` in the environment (or
+`TACKY=<dir>` on the make command line), else `../another-tacky` beside this
+checkout (the superproject's layout, below), else the nested `tacky/`.
 
 On the wire this client is `another.im (Js)`: the XMPP resource and XEP-0388 software name the backend is started with (`-client-name`; `worker/web/tacky-worker.js` for the browser, `src-tauri/src/app.rs` for the shell), plus `-client-form`: `web` in a browser, `pc` in the desktop shell, `phone` on Android -- the XEP-0030 identity type in its caps, drawn as a desktop, phone or globe glyph beside a contact's resources on the contact details sheet (another-tacky/README.md).
 
-```sh
-git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-web.git
-cd another-im-web
-make deps       # the backend's checkout, the source tarballs, the UI's node modules
-make            # dist/web: the browser client, its backend compiled to wasm
-make test       # the UI's tests, the Tauri shell's, the wasm worker's five suites
-```
+The apk is not built here yet. `make bundle-android` still runs the
+workspace's `tauri-android` image (`../docker/run.sh`, the superproject's
+`docker/in-image-tauri-android.sh`) over `libtacky-android.a` from its
+`android.mk` and `libtacky_webrtc-android.so` from its `webrtc.mk`: an
+image with the Android NDK r29 and SDK (API 30, arm64-v8a), the Rust
+`aarch64-linux-android` target, Gradle and the Tauri CLI, and a backend
+cross-built for bionic. Moving it into this clone is a second profile beside
+`docker/web.Dockerfile` (the NDK, the SDK and the Android half of
+`webrtc.mk`), with the backend's `android-lib` target in place of `lib`.
 
-`make deps` is the one target that touches the network. It fetches the
-nested `another-tacky` submodule -- `update = none` in `.gitmodules`, so a
-recursive clone skips it; it is only fetched when nothing else resolves the
-backend (below) -- with the backend's own submodules (the crates, the Tcl
-extensions, the ratchet; not its a/v stack, which the browser does not
-carry), then the Tcl, tcllib and LibreSSL source tarballs through
-another-tacky's own make, so the pins and checksums are its and there is one
-copy of each, and then the UI's node modules. `make` (or `make all`, or `make
-web`) is the browser client: Tcl 9, the extensions, the OMEMO ratchet over
-LibreSSL and the storage and session crates under `emcc`, the UI under vite,
-into `dist/web`, a static tree any server can serve. `make help` lists the
-rest; `make deps` and `make` are what a CI runs.
-
-What the machine needs: node 20.19 or newer (Vite 7's floor) and npm;
-Emscripten (`emcc`; Debian's `emscripten` package, 3.1.69, is what the build
-images carry, and the Makefile thaws its frozen cache into `worker/build/`
-by itself; emsdk works as it is); a Rust 1.85+ whose standard library has the
-`wasm32-unknown-emscripten` target -- `rustup target add
-wasm32-unknown-emscripten`, which a distribution's rustc cannot do, so a
-machine with only that one installs rustup's beside it and names it: `make
-WASM_CARGO=<cargo> WASM_RUSTC=<rustc>`, or the same two in the environment
-as `ANOTHER_IM_WASM_CARGO` and `ANOTHER_IM_WASM_RUSTC`, which is how the
-superproject's build images (docker/linux.Dockerfile there) say theirs and
-what the Makefile reads when they are set; cmake, curl and git. `make -C
-worker toolchain` (which `make deps` runs first) names what is missing and
-how to install it. The Rust on `PATH` builds the host binaries (the fake
-peer the connection suite dials, the Tauri shell) and must be the one that
-built `libtacky.a` when the shell is wanted.
-
-The backend is resolved in this order, in the Makefile and in
-`src-tauri/build.rs` alike: `TACKY_ROOT=<dir>` in the environment (or
-`TACKY=<dir>` on the make command line), else `../another-tacky` beside this
-checkout, else the nested `./another-tacky`. `DEPS=<dir>` and
-`LIBRESSL_DIR=<dir>` name where the source tarballs are or go (another-zippy's
-`DEPSDIR` and deps.mk's `LIBRESSL_BUILD`; the defaults are the backend's
-`_build/deps` and `_build/libressl`, which its own build fills too).
-
-The desktop app needs the backend's whole build -- `dist/libtacky.a`, which
-takes the a/v stack another-tacky keeps as a nested submodule of its own --
-plus Rust and `libwebkit2gtk-4.1-dev`:
-
-```sh
-git -C another-tacky submodule update --init --checkout another-rtc
-git -C another-tacky/another-rtc submodule update --init --recursive
-make -C another-tacky            # dist/libtacky.a (another-tacky/README.md, "From this clone")
-make app                         # builds ui/dist, then runs the Tauri window
-make test-embed                  # boots a real interpreter out of the archive
-```
-
-`make test` runs the embed test on its own once the archive is there, and
-says so when it is not. For UI work alone:
+For UI work alone, with node on the machine:
 
 ```sh
 make dev              # vite dev server, mock backend, http://localhost:5173
@@ -232,11 +248,9 @@ make -f build.mk test-js                # `test`, after libtacky.a (so the embed
 make -f build.mk another-im-web         # `web-serve` on localhost:8000
 ```
 
-There the backend resolves to `../another-tacky` and the nested submodule
-stays an empty directory; `make deps` finds nothing to fetch but the
-tarballs the superproject's own build has already left in `build-linux/deps`.
-`docker/in-image-tauri-appimage.sh` and `-android.sh` in the superproject are
-the containerised `bundle-*` targets below.
+There the backend resolves to `../another-tacky`, beside this checkout, and
+the nested `tacky/` is not used; `docker/in-image-tauri-appimage.sh` and
+`-android.sh` in the superproject are its containerised bundles.
 
 `web-smoke` needs a Chromium on `PATH` (`CHROME=` names another). It is the
 only test that runs a browser, and it is there for the one seam nothing else
@@ -407,11 +421,14 @@ src-tauri/              the desktop shell
   src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
-another-tacky/          the backend, as a nested submodule (`update = none`:
-                        fetched by `make deps` when there is none beside this
-                        checkout; empty under the superproject)
+tacky/                  the backend (today's another-tacky), a nested submodule
+                        pinned by this repository; `make backend` builds it
+                        into build/backend
+docker/                 this clone's build image: web.Dockerfile, run.sh,
+                        in-image.sh (`make docker-build`), appimage.sh
+webrtc.mk               the libwebrtc media backend the shell ships
 worker/                 the browser backend
-  (another-tacky/another-tcl-libs/tclemnotify/
+  (tacky/tclemnotify/
                         the Tcl notifier for Emscripten: sleep instead of
                         select -- ours, but not this client's, so it lives
                         with the other Tcl C code, inside another-tacky)
@@ -601,7 +618,8 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
 
 | | |
 |---|---|
-| Linux AppImage | `make bundle-appimage` (in the workspace's `tauri` container) → `dist/` |
+| Linux AppImage | `make docker-build` (or `make bundle-appimage`: `make appimage` in this clone's image) → `dist/` |
+| Android apk | from the workspace: `make bundle-android` (its `tauri-android` image; see "Building from a clean clone") |
 | Linux Flatpak | from the workspace: `make docker-flatpak FLATPAK_TARGETS=tauri`; the manifest and its helpers are in `flatpak/` |
 | macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
 | Windows | `make bundle-windows` on Windows, with Rust's `x86_64-pc-windows-gnu` and `another-tacky/dist/libtacky-win.a` from `make docker-windows` |

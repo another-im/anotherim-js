@@ -1,0 +1,311 @@
+#!/usr/bin/env bash
+# The Tauri shell's AppImage, inside docker/web.Dockerfile (`make appimage`,
+# which `make docker-build` runs). It assumes that image's webkit2gtk, node,
+# tauri CLI and pinned AppImage tools, and a backend root already built:
+# TACKY_ROOT (the Makefile passes build/backend/root) with embed/, and
+# dist/libtacky.a and dist/libtacky_webrtc.so from `make libtacky webrtc`.
+#
+# Leaves dist/another-im-tauri-<version>-x86_64.AppImage (the product name;
+# the version is tauri.conf.json's). The superproject's
+# docker/in-image-tauri-appimage.sh is the same packaging over the
+# workspace's backend checkout.
+set -euo pipefail
+
+app=$(cd "$(dirname "$0")/.." && pwd)
+root=${TACKY_ROOT:?the backend root: make appimage sets it}
+[ -f "$root/embed/tacky.h" ] && [ -f "$root/dist/libtacky.a" ] || {
+    echo "appimage.sh: $root has no embed/tacky.h and dist/libtacky.a (make libtacky)" >&2
+    exit 1
+}
+export TACKY_ROOT=$root
+
+export TZ=UTC
+export LC_ALL=C.UTF-8
+: "${SOURCE_DATE_EPOCH:=$(git -C "$app" log -1 --format=%ct 2>/dev/null || echo 0)}"
+export SOURCE_DATE_EPOCH
+echo "==> SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+
+# libtacky.a merges the backend's Rust staticlib, so it carries a Rust std,
+# and the shell contributes a second. Two different ones do not link (the
+# error is "duplicate symbol: rust_eh_personality", a long way from the
+# cause), so the archive must come from this image's Rust -- which it does
+# when `make libtacky` ran here. Compared rather than assumed.
+want=$(basename "$(echo "$(rustc --print sysroot)"/lib/rustlib/*/lib/libstd-*.rlib)" .rlib)
+want=${want#libstd-}
+have=$(ar t "$root/dist/libtacky.a" 2>/dev/null | sed -n 's/^std-\([0-9a-f]*\)\..*/\1/p' | head -1)
+if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    echo "appimage.sh: $root/dist/libtacky.a was built by another Rust ($have, this image's is $want)." >&2
+    echo "    Rebuild it here: rm $root/dist/libtacky.a && make libtacky" >&2
+    exit 1
+fi
+
+# The frontend, into ui/dist, which tauri.conf.json names as frontendDist.
+# `npm ci` and not `install`: the lockfile is the input, and a bundle built
+# from a resolution nobody recorded is not one you can rebuild.
+# One product since 0.14 (ONE-CLIENT.md): no edition.
+uidist=dist; overlay=; suffix=; binary=anotherim
+echo "==> the UI"
+cd "$app/ui"
+npm ci --no-audit --no-fund
+npm run build -- --outDir "$uidist"
+
+# The bundle. Only the AppImage: the .deb in tauri.conf.json is built against
+# this container's library versions and would claim dependencies that mean
+# something only here, whereas the AppImage carries what it needs.
+#
+# Its own target directory, and that is not tidiness. The checkout is bind
+# mounted, so `src-tauri/target` is the *host's* build tree, and this image's
+# Rust is not the host's -- it is pinned at a version Tauri's dependency tree
+# needs (docker/web.Dockerfile). Sharing the directory let cargo reuse a
+# host-built `libanotherim_tacky.rlib`, and the link failed on a duplicate
+# `rust_eh_personality`: two `std`s in one binary. The same rule as
+# docker/in-image-windows.sh's separate tree, for the same reason.
+# Only the binary. --no-bundle, and the AppImage is assembled below by hand.
+#
+# Tauri's own AppImage bundler is not used, and the reason is that it downloads
+# linuxdeploy, AppRun and three plugins at packaging time and runs them by
+# absolute path. That has three consequences, all of which were live here:
+#
+#   * it reaches the network five times per build, two of those at a `master`
+#     branch and one at a `continuous` tag, so the bundle's contents are
+#     whatever those served that afternoon -- in a release path, and in an image
+#     that already carries all of it pinned by sha256 (docker/web.Dockerfile);
+#   * there is no way to pass linuxdeploy `--exclude-library`, so the AppDir
+#     took the container's libwayland-client/egl/cursor/server with it. Those
+#     must match the host's compositor and Mesa, and on a Wayland desktop the
+#     bundled ones lose: "Could not create default EGL display:
+#     EGL_BAD_PARAMETER. Aborting...", after which the process leaves before
+#     GStreamer is ever initialised. They are on the AppImage excludelist for
+#     exactly this reason. Verified by elimination: a host-built binary on the
+#     same session is silent, this bundle was not, and removing those four
+#     libraries from the AppDir silenced it;
+#   * its GStreamer plugin deployed the libraries and none of the elements, so
+#     the webview answered "GStreamer element appsink not found" and no sound,
+#     video or call would play except on a host with matching plugins of its
+#     own.
+#
+# Driving linuxdeploy and appimagetool directly, with the pinned tools the
+# linux image carries.
+#
+# CARGO_TARGET_DIR is its own tree and that is not tidiness. The checkout is
+# bind mounted, so `src-tauri/target` is the *host's* build tree, and this
+# image's Rust is not the host's -- it is pinned at a version Tauri's dependency
+# tree needs (docker/web.Dockerfile). Sharing the directory let cargo reuse a
+# host-built `libanotherim_tacky.rlib`, and the link failed on a duplicate
+# `rust_eh_personality`: two `std`s in one binary. The same rule as
+# docker/in-image-windows.sh's separate tree, for the same reason.
+echo "==> the binary"
+export CARGO_TARGET_DIR=$app/src-tauri/target-container
+cd "$app/src-tauri"
+cargo tauri build --features desktop --no-bundle ${overlay:+--config "$overlay"}
+
+# The AppDir. Its identity comes out of tauri.conf.json rather than being
+# repeated here, because that file is what the app itself is built from; node is
+# already a dependency of this script (the UI, above) and parses JSON properly.
+# The Estonian overlay (a JSON merge patch) wins over the base for what it names.
+conf=$app/src-tauri/tauri.conf.json
+merged="const c = require('$conf'); ${overlay:+Object.assign(c, require('$app/src-tauri/$overlay'));}"
+name=$(node -p "$merged c.productName")
+ident=$(node -p "$merged c.identifier")
+version=$(node -p "require('$conf').version")
+
+# The webrtc media backend. The shell is built for it -- src-tauri/src/app.rs
+# passes `-media-backend webrtc -webrtc-lib <beside the executable>` on every
+# start and tacky refuses to start without the file (ROBOTS.md §10.82) -- so
+# the AppImage carries it beside the binary, where linuxdeploy also finds it
+# and deploys what it links. This image has no Tcl prefix for webrtc.mk to
+# build against, so the file is required rather than made here.
+webrtc_so=$root/dist/libtacky_webrtc.so
+[ -f "$webrtc_so" ] || {
+    echo "appimage.sh: no $webrtc_so; the shell runs calls on libwebrtc and" >&2
+    echo "    nothing else. Build it first: make webrtc" >&2
+    exit 1
+}
+
+echo "==> stage"
+appdir=$CARGO_TARGET_DIR/AppDir
+rm -rf "$appdir"
+install -Dm755 "$CARGO_TARGET_DIR/release/$binary" "$appdir/usr/bin/$binary"
+install -Dm755 "$webrtc_so" "$appdir/usr/bin/libtacky_webrtc.so"
+# The binary carries the debug information of the archive and of this crate
+# (`profile.release.debug = 1`): 251 MB, of which the program is a few
+# dozen. Stripped here rather than in the profile, so a host build keeps
+# its symbols for a debugger; with WebKitGTK inside, the unstripped
+# AppImage was 176 MB and the forge's upload limit is below that.
+strip --strip-all "$appdir/usr/bin/$binary"
+ls -l "$appdir/usr/bin/$binary"
+install -Dm644 "$app/src-tauri/icons/256x256.png" \
+    "$appdir/usr/share/icons/hicolor/256x256/apps/$ident.png"
+mkdir -p "$appdir/usr/share/applications"
+cat > "$appdir/usr/share/applications/$ident.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=$name
+Comment=another.im, an XMPP client
+Exec=$binary
+Icon=$ident
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupWMClass=$binary
+DESKTOP
+
+# DEPLOY_GTK_VERSION is not optional: the plugin bundles GTK 3 by default, which
+# happens to be right here (webkit2gtk-4.1 is a GTK 3 library), but saying so
+# keeps a silent switch from deciding it later.
+#
+# The excluded libraries are the host's to provide. The wayland four are what
+# broke EGL above; the GL, GBM and DRM families are the same class -- driver
+# glue that has to match the running system -- and are excluded together so the
+# next host does not find a new way to lose. libgstgl is GStreamer's own and is
+# deliberately not matched by these patterns.
+echo "==> deploy"
+cd "$CARGO_TARGET_DIR"
+# webkit2gtk is bundled -- library, JavaScriptCore and the helper processes
+# of one build, see the webkit step below -- so that the AppImage runs on a
+# host that has none of it. Until 2026-09-23 it was left to the host, because
+# the library spawns WebKitWebProcess and friends from a compiled-in absolute
+# path (WEBKIT_EXEC_PATH is developer-builds-only) and a bundled library over
+# a host's helpers of another build dies on its own IPC; the answer is to
+# carry the helpers too and point the compiled-in path at them.
+host_libs=(
+    'libwayland-*'
+    'libEGL.so*'
+    'libGL.so*'
+    'libGLX*'
+    'libGLdispatch*'
+    'libgbm.so*'
+    'libdrm.so*'
+)
+exclude=()
+for pat in "${host_libs[@]}"; do exclude+=(--exclude-library "$pat"); done
+
+# The opposite case: libraries linuxdeploy's built-in excludelist skips that
+# the bundle needs anyway. Pango comes along with GTK (the gtk plugin deploys
+# it), and this Pango was built against fribidi; the excludelist leaves fribidi
+# to the host on the assumption that Pango is the host's too. A host with no
+# GTK stack of its own -- which the bundled GTK exists to allow -- then fails
+# at load: "libfribidi.so.0: cannot open shared object file". libgpg-error is
+# the same case one step on: the bundled libgcrypt (via libsystemd and
+# libxml2) was built against trixie's 1.51 and calls gpgrt_add_post_log_func,
+# which Ubuntu 24.04's 1.47 does not have -- "symbol lookup error" at load.
+# Both found by docker/smoke-test-appimage-tauri.sh. --library deploys
+# regardless of the excludelist; neither library has anything that must match
+# the host, which is what the excludelist is for.
+bundle_libs=(
+    /lib/x86_64-linux-gnu/libfribidi.so.0
+    /lib/x86_64-linux-gnu/libgpg-error.so.0
+)
+include=()
+for lib in "${bundle_libs[@]}"; do include+=(--library "$lib"); done
+
+DEPLOY_GTK_VERSION=3 linuxdeploy --appdir "$appdir" \
+    --desktop-file "$appdir/usr/share/applications/$ident.desktop" \
+    --icon-file "$app/src-tauri/icons/256x256.png" \
+    --plugin gtk --plugin gstreamer \
+    "${exclude[@]}" "${include[@]}"
+
+# WebKitGTK, whole. The library and JavaScriptCore came in with the binary's
+# NEEDED entries above; the helpers it spawns -- the network, web and GPU
+# processes and the injected bundle the web process loads -- are copied
+# beside them and their own dependencies deployed the same way.
+#
+# A release WebKitGTK spawns the helpers from PKGLIBEXECDIR, a path compiled
+# into the library as a string (WEBKIT_EXEC_PATH is honoured only by a
+# developer build), so the string is rewritten in the bundled copy:
+# /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1 becomes
+# /proc/self/cwd/usr/lib/webkit2gtk-4.1, two bytes shorter and NUL-padded to
+# its length, and the AppRun hook below makes $APPDIR the working directory,
+# so the kernel resolves the spawn path to the bundled helpers whatever the
+# host has. The injected bundle's path is the same string with a suffix and
+# is rewritten first, since the bare one is its prefix; the environment
+# variable for it, which release builds do honour, is set too.
+#
+# The helpers find the bundled libraries by RUNPATH, as linuxdeploy sets one
+# on every executable it deploys; these are deployed by --deploy-deps-only,
+# which leaves the files where they are, so patchelf sets it here.
+echo "==> webkit"
+wk_src=/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+wk=$appdir/usr/lib/webkit2gtk-4.1
+install -Dm755 "$wk_src/WebKitNetworkProcess" "$wk/WebKitNetworkProcess"
+install -Dm755 "$wk_src/WebKitWebProcess" "$wk/WebKitWebProcess"
+[ -e "$wk_src/WebKitGPUProcess" ] && install -Dm755 "$wk_src/WebKitGPUProcess" "$wk/WebKitGPUProcess"
+install -Dm755 "$wk_src/injected-bundle/libwebkit2gtkinjectedbundle.so" \
+    "$wk/injected-bundle/libwebkit2gtkinjectedbundle.so"
+linuxdeploy --appdir "$appdir" --deploy-deps-only "$wk" --deploy-deps-only "$wk/injected-bundle" \
+    "${exclude[@]}"
+for helper in "$wk"/WebKit*Process; do
+    patchelf --set-rpath '$ORIGIN/..' "$helper"
+done
+patchelf --set-rpath '$ORIGIN/../..' "$wk/injected-bundle/libwebkit2gtkinjectedbundle.so"
+wk_lib=$appdir/usr/lib/libwebkit2gtk-4.1.so.0
+[ -f "$wk_lib" ] || { echo "appimage.sh: $wk_lib was not deployed" >&2; exit 1; }
+old_dir='/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1'
+new_dir='/proc/self/cwd/usr/lib/webkit2gtk-4.1'
+pad=$(( ${#old_dir} - ${#new_dir} ))
+[ "$pad" -ge 0 ] || { echo "the replacement path is longer than the original" >&2; exit 1; }
+OLD_DIR=$old_dir NEW_DIR=$new_dir PAD=$pad perl -0777 -pi -e '
+    my $nul = "\0" x $ENV{PAD};
+    s/\Q$ENV{OLD_DIR}\E\/injected-bundle\/\0/$ENV{NEW_DIR}\/injected-bundle\/\0$nul/g;
+    s/\Q$ENV{OLD_DIR}\E\0/$ENV{NEW_DIR}\0$nul/g;
+' "$wk_lib"
+grep -c "$new_dir" "$wk_lib" >/dev/null || { echo "the helper path was not rewritten in $wk_lib" >&2; exit 1; }
+if grep -q "$old_dir" "$wk_lib"; then
+    echo "appimage.sh: a compiled-in $old_dir survives in $wk_lib" >&2
+    strings "$wk_lib" | grep "$old_dir" >&2
+    exit 1
+fi
+cat > "$appdir/apprun-hooks/webkit.sh" <<'HOOK'
+#! /usr/bin/env bash
+# The bundled WebKitGTK: its library spawns the helper processes from
+# /proc/self/cwd/usr/lib/webkit2gtk-4.1 (docker/appimage.sh rewrote
+# the compiled-in path to that), so the working directory is the AppDir.
+# The application takes no relative paths on its command line.
+cd "$APPDIR"
+export WEBKIT_INJECTED_BUNDLE_PATH="$APPDIR/usr/lib/webkit2gtk-4.1/injected-bundle"
+HOOK
+chmod 755 "$appdir/apprun-hooks/webkit.sh"
+grep -q 'apprun-hooks/"webkit.sh"' "$appdir/AppRun" || \
+    sed -i 's|^exec "\$this_dir"/AppRun.wrapped|source "$this_dir"/apprun-hooks/"webkit.sh"\n\nexec "$this_dir"/AppRun.wrapped|' "$appdir/AppRun"
+grep -q 'webkit.sh' "$appdir/AppRun" || { echo "AppRun did not take the webkit hook" >&2; exit 1; }
+
+# --exclude-library does not reach the plugins. Each one invokes linuxdeploy
+# again, and the nested run applies only linuxdeploy's own built-in blacklist,
+# which happens to carry libwayland-client and not cursor, egl or server -- so
+# the main pass skipped all four (and said so) and the gtk plugin then put three
+# of them back. Pruning here rather than arguing with the plugins: this is the
+# last point that sees everything every plugin deployed, and it uses the same
+# list, so the two cannot drift.
+echo "==> prune"
+for pat in "${host_libs[@]}"; do
+    find "$appdir" -type f -name "$pat" -print -delete
+done
+
+# The squashfs records a timestamp and an owner for every entry, plus one for
+# the filesystem itself; left alone they come from the checkout's mtimes and
+# from whichever uid the container ran as. mksquashfs refuses to take
+# SOURCE_DATE_EPOCH and the equivalent options at once, so `env -u` takes the
+# variable out of the way for this one call -- the options are the half to keep,
+# since the variable alone leaves every regular file's real mtime in place.
+echo "==> package"
+[ -s "${APPIMAGE_RUNTIME_FILE-}" ] || {
+    echo "appimage.sh: no AppImage runtime at '${APPIMAGE_RUNTIME_FILE-}'." >&2
+    echo "    docker/web.Dockerfile stages it; the image predates that step." >&2
+    exit 1
+}
+out=another-im-tauri$suffix-$version-x86_64.AppImage
+rm -f "$out"
+# zstd at its highest level: the forge takes release files up to 128 MiB, and
+# with WebKitGTK inside the default level left 0.10.0-alpha1 at 133.7 MiB.
+env -u SOURCE_DATE_EPOCH ARCH=x86_64 appimagetool \
+    --runtime-file "$APPIMAGE_RUNTIME_FILE" \
+    --comp zstd --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 \
+    --mksquashfs-opt -all-root \
+    --mksquashfs-opt -all-time --mksquashfs-opt "$SOURCE_DATE_EPOCH" \
+    --mksquashfs-opt -mkfs-time --mksquashfs-opt "$SOURCE_DATE_EPOCH" \
+    "$appdir" "$out"
+
+mkdir -p "$app/dist"
+mv -f "$out" "$app/dist/"
+echo "==> done:"
+sha256sum "$app/dist/$out"
+ls -l "$app/dist/$out"

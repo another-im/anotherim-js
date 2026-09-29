@@ -23,14 +23,14 @@ PORT     ?= 8099
 # inside it since 2026-09-24 (the crates in its Cargo workspace,
 # another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository (the
-# superproject's layout), else this repository's nested submodule. The root
-# Makefile passes its own answer down, so the two agree.
+# superproject's layout), else this repository's nested submodule, ../tacky.
+# The root Makefile passes its own answer down, so the two agree.
 ifneq ($(TACKY_ROOT),)
 TACKY    ?= $(TACKY_ROOT)
 else ifneq ($(wildcard ../../another-tacky/Makefile),)
 TACKY    ?= ../../another-tacky
 else
-TACKY    ?= ../another-tacky
+TACKY    ?= ../tacky
 endif
 # The Tcl C extensions (another-tacky's README, "The Tcl extensions"): the
 # bindings of its own crates in ext/ on the headers in ext/common, the OMEMO
@@ -281,7 +281,7 @@ toolchain:
 	    exit 1; }
 	@test -f $(TACKY)/bin/tackyd-embed.tcl || { \
 	    echo "another-tacky is not checked out at $(TACKY) (no bin/tackyd-embed.tcl)."; \
-	    echo "    make -C .. deps                    # fetches the nested submodule when nothing beside the repository resolves it"; \
+	    echo "    make -C .. deps                    # initialises the nested submodule (tacky) when the clone was not recursive"; \
 	    exit 1; }
 
 ## spike: the event-loop spike (build/spike.mjs + .wasm)
