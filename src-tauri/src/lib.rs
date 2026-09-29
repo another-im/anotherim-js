@@ -177,6 +177,35 @@ impl std::fmt::Debug for Tacky {
     }
 }
 
+/// The page's copy of one frame the backend emitted.
+///
+/// The header says UTF-8. Anything else is a backend bug, and decoding it
+/// lossily would put an invented frame into the UI -- but dropping it
+/// silently left a request waiting out its timeout with nothing said
+/// (review 2026-09-29, M8). So it becomes an `error Background` event, the
+/// one the page's backend notice already shows, naming what was lost.
+fn frame_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => format!(
+            r#"["event","error","Background",{{"message":"the backend sent a frame that was not UTF-8 ({} bytes); it was dropped","errorinfo":""}}]"#,
+            bytes.len()
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame_text;
+
+    #[test]
+    fn a_frame_that_is_not_utf8_becomes_an_error_event_rather_than_silence() {
+        assert_eq!(frame_text("[\"result\",1,\"é\"]".as_bytes()), "[\"result\",1,\"é\"]");
+        let text = frame_text(b"[\"result\",1,\"\xed\xa0\x80\"]");
+        assert!(text.starts_with(r#"["event","error","Background",{"message":"the backend sent a frame that was not UTF-8 (18 bytes)"#), "{text}");
+    }
+}
+
 /// The C callback. Copies, then calls the boxed closure, catching any panic.
 unsafe extern "C" fn on_emit(ud: *mut c_void, json: *const c_char, len: usize) {
     if ud.is_null() || json.is_null() {
@@ -188,12 +217,7 @@ unsafe extern "C" fn on_emit(ud: *mut c_void, json: *const c_char, len: usize) {
     // SAFETY: the header guarantees `len` readable bytes for the duration of
     // the call; the copy ends before it returns.
     let bytes = unsafe { std::slice::from_raw_parts(json.cast::<u8>(), len) };
-    let Ok(text) = std::str::from_utf8(bytes) else {
-        // The header says UTF-8. Anything else is a backend bug, and decoding
-        // it lossily would put an invented frame into the UI.
-        return;
-    };
-    let owned = text.to_owned();
+    let owned = frame_text(bytes);
     // Unwinding through a C frame is undefined behaviour, so a panicking sink
     // is swallowed here rather than taking the process down from inside Tcl.
     let _ = catch_unwind(AssertUnwindSafe(|| sink(&owned)));

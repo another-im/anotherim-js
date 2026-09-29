@@ -759,6 +759,7 @@
   "The SSO broker {broker} is not an https address; refusing to sign in over plain http.": "SSO vahendaja {broker} ei ole https-aadress; üle lihtsa http sisse ei logita.",
   "The account was created, but the server never asked for a username, so it could not be added here.": "Konto loodi, kuid server ei küsinud kunagi kasutajanime, seega ei saanud seda siia lisada.",
   "The answers did not match. {who} may not be who you think, or one of you mistyped.": "Vastused ei kattunud. {who} ei pruugi olla see, kelleks te teda peate, või sisestas üks teist selle valesti.",
+  "The backend stopped: {reason}": "Taustsüsteem peatus: {reason}",
   "The broker sign-in needs the backend.": "Vahendaja kaudu sisselogimine vajab taustaprogrammi.",
   "The broker signs you in on its own page and hands the account back here.": "Vahendaja logib sind sisse oma lehel ja annab konto siia tagasi.",
   "The call could not be started.": "Kõnet ei õnnestunud alustada.",

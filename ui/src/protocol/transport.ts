@@ -11,8 +11,14 @@ import type { InboundFrame, OutboundFrame } from './frames.js';
  * belongs to `another-xmpp-session` behind the worker.
  */
 export interface Transport {
-    /** Called by `Backend` once, before anything is sent. */
-    start(onFrame: (frame: InboundFrame) => void): Promise<void>;
+    /**
+     * Called by `Backend` once, before anything is sent. `onClosed` is for a
+     * backend that goes away after `start` resolved -- a worker's `fatal`,
+     * its `error`, framing that can no longer be trusted: nothing more will
+     * arrive, and the page must stop waiting (review 2026-09-29, M8). A
+     * failure before that rejects `start` instead.
+     */
+    start(onFrame: (frame: InboundFrame) => void, onClosed?: (reason: string) => void): Promise<void>;
 
     /** Deliver one frame. Must not throw for a backend that is merely busy. */
     send(frame: OutboundFrame): void;

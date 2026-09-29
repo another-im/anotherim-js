@@ -46,6 +46,8 @@ export class Backend {
     #nextToken = 1;
     #started = false;
     #timeoutMs: number;
+    #closed: string | null = null;
+    #closedHandlers = new Set<(reason: string) => void>();
 
     constructor(transport: Transport, options: { timeoutMs?: number } = {}) {
         this.#transport = transport;
@@ -60,7 +62,54 @@ export class Backend {
     async start(): Promise<void> {
         if (this.#started) return;
         this.#started = true;
-        await this.#transport.start((frame) => this.#onFrame(frame));
+        await this.#transport.start(
+            (frame) => this.#onFrame(frame),
+            (reason) => this.#close(reason),
+        );
+    }
+
+    /**
+     * Why the backend went away after it started, or null while it is up:
+     * the transport's `onClosed`, or the embedding's own `backend Dead`
+     * (`embed/tacky.c`, an init that failed after `tacky_create` returned).
+     */
+    get closedReason(): string | null {
+        return this.#closed;
+    }
+
+    /**
+     * Be told once when the backend goes away (see `closedReason`); every
+     * request still waiting has been rejected by then.
+     *
+     * @returns an unsubscribe function.
+     */
+    onClosed(fn: (reason: string) => void): () => void {
+        this.#closedHandlers.add(fn);
+        return () => this.#closedHandlers.delete(fn);
+    }
+
+    /*
+     * A backend that died after `ready` used to be a log line: every request
+     * sat out its 30 s timeout while the page showed the backend as up
+     * (review 2026-09-29, M8). Now what is waiting fails at once, anything
+     * asked later fails at once, and the subscribers (the backend notice)
+     * are told.
+     */
+    #close(reason: string): void {
+        if (this.#closed !== null) return;
+        this.#closed = reason || 'the backend stopped';
+        for (const [token, p] of this.#pending) {
+            if (p.timer !== undefined) clearTimeout(p.timer);
+            p.reject(new BackendError(p.module, p.method, `the backend stopped: ${this.#closed}`));
+            this.#pending.delete(token);
+        }
+        for (const fn of [...this.#closedHandlers]) {
+            try {
+                fn(this.#closed);
+            } catch (err) {
+                console.error('anotherim: a backend-closed handler threw', err);
+            }
+        }
     }
 
     async stop(): Promise<void> {
@@ -83,6 +132,9 @@ export class Backend {
     request<T = JsonValue>(module: string, method: string, args: Args = {}): Promise<T> {
         if (!this.#started) {
             return Promise.reject(new BackendError(module, method, 'backend not started'));
+        }
+        if (this.#closed !== null) {
+            return Promise.reject(new BackendError(module, method, `the backend stopped: ${this.#closed}`));
         }
         const token = this.#nextToken++;
         return new Promise<T>((resolve, reject) => {
@@ -136,6 +188,10 @@ export class Backend {
     #onFrame(frame: InboundFrame): void {
         if (isEvent(frame)) {
             this.#dispatchEvent(frame);
+            if (frame[1] === 'backend' && frame[2] === 'Dead') {
+                const error = frame[3]?.error;
+                this.#close(typeof error === 'string' ? error : '');
+            }
             return;
         }
         if (!isResult(frame) && !isError(frame)) return;

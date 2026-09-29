@@ -12,14 +12,21 @@ class FakeWorker {
     static last: FakeWorker;
     readonly posted: unknown[] = [];
     #listeners: ((ev: MessageEvent) => void)[] = [];
+    #errors: ((ev: ErrorEvent) => void)[] = [];
     terminated = false;
 
     constructor(readonly url: URL, readonly options: unknown) {
         FakeWorker.last = this;
     }
 
-    addEventListener(type: string, fn: (ev: MessageEvent) => void): void {
+    addEventListener(type: string, fn: (ev: MessageEvent & ErrorEvent) => void): void {
         if (type === 'message') this.#listeners.push(fn);
+        if (type === 'error') this.#errors.push(fn);
+    }
+
+    /** The worker's own `error` event, as an uncaught throw in it raises. */
+    fail(message: string): void {
+        for (const fn of this.#errors) fn({ message } as ErrorEvent);
     }
 
     postMessage(msg: unknown): void {
@@ -71,6 +78,58 @@ describe('WorkerTransport', () => {
         const started = t.start(() => {});
         FakeWorker.last.emit({ type: 'fatal', message: 'no interpreter' });
         await expect(started).rejects.toThrow('no interpreter');
+    });
+
+    // Review 2026-09-29, M8: after ready a fatal was only logged.
+    it('tells onClosed when the worker dies after ready, and terminates it', async () => {
+        const closed: string[] = [];
+        const t = new WorkerTransport(new URL('http://x/tacky-worker.js'));
+        const started = t.start(() => {}, (r) => closed.push(r));
+        FakeWorker.last.emit({ type: 'ready' });
+        await started;
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const worker = FakeWorker.last;
+        worker.emit({ type: 'fatal', message: 'FAIL lenpipe framing lost' });
+        expect(closed).toEqual(['FAIL lenpipe framing lost']);
+        expect(worker.terminated).toBe(true);
+        worker.fail('late');
+        expect(closed).toHaveLength(1);
+    });
+
+    it('tells onClosed of a worker error after ready', async () => {
+        const closed: string[] = [];
+        const t = new WorkerTransport(new URL('http://x/tacky-worker.js'));
+        const started = t.start(() => {}, (r) => closed.push(r));
+        FakeWorker.last.emit({ type: 'ready' });
+        await started;
+        FakeWorker.last.fail('out of memory');
+        expect(closed).toEqual(['out of memory']);
+    });
+
+    it('takes framing it cannot read as the end of the backend, not as a page deafened for good', async () => {
+        const seen: InboundFrame[] = [];
+        const closed: string[] = [];
+        const t = new WorkerTransport(new URL('http://x/tacky-worker.js'));
+        const started = t.start((f) => seen.push(f), (r) => closed.push(r));
+        FakeWorker.last.emit({ type: 'ready' });
+        await started;
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const worker = FakeWorker.last;
+        expect(() => worker.emit({ type: 'frame', data: 'x\n{}' })).not.toThrow();
+        expect(closed).toHaveLength(1);
+        expect(closed[0]).toMatch(/^framing lost: lenpipe: bad length header/);
+        expect(worker.terminated).toBe(true);
+    });
+
+    it('drops one frame that does not parse and keeps the ones after it', async () => {
+        const seen: InboundFrame[] = [];
+        const t = new WorkerTransport(new URL('http://x/tacky-worker.js'));
+        const started = t.start((f) => seen.push(f), () => {});
+        FakeWorker.last.emit({ type: 'ready' });
+        await started;
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        FakeWorker.last.emit({ type: 'frame', data: encodeFrame('not json') + encodeFrame('["result",1,[]]') });
+        expect(seen).toEqual([['result', 1, []]]);
     });
 
     it('reassembles a frame split across two messages', async () => {

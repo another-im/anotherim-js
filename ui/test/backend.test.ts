@@ -8,9 +8,16 @@ import type { Transport } from '../src/protocol/transport.js';
 class FakeTransport implements Transport {
     sent: OutboundFrame[] = [];
     #onFrame: ((f: InboundFrame) => void) | null = null;
+    #onClosed: ((reason: string) => void) | null = null;
 
-    async start(onFrame: (f: InboundFrame) => void) {
+    async start(onFrame: (f: InboundFrame) => void, onClosed?: (reason: string) => void) {
         this.#onFrame = onFrame;
+        this.#onClosed = onClosed ?? null;
+    }
+
+    /** The backend went away, as a worker's `fatal` after `ready` says. */
+    close(reason: string) {
+        this.#onClosed?.(reason);
     }
 
     send(frame: OutboundFrame) {
@@ -40,6 +47,33 @@ async function started() {
 }
 
 describe('Backend', () => {
+    // Review 2026-09-29, M8: a backend that died after ready used to leave
+    // every request to its 30 s timeout while the page showed it as up.
+    it('fails every waiting request at once when the backend goes away, and every later one, and says why once', async () => {
+        const { transport, backend } = await started();
+        const waiting = backend.request('storage', 'export', {});
+        const heard: string[] = [];
+        backend.onClosed((r) => heard.push(r));
+        transport.close('framing lost: bad length header');
+        await expect(waiting).rejects.toThrow('storage.export: the backend stopped: framing lost: bad length header');
+        expect(backend.pendingCount).toBe(0);
+        expect(backend.closedReason).toBe('framing lost: bad length header');
+        await expect(backend.request('roster', 'get')).rejects.toThrow('the backend stopped');
+        transport.close('again');
+        expect(heard).toEqual(['framing lost: bad length header']);
+    });
+
+    it('takes the embedding\'s backend Dead as the backend going away, and still delivers the event', async () => {
+        const { transport, backend } = await started();
+        const waiting = backend.request('account', 'list');
+        const events: string[] = [];
+        backend.on('backend', null, (_a, _m, name) => events.push(name));
+        transport.deliver(['event', 'backend', 'Dead', { error: 'no store' }]);
+        await expect(waiting).rejects.toThrow('the backend stopped: no store');
+        expect(events).toEqual(['Dead']);
+        expect(backend.closedReason).toBe('no store');
+    });
+
     it('sends a request as [module, method, args, token] and resolves its reply', async () => {
         const { transport, backend } = await started();
         const promise = backend.request('account', 'list', {});

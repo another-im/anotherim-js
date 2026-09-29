@@ -767,6 +767,7 @@
   "The SSO broker {broker} is not an https address; refusing to sign in over plain http.": "SSO tarpininkas {broker} nėra https adresas; per paprastą http neprisijungiama.",
   "The account was created, but the server never asked for a username, so it could not be added here.": "Paskyra sukurta, bet serveris nepaprašė naudotojo vardo, todėl čia jos pridėti nepavyko.",
   "The answers did not match. {who} may not be who you think, or one of you mistyped.": "Atsakymai nesutapo. {who} gali būti ne tas, kuo laikote, arba vienas iš jūsų suklydo rašydamas.",
+  "The backend stopped: {reason}": "Vidinė sistema sustojo: {reason}",
   "The broker sign-in needs the backend.": "Prisijungimui per tarpininką reikia vidinės dalies.",
   "The broker signs you in on its own page and hands the account back here.": "Tarpininkas jus prijungia savo puslapyje ir grąžina paskyrą čia.",
   "The call could not be started.": "Nepavyko pradėti skambučio.",

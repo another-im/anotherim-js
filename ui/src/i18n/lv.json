@@ -763,6 +763,7 @@
   "The SSO broker {broker} is not an https address; refusing to sign in over plain http.": "SSO starpnieks {broker} nav https adrese; caur vienkāršu http pierakstīšanās tiek atteikta.",
   "The account was created, but the server never asked for a username, so it could not be added here.": "Konts tika izveidots, bet serveris neprasīja lietotājvārdu, tāpēc to šeit nevarēja pievienot.",
   "The answers did not match. {who} may not be who you think, or one of you mistyped.": "Atbildes nesakrita. {who}, iespējams, nav tas, par ko jūs domājat, vai arī kāds no jums ievadīja nepareizi.",
+  "The backend stopped: {reason}": "Aizmugursistēma apstājās: {reason}",
   "The broker sign-in needs the backend.": "Pieteikšanās caur starpnieku prasa aizmugursistēmu.",
   "The broker signs you in on its own page and hands the account back here.": "Starpnieks jūs pierakstina savā lapā un nodod kontu atpakaļ šeit.",
   "The call could not be started.": "Zvanu neizdevās sākt.",

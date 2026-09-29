@@ -759,6 +759,7 @@
   "The SSO broker {broker} is not an https address; refusing to sign in over plain http.": "",
   "The account was created, but the server never asked for a username, so it could not be added here.": "",
   "The answers did not match. {who} may not be who you think, or one of you mistyped.": "",
+  "The backend stopped: {reason}": "",
   "The broker sign-in needs the backend.": "",
   "The broker signs you in on its own page and hands the account back here.": "",
   "The call could not be started.": "",

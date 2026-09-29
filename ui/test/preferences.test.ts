@@ -78,6 +78,22 @@ describe('BackendNotices', () => {
         expect(n.message).toBe('');
         vi.useRealTimers();
     });
+
+    // Review 2026-09-29, M8: the backend going away after it started was a
+    // console line; it is a notice that stays until tapped away.
+    it('says the backend stopped, and keeps saying it, whether that happened before or after it was made', async () => {
+        vi.useFakeTimers();
+        const { transport, store } = await setup();
+        const n = new BackendNotices(store);
+        transport.event('backend', 'Dead', { error: 'no store' });
+        expect(n.message).toBe('The backend stopped: no store');
+        vi.advanceTimersByTime(60_000);
+        expect(n.message).toBe('The backend stopped: no store');
+        expect(new BackendNotices(store).message).toBe('The backend stopped: no store');
+        n.dismiss();
+        expect(n.message).toBe('');
+        vi.useRealTimers();
+    });
 });
 
 describe('the autofetch policy', () => {
