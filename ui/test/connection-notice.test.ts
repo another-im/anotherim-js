@@ -122,6 +122,40 @@ describe('<aim-connection-notice>', () => {
         expect(el.hidden).toBe(true);
     });
 
+    it('says no network, grey and without a retry, while the host says there is none (LIVENESS §9)', async () => {
+        const { transport, store, conn } = await setup([ACC]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        const el = await mount(store);
+        expect(el.hidden).toBe(true);
+        // The runner's own word, no ConnError before it: nothing to count.
+        transport.event('conn', 'State', { acc: ACC, state: 'offline' });
+        await el.updateComplete;
+        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: ACC, seconds: 0, attempt: 0, count: 1 });
+        expect(el.hidden).toBe(false);
+        expect(text(el)).toBe('No network');
+        expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('offline')).toBe(true);
+        expect(el.shadowRoot!.querySelector('button.retry')).toBeNull();
+        // Nothing ticks: the network's return ends it, and the word then
+        // becomes the connecting one.
+        vi.advanceTimersByTime(5000);
+        await el.updateComplete;
+        expect(text(el)).toBe('No network');
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await el.updateComplete;
+        expect(el.hidden).toBe(true);
+    });
+
+    it('a waiting account outranks an offline one, and an offline one a refused sign-in', async () => {
+        const { transport, conn } = await setup([ACC, OTHER, 'three@another.im']);
+        transport.event('conn', 'AuthError', { acc: 'three@another.im', message: 'not-authorized' });
+        transport.event('conn', 'State', { acc: 'three@another.im', state: 'disconnected' });
+        transport.event('conn', 'State', { acc: OTHER, state: 'offline' });
+        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: OTHER, count: 2 });
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 3000, attempt: 1 });
+        expect(conn.trouble).toMatchObject({ kind: 'reconnecting', acc: ACC, count: 3 });
+    });
+
     it('says sign-in failed without a retry, and connecting without one', async () => {
         const { transport, store } = await setup();
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });

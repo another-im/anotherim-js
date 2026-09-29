@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -52,6 +53,7 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
     takeIntent(intent)
+    watchNetwork()
 
     // Edge to edge is the rule for an app targeting Android 16, so the
     // window runs under the status bar, the navigation bar and the keyboard.
@@ -94,18 +96,23 @@ class MainActivity : TauriActivity() {
     })
   }
 
-  // Liveness, as the Qt client's Android side does it (LIVENESS §6): coming
-  // back in front pokes the session (`conn networkChanged`: a waiting
-  // reconnect dials now, a live stream is probed and replaced if the sleep
-  // killed it -- found at once, not by the watchdog half a minute later; the
-  // user, 2026-09-28) and says the user is looking (`conn setActive 1`,
-  // XEP-0352); going away says they are not. A network change while the
-  // page is up pokes the same; while it is paused the WebView holds the
-  // script until resume, which is when it matters.
+  // Liveness, as the Qt client's Android side does it (LIVENESS §6a, §9):
+  // coming back in front tells the session whether there is a network
+  // right now (`conn setOnline`: without one it holds as `offline` instead
+  // of burning attempts on a radio that is still attaching -- the user,
+  // 2026-09-29: "cannot resolve hostname" in red, then "Reconnecting" for
+  // 30 s), pokes it (`conn networkChanged`: a waiting reconnect dials now,
+  // a live stream is probed and replaced if the sleep killed it) and says
+  // the user is looking (`conn setActive 1`, XEP-0352); going away says
+  // they are not. The default network coming or going says which, for as
+  // long as the activity exists (not only while it is started, so the
+  // sleep's own transitions are known); while the page is paused the
+  // WebView holds the scripts until resume, in order, which is when they
+  // matter.
   override fun onResume() {
     super.onResume()
     inFront = true
-    page("window.__anotherResumed && window.__anotherResumed()")
+    page("window.__anotherResumed && window.__anotherResumed(" + hasNetwork() + ")")
   }
 
   override fun onPause() {
@@ -114,28 +121,47 @@ class MainActivity : TauriActivity() {
     page("window.__anotherPaused && window.__anotherPaused()")
   }
 
+  /**
+   * Whether an active network that reaches the internet exists right now, as
+   * ConnectivityManager sees it. True when the manager is unavailable: the
+   * sessions then dial and find out, which is what they did before.
+   */
+  private fun hasNetwork(): Boolean {
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val active = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(active) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  }
+
+  /**
+   * The truth rather than the event: onLost for one network while another
+   * has become the default is not "offline", and onAvailable for a network
+   * that then fails validation is still a network to try.
+   */
+  private fun reportNetwork() {
+    page("window.__anotherNetwork && window.__anotherNetwork(" + hasNetwork() + ")")
+  }
+
   private val networkWatch = object : ConnectivityManager.NetworkCallback() {
-    override fun onAvailable(network: Network) {
-      page("window.__anotherNetworkChanged && window.__anotherNetworkChanged()")
-    }
-
-    override fun onLost(network: Network) {
-      page("window.__anotherNetworkChanged && window.__anotherNetworkChanged()")
-    }
+    override fun onAvailable(network: Network) = reportNetwork()
+    override fun onLost(network: Network) = reportNetwork()
   }
 
-  override fun onStart() {
-    super.onStart()
-    (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).registerDefaultNetworkCallback(networkWatch)
-  }
+  private var watchingNetwork = false
 
-  override fun onStop() {
-    super.onStop()
-    runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(networkWatch) }
+  private fun watchNetwork() {
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+    // Too many callbacks, or the permission missing: the resume still asks,
+    // and the sessions still find a dead link on their own.
+    watchingNetwork = runCatching { cm.registerDefaultNetworkCallback(networkWatch) }.isSuccess
   }
 
   override fun onDestroy() {
     super.onDestroy()
+    if (watchingNetwork) {
+      runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(networkWatch) }
+      watchingNetwork = false
+    }
     if (current?.get() === this) current = null
   }
 

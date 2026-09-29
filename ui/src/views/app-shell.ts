@@ -198,6 +198,8 @@ export class AimAppShell extends LitElement {
                 ${this.#layers(s)}`;
         }
 
+        // A refused sign-in, across the top: the one connection trouble the
+        // user has to act on. Everything else is the corner bubble's.
         const error = s.connError[s.activeAccount];
         // Saved messages before its first message: a row the backend has not
         // made yet (state/self-chat.ts).

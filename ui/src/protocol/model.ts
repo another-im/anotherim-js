@@ -962,6 +962,9 @@ export interface DeviceLink {
 /**
  * The states `conn <State>` reports (connection.tcl's list). A `waiting`
  * event also carries `retry_in` (ms until the next attempt) and `attempt`.
+ * `offline` is `waiting` for a host that said there is no network
+ * (`conn setOnline`, LIVENESS.md §9): nothing counts down, nothing is
+ * counted, and the session dials when the network is back.
  */
 export type ConnState =
     | 'disconnected'
@@ -970,7 +973,8 @@ export type ConnState =
     | 'binding'
     | 'connected'
     | 'waiting'
-    | 'suspended';
+    | 'suspended'
+    | 'offline';
 
 /**
  * `storage.status` -- a **bare string**, not an object.

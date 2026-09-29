@@ -31,6 +31,7 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
+import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
@@ -664,7 +665,7 @@ export class AimPreferences extends LitElement {
             infoRow({ label: t('Version'), value: __APP_VERSION__, cls: 'version', mono: true }),
             infoRow({
                 label: t('Runs in'),
-                value: TauriTransport.available() ? t('The desktop app') : t('This browser'),
+                value: androidShell() ? t('The Android app') : TauriTransport.available() ? t('The desktop app') : t('This browser'),
                 cls: 'runs-in',
             }),
         ]);

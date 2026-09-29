@@ -161,6 +161,8 @@ export function stateText(state: string, enabled: boolean, known: boolean): stri
             return t('connection failed');
         case 'waiting':
             return t('reconnecting…');
+        case 'offline':
+            return t('no network');
         case 'disconnected':
         case '':
             return t('offline');
@@ -185,6 +187,7 @@ export function stateTone(state: string, enabled: boolean, known: boolean): 'goo
         case 'conn-error':
             return 'bad';
         case 'disconnected':
+        case 'offline':
         case '':
             return 'idle';
         default:

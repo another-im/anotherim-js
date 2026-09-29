@@ -9,7 +9,9 @@ import { sharedStyles } from './shared-styles.js';
 /**
  * The small bubble in the bottom-right corner while an account is not
  * simply online: "Reconnecting in 5 s" counting down, with a "Retry now"
- * that ends the wait; "Connecting…" once a connect has dragged on; "Sign-in
+ * that ends the wait; "Connecting…" once a connect has dragged on; "No
+ * network", grey and still, while the host says there is none (nothing to
+ * count down, nothing to retry: the network's return does it); "Sign-in
  * failed" for a refused password. `ConnectionNotice.qml` in the Qt client.
  * Nothing at all while every enabled account is connected -- the rail's
  * dots carry the quiet state.
@@ -44,6 +46,10 @@ export class AimConnectionNotice extends LitElement {
                 border-color: var(--negative);
             }
 
+            .bubble.offline {
+                border-color: var(--text-dim);
+            }
+
             .dot {
                 flex: none;
                 width: 9px;
@@ -55,6 +61,11 @@ export class AimConnectionNotice extends LitElement {
 
             .refused .dot {
                 background: var(--negative);
+                animation: none;
+            }
+
+            .offline .dot {
+                background: var(--text-dim);
                 animation: none;
             }
 
@@ -136,6 +147,8 @@ export class AimConnectionNotice extends LitElement {
                     : t('Reconnecting…');
             case 'connecting':
                 return trouble.attempt > 0 ? t('Reconnecting…') : t('Connecting…');
+            case 'offline':
+                return t('No network');
             case 'auth-error':
                 return t('Sign-in failed');
         }
@@ -145,11 +158,12 @@ export class AimConnectionNotice extends LitElement {
         const trouble = this.#conn?.trouble ?? null;
         if (!trouble) return nothing;
         const refused = trouble.kind === 'auth-error';
+        const offline = trouble.kind === 'offline';
         // Past one account the bubble says which; with one, the reader knows.
         const named = (this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1;
         const more = trouble.count - 1;
         return html`<div
-            class="bubble ${refused ? 'refused' : ''}"
+            class="bubble ${refused ? 'refused' : offline ? 'offline' : ''}"
             role="status"
             aria-live="polite"
             title=${trouble.error}

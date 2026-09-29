@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { installShellBack, installShellLiveness } from '../src/state/shell.js';
+import { installNetworkWatch, installShellBack, installShellLiveness } from '../src/state/shell.js';
 import { chatSearch } from '../src/state/chat-search.js';
 
 /*
@@ -95,7 +95,12 @@ describe('the shell liveness pokes', () => {
         const sent: Array<[string, string, unknown]> = [];
         vi.spyOn(store.backend, 'notify').mockImplementation((m, n, a) => void sent.push([m, n, a]));
         installShellLiveness(store);
-        const g = globalThis as { __anotherResumed?: () => void; __anotherPaused?: () => void; __anotherNetworkChanged?: () => void };
+        const g = globalThis as {
+            __anotherResumed?: (online?: boolean) => void;
+            __anotherPaused?: () => void;
+            __anotherNetworkChanged?: () => void;
+            __anotherNetwork?: (online: boolean) => void;
+        };
         g.__anotherNetworkChanged!();
         g.__anotherResumed!();
         g.__anotherPaused!();
@@ -105,8 +110,49 @@ describe('the shell liveness pokes', () => {
             ['conn', 'setActive', { active: 1 }],
             ['conn', 'setActive', { active: 0 }],
         ]);
+        // The shell that knows says so (LIVENESS §9): the network gone is
+        // the word alone, the network back is the word and a poke, and a
+        // resume that carries the flag says it before poking.
+        sent.length = 0;
+        g.__anotherNetwork!(false);
+        g.__anotherNetwork!(true);
+        g.__anotherResumed!(false);
+        expect(sent).toEqual([
+            ['conn', 'setOnline', { online: 0 }],
+            ['conn', 'setOnline', { online: 1 }],
+            ['conn', 'networkChanged', {}],
+            ['conn', 'setOnline', { online: 0 }],
+            ['conn', 'networkChanged', {}],
+            ['conn', 'setActive', { active: 1 }],
+        ]);
         delete g.__anotherResumed;
         delete g.__anotherPaused;
         delete g.__anotherNetworkChanged;
+        delete g.__anotherNetwork;
+    });
+
+    it("report the page engine's own online and offline events, and an offline start", async () => {
+        const store = await onMock();
+        const sent: Array<[string, string, unknown]> = [];
+        vi.spyOn(store.backend, 'notify').mockImplementation((m, n, a) => void sent.push([m, n, a]));
+        const handlers = new Map<string, () => void>();
+        const win = {
+            addEventListener: (name: string, fn: EventListenerOrEventListenerObject) => void handlers.set(name, fn as () => void),
+            navigator: { onLine: false },
+        };
+        installNetworkWatch(store, win);
+        expect(sent).toEqual([['conn', 'setOnline', { online: 0 }]]);
+        sent.length = 0;
+        handlers.get('online')!();
+        handlers.get('offline')!();
+        expect(sent).toEqual([
+            ['conn', 'setOnline', { online: 1 }],
+            ['conn', 'networkChanged', {}],
+            ['conn', 'setOnline', { online: 0 }],
+        ]);
+        // A start that says online says nothing: online is where the sessions begin.
+        sent.length = 0;
+        installNetworkWatch(store, { addEventListener: () => {}, navigator: { onLine: true } });
+        expect(sent).toEqual([]);
     });
 });

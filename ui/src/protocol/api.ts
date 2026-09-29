@@ -1027,4 +1027,15 @@ export class TackyApi {
     connNetworkChanged(acc: string): void {
         this.backend.notify('conn', 'networkChanged', { acc });
     }
+
+    /**
+     * Whether the host has a network at all (LIVENESS.md §9). Without an
+     * account it reaches every session and is remembered for those built
+     * later. Told there is none, a session that would be reconnecting is
+     * `offline` instead -- held, nothing counted -- and dials the moment it
+     * is told the network is back.
+     */
+    connSetOnline(online: boolean, acc?: string): void {
+        this.backend.notify('conn', 'setOnline', acc ? { acc, online: online ? 1 : 0 } : { online: online ? 1 : 0 });
+    }
 }

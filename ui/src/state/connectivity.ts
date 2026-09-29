@@ -18,10 +18,12 @@ import { accountsState, type AccountsState } from './accounts.js';
  * Priority when several accounts have something to say: a reconnect that
  * is waiting (the soonest deadline first), then one still connecting --
  * but only after it has been connecting for a moment, so the ordinary
- * start-up handshake does not flash a bubble -- then a sign-in that was
- * refused. A disabled account has nothing to say.
+ * start-up handshake does not flash a bubble -- then one the host has told
+ * there is no network (`offline`: quiet, no countdown, no retry -- the
+ * network's return is what ends it, LIVENESS.md §9), then a sign-in that
+ * was refused. A disabled account has nothing to say.
  */
-export type TroubleKind = 'reconnecting' | 'connecting' | 'auth-error';
+export type TroubleKind = 'reconnecting' | 'connecting' | 'offline' | 'auth-error';
 
 export interface Trouble {
     kind: TroubleKind;
@@ -121,6 +123,7 @@ export class Connectivity extends Observable {
         const now = Date.now();
         let waiting: { acc: string; at: number } | null = null;
         let connecting: string | null = null;
+        let offline: string | null = null;
         let refused: string | null = null;
         let count = 0;
         for (const [acc, since] of this.#since) {
@@ -136,6 +139,9 @@ export class Connectivity extends Observable {
                     connecting ??= acc;
                     count++;
                 }
+            } else if (state === 'offline') {
+                offline ??= acc;
+                count++;
             } else if (state === 'auth-error' || (this.#refused.has(acc) && (state === 'disconnected' || state === ''))) {
                 // tacky says <AuthError> and then `disconnected`, so the
                 // state alone reads as a quiet offline; the refusal is
@@ -154,6 +160,7 @@ export class Connectivity extends Observable {
         });
         if (waiting) return pick('reconnecting', waiting.acc, waiting.at);
         if (connecting) return pick('connecting', connecting);
+        if (offline) return pick('offline', offline);
         if (refused) return pick('auth-error', refused);
         return null;
     }

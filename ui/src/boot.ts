@@ -4,7 +4,7 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
-import { installShellBack, installShellLiveness } from './state/shell.js';
+import { installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
@@ -62,6 +62,7 @@ export async function main(): Promise<void> {
     const store = new Store(backend);
     installShellBack(store);
     installShellLiveness(store);
+    installNetworkWatch(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();

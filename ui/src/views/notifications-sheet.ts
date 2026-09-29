@@ -8,6 +8,7 @@ import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles } from './settings-rows.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { t } from '../i18n/index.js';
+import { androidShell } from '../state/android-shell.js';
 
 /**
  * Notifications and push, per browser: whether this browser may show
@@ -125,11 +126,17 @@ export class AimNotificationsSheet extends LitElement {
     }
 
     #desktop() {
+        // The Android app's notices are the shell's own (AndroidNotifier),
+        // not a desktop's, and the sentence says so there.
         return card({ title: t('This device'), cls: 'desktop' }, [
             noteRow(
-                t(
-                    'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
-                ),
+                androidShell()
+                    ? t(
+                          'New messages are announced by the app while it is open, one notice per conversation, and withdrawn once you have read them here or on another device.',
+                      )
+                    : t(
+                          'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
+                      ),
             ),
         ]);
     }

@@ -871,13 +871,15 @@ export class Store {
             }
         });
 
-        for (const name of ['ConnError', 'AuthError'] as const) {
-            this.#backend.on('conn', name, (args) => {
-                const acc = str(args.acc);
-                const why = str(args.message) || str(args.condition) || str(args.reason) || name;
-                this.#patch({ connError: { ...this.#state.connError, [acc]: why } });
-            });
-        }
+        // The banner is for a refused sign-in only. A transport failure is
+        // the session's to retry and the corner bubble's to word (its
+        // tooltip carries the reason); across the top in red it read as
+        // the app's fault when the phone was merely offline (LIVENESS.md §9).
+        this.#backend.on('conn', 'AuthError', (args) => {
+            const acc = str(args.acc);
+            const why = str(args.message) || str(args.condition) || str(args.reason) || 'AuthError';
+            this.#patch({ connError: { ...this.#state.connError, [acc]: why } });
+        });
 
         // The gate comes down on the backend's own say-so: `storage` is the one
         // module installed while it is up, so nothing else could tell us. The
