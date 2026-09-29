@@ -17,7 +17,7 @@
 # that is itself a submodule of a superproject has its git directory outside;
 # git inside the container then cannot see it, which is why the host's commit
 # time is handed in as SOURCE_DATE_EPOCH, and why the submodules are
-# initialised on this side, `make tacky-rtc`, before the container runs.)
+# initialised on this side, `make tacky-media`, before the container runs.)
 #
 # The container runs as the invoking user (podman rootless: keep-id), with
 # HOME=/tmp and the caches under build/ -- cargo's registry, npm's, ccache --

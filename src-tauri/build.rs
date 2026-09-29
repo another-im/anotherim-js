@@ -46,7 +46,7 @@ fn main() {
     if target_os == "windows" {
         // The MinGW archive, so the shell has to be Rust's x86_64-pc-windows-gnu
         // (the Makefile's bundle-windows says why). No libdl, no librt, and no
-        // -lz: another-zippy's merge folds zlib into the archive. What is left
+        // -lz: tcl.mk's merge folds zlib into the archive. What is left
         // is the import libraries another-im-desktop's CMakeLists names for the
         // same archive (its WIN32 block, found by diffing the archive's
         // undefined symbols against each library): winsock and the crypto
@@ -140,7 +140,7 @@ fn main() {
 /// A copy of libtacky.a whose Rust objects are one object with every symbol
 /// local except those the archive's own C code calls.
 ///
-/// The archive carries another-xmpp-ffi's Rust staticlib, and a staticlib
+/// The archive carries tacky-core's Rust staticlib, and a staticlib
 /// carries a whole Rust std. This binary brings its own. When one toolchain
 /// built both the link works by luck -- the archive's std objects satisfy the
 /// binary's references and the second copy's twins are never pulled -- and

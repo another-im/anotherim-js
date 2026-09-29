@@ -102,7 +102,7 @@ TACKY ?= tacky
 endif
 
 # Where this clone builds the backend (`make backend`): every build tree of
-# the backend's own make moved under build/backend -- another-zippy's
+# the backend's own make moved under build/backend -- tcl.mk's
 # BUILDDIR and DEPSDIR, deps.mk's LibreSSL, OMEMO, a/v and cargo trees -- so
 # the nested checkout is only read, and a root the shell links,
 # build/backend/root: embed/ (a link to the checkout's) and dist/, which holds
@@ -123,11 +123,12 @@ WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtacky_webrtc.so
 LINK_ROOT ?= $(if $(filter tacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
 LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 
-# What the backend's make is told. On the command line, because another-zippy
+# What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/libressl OMEMO_BUILD=$(BACKEND_ABS)/omemo \
-    LIBOMEMO_BUILD=$(BACKEND_ABS)/libomemo-c RTC_BUILD=$(BACKEND_ABS)/rtc \
+    LIBOMEMO_BUILD=$(BACKEND_ABS)/libomemo-c MEDIA_BUILD=$(BACKEND_ABS)/media \
+    MEDIA_DL=$(BACKEND_ABS)/dl \
     CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
     $(if $(JOBS),JOBS=$(JOBS))
 
@@ -149,7 +150,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout tacky-rtc backend libtacky webrtc backend-wasm \
+.PHONY: help all deps tacky-checkout tacky-media tacky-rtc backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
@@ -177,10 +178,12 @@ deps: tacky-checkout $(UI_MODULES)
 
 # The nested submodule, initialised when a clone was not recursive. Only for
 # the nested one: a checkout beside this one or named by TACKY_ROOT/TACKY is
-# the caller's. The backend's own nested another-rtc (the a/v stack) is
-# `update = none` in its .gitmodules -- the superproject carries it beside
-# the backend -- so a recursive clone of this repository skips it, and
-# tacky-rtc fetches it: libtacky.a links it, the wasm backend does not.
+# the caller's. The backend's media library is its own directory,
+# tacky-media/, and the one third-party source in it, libdatachannel, a
+# submodule of the backend (tacky-media/third_party/libdatachannel) that a
+# recursive clone brings; tacky-media fetches it when a clone was not
+# recursive (tacky-rtc is its old name): libtacky.a links it, the wasm
+# backend does not.
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
 	    if [ "$(TACKY)" = tacky ]; then \
@@ -191,13 +194,12 @@ tacky-checkout:
 	    fi; \
 	fi
 
-tacky-rtc: tacky-checkout
-	@if [ ! -f $(TACKY)/another-rtc/third_party/libdatachannel/CMakeLists.txt ] && \
-	    [ ! -d $(TACKY)/../another-rtc/third_party ]; then \
-	    echo "==> fetching the backend's a/v stack ($(TACKY)/another-rtc)"; \
-	    git -C $(TACKY) submodule update --init --checkout another-rtc && \
-	    git -C $(TACKY)/another-rtc submodule update --init --recursive; \
+tacky-media: tacky-checkout
+	@if [ ! -f $(TACKY)/tacky-media/third_party/libdatachannel/CMakeLists.txt ]; then \
+	    echo "==> fetching the backend's libdatachannel ($(TACKY)/tacky-media/third_party/libdatachannel)"; \
+	    git -C $(TACKY) submodule update --init --recursive tacky-media/third_party/libdatachannel; \
 	fi
+tacky-rtc: tacky-media
 
 # ---------------------------------------------------------------------------
 # The backend, from the nested checkout (or whichever TACKY resolved).
@@ -208,19 +210,19 @@ backend: libtacky webrtc backend-wasm
 
 ## libtacky: build/backend/root/dist/libtacky.a, through the backend's own make
 ##   (its `lib`: LibreSSL, tacky-omemo, the Rust FFI, the a/v stack, the Tcl
-##   extensions, another-zippy's static Tcl), every build tree under build/backend
+##   extensions, tcl.mk's static Tcl), every build tree under build/backend
 # MAKEOVERRIDES emptied, so this Makefile's command-line variables stay here:
-# a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) is
-# another-zippy's list of packages there.
+# a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) would
+# reach the backend's make, where the name means nothing of the kind.
 libtacky webrtc: MAKEOVERRIDES :=
-libtacky: tacky-rtc
+libtacky: tacky-media
 	mkdir -p $(BACKEND_ROOT)/dist
 	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
 	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
 
 ## webrtc: build/backend/root/dist/libtacky_webrtc.so (webrtc.mk: the prebuilt
 ##   libwebrtc, Chromium's clang and libc++, the wrapper in the backend's
-##   another-rtc/webrtc), built against the interpreter libtacky.a carries
+##   tacky-media/webrtc), built against the interpreter libtacky.a carries
 webrtc: libtacky
 	$(MAKE) -f webrtc.mk linux-so TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
 	    WEBRTC_TCL_PREFIX=$(BACKEND_ABS)/tacky/local LINUX_SO=$(WEBRTC_SO) \
@@ -386,7 +388,7 @@ bundle: build
 ##   tarball and the Tauri AppImage (docker/in-image.sh)
 # The submodules first, on this side: fetching them is git over the network
 # (ssh to the forge), which is this machine's to do, not the container's.
-docker-build: tacky-rtc
+docker-build: tacky-media
 	docker/run.sh docker/in-image.sh
 
 ## docker-shell: a shell in this clone's image, the checkout at /src
@@ -403,7 +405,7 @@ appimage: libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's image
-bundle-appimage: tacky-rtc
+bundle-appimage: tacky-media
 	docker/run.sh make appimage
 
 ## bundle-android: the same app as an Android apk (arm64-v8a, API 30), built in
@@ -491,7 +493,7 @@ bundle-macos:
 ifneq ($(filter tacky,$(TACKY)),tacky)
 $(LIBTACKY):
 	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
-	 echo "    make -C $(TACKY)        # dist/libtacky.a; the a/v stack needs its nested another-rtc fetched first"; \
+	 echo "    make -C $(TACKY)        # dist/libtacky.a (a recursive clone of it: libdatachannel is its submodule)"; \
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1
 else

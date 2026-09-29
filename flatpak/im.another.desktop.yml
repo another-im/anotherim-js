@@ -64,7 +64,7 @@ modules:
     build-commands:
       - make -f build.mk libtacky JOBS="$FLATPAK_BUILDER_N_JOBS"
           CARGO_PROFILE=release BUILD_TYPE=Release
-          TACKY_FLAGS="ZIPPY_OFFLINE=1"
+          TACKY_FLAGS="TCL_OFFLINE=1"
       - install -Dm644 another-tacky/dist/libtacky.a /app/lib/tacky/dist/libtacky.a
       - install -Dm644 another-tacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
     sources:

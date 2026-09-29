@@ -8,9 +8,9 @@
 # every start and the backend refuses to start without the file, so the
 # AppImage carries libtacky_webrtc.so beside the binary (docker/appimage.sh).
 # This is the Linux half of the superproject's webrtc.mk, pointed at the
-# nested backend: the wrapper is the backend's another-rtc/webrtc, the frame
-# stream its another-rtc/third_party/rtc-mv, the interpreter the one
-# another-zippy built for libtacky.a, and everything fetched or built lands
+# nested backend: the wrapper is the backend's tacky-media/webrtc, the frame
+# stream its tacky-media/rtc-mv, the interpreter the one
+# tcl.mk built for libtacky.a, and everything fetched or built lands
 # under build/.
 #
 # THE FOUR PIECES:
@@ -27,9 +27,9 @@
 #      -nostdlib++. The image's gcc would not link, and another libc++ would
 #      link and then disagree about object layout at run time.
 #   3. rtc-mv, the frame stream the video path writes into (the pin the
-#      backend's another-rtc records).
-#   4. the wrapper, another-rtc/webrtc: the media API of the backend's
-#      lib/media/media.tcl over libwebrtc's PeerConnection API, a Tcl
+#      backend's media library carries).
+#   4. the wrapper, tacky-media/webrtc: the media API of the backend's
+#      lib/tackymedia/media.tcl over libwebrtc's PeerConnection API, a Tcl
 #      extension loaded by path.
 #
 # The release, checksums and clang package are the superproject's
@@ -59,8 +59,8 @@ WEBRTC_LIBCXXABI_DIR := $(WEBRTC_PREBUILT)/libcxxabi
 WEBRTC_BTLIBCXX_DIR  := $(WEBRTC_PREBUILT)/buildtools-libcxx
 WEBRTC_VERSIONS      := $(WEBRTC_LINUX_DIR)/VERSIONS
 
-WEBRTC_SRC        ?= $(TACKY)/another-rtc/webrtc
-RTCMV_SRC         ?= $(TACKY)/another-rtc/third_party/rtc-mv
+WEBRTC_SRC        ?= $(TACKY)/tacky-media/webrtc
+RTCMV_SRC         ?= $(TACKY)/tacky-media/rtc-mv
 WEBRTC_TCL_PREFIX ?= $(BACKEND)/tacky/local
 WEBRTC_BUILD      ?= $(BACKEND)/webrtc-build
 LINUX_SO          ?= $(BACKEND)/root/dist/libtacky_webrtc.so
@@ -153,11 +153,11 @@ libcxx: $(WEBRTC_LIBCXX_FILES)
 
 check-wrapper:
 	@test -f $(WEBRTC_SRC)/CMakeLists.txt || { \
-	  echo "webrtc.mk: no wrapper sources at $(WEBRTC_SRC): the backend's a/v stack is not checked out."; \
-	  echo "    make tacky-rtc"; exit 1; }
+	  echo "webrtc.mk: no wrapper sources at $(WEBRTC_SRC): the backend is not checked out."; \
+	  echo "    make tacky-checkout"; exit 1; }
 	@test -f $(RTCMV_SRC)/src/rtcmv_stream.c || { \
 	  echo "webrtc.mk: no frame-stream rtc-mv at $(RTCMV_SRC)"; \
-	  echo "    make tacky-rtc"; exit 1; }
+	  echo "    make tacky-checkout"; exit 1; }
 
 # The wrapper finds libwebrtc, clang and the libc++ sources under its own
 # third_party/ (its CMakeLists names these paths; its .gitignore excludes

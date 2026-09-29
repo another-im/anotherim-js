@@ -5,7 +5,7 @@
 # `vwait forever`, but a browser thread cannot block. `make spike` answers that
 # question and `make test` proves the answer.
 #
-# Nothing here writes into another-tacky. Tcl's source is the tarball another-zippy
+# Nothing here writes into another-tacky. Tcl's source is the tarball tcl.mk
 # already downloaded, extracted into build/ and built there.
 
 EMCC     ?= emcc
@@ -19,7 +19,7 @@ NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.sp
 PYTHON   ?= python3
 PORT     ?= 8099
 
-# another-tacky: the Tcl C extensions, the FFI crate and the ratchet live
+# another-tacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
 # inside it since 2026-09-24 (the crates in its Cargo workspace,
 # another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository (the
@@ -38,13 +38,13 @@ endif
 # tclcrypto/, tclotr/ and tclemnotify/.
 EXT      ?= $(TACKY)/ext
 EXT_COMMON := $(EXT)/common
-FFI      ?= $(TACKY)/another-xmpp-ffi
+FFI      ?= $(TACKY)/tacky-core
 OMEMO    ?= $(TACKY)/tacky-omemo
 OMEMO_TCL := $(OMEMO)/tcl
 TCLCRYPTO := $(TACKY)/tclcrypto
 TCLOTR   := $(TACKY)/tclotr
 CARGO    ?= cargo
-# Where the source tarballs are: another-zippy's DEPSDIR for Tcl and tcllib,
+# Where the source tarballs are: tcl.mk's DEPSDIR for Tcl and tcllib,
 # which is under another-tacky/_build when the backend was built in-tree and
 # somewhere the caller names (the container's build-linux/deps) when it was
 # not; LIBRESSL_DIR is deps.mk's LIBRESSL_BUILD. What is not there is fetched
@@ -97,9 +97,9 @@ WASM_CARGO      ?= $(if $(ANOTHER_IM_WASM_CARGO),$(ANOTHER_IM_WASM_CARGO),$(CARG
 WASM_RUSTC      ?= $(ANOTHER_IM_WASM_RUSTC)
 WASM_TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(TACKY)/target)
 RUST_OUT := $(WASM_TARGET_DIR)/$(RUST_TGT)/debug
-FFI_A    := $(RUST_OUT)/libanother_xmpp_ffi.a
-RUST_SRCS := $(shell find $(FFI)/src $(TACKY)/tacky-storage/src \
-                          $(TACKY)/another-xmpp-session/src $(TACKY)/tacky-core/src -name '*.rs' 2>/dev/null) \
+FFI_A    := $(RUST_OUT)/libtacky_core.a
+RUST_SRCS := $(shell find $(TACKY)/tacky-core/src $(TACKY)/tacky-storage/src \
+                          $(TACKY)/tacky-xmpp/src -name '*.rs' 2>/dev/null) \
              $(TACKY)/tacky-core/Cargo.toml
 # The fake peer's manifest names the session crate by a path, and there are
 # two layouts to name it in (the checkout beside this repository, or its
@@ -216,7 +216,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #   js/pthread_stub.js  pthread_kill for Emscripten 3.1, which has no stub of
 #                 its own in a threadless build; Tcl's select notifier names it
 #   websocket.js  the JavaScript half of Emscripten's WebSocket API, which the
-#                 session driver in another-xmpp-session/src/browser binds
+#                 session driver in tacky-xmpp/src/browser binds
 #   idbfs.js      the IndexedDB-backed filesystem, which is what makes an
 #                 account survive a reload; FS and IDBFS are exported for the
 #                 worker to mount it with
@@ -258,7 +258,7 @@ all: spike boot host
 
 ## deps: the source tarballs the build unpacks -- Tcl and tcllib into DEPS,
 ##   LibreSSL into LIBRESSL_DIR -- fetched through another-tacky's own make
-##   when they are not there (the pins and checksums are its: another-zippy's
+##   when they are not there (the pins and checksums are its: tcl.mk's
 ##   for Tcl and tcllib, deps.mk's for LibreSSL); the toolchain is checked first
 deps: toolchain $(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR)
 
@@ -320,7 +320,7 @@ test-host: $(BUILD)/tacky.mjs
 peer: $(PEER_BIN)
 
 # Built for the host, not for wasm: it is the other end of the connection.
-# `another-xmpp-session`'s own `FakePeer`, which the desktop runner's tests use
+# `tacky-xmpp`'s own `FakePeer`, which the desktop runner's tests use
 # too -- one peer, two drivers.
 # The manifest under build/peer: peer/Cargo.toml with the session crate's
 # path and the binary's source made absolute, and the lockfile beside it (its
@@ -373,13 +373,13 @@ $(FS)/.stamp: $(TCL_SRC)/unix/configure $(TCLLIB_DIR) $(STAGED_SRCS)
 	touch $@
 
 # The source tarballs, through another-tacky's own make: Tcl and tcllib are
-# another-zippy's (its DEPSDIR is told where DEPS is; it also unpacks and
+# tcl.mk's (its DEPSDIR is told where DEPS is; it also unpacks
 # patches tcllib there, which is the tree TCLLIB names), LibreSSL is deps.mk's
 # (LIBRESSL_BUILD likewise). The paths are handed over absolute, since the
 # sub-make runs in another-tacky/ and names its targets by them.
 # MAKEOVERRIDES is emptied for these so this Makefile's command-line
-# variables stay here: DEPS above is another-zippy's list of packages, and
-# a caller's DEPS=<dir> (build.mk's) would otherwise reach it through MAKEFLAGS.
+# variables stay here: a caller's DEPS=<dir> (build.mk's) would otherwise
+# reach the backend's make through MAKEFLAGS, where the name means nothing.
 $(TCL_TAR) $(TCLLIB_DIR) $(SSL_TAR): MAKEOVERRIDES :=
 $(TCL_TAR) $(TCLLIB_DIR):
 	$(MAKE) -C $(TACKY) DEPSDIR=$(abspath $(DEPS)) $(abspath $@)
@@ -439,23 +439,23 @@ $(BUILD)/tclcrypto.o: $(TCLCRYPTO)/tclcrypto.c $(SSL_LIB) $(TCL_LIB) | $(EM_READ
 	$(EMCC) $(EMFLAGS) $(INCLUDES) -I$(SSL_SRC)/include -c $< -o $@
 
 $(BUILD)/tackystorage.o: $(EXT)/tackystorage/tackystorage.c $(EXT)/tackystorage/tackystorage.h $(EXT_COMMON)/another_tcl.h \
-                 $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+                 $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 # tackyxml: the XML boundary (tacky::xml::parse / write).
 $(BUILD)/tackyxml.o: $(EXT)/tackyxml/tackyxml.c $(EXT)/tackyxml/tackyxml.h $(EXT_COMMON)/atcl_json.h \
-                     $(EXT_COMMON)/another_tcl.h $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+                     $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 # tackyhttp: the builtin transfer backend's client (tacky::http::*), linked so
 # `package require tackyhttp` resolves; the worker's taco runs `-transfer none`.
 $(BUILD)/tackyhttp.o: $(EXT)/tackyhttp/tackyhttp.c $(EXT)/tackyhttp/tackyhttp.h $(EXT_COMMON)/atcl_json.h \
-                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/another_xmpp_ffi.h $(TCL_LIB) | $(EM_READY)
+                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_ffi.h $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
 # tackycore: the core's frames (tacky::core), which connection.tcl drives.
 $(BUILD)/tackycore.o: $(EXT)/tackycore/tackycore.c $(EXT)/tackycore/tackycore.h $(EXT_COMMON)/atcl_json.h \
-                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_core.h $(FFI)/include/another_xmpp_ffi.h \
+                      $(EXT_COMMON)/another_tcl.h $(FFI)/include/tacky_core.h $(FFI)/include/tacky_ffi.h \
                       $(TCL_LIB) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(INCLUDES) $(EXT_INCLUDES) -c $< -o $@
 
@@ -472,7 +472,7 @@ rust: $(FFI_A)
 $(FFI_A): $(RUST_SRCS) $(FFI)/Cargo.toml | $(EM_READY)
 	cd $(FFI) && CARGO_TARGET_DIR=$(abspath $(WASM_TARGET_DIR)) \
 	    $(if $(WASM_RUSTC),RUSTC=$(WASM_RUSTC)) RUSTFLAGS="-C panic=abort" \
-	    $(WASM_CARGO) rustc --target $(RUST_TGT) \
+	    $(WASM_CARGO) rustc --lib --target $(RUST_TGT) \
 	    --no-default-features --features browser --crate-type staticlib
 
 # The same ingredients as tclboot, a different entry point: that one exposes a
@@ -493,9 +493,9 @@ $(BUILD)/tclboot.mjs: src/tclboot.c $(NOTIFY_SRC) js/fsync.js js/pthread_stub.js
 	    src/tclboot.c $(NOTIFY)/tclemnotify.c $(EXT_OBJS) $(OMEMO_LIBS) \
 	    $(TCL_LIB) $(FFI_A) -o $@
 
-# Tcl's own source, from the tarball another-zippy downloaded (or fetches
-# above). Extracted rather than used in place: that tree carries another-zippy's
-# native .o files, and a second architecture's objects must not land beside
+# Tcl's own source, from the tarball tcl.mk downloaded (or fetches
+# above). Extracted rather than used in place: that tree carries the
+# native build's .o files, and a second architecture's objects must not land beside
 # them.
 $(TCL_SRC)/unix/configure: $(TCL_TAR)
 	mkdir -p $(BUILD)

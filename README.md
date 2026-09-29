@@ -63,7 +63,7 @@ Two properties of the existing architecture were put there for exactly this:
   moving onto the same archive (another-im-swift/TACKY-MIGRATION.md). A browser
   window and a Tauri window are two more hosts of that protocol, not new
   protocols.
-- **`another-xmpp-session` is sans-io.** Its `net` feature is optional, and
+- **`tacky-xmpp` (the session crate) is sans-io.** Its `net` feature is optional, and
   RFC 7395 WebSocket framing (`Framing::Framed`) is already implemented and
   tested.
 
@@ -160,9 +160,9 @@ make docker-build       # the backend, dist/web, the web tarball, the AppImage
 ```
 
 `make docker-build` needs git and docker or podman on the machine and
-nothing else. On this side it initialises the backend's a/v stack
-(`tacky/another-rtc`, `update = none` in the backend's own `.gitmodules`,
-so a recursive clone skips it; `make tacky-rtc` is that step alone), then
+nothing else. On this side it makes sure the backend's one third-party
+submodule is there (`tacky/tacky-media/third_party/libdatachannel`, which a
+recursive clone brings; `make tacky-media` is that step alone), then
 runs `docker/in-image.sh` in the image `docker/run.sh` builds from
 `docker/web.Dockerfile` (tagged `another-im-web-build:web`, rebuilt when the
 Dockerfile changes), with this checkout alone mounted at `/src`:
@@ -176,7 +176,7 @@ Dockerfile changes), with this checkout alone mounted at `/src`:
 The first run builds the image (Debian stable with Tcl 9, cmake and ninja,
 emscripten, node, two Rusts -- 1.90 for everything native, 1.85.1 with
 `wasm32-unknown-emscripten` for the worker -- WebKitGTK and the pinned
-AppImage tools), then LibreSSL, another-zippy's Tcl, the a/v stack and the
+AppImage tools), then LibreSSL, tcl.mk's Tcl, the a/v stack and the
 crates from source, and fetches the prebuilt libwebrtc (`webrtc.mk`); every
 later run is incremental, with every build tree under `build/` (cargo's, npm's
 and ccache's caches too). `JOBS=<n>` caps the parallelism; every core is the
@@ -343,7 +343,7 @@ launchctl setenv ANOTHERIM_DEBUG_FILE ~/Desktop/anotherim.log
 SRV lookup and its candidates, every address a host resolved to and how each
 TCP connect fared, the STARTTLS upgrade, the resume or the fresh bind, the
 bind's JID and features, the reason a connection ended and how long the next
-wait is. Those lines come out of another-xmpp-session as `log` events, are
+wait is. Those lines come out of tacky-xmpp as `log` events, are
 filed by the backend under the object `axs` with the endpoint in front, and
 obey the same level as everything else -- so the Diagnostics card's "Log
 level" and "Write a log file" switches turn them on from inside a running
@@ -501,7 +501,7 @@ inspection.
    the SQLite backend is behind a default-on `sqlite` feature and the
    chat-history vocabulary moved to `another-persistent-storage/src/history.rs`.
 3. **Session over a browser WebSocket.** **Done 2026-09-18.** A second driver
-   in `another-xmpp-session/src/browser.rs` behind a `browser` feature, beside
+   in `tacky-xmpp/src/browser.rs` behind a `browser` feature, beside
    `runner.rs` and sharing `src/api.rs` with it, rather than the new crate
    planned here — the `web-sys` isolation that would have justified one does
    not apply under `emcc`, and a separate crate would have duplicated ~800

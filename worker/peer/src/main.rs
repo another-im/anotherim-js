@@ -13,7 +13,7 @@
 
 use std::io::{BufRead, Write};
 
-use another_xmpp_session::fakepeer::{FakePeer, PeerConfig, PeerEvent, PeerTransport};
+use tacky_xmpp::fakepeer::{FakePeer, PeerConfig, PeerEvent, PeerTransport};
 
 fn main() {
     let mut cfg = PeerConfig {

@@ -168,6 +168,13 @@ export interface CallRow {
     video_remote: boolean;
 }
 
+/** What calls run on (calls status). */
+export interface CallsStatus {
+    /** media backends: name -> open, available or loadable. */
+    backends: Record<string, string>;
+    media: MediaStatus;
+}
+
 /** A camera the media backend sees. Other fields may arrive, as strings. */
 export interface CameraDevice {
     facing?: number;
@@ -373,6 +380,18 @@ export interface MatrixStatusReply {
 /** Which side holds the peer connection (`audio engine`). */
 export type MediaEngine = 'native' | 'remote';
 export const MediaEngineValues = ['native', 'remote'] as const;
+
+/** Which media backend runs (media status). */
+export interface MediaStatus {
+    /** The backend open, "" when none opened. */
+    backend: string;
+    /** 1 when the open backend is the fallback. */
+    fallback: boolean;
+    /** Why the requested backend would not initialise, "" when it did. */
+    reason: string;
+    /** The backend -media-backend named. */
+    requested: string;
+}
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
 export interface Message {
@@ -1149,6 +1168,11 @@ export type CallsStartArgs = {
     video?: boolean | 0 | 1;
 };
 
+export type CallsStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type CapsServerFeaturesArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1684,6 +1708,8 @@ export type MatrixStatusArgs = {
 
 export type MediaBackendArgs = Record<string, never>;
 
+export type MediaBackendsArgs = Record<string, never>;
+
 export type MediaCapabilitiesArgs = Record<string, never>;
 
 export type MediaHostEventArgs = {
@@ -1694,6 +1720,8 @@ export type MediaHostEventArgs = {
 };
 
 export type MediaListArgs = Record<string, never>;
+
+export type MediaStatusArgs = Record<string, never>;
 
 export type MessageCancelArgs = {
     /** The account's bare JID. */
@@ -4460,6 +4488,11 @@ export class CallsWire {
     start<T = string>(args: CallsStartArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'start', args);
     }
+
+    /** What calls run on: the media status and every media backend in the build. */
+    status<T = CallsStatus>(args: CallsStatusArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'status', args);
+    }
 }
 
 /** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. */
@@ -4950,6 +4983,11 @@ export class MediaWire {
         return this.#backend.request<T>('media', 'backend', args);
     }
 
+    /** Every media backend compiled into this build and how far along it is: open, available (registered) or loadable (in the build, registered once its library is loaded). */
+    backends<T = Record<string, string>>(args: MediaBackendsArgs = {}): Promise<T> {
+        return this.#backend.request<T>('media', 'backends', args);
+    }
+
     /** What the media backend can do, flag to bool. */
     capabilities<T = Record<string, boolean>>(args: MediaCapabilitiesArgs = {}): Promise<T> {
         return this.#backend.request<T>('media', 'capabilities', args);
@@ -4963,6 +5001,11 @@ export class MediaWire {
     /** The media backends this build offers. */
     list<T = string[]>(args: MediaListArgs = {}): Promise<T> {
         return this.#backend.request<T>('media', 'list', args);
+    }
+
+    /** The media backend open, the one asked for, whether the open one is the fallback (the other in-process backend, opened because the one asked for would not initialise) and why. */
+    status<T = MediaStatus>(args: MediaStatusArgs = {}): Promise<T> {
+        return this.#backend.request<T>('media', 'status', args);
     }
 }
 
@@ -6246,6 +6289,10 @@ export class CallsTell {
     start(args: CallsStartArgs): void {
         this.#backend.notify('calls', 'start', args);
     }
+
+    status(args: CallsStatusArgs): void {
+        this.#backend.notify('calls', 'status', args);
+    }
 }
 
 /** `caps` with every method sent as a notify (no token, no reply). */
@@ -6667,6 +6714,10 @@ export class MediaTell {
         this.#backend.notify('media', 'backend', args);
     }
 
+    backends(args: MediaBackendsArgs = {}): void {
+        this.#backend.notify('media', 'backends', args);
+    }
+
     capabilities(args: MediaCapabilitiesArgs = {}): void {
         this.#backend.notify('media', 'capabilities', args);
     }
@@ -6677,6 +6728,10 @@ export class MediaTell {
 
     list(args: MediaListArgs = {}): void {
         this.#backend.notify('media', 'list', args);
+    }
+
+    status(args: MediaStatusArgs = {}): void {
+        this.#backend.notify('media', 'status', args);
     }
 }
 
@@ -7714,6 +7769,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'calls.setDevices': 'request',
     'calls.setVideo': 'request',
     'calls.start': 'request',
+    'calls.status': 'request',
     'caps.serverFeatures': 'request',
     'caps.serverIdentities': 'request',
     'caps.softwareVersion': 'request',
@@ -7783,9 +7839,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'matrix.leave': 'request',
     'matrix.status': 'request',
     'media.backend': 'request',
+    'media.backends': 'request',
     'media.capabilities': 'request',
     'media.hostEvent': 'request',
     'media.list': 'request',
+    'media.status': 'request',
     'message.cancel': 'notify',
     'message.chatState': 'request',
     'message.clearHistory': 'request',

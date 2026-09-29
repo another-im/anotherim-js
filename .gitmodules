@@ -1,8 +1,10 @@
 # The backend, nested and pinned: today's another-tacky. When the backend
 # moves to its own organisation this URL becomes libtacky/libtacky (the
 # superproject's docs/ARCHITECTURE.md §9.3); the path stays tacky/.
-# Its own nested another-rtc is `update = none` there; `make tacky-rtc`
-# (which `make docker-build` runs) initialises it.
+# Its submodules are third-party pins only (tacky-omemo's libomemo-c,
+# tacky-media's libdatachannel); a recursive clone brings them, and
+# `make tacky-media` (which `make docker-build` runs) fetches the second when
+# a clone was not recursive.
 [submodule "tacky"]
 	path = tacky
 	url = ssh://git@dev.narayana.im/another-im/another-tacky.git
