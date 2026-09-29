@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# The Tauri shell as an Android apk, inside docker/android.Dockerfile (`make
+# apk`, which `make docker-android` runs). It assumes that image's NDK, SDK,
+# JDK, Rust Android targets and Tauri CLI, and a backend root already built:
+# TACKY_ROOT (the Makefile passes build/backend/root) with embed/ and
+# dist/libtacky-android.a, dist/libtacky_webrtc-android.so and
+# dist/webrtc-android.jar from `make libtacky-android webrtc-android`.
+#
+# Leaves dist/another-im-tauri-<version>.apk, aligned and signed with the
+# project key when ANOTHER_QT_ANDROID_KEYSTORE names one (with
+# ANOTHER_QT_ANDROID_KEY_ALIAS and ANOTHER_QT_ANDROID_KEYSTORE_PASS: the
+# same key and variables as the Qt apk, another-im-desktop's release.env;
+# the Makefile mounts the file at /keystore), or
+# dist/another-im-tauri-<version>-unsigned.apk otherwise, or with
+# ANOTHER_IM_ANDROID_DEBUG=1 gradle's debug build, signed with its debug key,
+# as dist/another-im-tauri-<version>-debug.apk.
+#
+# The pieces, in order:
+#   1. the UI, npm ci and vite, into ui/dist (tauri.conf.json's frontendDist);
+#   2. the Android project under src-tauri/gen/android, generated once by
+#      `cargo tauri android init` and committed, so a build here is a build
+#      of what the repository holds, launcher icons and R8 keep rules
+#      included (proguard-rules.pro keeps the org.webrtc classes the native
+#      library reaches by name, and the page bridge);
+#   3. libtacky_webrtc.so as a jniLib of the one ABI and webrtc.jar beside
+#      build.gradle.kts, which names it;
+#   4. `cargo tauri android build` for aarch64: cargo-mobile2 cross-compiles
+#      the library crate as a cdylib with the NDK's clang (NDK_HOME), linking
+#      libtacky-android.a (src-tauri/build.rs, TACKY_ROOT), and gradle packages
+#      it; gradle's wrapper and the AndroidX dependencies come from the
+#      network, into build/.gradle;
+#   5. zipalign and apksigner when a key was named.
+set -euo pipefail
+
+app=$(cd "$(dirname "$0")/.." && pwd)
+root=${TACKY_ROOT:?the backend root: make apk sets it}
+for f in embed/tacky.h dist/libtacky-android.a dist/libtacky_webrtc-android.so dist/webrtc-android.jar; do
+    [ -e "$root/$f" ] || {
+        echo "apk.sh: no $root/$f (make libtacky-android webrtc-android)" >&2
+        exit 1
+    }
+done
+export TACKY_ROOT=$root
+: "${ANDROID_HOME:?the image sets this}" "${NDK_HOME:?the image sets this}" "${JAVA_HOME:?the image sets this}"
+
+export TZ=UTC
+export LC_ALL=C.UTF-8
+: "${SOURCE_DATE_EPOCH:=$(git -C "$app" log -1 --format=%ct 2>/dev/null || echo 0)}"
+export SOURCE_DATE_EPOCH
+
+echo "==> the UI"
+cd "$app/ui"
+npm ci --no-audit --no-fund
+npm run build -- --outDir dist
+
+cd "$app/src-tauri"
+conf=$app/src-tauri/tauri.conf.json
+version=$(node -p "require('$conf').version")
+product=another-im-tauri
+
+# Its own cargo target tree, apart from the host's src-tauri/target and the
+# AppImage's target-container: another Rust, another target, and
+# cargo-mobile2 puts the Android build under $CARGO_TARGET_DIR too.
+export CARGO_TARGET_DIR=$app/src-tauri/target-android
+
+[ -d gen/android ] || { echo "apk.sh: src-tauri/gen/android is missing (it is committed)" >&2; exit 1; }
+
+echo "==> libtacky_webrtc.so + webrtc.jar into gen/android"
+install -Dm755 "$root/dist/libtacky_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtacky_webrtc.so
+install -Dm644 "$root/dist/webrtc-android.jar" gen/android/app/libs/webrtc.jar
+
+mode=release
+debug_args=()
+if [ -n "${ANOTHER_IM_ANDROID_DEBUG-}" ]; then
+    mode=debug
+    debug_args=(--debug)
+fi
+echo "==> cargo tauri android build ($mode)"
+# The previous run's apk would satisfy the glob below if this one left none.
+rm -rf gen/android/app/build/outputs/apk
+cargo tauri android build --ci --apk true --aab false --target aarch64 --features desktop "${debug_args[@]}"
+
+# One target, so gradle's "universal" apk is the arm64 one.
+shopt -s nullglob
+apks=(gen/android/app/build/outputs/apk/*/"$mode"/*.apk)
+shopt -u nullglob
+[ "${#apks[@]}" -ge 1 ] && [ -s "${apks[0]}" ] || {
+    echo "apk.sh: gradle left no $mode apk under gen/android/app/build/outputs/apk" >&2
+    exit 1
+}
+out=${apks[0]}
+echo "==> $out"
+mkdir -p "$app/dist"
+
+if [ "$mode" = debug ]; then
+    dest=$app/dist/$product-$version-debug.apk
+    cp -f "$out" "$dest"
+    echo "==> done (debug, gradle's debug key):"
+    sha256sum "$dest"; ls -l "$dest"
+    exit 0
+fi
+
+if [ -z "${ANOTHER_QT_ANDROID_KEYSTORE-}" ]; then
+    dest=$app/dist/$product-$version-unsigned.apk
+    cp -f "$out" "$dest"
+    echo "==> done (unsigned: name a keystore in ANOTHER_QT_ANDROID_KEYSTORE to sign):"
+    sha256sum "$dest"; ls -l "$dest"
+    exit 0
+fi
+
+tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+[ -x "$tools/apksigner" ] || { echo "apk.sh: no apksigner under $ANDROID_HOME/build-tools" >&2; exit 1; }
+: "${ANOTHER_QT_ANDROID_KEY_ALIAS:?ANOTHER_QT_ANDROID_KEYSTORE is set but ANOTHER_QT_ANDROID_KEY_ALIAS is not}"
+echo "==> signing"
+aligned=$CARGO_TARGET_DIR/$product-$version-aligned.apk
+signed=$app/dist/$product-$version.apk
+"$tools/zipalign" -p -f 4 "$out" "$aligned"
+pass_args=()
+if [ -n "${ANOTHER_QT_ANDROID_KEYSTORE_PASS-}" ]; then
+    pass_args=(--ks-pass env:ANOTHER_QT_ANDROID_KEYSTORE_PASS
+               --key-pass env:ANOTHER_QT_ANDROID_KEYSTORE_PASS)
+fi
+rm -f "$signed"
+"$tools/apksigner" sign \
+    --ks "$ANOTHER_QT_ANDROID_KEYSTORE" --ks-key-alias "$ANOTHER_QT_ANDROID_KEY_ALIAS" \
+    "${pass_args[@]}" \
+    --out "$signed" "$aligned"
+"$tools/apksigner" verify --print-certs "$signed"
+echo "==> done:"
+sha256sum "$signed"; ls -l "$signed"

@@ -214,15 +214,44 @@ checkout (the superproject's layout, below), else the nested `tacky/`.
 
 On the wire this client is `another.im (Js)`: the XMPP resource and XEP-0388 software name the backend is started with (`-client-name`; `worker/web/tacky-worker.js` for the browser, `src-tauri/src/app.rs` for the shell), plus `-client-form`: `web` in a browser, `pc` in the desktop shell, `phone` on Android -- the XEP-0030 identity type in its caps, drawn as a desktop, phone or globe glyph beside a contact's resources on the contact details sheet (another-tacky/README.md).
 
-The apk is not built here yet. `make bundle-android` still runs the
-workspace's `tauri-android` image (`../docker/run.sh`, the superproject's
-`docker/in-image-tauri-android.sh`) over `libtacky-android.a` from its
-`android.mk` and `libtacky_webrtc-android.so` from its `webrtc.mk`: an
-image with the Android NDK r29 and SDK (API 30, arm64-v8a), the Rust
-`aarch64-linux-android` target, Gradle and the Tauri CLI, and a backend
-cross-built for bionic. Moving it into this clone is a second profile beside
-`docker/web.Dockerfile` (the NDK, the SDK and the Android half of
-`webrtc.mk`), with the backend's `android-lib` target in place of `lib`.
+The apk builds here too, in a second image:
+
+```sh
+make docker-android     # the backend for bionic, its webrtc library, the apk
+```
+
+`make docker-android` makes sure of the same submodule, then runs
+`docker/in-image-android.sh` in `another-im-web-build:android`, which
+`docker/run.sh android` builds from `docker/android.Dockerfile` *on top of*
+the web image (so the web image comes first, and a change to either
+Dockerfile rebuilds this one): a JDK 21, the Android NDK r29, the SDK
+(platforms 35 and 36, build-tools 35 and 36; the app is arm64-v8a with API
+30 as its floor) and Rust's Android targets. The backend's own cross builds
+make its half, with every build tree under `build/backend/android` and the
+LibreSSL and codec tarballs the native build fetched reused (Tcl's are
+fetched again: tcl.mk builds inside the unpacked source, so the bionic pass
+keeps a tree of its own):
+
+| Step | Target | Output |
+|---|---|---|
+| the backend for bionic | `make libtacky-android` (`tacky/platforms/android.mk`) | `build/backend/root/dist/libtacky-android.a` |
+| its libwebrtc media backend | `make webrtc-android` (`tacky/platforms/webrtc.mk android`) | `build/backend/root/dist/libtacky_webrtc-android.so`, `webrtc-android.jar` |
+| the apk | `make apk` (`docker/apk.sh`: the UI, `cargo tauri android build`, gradle) | `dist/another-im-tauri-<version>.apk` |
+
+The apk is signed with the project key when `ANOTHER_QT_ANDROID_KEYSTORE`,
+`ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are in
+the environment (another-im-desktop's `release.env` has them; the keystore
+is mounted read-only at `/keystore`), and left as
+`another-im-tauri-<version>-unsigned.apk` otherwise;
+`ANOTHER_IM_ANDROID_DEBUG=1` makes gradle's debug build instead, signed with
+its debug key, as `-debug.apk`. Gradle's wrapper and the AndroidX
+dependencies come from the network into `build/.gradle`. The backend's
+`android-lib` also leaves a copy of its archive in `tacky/dist/` (ignored
+there; it has no output variable for it), and the wrapper's
+`third_party/` links are made inside `tacky/tacky-media/webrtc` as the Linux
+build makes them; nothing tracked in the nested checkout changes.
+`WEBRTC_LIBCXX_SEED` works here as above. `make bundle-android` is `make apk`
+in the same image, and `make docker-shell PROFILE=android` a shell in it.
 
 For UI work alone, with node on the machine:
 
@@ -249,8 +278,11 @@ make -f build.mk another-im-web         # `web-serve` on localhost:8000
 ```
 
 There the backend resolves to `../another-tacky`, beside this checkout, and
-the nested `tacky/` is not used; `docker/in-image-tauri-appimage.sh` and
-`-android.sh` in the superproject are its containerised bundles.
+the nested `tacky/` is not used; `docker/in-image-tauri-appimage.sh` in the
+superproject is its containerised AppImage. The apk has no workspace path of
+its own any more: the superproject's `make docker-android-tauri` is
+`make bundle-android` here, this clone's android image over the nested
+`tacky/`.
 
 `web-smoke` needs a Chromium on `PATH` (`CHROME=` names another). It is the
 only test that runs a browser, and it is there for the one seam nothing else
@@ -619,7 +651,7 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
 | | |
 |---|---|
 | Linux AppImage | `make docker-build` (or `make bundle-appimage`: `make appimage` in this clone's image) → `dist/` |
-| Android apk | from the workspace: `make bundle-android` (its `tauri-android` image; see "Building from a clean clone") |
+| Android apk | `make docker-android` (or `make bundle-android`: `make apk` in this clone's android image) → `dist/`; see "Building from a clean clone" |
 | Linux Flatpak | from the workspace: `make docker-flatpak FLATPAK_TARGETS=tauri`; the manifest and its helpers are in `flatpak/` |
 | macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
 | Windows | `make bundle-windows` on Windows, with Rust's `x86_64-pc-windows-gnu` and `another-tacky/dist/libtacky-win.a` from `make docker-windows` |

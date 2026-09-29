@@ -32,9 +32,10 @@
 #      lib/tackymedia/media.tcl over libwebrtc's PeerConnection API, a Tcl
 #      extension loaded by path.
 #
-# The release, checksums and clang package are the superproject's
-# webrtc.mk's, which is where a new pin is taken first (and the wrapper's
-# README, which names the same release).
+# The release, checksums and clang package are the backend's
+# platforms/webrtc.mk's (tacky/platforms/webrtc.mk, which also builds the
+# Android library for `make webrtc-android`), where a new pin is taken
+# first, and the wrapper's README names the same release.
 
 TACKY   ?= tacky
 BACKEND ?= build/backend
@@ -57,7 +58,12 @@ WEBRTC_LINUX_LIB     := $(WEBRTC_LINUX_DIR)/lib/libwebrtc.a
 WEBRTC_LIBCXX_DIR    := $(WEBRTC_PREBUILT)/libcxx
 WEBRTC_LIBCXXABI_DIR := $(WEBRTC_PREBUILT)/libcxxabi
 WEBRTC_BTLIBCXX_DIR  := $(WEBRTC_PREBUILT)/buildtools-libcxx
-WEBRTC_VERSIONS      := $(WEBRTC_LINUX_DIR)/VERSIONS
+# The archive's VERSIONS, which names the libc++ commits: the Linux one's,
+# or the Android one's when only that is unpacked (make webrtc-android in
+# the android image, before any Linux build), as the backend's
+# platforms/webrtc.mk picks it.
+WEBRTC_VERSIONS      := $(firstword $(wildcard $(WEBRTC_LINUX_DIR)/VERSIONS \
+                            $(WEBRTC_PREBUILT)/android/VERSIONS) $(WEBRTC_LINUX_DIR)/VERSIONS)
 
 WEBRTC_SRC        ?= $(TACKY)/tacky-media/webrtc
 RTCMV_SRC         ?= $(TACKY)/tacky-media/rtc-mv
@@ -87,7 +93,7 @@ $(WEBRTC_LINUX_LIB): $(WEBRTC_DL)/$(WEBRTC_LINUX_ASSET)
 	@test -f $@ || { echo "webrtc.mk: $(WEBRTC_LINUX_ASSET) has no lib/libwebrtc.a"; exit 1; }
 	@touch $@
 
-$(WEBRTC_VERSIONS): $(WEBRTC_LINUX_LIB)
+$(WEBRTC_LINUX_DIR)/VERSIONS: $(WEBRTC_LINUX_LIB)
 
 fetch-linux: $(WEBRTC_LINUX_LIB)
 
@@ -149,7 +155,11 @@ $(WEBRTC_BTLIBCXX_DIR)/__config_site: $(WEBRTC_VERSIONS)
 WEBRTC_LIBCXX_FILES := $(WEBRTC_LIBCXX_DIR)/include/__config \
                        $(WEBRTC_LIBCXXABI_DIR)/include/cxxabi.h \
                        $(WEBRTC_BTLIBCXX_DIR)/__config_site
+# Left newer than VERSIONS (a seed is copied with its own mtimes), so a make
+# that holds them to it -- the backend's platforms/webrtc.mk, which the
+# android build runs over the same trees -- takes them as they are.
 libcxx: $(WEBRTC_LIBCXX_FILES)
+	@for f in $(WEBRTC_LIBCXX_FILES); do [ "$$f" -nt $(WEBRTC_VERSIONS) ] || touch "$$f"; done
 
 check-wrapper:
 	@test -f $(WEBRTC_SRC)/CMakeLists.txt || { \

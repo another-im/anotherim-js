@@ -163,8 +163,8 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
 
     // Linux only: the tools below are the host's binutils, which will not
     // relink aarch64 objects. On Android both halves are built by the one
-    // toolchain of docker/tauri-android.Dockerfile, the case the archive
-    // links as it is.
+    // toolchain of docker/android.Dockerfile, the case the archive links as
+    // it is.
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if os != "linux" || std::env::var_os("ANOTHERIM_KEEP_TACKY_RUST").is_some() {
         return None;
@@ -253,7 +253,7 @@ fn tacky_root() -> Option<PathBuf> {
 /// The archive's name for the target platform. another-tacky names the
 /// Windows archive apart (`make win-lib` writes dist/libtacky-win.a,
 /// cross-built with MinGW), as another-im-desktop's CMakeLists reads it, and
-/// android.mk's cross-built one likewise (`make -f android.mk
+/// the backend's platforms/android.mk cross-built one likewise (`make
 /// libtacky-android`, arm64-v8a, API 30, the one the Qt apk links too);
 /// every other platform's is dist/libtacky.a.
 fn lib_name() -> &'static str {

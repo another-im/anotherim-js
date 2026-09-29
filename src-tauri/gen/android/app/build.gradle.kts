@@ -62,8 +62,8 @@ rust {
 
 dependencies {
     // libwebrtc's Java classes, beside libtacky_webrtc.so in jniLibs; both
-    // are staged from another-tacky/dist by docker/in-image-tauri-android.sh
-    // (webrtc.mk's `android` target makes them).
+    // are staged from build/backend/root/dist by docker/apk.sh (`make
+    // webrtc-android`, the backend's platforms/webrtc.mk, makes them).
     implementation(files("libs/webrtc.jar"))
     // The UnifiedPush connector: the distributor registration and the RFC 8291
     // keys for the app's push (PushServiceImpl.kt, ROBOTS §10.146).

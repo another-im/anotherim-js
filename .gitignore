@@ -3,8 +3,8 @@ ui/dist/
 ui/dist-eesti/
 ui/node_modules/
 # Tauri's generated schemas are per build; the Android project under gen/android
-# is committed (cargo tauri android init made it once; docker/in-image-tauri-android.sh
-# builds it), all but gradle's own output and caches.
+# is committed (cargo tauri android init made it once; docker/apk.sh builds
+# it), all but gradle's own output and caches.
 src-tauri/gen/schemas/
 src-tauri/gen/android/app/build/
 src-tauri/gen/android/build/
@@ -17,6 +17,11 @@ src-tauri/gen/android/app/src/main/assets/
 # tauri.conf.json, and wry's Kotlin glue for the webview.
 src-tauri/gen/android/app/tauri.properties
 src-tauri/gen/android/app/src/main/java/im/another/desktop/generated/
+# What gradle's JVM and the Kotlin daemon leave at the checkout's root in the
+# android image (docker/apk.sh): the container user has no passwd entry, so
+# Java's user.home is the working directory, not HOME.
+/.android/
+/.kotlin/
 # The wasm build tree: an extracted copy of Tcl's source plus its objects.
 worker/build/
 # The web target's output. `make web` assembles dist/web from ui/ and

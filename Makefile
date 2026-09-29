@@ -9,12 +9,9 @@ PYTHON ?= python3
 NODE   ?= node
 CHROME ?= chromium
 
-# The workspace's container runner (../docker/run.sh), for the one target
-# that still needs the superproject: the apk (bundle-android), whose image and
-# libtacky-android.a are the workspace's (README.md, "Packaging the desktop
-# shell"). Everything else builds from this clone in its own image
-# (docker/run.sh here; `make docker-build`).
-DOCKER_RUN ?= cd .. && docker/run.sh
+# Everything builds from this clone in its own images (docker/run.sh here:
+# `make docker-build` for the backend, dist/web and the AppImage, `make
+# docker-android` for the apk; README.md, "Building from a clean clone").
 UI     := ui
 TAURI  := src-tauri
 WORKER := worker
@@ -151,7 +148,8 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout tacky-media tacky-rtc backend libtacky webrtc backend-wasm \
-        appimage docker-build docker-shell docker-image ui-install dev build check i18n-extract i18n-check \
+        appimage docker-prep docker-build docker-shell docker-image docker-android \
+        libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
@@ -377,27 +375,35 @@ bundle: build
 	cd $(TAURI) && TACKY_ROOT=$(LINK_ROOT) $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
-# Containerised builds. This clone's own image (docker/web.Dockerfile, run
-# by docker/run.sh with this checkout alone at /src) builds everything from
-# the nested backend: `make docker-build` is the backend, dist/web, the web
-# tarball and the AppImage, needing nothing on this machine but docker or
-# podman and git. The apk is the one artefact that still comes from the
-# workspace's images (bundle-android below).
+# Containerised builds. This clone's own images (docker/web.Dockerfile and
+# docker/android.Dockerfile, run by docker/run.sh with this checkout alone at
+# /src) build everything from the nested backend: `make docker-build` is the
+# backend, dist/web, the web tarball and the AppImage, `make docker-android`
+# the backend cross-built for bionic and the apk, each needing nothing on
+# this machine but docker or podman and git.
+
+# The submodules first, on this side: fetching them is git over the network
+# (ssh to the forge), which is this machine's to do, not the container's. The
+# container sees this checkout alone, so the backend it builds is always the
+# nested tacky/, whatever TACKY resolves to out here (../another-tacky in the
+# workspace), and that is the one made sure of.
+docker-prep:
+	@$(MAKE) --no-print-directory tacky-media TACKY=tacky
 
 ## docker-build: in this clone's image -- the backend, dist/web, the web
 ##   tarball and the Tauri AppImage (docker/in-image.sh)
-# The submodules first, on this side: fetching them is git over the network
-# (ssh to the forge), which is this machine's to do, not the container's.
-docker-build: tacky-media
+docker-build: docker-prep
 	docker/run.sh docker/in-image.sh
 
 ## docker-shell: a shell in this clone's image, the checkout at /src
+##   (PROFILE=android for the android one)
+PROFILE ?= web
 docker-shell:
-	docker/run.sh bash
+	docker/run.sh $(PROFILE) bash
 
-## docker-image: build (or confirm) the image alone
+## docker-image: build (or confirm) the image alone (PROFILE=android likewise)
 docker-image:
-	docker/run.sh true
+	docker/run.sh $(PROFILE) true
 
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 ##   over this clone's backend (in the image: docker/appimage.sh)
@@ -405,22 +411,120 @@ appimage: libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's image
-bundle-appimage: tacky-media
+bundle-appimage: docker-prep
 	docker/run.sh make appimage
 
-## bundle-android: the same app as an Android apk (arm64-v8a, API 30), built in
-## the tauri-android container over android.mk's libtacky-android.a. Signed
-## with the project key when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS /
-## _KEYSTORE_PASS are set (another-im-desktop/release.env has them; the keystore
-## is mounted read-only, as the workspace's docker/android.sh mounts it).
-bundle-android:
-	@if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
+# ---------------------------------------------------------------------------
+# Android: the same app as an apk, arm64-v8a, API 30, in the android image
+# (docker/android.Dockerfile: the NDK r29, the SDK, a JDK, Rust's Android
+# targets). The backend's own cross builds make its two halves, driven with
+# every build tree under build/backend as `make libtacky` drives its native
+# one:
+#
+#   tacky/platforms/android.mk   LibreSSL, tacky-omemo, the tacky-core
+#                                staticlib and a static libdatachannel for
+#                                bionic, then the backend's android-lib (the
+#                                bionic Tcl, the extensions, the a/v
+#                                bindings, the merge) -> libtacky-android.a
+#   tacky/platforms/webrtc.mk    `android`: the wrapper over the prebuilt
+#                                arm64 libwebrtc, against that bionic Tcl ->
+#                                libtacky_webrtc-android.so, webrtc-android.jar
+#
+# All three land in build/backend/root/dist beside the native archive, where
+# src-tauri/build.rs finds libtacky-android.a (TACKY_ROOT) and docker/apk.sh
+# the other two. The backend's android-lib also copies its archive into the
+# checkout's own dist/ (gitignored; it has no output variable for that one
+# file), the one thing the cross build writes there besides the wrapper's
+# third_party/ links, which the Linux webrtc build makes as well.
+ANDROID_BACKEND := $(BACKEND_ABS)/android
+ANDROID_TCL_PREFIX := $(ANDROID_BACKEND)/tacky/_build-android/local
+ANDROID_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky-android.a
+# On the command line, so the backend's := paths under its own _build/ give
+# way; the $$ ones are expanded there, against the backend's own pins.
+# No DEPSDIR: tcl.mk builds Tcl inside its unpacked source tree, so the
+# bionic pass keeps its own (under ANDROID_BUILD, tcl.mk's default for a
+# cross pass) rather than configuring over the native build's in
+# build/backend/deps.
+# PKG_CONFIG_LIBDIR names an empty directory for the cross build: this image
+# has the distribution's openssl.pc (npm's libnode-dev depends on libssl-dev),
+# and FindOpenSSL would otherwise add its static link line -- the host's
+# -L and -lzstd -- to every bionic link in tacky-omemo and libdatachannel.
+# The backend's android.mk names the LibreSSL it built outright and points
+# cargo at it with PKG_CONFIG_PATH, which is still searched.
+# The build machine's tclsh for tcl.mk's cross pass (its android default is
+# /usr/local/bin/tclsh9.0, where the workspace's EL9 image has one; this
+# image's is the distribution's, ANOTHER_IM_TCLSH9). It is also handed to
+# tcllib's configure as its autoconf cache answer, ac_cv_path_tclsh: tcl.mk
+# runs that configure with no --with-tclsh, and it searches <prefix>/bin
+# first, finds the bionic tclsh9.0 the pass has just installed, cannot run
+# it, and installs every module flat under lib/ instead of lib/tcllib2.0,
+# where the zipfs image looks.
+ANDROID_HOST_TCLSH ?= $(or $(ANOTHER_IM_TCLSH9),$(shell command -v tclsh9.0))
+ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
+    ANDROID_OUT=$(ANDROID_BACKEND)/deps ANDROID_BUILD=$(ANDROID_BACKEND)/tacky \
+    MEDIA_DL=$(BACKEND_ABS)/dl \
+    HOST_TCLSH=$(ANDROID_HOST_TCLSH) \
+    'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
+    'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
+    'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
+    $(if $(JOBS),JOBS=$(JOBS))
+WEBRTC_ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
+    'WEBRTC_PREBUILT=$(BACKEND_ABS)/webrtc/$$(WEBRTC_RELEASE)' \
+    WEBRTC_ANDROID_BUILD=$(BACKEND_ABS)/webrtc-android-build \
+    WEBRTC_ANDROID_TCL_PREFIX=$(ANDROID_TCL_PREFIX) \
+    DIST=$(BACKEND_ROOT)/dist \
+    $(if $(JOBS),JOBS=$(JOBS))
+
+libtacky-android webrtc-android apk: MAKEOVERRIDES :=
+
+## libtacky-android: build/backend/root/dist/libtacky-android.a through the
+##   backend's platforms/android.mk (in the android image)
+libtacky-android: tacky-media
+	mkdir -p $(BACKEND_ROOT)/dist
+	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	mkdir -p $(ANDROID_BACKEND)/pkgconfig-none
+	PKG_CONFIG_LIBDIR=$(ANDROID_BACKEND)/pkgconfig-none ac_cv_path_tclsh=$(ANDROID_HOST_TCLSH) \
+	    $(MAKE) -f $(TACKY_ABS)/platforms/android.mk $(ANDROID_VARS) libtacky-android
+	cp -f $(ANDROID_BACKEND)/tacky/libtacky.a $(ANDROID_LIBTACKY)
+	@ls -l $(ANDROID_LIBTACKY)
+
+## webrtc-android: libtacky_webrtc-android.so and webrtc-android.jar beside it,
+##   through the backend's platforms/webrtc.mk (in the android image)
+# The libc++ trees first, through this clone's webrtc.mk, which retries
+# gitiles and takes WEBRTC_LIBCXX_SEED (the backend's fetches once, with
+# neither), and leaves them newer than the archive's VERSIONS, so the
+# backend's make takes them as they are. Both read the Linux archive's
+# VERSIONS when it is unpacked (make docker-build ran) and the Android one's
+# otherwise: one release, one set of commits.
+webrtc-android: libtacky-android
+	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_ANDROID_VARS) fetch-android
+	$(MAKE) -f webrtc.mk libcxx TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
+	    $(if $(WEBRTC_LIBCXX_SEED),WEBRTC_LIBCXX_SEED=$(WEBRTC_LIBCXX_SEED))
+	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_ANDROID_VARS) android
+
+## apk: the Tauri shell as dist/another-im-tauri-<version>[-unsigned].apk over
+##   this clone's Android backend (in the android image: docker/apk.sh). Signed
+##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
+##   (another-im-desktop's release.env has them), unsigned otherwise;
+##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
+apk: libtacky-android webrtc-android
+	TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
+
+# The keystore is mounted read-only at /keystore, as the workspace's
+# docker/android.sh mounts it for the Qt apk; the variable is renamed to it.
+ANDROID_RUN = if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
 	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
-	    export ANOTHER_IM_RUN_MOUNTS="$$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
-	    $(DOCKER_RUN) tauri-android docker/in-image-tauri-android.sh; \
-	else \
-	    $(DOCKER_RUN) tauri-android docker/in-image-tauri-android.sh; \
-	fi
+	    export ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
+	fi; docker/run.sh android
+
+## docker-android: in this clone's android image -- the backend for bionic,
+##   its webrtc media backend and the apk (docker/in-image-android.sh)
+docker-android: docker-prep
+	@$(ANDROID_RUN) docker/in-image-android.sh
+
+## bundle-android: the same, from outside: `make apk` in the android image
+bundle-android: docker-prep
+	@$(ANDROID_RUN) make apk
 
 # Windows, and why there is no container for it.
 #

@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# Run a command inside this client's build image.
+# Run a command inside one of this client's build images.
 #
-#   docker/run.sh <command...>          # e.g. docker/run.sh make test-ui
+#   docker/run.sh [web|android] <command...>   # e.g. docker/run.sh make test-ui
 #   make docker-build                   # docker/run.sh docker/in-image.sh
-#   make docker-shell                   # docker/run.sh bash
+#   make docker-android                 # docker/run.sh android docker/in-image-android.sh
+#   make docker-shell                   # docker/run.sh bash (PROFILE=android for that one)
 #
-# The image is docker/web.Dockerfile, built as another-im-web-build:web and
-# labelled with the Dockerfile's checksum, so it is rebuilt when (and only
-# when) that file changes. The tag is this client's own: the workspace's
-# another-im-build:* tags are shared by every tree on the machine and a
-# different Dockerfile behind one of them rebuilds it on every call.
+# Two profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
+# the backend, the browser client and the AppImage) and `android`
+# (docker/android.Dockerfile, derived from the web image: the NDK, the SDK,
+# a JDK and Rust's Android targets, for the apk). The first argument names
+# the profile when it is one of the two. Each image is built as
+# another-im-web-build:<profile> and labelled with its Dockerfile's checksum
+# (the android one with both, since it is built FROM the web one), so it is
+# rebuilt when (and only when) those files change. The tags are this
+# client's own: the workspace's another-im-build:* tags are shared by every
+# tree on the machine and a different Dockerfile behind one of them rebuilds
+# it on every call.
 #
 # THIS CHECKOUT ALONE is bind-mounted at /src. The backend is the nested
 # submodule tacky/, and a clone's submodule git directories live inside its
@@ -21,21 +28,24 @@
 #
 # The container runs as the invoking user (podman rootless: keep-id), with
 # HOME=/tmp and the caches under build/ -- cargo's registry, npm's, ccache --
-# so a second run is incremental. ANOTHER_IM_*, ANOTHER_QT_* and
+# and gradle's (GRADLE_USER_HOME: the wrapper's distribution and the
+# AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*, ANOTHER_QT_* and
 # SOURCE_DATE_EPOCH, JOBS and WEBRTC_* are passed through; ANOTHER_IM_RUN_MOUNTS adds volumes
 # (`src:dst[:opts]`, space-separated) and ANOTHER_IM_RUN_ARGS engine options.
 # CONTAINER_ENGINE picks docker or podman (the first on PATH otherwise).
 set -euo pipefail
 
-if [ "$#" -lt 1 ]; then
-    echo "usage: docker/run.sh <command...>" >&2
-    exit 2
-fi
-
 here=$(cd "$(dirname "$0")" && pwd)
 checkout=$(cd "$here/.." && pwd)
-dockerfile=$here/web.Dockerfile
-image=another-im-web-build:web
+
+profile=web
+case ${1-} in
+    web|android) profile=$1; shift ;;
+esac
+if [ "$#" -lt 1 ]; then
+    echo "usage: docker/run.sh [web|android] <command...>" >&2
+    exit 2
+fi
 
 if [ ! -e "$checkout/tacky/embed/tacky.h" ]; then
     echo "docker/run.sh: the backend is not checked out at $checkout/tacky" >&2
@@ -54,12 +64,25 @@ fi
     exit 1
 }
 
-want=$(sha256sum "$dockerfile" | cut -d' ' -f1)
-have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
-    "$image" 2>/dev/null || true)
-if [ "$want" != "$have" ]; then
-    DOCKER_BUILDKIT=1 $engine build -t "$image" \
-        --label "another_im_web.dockerfile=$want" -f "$dockerfile" "$here" >&2
+# ensure_image <profile> <checksum> [build args...]: build another-im-web-build:<profile>
+# from docker/<profile>.Dockerfile unless the label says it already is.
+ensure_image() {
+    local p=$1 sum=$2; shift 2
+    local img=another-im-web-build:$p have
+    have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
+        "$img" 2>/dev/null || true)
+    if [ "$sum" != "$have" ]; then
+        DOCKER_BUILDKIT=1 $engine build -t "$img" "$@" \
+            --label "another_im_web.dockerfile=$sum" -f "$here/$p.Dockerfile" "$here" >&2
+    fi
+}
+web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
+ensure_image web "$web_sum"
+image=another-im-web-build:web
+if [ "$profile" = android ]; then
+    android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
+    ensure_image android "$android_sum" --build-arg BASE=another-im-web-build:web
+    image=another-im-web-build:android
 fi
 
 : "${SOURCE_DATE_EPOCH:=$(git -C "$checkout" log -1 --format=%ct 2>/dev/null || echo 0)}"
@@ -95,6 +118,7 @@ exec $engine run --rm --init "${tty_flags[@]}" \
     -e CARGO_HOME=/src/build/.cargo \
     -e CCACHE_DIR=/src/build/.ccache \
     -e npm_config_cache=/src/build/.npm \
+    -e GRADLE_USER_HOME=/src/build/.gradle \
     "${env_args[@]}" \
     ${run_args[@]+"${run_args[@]}"} \
     -v "$checkout:/src" \
