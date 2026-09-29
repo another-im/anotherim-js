@@ -43,6 +43,23 @@ fn tracing() -> bool {
 /// The running backend, once the app has one.
 struct Backend(Mutex<Option<Tacky>>);
 
+/// Stop the backend, if one runs: `Tacky::drop` is `tacky_destroy`, which
+/// runs `taco destroy` -- the stores closed, every stream closed politely.
+///
+/// Managed state is never dropped by Tauri, so without this the process
+/// exited with the backend still in it (review 2026-09-29, M6): the server
+/// kept a hibernated stream-management session and held or lost what was
+/// sent to it meanwhile, and no store was closed. Called from
+/// `RunEvent::Exit` and before the push-started path's own `exit`. The
+/// backend is taken out under the lock and dropped after it, so a
+/// `tacky_send` racing the exit finds "not running" rather than waiting on
+/// the destroy.
+fn stop_backend(app: &AppHandle) {
+    let Some(state) = app.try_state::<Backend>() else { return };
+    let tacky = state.0.lock().ok().and_then(|mut guard| guard.take());
+    drop(tacky);
+}
+
 /// Set once, so the emit callback -- which fires on the backend thread, and
 /// can fire before `Tacky::new` has even returned -- has somewhere to put a
 /// frame without borrowing anything from the app's setup closure.
@@ -283,6 +300,7 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(90));
                     let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
                     if !shown {
+                        stop_backend(&handle);
                         handle.exit(0);
                     }
                 });
@@ -310,6 +328,11 @@ pub fn run() {
             *guard = Some(tacky);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("anotherim: the Tauri app failed to start");
+        .build(tauri::generate_context!())
+        .expect("anotherim: the Tauri app failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                stop_backend(app);
+            }
+        });
 }
