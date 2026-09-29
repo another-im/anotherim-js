@@ -173,9 +173,65 @@ fn answer(mut stream: TcpStream, state: &str) -> Option<String> {
     if ours { target } else { None }
 }
 
+/// The one address `sso_token` posts to: `<broker>/v1/token`, for a broker
+/// that is https, or plain http to this machine alone (`localhost` as the
+/// whole name, a 127.x address, `[::1]`) -- the page's `isAllowedBroker`,
+/// `SsoLogin::isAllowedBroker`. None for anything else.
+///
+/// The broker is the one the page named when it asked for the loopback
+/// (`sso_listen`), so the shell's POST without CORS is the token exchange
+/// of the sign-in under way and nothing else (review 2026-09-29, L8: it
+/// used to post any body to any http(s) address the page gave it).
+pub fn token_url(broker: &str) -> Option<String> {
+    let broker = broker.trim().trim_end_matches('/');
+    let (scheme, rest) = broker.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || rest.contains(['?', '#']) {
+        return None;
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        format!("[{}]", bracketed.split(']').next()?)
+    } else {
+        authority.split(':').next().unwrap_or("").to_ascii_lowercase()
+    };
+    let loopback = host == "localhost"
+        || host == "[::1]"
+        || host.strip_prefix("127.").is_some_and(|r| {
+            let parts: Vec<_> = r.split('.').collect();
+            parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()))
+        });
+    match scheme.to_ascii_lowercase().as_str() {
+        "https" if !host.is_empty() => Some(format!("{broker}/v1/token")),
+        "http" if loopback => Some(format!("{broker}/v1/token")),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_token_address_is_the_brokers_own_and_only_over_https_or_to_this_machine() {
+        assert_eq!(token_url("https://sso.example.ee").as_deref(), Some("https://sso.example.ee/v1/token"));
+        assert_eq!(token_url(" https://sso.example.ee/broker/ ").as_deref(), Some("https://sso.example.ee/broker/v1/token"));
+        assert_eq!(token_url("http://127.0.0.1:8443").as_deref(), Some("http://127.0.0.1:8443/v1/token"));
+        assert_eq!(token_url("http://localhost:1").as_deref(), Some("http://localhost:1/v1/token"));
+        assert_eq!(token_url("http://[::1]:9").as_deref(), Some("http://[::1]:9/v1/token"));
+        for refused in [
+            "http://sso.example.ee",
+            "http://localhost.example.org",
+            "http://127.0.0.1.example.org",
+            "http://user@127.0.0.1",
+            "https://",
+            "ftp://sso.example.ee",
+            "https://sso.example.ee/?next=x",
+            "sso.example.ee",
+            "",
+        ] {
+            assert_eq!(token_url(refused), None, "{refused}");
+        }
+    }
 
     const STATE: &str = "Zm9vYmFyYmF6cXV4MTIzNA";
 

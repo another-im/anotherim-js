@@ -166,8 +166,8 @@ function fakeHost() {
     const posts: Array<{ url: string; body: string }> = [];
     let answer = { status: 200, text: '' };
     const host: SsoHost & { lastPending?: PendingSignIn } = {
-        async prepare(state) {
-            log.push(`prepare ${state}`);
+        async prepare(state, broker) {
+            log.push(`prepare ${state} ${broker}`);
             return 'http://127.0.0.1:43123/callback';
         },
         open(url, pending) {
@@ -231,7 +231,9 @@ describe('SsoLogin', () => {
         expect(sso.busy).toBe(true);
 
         const pending = f.host.lastPending!;
-        expect(f.log[0]).toBe(`prepare ${pending.state}`);
+        // The broker goes to the host with the state: the shell posts the
+        // token exchange there and nowhere else (review 2026-09-29, L8).
+        expect(f.log[0]).toBe(`prepare ${pending.state} ${BROKER}`);
         const url = new URL(sso.authorizeUrl);
         expect(`${url.origin}${url.pathname}`).toBe(`${BROKER}/v1/authorize`);
         expect(Object.fromEntries(url.searchParams)).toEqual({
