@@ -16,6 +16,9 @@ import './qr-code.js';
 import './sheet.js';
 import './trust-list.js';
 import { modules } from '../edition.js';
+import { certificates, certificatesByBrowser } from '../state/certificates.js';
+import type { CertificateTrust } from '../protocol/generated/api.js';
+import { certDate } from './certificate-prompt.js';
 
 /**
  * One account's details: `AccountSettingsPage.qml`, as a sheet (`kind:
@@ -27,6 +30,11 @@ import { modules } from '../edition.js';
  * and the OMEMO controls are not -- each is applied the moment it is picked,
  * so Cancel has nothing to undo there. Save closes the sheet once the save
  * has gone through, as the Qt page does on `saved()`.
+ *
+ * Certificates lists what the user accepted although it does not verify
+ * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
+ * an "ignore for 7 days" with its end, each removable. In the browser tab
+ * the card only says that the browser decides there.
  *
  * "Link a device" is the third kind of thing on the page: a code for another
  * device to sign in with (`account linkDevice`, `state/device-link.ts`),
@@ -238,6 +246,8 @@ export class AimAccountSettings extends LitElement {
 
     /** The device-link code on show, if any; `state/device-link.ts` owns the request. */
     @state() private link: DeviceLinkState = { link: null, busy: false, error: '' };
+    /** The account's pinned certificates and exceptions; null until read. */
+    @state() private certs: CertificateTrust[] | null = null;
 
     #settings: AccountSettings | null = null;
     #accounts: AccountsState | null = null;
@@ -294,6 +304,22 @@ export class AimAccountSettings extends LitElement {
         );
         // Each opening reads afresh: another frontend may have changed them.
         s.refresh();
+        this.certs = null;
+        if (!certificatesByBrowser()) {
+            // An answer to the certificate prompt changes the list.
+            this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
+            void this.#loadCerts();
+        }
+    }
+
+    async #loadCerts() {
+        const acc = this.acc;
+        try {
+            const list = await certificates(this.store).list(acc);
+            if (acc === this.acc) this.certs = Array.isArray(list) ? list : [];
+        } catch {
+            if (acc === this.acc) this.certs = [];
+        }
     }
 
     #unbind() {
@@ -357,7 +383,8 @@ export class AimAccountSettings extends LitElement {
         if (!s) return nothing;
         return html`<aim-sheet heading=${t('Account details')}>
             <div class="settings">
-                ${this.#profileCard(s)} ${this.#accountCard(s)} ${this.#encryptionCard()} ${this.#linkDeviceCard()}
+                ${this.#profileCard(s)} ${this.#accountCard(s)} ${this.#encryptionCard()} ${this.#certificatesCard()}
+                ${this.#linkDeviceCard()}
                 ${this.#dangerCard()}
             </div>
             <div class="actions" slot="actions">
@@ -583,6 +610,55 @@ export class AimAccountSettings extends LitElement {
     }
 
     /**
+     * The certificates the user accepted for this account's servers although
+     * they do not verify, each a row whose button forgets it (asked first:
+     * the next connect then judges the server's certificate as any other).
+     */
+    #certificatesCard() {
+        const desc = t('Server certificates you chose to accept although they could not be verified.');
+        if (certificatesByBrowser()) {
+            return card({ title: t('Certificates'), cls: 'certificates', desc }, [
+                noteRow(
+                    t(
+                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
+                    ),
+                    { cls: 'certs-browser' },
+                ),
+            ]);
+        }
+        const list = this.certs ?? [];
+        return card({ title: t('Certificates'), cls: 'certificates', desc }, [
+            ...(list.length
+                ? list.map((c) =>
+                      actionRow({
+                          title: c.host,
+                          subtitle: certificateSummary(c),
+                          cls: 'cert',
+                          trailing: { button: t('Remove') },
+                          onClick: () => void this.#untrust(c.host),
+                      }),
+                  )
+                : [noteRow(t('None.'), { cls: 'certs-none' })]),
+        ]);
+    }
+
+    async #untrust(host: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop trusting this certificate?'),
+            text: t('The next time {host} is connected to, its certificate is checked as any other.', { host }),
+            confirm: t('Remove'),
+            danger: true,
+        });
+        if (!ok) return;
+        try {
+            await certificates(this.store).remove(this.acc, host);
+        } catch (err) {
+            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+        }
+        await this.#loadCerts();
+    }
+
+    /**
      * "Link a device": a row until a code is made, then the code as a QR
      * and as text, with the note the reader needs before pointing the other
      * device at it. The refusal, when there is one, sits under the row in
@@ -768,4 +844,18 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-account-settings': AimAccountSettings;
     }
+}
+
+/** One line for a trusted-certificate row: the pin's fingerprint and/or the exception's end. */
+export function certificateSummary(c: CertificateTrust): string {
+    const parts: string[] = [];
+    if (c.sha256) parts.push(t('Trusted certificate {sha256}', { sha256: c.sha256 }));
+    if (c.ignore_until) {
+        parts.push(
+            c.expired
+                ? t('Ignoring errors ended {date}', { date: certDate(c.ignore_until) })
+                : t('Errors ignored until {date}', { date: certDate(c.ignore_until) }),
+        );
+    }
+    return parts.join(' · ');
 }
