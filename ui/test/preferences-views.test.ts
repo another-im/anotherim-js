@@ -6,6 +6,7 @@ import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
 import { currentPalette, followsSystem, followSystem, forgetPalette, systemPalette } from '../src/state/theme.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
+import { chooseScale, currentScale } from '../src/state/scale.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -185,6 +186,27 @@ describe('the preferences sheet', () => {
         expect(followsSystem()).toBe(false);
         expect(currentPalette()).toBe(systemPalette());
         await backend.stop();
+    });
+
+    it('offers the interface scale: four steps on the Appearance card, a pick zooming the page at once', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const steps = () => [...root.querySelectorAll('.seg[data-group="scale"] [data-value]')].map((b) => b.getAttribute('data-value'));
+        const checked = () => root.querySelector('.seg[data-group="scale"] [aria-checked="true"]')?.getAttribute('data-value');
+        try {
+            expect(steps()).toEqual(['75', '100', '125', '150']);
+            expect(checked()).toBe('100');
+            root.querySelector<HTMLButtonElement>('.seg[data-group="scale"] [data-value="150"]')!.click();
+            await el.updateComplete;
+            expect(currentScale()).toBe(150);
+            expect(checked()).toBe('150');
+            expect((document.documentElement.style as CSSStyleDeclaration & { zoom?: string }).zoom).toBe('1.5');
+        } finally {
+            chooseScale(100);
+            await backend.stop();
+        }
     });
 
     it('offers the chat wallpaper: three kinds, the picture through the file chooser, and a way to forget it', async () => {

@@ -1,13 +1,14 @@
 import './styles/theme.css';
 import './styles/app.css';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
+import { applyScale } from './state/scale.js';
 import { setLanguage, t } from './i18n/index.js';
 
 /**
  * Boot, the first half. Two things have to be settled before any view module
  * is evaluated -- not before it renders, before it is *imported*: the
- * palette, so the first paint is not a flash of the wrong one, and the
- * language, since a module may build its labels at import time (`t()` at
+ * palette and the scale, so the first paint is not a flash of the wrong
+ * one, and the language, since a module may build its labels at import time (`t()` at
  * module scope) and the catalogue must already be there. So this file holds
  * no view import at all; `boot.ts` holds them and is loaded only once the
  * language pack is in.
@@ -19,6 +20,8 @@ async function start(): Promise<void> {
     // The system's light or dark palette until one is picked (`state/theme.ts`).
     applyTheme();
     watchSystemTheme();
+    // The interface scale kept in this browser (`state/scale.ts`).
+    applyScale();
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();

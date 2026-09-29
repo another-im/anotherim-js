@@ -20,6 +20,7 @@ import {
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
 import { choosePalette, currentPalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
     WallpaperError,
     chooseWallpaperImage,
@@ -62,6 +63,9 @@ const AUTOFETCH_OPTIONS = [
     { label: t('Contacts'), value: 'contacts' },
     { label: t('Never'), value: 'never' },
 ];
+
+// The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
+const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
 
 // The chat wallpaper's three kinds, as `AppSettingsPage.qml` names them.
 const WALLPAPER_OPTIONS: ReadonlyArray<{ label: string; value: Wallpaper }> = [
@@ -189,6 +193,7 @@ export class AimPreferences extends LitElement {
             this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
             onThemeChange(bump),
             onWallpaperChange(bump),
+            onScaleChange(bump),
         );
     }
 
@@ -240,6 +245,14 @@ export class AimPreferences extends LitElement {
                     onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
                 }),
                 blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+                choiceRow({
+                    title: t('Interface scale'),
+                    subtitle: t('Everything drawn larger or smaller; 100% is the size the page was made at.'),
+                    name: 'scale',
+                    options: SCALE_OPTIONS,
+                    value: currentScale(),
+                    onPick: (v) => chooseScale(v),
+                }),
                 ...this.#wallpaper(),
                 choiceRow({
                     title: t('Language'),
