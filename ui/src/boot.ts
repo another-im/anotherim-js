@@ -57,8 +57,25 @@ function pickTransport(): Transport {
     }
 }
 
+/**
+ * The clean stop, when the page goes for good: `Backend.stop` asks the
+ * worker for `taco destroy` and one last IndexedDB sync (`STOP_SCRIPT` in
+ * worker/src/tacky.c) before it is killed. Nothing called it, so every
+ * close or reload dropped the streams mid-sentence and lost the seconds
+ * since the last sync (review 2026-09-29, L12). Best effort: a browser may
+ * end the worker before it answers. A page kept in the back-forward cache
+ * (`persisted`) is not going and keeps its backend.
+ */
+export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: Pick<Backend, 'stop'>): void {
+    win.addEventListener('pagehide', (e: Event) => {
+        if ((e as PageTransitionEvent).persisted) return;
+        void backend.stop().catch(() => undefined);
+    });
+}
+
 export async function main(): Promise<void> {
     const backend = new Backend(pickTransport());
+    stopOnPageHide(window, backend);
     const store = new Store(backend);
     installShellBack(store);
     installShellLiveness(store);
