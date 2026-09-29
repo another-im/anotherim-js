@@ -149,7 +149,7 @@ export class Certificates extends Observable {
     async trust(): Promise<void> {
         const c = this.pending;
         if (!c) return;
-        await this.#answer(() =>
+        await this.#answer(c, () =>
             c.scope === 'app'
                 ? this.#store.api.wire.setting.trust_certificate({ host: c.host, sha256: c.sha256 })
                 : this.#store.api.wire.account.trust_certificate({ acc: c.acc, host: c.host, sha256: c.sha256 }),
@@ -160,7 +160,7 @@ export class Certificates extends Observable {
     async ignore(): Promise<void> {
         const c = this.pending;
         if (!c) return;
-        await this.#answer(() =>
+        await this.#answer(c, () =>
             c.scope === 'app'
                 ? this.#store.api.wire.setting.ignore_certificate_errors({ host: c.host })
                 : this.#store.api.wire.account.ignore_certificate_errors({ acc: c.acc, host: c.host }),
@@ -205,10 +205,16 @@ export class Certificates extends Observable {
         await this.#store.api.wire.setting.untrust_certificate({ host });
     }
 
-    async #answer(call: () => Promise<unknown>): Promise<void> {
+    /**
+     * The question answered is the one that leaves, not whatever heads the
+     * queue once the backend agrees: the answer reconnects, and a report that
+     * arrives meanwhile (for this host, replacing the one answered -- a
+     * changed certificate, say -- or for another) stays to be asked.
+     */
+    async #answer(asked: UntrustedCertificate, call: () => Promise<unknown>): Promise<void> {
         try {
             await call();
-            this.#queue.shift();
+            this.#queue = this.#queue.filter((q) => q !== asked);
             this.#error = '';
         } catch (err) {
             this.#error = reason(err);

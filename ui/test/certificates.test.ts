@@ -86,6 +86,23 @@ describe('Certificates', () => {
         expect(certs.pending).toBeNull();
     });
 
+    it('lets only the answered question go: a report that came while the answer was in flight stays', async () => {
+        const { transport, certs } = await setup();
+        transport.event('account', 'CertificateUntrusted', report());
+        const done = certs.trust();
+        // The reconnect the answer causes finds another certificate on the same host.
+        transport.event('account', 'CertificateUntrusted', report({ sha256: OLD, changed: true, previous_sha256: SHA }));
+        transport.answer('account', 'trust_certificate', { host: 'example.org', sha256: SHA });
+        await done;
+        expect(certs.pending).toMatchObject({ host: 'example.org', sha256: OLD, changed: true });
+        // And one for another host, asked while the first was being answered, is not dropped for it.
+        const again = certs.ignore();
+        transport.event('account', 'CertificateUntrusted', report({ host: 'upload.example.org', source: 'https' }));
+        transport.answer('account', 'ignore_certificate_errors', 1_900_000_000);
+        await again;
+        expect(certs.pending).toMatchObject({ host: 'upload.example.org' });
+    });
+
     it('ignores the host for seven days, and a refusal keeps the question with the backend’s words', async () => {
         const { transport, certs } = await setup();
         transport.event('account', 'CertificateUntrusted', report());
