@@ -726,3 +726,10 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
 DEPLOY.md's "The Tauri desktop shell" section has the details and the state of
 each: the two Linux bundles have been built and the AppImage smoke-tested;
 neither the macOS nor the Windows bundle has been built yet.
+
+## Licence
+
+anotherim-web is MPL-2.0 (`LICENSE`). The backend it embeds, libtacky (the
+nested `tacky/`), is GPL-3.0, so a build that links it (the wasm worker, the
+Tauri shells) is distributed under the GPL-3.0 terms as a whole; MPL-2.0 is
+compatible with that.
