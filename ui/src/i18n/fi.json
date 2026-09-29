@@ -650,6 +650,7 @@
   "Saved": "Tallennettu",
   "Saved messages": "Tallennetut viestit",
   "Saved to your downloads.": "Tallennettu latauksiisi.",
+  "Saved to your downloads. Files of this kind are not opened from the app.": "Tallennettu latauksiisi. Tämän tyyppisiä tiedostoja ei avata sovelluksesta.",
   "Saved to {path}.": "Tallennettu polkuun {path}.",
   "Save…": "Tallenna…",
   "Save… ({what})": "Tallenna… ({what})",

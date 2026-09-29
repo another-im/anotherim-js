@@ -656,6 +656,7 @@
   "Saved": "Сохранено",
   "Saved messages": "Сохранённые сообщения",
   "Saved to your downloads.": "Сохранено в загрузки.",
+  "Saved to your downloads. Files of this kind are not opened from the app.": "Сохранено в загрузки. Файлы такого типа не открываются из приложения.",
   "Saved to {path}.": "Сохранено в {path}.",
   "Save…": "Сохранить…",
   "Save… ({what})": "Сохранить… ({what})",

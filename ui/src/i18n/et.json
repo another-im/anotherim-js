@@ -650,6 +650,7 @@
   "Saved": "Salvestatud",
   "Saved messages": "Salvestatud sõnumid",
   "Saved to your downloads.": "Salvestatud teie allalaadimiste kausta.",
+  "Saved to your downloads. Files of this kind are not opened from the app.": "Salvestatud teie allalaadimiste kausta. Sellist tüüpi faile rakendusest ei avata.",
   "Saved to {path}.": "Salvestatud asukohta {path}.",
   "Save…": "Salvesta…",
   "Save… ({what})": "Salvesta… ({what})",

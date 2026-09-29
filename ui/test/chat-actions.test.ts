@@ -662,6 +662,16 @@ describe('the attachment menu', () => {
         await flush();
         expect(toasts).toEqual(['Could not open the file.']);
 
+        // A kind the shell does not open (a program a sender named, review
+        // 2026-09-29 H3): Tauri rejects with the bare string, and the file
+        // is saved, which is what the reader is told.
+        host.open = async () => {
+            throw 'not opened: invoice.pdf.hta is not a kind of file the shell opens';
+        };
+        items.find((i) => i.label === 'Open')!.run();
+        await flush();
+        expect(toasts.pop()).toBe('Saved to your downloads. Files of this kind are not opened from the app.');
+
         // A browser whose blocker gives no tab is told the same, rather than nothing.
         vi.spyOn(store.backend, 'files', 'get').mockReturnValue(undefined);
         tabs.mockReturnValue(null);

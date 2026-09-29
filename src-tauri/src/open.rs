@@ -15,14 +15,129 @@
 //! writes to. Not a subfolder, not a `..` that walks out, not a relative
 //! name, and never an address -- `https://` and `http://` are `sso_open`'s
 //! and stay there, so the two doors keep their separate, narrow checks.
+//!
+//! And one list of kinds (review 2026-09-29, H3): the bytes are a remote
+//! sender's, and the platform's opener runs what it is given -- an `.hta`,
+//! `.bat` or `.js` on Windows, a `.command` or `.app` on macOS, a
+//! `.desktop` file's `Exec=` on Linux. So "Open" takes only a picture, a
+//! sound, a video or a document a viewer shows (`OPENABLE`, judged by the
+//! last extension, so `invoice.pdf.hta` is an `.hta`); anything else stays
+//! saved and the page says where. Every file `file_save` writes is also
+//! marked as downloaded where the platform has a mark (`mark_downloaded`:
+//! `com.apple.quarantine` on macOS, the `Zone.Identifier` stream on
+//! Windows), so Gatekeeper and SmartScreen treat a file opened later from
+//! the file manager as the download it is.
 
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+/// The error `saved_file` gives for a file of a kind "Open" does not take;
+/// the page tells it from the others by this prefix and says the file was
+/// saved rather than that it could not be opened.
+pub const NOT_OPENED: &str = "not opened";
+
+/// The extensions "Open" hands to the opener: what a viewer shows and does
+/// not run. Office formats that carry macros (`.docm`, `.xlsm`, the old
+/// binary `.doc`/`.xls`/`.ppt`), scripts, installers, archives, web pages
+/// and SVG (script in a browser tab) are left out on purpose.
+const OPENABLE: &[&str] = &[
+    // pictures
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff",
+    // sound
+    "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba",
+    // video
+    "mp4", "m4v", "mov", "webm", "mkv", "ogv",
+    // documents
+    "pdf", "txt", "odt", "ods", "odp", "docx", "xlsx", "pptx", "epub",
+];
+
+/// Whether "Open" takes a file called `name`: its last extension, in any
+/// case, is on `OPENABLE`.
+pub fn openable(name: &str) -> bool {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => OPENABLE.contains(&ext.to_ascii_lowercase().as_str()),
+        _ => false,
+    }
+}
+
+/// Names Windows keeps for devices, whatever the extension (`nul.txt` is
+/// `NUL`).
+const RESERVED: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+    "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// The longest name `clean` returns, in bytes (every one ASCII): well under
+/// the 255 of every file system the shell writes to, with room for the
+/// `-2` `files.rs` adds on a clash.
+const NAME_MAX: usize = 120;
+
+/// A file name a sender chose, made safe to join and to show: no
+/// separators, no dot paths, nothing the shell would trip over, no Windows
+/// device name and no trailing dot, and not longer than `NAME_MAX`, cut
+/// from the stem so the extension -- what `openable` and the opener go by
+/// -- survives.
+pub fn clean(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@') { c } else { '_' })
+        .collect();
+    let trimmed = cleaned.trim_matches('.');
+    let mut out = if trimmed.is_empty() { "file".to_owned() } else { trimmed.to_owned() };
+    let device = out.split('.').next().unwrap_or("").to_ascii_lowercase();
+    if RESERVED.contains(&device.as_str()) {
+        out.insert(0, '_');
+    }
+    if out.len() > NAME_MAX {
+        let ext = match out.rfind('.') {
+            Some(i) if i > 0 && out.len() - i <= 16 => out[i..].to_owned(),
+            _ => String::new(),
+        };
+        out.truncate(NAME_MAX - ext.len());
+        out = format!("{}{ext}", out.trim_end_matches('.'));
+    }
+    out
+}
+
+/// Mark `file` as downloaded from elsewhere, where the platform has such a
+/// mark; best effort, since the mark only adds a warning the file would
+/// otherwise lack (a FAT stick has no alternate streams, for one).
+pub fn mark_downloaded(file: &Path) {
+    mark(file);
+}
+
+#[cfg(target_os = "macos")]
+fn mark(file: &Path) {
+    use std::ffi::{CString, c_char, c_int, c_void};
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn setxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: usize, position: u32, options: c_int) -> c_int;
+    }
+    let Ok(path) = CString::new(file.as_os_str().as_bytes()) else { return };
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // flags;time;agent; -- 0081 is "downloaded, not yet approved".
+    let value = format!("0081;{secs:08x};another.im;");
+    // SAFETY: both strings are NUL-terminated and outlive the call; value/size describe one live buffer.
+    unsafe {
+        setxattr(path.as_ptr(), c"com.apple.quarantine".as_ptr(), value.as_ptr().cast(), value.len(), 0, 0);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn mark(file: &Path) {
+    let mut stream = file.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    // Zone 3 is the Internet zone: SmartScreen and Office's Protected View.
+    let _ = std::fs::write(PathBuf::from(stream), b"[ZoneTransfer]\r\nZoneId=3\r\n");
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn mark(_file: &Path) {}
+
 /// `path` as a file the shell may open: an absolute path whose parent is
-/// `downloads` exactly, whose last component is a plain file name, and which
-/// is a regular file on disk.
+/// `downloads` exactly, whose last component is a plain file name of a kind
+/// on `OPENABLE`, and which is a regular file on disk.
 pub fn saved_file(path: &str, downloads: &Path) -> Result<PathBuf, String> {
     let p = Path::new(path);
     if !p.is_absolute() {
@@ -30,12 +145,15 @@ pub fn saved_file(path: &str, downloads: &Path) -> Result<PathBuf, String> {
     }
     // `Path::parent` of "…/downloads/.." is "…/downloads", so the last
     // component is checked on its own: it must be a name, not a walk.
-    match p.components().next_back() {
-        Some(Component::Normal(_)) => {}
+    let name = match p.components().next_back() {
+        Some(Component::Normal(name)) => name.to_string_lossy().into_owned(),
         _ => return Err("not a file name".into()),
-    }
+    };
     if p.parent() != Some(downloads) {
         return Err("not a file the shell saved".into());
+    }
+    if !openable(&name) {
+        return Err(format!("{NOT_OPENED}: {name} is not a kind of file the shell opens"));
     }
     let meta = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
     if !meta.is_file() {
@@ -115,6 +233,46 @@ mod tests {
         assert!(saved_file("", &dir).is_err());
         assert!(saved_file(dir.join("gone.pdf").to_str().unwrap(), &dir).is_err());
         let _ = file;
+    }
+
+    #[test]
+    fn a_program_a_sender_named_is_never_handed_to_the_opener() {
+        let (dir, _) = downloads();
+        for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            let err = saved_file(file.to_str().unwrap(), &dir).unwrap_err();
+            assert!(err.starts_with(NOT_OPENED), "{name}: {err}");
+        }
+        for name in ["photo.JPG", "voice.opus", "clip.mp4", "report.pdf", "notes.txt"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            assert!(saved_file(file.to_str().unwrap(), &dir).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_senders_file_name_is_cleaned_to_a_plain_short_name() {
+        assert_eq!(clean("../../etc/passwd"), "_.._etc_passwd");
+        assert_eq!(clean("..."), "file");
+        assert_eq!(clean("a b\\c.pdf"), "a_b_c.pdf");
+        assert_eq!(clean("report.pdf."), "report.pdf");
+        assert_eq!(clean("NUL.txt"), "_NUL.txt");
+        assert_eq!(clean("com1"), "_com1");
+        assert_eq!(clean("console.txt"), "console.txt");
+        let long = clean(&format!("{}.pdf", "x".repeat(500)));
+        assert_eq!(long.len(), NAME_MAX);
+        assert!(long.ends_with("x.pdf"), "{long}");
+        assert!(clean(&"y".repeat(500)).len() <= NAME_MAX);
+    }
+
+    #[test]
+    fn marking_a_file_as_downloaded_leaves_its_bytes_alone() {
+        let (dir, file) = downloads();
+        let _ = dir;
+        mark_downloaded(&file);
+        mark_downloaded(Path::new("/nonexistent/anotherim-open-test"));
+        assert_eq!(std::fs::read(&file).unwrap(), b"%PDF");
     }
 
     #[test]

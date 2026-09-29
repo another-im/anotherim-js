@@ -36,16 +36,7 @@ fn body(req: &Request<'_>) -> Vec<u8> {
     }
 }
 
-/// A file name the page chose, made safe to join: no separators, no dot
-/// paths, nothing the shell would trip over.
-fn clean(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@') { c } else { '_' })
-        .collect();
-    let trimmed = cleaned.trim_matches('.');
-    if trimmed.is_empty() { "file".to_owned() } else { trimmed.to_owned() }
-}
+use crate::open::clean;
 
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(XFER);
@@ -115,6 +106,7 @@ pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String>
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = fresh(&dir, &name);
     std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::open::mark_downloaded(&path);
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -122,7 +114,8 @@ pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String>
 /// page's "Open": a webview gives it no tab to show a blob in). Only a file
 /// directly in the downloads folder is opened -- the check is `open.rs`'s,
 /// tested alone -- so the page cannot make the shell open anything it did
-/// not save itself.
+/// not save itself, and only one of the kinds a viewer shows: the bytes
+/// are a sender's, and a program among them is left saved, not run.
 #[tauri::command]
 pub fn file_open(app: AppHandle, path: String) -> Result<(), String> {
     let file = crate::open::saved_file(&path, &downloads_dir(&app)?)?;
