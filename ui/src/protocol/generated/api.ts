@@ -60,7 +60,6 @@ export interface AdhocStageMedia {
 
 /** One file a message carries. Other fields may arrive, as strings. */
 export interface Attachment {
-    document?: string;
     downloaded?: boolean;
     /** A note's length, in milliseconds. */
     duration?: number;
@@ -81,9 +80,7 @@ export interface Attachment {
     /** On the sender's row: the full JID the file went to. */
     p2p_to?: string;
     path: string;
-    serial?: number;
     size: number;
-    summary?: string;
     /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`. */
     thumb: string;
     thumb_height: number;
@@ -92,8 +89,6 @@ export interface Attachment {
     thumbpath?: string;
     type: string;
     url: string;
-    /** XEP-0491 (WEBXDC.md §2): the WebXDC instance this attachment is, i.e. the message's `<thread/>`; '' or absent for any other file. */
-    webxdc?: string;
 }
 
 /** An audio device. Other fields may arrive, as strings. */
@@ -145,25 +140,6 @@ export interface BackupSummary {
     entries?: BackupEntry[];
 }
 
-/** Wallet balances. Other fields may arrive, as strings. */
-export interface Balance {
-    lightning?: BalanceLightning;
-    mweb?: BalanceOnchain;
-    onchain?: BalanceOnchain;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface BalanceLightning {
-    available?: number;
-    msat?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface BalanceOnchain {
-    confirmed?: number;
-    unconfirmed?: number;
-}
-
 /** One bookmark. Other fields may arrive, as strings. */
 export interface Bookmark {
     autojoin: boolean;
@@ -204,20 +180,6 @@ export interface CapsSoftwareVersionReply {
     error?: boolean;
 }
 
-/** A MUC3 channel's registry entry. Other fields may arrive, as strings. */
-export interface Channel {
-    encrypted?: boolean;
-    history?: boolean;
-    members?: number;
-    open?: boolean;
-    password_protected?: boolean;
-    seq?: number;
-    voice_count?: number;
-}
-
-/** A MUC3 channel member. Other fields may arrive, as strings. */
-export type ChannelMember = Dict;
-
 /** One chat list row. Other fields may arrive, as strings. */
 export interface ChatEntry {
     acc?: string;
@@ -234,7 +196,7 @@ export interface ChatEntry {
     groupchat: boolean;
     groups: string[];
     jid: Jid;
-    /** What kind of conversation the row is (MUC3.md §2): `muc3` for a persistent channel, `muc` for a XEP-0045 room, `chat` for anyone else. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` for an OTR secret chat, `chat` for anyone else. */
     kind?: string;
     last_activity: TimestampUs;
     /** The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history. */
@@ -258,9 +220,6 @@ export interface ChatEntry {
     subscription?: string;
     unread: number;
     unread_mentions: number;
-    /** Voice (GROUPCALLS.md §2.3): a channel's `muc3#voice` kind (`text` by default, `voice` for a voice channel) and how many are in its voice session right now; absent from a backend without the module. */
-    voice?: string;
-    voice_count?: number;
 }
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -375,19 +334,6 @@ export interface GotoResult {
     messages: Message[];
 }
 
-/** A group call participant. Other fields may arrive, as strings. */
-export interface GroupcallParticipant {
-    video?: boolean;
-}
-
-/** A room's live group call. Other fields may arrive, as strings. */
-export interface GroupcallSession {
-    muted?: boolean;
-    participants?: number;
-    started_ts?: number;
-    video?: boolean;
-}
-
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export interface HttpRequestReply {
     body?: string;
@@ -452,7 +398,7 @@ export interface Message {
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
     nick?: string;
-    /** XEP-0421 occupant id -- in a MUC3 channel the sender's PID (MUC3.md §2), the stable key a nick change does not move. */
+    /** XEP-0421 occupant id, the stable key a nick change does not move. */
     occupant_id?: string;
     origin_id?: string;
     own_id?: string;
@@ -549,43 +495,6 @@ export interface OmemoTrust {
     label?: string;
     new_fingerprint?: string;
     trust?: string;
-}
-
-/** A payment request. Other fields may arrive, as strings. */
-export interface PayInvoice {
-    amount?: number;
-    amount_msat?: number;
-    options?: PayOption[];
-    received?: number;
-    retry_after?: number;
-}
-
-/** One way to pay. Other fields may arrive, as strings. */
-export interface PayOption {
-    amount?: number;
-    amount_msat?: number;
-    comment_allowed?: number;
-    expired?: boolean;
-    expires?: number;
-    max_msat?: number;
-    min_msat?: number;
-    timestamp?: TimestampUs;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface PaymentMethodsReply {
-    options?: PayOption[];
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface PaymentReceiptsReply {
-    amount?: number;
-    at?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface PaymentSendReply {
-    option?: PayOption;
 }
 
 /** A resource's presence. Other fields may arrive, as strings. */
@@ -698,21 +607,6 @@ export interface ThreadRow {
     thread: string;
 }
 
-/** A wallet transaction. Other fields may arrive, as strings. */
-export interface Tx {
-    addresses?: string[];
-    amount?: number;
-    amount_msat?: number;
-    chain_fee?: number;
-    confirmations?: number;
-    fee?: number;
-    fee_msat?: number;
-    height?: number;
-    output_ids?: string[];
-    timestamp?: TimestampUs;
-    verified?: boolean;
-}
-
 /** An HTTP upload slot and whether to encrypt into it. Other fields may arrive, as strings. */
 export interface UploadSlot {
     encrypt: boolean;
@@ -727,150 +621,6 @@ export interface UploadSlot {
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export interface VcardGetReply {
     fetched?: boolean;
-}
-
-/** Someone in a voice channel's session. Other fields may arrive, as strings. */
-export interface VoiceParticipant {
-    contents?: string[];
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletEstimateReply {
-    amount?: number;
-    change?: number;
-    fee?: number;
-    fee_rate?: number;
-    vsize?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletFeesReply {
-    fast?: number;
-    normal?: number;
-    relay?: number;
-    slow?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletHistoryReply {
-    items?: Tx[];
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnDecodeReply {
-    amount_msat?: number;
-    expired?: boolean;
-    expires?: number;
-    timestamp?: TimestampUs;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnInvoiceReply {
-    expires?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnLookupReply {
-    amount_msat?: number;
-    settled_at?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnPayReply {
-    amount_msat?: number;
-    fee_msat?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnResolveReply {
-    comment_allowed?: number;
-    max_msat?: number;
-    min_msat?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletLnStatusReply {
-    balance_msat?: number;
-    connected?: boolean;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebCoinsReply {
-    coins?: WalletMwebCoinsReplyCoins[];
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebCoinsReplyCoins {
-    amount?: number;
-    height?: number;
-    spent?: boolean;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebPeginReply {
-    chain_fee?: number;
-    fee?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebReceiveReply {
-    amount?: number;
-    index?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebSendReply {
-    amount?: number;
-    chain_fee?: number;
-    fee?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletMwebStatusReply {
-    enabled?: boolean;
-    height?: number;
-    peers?: number;
-    synced?: boolean;
-    utxos?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletStatusReply {
-    available?: boolean;
-    has_seed?: boolean;
-    height?: number;
-    mweb?: boolean;
-    synced?: boolean;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WalletVerifyReply {
-    amount?: number;
-    settled_at?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WebxdcExtractReply {
-    files?: string[];
-    has_index?: boolean;
-    size?: number;
-}
-
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface WebxdcSelfReply {
-    stable?: boolean;
-}
-
-/** A WebXDC instance's state. Other fields may arrive, as strings. */
-export interface WebxdcState {
-    max_serial?: number;
-}
-
-/** A WebXDC state update. Other fields may arrive, as strings. */
-export interface WebxdcUpdate {
-    is_own?: boolean;
-    serial?: number;
-    timestamp?: TimestampUs;
 }
 
 // -- arguments ------------------------------------------------------------
@@ -1580,7 +1330,7 @@ export type EnginePasswordArgs = {
 export type EngineRegisterArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret the step needs (a PIN, an SMP answer or a wallet secret). */
+    /** The secret the step needs (a PIN or an SMP answer). */
     secret: string;
 };
 
@@ -1597,7 +1347,7 @@ export type EngineStatusArgs = {
 export type EngineUnlockArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The secret the step needs (a PIN, an SMP answer or a wallet secret). */
+    /** The secret the step needs (a PIN or an SMP answer). */
     secret: string;
 };
 
@@ -1770,52 +1520,6 @@ export type GatewayResolveArgs = {
     acc: Jid;
     /** An address as the user typed it. */
     address: string;
-};
-
-export type GroupcallJoinArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** Whether video is on (0 or 1). */
-    video?: boolean | 0 | 1;
-};
-
-export type GroupcallLeaveArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type GroupcallListArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type GroupcallParticipantsArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type GroupcallSetMutedArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The room's JID. */
-    jid: Jid;
-    /** Muted (1) or not (0). */
-    value: boolean | 0 | 1;
-};
-
-export type GroupcallSetVideoArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The room's JID. */
-    jid: Jid;
-    /** Camera on (1) or off (0). */
-    value: boolean | 0 | 1;
 };
 
 export type HttpRequestArgs = {
@@ -2112,7 +1816,7 @@ export type MessageMediaArgs = {
     before?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
-    /** image, video, audio, file, webxdc, link, or media for image or video. */
+    /** image, video, audio, file, link, or media for image or video. */
     kind: string;
     /** The most rows. */
     limit?: number;
@@ -2299,8 +2003,6 @@ export type MessageSendFileArgs = {
     'thumb-width'?: number;
     /** An already uploaded file's URL, in place of -path. */
     url?: string;
-    /** The instance id when the file is a WebXDC app. */
-    webxdc?: string;
 };
 
 export type MessageThreadIdArgs = {
@@ -2632,161 +2334,6 @@ export type MucSubjectArgs = {
     jid: Jid;
 };
 
-export type Muc3AffiliationArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** Seconds until it lapses. */
-    expires?: number;
-    /** The channel's JID. */
-    jid: Jid;
-    /** A reason. */
-    reason?: string;
-    /** A bare JID, or a member id (`id:PID`). */
-    target: string;
-    /** The affiliation. */
-    value: string;
-};
-
-export type Muc3ChannelsArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type Muc3ConfigGetArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3ConfigSetArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The filled configuration form. */
-    form?: Dict;
-    /** The channel's JID. */
-    jid: Jid;
-    /** The voice channel kind to set, in place of a form. */
-    voice?: string;
-};
-
-export type Muc3InfoArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3InviteArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** A human-readable reason, sent along or shown. */
-    reason?: string;
-    /** A bare JID. */
-    to: Jid;
-};
-
-export type Muc3IsChannelArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3JoinArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** none or semi, when creating. */
-    anonymity?: string;
-    /** The channel's JID. */
-    jid: Jid;
-    /** The channel's lifetime, when creating. */
-    lifetime?: string;
-    /** Our nick. */
-    nick?: string;
-    /** The password. */
-    password?: string;
-};
-
-export type Muc3LeaveArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3MembersArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3NickArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** A nickname. */
-    nick: string;
-};
-
-export type Muc3ProbeArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3RefreshInfoArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3RefreshMembersArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type Muc3RoleArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** Seconds until it lapses. */
-    expires?: number;
-    /** The channel's JID. */
-    jid: Jid;
-    /** A reason. */
-    reason?: string;
-    /** A bare JID, or a member id (`id:PID`). */
-    target: string;
-    /** The role. */
-    value: string;
-};
-
-export type Muc3SubjectArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** The subject text. */
-    subject: string;
-};
-
-export type Muc3WhoisArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The id of the item the call is about. */
-    id: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
 export type NickFetchArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3000,7 +2547,7 @@ export type OtrSmpAnswerArgs = {
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
-    /** The secret the step needs (a PIN, an SMP answer or a wallet secret). */
+    /** The secret the step needs (a PIN or an SMP answer). */
     secret: string;
 };
 
@@ -3011,7 +2558,7 @@ export type OtrSmpStartArgs = {
     jid: Jid;
     /** The question shown to the peer. */
     question?: string;
-    /** The secret the step needs (a PIN, an SMP answer or a wallet secret). */
+    /** The secret the step needs (a PIN or an SMP answer). */
     secret: string;
 };
 
@@ -3036,103 +2583,6 @@ export type OtrVerifyArgs = {
     jid: Jid;
     /** 1 verified, 0 back to untrusted. */
     value: boolean | 0 | 1;
-};
-
-export type PaymentDismissArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The session id. */
-    session: string;
-};
-
-export type PaymentListArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type PaymentMethodsArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type PaymentPayArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** An amount in the smallest unit. */
-    amount?: number;
-    /** An amount in millisatoshi. */
-    amount_msat?: string;
-    /** A comment sent with the payment. */
-    comment?: string;
-    /** Must be 1: the user confirmed a spend. */
-    confirmed: boolean | 0 | 1;
-    /** The session id. */
-    session: string;
-    /** An xmpp: URI. */
-    uri: string;
-};
-
-export type PaymentPublishArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The access mode. */
-    access?: string;
-    /** Whether to enable it (0 or 1). */
-    enable?: boolean | 0 | 1;
-};
-
-export type PaymentReceiptsArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The most rows to return. */
-    limit?: number;
-};
-
-export type PaymentRequestInvoiceArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** An amount in the smallest unit. */
-    amount?: number;
-    /** LTC or BTC. */
-    currency: string;
-    /** A memo. */
-    memo?: string;
-    /** The service's JID. */
-    service: Jid;
-    /** The target's bare JID. */
-    target?: Jid;
-    /** The JID the call is addressed to. */
-    to: Jid;
-};
-
-export type PaymentRetryArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The payment proof. */
-    proof: string;
-    /** What kind of proof it is. */
-    proof_type: string;
-    /** The session id. */
-    session: string;
-    /** An xmpp: URI. */
-    uri?: string;
-};
-
-export type PaymentSendArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** An amount in the smallest unit. */
-    amount: number;
-    /** Must be 1: the user confirmed a spend. */
-    confirmed: boolean | 0 | 1;
-    /** LTC or BTC. */
-    currency: string;
-    /** A memo. */
-    memo?: string;
-    /** The JID the call is addressed to. */
-    to: Jid;
 };
 
 export type PresenceGetArgs = {
@@ -3558,210 +3008,6 @@ export type VideoSetPreferredCameraArgs = {
     id: string;
 };
 
-export type WalletBalanceArgs = Record<string, never>;
-
-export type WalletCreateArgs = {
-    /** How many recovery words. */
-    words?: string;
-};
-
-export type WalletEstimateArgs = {
-    /** An address as the user typed it. */
-    address: string;
-    /** An amount in the smallest unit. */
-    amount: number;
-    /** A fee rate, per virtual byte. */
-    fee_rate?: string;
-    /** 1 takes the fee out of the amount. */
-    subtract_fee?: string;
-};
-
-export type WalletFeesArgs = Record<string, never>;
-
-export type WalletHistoryArgs = {
-    /** The most rows to return. */
-    limit?: number;
-};
-
-export type WalletLnConfigureArgs = Record<string, never>;
-
-export type WalletLnDecodeArgs = {
-    /** A BOLT11 invoice. */
-    bolt11?: string;
-};
-
-export type WalletLnInvoiceArgs = Record<string, never>;
-
-export type WalletLnLookupArgs = {
-    /** A payment hash. */
-    payment_hash?: string;
-};
-
-export type WalletLnPayArgs = Record<string, never>;
-
-export type WalletLnResolveArgs = {
-    /** An address as the user typed it. */
-    address?: string;
-};
-
-export type WalletLnStatusArgs = Record<string, never>;
-
-export type WalletLockArgs = Record<string, never>;
-
-export type WalletMnemonicArgs = Record<string, never>;
-
-export type WalletMwebCoinsArgs = Record<string, never>;
-
-export type WalletMwebEnableArgs = {
-    /** On (1) or off (0). */
-    on?: boolean | 0 | 1;
-};
-
-export type WalletMwebPeginArgs = Record<string, never>;
-
-export type WalletMwebReceiveArgs = Record<string, never>;
-
-export type WalletMwebSendArgs = Record<string, never>;
-
-export type WalletMwebStatusArgs = Record<string, never>;
-
-export type WalletReceiveArgs = {
-    /** An amount in the smallest unit. */
-    amount?: number;
-    /** 1 for an address never shown before. */
-    fresh?: string;
-    /** Which kind, as the method lists them. */
-    kind?: string;
-    /** A label shown to the user. */
-    label?: string;
-};
-
-export type WalletRemoveArgs = Record<string, never>;
-
-export type WalletRestoreArgs = {
-    /** The recovery words. */
-    mnemonic: string;
-    /** The storage passphrase. */
-    passphrase?: string;
-};
-
-export type WalletSendArgs = {
-    /** Where to send. */
-    address: string;
-    /** The amount in the smallest unit. */
-    amount?: number;
-    /** Must be 1: the user confirmed the spend. */
-    confirmed: boolean | 0 | 1;
-    /** A fee rate to use. */
-    fee_rate?: number;
-    /** A memo. */
-    memo?: string;
-};
-
-export type WalletStatusArgs = Record<string, never>;
-
-export type WalletTxArgs = {
-    /** A transaction id. */
-    txid?: string;
-};
-
-export type WalletUnlockArgs = Record<string, never>;
-
-export type WalletValidateArgs = {
-    /** The text. */
-    text: string;
-};
-
-export type WalletVerifyArgs = {
-    /** An amount in the smallest unit. */
-    amount?: number;
-    /** The payment proof. */
-    proof: string;
-    /** What kind of proof it is. */
-    proof_type: string;
-    /** An xmpp: URI. */
-    uri: string;
-};
-
-export type WalletXpubArgs = Record<string, never>;
-
-export type WebxdcExtractArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** Where to unpack it. */
-    dir?: string;
-    /** The archive on disk. */
-    path?: string;
-    /** The archive's URL. */
-    url?: string;
-};
-
-export type WebxdcInfoArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The archive on disk. */
-    path?: string;
-    /** The archive's URL, when it was downloaded. */
-    url?: string;
-};
-
-export type WebxdcReadArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The file inside the archive. */
-    name: string;
-    /** The archive on disk. */
-    path?: string;
-    /** The archive's URL. */
-    url?: string;
-};
-
-export type WebxdcSelfArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat's JID. */
-    chat: Jid;
-};
-
-export type WebxdcSendArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat's JID. */
-    chat: Jid;
-    /** The document name the update sets. */
-    document?: string;
-    /** The update's info line. */
-    info?: string;
-    /** The app instance. */
-    instance: string;
-    /** The update's JSON payload, as text. */
-    payload: string;
-    /** The summary the update sets. */
-    summary?: string;
-};
-
-export type WebxdcStateArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat's JID. */
-    chat: Jid;
-    /** The app instance. */
-    instance: string;
-};
-
-export type WebxdcUpdatesArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat's JID. */
-    chat: Jid;
-    /** The app instance. */
-    instance: string;
-    /** The most updates. */
-    limit?: number;
-    /** Updates after this serial. */
-    since?: number;
-};
-
 // -- events ---------------------------------------------------------------
 
 /** An account was added, or is known at start. */
@@ -4182,87 +3428,6 @@ export type FileUpdateEvent = {
     url?: string;
 };
 
-/** A group call failed. */
-export type GroupcallFailedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    reason?: string;
-};
-
-/** The participants changed. */
-export type GroupcallParticipantsEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    participants?: GroupcallParticipant[];
-};
-
-/** A participant's security level. */
-export type GroupcallSecurityEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    level?: string;
-    participant?: string;
-};
-
-/** A room's group call started, changed or ended. */
-export type GroupcallSessionEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    by?: string;
-    jid?: Jid;
-    participants?: number;
-    state?: string;
-};
-
-/** Video was capped. */
-export type GroupcallVideoCappedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    reason?: string;
-};
-
-/** A participant's video ended. */
-export type GroupcallVideoEndedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    participant?: string;
-};
-
-/** The local preview started. */
-export type GroupcallVideoPreviewEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    direction?: string;
-    jid?: Jid;
-    stream?: string;
-};
-
-/** A participant's video started. */
-export type GroupcallVideoTrackEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    direction?: string;
-    jid?: Jid;
-    mid?: string;
-    participant?: string;
-    sid?: string;
-    stream?: string;
-};
-
-/** Something about a group call the user should know. */
-export type GroupcallWarningEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    participant?: string;
-    reason?: string;
-};
-
 /** An archive query finished. */
 export type MamQueryEndEvent = {
     /** The account the event is about. */
@@ -4563,87 +3728,6 @@ export type MucVoiceRequestEvent = {
     nick?: string;
 };
 
-/** A channel error. */
-export type Muc3ErrorEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    condition?: string;
-    jid?: Jid;
-    text?: string;
-};
-
-/** A channel event (moderation, membership). */
-export type Muc3EventEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    actor?: string;
-    body?: string;
-    /** Seconds until a role or affiliation lapses; untyped in tackyd-json, so a string. */
-    expires?: string;
-    jid?: Jid;
-    kind?: string;
-    reason?: string;
-    seq?: number;
-    target?: Jid;
-    target_jid?: string;
-    value?: string;
-};
-
-/** A channel's info changed. */
-export type Muc3InfoEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    encrypted?: boolean;
-    history?: boolean;
-    jid?: Jid;
-    members?: number;
-    open?: boolean;
-    password_protected?: boolean;
-    seq?: number;
-    voice_count?: number;
-};
-
-/** An invitation to a channel. */
-export type Muc3InviteEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    from?: Jid;
-    get?: string;
-    jid?: Jid;
-    name?: string;
-    reason?: string;
-};
-
-/** We joined a channel. */
-export type Muc3JoinedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    seq?: number;
-};
-
-/** We left a channel. */
-export type Muc3LeftEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-};
-
-/** A channel's members changed. */
-export type Muc3MembersEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-};
-
-/** A channel's subject changed. */
-export type Muc3SubjectEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    subject?: string;
-};
-
 /** A nick changed. */
 export type NickChangedEvent = {
     /** The account the event is about. */
@@ -4766,59 +3850,6 @@ export type OtrStateEvent = {
     trust?: string;
 };
 
-/** A payment arrived. */
-export type PaymentIncomingEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    amount?: number;
-    currency?: string;
-    jid?: Jid;
-    proof?: string;
-    proof_type?: string;
-    published?: boolean;
-    session?: string;
-    state?: string;
-};
-
-/** A contact's payment methods. */
-export type PaymentMethodsEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    options?: PayOption[];
-};
-
-/** A request was paid. */
-export type PaymentPaidEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    proof?: string;
-    proof_type?: string;
-    session?: string;
-};
-
-/** A receipt. */
-export type PaymentReceiptEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    direction?: string;
-    jid?: Jid;
-    reference?: string;
-    session?: string;
-    settled?: string;
-};
-
-/** A payment is asked of us. */
-export type PaymentRequiredEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    amount?: number;
-    amount_msat?: number;
-    options?: PayOption[];
-    received?: number;
-    retry_after?: number;
-};
-
 /** A contact's presence changed. */
 export type PresenceChangedEvent = {
     /** The account the event is about. */
@@ -4917,60 +3948,6 @@ export type VideoPreferredCameraEvent = {
     id?: string;
 };
 
-/** A receive address was used. */
-export type WalletAddressUsedEvent = {
-    index?: number;
-};
-
-/** The balance changed. */
-export type WalletBalanceEvent = {
-    lightning?: BalanceLightning;
-    mweb?: BalanceOnchain;
-    onchain?: BalanceOnchain;
-};
-
-/** A Lightning invoice was paid. */
-export type WalletLnPaidEvent = {
-    amount_msat?: number;
-    settled_at?: number;
-};
-
-/** The Lightning node's state. */
-export type WalletLnStateEvent = {
-    balance_msat?: number;
-    connected?: boolean;
-};
-
-/** MWEB sync progress. */
-export type WalletMwebSyncEvent = {
-    height?: number;
-    peers?: number;
-    synced?: boolean;
-};
-
-/** Chain sync progress. */
-export type WalletSyncEvent = {
-    height?: number;
-    synced?: boolean;
-};
-
-/** A transaction. */
-export type WalletTxEvent = {
-    tx?: Tx;
-};
-
-/** A WebXDC state update arrived. */
-export type WebxdcUpdateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    document?: string;
-    instance?: string;
-    jid?: Jid;
-    max_serial?: number;
-    summary?: string;
-    update?: WebxdcUpdate;
-};
-
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
 export interface TackyEvents {
     'account.Added': AccountAddedEvent;
@@ -5026,15 +4003,6 @@ export interface TackyEvents {
     'file.Transfer': FileTransferEvent;
     'file.TransferCancel': FileTransferCancelEvent;
     'file.Update': FileUpdateEvent;
-    'groupcall.Failed': GroupcallFailedEvent;
-    'groupcall.Participants': GroupcallParticipantsEvent;
-    'groupcall.Security': GroupcallSecurityEvent;
-    'groupcall.Session': GroupcallSessionEvent;
-    'groupcall.VideoCapped': GroupcallVideoCappedEvent;
-    'groupcall.VideoEnded': GroupcallVideoEndedEvent;
-    'groupcall.VideoPreview': GroupcallVideoPreviewEvent;
-    'groupcall.VideoTrack': GroupcallVideoTrackEvent;
-    'groupcall.Warning': GroupcallWarningEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'matrix.Gateway': MatrixGatewayEvent;
     'media.HostCommand': MediaHostCommandEvent;
@@ -5069,14 +4037,6 @@ export interface TackyEvents {
     'muc.Subject': MucSubjectEvent;
     'muc.Unavailable': MucUnavailableEvent;
     'muc.VoiceRequest': MucVoiceRequestEvent;
-    'muc3.Error': Muc3ErrorEvent;
-    'muc3.Event': Muc3EventEvent;
-    'muc3.Info': Muc3InfoEvent;
-    'muc3.Invite': Muc3InviteEvent;
-    'muc3.Joined': Muc3JoinedEvent;
-    'muc3.Left': Muc3LeftEvent;
-    'muc3.Members': Muc3MembersEvent;
-    'muc3.Subject': Muc3SubjectEvent;
     'nick.Changed': NickChangedEvent;
     'notify.Notify': NotifyNotifyEvent;
     'notify.Settings': NotifySettingsEvent;
@@ -5091,11 +4051,6 @@ export interface TackyEvents {
     'otr.SmpRequest': OtrSmpRequestEvent;
     'otr.SmpResult': OtrSmpResultEvent;
     'otr.State': OtrStateEvent;
-    'payment.Incoming': PaymentIncomingEvent;
-    'payment.Methods': PaymentMethodsEvent;
-    'payment.Paid': PaymentPaidEvent;
-    'payment.Receipt': PaymentReceiptEvent;
-    'payment.Required': PaymentRequiredEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
     'roster.Changed': RosterChangedEvent;
@@ -5111,14 +4066,6 @@ export interface TackyEvents {
     'storage.Unlocked': StorageUnlockedEvent;
     'vcard.Update': VcardUpdateEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
-    'wallet.AddressUsed': WalletAddressUsedEvent;
-    'wallet.Balance': WalletBalanceEvent;
-    'wallet.LnPaid': WalletLnPaidEvent;
-    'wallet.LnState': WalletLnStateEvent;
-    'wallet.MwebSync': WalletMwebSyncEvent;
-    'wallet.Sync': WalletSyncEvent;
-    'wallet.Tx': WalletTxEvent;
-    'webxdc.Update': WebxdcUpdateEvent;
 }
 
 // -- methods --------------------------------------------------------------
@@ -5849,45 +4796,6 @@ export class GatewayWire {
     }
 }
 
-/** Group calls in a room (MUC3 voice channels and room sessions). */
-export class GroupcallWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Start or join a room's group call. */
-    join<T = string>(args: GroupcallJoinArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'join', args);
-    }
-
-    /** Leave a room's group call. */
-    leave<T = string>(args: GroupcallLeaveArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'leave', args);
-    }
-
-    /** The rooms with a live group call. */
-    list<T = GroupcallSession[]>(args: GroupcallListArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'list', args);
-    }
-
-    /** The participants of a room's group call. */
-    participants<T = GroupcallParticipant[]>(args: GroupcallParticipantsArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'participants', args);
-    }
-
-    /** Mute or unmute our microphone in a group call. */
-    setMuted<T = string>(args: GroupcallSetMutedArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'setMuted', args);
-    }
-
-    /** Turn our camera on or off in a group call. */
-    setVideo<T = string>(args: GroupcallSetVideoArgs): Promise<T> {
-        return this.#backend.request<T>('groupcall', 'setVideo', args);
-    }
-}
-
 /** Small HTTP exchanges a host asks Tacky to make, over its own client (TRANSFER.md §8). */
 export class HttpWire {
     readonly #backend: WireBackend;
@@ -6391,100 +5299,6 @@ export class MucWire {
     }
 }
 
-/** MUC3 channels (MUC3.md): join, members, roles, configuration and voice sessions. */
-export class Muc3Wire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Set a member's affiliation, for -expires seconds or for good. */
-    affiliation<T = string>(args: Muc3AffiliationArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'affiliation', args);
-    }
-
-    /** The registered channel JIDs. */
-    channels<T = string[]>(args: Muc3ChannelsArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'channels', args);
-    }
-
-    /** The channel's configuration form (the XEP-0045 owner form). */
-    configGet<T = DataForm>(args: Muc3ConfigGetArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'configGet', args);
-    }
-
-    /** Submit the channel's configuration, or set its voice kind. */
-    configSet<T = string>(args: Muc3ConfigSetArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'configSet', args);
-    }
-
-    /** The channel's registry entry. Tcl: the `channelInfo` method (snit keeps `info` for itself). */
-    info<T = Channel>(args: Muc3InfoArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'info', args);
-    }
-
-    /** Invite a contact to a channel. */
-    invite<T = string>(args: Muc3InviteArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'invite', args);
-    }
-
-    /** Whether a JID is a registered MUC3 channel. */
-    isChannel<T = boolean>(args: Muc3IsChannelArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'isChannel', args);
-    }
-
-    /** Join a channel. */
-    join<T = string>(args: Muc3JoinArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'join', args);
-    }
-
-    /** Leave a channel and forget it. */
-    leave<T = string>(args: Muc3LeaveArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'leave', args);
-    }
-
-    /** The channel's members from the registry. */
-    members<T = ChannelMember[]>(args: Muc3MembersArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'members', args);
-    }
-
-    /** Change our nickname in a channel. */
-    nick<T = string>(args: Muc3NickArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'nick', args);
-    }
-
-    /** Whether a room or service speaks MUC3. */
-    probe<T = boolean>(args: Muc3ProbeArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'probe', args);
-    }
-
-    /** Fetch the channel's disco#info again; emits <Info>. */
-    refreshInfo<T = string>(args: Muc3RefreshInfoArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'refreshInfo', args);
-    }
-
-    /** Fetch the channel's members again; emits <Members>. */
-    refreshMembers<T = string>(args: Muc3RefreshMembersArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'refreshMembers', args);
-    }
-
-    /** Set a member's role, for -expires seconds or for good. */
-    role<T = string>(args: Muc3RoleArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'role', args);
-    }
-
-    /** Set the channel's subject. */
-    subject<T = string>(args: Muc3SubjectArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'subject', args);
-    }
-
-    /** The real JID behind a channel member's id, where the channel shows it. */
-    whois<T = Dict>(args: Muc3WhoisArgs): Promise<T> {
-        return this.#backend.request<T>('muc3', 'whois', args);
-    }
-}
-
 /** XEP-0172 nicknames: ours and the cache of everyone else's. */
 export class NickWire {
     readonly #backend: WireBackend;
@@ -6683,60 +5497,6 @@ export class OtrWire {
     /** Mark the peer's fingerprint verified (1) or not (0). */
     verify<T = string>(args: OtrVerifyArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'verify', args);
-    }
-}
-
-/** Payment requests and receipts between contacts (the wallet's messaging side). */
-export class PaymentWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Dismiss a pending payment request. */
-    dismiss<T = Dict>(args: PaymentDismissArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'dismiss', args);
-    }
-
-    /** The pending payment requests. */
-    list<T = PayInvoice[]>(args: PaymentListArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'list', args);
-    }
-
-    /** A contact's payment methods, from their PEP. */
-    methods<T = PaymentMethodsReply>(args: PaymentMethodsArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'methods', args);
-    }
-
-    /** Pay a pending request. */
-    pay<T = Dict>(args: PaymentPayArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'pay', args);
-    }
-
-    /** Publish or withdraw our own payment methods. */
-    publish<T = Dict>(args: PaymentPublishArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'publish', args);
-    }
-
-    /** Our payment receipts, newest first. */
-    receipts<T = PaymentReceiptsReply[]>(args: PaymentReceiptsArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'receipts', args);
-    }
-
-    /** Ask a contact's service for an invoice. */
-    requestInvoice<T = PayInvoice>(args: PaymentRequestInvoiceArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'requestInvoice', args);
-    }
-
-    /** Send a payment's proof again. */
-    retry<T = Dict>(args: PaymentRetryArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'retry', args);
-    }
-
-    /** Send a payment to a contact. */
-    send<T = PaymentSendReply>(args: PaymentSendArgs): Promise<T> {
-        return this.#backend.request<T>('payment', 'send', args);
     }
 }
 
@@ -7157,209 +5917,6 @@ export class VideoWire {
     /** Persist the preferred camera and move every live video call to it. */
     setPreferredCamera<T = string>(args: VideoSetPreferredCameraArgs): Promise<T> {
         return this.#backend.request<T>('video', 'setPreferredCamera', args);
-    }
-}
-
-/** The wallet engine (WALLET.md): on-chain, Lightning and MWEB; every method but `status` needs the engine. */
-export class WalletWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** The wallet's balances. */
-    balance<T = Balance>(args: WalletBalanceArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'balance', args);
-    }
-
-    /** Create a wallet and answer its words. */
-    create<T = Dict>(args: WalletCreateArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'create', args);
-    }
-
-    /** Estimate a send's fee. */
-    estimate<T = WalletEstimateReply>(args: WalletEstimateArgs): Promise<T> {
-        return this.#backend.request<T>('wallet', 'estimate', args);
-    }
-
-    /** The current fee rates. */
-    fees<T = WalletFeesReply>(args: WalletFeesArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'fees', args);
-    }
-
-    /** The transaction history. */
-    history<T = WalletHistoryReply>(args: WalletHistoryArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'history', args);
-    }
-
-    /** Configure the Lightning node. */
-    lnConfigure<T = Dict>(args: WalletLnConfigureArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnConfigure', args);
-    }
-
-    /** Decode a BOLT11 invoice. */
-    lnDecode<T = WalletLnDecodeReply>(args: WalletLnDecodeArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnDecode', args);
-    }
-
-    /** Make a Lightning invoice. */
-    lnInvoice<T = WalletLnInvoiceReply>(args: WalletLnInvoiceArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnInvoice', args);
-    }
-
-    /** Look up a Lightning payment. */
-    lnLookup<T = WalletLnLookupReply>(args: WalletLnLookupArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnLookup', args);
-    }
-
-    /** Pay a Lightning invoice. */
-    lnPay<T = WalletLnPayReply>(args: WalletLnPayArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnPay', args);
-    }
-
-    /** Resolve a Lightning address. */
-    lnResolve<T = WalletLnResolveReply>(args: WalletLnResolveArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnResolve', args);
-    }
-
-    /** The Lightning node's state. */
-    lnStatus<T = WalletLnStatusReply>(args: WalletLnStatusArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lnStatus', args);
-    }
-
-    /** Lock the wallet. */
-    lock<T = Dict>(args: WalletLockArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'lock', args);
-    }
-
-    /** The wallet's recovery words. */
-    mnemonic<T = Dict>(args: WalletMnemonicArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mnemonic', args);
-    }
-
-    /** The MWEB coins. */
-    mwebCoins<T = WalletMwebCoinsReply>(args: WalletMwebCoinsArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebCoins', args);
-    }
-
-    /** Turn MWEB on or off. */
-    mwebEnable<T = Dict>(args: WalletMwebEnableArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebEnable', args);
-    }
-
-    /** Move coins into MWEB. */
-    mwebPegin<T = WalletMwebPeginReply>(args: WalletMwebPeginArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebPegin', args);
-    }
-
-    /** An MWEB receive address. */
-    mwebReceive<T = WalletMwebReceiveReply>(args: WalletMwebReceiveArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebReceive', args);
-    }
-
-    /** Send from MWEB. */
-    mwebSend<T = WalletMwebSendReply>(args: WalletMwebSendArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebSend', args);
-    }
-
-    /** MWEB's sync state. */
-    mwebStatus<T = WalletMwebStatusReply>(args: WalletMwebStatusArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'mwebStatus', args);
-    }
-
-    /** A receive address. */
-    receive<T = WalletMwebReceiveReply>(args: WalletReceiveArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'receive', args);
-    }
-
-    /** Remove the wallet. */
-    remove<T = Dict>(args: WalletRemoveArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'remove', args);
-    }
-
-    /** Restore a wallet from words. */
-    restore<T = Dict>(args: WalletRestoreArgs): Promise<T> {
-        return this.#backend.request<T>('wallet', 'restore', args);
-    }
-
-    /** Send coins. */
-    send<T = WalletMwebSendReply>(args: WalletSendArgs): Promise<T> {
-        return this.#backend.request<T>('wallet', 'send', args);
-    }
-
-    /** Whether a wallet engine is there and its state; answers without an engine. */
-    status<T = WalletStatusReply>(args: WalletStatusArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'status', args);
-    }
-
-    /** One transaction. */
-    tx<T = Tx>(args: WalletTxArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'tx', args);
-    }
-
-    /** Unlock the wallet. */
-    unlock<T = Dict>(args: WalletUnlockArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'unlock', args);
-    }
-
-    /** Read a pasted payment text. */
-    validate<T = PayOption>(args: WalletValidateArgs): Promise<T> {
-        return this.#backend.request<T>('wallet', 'validate', args);
-    }
-
-    /** Verify a payment proof. */
-    verify<T = WalletVerifyReply>(args: WalletVerifyArgs): Promise<T> {
-        return this.#backend.request<T>('wallet', 'verify', args);
-    }
-
-    /** The wallet's extended public key. */
-    xpub<T = Dict>(args: WalletXpubArgs = {}): Promise<T> {
-        return this.#backend.request<T>('wallet', 'xpub', args);
-    }
-}
-
-/** XEP-0491 WebXDC apps in chats: their files and their state updates. */
-export class WebxdcWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Unpack an app to a directory and answer what it holds. */
-    extract<T = WebxdcExtractReply>(args: WebxdcExtractArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'extract', args);
-    }
-
-    /** What an app archive holds: files, size, an index page. Tcl: the `describe` method (snit keeps `info` for itself). */
-    info<T = WebxdcExtractReply>(args: WebxdcInfoArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'info', args);
-    }
-
-    /** One file of an app archive. */
-    read<T = Base64>(args: WebxdcReadArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'read', args);
-    }
-
-    /** What the app is told it is: our address and name. */
-    self<T = WebxdcSelfReply>(args: WebxdcSelfArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'self', args);
-    }
-
-    /** Send one state update for an app and answer its serial. */
-    send<T = number>(args: WebxdcSendArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'send', args);
-    }
-
-    /** An app instance's highest serial. */
-    state<T = WebxdcState>(args: WebxdcStateArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'state', args);
-    }
-
-    /** An app instance's updates past a serial. */
-    updates<T = WebxdcUpdate[]>(args: WebxdcUpdatesArgs): Promise<T> {
-        return this.#backend.request<T>('webxdc', 'updates', args);
     }
 }
 
@@ -7978,39 +6535,6 @@ export class GatewayTell {
     }
 }
 
-/** `groupcall` with every method sent as a notify (no token, no reply). */
-export class GroupcallTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    join(args: GroupcallJoinArgs): void {
-        this.#backend.notify('groupcall', 'join', args);
-    }
-
-    leave(args: GroupcallLeaveArgs): void {
-        this.#backend.notify('groupcall', 'leave', args);
-    }
-
-    list(args: GroupcallListArgs): void {
-        this.#backend.notify('groupcall', 'list', args);
-    }
-
-    participants(args: GroupcallParticipantsArgs): void {
-        this.#backend.notify('groupcall', 'participants', args);
-    }
-
-    setMuted(args: GroupcallSetMutedArgs): void {
-        this.#backend.notify('groupcall', 'setMuted', args);
-    }
-
-    setVideo(args: GroupcallSetVideoArgs): void {
-        this.#backend.notify('groupcall', 'setVideo', args);
-    }
-}
-
 /** `http` with every method sent as a notify (no token, no reply). */
 export class HttpTell {
     readonly #backend: WireBackend;
@@ -8426,83 +6950,6 @@ export class MucTell {
     }
 }
 
-/** `muc3` with every method sent as a notify (no token, no reply). */
-export class Muc3Tell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    affiliation(args: Muc3AffiliationArgs): void {
-        this.#backend.notify('muc3', 'affiliation', args);
-    }
-
-    channels(args: Muc3ChannelsArgs): void {
-        this.#backend.notify('muc3', 'channels', args);
-    }
-
-    configGet(args: Muc3ConfigGetArgs): void {
-        this.#backend.notify('muc3', 'configGet', args);
-    }
-
-    configSet(args: Muc3ConfigSetArgs): void {
-        this.#backend.notify('muc3', 'configSet', args);
-    }
-
-    info(args: Muc3InfoArgs): void {
-        this.#backend.notify('muc3', 'info', args);
-    }
-
-    invite(args: Muc3InviteArgs): void {
-        this.#backend.notify('muc3', 'invite', args);
-    }
-
-    isChannel(args: Muc3IsChannelArgs): void {
-        this.#backend.notify('muc3', 'isChannel', args);
-    }
-
-    join(args: Muc3JoinArgs): void {
-        this.#backend.notify('muc3', 'join', args);
-    }
-
-    leave(args: Muc3LeaveArgs): void {
-        this.#backend.notify('muc3', 'leave', args);
-    }
-
-    members(args: Muc3MembersArgs): void {
-        this.#backend.notify('muc3', 'members', args);
-    }
-
-    nick(args: Muc3NickArgs): void {
-        this.#backend.notify('muc3', 'nick', args);
-    }
-
-    probe(args: Muc3ProbeArgs): void {
-        this.#backend.notify('muc3', 'probe', args);
-    }
-
-    refreshInfo(args: Muc3RefreshInfoArgs): void {
-        this.#backend.notify('muc3', 'refreshInfo', args);
-    }
-
-    refreshMembers(args: Muc3RefreshMembersArgs): void {
-        this.#backend.notify('muc3', 'refreshMembers', args);
-    }
-
-    role(args: Muc3RoleArgs): void {
-        this.#backend.notify('muc3', 'role', args);
-    }
-
-    subject(args: Muc3SubjectArgs): void {
-        this.#backend.notify('muc3', 'subject', args);
-    }
-
-    whois(args: Muc3WhoisArgs): void {
-        this.#backend.notify('muc3', 'whois', args);
-    }
-}
-
 /** `nick` with every method sent as a notify (no token, no reply). */
 export class NickTell {
     readonly #backend: WireBackend;
@@ -8668,51 +7115,6 @@ export class OtrTell {
 
     verify(args: OtrVerifyArgs): void {
         this.#backend.notify('otr', 'verify', args);
-    }
-}
-
-/** `payment` with every method sent as a notify (no token, no reply). */
-export class PaymentTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    dismiss(args: PaymentDismissArgs): void {
-        this.#backend.notify('payment', 'dismiss', args);
-    }
-
-    list(args: PaymentListArgs): void {
-        this.#backend.notify('payment', 'list', args);
-    }
-
-    methods(args: PaymentMethodsArgs): void {
-        this.#backend.notify('payment', 'methods', args);
-    }
-
-    pay(args: PaymentPayArgs): void {
-        this.#backend.notify('payment', 'pay', args);
-    }
-
-    publish(args: PaymentPublishArgs): void {
-        this.#backend.notify('payment', 'publish', args);
-    }
-
-    receipts(args: PaymentReceiptsArgs): void {
-        this.#backend.notify('payment', 'receipts', args);
-    }
-
-    requestInvoice(args: PaymentRequestInvoiceArgs): void {
-        this.#backend.notify('payment', 'requestInvoice', args);
-    }
-
-    retry(args: PaymentRetryArgs): void {
-        this.#backend.notify('payment', 'retry', args);
-    }
-
-    send(args: PaymentSendArgs): void {
-        this.#backend.notify('payment', 'send', args);
     }
 }
 
@@ -9070,172 +7472,6 @@ export class VideoTell {
     }
 }
 
-/** `wallet` with every method sent as a notify (no token, no reply). */
-export class WalletTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    balance(args: WalletBalanceArgs = {}): void {
-        this.#backend.notify('wallet', 'balance', args);
-    }
-
-    create(args: WalletCreateArgs = {}): void {
-        this.#backend.notify('wallet', 'create', args);
-    }
-
-    estimate(args: WalletEstimateArgs): void {
-        this.#backend.notify('wallet', 'estimate', args);
-    }
-
-    fees(args: WalletFeesArgs = {}): void {
-        this.#backend.notify('wallet', 'fees', args);
-    }
-
-    history(args: WalletHistoryArgs = {}): void {
-        this.#backend.notify('wallet', 'history', args);
-    }
-
-    lnConfigure(args: WalletLnConfigureArgs = {}): void {
-        this.#backend.notify('wallet', 'lnConfigure', args);
-    }
-
-    lnDecode(args: WalletLnDecodeArgs = {}): void {
-        this.#backend.notify('wallet', 'lnDecode', args);
-    }
-
-    lnInvoice(args: WalletLnInvoiceArgs = {}): void {
-        this.#backend.notify('wallet', 'lnInvoice', args);
-    }
-
-    lnLookup(args: WalletLnLookupArgs = {}): void {
-        this.#backend.notify('wallet', 'lnLookup', args);
-    }
-
-    lnPay(args: WalletLnPayArgs = {}): void {
-        this.#backend.notify('wallet', 'lnPay', args);
-    }
-
-    lnResolve(args: WalletLnResolveArgs = {}): void {
-        this.#backend.notify('wallet', 'lnResolve', args);
-    }
-
-    lnStatus(args: WalletLnStatusArgs = {}): void {
-        this.#backend.notify('wallet', 'lnStatus', args);
-    }
-
-    lock(args: WalletLockArgs = {}): void {
-        this.#backend.notify('wallet', 'lock', args);
-    }
-
-    mnemonic(args: WalletMnemonicArgs = {}): void {
-        this.#backend.notify('wallet', 'mnemonic', args);
-    }
-
-    mwebCoins(args: WalletMwebCoinsArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebCoins', args);
-    }
-
-    mwebEnable(args: WalletMwebEnableArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebEnable', args);
-    }
-
-    mwebPegin(args: WalletMwebPeginArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebPegin', args);
-    }
-
-    mwebReceive(args: WalletMwebReceiveArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebReceive', args);
-    }
-
-    mwebSend(args: WalletMwebSendArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebSend', args);
-    }
-
-    mwebStatus(args: WalletMwebStatusArgs = {}): void {
-        this.#backend.notify('wallet', 'mwebStatus', args);
-    }
-
-    receive(args: WalletReceiveArgs = {}): void {
-        this.#backend.notify('wallet', 'receive', args);
-    }
-
-    remove(args: WalletRemoveArgs = {}): void {
-        this.#backend.notify('wallet', 'remove', args);
-    }
-
-    restore(args: WalletRestoreArgs): void {
-        this.#backend.notify('wallet', 'restore', args);
-    }
-
-    send(args: WalletSendArgs): void {
-        this.#backend.notify('wallet', 'send', args);
-    }
-
-    status(args: WalletStatusArgs = {}): void {
-        this.#backend.notify('wallet', 'status', args);
-    }
-
-    tx(args: WalletTxArgs = {}): void {
-        this.#backend.notify('wallet', 'tx', args);
-    }
-
-    unlock(args: WalletUnlockArgs = {}): void {
-        this.#backend.notify('wallet', 'unlock', args);
-    }
-
-    validate(args: WalletValidateArgs): void {
-        this.#backend.notify('wallet', 'validate', args);
-    }
-
-    verify(args: WalletVerifyArgs): void {
-        this.#backend.notify('wallet', 'verify', args);
-    }
-
-    xpub(args: WalletXpubArgs = {}): void {
-        this.#backend.notify('wallet', 'xpub', args);
-    }
-}
-
-/** `webxdc` with every method sent as a notify (no token, no reply). */
-export class WebxdcTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    extract(args: WebxdcExtractArgs): void {
-        this.#backend.notify('webxdc', 'extract', args);
-    }
-
-    info(args: WebxdcInfoArgs): void {
-        this.#backend.notify('webxdc', 'info', args);
-    }
-
-    read(args: WebxdcReadArgs): void {
-        this.#backend.notify('webxdc', 'read', args);
-    }
-
-    self(args: WebxdcSelfArgs): void {
-        this.#backend.notify('webxdc', 'self', args);
-    }
-
-    send(args: WebxdcSendArgs): void {
-        this.#backend.notify('webxdc', 'send', args);
-    }
-
-    state(args: WebxdcStateArgs): void {
-        this.#backend.notify('webxdc', 'state', args);
-    }
-
-    updates(args: WebxdcUpdatesArgs): void {
-        this.#backend.notify('webxdc', 'updates', args);
-    }
-}
-
 /** Every module's methods sent as notifies: `wire.tell.calls.accept(...)`. */
 export class TackyTell {
     readonly account: AccountTell;
@@ -9257,7 +7493,6 @@ export class TackyTell {
     readonly extdisco: ExtdiscoTell;
     readonly file: FileTell;
     readonly gateway: GatewayTell;
-    readonly groupcall: GroupcallTell;
     readonly http: HttpTell;
     readonly log: LogTell;
     readonly mam: MamTell;
@@ -9265,12 +7500,10 @@ export class TackyTell {
     readonly media: MediaTell;
     readonly message: MessageTell;
     readonly muc: MucTell;
-    readonly muc3: Muc3Tell;
     readonly nick: NickTell;
     readonly notify: NotifyTell;
     readonly omemo: OmemoTell;
     readonly otr: OtrTell;
-    readonly payment: PaymentTell;
     readonly presence: PresenceTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
@@ -9281,8 +7514,6 @@ export class TackyTell {
     readonly tackyd: TackydTell;
     readonly vcard: VcardTell;
     readonly video: VideoTell;
-    readonly wallet: WalletTell;
-    readonly webxdc: WebxdcTell;
 
     constructor(backend: WireBackend) {
         this.account = new AccountTell(backend);
@@ -9304,7 +7535,6 @@ export class TackyTell {
         this.extdisco = new ExtdiscoTell(backend);
         this.file = new FileTell(backend);
         this.gateway = new GatewayTell(backend);
-        this.groupcall = new GroupcallTell(backend);
         this.http = new HttpTell(backend);
         this.log = new LogTell(backend);
         this.mam = new MamTell(backend);
@@ -9312,12 +7542,10 @@ export class TackyTell {
         this.media = new MediaTell(backend);
         this.message = new MessageTell(backend);
         this.muc = new MucTell(backend);
-        this.muc3 = new Muc3Tell(backend);
         this.nick = new NickTell(backend);
         this.notify = new NotifyTell(backend);
         this.omemo = new OmemoTell(backend);
         this.otr = new OtrTell(backend);
-        this.payment = new PaymentTell(backend);
         this.presence = new PresenceTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
@@ -9328,8 +7556,6 @@ export class TackyTell {
         this.tackyd = new TackydTell(backend);
         this.vcard = new VcardTell(backend);
         this.video = new VideoTell(backend);
-        this.wallet = new WalletTell(backend);
-        this.webxdc = new WebxdcTell(backend);
     }
 }
 
@@ -9355,7 +7581,6 @@ export class TackyWire {
     readonly extdisco: ExtdiscoWire;
     readonly file: FileWire;
     readonly gateway: GatewayWire;
-    readonly groupcall: GroupcallWire;
     readonly http: HttpWire;
     readonly log: LogWire;
     readonly mam: MamWire;
@@ -9363,12 +7588,10 @@ export class TackyWire {
     readonly media: MediaWire;
     readonly message: MessageWire;
     readonly muc: MucWire;
-    readonly muc3: Muc3Wire;
     readonly nick: NickWire;
     readonly notify: NotifyWire;
     readonly omemo: OmemoWire;
     readonly otr: OtrWire;
-    readonly payment: PaymentWire;
     readonly presence: PresenceWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
@@ -9379,8 +7602,6 @@ export class TackyWire {
     readonly tackyd: TackydWire;
     readonly vcard: VcardWire;
     readonly video: VideoWire;
-    readonly wallet: WalletWire;
-    readonly webxdc: WebxdcWire;
 
     constructor(backend: WireBackend) {
         this.tell = new TackyTell(backend);
@@ -9403,7 +7624,6 @@ export class TackyWire {
         this.extdisco = new ExtdiscoWire(backend);
         this.file = new FileWire(backend);
         this.gateway = new GatewayWire(backend);
-        this.groupcall = new GroupcallWire(backend);
         this.http = new HttpWire(backend);
         this.log = new LogWire(backend);
         this.mam = new MamWire(backend);
@@ -9411,12 +7631,10 @@ export class TackyWire {
         this.media = new MediaWire(backend);
         this.message = new MessageWire(backend);
         this.muc = new MucWire(backend);
-        this.muc3 = new Muc3Wire(backend);
         this.nick = new NickWire(backend);
         this.notify = new NotifyWire(backend);
         this.omemo = new OmemoWire(backend);
         this.otr = new OtrWire(backend);
-        this.payment = new PaymentWire(backend);
         this.presence = new PresenceWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
@@ -9427,8 +7645,6 @@ export class TackyWire {
         this.tackyd = new TackydWire(backend);
         this.vcard = new VcardWire(backend);
         this.video = new VideoWire(backend);
-        this.wallet = new WalletWire(backend);
-        this.webxdc = new WebxdcWire(backend);
     }
 }
 
@@ -9545,12 +7761,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.uncache': 'notify',
     'file.upload': 'request',
     'gateway.resolve': 'request',
-    'groupcall.join': 'request',
-    'groupcall.leave': 'request',
-    'groupcall.list': 'request',
-    'groupcall.participants': 'request',
-    'groupcall.setMuted': 'request',
-    'groupcall.setVideo': 'request',
     'http.request': 'request',
     'log.getfile': 'request',
     'log.getlevel': 'request',
@@ -9639,23 +7849,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.say': 'notify',
     'muc.status': 'notify',
     'muc.subject': 'notify',
-    'muc3.affiliation': 'request',
-    'muc3.channels': 'request',
-    'muc3.configGet': 'request',
-    'muc3.configSet': 'request',
-    'muc3.info': 'request',
-    'muc3.invite': 'request',
-    'muc3.isChannel': 'request',
-    'muc3.join': 'request',
-    'muc3.leave': 'request',
-    'muc3.members': 'request',
-    'muc3.nick': 'request',
-    'muc3.probe': 'request',
-    'muc3.refreshInfo': 'request',
-    'muc3.refreshMembers': 'request',
-    'muc3.role': 'request',
-    'muc3.subject': 'request',
-    'muc3.whois': 'request',
     'nick.fetch': 'request',
     'nick.get': 'request',
     'nick.publish': 'request',
@@ -9689,15 +7882,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'otr.start': 'request',
     'otr.state': 'request',
     'otr.verify': 'request',
-    'payment.dismiss': 'request',
-    'payment.list': 'request',
-    'payment.methods': 'request',
-    'payment.pay': 'request',
-    'payment.publish': 'request',
-    'payment.receipts': 'request',
-    'payment.requestInvoice': 'request',
-    'payment.retry': 'request',
-    'payment.send': 'request',
     'presence.get': 'request',
     'presence.isOnline': 'request',
     'presence.own': 'request',
@@ -9764,41 +7948,4 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'video.enumerateCameras': 'request',
     'video.getPreferredCamera': 'request',
     'video.setPreferredCamera': 'request',
-    'wallet.balance': 'request',
-    'wallet.create': 'request',
-    'wallet.estimate': 'request',
-    'wallet.fees': 'request',
-    'wallet.history': 'request',
-    'wallet.lnConfigure': 'request',
-    'wallet.lnDecode': 'request',
-    'wallet.lnInvoice': 'request',
-    'wallet.lnLookup': 'request',
-    'wallet.lnPay': 'request',
-    'wallet.lnResolve': 'request',
-    'wallet.lnStatus': 'request',
-    'wallet.lock': 'request',
-    'wallet.mnemonic': 'request',
-    'wallet.mwebCoins': 'request',
-    'wallet.mwebEnable': 'request',
-    'wallet.mwebPegin': 'request',
-    'wallet.mwebReceive': 'request',
-    'wallet.mwebSend': 'request',
-    'wallet.mwebStatus': 'request',
-    'wallet.receive': 'request',
-    'wallet.remove': 'request',
-    'wallet.restore': 'request',
-    'wallet.send': 'request',
-    'wallet.status': 'request',
-    'wallet.tx': 'request',
-    'wallet.unlock': 'request',
-    'wallet.validate': 'request',
-    'wallet.verify': 'request',
-    'wallet.xpub': 'request',
-    'webxdc.extract': 'request',
-    'webxdc.info': 'request',
-    'webxdc.read': 'request',
-    'webxdc.self': 'request',
-    'webxdc.send': 'request',
-    'webxdc.state': 'request',
-    'webxdc.updates': 'request',
 };
