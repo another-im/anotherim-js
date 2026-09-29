@@ -8,6 +8,9 @@
  * table (an unknown-but-present field), it is marked.
  */
 import { t, tn } from '../i18n/index.js';
+// The enums the schema defines (api/tacky.schema.json), re-exported under
+// the names the views have always imported from here.
+import type { BackupFormat, ConnState, MediaEngine, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -807,8 +810,8 @@ export interface IceServer {
     credential: string;
 }
 
-/** Which side of the pipe holds a call's peer connection (`audio engine`). */
-export type MediaEngine = 'native' | 'remote';
+/** Which side of the pipe holds a call's peer connection (`audio engine`); the schema's enum. */
+export type { MediaEngine };
 
 /**
  * `form` / `form_field` -- an XEP-0004 data form as the backend flattens it.
@@ -966,15 +969,7 @@ export interface DeviceLink {
  * (`conn setOnline`, LIVENESS.md §9): nothing counts down, nothing is
  * counted, and the session dials when the network is back.
  */
-export type ConnState =
-    | 'disconnected'
-    | 'connecting'
-    | 'authenticating'
-    | 'binding'
-    | 'connected'
-    | 'waiting'
-    | 'suspended'
-    | 'offline';
+export type { ConnState };
 
 /**
  * `storage.status` -- a **bare string**, not an object.
@@ -985,16 +980,10 @@ export type ConnState =
  * property off a string yields `undefined`, the gate opens, and the UI happily
  * writes into a store that is still locked.
  */
-export type StorageStatus =
-    | 'locked'
-    | 'plaintext'
-    | 'unlocked'
-    | 'pending-encrypt'
-    | 'pending-decrypt'
-    | (string & {});
+export type { StorageStatus };
 
 /** Which file `storage export` writes: the XEP-0227 document sealed under a passphrase (`.aimbak`), or plain (`.xml`). */
-export type BackupFormat = 'sealed' | 'plain';
+export type { BackupFormat };
 
 /**
  * What a backup file says about itself before a passphrase is asked for
