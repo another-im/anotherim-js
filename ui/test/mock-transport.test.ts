@@ -32,6 +32,17 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
+    it('has OMEMO on for a room by default and off for a 1:1, as tacky now does, until switched', async () => {
+        const backend = await boot();
+        const api = new TackyApi(backend);
+        const ROOM = 'tacky@conference.another.im';
+        await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(true);
+        await expect(api.omemoIsEnabled(ACCOUNT, 'pavel@another.im')).resolves.toBe(false);
+        api.omemoSetEnabled(ACCOUNT, ROOM, false);
+        await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(false);
+        await backend.stop();
+    });
+
     it('never replies synchronously inside send', async () => {
         const backend = await boot();
         let settled = false;

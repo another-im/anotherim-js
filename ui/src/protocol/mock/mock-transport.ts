@@ -40,6 +40,18 @@ export class MockTransport implements Transport {
     #tls = new Map<string, string>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
+
+    /**
+     * Whether a chat's messages go out encrypted: what `omemo set_enabled`
+     * last said, else tacky's default -- off for a 1:1 here, and on for a
+     * room since 1.0.0-beta2 (a room tacky finds eligible, members-only and
+     * non-anonymous, which every room of the mock's is taken to be).
+     */
+    #omemoOn(jid: string): boolean {
+        const set = this.#omemo.get(jid);
+        if (set !== undefined) return set;
+        return this.#chats.some((c) => c.jid === jid && c.groupchat);
+    }
     #calls = new Map<string, MockCall>();
     #callSeq = 0;
     #featureState = new Map<string, unknown>();
@@ -481,7 +493,7 @@ export class MockTransport implements Transport {
                     get_url: `${origin()}/mock-upload/${encodeURIComponent(name)}`,
                     headers: ['Authorization', 'Bearer mock'],
                     max_file_size: 10 * 1024 * 1024,
-                    encrypt: this.#omemo.get(jid) ?? false,
+                    encrypt: this.#omemoOn(jid),
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
@@ -640,7 +652,7 @@ export class MockTransport implements Transport {
                 return on;
             }
             case 'omemo.is_enabled':
-                return this.#omemo.get(jid) ?? false;
+                return this.#omemoOn(jid);
             case 'omemo.prepare_chat':
                 return null;
 
