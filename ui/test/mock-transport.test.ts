@@ -44,6 +44,16 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
+    it('refuses an avatar that is not a PNG unless a PNG comes beside it, as tacky does', async () => {
+        const backend = await boot();
+        await expect(backend.request('avatar', 'publish', { acc: ACCOUNT, data: '/9j/', type: 'image/jpeg' })).rejects.toThrow(
+            /XEP-0084 needs an image\/png/,
+        );
+        await expect(backend.request('avatar', 'publish', { acc: ACCOUNT, data: '/9j/', type: 'image/jpeg', png: 'iVBOR' })).resolves.toBeNull();
+        await expect(backend.request('avatar', 'publish', { acc: ACCOUNT, data: 'iVBOR', type: 'image/png' })).resolves.toBeNull();
+        await backend.stop();
+    });
+
     it('never replies synchronously inside send', async () => {
         const backend = await boot();
         let settled = false;

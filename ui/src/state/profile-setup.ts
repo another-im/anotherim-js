@@ -1,4 +1,6 @@
 import type { Store } from './store.js';
+import { fromBase64 } from '../protocol/bytes.js';
+import { encodeAvatar } from './account-settings.js';
 import { t } from '../i18n/index.js';
 import type { SsoProfile } from './sso.js';
 import { Observable, errorText } from './observable.js';
@@ -21,8 +23,21 @@ import { Observable, errorText } from './observable.js';
  * Offered once per account: `begin` asks the account setting
  * `profile_answered` and the vCard, and Save records the answer.
  */
+/**
+ * A PNG of a picture given as base64 bytes and their type, base64 again:
+ * the rendition XEP-0084 has every avatar offer, and the one tacky refuses
+ * a publish without when the picture is not a PNG already.
+ */
+export type ToPng = (data: string, type: string) => Promise<string>;
+
+const toPngByCanvas: ToPng = async (data, type) => {
+    const bytes = fromBase64(data);
+    return (await encodeAvatar(new Blob([bytes], { type }))).data;
+};
+
 export class ProfileSetup extends Observable {
     #store: Store;
+    #toPng: ToPng;
     #acc = '';
     #displayName = '';
     #given = '';
@@ -38,9 +53,10 @@ export class ProfileSetup extends Observable {
     #run = 0;
     #offered = new Set<(acc: string) => void>();
 
-    constructor(store: Store) {
+    constructor(store: Store, toPng: ToPng = toPngByCanvas) {
         super();
         this.#store = store;
+        this.#toPng = toPng;
     }
 
     get account(): string {
@@ -203,14 +219,16 @@ export class ProfileSetup extends Observable {
         // the directory's to index.
         if (name) work.push(api.request('nick', 'publish', { acc, nick: name }));
         if (this.#photo) {
-            work.push(
-                api.request('avatar', 'publish', {
-                    acc,
-                    // tacky declares `data` base64 and decodes it.
-                    data: this.#photo,
-                    type: this.#photoType || 'image/jpeg',
-                }),
-            );
+            // tacky declares `data` base64 and decodes it.
+            const data = this.#photo;
+            const type = this.#photoType || 'image/jpeg';
+            // The broker's picture is kept as it came, with a PNG beside it
+            // when it is not one (tacky refuses the publish without).
+            const args =
+                type === 'image/png'
+                    ? Promise.resolve({ acc, data, type })
+                    : this.#toPng(data, type).then((png) => ({ acc, data, type, png }));
+            work.push(args.then((a) => api.request('avatar', 'publish', a)));
         }
         this.#pending = work.length;
         this.changed();

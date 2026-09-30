@@ -12,10 +12,17 @@ const MARI: SsoProfile = {
     photo: { type: 'image/jpeg', data: '/9j/4AAQ' },
 };
 
+/** What the canvas would make of the broker's JPEG, recorded. */
+const pngOf: Array<[string, string]> = [];
+
 async function setup() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
-    const profile = new ProfileSetup(store);
+    pngOf.length = 0;
+    const profile = new ProfileSetup(store, async (data, type) => {
+        pngOf.push([data, type]);
+        return 'iVBORpng';
+    });
     const offered: string[] = [];
     profile.onOffered((acc) => offered.push(acc));
     return { transport, profile, offered };
@@ -76,15 +83,18 @@ describe('ProfileSetup', () => {
         expect(s.offered).toEqual([ACC]);
     });
 
-    it('publishes a listed name, the nick and the broker’s picture, frame for frame', async () => {
+    it('publishes a listed name, the nick and the broker’s picture with a PNG beside it, frame for frame', async () => {
         const { profile, transport } = await begun();
         profile.listed = true;
         profile.save();
         expect(profile.busy).toBe(true);
+        await flush();
+        // The JPEG as it came, and the PNG XEP-0084 (and so tacky) wants with it.
+        expect(pngOf).toEqual([['/9j/4AAQ', 'image/jpeg']]);
         expect(transport.sent.map(([m, n, a]) => [m, n, a])).toEqual([
             ['vcard', 'set_name', { acc: ACC, fn: 'Mari Maasikas', given: 'Mari', family: 'Maasikas', nickname: 'Mari Maasikas' }],
             ['nick', 'publish', { acc: ACC, nick: 'Mari Maasikas' }],
-            ['avatar', 'publish', { acc: ACC, data: '/9j/4AAQ', type: 'image/jpeg' }],
+            ['avatar', 'publish', { acc: ACC, data: '/9j/4AAQ', type: 'image/jpeg', png: 'iVBORpng' }],
         ]);
         // All three are requests; the screen is done when all have answered.
         transport.answer('vcard', 'set_name', {});
@@ -123,12 +133,33 @@ describe('ProfileSetup', () => {
         profile.pickPhoto({ data: 'iVBORw0K' });
         expect(profile.photoOrigin).toBe('picked');
         profile.save();
+        await flush();
         expect(transport.calls('avatar', 'publish')[0]![0]).toEqual({ acc: ACC, data: 'iVBORw0K', type: 'image/png' });
+        // A PNG already: nothing to convert.
+        expect(pngOf).toEqual([]);
+    });
+
+    it('publishes no picture and says why when the broker’s cannot be made a PNG', async () => {
+        const { transport, backend } = await fakeBackend();
+        const profile = new ProfileSetup(new Store(backend), () => Promise.reject(new Error('Unsupported image format')));
+        profile.loadProfile(MARI);
+        const going = profile.begin(ACC, MARI);
+        transport.answer('setting', 'get', '');
+        transport.answer('vcard', 'get', { fetched: true, fn: '' } as never);
+        await going;
+        profile.save();
+        transport.answer('vcard', 'clear_name', {});
+        transport.answer('nick', 'publish', null);
+        await flush();
+        expect(transport.calls('avatar', 'publish')).toEqual([]);
+        expect(profile.done).toBe(false);
+        expect(profile.error).toBe('Unsupported image format');
     });
 
     it('keeps the sheet open with the error when a write fails, and records nothing', async () => {
         const { profile, transport } = await begun();
         profile.save();
+        await flush();
         transport.answer('vcard', 'clear_name', {});
         transport.fail('nick', 'publish', 'not connected');
         transport.answer('avatar', 'publish', null);

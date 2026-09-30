@@ -99,6 +99,11 @@ mockHandler('nick.set', (args, ctx) => {
 mockHandler('avatar.publish', (args, ctx) => {
     const acc = ctx.acc;
     const data = String(args.data ?? '');
+    const type = String(args.type ?? '') || 'image/png';
+    // XEP-0084 has every avatar offer a PNG, and tacky refuses one without.
+    if (type !== 'image/png' && !args.png) {
+        throw new Error(`avatar publish: XEP-0084 needs an image/png; -data is ${type}, so give the PNG as -png`);
+    }
     const hash = `mock-${data.length.toString(16)}-${Date.now().toString(16)}`;
     ctx.emit('avatar', 'Progress', { acc, message: 'Uploading avatar data...' });
     ctx.emit('avatar', 'Progress', { acc, message: 'Updating metadata...' });
