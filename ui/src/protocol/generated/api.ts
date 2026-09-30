@@ -1592,7 +1592,7 @@ export type HttpRequestArgs = {
     acc?: Jid;
     /** The request body, as text (UTF-8). */
     body?: string;
-    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
+    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host; a Content-Type among them is the body's type (`type` wins). */
     headers?: Record<string, string>;
     /** The host's name for the exchange, for `http cancel`. */
     id?: string;
@@ -1611,7 +1611,7 @@ export type HttpUploadArgs = {
     acc?: Jid;
     /** The bytes to send, 16 MiB at most; name a `path` for more. Exactly one of `data` and `path`. */
     data?: Base64;
-    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
+    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host; a Content-Type among them is the body's type (`type` wins). */
     headers?: Record<string, string>;
     /** The host's name for the transfer: `http <Progress>` carries it and `http cancel` takes it. */
     id: string;
