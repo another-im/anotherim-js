@@ -150,11 +150,65 @@ mockHandler('message.edit', (args, ctx) => {
     return null;
 });
 
-/** One emoji toggled in our own set, the aggregate sent back whole. */
+/**
+ * Whether a string is one emoji, by tacky's rule (message.tcl's
+ * `reaction_is_one_emoji`): one grapheme of pictographs, at most 16 code
+ * points and 64 bytes, a sequence joined by ZWJ or carrying modifiers (the
+ * variation selectors, skin tones, the keycap mark, a subdivision flag's
+ * tags) counting as one, and two regional indicators one flag. Letters,
+ * digits, punctuation, spaces and controls are not emoji, save a keycap's
+ * base before its mark.
+ */
+export function isOneEmoji(e: string): boolean {
+    const cps = [...e].map((c) => c.codePointAt(0)!);
+    if (cps.length === 0 || cps.length > 16 || new TextEncoder().encode(e).length > 64) return false;
+    let clusters = 0;
+    let joined = false;
+    let ri = 0;
+    let keycapBase = false;
+    let keycap = false;
+    for (const cp of cps) {
+        const ch = String.fromCodePoint(cp);
+        if (cp === 0x200d) {
+            if (clusters === 0 || joined) return false;
+            joined = true;
+            continue;
+        }
+        if (cp === 0xfe0e || cp === 0xfe0f || (cp >= 0x1f3fb && cp <= 0x1f3ff) || (cp >= 0xe0020 && cp <= 0xe007f) || cp === 0x20e3) {
+            if (clusters === 0) return false;
+            if (cp === 0x20e3) keycap = true;
+            continue;
+        }
+        if (cp >= 0x1f1e6 && cp <= 0x1f1ff) {
+            // The second of a pair completes a flag; any other starts one.
+            if (ri % 2 === 1 && !joined) {
+                ri++;
+                continue;
+            }
+            ri++;
+        } else if (/^[0-9#*]$/.test(ch)) {
+            keycapBase = true;
+        } else if (cp < 0xa9 || /^[\p{White_Space}\p{Cc}\p{L}\p{Nd}\p{P}]$/u.test(ch)) {
+            return false;
+        }
+        if (joined) {
+            joined = false;
+            continue;
+        }
+        if (++clusters > 1) return false;
+    }
+    if (joined) return false;
+    // A digit, # or * alone is text; with the keycap mark it is an emoji.
+    if (keycapBase && !keycap) return false;
+    return clusters === 1;
+}
+
+/** One emoji toggled in our own set, the aggregate sent back whole; anything else is refused, as tacky refuses it. */
 mockHandler('message.react', (args, ctx) => {
-    const m = row(ctx, args.timestamp);
     const emoji = String(args.emoji ?? '');
-    if (!m || !emoji) return null;
+    if (!isOneEmoji(emoji)) throw new Error(`react: "${emoji}" is not one emoji`);
+    const m = row(ctx, args.timestamp);
+    if (!m) return null;
     const reactions = { ...m.reactions };
     const now = reactions[emoji];
     if (now?.mine) {

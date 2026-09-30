@@ -459,8 +459,13 @@ export class TackyApi {
         this.wire.tell.message.retract({ acc, chat: jid, timestamp });
     }
 
-    messageReact(acc: string, jid: string, timestamp: number, emoji: string): void {
-        this.wire.tell.message.react({ acc, chat: jid, timestamp, emoji });
+    /**
+     * Toggle one emoji in our reactions. A request, not a notify: tacky
+     * refuses anything that is not a single emoji (XEP-0444) -- text, two
+     * emoji -- and a secret chat's reaction, and the refusal is its reply.
+     */
+    messageReact(acc: string, jid: string, timestamp: number, emoji: string): Promise<void> {
+        return this.wire.message.react<string>({ acc, chat: jid, timestamp, emoji }).then(() => undefined);
     }
 
     messageReactClear(acc: string, jid: string, timestamp: number): void {

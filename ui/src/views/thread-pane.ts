@@ -6,7 +6,7 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { QUICK_REACTIONS, viewXml } from './chat-actions.js';
+import { QUICK_REACTIONS, react, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
 import { shortJid } from './format.js';
@@ -245,7 +245,7 @@ export class AimThreadPane extends LitElement {
                     if (m && !m.retracted) th.replyTo(m);
                 }}
                 @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
-                    store.api.messageReact(pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
+                    react(store, pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
                 @scroll=${this.#onScroll}
             >
                 ${this.#rows(pane, names)}
@@ -355,7 +355,7 @@ export class AimThreadPane extends LitElement {
                       mine: Object.entries(m.reactions ?? {})
                           .filter(([, r]) => r.mine)
                           .map(([emoji]) => emoji),
-                      pick: (emoji) => store.api.messageReact(pane.acc, pane.jid, m.timestamp, emoji),
+                      pick: (emoji) => react(store, pane.acc, pane.jid, m.timestamp, emoji),
                   }
                 : undefined,
         });

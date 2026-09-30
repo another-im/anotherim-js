@@ -2,6 +2,7 @@ import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
+import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { contribute } from './menus.js';
@@ -70,6 +71,17 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
     const first = messageAttachments(m)[0];
     if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, m.timestamp);
     else store.api.messageResend(acc, chat, m.timestamp, false);
+}
+
+/**
+ * Toggle a reaction, and say so when tacky refuses it: a chip for a peer's
+ * reaction that is not one emoji (text, two emoji) cannot be echoed, and a
+ * secret chat takes none.
+ */
+export function react(store: Store, acc: string, chat: string, ts: number, emoji: string): void {
+    store.api.messageReact(acc, chat, ts, emoji).catch((err: unknown) => {
+        store.ui.toast(t('Reaction not sent: {reason}', { reason: reason(err) }));
+    });
 }
 
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {

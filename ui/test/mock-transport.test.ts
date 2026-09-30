@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { isOneEmoji } from '../src/protocol/mock/chat.js';
 import { messageBody } from '../src/protocol/model.js';
 import { TackyApi } from '../src/protocol/api.js';
 import { Store } from '../src/state/store.js';
@@ -268,5 +269,19 @@ describe('Store against the mock', () => {
         await new Promise((r) => setTimeout(r, 600));
         expect(store.state.connState[ACCOUNT]).toBe('connected');
         await backend.stop();
+    });
+});
+
+describe('the mock\'s one-emoji rule, tacky\'s reaction_is_one_emoji', () => {
+    it('takes one emoji, a ZWJ sequence, a skin tone, a flag, a keycap and a variation selector', () => {
+        for (const e of ['\u{1f44d}', '❤️', '\u{1f468}‍\u{1f469}‍\u{1f467}', '\u{1f44d}\u{1f3fd}', '\u{1f1ea}\u{1f1ea}', '1️⃣', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}']) {
+            expect(isOneEmoji(e), e).toBe(true);
+        }
+    });
+
+    it('refuses text, two emoji, a bare digit, a lone modifier or joiner, and the empty string', () => {
+        for (const e of ['', '+1', 'ok', ':)', '\u{1f44d}\u{1f44d}', '7', '‍', '\u{1f3fd}', '\u{1f44d}‍', '\u{1f44d} ', '\u{1f1ea}\u{1f1ea}\u{1f1eb}']) {
+            expect(isOneEmoji(e), JSON.stringify(e)).toBe(false);
+        }
     });
 });

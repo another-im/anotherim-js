@@ -26,6 +26,7 @@ import {
     canRetry,
     confirmDelete,
     newestOwnEditable,
+    react,
     retry,
     saveAttachment,
     viewXml,
@@ -1367,7 +1368,7 @@ export class AimChatView extends LitElement {
                           .map(([emoji]) => emoji),
                       pick: (emoji) => {
                           sel.dropArmed();
-                          store.api.messageReact(this.acc, chat.jid, m.timestamp, emoji);
+                          react(store, this.acc, chat.jid, m.timestamp, emoji);
                       },
                   },
         });
@@ -1386,7 +1387,7 @@ export class AimChatView extends LitElement {
 
     #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
         if (!this.store || !this.chat) return;
-        this.store.api.messageReact(this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
+        react(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
     }
 
     // -- the composer ------------------------------------------------------

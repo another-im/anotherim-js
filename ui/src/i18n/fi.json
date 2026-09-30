@@ -584,6 +584,7 @@
   "QR code": "QR-koodi",
   "Question": "Kysymys",
   "Question and answer": "Kysymys ja vastaus",
+  "Reaction not sent: {reason}": "Reaktiota ei lähetetty: {reason}",
   "Read": "Luettu",
   "Reading…": "Luetaan…",
   "Reason": "Syy",

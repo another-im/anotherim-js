@@ -266,6 +266,12 @@ async function page(jid = PAVEL) {
         sent.push([m, n, a ?? {}]);
         notify(m, n, a);
     });
+    // Requests too (`message react` is one): what was asked, whatever came back.
+    const request = backend.request.bind(backend);
+    vi.spyOn(backend, 'request').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        return request(m, n, a);
+    });
     const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
     const view = document.createElement('aim-chat-view') as AimChatView;
     const draw = () => {
@@ -314,6 +320,17 @@ describe('<aim-chat-view> with the store', () => {
         expect(frames('message', 'react')).toEqual([
             { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '\u{1f44d}' },
         ]);
+        await done();
+    });
+
+    it('says so when tacky refuses a reaction that is not one emoji, and keeps the row as it was', async () => {
+        const { store, frames, rowOf, done } = await page();
+        rightClick(rowOf(theirs.timestamp));
+        const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
+        store.ui.state.menu!.quick!.pick('+1');
+        expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '+1' }]);
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'));
+        expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
     });
 
