@@ -432,6 +432,13 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         el.direct = { ...el.direct, state: 'failed', error: 'connectivity-error' };
         await el.updateComplete;
         expect(text(el)).toContain('connectivity-error');
+        // The failures libtacky names since the direct transfers verify what
+        // they carry: each shown in its words, none lost to "Transfer failed".
+        for (const why of ['checksum mismatch', 'no hash to verify the file with', 'more bytes than announced', 'unconfirmed']) {
+            el.direct = { ...el.direct, state: 'failed', error: why };
+            await el.updateComplete;
+            expect(text(el), why).toContain(why);
+        }
         // A decline as the backend reports it: failed, with that one word.
         el.direct = { ...el.direct, state: 'failed', error: 'declined' };
         await el.updateComplete;
