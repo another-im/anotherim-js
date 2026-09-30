@@ -427,6 +427,10 @@ export class ChatHistory {
         const ts = num(args.timestamp);
         switch (name) {
             case 'New': {
+                // A message OMEMO could not open arrives here too: tacky writes
+                // the row itself with omemo <DecryptFailed>'s `text` as its
+                // body (the event's `reason` is a code word, not for the
+                // reader), so the placeholder is an ordinary row to this window.
                 const m = args.message as unknown as Message | undefined;
                 // A row of another scope is not this window's (the threads
                 // controller hears it for the count it moves).

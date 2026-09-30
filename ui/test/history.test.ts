@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
-import type { Message } from '../src/protocol/model.js';
+import { messageBody, type Message } from '../src/protocol/model.js';
 import { ChatHistory, HIGHLIGHT_MS } from '../src/state/history.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -216,6 +216,21 @@ describe('ChatHistory live events', () => {
         transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, server_status: 'failed', fail_reason: 'encrypt' });
         expect(history.state.messages[1]).toMatchObject({ server_status: 'failed', fail_reason: 'encrypt' });
         expect(history.state.messages[1]!.error).toBeUndefined();
+    });
+
+    it('shows a message OMEMO could not open by the row tacky writes, <DecryptFailed>\'s text as its body', async () => {
+        const { transport, history } = await opened();
+        const text = '[OMEMO] Message not encrypted for this device';
+        transport.event('omemo', 'DecryptFailed', { acc: ACC, jid: CHAT, device: 1234, reason: 'not_for_us', text });
+        // The event alone changes nothing: the code word is never shown.
+        expect(ts(history)).toEqual([100, 200, 300]);
+        transport.event('message', 'New', {
+            acc: ACC,
+            jid: CHAT,
+            message: row(400, { encryption: 'omemo', content: { type: 'text', body: text } }) as unknown as JsonValue,
+        });
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        expect(messageBody(history.state.messages[3]!)).toBe(text);
     });
 
     it('hears <MembersUnreachable> only for its own room', async () => {
