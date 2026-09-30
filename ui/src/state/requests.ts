@@ -1,3 +1,4 @@
+import type { VcardCard } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 
 /** One person asking to be a contact. */
@@ -90,13 +91,13 @@ export class SubscriptionRequests {
 
     /** `fn`, else given + family, else the vCard nickname; nothing found leaves the nick. */
     async #fetchName(acc: string, jid: string): Promise<void> {
-        let v: Record<string, unknown>;
+        let v: VcardCard;
         try {
-            v = await this.#store.backend.request<Record<string, unknown>>('vcard', 'fetch', { acc, jid });
+            v = await this.#store.backend.request<VcardCard>('vcard', 'fetch', { acc, jid });
         } catch {
             return;
         }
-        const pick = (k: string) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
+        const pick = (k: 'fn' | 'given' | 'family' | 'nickname') => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
         const name = pick('fn') || `${pick('given')} ${pick('family')}`.trim() || pick('nickname');
         if (!name) return;
         const rows = this.rows(acc);

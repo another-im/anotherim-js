@@ -9,6 +9,7 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     StorageExportArgs,
+    VcardCard,
 } from './generated/api.js';
 import type {
     AccountInfo,
@@ -713,12 +714,13 @@ export class TackyApi {
     // -- vCard ---------------------------------------------------------
 
     /**
-     * Another JID's vCard name fields (vcard.tcl's `fetch`): {fn, given,
-     * family, nickname}, each empty when they published none. A field the
-     * backend leaves out reads as empty.
+     * Another JID's vCard name fields out of `vcard fetch`'s VcardCard:
+     * {fn, given, family, nickname}, each empty when they published none. A
+     * field the backend leaves out reads as empty. The card's other fields
+     * (email and tel lists, org, title, url, ...) are not shown yet.
      */
     async vcardFetch(acc: string, jid: string): Promise<VCardName> {
-        const v = await this.wire.vcard.fetch<Record<string, unknown>>({ acc, jid });
+        const v = await this.wire.vcard.fetch<VcardCard>({ acc, jid });
         const pick = (k: keyof VCardName) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
         return { fn: pick('fn'), given: pick('given'), family: pick('family'), nickname: pick('nickname') };
     }

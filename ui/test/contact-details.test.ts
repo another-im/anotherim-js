@@ -159,12 +159,27 @@ describe('<aim-contact-details>', () => {
         el.remove();
     });
 
-    it('shows the vCard names under the JID once fetched, or says none was published', async () => {
+    it('shows the vCard names out of the VcardCard under the JID once fetched, or says none was published', async () => {
         const { transport, el, q } = await mounted(entry({}));
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Contact info');
         expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
         expect(q('.vcard')).toBeNull();
-        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '' });
+        // The whole card, as `vcard fetch` answers since 1.0.0-beta2: email and tel are lists.
+        transport.answer('vcard', 'fetch', {
+            fn: 'Reed Moss',
+            given: 'Reed',
+            family: 'Moss',
+            nickname: '',
+            email: ['reed@example.net', 'moss@example.org'],
+            tel: ['+372 555 0100'],
+            org: 'Moss & Co',
+            orgunit: '',
+            title: '',
+            role: '',
+            url: '',
+            bday: '',
+            desc: '',
+        });
         await flush();
         await el.updateComplete;
         expect(q('.vcard-fn')!.textContent).toBe('Reed Moss');
@@ -173,7 +188,7 @@ describe('<aim-contact-details>', () => {
         expect(q('.vcard-nickname')).toBeNull();
         el.remove();
         const none = await mounted(entry({}));
-        none.transport.answer('vcard', 'fetch', { fn: '', given: '', family: '', nickname: '' });
+        none.transport.answer('vcard', 'fetch', { fn: '', given: '', family: '', nickname: '', email: [], tel: [] });
         await flush();
         await none.el.updateComplete;
         expect(none.q('.vcard-none')!.textContent!.trim()).toBe('They have published no profile.');

@@ -1,4 +1,5 @@
 import type { JsonValue } from '../frames.js';
+import type { VcardCard } from '../generated/api.js';
 import type { ChatEntry } from '../model.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { parseXmppUri } from '../xmpp-uri.js';
@@ -173,8 +174,25 @@ mockHandler('bookmarks.remove', (args, ctx) => {
  * the nick and status XEP-0172 lets a request carry, and a public vCard with
  * a fuller name than the nick -- the card's two sources of who is asking.
  */
-const VCARDS: Record<string, { fn: string; given: string; family: string; nickname: string }> = {
-    'lena@example.org': { fn: 'Lena Kask', given: 'Lena', family: 'Kask', nickname: 'lena' },
+/** `vcard fetch` answers a whole VcardCard, every field present and empty when the card lacks it. */
+const EMPTY_CARD: Required<VcardCard> = {
+    fn: '',
+    given: '',
+    family: '',
+    nickname: '',
+    email: [],
+    tel: [],
+    url: '',
+    org: '',
+    orgunit: '',
+    title: '',
+    role: '',
+    bday: '',
+    desc: '',
+};
+
+const VCARDS: Record<string, VcardCard> = {
+    'lena@example.org': { fn: 'Lena Kask', given: 'Lena', family: 'Kask', nickname: 'lena', email: ['lena@example.org'], org: 'Tcl meetup' },
 };
 
 mockStartup((ctx) => {
@@ -192,7 +210,7 @@ mockStartup((ctx) => {
 
 mockHandler('vcard.fetch', (args) => {
     // Nobody published anything is an empty answer, not an error (vcard.tcl).
-    return VCARDS[String(args.jid ?? '')] ?? { fn: '', given: '', family: '', nickname: '' };
+    return { ...EMPTY_CARD, ...VCARDS[String(args.jid ?? '')] } as unknown as JsonValue;
 });
 
 mockHandler('roster.approve', () => null);
