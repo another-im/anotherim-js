@@ -130,7 +130,14 @@ export function deviceLoginUri(login: DeviceLoginUri): string {
     return uri;
 }
 
-/** `decodeURIComponent` that answers `null` to a broken escape instead of throwing. */
+/**
+ * `decodeURIComponent` that answers `null` to a broken escape instead of
+ * throwing. It is tacky's `::tacky::UriDecode` (roster.tcl) on this side:
+ * each %XX is its byte and the bytes are UTF-8, a `+` stays a `+` (a base64
+ * token carries them unescaped; this is not form decoding), a backslash is
+ * a backslash, and a `%` without two hex digits or bytes that are not UTF-8
+ * make the text junk rather than a guess.
+ */
 function decode(s: string): string | null {
     try {
         return decodeURIComponent(s);

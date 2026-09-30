@@ -28,6 +28,26 @@ describe('parseXmppUri', () => {
         });
     });
 
+    it('decodes as tacky\'s UriDecode does: a + is a +, a pair splits at its first =, a backslash is itself', () => {
+        expect(parseXmppUri('xmpp:user@example.com?login;token=ab+c==;ua=a+b%2Bc;mech=HT-SHA-256-NONE#qr')).toEqual({
+            jid: 'user@example.com',
+            action: 'login',
+            params: { token: 'ab+c==', ua: 'a+b+c', mech: 'HT-SHA-256-NONE' },
+        });
+        expect(parseXmppUri('xmpp:bob%40example.org?roster;preauth=YWJj+/==;name=Bob%20B%5Cn')?.params).toEqual({
+            preauth: 'YWJj+/==',
+            name: 'Bob B\\n',
+        });
+        expect(parseXmppUri('xmpp:caf%C3%A9@example.org')?.jid).toBe('café@example.org');
+    });
+
+    it('refuses what UriDecode refuses: a % without two hex digits, and bytes that are not UTF-8', () => {
+        for (const bad of ['%zz', 'abc%', '%4', '%FF', '%C3']) {
+            expect(parseXmppUri(`xmpp:ann@another.im?roster;preauth=${bad}`), bad).toBeNull();
+            expect(parseXmppUri(`xmpp:ann${bad}@another.im`), bad).toBeNull();
+        }
+    });
+
     it('drops the authority of the // form and the fragment, trims whitespace', () => {
         expect(parseXmppUri('  xmpp://me@here.org/bob@there.org?roster;preauth=T#frag  ')).toEqual({
             jid: 'bob@there.org',
