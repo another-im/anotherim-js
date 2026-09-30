@@ -214,8 +214,12 @@ async function main() {
     /*
      * -transfer none: the page moves a file's bytes itself (message
      * uploadSlot, its own PUT and GET), so the backend must not wait for a
-     * host answering `file <Transfer>` (docs/TRANSFER.md §4). Answering
-     * those events from this worker with fetch is the named next step.
+     * host answering `file <Transfer>` (docs/TRANSFER.md §4). This worker
+     * has no sockets, so `http upload` / `http download` / `http request`,
+     * which carry every other host's HTTP (the Tauri shells', TRANSFER.md
+     * §10), fail here with "no transfer backend": the browser tab is the one
+     * host whose HTTP is the page's (XMLHttpRequest and fetch, under the
+     * browser's TLS), and ui/src/protocol/http.ts routes to it only there.
      */
     const args = `${dirs} -media remote -transfer none -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
