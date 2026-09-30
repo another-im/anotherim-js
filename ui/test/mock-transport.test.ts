@@ -19,6 +19,19 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
+    it('refuses a push enable or target without a node, as tacky\'s push does, and keeps one with', async () => {
+        const backend = await boot();
+        await expect(backend.request('push', 'enable', { acc: ACCOUNT, serviceJid: 'push.x' })).rejects.toThrow(
+            'push enable: -node is required',
+        );
+        await expect(backend.request('push', 'set_target', { acc: ACCOUNT, serviceJid: 'push.x', node: '' })).rejects.toThrow(
+            'push set_target: -node is required',
+        );
+        await expect(backend.request('push', 'set_target', { acc: ACCOUNT, serviceJid: 'push.x', node: 'N' })).resolves.toBe('');
+        await expect(backend.request('push', 'enable', { acc: ACCOUNT, serviceJid: 'push.x', node: 'N' })).resolves.toBe('');
+        await backend.stop();
+    });
+
     it('never replies synchronously inside send', async () => {
         const backend = await boot();
         let settled = false;

@@ -15,8 +15,26 @@ function targets(state: Map<string, unknown>, acc: string): Target[] {
     return t;
 }
 
+/**
+ * XEP-0357 §5 puts a node on every enable, so tacky's push refuses one
+ * without: `push enable` needs `node` since 1.0.0-beta2, and `set_target`
+ * refuses an empty one. The page registers through `set_target` with the
+ * node it encoded (state/push.ts, `encodeNode`); `enable` is here only so a
+ * caller that sends one meets the same refusal.
+ */
+function needNode(method: string, args: { node?: unknown }): string {
+    const node = typeof args.node === 'string' ? args.node : '';
+    if (!node) throw new Error(`push ${method}: -node is required`);
+    return node;
+}
+
 mockHandler('push.supported', () => 'supported');
+mockHandler('push.enable', (args) => {
+    needNode('enable', args);
+    return '';
+});
 mockHandler('push.set_target', (args, ctx) => {
+    needNode('set_target', args);
     const list = targets(ctx.state, ctx.acc).filter((t) => !(t.serviceJid === args.serviceJid && t.node === args.node));
     list.push({ serviceJid: String(args.serviceJid), node: String(args.node), options: args.options ?? {} });
     ctx.state.set(`push:${ctx.acc}`, list);
