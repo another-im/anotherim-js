@@ -18,7 +18,7 @@ import { t } from '../i18n/index.js';
  * - `pending-decrypt` only confirms: the passphrase is already in memory
  *   from the unlock that revealed the request.
  *
- * A migration can be abandoned (Cancel, `cancelPending`) and retried in place
+ * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
  * the store's; this element only draws it and runs the actions.
  */

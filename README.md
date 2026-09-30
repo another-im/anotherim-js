@@ -666,11 +666,11 @@ inspection.
    `aomemo` was the one that had to be compiled, because nothing in a browser
    is a double ratchet. `acurl` is not being replaced at all: rather than draw
    a libcurl shape around `fetch`, **the seam moved** (2026-09-18). The backend
-   answers the half of a file transfer that is XMPP -- `message uploadSlot`,
+   answers the half of a file transfer that is XMPP -- `message upload_slot`,
    which is disco plus the XEP-0363 IQ, plus the one thing only it knows,
    whether the chat wants the bytes encrypted -- and the page does the PUT, the
    GET, the XEP-0454 AES-GCM and the caching with `XMLHttpRequest`,
-   `crypto.subtle` and the Cache API. `message sendFile` then takes the
+   `crypto.subtle` and the Cache API. `message send_file` then takes the
    finished URL, and every part of *sending a message* stays where it was.
    Nothing of the file crosses into the wasm heap.
 
@@ -680,7 +680,7 @@ inspection.
    Jingle, `jinglesdp.tcl`, XEP-0215 -- and sends the SDP across the pipe as
    `calls <MediaOpen>`/`<MediaRemote>`/`<MediaCandidate>`/`<MediaClose>`;
    `ui/src/state/calls.ts` holds the `RTCPeerConnection` and answers with
-   `localDescription`, `localCandidate`, `mediaState`, `mediaFailed`. Audio
+   `local_description`, `local_candidate`, `media_state`, `media_failed`. Audio
    and video both, and video *only* here: `rtcmv` has no source, so the native
    engine -- which the desktop shell keeps, since `libtacky.a` links it and
    Debian's WebKitGTK has no `RTCPeerConnection` -- is audio only (README.md

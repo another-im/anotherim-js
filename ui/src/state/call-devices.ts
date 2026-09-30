@@ -13,8 +13,8 @@ import { t } from '../i18n/index.js';
  *
  * - **native** -- the backend does the media, so the devices are its devices
  *   and this is `AudioDevices.cpp` and `CameraDevices.cpp` over the pipe:
- *   `audio enumerateDevices/getPreferredDevice/getVolume` to read,
- *   `setPreferredDevice/setVolume` to write, `<PreferredDevice>`/`<Volume>`
+ *   `audio enumerate_devices/get_preferred_device/get_volume` to read,
+ *   `set_preferred_device/set_volume` to write, `<PreferredDevice>`/`<Volume>`
  *   and `video <PreferredCamera>` to hear what another window picked. They
  *   are process-wide in tacky, so one pick applies to every live call on
  *   every account and outlives the call it was made in.

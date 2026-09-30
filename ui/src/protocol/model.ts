@@ -75,7 +75,7 @@ export interface Message {
      */
     reply_body?: string;
     reply_author_jid?: string;
-    /** What `message gotoReply` needs to find the target again. */
+    /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
     reply_to?: string;
     /**
@@ -400,7 +400,7 @@ export type MediaKind = 'image' | 'video' | 'audio' | 'file' | 'link';
 /** The `kind` argument `message media` takes: a stored kind, or image ∪ video. */
 export type MediaQueryKind = MediaKind | 'media';
 
-/** `kind → count` as `message mediaCounts` answers it; `media` is image ∪ video. */
+/** `kind → count` as `message media_counts` answers it; `media` is image ∪ video. */
 export type MediaCounts = Partial<Record<MediaQueryKind, number>>;
 
 /**
@@ -501,7 +501,7 @@ export function isVideo(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean 
 }
 
 /**
- * `message/uploadSlot` -- a XEP-0363 slot, and whether to encrypt into it.
+ * `message/upload_slot` -- a XEP-0363 slot, and whether to encrypt into it.
  *
  * The two answers come together on purpose. Only the backend knows a chat's
  * OMEMO mode, and a client that asked for the slot and the mode separately
@@ -740,7 +740,7 @@ export interface AudioDevice {
     default: boolean;
 }
 
-/** One of `video enumerateCameras`' rows; `facing` is the backend's own number. */
+/** One of `video enumerate_cameras`' rows; `facing` is the backend's own number. */
 export interface CameraDevice {
     id?: string;
     name?: string;
@@ -926,7 +926,7 @@ export interface AccountInfo {
 }
 
 /**
- * What `account linkDevice` answers: a FAST token (XEP-0484) the server
+ * What `account link_device` answers: a FAST token (XEP-0484) the server
  * issued for a device that does not exist yet, bound to a user agent id made
  * for it and to `mech`; `ws` is the account's WebSocket endpoint, '' on TCP.
  * `uri` is the same five as an `xmpp:` link (`protocol/xmpp-uri.ts`,
@@ -945,7 +945,7 @@ export interface DeviceLink {
  * The states `conn <State>` reports (connection.tcl's list). A `waiting`
  * event also carries `retry_in` (ms until the next attempt) and `attempt`.
  * `offline` is `waiting` for a host that said there is no network
- * (`conn setOnline`, LIVENESS.md §9): nothing counts down, nothing is
+ * (`conn set_online`, LIVENESS.md §9): nothing counts down, nothing is
  * counted, and the session dials when the network is back.
  */
 export type { ConnState };
@@ -966,7 +966,7 @@ export type { BackupFormat };
 
 /**
  * What a backup file says about itself before a passphrase is asked for
- * (`storage inspectBackup`). `created` is unix seconds. `version` is 1 for a
+ * (`storage inspect_backup`). `created` is unix seconds. `version` is 1 for a
  * 0.3.x `.aimbak` (`entries` its stores), 2 for a sealed XEP-0227 document
  * and 0 for a plain one (`entries` their accounts); `encrypted` says whether
  * a passphrase opens it and `format` names it.

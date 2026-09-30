@@ -14,7 +14,7 @@ import { t } from '../i18n/index.js';
  * composer draw from.
  *
  * Every write is a request on module `otr` (`start`, `end`, `forget`,
- * `verify`, `smpStart`, `smpAnswer`, `smpAbort`); the outcome arrives as an
+ * `verify`, `smp_start`, `smp_answer`, `smp_abort`); the outcome arrives as an
  * event (`<State>`, `<SmpRequest>`, `<SmpResult>`, `<Ended>`, `<Error>`) and
  * is applied there, not at the call. `<State>` is pullable: opening a secret
  * chat asks `otr state` once per session, and the chat-list row's
@@ -385,7 +385,7 @@ export class SecretChats extends Observable {
         if (question) args.question = question;
         this.#smp.set(k, { kind: 'running', question, initiator: true });
         this.changed();
-        return this.#request('smpStart', args).then(
+        return this.#request('smp_start', args).then(
             () => undefined,
             (err) => {
                 this.#smp.delete(k);
@@ -401,7 +401,7 @@ export class SecretChats extends Observable {
         const question = was?.kind === 'asked' ? was.question : '';
         this.#smp.set(k, { kind: 'running', question, initiator: false });
         this.changed();
-        return this.#request('smpAnswer', { acc, jid, secret }).then(
+        return this.#request('smp_answer', { acc, jid, secret }).then(
             () => undefined,
             (err) => {
                 if (was) this.#smp.set(k, was);
@@ -416,7 +416,7 @@ export class SecretChats extends Observable {
         const k = `${acc}\n${jid}`;
         this.#smp.set(k, { kind: 'result', result: 'aborted' });
         this.changed();
-        return this.#request('smpAbort', { acc, jid }).then(() => undefined);
+        return this.#request('smp_abort', { acc, jid }).then(() => undefined);
     }
 
     #request(method: string, args: Args): Promise<JsonValue> {

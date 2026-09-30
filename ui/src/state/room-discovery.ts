@@ -67,7 +67,7 @@ export class RoomDiscovery {
     /** No nick is a gap the sheet leaves for typing, not a failure worth showing. */
     requestDefaultNick(): void {
         if (!this.#acc) return;
-        this.#backend.request<string>('bookmarks', 'defaultNick', { acc: this.#acc }).then(
+        this.#backend.request<string>('bookmarks', 'default_nick', { acc: this.#acc }).then(
             (nick) => this.#patch({ defaultNick: String(nick ?? '') }),
             () => undefined,
         );
@@ -77,7 +77,7 @@ export class RoomDiscovery {
         if (!this.#acc || !service) return;
         const gen = ++this.#gen;
         this.#patch({ rooms: [], loading: true, loaded: false, error: '' });
-        this.#backend.request<JsonValue>('muc', 'discoverRooms', { acc: this.#acc, jid: service }).then(
+        this.#backend.request<JsonValue>('muc', 'discover_rooms', { acc: this.#acc, jid: service }).then(
             (v) => gen === this.#gen && this.#patch({ rooms: roomsOf(v), loading: false, loaded: true }),
             (err: unknown) => gen === this.#gen && this.#patch({ loading: false, error: reason(err) }),
         );

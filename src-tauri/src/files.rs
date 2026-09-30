@@ -1,5 +1,5 @@
 //! Files between the webview and the backend's disk, for the calls that take
-//! a path (`storage export`, `storage import`, `storage inspectBackup`, and
+//! a path (`storage export`, `storage import`, `storage inspect_backup`, and
 //! the page's HTTP: `http upload` sends what `file_put` left, `http download`
 //! writes where `file_scratch` said and `file_take` collects it).
 //!

@@ -170,9 +170,9 @@ describe('MediaCountsCache', () => {
         cache.subscribe(() => changes++);
         expect(cache.get(ACC, CHAT)).toBeUndefined();
         expect(cache.get(ACC, CHAT)).toBeUndefined();
-        expect(transport.calls('message', 'mediaCounts')).toHaveLength(1);
-        expect(transport.calls('message', 'mediaCounts')[0]![0]).toEqual({ acc: ACC, chat: CHAT });
-        transport.answer('message', 'mediaCounts', { media: 3, image: 2, video: 1, file: 4, link: 1 });
+        expect(transport.calls('message', 'media_counts')).toHaveLength(1);
+        expect(transport.calls('message', 'media_counts')[0]![0]).toEqual({ acc: ACC, chat: CHAT });
+        transport.answer('message', 'media_counts', { media: 3, image: 2, video: 1, file: 4, link: 1 });
         await flush();
         expect(changes).toBe(1);
         expect(cache.get(ACC, CHAT)).toEqual({ media: 3, image: 2, video: 1, file: 4, link: 1 });
@@ -180,7 +180,7 @@ describe('MediaCountsCache', () => {
         expect(totalMedia(undefined)).toBe(0);
         cache.refresh(ACC, CHAT);
         expect(cache.get(ACC, CHAT)).toBeUndefined();
-        expect(transport.calls('message', 'mediaCounts')).toHaveLength(2);
+        expect(transport.calls('message', 'media_counts')).toHaveLength(2);
     });
 });
 
@@ -199,7 +199,7 @@ describe('the mock backend answers the two queries over its history', () => {
         };
     }
     const media = findMockHandler('message.media')!;
-    const counts = findMockHandler('message.mediaCounts')!;
+    const counts = findMockHandler('message.media_counts')!;
 
     it('lists a chat\'s rows of a kind, newest first, with the chat named', () => {
         const rows = media({ acc: ACC, chat: CHAT, kind: 'audio', limit: 60 }, ctx()) as unknown as Array<Message & { chat_jid: string }>;

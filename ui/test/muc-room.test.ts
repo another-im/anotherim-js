@@ -45,9 +45,9 @@ async function setup() {
 /** Answer the four reads a room's page makes. */
 async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true) {
     transport.answer('muc', 'occupants', PEOPLE as unknown as JsonValue);
-    transport.answer('muc', 'getSubject', 'Stage 5');
-    transport.answer('muc', 'myNick', 'ann');
-    transport.answer('muc', 'isJoined', joined);
+    transport.answer('muc', 'get_subject', 'Stage 5');
+    transport.answer('muc', 'my_nick', 'ann');
+    transport.answer('muc', 'is_joined', joined);
     await flush();
 }
 
@@ -91,9 +91,9 @@ describe('MucRoom', () => {
         room.refresh();
         expect(transport.sent.map((f) => [f[1], f[2]])).toEqual([
             ['occupants', { acc: ACC, jid: ROOM }],
-            ['getSubject', { acc: ACC, jid: ROOM }],
-            ['myNick', { acc: ACC, jid: ROOM }],
-            ['isJoined', { acc: ACC, jid: ROOM }],
+            ['get_subject', { acc: ACC, jid: ROOM }],
+            ['my_nick', { acc: ACC, jid: ROOM }],
+            ['is_joined', { acc: ACC, jid: ROOM }],
         ]);
         await answerReads(transport);
         expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
@@ -183,13 +183,13 @@ describe('MucRoom', () => {
             ['muc', 'kick', { acc: ACC, jid: ROOM, nick: 'reed', reason: 'spam' }, 'request'],
             ['muc', 'role', { acc: ACC, jid: ROOM, nick: 'reed', role: 'participant' }, 'request'],
             ['muc', 'affiliation', { acc: ACC, jid: ROOM, target: 'alice@x', affiliation: 'outcast', reason: 'rude' }, 'request'],
-            ['muc', 'destroyRoom', { acc: ACC, jid: ROOM }, 'request'],
+            ['muc', 'destroy_room', { acc: ACC, jid: ROOM }, 'request'],
             ['muc', 'invite', { acc: ACC, jid: ROOM, to: 'bob@x' }, 'notify'],
             ['muc', 'subject', { acc: ACC, jid: ROOM, body: '' }, 'notify'],
-            ['muc', 'requestVoice', { acc: ACC, jid: ROOM }, 'notify'],
+            ['muc', 'request_voice', { acc: ACC, jid: ROOM }, 'notify'],
             ['bookmarks', 'nick', { acc: ACC, jid: ROOM, nick: 'annie' }, 'notify'],
         ]);
-        transport.fail('muc', 'destroyRoom', 'forbidden');
+        transport.fail('muc', 'destroy_room', 'forbidden');
         await flush();
         expect(failed).toEqual(['Destroy room: forbidden']);
     });
@@ -313,7 +313,7 @@ describe('<aim-muc-details>', () => {
         expect(c?.type === 'confirm' && c.text).toBe(`Destroy ${ROOM} for everyone, permanently?`);
         if (c?.type === 'confirm') c.resolve(true);
         await flush();
-        expect(transport.calls('muc', 'destroyRoom')).toHaveLength(1);
+        expect(transport.calls('muc', 'destroy_room')).toHaveLength(1);
         el.remove();
     });
 
@@ -325,9 +325,9 @@ describe('<aim-muc-details>', () => {
         el.jid = ROOM;
         document.body.appendChild(el);
         transport.answer('muc', 'occupants', []);
-        transport.answer('muc', 'getSubject', '');
-        transport.answer('muc', 'myNick', '');
-        transport.answer('muc', 'isJoined', false);
+        transport.answer('muc', 'get_subject', '');
+        transport.answer('muc', 'my_nick', '');
+        transport.answer('muc', 'is_joined', false);
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;

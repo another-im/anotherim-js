@@ -218,7 +218,7 @@ export class MediaList {
 }
 
 /**
- * `message mediaCounts` per chat, asked once and kept, for the details
+ * `message media_counts` per chat, asked once and kept, for the details
  * page's "Media, files and links" row and the browser's tab labels. A
  * count is a hint: a message that arrives after it is not counted until
  * the next `refresh`.
@@ -240,7 +240,7 @@ export class MediaCountsCache extends Observable {
         if (!have && !this.#asked.has(key)) {
             this.#asked.add(key);
             this.#store.backend
-                .request<MediaCounts>('message', 'mediaCounts', { acc, chat })
+                .request<MediaCounts>('message', 'media_counts', { acc, chat })
                 .then((r) => {
                     this.#counts.set(key, r && typeof r === 'object' ? r : {});
                     this.changed();

@@ -79,7 +79,7 @@ mockHandler('blocking.unblock', (args, ctx) => {
     ctx.emit('blocking', 'Changed', { acc: ctx.acc, list: [...s] });
     return null;
 });
-mockHandler('blocking.unblockAll', (_args, ctx) => {
+mockHandler('blocking.unblock_all', (_args, ctx) => {
     blocked(ctx).clear();
     ctx.emit('blocking', 'Changed', { acc: ctx.acc, list: [] });
     return null;

@@ -46,7 +46,7 @@ export const SITE = 'https://another.im';
  *
  * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code was
  *   scanned or pasted (`protocol/xmpp-uri.ts`, `DeviceLoginUri`); `uri` is
- *   the text as it came, what `account addFromUri` takes.
+ *   the text as it came, what `account add_from_uri` takes.
  * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation before there is an
  *   account to accept it with; the shell keeps it for after the sign-in.
  * - `restore-backup` `{ file: File, passphrase: string }` -- an `.aimbak`

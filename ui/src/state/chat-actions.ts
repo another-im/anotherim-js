@@ -96,7 +96,7 @@ export class ChatActions {
 
     /** Re-attempt a room we are a member of but were dropped from, membership untouched. */
     forceJoin(acc: string, jid: string): void {
-        this.#edit('bookmarks', 'forceJoin', acc, { jid });
+        this.#edit('bookmarks', 'force_join', acc, { jid });
     }
 
     renameBookmark(acc: string, jid: string, name: string): void {

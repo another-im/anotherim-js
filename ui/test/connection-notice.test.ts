@@ -94,7 +94,7 @@ describe('Connectivity', () => {
         const { transport, conn } = await setup();
         transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 30000, attempt: 3 });
         conn.retryNow(ACC);
-        expect(transport.calls('conn', 'networkChanged').map(([a]) => a)).toEqual([{ acc: ACC }]);
+        expect(transport.calls('conn', 'network_changed').map(([a]) => a)).toEqual([{ acc: ACC }]);
     });
 });
 
@@ -113,7 +113,7 @@ describe('<aim-connection-notice>', () => {
         expect(text(el)).toContain('two');
         expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe('connection refused');
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.retry')!.click();
-        expect(transport.calls('conn', 'networkChanged').map(([a]) => a)).toEqual([{ acc: OTHER }]);
+        expect(transport.calls('conn', 'network_changed').map(([a]) => a)).toEqual([{ acc: OTHER }]);
         vi.advanceTimersByTime(14_000);
         await el.updateComplete;
         expect(text(el)).toContain('Reconnecting in 1 second…');

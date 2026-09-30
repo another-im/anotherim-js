@@ -213,7 +213,7 @@ async function main() {
      */
     /*
      * -transfer none: the page moves a file's bytes itself (message
-     * uploadSlot, its own PUT and GET), so the backend must not wait for a
+     * upload_slot, its own PUT and GET), so the backend must not wait for a
      * host answering `file <Transfer>` (docs/TRANSFER.md §4). This worker
      * has no sockets, so `http upload` / `http download` / `http request`,
      * which carry every other host's HTTP (the Tauri shells', TRANSFER.md

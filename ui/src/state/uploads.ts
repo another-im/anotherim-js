@@ -7,7 +7,7 @@ import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/t
 /**
  * One file on its way out, while the page is the thing carrying it.
  *
- * It exists only until `message sendFile` is called: from that moment the
+ * It exists only until `message send_file` is called: from that moment the
  * backend has a row for it and the chat shows the real message. Before that
  * there is nothing in the history to attach progress to, so the view draws
  * these instead -- which is also what keeps a send feeling immediate, since

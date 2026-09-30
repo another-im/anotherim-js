@@ -58,7 +58,7 @@ export interface Thumb {
 }
 
 export interface WireThumb {
-    /** `data:image/webp;base64,...`, ready for `message sendFile -thumb`. */
+    /** `data:image/webp;base64,...`, ready for `message send_file -thumb`. */
     dataUrl: string;
     /** The **thumbnail's** own size, which is what XEP-0264's attributes mean. */
     width: number;

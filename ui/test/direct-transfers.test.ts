@@ -174,14 +174,14 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
         expect(ch.bufferedAmountLowThreshold).toBe(65536);
         // No media, no card: a file is not a call.
         expect(calls()).toEqual({});
-        expect(transport.notifies('calls', 'localDescription')).toEqual([
+        expect(transport.notifies('calls', 'local_description')).toEqual([
             { acc: ACC, sid: 'ft1', sdp: expect.stringContaining('webrtc-datachannel'), type: 'offer' },
         ]);
 
         ch.open();
-        expect(transport.notifies('calls', 'dataState')).toEqual([{ acc: ACC, sid: 'ft1', state: 'open' }]);
+        expect(transport.notifies('calls', 'data_state')).toEqual([{ acc: ACC, sid: 'ft1', state: 'open' }]);
         // Once right after open, so a waiting sender is released.
-        expect(transport.notifies('calls', 'dataLow')).toEqual([{ acc: ACC, sid: 'ft1' }]);
+        expect(transport.notifies('calls', 'data_low')).toEqual([{ acc: ACC, sid: 'ft1' }]);
 
         const chunk = new Uint8Array([1, 2, 3, 250]);
         transport.emit('calls', 'MediaData', { acc: ACC, sid: 'ft1', b64: toBase64(chunk) });
@@ -192,24 +192,24 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
         // itself, once, after the send -- the browser's event alone would
         // never fire again, and the backend would wait for its window.
         await settle();
-        expect(transport.notifies('calls', 'dataLow')).toHaveLength(2);
+        expect(transport.notifies('calls', 'data_low')).toHaveLength(2);
         ch.onbufferedamountlow?.();
-        expect(transport.notifies('calls', 'dataLow')).toHaveLength(3);
+        expect(transport.notifies('calls', 'data_low')).toHaveLength(3);
 
         ch.onmessage?.({ data: new Uint8Array([9, 8, 7]).buffer });
-        const got = transport.notifies('calls', 'dataMessage');
+        const got = transport.notifies('calls', 'data_message');
         expect(got).toHaveLength(1);
         expect([...fromBase64(String(got[0]!.b64))]).toEqual([9, 8, 7]);
 
         transport.emit('calls', 'MediaDataClose', { acc: ACC, sid: 'ft1' });
         expect(ch.closed).toBe(true);
-        expect(transport.notifies('calls', 'dataState').at(-1)).toEqual({ acc: ACC, sid: 'ft1', state: 'closed' });
+        expect(transport.notifies('calls', 'data_state').at(-1)).toEqual({ acc: ACC, sid: 'ft1', state: 'closed' });
 
         transport.emit('calls', 'MediaClose', { acc: ACC, sid: 'ft1' });
         expect(pc.closed).toBe(true);
         // Nothing after the close reaches the backend.
         ch.onmessage?.({ data: new ArrayBuffer(2) });
-        expect(transport.notifies('calls', 'dataMessage')).toHaveLength(1);
+        expect(transport.notifies('calls', 'data_message')).toHaveLength(1);
     });
 
     it('reports low once per burst of sends, and not while the buffer is full', async () => {
@@ -218,7 +218,7 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
         await settle();
         const ch = FakePc.made[0]!.channels[0]!;
         ch.open();
-        const lows = () => transport.notifies('calls', 'dataLow').length;
+        const lows = () => transport.notifies('calls', 'data_low').length;
         expect(lows()).toBe(1);
         // A window of sixteen chunks that drain at once: one report.
         for (let i = 0; i < 16; i++) transport.emit('calls', 'MediaData', { acc: ACC, sid: 'ft4', b64: toBase64(new Uint8Array(3)) });
@@ -252,14 +252,14 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
         transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'ft2', type: 'offer', sdp: 'v=0\r\n' });
         await settle();
         expect(pc.log).toEqual(['setRemoteDescription:offer', 'createAnswer', 'setLocalDescription:answer']);
-        expect(transport.notifies('calls', 'localDescription').at(-1)?.type).toBe('answer');
+        expect(transport.notifies('calls', 'local_description').at(-1)?.type).toBe('answer');
 
         const theirs = new FakeChannel('whatever-they-called-it', undefined);
         pc.ondatachannel?.({ channel: theirs });
         theirs.open();
-        expect(transport.notifies('calls', 'dataState')).toEqual([{ acc: ACC, sid: 'ft2', state: 'open' }]);
+        expect(transport.notifies('calls', 'data_state')).toEqual([{ acc: ACC, sid: 'ft2', state: 'open' }]);
         theirs.onmessage?.({ data: new Uint8Array([4, 2]).buffer });
-        expect(transport.notifies('calls', 'dataMessage')).toHaveLength(1);
+        expect(transport.notifies('calls', 'data_message')).toHaveLength(1);
         // A chunk before the channel is open is not sent, and not an exception.
         const late = new FakeChannel('x', undefined);
         pc.ondatachannel?.({ channel: late });
@@ -280,7 +280,7 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
         backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'ft3', role: 'offer', data: 1, ice_servers: [] });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+        expect(transport.notifies('calls', 'media_failed')).toEqual([
             { acc: ACC, sid: 'ft3', reason: expect.stringContaining('WebRTC is off') },
         ]);
         expect(FakePc.made).toHaveLength(0);
@@ -526,11 +526,11 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
     });
     afterEach(() => {
         globalThis.XMLHttpRequest = savedXhr;
-        mockHandler('message.p2pTarget', () => '');
+        mockHandler('message.p2p_target', () => '');
     });
 
     it('asks the backend first; with a device to send to, hands it the bytes as a path and uploads only when asked', async () => {
-        mockHandler('message.p2pTarget', () => 'pavel@another.im/phone');
+        mockHandler('message.p2p_target', () => 'pavel@another.im/phone');
         const { store } = await opened();
         await store.openChat('pavel@another.im');
         const before = store.state.messages.length;
@@ -566,7 +566,7 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
 
     it('a room never goes direct', async () => {
         let asked = 0;
-        mockHandler('message.p2pTarget', () => {
+        mockHandler('message.p2p_target', () => {
             asked++;
             return 'x@y/z';
         });
@@ -582,7 +582,7 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
 
     it('passes the file size to p2pTarget, so the IBB cap applies', async () => {
         let size = 0;
-        mockHandler('message.p2pTarget', (args) => {
+        mockHandler('message.p2p_target', (args) => {
             size = Number(args.size);
             return '';
         });

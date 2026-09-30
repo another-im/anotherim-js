@@ -169,14 +169,14 @@ export class TackyApi {
 
     /**
      * Ask the server for a token another device can sign in with, as
-     * `account linkDevice` does: a second session under the account's
+     * `account link_device` does: a second session under the account's
      * password, a fresh user agent id, HT-SHA-256-NONE. The reply takes as
      * long as a connect and is refused when the account holds no password,
      * the sign-in fails, or the server offers no FAST token for that
      * mechanism (XEP-0484); the error text is the backend's, for the sheet.
      */
     accountLinkDevice(acc: string): Promise<DeviceLink> {
-        return this.wire.account.linkDevice<DeviceLink>({ acc });
+        return this.wire.account.link_device<DeviceLink>({ acc });
     }
 
     /**
@@ -187,7 +187,7 @@ export class TackyApi {
      * the caller then enables. The account's `websocket_url` is the URI's `ws`.
      */
     accountAddFromUri(uri: string): Promise<string> {
-        return this.wire.account.addFromUri<string>({ uri });
+        return this.wire.account.add_from_uri<string>({ uri });
     }
 
     // -- storage gate --------------------------------------------------
@@ -224,17 +224,17 @@ export class TackyApi {
 
     /** Ask for encryption at the next start. */
     storageRequestEncrypt(): Promise<unknown> {
-        return this.wire.storage.requestEncrypt({});
+        return this.wire.storage.request_encrypt({});
     }
 
     /** Ask for decryption at the next start. */
     storageRequestDecrypt(): Promise<unknown> {
-        return this.wire.storage.requestDecrypt({});
+        return this.wire.storage.request_decrypt({});
     }
 
     /** Drop a pending migration; the store stays as it is. */
     storageCancelPending(): Promise<unknown> {
-        return this.wire.storage.cancelPending({});
+        return this.wire.storage.cancel_pending({});
     }
 
     // -- the backup file -----------------------------------------------
@@ -260,7 +260,7 @@ export class TackyApi {
 
     /** What a backup says about itself, without its passphrase. */
     storageInspectBackup(path: string): Promise<BackupInfo> {
-        return this.wire.storage.inspectBackup<BackupInfo>({ path });
+        return this.wire.storage.inspect_backup<BackupInfo>({ path });
     }
 
     /**
@@ -313,7 +313,7 @@ export class TackyApi {
     }
 
     unblockAll(acc: string): void {
-        this.wire.tell.blocking.unblockAll({ acc });
+        this.wire.tell.blocking.unblock_all({ acc });
     }
 
     // -- chats and history ---------------------------------------------
@@ -366,7 +366,7 @@ export class TackyApi {
         jid: string,
         opts: { reply_id: string; reply_to?: string; limit?: number; tag?: string; thread?: string },
     ): Promise<GotoResult> {
-        return this.wire.message.gotoReply<GotoResult>({
+        return this.wire.message.goto_reply<GotoResult>({
             acc,
             chat: jid,
             ...opts,
@@ -405,7 +405,7 @@ export class TackyApi {
 
     /** Try again an upload the backend carried and lost. */
     messageRetryUpload(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.retryUpload({ acc, chat: jid, timestamp });
+        this.wire.tell.message.retry_upload({ acc, chat: jid, timestamp });
     }
 
     /**
@@ -443,7 +443,7 @@ export class TackyApi {
      * that has no id yet and so cannot anchor one.
      */
     messageThreadId(acc: string, jid: string, timestamp: number): Promise<{ thread: string; parent: string }> {
-        return this.wire.message.threadId<{ thread: string; parent: string }>({
+        return this.wire.message.thread_id<{ thread: string; parent: string }>({
             acc,
             chat: jid,
             timestamp,
@@ -463,7 +463,7 @@ export class TackyApi {
     }
 
     messageReactClear(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.reactClear({ acc, chat: jid, timestamp });
+        this.wire.tell.message.react_clear({ acc, chat: jid, timestamp });
     }
 
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
@@ -493,7 +493,7 @@ export class TackyApi {
      * be asked for the number of bytes that will actually arrive.
      */
     messageUploadSlot(acc: string, jid: string, file: { name: string; size: number; mime?: string }): Promise<UploadSlot> {
-        return this.wire.message.uploadSlot<UploadSlot>({
+        return this.wire.message.upload_slot<UploadSlot>({
             acc,
             chat: jid,
             name: file.name,
@@ -505,7 +505,7 @@ export class TackyApi {
     /**
      * Send a share whose bytes are already on a server.
      *
-     * The other half of `messageUploadSlot`, and the same `message sendFile`
+     * The other half of `messageUploadSlot`, and the same `message send_file`
      * the desktop clients call with a local `path`: everything after the
      * upload -- the stored row, the OOB stanza or the OMEMO body, and every
      * status that follows -- is the backend's and is not reimplemented here.
@@ -538,7 +538,7 @@ export class TackyApi {
             duration?: number;
         },
     ): void {
-        this.wire.tell.message.sendFile({
+        this.wire.tell.message.send_file({
             acc,
             chat: jid,
             url: share.url,
@@ -561,7 +561,7 @@ export class TackyApi {
      * transfers, which the caller reads as ''.
      */
     messageP2pTarget(acc: string, jid: string, size = 0): Promise<string> {
-        return this.wire.message.p2pTarget<string>(size > 0 ? { acc, chat: jid, size } : { acc, chat: jid });
+        return this.wire.message.p2p_target<string>(size > 0 ? { acc, chat: jid, size } : { acc, chat: jid });
     }
 
     /**
@@ -576,7 +576,7 @@ export class TackyApi {
     }
 
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.markOwnRead({ acc, chat: jid, timestamp });
+        this.wire.tell.message.mark_own_read({ acc, chat: jid, timestamp });
     }
 
     // -- direct file transfers (JINGLE-FT.md §3.9) ---------------------
@@ -610,7 +610,7 @@ export class TackyApi {
 
     /** The XEP-0333 `displayed` marker; tacky skips it in a room. */
     messageMarkDisplayed(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.markDisplayed({ acc, chat: jid, timestamp });
+        this.wire.tell.message.mark_displayed({ acc, chat: jid, timestamp });
     }
 
     // -- sender names --------------------------------------------------
@@ -622,7 +622,7 @@ export class TackyApi {
 
     /** Whether a chat's archive can search text, so a "Server" leg is worth offering. */
     mamFulltextSupported(acc: string, chat: string): Promise<boolean> {
-        return this.wire.mam.fulltextSupported<boolean>({ acc, chat });
+        return this.wire.mam.fulltext_supported<boolean>({ acc, chat });
     }
 
     // -- roster, presence, nicknames -----------------------------------
@@ -656,15 +656,15 @@ export class TackyApi {
     // -- MUC -----------------------------------------------------------
 
     mucIsJoined(acc: string, jid: string): Promise<boolean> {
-        return this.wire.muc.isJoined<boolean>({ acc, jid });
+        return this.wire.muc.is_joined<boolean>({ acc, jid });
     }
 
     mucMyNick(acc: string, jid: string): Promise<string> {
-        return this.wire.muc.myNick<string>({ acc, jid });
+        return this.wire.muc.my_nick<string>({ acc, jid });
     }
 
     mucGetSubject(acc: string, jid: string): Promise<string> {
-        return this.wire.muc.getSubject<string>({ acc, jid });
+        return this.wire.muc.get_subject<string>({ acc, jid });
     }
 
     mucOccupants(acc: string, jid: string): Promise<Occupant[]> {
@@ -672,7 +672,7 @@ export class TackyApi {
     }
 
     mucConfigGet(acc: string, jid: string): Promise<DataForm> {
-        return this.wire.muc.configGet<DataForm>({ acc, jid });
+        return this.wire.muc.config_get<DataForm>({ acc, jid });
     }
 
     // -- bookmarks -----------------------------------------------------
@@ -775,30 +775,30 @@ export class TackyApi {
     // -- OMEMO ---------------------------------------------------------
 
     omemoTrustList(acc: string, jid: string): Promise<OmemoTrust[]> {
-        return this.wire.omemo.trustList<OmemoTrust[]>({ acc, jid });
+        return this.wire.omemo.trust_list<OmemoTrust[]>({ acc, jid });
     }
 
     /** Notifies, as `OmemoChat` sends them; the outcome is `omemo <Enabled>`. */
     omemoSetEnabled(acc: string, jid: string, value: boolean): void {
-        this.wire.tell.omemo.setEnabled({ acc, jid, value: value ? 1 : 0 });
+        this.wire.tell.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });
     }
 
     omemoIsEnabled(acc: string, jid: string): Promise<boolean> {
-        return this.wire.omemo.isEnabled<boolean>({ acc, jid });
+        return this.wire.omemo.is_enabled<boolean>({ acc, jid });
     }
 
     /** This device's published name (OMEMO 2's label); the outcome is the next `<TrustList>`. */
     omemoSetDeviceLabel(acc: string, label: string): void {
-        this.wire.tell.omemo.setDeviceLabel({ acc, label });
+        this.wire.tell.omemo.set_device_label({ acc, label });
     }
 
     /** The outcome is `omemo <BlindTrust>`. */
     omemoSetBlindTrust(acc: string, value: boolean): void {
-        this.wire.tell.omemo.setBlindTrust({ acc, value: value ? 1 : 0 });
+        this.wire.tell.omemo.set_blind_trust({ acc, value: value ? 1 : 0 });
     }
 
     omemoBlindTrust(acc: string): Promise<boolean> {
-        return this.wire.omemo.blindTrust<boolean>({ acc });
+        return this.wire.omemo.blind_trust<boolean>({ acc });
     }
 
     /** This device's own fingerprint, hex. */
@@ -815,7 +815,7 @@ export class TackyApi {
     }
 
     omemoPrepareChat(acc: string, jid: string): void {
-        this.wire.tell.omemo.prepareChat({ acc, jid });
+        this.wire.tell.omemo.prepare_chat({ acc, jid });
     }
 
     // -- avatars -------------------------------------------------------
@@ -943,13 +943,13 @@ export class TackyApi {
     // -- audio (calls) -------------------------------------------------
 
     audioEnumerateDevices(): Promise<{ capture: AudioDevice[]; playback: AudioDevice[] }> {
-        return this.wire.audio.enumerateDevices<{ capture: AudioDevice[]; playback: AudioDevice[] }>({},
+        return this.wire.audio.enumerate_devices<{ capture: AudioDevice[]; playback: AudioDevice[] }>({},
         );
     }
 
     /** 0..1 for the microphone (`capture`) or the speaker (`playback`). */
     audioSetVolume(kind: 'capture' | 'playback', volume: number): void {
-        this.wire.tell.audio.setVolume({ kind, volume });
+        this.wire.tell.audio.set_volume({ kind, volume });
     }
 
     /*
@@ -962,28 +962,28 @@ export class TackyApi {
 
     /** `""` is the system default, which is also what a never-set pref reads as. */
     audioGetPreferredDevice(kind: 'capture' | 'playback'): Promise<string> {
-        return this.wire.audio.getPreferredDevice<string>({ kind });
+        return this.wire.audio.get_preferred_device<string>({ kind });
     }
 
     audioSetPreferredDevice(kind: 'capture' | 'playback', id: string): void {
-        this.wire.tell.audio.setPreferredDevice({ kind, id });
+        this.wire.tell.audio.set_preferred_device({ kind, id });
     }
 
     /** Linear gain, 1.0 when never set. The setting table stores text, so this may be a string. */
     audioGetVolume(kind: 'capture' | 'playback'): Promise<number | string> {
-        return this.wire.audio.getVolume<number | string>({ kind });
+        return this.wire.audio.get_volume<number | string>({ kind });
     }
 
     videoEnumerateCameras(): Promise<CameraDevice[]> {
-        return this.wire.video.enumerateCameras<CameraDevice[]>({});
+        return this.wire.video.enumerate_cameras<CameraDevice[]>({});
     }
 
     videoGetPreferredCamera(): Promise<string> {
-        return this.wire.video.getPreferredCamera<string>({});
+        return this.wire.video.get_preferred_camera<string>({});
     }
 
     videoSetPreferredCamera(id: string): void {
-        this.wire.tell.video.setPreferredCamera({ id });
+        this.wire.tell.video.set_preferred_camera({ id });
     }
 
     /**
@@ -1031,20 +1031,20 @@ export class TackyApi {
      */
 
     callsLocalDescription(acc: string, sid: string, sdp: string, type: 'offer' | 'answer'): void {
-        this.wire.tell.calls.localDescription({ acc, sid, sdp, type });
+        this.wire.tell.calls.local_description({ acc, sid, sdp, type });
     }
 
     callsLocalCandidate(acc: string, sid: string, candidate: string, mid: string): void {
-        this.wire.tell.calls.localCandidate({ acc, sid, candidate, mid });
+        this.wire.tell.calls.local_candidate({ acc, sid, candidate, mid });
     }
 
     callsMediaState(acc: string, sid: string, state: RTCPeerConnectionState): void {
-        this.wire.tell.calls.mediaState({ acc, sid, state });
+        this.wire.tell.calls.media_state({ acc, sid, state });
     }
 
     /** The page could not do its half; the backend ends the session properly. */
     callsMediaFailed(acc: string, sid: string, reason: string): void {
-        this.wire.tell.calls.mediaFailed({ acc, sid, reason });
+        this.wire.tell.calls.media_failed({ acc, sid, reason });
     }
 
     /*
@@ -1054,16 +1054,16 @@ export class TackyApi {
      */
 
     callsDataState(acc: string, sid: string, state: 'open' | 'closed'): void {
-        this.wire.tell.calls.dataState({ acc, sid, state });
+        this.wire.tell.calls.data_state({ acc, sid, state });
     }
 
     callsDataMessage(acc: string, sid: string, bytes: Uint8Array): void {
-        this.wire.tell.calls.dataMessage({ acc, sid, b64: toBase64(bytes) });
+        this.wire.tell.calls.data_message({ acc, sid, b64: toBase64(bytes) });
     }
 
     /** The send buffer fell under the low mark: the backend may hand over another window. */
     callsDataLow(acc: string, sid: string): void {
-        this.wire.tell.calls.dataLow({ acc, sid });
+        this.wire.tell.calls.data_low({ acc, sid });
     }
 
     // -- connection ----------------------------------------------------
@@ -1082,7 +1082,7 @@ export class TackyApi {
      * an `<r/>`. What the corner bubble's "Retry now" sends.
      */
     connNetworkChanged(acc: string): void {
-        this.wire.conn.networkChanged({ acc });
+        this.wire.conn.network_changed({ acc });
     }
 
     /**
@@ -1093,6 +1093,6 @@ export class TackyApi {
      * is told the network is back.
      */
     connSetOnline(online: boolean, acc?: string): void {
-        this.wire.conn.setOnline(acc ? { acc, online: online ? 1 : 0 } : { online: online ? 1 : 0 });
+        this.wire.conn.set_online(acc ? { acc, online: online ? 1 : 0 } : { online: online ? 1 : 0 });
     }
 }

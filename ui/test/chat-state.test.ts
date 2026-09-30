@@ -171,21 +171,21 @@ describe('OmemoChats', () => {
         const { transport, store } = await begun();
         const omemo = new OmemoChats(store);
         expect(omemo.get(ACC, PAVEL)).toEqual({ known: false, enabled: false });
-        expect(transport.calls('omemo', 'isEnabled')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
-        transport.answer('omemo', 'isEnabled', true);
+        expect(transport.calls('omemo', 'is_enabled')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
+        transport.answer('omemo', 'is_enabled', true);
         await flush();
         expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true });
-        expect(transport.calls('omemo', 'prepareChat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
         omemo.setEnabled(ACC, PAVEL, false);
-        expect(transport.calls('omemo', 'setEnabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
+        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
         expect(omemo.get(ACC, PAVEL).enabled).toBe(false);
         transport.event('omemo', 'Enabled', { acc: ACC, jid: PAVEL, value: true });
         expect(omemo.get(ACC, PAVEL).enabled).toBe(true);
         // Once per chat per session: no second warm-up.
-        expect(transport.calls('omemo', 'prepareChat')).toHaveLength(1);
+        expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(omemo.get(ACC, PAVEL).known).toBe(false);
-        expect(transport.calls('omemo', 'isEnabled')).toHaveLength(2);
+        expect(transport.calls('omemo', 'is_enabled')).toHaveLength(2);
     });
 });
 
@@ -196,7 +196,7 @@ describe('ChatSearch', () => {
             const { backend, store, frames } = await onMock();
             const search = new ChatSearch(store);
             search.open();
-            expect(frames('mam', 'fulltextSupported')).toEqual([{ acc: ACC, chat: PAVEL }]);
+            expect(frames('mam', 'fulltext_supported')).toEqual([{ acc: ACC, chat: PAVEL }]);
             await vi.advanceTimersByTimeAsync(5);
             expect(search.state.remoteAvailable).toBe(true);
             search.setQuery('the');

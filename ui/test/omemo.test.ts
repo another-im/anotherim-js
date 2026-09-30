@@ -30,12 +30,12 @@ describe('OmemoDevices', () => {
     it('reads a contact\'s list and the account\'s blind trust, and nothing about this device', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, PEER);
-        expect(transport.calls('omemo', 'trustList')[0]![0]).toEqual({ acc: ACC, jid: PEER });
-        expect(transport.calls('omemo', 'blindTrust')[0]![0]).toEqual({ acc: ACC });
+        expect(transport.calls('omemo', 'trust_list')[0]![0]).toEqual({ acc: ACC, jid: PEER });
+        expect(transport.calls('omemo', 'blind_trust')[0]![0]).toEqual({ acc: ACC });
         expect(transport.calls('omemo', 'own_fingerprint')).toHaveLength(0);
         expect(transport.calls('omemo', 'device_id')).toHaveLength(0);
-        transport.answer('omemo', 'trustList', ROWS);
-        transport.answer('omemo', 'blindTrust', true);
+        transport.answer('omemo', 'trust_list', ROWS);
+        transport.answer('omemo', 'blind_trust', true);
         await flush();
         expect(d.rows.map((r) => r.device)).toEqual([4242, 11, 12, 13]);
         expect(d.blindTrust).toBe(true);
@@ -47,7 +47,7 @@ describe('OmemoDevices', () => {
     it('for the account itself, reads this device and leaves it out of the list', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, ACC);
-        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         // The list came first and still holds our own row.
         expect(d.rows).toHaveLength(4);
@@ -61,7 +61,7 @@ describe('OmemoDevices', () => {
     it('carries each device\'s label, reads our own off the dropped row, and renames this device', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, ACC);
-        transport.answer('omemo', 'trustList', [
+        transport.answer('omemo', 'trust_list', [
             { ...ROWS[0]!, label: 'Laptop' },
             { ...ROWS[1]!, label: 'Phone' },
             ROWS[2]!,
@@ -79,13 +79,13 @@ describe('OmemoDevices', () => {
         // The rename is optimistic and goes out as a notify.
         d.setOwnLabel('  Desk ');
         expect(d.ownLabel).toBe('Desk');
-        expect(transport.calls('omemo', 'setDeviceLabel')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
+        expect(transport.calls('omemo', 'set_device_label')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
     });
 
     it('sets trust per device as notifies, and "Set all" skips the ones already there', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, PEER);
-        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         d.setTrust(11, 'untrusted');
         expect(transport.calls('omemo', 'trust')[0]).toEqual([
@@ -110,7 +110,7 @@ describe('OmemoDevices', () => {
         const d = new OmemoDevices(store, ACC, ACC);
         d.setBlindTrust(true);
         expect(d.blindTrust).toBe(true);
-        expect(transport.calls('omemo', 'setBlindTrust')[0]).toEqual([{ acc: ACC, value: 1 }, undefined]);
+        expect(transport.calls('omemo', 'set_blind_trust')[0]).toEqual([{ acc: ACC, value: 1 }, undefined]);
         transport.event('omemo', 'BlindTrust', { acc: ACC, value: false });
         expect(d.blindTrust).toBe(false);
         transport.event('omemo', 'BlindTrust', { acc: 'other@x', value: true });
@@ -121,9 +121,9 @@ describe('OmemoDevices', () => {
         const { transport, store } = await setup();
         omemoDevices(store, ACC, ACC);
         transport.event('conn', 'State', { acc: 'other@x', state: 'connected' });
-        expect(transport.calls('omemo', 'trustList')).toHaveLength(1);
+        expect(transport.calls('omemo', 'trust_list')).toHaveLength(1);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('omemo', 'trustList')).toHaveLength(2);
+        expect(transport.calls('omemo', 'trust_list')).toHaveLength(2);
         expect(transport.calls('omemo', 'device_id')).toHaveLength(2);
         // One controller per pair, however many views ask.
         expect(omemoDevices(store, ACC, ACC)).toBe(omemoDevices(store, ACC, ACC));
@@ -152,7 +152,7 @@ describe('<aim-trust-list>', () => {
 
     it('draws a picker per device, "Compromised" for a pinned one, and "Set all" from two', async () => {
         const { transport, el } = await mounted(PEER, false);
-        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
@@ -169,7 +169,7 @@ describe('<aim-trust-list>', () => {
 
     it('sends the pick for its device', async () => {
         const { transport, el } = await mounted(PEER, false);
-        transport.answer('omemo', 'trustList', ROWS);
+        transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         await el.updateComplete;
         const picker = el.shadowRoot!.querySelectorAll('.device aim-trust-picker')[1]!;
@@ -186,8 +186,8 @@ describe('<aim-trust-list>', () => {
 
     it('for the account itself, shows this device apart with the blind-trust switch', async () => {
         const { transport, el } = await mounted(ACC, true);
-        transport.answer('omemo', 'trustList', ROWS);
-        transport.answer('omemo', 'blindTrust', false);
+        transport.answer('omemo', 'trust_list', ROWS);
+        transport.answer('omemo', 'blind_trust', false);
         transport.answer('omemo', 'own_fingerprint', FP);
         transport.answer('omemo', 'device_id', 4242);
         await flush();
@@ -200,13 +200,13 @@ describe('<aim-trust-list>', () => {
         expect(box.checked).toBe(false);
         box.checked = true;
         box.dispatchEvent(new Event('change'));
-        expect(transport.calls('omemo', 'setBlindTrust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
+        expect(transport.calls('omemo', 'set_blind_trust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
         el.remove();
     });
 
     it('copies a fingerprint with spaces, as Fingerprint.qml does', async () => {
         const { transport, el, store } = await mounted(PEER, false);
-        transport.answer('omemo', 'trustList', [ROWS[1]!]);
+        transport.answer('omemo', 'trust_list', [ROWS[1]!]);
         await flush();
         await el.updateComplete;
         const copied: string[] = [];
@@ -234,7 +234,7 @@ describe('<aim-trust-list> device names', () => {
 
     it('names each device before its key, says "Unnamed device" for one without a label, and shows the id', async () => {
         const { transport, el } = await mounted(PEER, false);
-        transport.answer('omemo', 'trustList', [{ ...ROWS[1]!, label: 'Phone' }, ROWS[2]!]);
+        transport.answer('omemo', 'trust_list', [{ ...ROWS[1]!, label: 'Phone' }, ROWS[2]!]);
         await flush();
         await el.updateComplete;
         const names = [...el.shadowRoot!.querySelectorAll('.device .name .label')].map((n) => n.textContent?.trim());
@@ -243,9 +243,9 @@ describe('<aim-trust-list> device names', () => {
         expect(ids).toEqual(['#11', '#12']);
     });
 
-    it('offers this device a name field with Rename that calls omemo setDeviceLabel', async () => {
+    it('offers this device a name field with Rename that calls omemo set_device_label', async () => {
         const { transport, el } = await mounted(ACC, true);
-        transport.answer('omemo', 'trustList', [{ ...ROWS[0]!, label: '' }, ROWS[1]!]);
+        transport.answer('omemo', 'trust_list', [{ ...ROWS[0]!, label: '' }, ROWS[1]!]);
         transport.answer('omemo', 'own_fingerprint', FP);
         transport.answer('omemo', 'device_id', 4242);
         await flush();
@@ -255,7 +255,7 @@ describe('<aim-trust-list> device names', () => {
         input.value = 'Desk';
         (el.shadowRoot!.querySelector('form.own-name') as HTMLFormElement).requestSubmit();
         await el.updateComplete;
-        expect(transport.calls('omemo', 'setDeviceLabel')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
+        expect(transport.calls('omemo', 'set_device_label')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
         expect((el.shadowRoot!.querySelector('input.own-label') as HTMLInputElement).value).toBe('Desk');
     });
 });

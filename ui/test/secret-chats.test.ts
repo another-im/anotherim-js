@@ -202,9 +202,9 @@ describe('SecretChats', () => {
         const { transport, store } = await setup();
         const sc = new SecretChats(store);
         void sc.smpStart(ACC, PEER, 'duck', 'What bird?');
-        expect(transport.calls('otr', 'smpStart').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, secret: 'duck', question: 'What bird?' });
+        expect(transport.calls('otr', 'smp_start').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, secret: 'duck', question: 'What bird?' });
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'running', question: 'What bird?', initiator: true });
-        transport.answer('otr', 'smpStart', null);
+        transport.answer('otr', 'smp_start', null);
         transport.event('otr', 'SmpResult', { acc: ACC, jid: PEER, result: 'succeeded' });
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'result', result: 'succeeded' });
         // Success verifies the fingerprint on the module's side; say so at once.
@@ -213,9 +213,9 @@ describe('SecretChats', () => {
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'idle' });
 
         void sc.smpStart(ACC, PEER, 'shared');
-        expect(transport.calls('otr', 'smpStart').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, secret: 'shared' });
+        expect(transport.calls('otr', 'smp_start').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, secret: 'shared' });
         void sc.smpAbort(ACC, PEER);
-        expect(transport.calls('otr', 'smpAbort')).toHaveLength(1);
+        expect(transport.calls('otr', 'smp_abort')).toHaveLength(1);
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'result', result: 'aborted' });
     });
 
@@ -225,14 +225,14 @@ describe('SecretChats', () => {
         transport.event('otr', 'SmpRequest', { acc: ACC, jid: PEER, question: 'Where did we meet?' });
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'asked', question: 'Where did we meet?' });
         void sc.smpAnswer(ACC, PEER, 'Tallinn');
-        expect(transport.calls('otr', 'smpAnswer')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'Tallinn' });
+        expect(transport.calls('otr', 'smp_answer')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'Tallinn' });
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'running', question: 'Where did we meet?', initiator: false });
         transport.event('otr', 'SmpResult', { acc: ACC, jid: PEER, result: 'failed' });
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'result', result: 'failed' });
         // A refusal puts the question back.
         transport.event('otr', 'SmpRequest', { acc: ACC, jid: PEER, question: '' });
         void sc.smpAnswer(ACC, PEER, 'x').catch(() => undefined);
-        transport.fail('otr', 'smpAnswer', 'not encrypted');
+        transport.fail('otr', 'smp_answer', 'not encrypted');
         await flush();
         expect(sc.smpOf(ACC, PEER)).toEqual({ kind: 'asked', question: '' });
         // The session ending takes the exchange with it.
@@ -444,7 +444,7 @@ describe('<aim-secret-chat-bar>', () => {
         await el.updateComplete;
         expect(q('.asked span')!.textContent!.trim()).toBe('phone wants to verify you with a shared secret.');
         q('.asked .btn--quiet')!.click();
-        expect(transport.calls('otr', 'smpAbort')).toHaveLength(1);
+        expect(transport.calls('otr', 'smp_abort')).toHaveLength(1);
         await el.updateComplete;
         expect(q('.asked')).toBeNull();
         el.remove();
@@ -477,7 +477,7 @@ describe('<aim-secret-chat-smp>', () => {
         await el.updateComplete;
         expect((q('.go') as HTMLButtonElement).disabled).toBe(false);
         q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(transport.calls('otr', 'smpStart')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'duck', question: 'What bird?' });
+        expect(transport.calls('otr', 'smp_start')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'duck', question: 'What bird?' });
         await el.updateComplete;
         expect(q('.running')!.textContent).toContain('Verifying with phone');
         expect(q('.abort')).not.toBeNull();
@@ -497,10 +497,10 @@ describe('<aim-secret-chat-smp>', () => {
         type('#smp-secret', 'rubber');
         await el.updateComplete;
         q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(transport.calls('otr', 'smpStart')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'rubber' });
+        expect(transport.calls('otr', 'smp_start')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'rubber' });
         await el.updateComplete;
         q('.abort')!.click();
-        expect(transport.calls('otr', 'smpAbort')).toHaveLength(1);
+        expect(transport.calls('otr', 'smp_abort')).toHaveLength(1);
         await el.updateComplete;
         expect(q('.result--aborted')).not.toBeNull();
         el.remove();
@@ -514,7 +514,7 @@ describe('<aim-secret-chat-smp>', () => {
         type('#smp-secret', 'Tartu');
         await el.updateComplete;
         q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(transport.calls('otr', 'smpAnswer')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'Tartu' });
+        expect(transport.calls('otr', 'smp_answer')[0]![0]).toEqual({ acc: ACC, jid: PEER, secret: 'Tartu' });
         transport.event('otr', 'SmpResult', { acc: ACC, jid: PEER, result: 'failed' });
         await el.updateComplete;
         expect(q('.result--failed')!.textContent).toMatch(/did not match/);
@@ -527,7 +527,7 @@ describe('<aim-secret-chat-smp>', () => {
         type('#smp-secret', 'a');
         await el.updateComplete;
         q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        transport.fail('otr', 'smpStart', 'the secret chat is not encrypted');
+        transport.fail('otr', 'smp_start', 'the secret chat is not encrypted');
         await flush();
         await el.updateComplete;
         expect(q('.error')!.textContent).toBe('the secret chat is not encrypted');
@@ -601,7 +601,7 @@ describe('the mock otr module', () => {
         expect(state.state).toBe('encrypted');
         expect(String(state.fingerprint).replace(/ /g, '')).toHaveLength(40);
         expect(String(state.emoji).split(' ')).toHaveLength(7);
-        await backend.request('otr', 'smpStart', { acc: ACCOUNT, jid: PEER, secret: 'duck', question: 'q' });
+        await backend.request('otr', 'smp_start', { acc: ACCOUNT, jid: PEER, secret: 'duck', question: 'q' });
         await new Promise((r) => setTimeout(r, 1300));
         expect(results).toEqual(['succeeded']);
         expect(items.at(-1)).toMatchObject({ otr_trust: 'verified' });

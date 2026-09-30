@@ -65,8 +65,8 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 | JS today | Qt sends |
 |---|---|
 | `register form {host}`, `register media {host, cid}` | `register connect {token, host, port?}` first; then `form {token}` and `media {token, var}` (full flow in A4) |
-| `audio setVolume {volume}` | `{kind:"capture"\|"playback", volume}` |
-| `omemo setEnabled` and `omemo setBlindTrust` as requests | notifies (Qt also reads `omemo isEnabled`) |
+| `audio set_volume {volume}` | `{kind:"capture"\|"playback", volume}` |
+| `omemo set_enabled` and `omemo set_blind_trust` as requests | notifies (Qt also reads `omemo is_enabled`) |
 | `conn pull {acc}` | `{acc, event:"State"}`; the rail also sends `{acc, event:"ConnError"}` |
 | `message send` without `reply_to_ts` | `reply_to_ts` when replying |
 | `message resend` without `plaintext` | `plaintext` (0/1) |
@@ -94,7 +94,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - Nick: `nick set {acc, nick}` as a request; the save counts as done when it replies.
   - Events: `nick Changed {acc, jid}` → re-issue `nick get` when `jid == acc`. Also re-read on `conn State connected`.
 - **JS:** missing. The rail's "Settings" button emits `open-settings`, which nothing handles. `accountGet`, `nickGet` and `accountSet` exist in the API but are unused.
-- **Status:** done. `views/account-settings.ts` (sheet `account-settings`, props `{acc}`) over `state/account-settings.ts`; opened from the rail's account menu. Save writes only what changed and closes the sheet once `nick set` replies, as the Qt page closes on `saved()`. The OMEMO part is `<aim-trust-list own>` (F1). The sheet also carries "Link a device": `account linkDevice {acc}` (a request; `state/device-link.ts`) answers `{jid, token, ua, mech, ws, uri}` and the `uri` is drawn as a QR code with its text and Copy; the code leaves view with the sheet, the token stays valid server-side until used or expired. The other end is the welcome screen's scanner: its `qr-login` event carries the scanned text as `uri`, and the shell calls `Store.signInFromUri` (`account addFromUri {uri}` → JID, then `account enable`); a refusal is a toast. Since 0.6.1 the page is one column of cards from `views/settings-rows.ts` (Profile, Account, Encryption, Link a device, Danger zone -- the rail menu's Disable/Enable and Remove, here too), the same card and row kinds as Preferences and as the Qt client's settings pages.
+- **Status:** done. `views/account-settings.ts` (sheet `account-settings`, props `{acc}`) over `state/account-settings.ts`; opened from the rail's account menu. Save writes only what changed and closes the sheet once `nick set` replies, as the Qt page closes on `saved()`. The OMEMO part is `<aim-trust-list own>` (F1). The sheet also carries "Link a device": `account link_device {acc}` (a request; `state/device-link.ts`) answers `{jid, token, ua, mech, ws, uri}` and the `uri` is drawn as a QR code with its text and Copy; the code leaves view with the sheet, the token stays valid server-side until used or expired. The other end is the welcome screen's scanner: its `qr-login` event carries the scanned text as `uri`, and the shell calls `Store.signInFromUri` (`account add_from_uri {uri}` → JID, then `account enable`); a refusal is a toast. Since 0.6.1 the page is one column of cards from `views/settings-rows.ts` (Profile, Account, Encryption, Link a device, Danger zone -- the rail menu's Disable/Enable and Remove, here too), the same card and row kinds as Preferences and as the Qt client's settings pages.
 
 ### A2. Avatar publish and remove — size S–M
 - **Qt behaviour:** pick an image, crop it square, scale to 128×128, encode as PNG, publish. Progress text comes from the backend. Remove unpublishes. No success message: the new picture arriving via `avatar <Update>` is the confirmation.
@@ -135,7 +135,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 
 ### A3a. Media browser — size M (0.13.0, MEDIA.md §5.1)
 - **Qt behaviour:** the details page of a contact or room has "Media, files and links"; the page lists the chat's pictures and videos, files, voice notes and links, newest first, in month sections, with a viewer that steps through the pictures.
-- **Frames:** `message media {acc, chat, kind, limit, before?}` → the rows (`kind` is `media` for image-or-video, else one of `image|video|audio|file|link`; `chat` `""` spans the account; `before` pages back from a stamp); `message mediaCounts {acc, chat}` → `{kind: count}`. Nothing else: what a cell shows comes from `state/attachments.ts`, as in a bubble.
+- **Frames:** `message media {acc, chat, kind, limit, before?}` → the rows (`kind` is `media` for image-or-video, else one of `image|video|audio|file|link`; `chat` `""` spans the account; `before` pages back from a stamp); `message media_counts {acc, chat}` → `{kind: count}`. Nothing else: what a cell shows comes from `state/attachments.ts`, as in a bubble.
 - **Status:** done. `state/media.ts` (`MediaList`: a tab at a time, 60 rows a page, `itemsOf` one item per attachment or link, `groupByMonth`; `MediaCountsCache` per chat) and `views/media-browser.ts` (sheet `media-browser`, props `{acc, jid, name}`; tabs Media, Files, Voice, Links; a grid with the sender's thumbnail or the fetched copy, a download glyph where the policy declined; file and voice rows with Save and "Show in chat"; the viewer with arrows and Escape). `<aim-media-entry>` is the row on the three details sheets, with the count once it has arrived. The mock answers both frames over its history (`protocol/mock/media.ts`).
 
 ### A4. Registration (in-band sign-up) — size M
@@ -159,7 +159,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
     - locked: "Enter your passphrase"
     - pending-encrypt: "set a passphrase", with a no-recovery warning and "Show passphrase"
     - pending-decrypt: "Remove encryption", confirm only
-  - The gate shows a progress bar and has Cancel (`cancelPending`) and Retry.
+  - The gate shows a progress bar and has Cancel (`cancel_pending`) and Retry.
   - Preferences shows encrypted or not, and offers "Encrypt local storage…", "Remove encryption…" or "Cancel pending…" (these take effect at next start).
   - Once the first non-gating status arrives, the gate is off for the rest of the session.
 - **Qt files:** `StorageGate.qml`, `AppSettingsPage.qml`, `backend/StorageController.{h,cpp}`.
@@ -168,7 +168,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `unlock {passphrase}`
   - `encrypt {passphrase}` (answers pending-encrypt)
   - `decrypt {}` (answers pending-decrypt)
-  - `requestEncrypt {}`, `requestDecrypt {}`, `cancelPending {}`
+  - `request_encrypt {}`, `request_decrypt {}`, `cancel_pending {}`
   - After any action reply, re-ask `status`. Error text goes to `error`.
   - Events: `storage MigrateProgress {done, total}`; `storage Unlocked` and `storage MigrationComplete` → re-ask status.
 - **JS:** partial. `app-shell.ts` handles **locked → unlock** only. For `pending-encrypt` and `pending-decrypt` it shows "Finishing a storage migration…" and never calls `encrypt` or `decrypt`, so the page would sit on that screen and never open. No progress bar and no Cancel. `store.ts` listens for `Unlocked`, `Status`, `Encrypted`, `Decrypted`; Qt listens for `MigrateProgress`, `Unlocked`, `MigrationComplete`. There is no Preferences UI for requesting encryption.
@@ -253,7 +253,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `bookmarks item {acc, jid, autojoin:1, nick?, password?}` (join)
   - `bookmarks item {acc, jid, name}` (rename bookmark)
   - `bookmarks leave {acc, jid}`
-  - `bookmarks forceJoin {acc, jid}`
+  - `bookmarks force_join {acc, jid}`
   - `bookmarks remove {acc, jid}`
   - `avatar refresh {acc, jid}` (without `?join`)
 - **JS:** missing.
@@ -336,9 +336,9 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Frames:**
   - Send: `message send {acc, chat, body, reply_to_ts}`. The body stays unquoted; tacky builds the XEP-0461 reference and fallback.
   - Row fields: `reply_body`, `reply_author_jid`, `reply_id`, `reply_to`.
-  - Jump: `message gotoReply {acc, chat, limit:50, tag:"<chat>/goto", reply_id, reply_to}` → `{anchor, messages}`. `anchor == 0` means not found. When the anchor is not already on screen, replace the window with `messages`.
+  - Jump: `message goto_reply {acc, chat, limit:50, tag:"<chat>/goto", reply_id, reply_to}` → `{anchor, messages}`. `anchor == 0` means not found. When the anchor is not already on screen, replace the window with `messages`.
 - **JS:** partial. It shows "in reply to <time>" from `reply_to_ts` only. No reply action, no `reply_to_ts` on send, no preview, no jump.
-- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message gotoReply` and tints the target for 1.6 s. A touch that drags the bubble left past 48 px (`replyCommit`) answers it too (`swipe-reply` in `message-row.ts`); a mouse drag stays text selection. Deviation: in a room the banner names the author, not the room as Qt's does.
+- **Status:** done. Reply from the menu or the selection bar puts up the composer banner ("Reply to X" / "Reply to You"); the send carries `reply_to_ts`; the bubble draws the quote (author + one line) and a tap sends `message goto_reply` and tints the target for 1.6 s. A touch that drags the bubble left past 48 px (`replyCommit`) answers it too (`swipe-reply` in `message-row.ts`); a mouse drag stays text selection. Deviation: in a room the banner names the author, not the room as Qt's does.
 
 ### C3. Edit own message — size S
 - **Qt behaviour:** "Edit" on your own non-retracted rows puts the body in the composer with an "Editing message" banner; sending sends an edit. The bubble shows "edited".
@@ -355,14 +355,14 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.
-- **Frames:** `message react {acc, chat, timestamp, emoji}` toggles one emoji. `message reactClear {acc, chat, timestamp}` exists but Qt's QML never calls it. Result: `message Reactions {reactions: {emoji: {reactors:[], mine}}}`.
+- **Frames:** `message react {acc, chat, timestamp, emoji}` toggles one emoji. `message react_clear {acc, chat, timestamp}` exists but Qt's QML never calls it. Result: `message Reactions {reactions: {emoji: {reactors:[], mine}}}`.
 - **Qt files:** `ChatBubble.qml`, `backend/ChatModel.cpp`.
 - **JS:** partial. It renders chips (not tappable) and has no picker.
 - **Status:** done: the six-emoji quick bar rides on the message menu (`quick`), chips are buttons that toggle via `message react`.
 
 ### C6. Retry and send without encryption — size S
 - **Qt behaviour:** a failed outgoing row offers "Retry":
-  - `message retryUpload {acc, chat, timestamp}` when the first attachment has `direction=="upload" && state=="failed"`
+  - `message retry_upload {acc, chat, timestamp}` when the first attachment has `direction=="upload" && state=="failed"`
   - otherwise `message resend {acc, chat, timestamp, plaintext:0}`
   - "Send without encryption" appears when `encryption=="omemo" && fail_reason=="encrypt"` and sends `resend … plaintext:1`.
 - **Qt files:** `ChatPage.qml` (`retryMessage`, `canResendPlain`), `ChatBubble.qml`.
@@ -380,9 +380,9 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt behaviour:** "Reply in thread" (or "Open thread" once the message roots one) on the bubble menu; a root row draws "%n replies in thread", which opens the thread; the chat header's menu offers "Threads…", a sheet of every thread of the chat. A thread opens in a chat window of its own (`AppWindows.thread`, a `FullScreenSheet` on mobile) with the root pinned above the replies; its composer sends into the thread, replies inside it name their own target, and the quote of the root itself is not drawn. The timeline pages without the threads' rows. THREADS.md at the workspace root is the contract.
 - **Qt files:** `ChatPage.qml` (`openThread`, `showThread`, `threadRootStrip`, the `threadsEntry`), `ChatBubble.qml` (`threadEntry`, `threadChip`), `ThreadsSheet.qml`, `ChatWindow.qml`, `AppWindows.qml`, `backend/ChatModel.{h,cpp}` (`thread`, `threadParent`, the roles `thread`/`threadParent`/`threadReplies`/`replyToTs`, `threads()`, `refreshThreads`, `requestThreadId` → `threadIdReady`, `threadActivity`), `backend/ChatSession.{h,cpp}`, `backend/AppController.cpp` (`threadFor`).
 - **Frames:**
-  - Every page is scoped: `message history {…, thread:""}` on the timeline, `thread:<id>` in a thread window; `goto`/`gotoReply` the same. A `<New>`/`<Edited>` whose `message.thread` is not the window's scope is dropped (the timeline then re-asks the list); a `<Tail>` carries `thread` and one in another scope is ignored.
+  - Every page is scoped: `message history {…, thread:""}` on the timeline, `thread:<id>` in a thread window; `goto`/`goto_reply` the same. A `<New>`/`<Edited>` whose `message.thread` is not the window's scope is dropped (the timeline then re-asks the list); a `<Tail>` carries `thread` and one in another scope is ignored.
   - `message threads {acc, chat}` → `[{thread, parent, count, first_ts, last_ts, root_ts, root?}]`, newest activity first; `root` is the root's message row when stored.
-  - `message threadId {acc, chat, timestamp}` → `{thread, parent}`; `thread` is `""` for a message with no id yet, which opens nothing.
+  - `message thread_id {acc, chat, timestamp}` → `{thread, parent}`; `thread` is `""` for a message with no id yet, which opens nothing.
   - Send: `message send {acc, chat, body, thread, thread_parent?, reply_to_ts?}`. Row fields: `thread`, `thread_parent` (`""` on the timeline), and `server_id`/`origin_id`/`own_id`, one of which is the id of the thread the row roots.
 - **JS:** `state/threads.ts` (`threads(store)`: the list, `countFor`, `open`/`openPane`/`close`, the pane's own text and reply, `send`; a second `ChatHistory` scoped on the thread), `views/thread-pane.ts` (`<aim-thread-pane>`, drawn by `chat-view.ts` over the page while a pane is open: the whole width on a phone, a right column from 960 px), `views/threads.ts` (the menu entries, the `threads` sheet), `message-row.ts` (`threadReplies` → `.thread`, `open-thread`), `state/history.ts` (the `thread` scope on `open`, pages, `<New>`/`<Edited>`/`<Tail>`).
 - **Status:** done. Deviation: the pane's composer has no tray (files go to the timeline's composer); the pane's menu offers Reply, Forward…, Copy and View XML, not Edit/Delete/Retry.
@@ -421,18 +421,18 @@ Archive and mute: **the Qt client has none**, so there is no gap.
   - Each hit jumps the feed to the message and marks the matched characters.
 - **Qt files:** `ChatPage.qml` (`runSearch`, `jumpTo`, `stepFromKey`), `backend/SearchModel.cpp`, `backend/ChatModel.cpp` (`highlightMatches`, `gotoTimestamp`).
 - **Frames:**
-  - `mam fulltextSupported {acc, chat}` → bool.
+  - `mam fulltext_supported {acc, chat}` → bool.
   - `message search {acc, chat, query, limit:30, tag, source:"local"|"both"}`. The first page may use `both`; later pages are always `local` with `before`.
   - Jump: `message goto {acc, chat, limit:50, tag:"<chat>/goto", date:<ts>, source:"local"}` → `{anchor, messages}`.
 - **JS:** missing. `messageGoto(acc, jid, date)` exists but lacks `limit`, `tag` and `source`.
-- **Status:** done: `state/chat-search.ts` + `views/chat-search-bar.ts`; the search icon, the chat-header menu entry and Ctrl+F open it (Ctrl+F passes when no chat is open); `mam fulltextSupported` gates the Server leg; 250 ms debounce; 30-hit pages with `both` only on the first; Enter / Shift+Enter step; each hit marks its characters and jumps with `message goto {…, source:"local"}`. Tag `another_js/search/<n>`.
+- **Status:** done: `state/chat-search.ts` + `views/chat-search-bar.ts`; the search icon, the chat-header menu entry and Ctrl+F open it (Ctrl+F passes when no chat is open); `mam fulltext_supported` gates the Server leg; 250 ms debounce; 30-hit pages with `both` only on the first; Enter / Shift+Enter step; each hit marks its characters and jumps with `message goto {…, source:"local"}`. Tag `another_js/search/<n>`.
 
 ### C12. Read markers — size S
 - **Qt behaviour:** marks read whenever the chat is visible, the app is focused and the view is at the newest message, and again on every new row while reading. It never sends a timestamp lower than or equal to the last one it sent. Desktop notifications for a chat are withdrawn when its read point moves (`<OwnRead>`).
-- **Frames:** `message markOwnRead {acc, chat, timestamp:newest}`, plus `message markDisplayed {acc, chat, timestamp}` for 1:1 only (XEP-0333). Event `message "<OwnRead>" {acc, jid}` (bracketed in the Qt C++).
+- **Frames:** `message mark_own_read {acc, chat, timestamp:newest}`, plus `message mark_displayed {acc, chat, timestamp}` for 1:1 only (XEP-0333). Event `message "<OwnRead>" {acc, jid}` (bracketed in the Qt C++).
 - **Qt files:** `ChatPage.qml` (`reading`), `backend/ChatModel.cpp` (`markRead`), `backend/NotificationController.cpp`.
-- **JS:** partial. It sends `markOwnRead` once when a chat with `unread > 0` opens, with no `markDisplayed` and no ongoing marking.
-- **Status:** done: `history.markRead()` sends `markOwnRead` (+ `markDisplayed` in a 1:1) for the newest row, never at or below the last one sent; the view asks whenever the chat is visible, the window focused and the view at the newest row -- on every update, scroll, focus and visibility change. `<OwnRead>` withdrawal is J1's.
+- **JS:** partial. It sends `mark_own_read` once when a chat with `unread > 0` opens, with no `mark_displayed` and no ongoing marking.
+- **Status:** done: `history.markRead()` sends `mark_own_read` (+ `mark_displayed` in a 1:1) for the newest row, never at or below the last one sent; the view asks whenever the chat is visible, the window focused and the view at the newest row -- on every update, scroll, focus and visibility change. `<OwnRead>` withdrawal is J1's.
 
 ### C13. Sender names and delivery status — size S
 - **Qt behaviour:** sender names come from the backend's resolver (room nick, else roster name, else PEP nick, else JID), and "You" for your own. Delivery status: failed / pending / read / delivered / sent.
@@ -456,13 +456,13 @@ Archive and mute: **the Qt client has none**, so there is no gap.
   - Thumbnails are fetched automatically under the autofetch policy; your own sends are exempt.
 - **Qt files:** `MessageAttachment.qml`, `ChatBubble.qml`, `ChatPage.qml`, `backend/ChatSession.cpp` (`attach`, `unattach`), `backend/ChatModel.cpp`, `backend/PickedFile.cpp`.
 - **Frames (native file path):**
-  - `message sendFile {acc, chat, path}`
+  - `message send_file {acc, chat, path}`
   - `file download {acc, url|path, auto:0|1, from:<from_jid>}` — notify for an automatic fetch; request for open or save → local path, `""` = failed
   - `file cancel {acc, id:<ts>}` for uploads, `{acc, url|path}` for downloads
   - `file uncache {acc, url|path}`
-  - `message retryUpload`
+  - `message retry_upload`
   - Event `file Update {acc, id, url, direction:"upload"|"download", state:""|active|done|failed|idle, loaded, total, error, localpath}`
-- **JS:** mostly present, by design different. The page uploads itself (`message uploadSlot` + PUT + `message sendFile {url,…}`) and downloads through `state/attachments.ts`. Gaps:
+- **JS:** mostly present, by design different. The page uploads itself (`message upload_slot` + PUT + `message send_file {url,…}`) and downloads through `state/attachments.ts`. Gaps:
   - no pre-send tray: files go out immediately
   - no "Delete from cache"
   - no cancel of a download
@@ -479,10 +479,10 @@ Archive and mute: **the Qt client has none**, so there is no gap.
   - `media recordStop {}` — request → `{path, duration_ms}`
   - `media recordCancel {}` — notify
   - Event `media RecordLevel {level:0..1}`
-  - Send: `message sendFile {acc, chat, path, kind:"voice", duration:<ms>}`
+  - Send: `message send_file {acc, chat, path, kind:"voice", duration:<ms>}`
   - Attachment fields: `kind` ∈ `voice` | `video_note`, `duration` in ms (or an `audio` type with `duration > 0`)
-- **JS:** missing. The browser would record with MediaRecorder, then send through `uploadSlot` + `sendFile` with `kind` and `duration`. Whether the backend's `sendFile` takes `kind`/`duration` alongside `url` has not been checked.
-- **Status:** done in JS. `state/voice-recorder.ts` records with MediaRecorder (Ogg Opus, else WebM Opus, else MP4 AAC -- whatever the engine records), with a level ring; the composer's mic replaces Send while there is nothing to send: hold to record, release to send, slide away or Esc to cancel, a short tap locks the recording. It goes out as an upload through `sendFile` with `kind:"voice"` and `duration` (tacky's `message.tcl` takes both beside `url`). Rows draw `<aim-voice-note>` (play/pause, seek, m:ss) for anything `isVoiceNote`, and play a `video_note` round in place. Differs from Qt: the page records, not the backend (`media recordStart`), so the desktop needs the webview's microphone; a note the engine cannot decode (Ogg on macOS) says Failed.
+- **JS:** missing. The browser would record with MediaRecorder, then send through `upload_slot` + `send_file` with `kind` and `duration`. Whether the backend's `send_file` takes `kind`/`duration` alongside `url` has not been checked.
+- **Status:** done in JS. `state/voice-recorder.ts` records with MediaRecorder (Ogg Opus, else WebM Opus, else MP4 AAC -- whatever the engine records), with a level ring; the composer's mic replaces Send while there is nothing to send: hold to record, release to send, slide away or Esc to cancel, a short tap locks the recording. It goes out as an upload through `send_file` with `kind:"voice"` and `duration` (tacky's `message.tcl` takes both beside `url`). Rows draw `<aim-voice-note>` (play/pause, seek, m:ss) for anything `isVoiceNote`, and play a `video_note` round in place. Differs from Qt: the page records, not the backend (`media recordStart`), so the desktop needs the webview's microphone; a note the engine cannot decode (Ogg on macOS) says Failed.
 
 ### C17. OMEMO padlock in the composer — see F2.
 
@@ -540,7 +540,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 ### D4. Invitations (XEP-0379) — size S–M
 - **Qt behaviour:** "Invite a contact…" makes a one-time `xmpp:` URI, shown as a QR code (SVG) with Copy link and New code. It also has "Received an invitation?" to paste a link and accept it, which shows "Contact request sent to %1."
 - **Qt files:** `InviteSheet.qml`, `backend/InviteCode.{h,cpp}` (QR generation from `third_party`).
-- **Frames:** `roster invite {acc}` → URI string. `roster acceptInvite {acc, uri}` → bare JID string.
+- **Frames:** `roster invite {acc}` → URI string. `roster accept_invite {acc, uri}` → bare JID string.
 - **JS:** missing. It needs a JS QR library.
 - **Status:** done as sheet kind `invite` `{acc, uri?}` (`views/invite-sheet.ts`, `state/invite.ts`). The QR code is `vendor/qrcodegen.ts`, the Qt tree's qrcodegen (Project Nayuki, MIT) ported to TypeScript and checked module for module against the C++; drawn as SVG by `<aim-qr-code>` the way `InviteCode::qrSvg` does. `uri` opens it on the accept half for an `xmpp:` link handed in from outside; nothing routes such links to it yet.
 
@@ -567,7 +567,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 - **Qt behaviour:** a "This is you" sheet with a photo (the broker's, or pick or remove one), a display name, and "List me in the directory".
 - **Qt files:** `ProfileSetupSheet.qml`, `AccountRail.qml`, `backend/ProfileSetup.{h,cpp}`.
 - **Frames:** all requests; the sheet closes when all have replied.
-  - If listed and a name is set: `vcard setName {acc, fn, given, family, nickname}`; otherwise `vcard clearName {acc}`.
+  - If listed and a name is set: `vcard set_name {acc, fn, given, family, nickname}`; otherwise `vcard clear_name {acc}`.
   - If a name is set: `nick publish {acc, nick}`.
   - If a photo is set: `avatar publish {acc, data:<b64>, type}`.
 - **JS:** missing.
@@ -583,8 +583,8 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 - **Qt behaviour:** a sheet with room JID, nickname (pre-filled with the default nick), optional password, and a service field with "Discover" that lists the service's rooms (name and occupant count). Picking a room fills the JID.
 - **Qt files:** `JoinRoomSheet.qml`, `backend/MucRoomsModel.{h,cpp}`, `backend/ChatListModel.cpp` (`joinRoom`).
 - **Frames:**
-  - `bookmarks defaultNick {acc}` → string
-  - `muc discoverRooms {acc, jid:<service>}` → `[{jid, name, occupants}]`
+  - `bookmarks default_nick {acc}` → string
+  - `muc discover_rooms {acc, jid:<service>}` → `[{jid, name, occupants}]`
   - Join: `bookmarks item {acc, jid, autojoin:1, nick?, password?}` — notify. The row then arrives through `chatlist Item` with a `?join` suffix.
 - **JS:** missing.
 - **Status:** done as sheet kind `join-room` `{acc}` (`views/join-room-sheet.ts`, `state/room-discovery.ts`), on the app menu (`views/rooms.ts`).
@@ -597,7 +597,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - A legend explaining roles, affiliations and dots.
 - **Qt files:** `MucDetailsPage.qml`, `MucDetailsWindow.qml`, `backend/MucRoomModel.{h,cpp}`.
 - **Frames:**
-  - Requests `muc occupants`, `muc getSubject`, `muc myNick`, `muc isJoined`, each `{acc, jid:<room without ?join>}`. Occupants are `[{nick, jid, role, affiliation, show, status, caps:{kick, ban, make_moderator, grant_voice, revoke_voice, grant_membership, revoke_membership}}]`.
+  - Requests `muc occupants`, `muc get_subject`, `muc my_nick`, `muc is_joined`, each `{acc, jid:<room without ?join>}`. Occupants are `[{nick, jid, role, affiliation, show, status, caps:{kick, ban, make_moderator, grant_voice, revoke_voice, grant_membership, revoke_membership}}]`.
   - Events `muc … {acc, jid:room}`:
     - `Presence {occupant}` → upsert by nick
     - `Unavailable {nick}`
@@ -619,18 +619,18 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
     - `muc kick {acc, jid, nick, reason?}`
     - `muc role {acc, jid, nick, role:"moderator"|"participant"|"visitor", reason?}`
     - `muc affiliation {acc, jid, target:<real jid>, affiliation:"outcast"|"member"|"none", reason?}` (Ban = outcast with a reason)
-    - `muc destroyRoom {acc, jid, reason?}`
+    - `muc destroy_room {acc, jid, reason?}`
   - Notifies:
     - `muc invite {acc, jid, to, reason?}`
     - `muc subject {acc, jid, body}`
-    - `muc requestVoice {acc, jid}`
+    - `muc request_voice {acc, jid}`
     - `bookmarks nick {acc, jid, nick}` (change nick)
 - **Qt files:** `MucDetailsPage.qml`, `backend/MucRoomModel.cpp`.
 - **JS:** missing. `bookmarksNick` exists in the API but is unused.
 - **Status:** done. Occupant menu gated by each row's `caps` (Kick…, Ban…, the roles, the memberships, Copy address when the real JID is known); room menu with Request voice for visitors and Destroy room… (confirmed) for owners. Deviation: a refused action is a five-second toast "<action> failed: <reason>" rather than a dialog with OK.
 
 ### E4. Room configuration form — no gap
-Qt never calls `muc configGet`; the JS API has `mucConfigGet`, unused.
+Qt never calls `muc config_get`; the JS API has `mucConfigGet`, unused.
 
 ### E5. Bookmarks — covered by B1 and E1
 Join, leave, force join, rename, remove.
@@ -664,7 +664,7 @@ What the client does with them:
   room** / **Join room** plus **Remove bookmark…** (confirmed) on the room
   menu, so the room's own page offers what the list row did.
 - Not offered anywhere: XEP-0402 bookmark *notifications* preferences
-  (`bookmarks notificationGet/Set`); the Qt client has no control for them
+  (`bookmarks notification_get/set`); the Qt client has no control for them
   either.
 
 ### E6. MUC3 channels — on the `experimental` branch
@@ -682,25 +682,25 @@ What the client does with them:
   - When the subject is the account itself, this device is left out of the list and its fingerprint is shown separately.
 - **Qt files:** `TrustList.qml`, `TrustPicker.qml`, `Fingerprint.qml`, `backend/OmemoDevicesModel.{h,cpp}`.
 - **Frames:**
-  - `omemo trustList {acc, jid}` → `[{device, trust, fingerprint, active}]`
-  - `omemo blindTrust {acc}` → bool
+  - `omemo trust_list {acc, jid}` → `[{device, trust, fingerprint, active}]`
+  - `omemo blind_trust {acc}` → bool
   - Own device only: `omemo own_fingerprint {acc}` → string, `omemo device_id {acc}` → int
   - Set: `omemo trust {acc, jid, device, state:"trusted"|"untrusted"|"undecided"}` — notify, one per device for "Set all"
-  - `omemo setBlindTrust {acc, value:0|1}` — notify
+  - `omemo set_blind_trust {acc, value:0|1}` — notify
   - Events: `omemo TrustList {acc, jid, trustList}`, `omemo BlindTrust {acc, value}`; re-read on connected.
-- **JS:** missing. `omemoTrustList` and `omemoTrust` exist but are unused; `blindTrust`, `own_fingerprint` and `device_id` are absent.
+- **JS:** missing. `omemoTrustList` and `omemoTrust` exist but are unused; `blind_trust`, `own_fingerprint` and `device_id` are absent.
 - **Status:** done. `state/omemo.ts` (`omemoDevices(store, acc, jid)`, one controller per pair) and `views/trust-list.ts`: `<aim-trust-list .store .acc .jid ?own>`, with `<aim-trust-picker>` inside; `views/fingerprint.ts`: `<aim-fingerprint .value .note .ui>` (8-hex groups in Qt's `columnsFor` columns, click copies with spaces, and fires `copy-fingerprint`). With `own`, this device's fingerprint, the blind-trust switch and "Other devices" head the list. The picker is tap-only (no drag).
 
 ### F2. Per-chat encryption switch — size S
 - **Qt behaviour:** a padlock in the composer, 1:1 only. It is drawn only once the state is known. Tap toggles; long-press or right-click opens a menu with "OMEMO keys…" (the contact page). When encryption is on, keys are fetched in advance once per chat per session.
 - **Qt files:** `ChatPage.qml` (`omemoToggle`), `backend/OmemoChat.{h,cpp}`.
 - **Frames:**
-  - `omemo isEnabled {acc, jid}` → bool
-  - `omemo setEnabled {acc, jid, value:0|1}` — **notify**
-  - `omemo prepareChat {acc, jid}` — **notify only**: its reply shape blocks a request
+  - `omemo is_enabled {acc, jid}` → bool
+  - `omemo set_enabled {acc, jid, value:0|1}` — **notify**
+  - `omemo prepare_chat {acc, jid}` — **notify only**: its reply shape blocks a request
   - Event `omemo Enabled {acc, jid, value}`; re-read on connected.
 - **JS:** missing. It only draws a 🔒 on rows with `encryption=="omemo"`.
-- **Status:** done: `state/omemo-chat.ts` (`isEnabled`, `setEnabled` and `prepareChat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
+- **Status:** done: `state/omemo-chat.ts` (`is_enabled`, `set_enabled` and `prepare_chat` as notifies, once per chat per session, `<Enabled>`, re-read on connected); the padlock sits in the composer for a 1:1 once known, tap toggles, right-click or long press opens "OMEMO keys…" → `store.ui.open('contact-details', {acc, jid})` (that sheet kind is the contacts work's).
 
 ---
 
@@ -715,7 +715,7 @@ What the client does with them:
 - **Qt files:** `CallWindow.qml`, `AudioLevelRow.qml`, `CallButton.qml`, `AppWindows.qml`, `backend/CallsModel.{h,cpp}`, `backend/AudioDevices.{h,cpp}`, `backend/CameraDevices.{h,cpp}`, `backend/VideoSurface.{h,cpp}`.
 - **Frames:**
   - `calls start {acc, to, video:0|1}` — a request only so errors come back; the sid comes from `<Outgoing>`
-  - Notifies with `{acc, sid}`: `calls accept`, `calls reject {reason?}`, `calls hangup {reason?}`, `calls setVideo {on:0|1}`, `calls setDevices {input, output}` (Qt's QML never calls `setDevices`)
+  - Notifies with `{acc, sid}`: `calls accept`, `calls reject {reason?}`, `calls hangup {reason?}`, `calls set_video {on:0|1}`, `calls set_devices {input, output}` (Qt's QML never calls `set_devices`)
   - `calls list {acc}` → `[{sid, peer, direction, state, peer_ringing}]`, re-read on connected
   - Events on `calls`:
     - `Outgoing {acc, sid, to}`
@@ -725,18 +725,18 @@ What the client does with them:
     - `VideoTrack`, `VideoPreview` (native shared-memory channel maps)
     - `VideoEnded`
   - Audio:
-    - `audio enumerateDevices {}` → `{capture:[…], playback:[…]}`
-    - `audio getPreferredDevice {kind}`, `audio getVolume {kind}`
-    - `audio setPreferredDevice {kind, id}`, `audio setVolume {kind, volume:0..1}`
+    - `audio enumerate_devices {}` → `{capture:[…], playback:[…]}`
+    - `audio get_preferred_device {kind}`, `audio get_volume {kind}`
+    - `audio set_preferred_device {kind, id}`, `audio set_volume {kind, volume:0..1}`
     - Events `audio PreferredDevice {kind, id}`, `audio Volume {kind, volume}`
-  - Camera: `video enumerateCameras`, `getPreferredCamera`, `setPreferredCamera {id}`, event `"<PreferredCamera>"`. No QML uses these.
-- **JS:** partial, and a different design: `call-card.ts` inline with page WebRTC (`calls <Media*>` events, local mute and camera). Missing: device pickers and volume. With the `remote` engine this belongs to the browser (`enumerateDevices`/`setSinkId`); with `native` it needs the `audio` frames above, and JS `audioSetVolume` lacks `kind`. Also missing: "Call again" on the live card (the call log row has it). The native video channel maps do not apply to the browser.
+  - Camera: `video enumerate_cameras`, `get_preferred_camera`, `set_preferred_camera {id}`, event `"<PreferredCamera>"`. No QML uses these.
+- **JS:** partial, and a different design: `call-card.ts` inline with page WebRTC (`calls <Media*>` events, local mute and camera). Missing: device pickers and volume. With the `remote` engine this belongs to the browser (`enumerate_devices`/`setSinkId`); with `native` it needs the `audio` frames above, and JS `audioSetVolume` lacks `kind`. Also missing: "Call again" on the live card (the call log row has it). The native video channel maps do not apply to the browser.
 - **Status:** done, with these deviations.
   - Devices: `state/call-devices.ts` (`callDevices(store)`). `native` sends the `audio`/`video` frames above exactly as `AudioDevices.cpp`/`CameraDevices.cpp` do and hears `PreferredDevice`, `Volume` and `PreferredCamera` (either spelling). `remote` lists `navigator.mediaDevices.enumerateDevices()` (unlabelled devices get "Microphone 2" etc. until permission), passes the pick to `getUserMedia` as an ideal `deviceId`, swaps it onto a live call with `RTCRtpSender.replaceTrack` (or says "used from the next call"), and hides the speaker picker where `HTMLMediaElement.setSinkId` is missing (WebKitGTK). Remote picks are kept in `localStorage`, not tacky's `audio_*` settings, since they name the browser's devices.
   - Mute is gain 0 with the level remembered, for the native microphone and speaker and the remote speaker. The **remote microphone has no gain slider**: the browser offers none without a WebAudio graph in front of the track; its mute stays the per-call `track.enabled`. With `native`, the card's mute button is the microphone gain, so it mutes every call at once, as in Qt.
   - The call view is the `call` sheet (`views/call-view.ts`), opened from the card or by answering. **Esc and its close button close the view, not the call**: in Qt the window is the call, here the call lives on in its card. A call that is over is dismissed with its view.
   - "Call again" is on ended and failed cards and in the view (Qt: failed only, since its ended window closes itself); it redials with video if the call had it and the engine is `remote`.
-  - Not used: `calls setVideo` (JS places native calls as audio only, and the remote camera switch is the local track), `calls setDevices` (Qt's QML does not use it either), the native `VideoTrack`/`VideoPreview` maps.
+  - Not used: `calls set_video` (JS places native calls as audio only, and the remote camera switch is the local track), `calls set_devices` (Qt's QML does not use it either), the native `VideoTrack`/`VideoPreview` maps.
   - `reject`/`hangup` now end the card locally as `CallsModel` does, so a sid the backend already forgot cannot ring for ever.
 
 ### G2. Incoming-call dialog — size S
@@ -876,27 +876,27 @@ Not the Qt client's, so not in the surface above, but a browser page has the
 same needs at `pagehide`/`visibilitychange` and on `online`/`offline`. None
 of them is sent by the page yet (`protocol/api.ts` has no method for any):
 
-- `conn suspend {acc?}` / `conn resume {acc?}` / `conn networkChanged {acc?}`
-  / `conn setActive {active:0|1, acc?}` — notifies or requests; with no `acc`
+- `conn suspend {acc?}` / `conn resume {acc?}` / `conn network_changed {acc?}`
+  / `conn set_active {active:0|1, acc?}` — notifies or requests; with no `acc`
   every live account, replying with the count reached. `suspend` drops the
   socket without a footer so the server keeps the session and delivers on
-  `resume`; `setActive` is XEP-0352, remembered across reconnects. Event
+  `resume`; `set_active` is XEP-0352, remembered across reconnects. Event
   `conn Features {acc, features:[ns…]}` on every ready; `conn State` gains
   `suspended`.
 - `calls history {acc, limit?:50, before?:<ts>}` → message rows whose
   `content.type == "call"`, newest first.
-- `caps serverFeatures {acc}` → list, `caps serverIdentities {acc}` → list of
+- `caps server_features {acc}` → list, `caps server_identities {acc}` → list of
   `{category, type, name}`; event `caps ServerFeatures {acc, features,
   identities}`.
 - `account unregister {acc}` — XEP-0077 removal at the server; then
   `account remove`.
-- `message clearHistory {acc, chat?}` → rows removed; events
+- `message clear_history {acc, chat?}` → rows removed; events
   `message Cleared {acc, jid}` and `chatlist Changed`.
-- `message chatState {acc, chat, state}` (XEP-0085, `send_chat_states`
+- `message chat_state {acc, chat, state}` (XEP-0085, `send_chat_states`
   setting); event `message ChatState {acc, jid, state}`.
 - XEP-0447/0448 shares are read and sent; nothing changes on the wire for a
   host, the attachment rows look the same. XEP-0490 read points are published
-  from `markDisplayed` and applied from siblings without any new frame.
+  from `mark_displayed` and applied from siblings without any new frame.
 
 ## W. Wallet and payments — on the `experimental` branch
 

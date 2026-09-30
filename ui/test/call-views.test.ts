@@ -46,12 +46,12 @@ class BootTransport extends FakeTransport {
             'storage.status': 'plaintext',
             'audio.engine': this.engine,
             'account.list': [ACC],
-            'audio.enumerateDevices': {
+            'audio.enumerate_devices': {
                 capture: [{ id: 'hw:1', name: 'USB headset', default: false }],
                 playback: [{ id: 'hw:2', name: 'Speakers', default: true }],
             },
-            'video.enumerateCameras': [{ id: '/dev/video0', name: 'Integrated Camera', facing: 0 }],
-            'audio.getVolume': 0.8,
+            'video.enumerate_cameras': [{ id: '/dev/video0', name: 'Integrated Camera', facing: 0 }],
+            'audio.get_volume': 0.8,
             // Whom the store may ring: the list says these two can take a call.
             'chatlist.get': [
                 { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1, callable: true },
@@ -325,11 +325,11 @@ describe('the call view', () => {
         mic!.dispatchEvent(new CustomEvent('mute-toggled', { detail: { muted: true } }));
         camera!.dispatchEvent(new CustomEvent('device-picked', { detail: { id: '' } }));
         expect(transport.sent).toEqual([
-            ['audio', 'setPreferredDevice', { kind: 'capture', id: 'hw:1' }],
-            ['audio', 'setVolume', { kind: 'playback', volume: 0.5 }],
-            ['audio', 'setVolume', { kind: 'playback', volume: 0 }],
-            ['audio', 'setVolume', { kind: 'capture', volume: 0 }],
-            ['video', 'setPreferredCamera', { id: '' }],
+            ['audio', 'set_preferred_device', { kind: 'capture', id: 'hw:1' }],
+            ['audio', 'set_volume', { kind: 'playback', volume: 0.5 }],
+            ['audio', 'set_volume', { kind: 'playback', volume: 0 }],
+            ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
+            ['video', 'set_preferred_camera', { id: '' }],
         ]);
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('aim-audio-level-row')!.muted).toBe(true);
@@ -413,7 +413,7 @@ describe('the call view', () => {
     it('where the browser owns the media, has no microphone gain and asks the backend nothing', async () => {
         vi.stubGlobal('navigator', { ...navigator, mediaDevices: undefined });
         const { transport, el } = await view('remote');
-        expect(transport.calls('audio', 'enumerateDevices')).toEqual([]);
+        expect(transport.calls('audio', 'enumerate_devices')).toEqual([]);
         const mic = el.shadowRoot!.querySelector('aim-audio-level-row')!;
         expect(mic.adjustable).toBe(false);
         vi.unstubAllGlobals();

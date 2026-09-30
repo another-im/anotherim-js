@@ -251,7 +251,7 @@ describe('an outgoing call', () => {
         ]);
         expect(pc.calls('addTrack')).toHaveLength(1);
         expect(pc.log.map(([n]) => n)).toEqual(['addTrack', 'createOffer', 'setLocalDescription']);
-        expect(transport.notifies('calls', 'localDescription')).toEqual([
+        expect(transport.notifies('calls', 'local_description')).toEqual([
             { acc: ACC, sid, sdp: 'v=0\r\no=offer\r\n', type: 'offer' },
         ]);
         expect(calls()[sid]).toMatchObject({ state: 'connecting', video: false, localStream: null });
@@ -265,7 +265,7 @@ describe('an outgoing call', () => {
         const pc = FakePeerConnection.made[0]!;
         pc.onicecandidate?.({ candidate: { candidate: 'candidate:1 1 udp 1 192.0.2.1 5000 typ host', sdpMid: '0' } });
         pc.onicecandidate?.({ candidate: null });
-        expect(transport.notifies('calls', 'localCandidate')).toEqual([
+        expect(transport.notifies('calls', 'local_candidate')).toEqual([
             { acc: ACC, sid, candidate: 'candidate:1 1 udp 1 192.0.2.1 5000 typ host', mid: '0' },
         ]);
     });
@@ -278,7 +278,7 @@ describe('an outgoing call', () => {
         await settle();
         const pc = FakePeerConnection.made[0]!;
         expect(pc.calls('setRemoteDescription')).toEqual([{ type: 'answer', sdp: OFFER_SDP }]);
-        expect(transport.notifies('calls', 'localDescription').map((n) => n.type)).toEqual(['offer']);
+        expect(transport.notifies('calls', 'local_description').map((n) => n.type)).toEqual(['offer']);
     });
 
     it('reports the connection state, and <Active> starts the clock', async () => {
@@ -288,7 +288,7 @@ describe('an outgoing call', () => {
         await settle();
         FakePeerConnection.made[0]!.state('connecting');
         FakePeerConnection.made[0]!.state('connected');
-        expect(transport.notifies('calls', 'mediaState').map((n) => n.state)).toEqual(['connecting', 'connected']);
+        expect(transport.notifies('calls', 'media_state').map((n) => n.state)).toEqual(['connecting', 'connected']);
         transport.emit('calls', 'Active', { acc: ACC, sid });
         expect(calls()[sid]?.state).toBe('active');
         expect(calls()[sid]?.startedAt).toBeGreaterThan(0);
@@ -352,7 +352,7 @@ describe('an incoming call', () => {
         expect(pc.calls('addIceCandidate')).toEqual([
             { candidate: 'candidate:7 1 udp 1 192.0.2.7 7777 typ host', sdpMid: '0' },
         ]);
-        expect(transport.notifies('calls', 'localDescription')).toEqual([
+        expect(transport.notifies('calls', 'local_description')).toEqual([
             { acc: ACC, sid: 'tk-in', sdp: 'v=0\r\no=answer\r\n', type: 'answer' },
         ]);
     });
@@ -374,10 +374,10 @@ describe('when the page cannot do its half', () => {
         const sid = await eng.start(ACC, 'pavel@example.test');
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+        expect(transport.notifies('calls', 'media_failed')).toEqual([
             { acc: ACC, sid, reason: 'microphone unavailable: Permission denied' },
         ]);
-        expect(transport.notifies('calls', 'localDescription')).toEqual([]);
+        expect(transport.notifies('calls', 'local_description')).toEqual([]);
     });
 
     it('a browser that refuses to make a peer connection is reported, and nothing throws', async () => {
@@ -386,7 +386,7 @@ describe('when the page cannot do its half', () => {
         const sid = await eng.start(ACC, 'pavel@example.test');
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+        expect(transport.notifies('calls', 'media_failed')).toEqual([
             { acc: ACC, sid, reason: 'peer connection unavailable: NS_ERROR_UNEXPECTED' },
         ]);
         expect(FakePeerConnection.made).toEqual([]);
@@ -404,10 +404,10 @@ describe('when the page cannot do its half', () => {
             ice_servers: [{ urls: 'turn:turn.example.test:3478', username: 'u', credential: 'c' }],
         });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')).toEqual([]);
+        expect(transport.notifies('calls', 'media_failed')).toEqual([]);
         expect(FakePeerConnection.made).toHaveLength(1);
         expect(FakePeerConnection.made[0]!.config.iceServers).toEqual([]);
-        expect(transport.notifies('calls', 'localDescription')).toHaveLength(1);
+        expect(transport.notifies('calls', 'local_description')).toHaveLength(1);
         expect(warn).toHaveBeenCalledOnce();
         warn.mockRestore();
     });
@@ -418,7 +418,7 @@ describe('when the page cannot do its half', () => {
         const sid = await eng.start(ACC, 'pavel@example.test', true);
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: true, ice_servers: [] });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')[0]?.reason).toBe('camera or microphone unavailable: NotFoundError');
+        expect(transport.notifies('calls', 'media_failed')[0]?.reason).toBe('camera or microphone unavailable: NotFoundError');
     });
 
     it('an offer the browser rejects is reported, not swallowed', async () => {
@@ -429,7 +429,7 @@ describe('when the page cannot do its half', () => {
         FakePeerConnection.made[0]!.rejectRemote = 'Failed to parse SessionDescription';
         transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'tk-in', type: 'offer', sdp: 'garbage' });
         await settle();
-        expect(transport.notifies('calls', 'mediaFailed')).toEqual([
+        expect(transport.notifies('calls', 'media_failed')).toEqual([
             { acc: ACC, sid: 'tk-in', reason: 'remote offer rejected: Failed to parse SessionDescription' },
         ]);
     });
@@ -459,7 +459,7 @@ describe('closing', () => {
         expect(calls()[sid]?.remoteStream).toBeNull();
         // A state change from a closing browser pc is not news for a dead call.
         pc.state('closed');
-        expect(transport.notifies('calls', 'mediaState')).toEqual([]);
+        expect(transport.notifies('calls', 'media_state')).toEqual([]);
     });
 
     it('hangup asks the backend; <Ended> after it ends the card, dismiss removes it', async () => {
@@ -555,7 +555,7 @@ describe('the verification verdict', () => {
         });
         expect(calls()[sid]).toMatchObject({ encryption: 'omemo', trust: 'undecided' });
         // Nothing crosses back: the backend opened the fingerprint itself.
-        expect(transport.notifies('calls', 'localDescription')).toEqual([]);
+        expect(transport.notifies('calls', 'local_description')).toEqual([]);
     });
 
     it('takes the emoji from <Security>, with the verdict as it stands, and from a list row', async () => {

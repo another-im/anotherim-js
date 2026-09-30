@@ -46,7 +46,7 @@ export class MockTransport implements Transport {
     #latencyMs: number;
     #autoScript: boolean;
     #storageStatus: StorageStatus;
-    /** Whether the pretend server issues FAST tokens; off, `account.linkDevice` fails as it does against one that does not. */
+    /** Whether the pretend server issues FAST tokens; off, `account.link_device` fails as it does against one that does not. */
     #fastTokens: boolean;
     /** The transfer folder, by path: what `files.put` left and `storage.export` wrote. */
     #xfer = new Map<string, Uint8Array>();
@@ -184,11 +184,11 @@ export class MockTransport implements Transport {
     }
 
     /*
-     * `account.linkDevice`, in the real backend's words for each refusal. The
+     * `account.link_device`, in the real backend's words for each refusal. The
      * real one opens a second session and waits for the server's token; here
      * the token is minted on the spot, under a user agent id nobody has, and
      * the URI is the one the QR code shows. Nothing is remembered about it:
-     * `addFromUri` takes any well-formed link, as the real one stores what it
+     * `add_from_uri` takes any well-formed link, as the real one stores what it
      * is given and finds out on connect.
      */
     #linkDevice(acc: string): DeviceLink {
@@ -214,7 +214,7 @@ export class MockTransport implements Transport {
     }
 
     /*
-     * `account.addFromUri`: the linked-device add. The account holds no
+     * `account.add_from_uri`: the linked-device add. The account holds no
      * password -- the token stands in for it -- and its `websocket_url` is
      * the link's `ws`. Refusals are `LoginUri parse`'s, word for word, so a
      * sheet tested here says the same against the real backend.
@@ -318,9 +318,9 @@ export class MockTransport implements Transport {
             case 'account.set':
                 this.#storeAccountFields(acc, args);
                 return null;
-            case 'account.linkDevice':
+            case 'account.link_device':
                 return this.#linkDevice(acc) as unknown as JsonValue;
-            case 'account.addFromUri':
+            case 'account.add_from_uri':
                 return this.#addFromUri(String(args.uri ?? ''));
             case 'account.enable':
                 this.#enabled.add(acc);
@@ -348,19 +348,19 @@ export class MockTransport implements Transport {
             /*
              * The migration lifecycle, in `storage.tcl`'s words and order: a
              * request writes the marker (`pending-*`) for the next start, the
-             * gate answers it with `encrypt`/`decrypt`, and `cancelPending`
+             * gate answers it with `encrypt`/`decrypt`, and `cancel_pending`
              * drops it. The real migration reports per staged file; three
              * steps are enough to move the bar.
              */
-            case 'storage.requestEncrypt':
+            case 'storage.request_encrypt':
                 if (this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
                 this.#storageStatus = 'pending-encrypt';
                 return null;
-            case 'storage.requestDecrypt':
+            case 'storage.request_decrypt':
                 if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
                 this.#storageStatus = 'pending-decrypt';
                 return null;
-            case 'storage.cancelPending':
+            case 'storage.cancel_pending':
                 if (this.#storageStatus === 'pending-encrypt') this.#storageStatus = 'plaintext';
                 else if (this.#storageStatus === 'pending-decrypt') this.#storageStatus = 'unlocked';
                 else throw new Error('nothing is pending');
@@ -413,7 +413,7 @@ export class MockTransport implements Transport {
                 this.#emit('storage', 'Exported', { bytes: summary.bytes, entries: entries.length, accounts, format });
                 return summary as unknown as JsonValue;
             }
-            case 'storage.inspectBackup': {
+            case 'storage.inspect_backup': {
                 const file = this.#backupAt(String(args.path ?? ''));
                 return {
                     version: file.aimbak,
@@ -472,7 +472,7 @@ export class MockTransport implements Transport {
              * reason; against anything else an attach here fails where a real
              * one would, which is at the network.
              */
-            case 'message.uploadSlot': {
+            case 'message.upload_slot': {
                 const name = String(args.name ?? 'file');
                 return {
                     put_url: `/mock-upload/${encodeURIComponent(name)}`,
@@ -484,7 +484,7 @@ export class MockTransport implements Transport {
                     encrypt: this.#omemo.get(jid) ?? false,
                 } as unknown as JsonValue;
             }
-            case 'message.sendFile':
+            case 'message.send_file':
                 if (args.path && !args.url) {
                     // The backend's row for a file handed over as a path
                     // (JINGLE-FT.md §3.2): inserted at once, `uploading`,
@@ -527,16 +527,16 @@ export class MockTransport implements Transport {
                 return null;
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
-             * a file to, so nothing here ever goes direct: `p2pTarget` names
+             * a file to, so nothing here ever goes direct: `p2p_target` names
              * no device and a send with a path is answered as the backend's
              * own upload fallback would be, by asking the page to upload.
              * The three `file` notifies answer with the `file <Update>` the
              * real module would emit, so the offer card can be driven.
              */
-            // `message.p2pTarget` is a handler (below the class), so a test
+            // `message.p2p_target` is a handler (below the class), so a test
             // can name a device to send to.
             case 'message.uploaded': {
-                // The row `sendFile` with a path made, now with its url: the
+                // The row `send_file` with a path made, now with its url: the
                 // real backend's `OnUploaded`, re-sent whole.
                 const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
                 const att = row?.content?.attachments?.[0];
@@ -574,7 +574,7 @@ export class MockTransport implements Transport {
                     peer: '',
                 });
                 return null;
-            case 'message.markOwnRead': {
+            case 'message.mark_own_read': {
                 const chat = this.#chats.find((c) => c.jid === jid);
                 if (chat) {
                     chat.unread = 0;
@@ -633,15 +633,15 @@ export class MockTransport implements Transport {
                 this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
                 return null;
 
-            case 'omemo.setEnabled': {
+            case 'omemo.set_enabled': {
                 const on = args.value === true || args.value === 1 || args.value === '1';
                 this.#omemo.set(jid, on);
                 this.#emit('omemo', 'Enabled', { acc, jid, value: on });
                 return on;
             }
-            case 'omemo.isEnabled':
+            case 'omemo.is_enabled':
                 return this.#omemo.get(jid) ?? false;
-            case 'omemo.prepareChat':
+            case 'omemo.prepare_chat':
                 return null;
 
             case 'conn.pull':
@@ -652,7 +652,7 @@ export class MockTransport implements Transport {
                 });
                 return null;
 
-            case 'audio.enumerateDevices':
+            case 'audio.enumerate_devices':
                 return {
                     capture: [{ id: 'default', name: 'Default microphone', default: true }],
                     playback: [{ id: 'default', name: 'Default output', default: true }],
@@ -705,17 +705,17 @@ export class MockTransport implements Transport {
                 this.#emit('calls', 'Ended', { acc, sid });
                 return null;
             }
-            case 'calls.localDescription': {
+            case 'calls.local_description': {
                 const call = this.#calls.get(String(args.sid ?? ''));
                 if (call) void this.#applyDescription(call, String(args.type ?? ''), String(args.sdp ?? ''));
                 return null;
             }
-            case 'calls.localCandidate': {
+            case 'calls.local_candidate': {
                 const call = this.#calls.get(String(args.sid ?? ''));
                 void call?.pc?.addIceCandidate({ candidate: String(args.candidate ?? ''), sdpMid: String(args.mid ?? '') }).catch(() => undefined);
                 return null;
             }
-            case 'calls.mediaState': {
+            case 'calls.media_state': {
                 const sid = String(args.sid ?? '');
                 const call = this.#calls.get(sid);
                 if (!call) return null;
@@ -732,7 +732,7 @@ export class MockTransport implements Transport {
                 }
                 return null;
             }
-            case 'calls.mediaFailed': {
+            case 'calls.media_failed': {
                 const sid = String(args.sid ?? '');
                 const call = this.#calls.get(sid);
                 if (!call) return null;
@@ -979,7 +979,7 @@ const UNIMPLEMENTED = Symbol('unimplemented');
  * §3.2). The mock has no peer, so nobody's; a test that wants the direct
  * path registers its own answer over this one.
  */
-mockHandler('message.p2pTarget', () => '');
+mockHandler('message.p2p_target', () => '');
 
 /**
  * What the mock writes for a backup: enough to inspect, refuse and restore.

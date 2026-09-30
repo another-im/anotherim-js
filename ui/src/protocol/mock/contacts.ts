@@ -151,7 +151,7 @@ mockHandler('bookmarks.leave', (args, ctx) => {
     ctx.emit('muc', 'Left', { acc: ctx.acc, jid: room.jid.replace(/\?join$/, '') });
 });
 
-mockHandler('bookmarks.forceJoin', (args, ctx) => {
+mockHandler('bookmarks.force_join', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (!room) return null;
     room.room_state = 'joining';
@@ -260,7 +260,7 @@ mockHandler('roster.invite', (_args, ctx) => {
     return `xmpp:${ctx.acc}?roster;preauth=${token}`;
 });
 
-mockHandler('roster.acceptInvite', (args, ctx) => {
+mockHandler('roster.accept_invite', (args, ctx) => {
     const uri = parseXmppUri(String(args.uri ?? ''));
     if (!uri) throw new Error('not an xmpp: URI');
     const jid = uri.jid.toLowerCase();

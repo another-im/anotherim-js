@@ -40,7 +40,7 @@ export { certificateSummary };
  * the card only says that the browser decides there.
  *
  * "Link a device" is the third kind of thing on the page: a code for another
- * device to sign in with (`account linkDevice`, `state/device-link.ts`),
+ * device to sign in with (`account link_device`, `state/device-link.ts`),
  * shown as a QR code and as text while the sheet is open, and dropped from
  * view with it.
  */

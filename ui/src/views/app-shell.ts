@@ -136,7 +136,7 @@ export class AimAppShell extends LitElement {
     /**
      * An invitation scanned before there was an account to accept it with
      * (`xmpp:...?roster;preauth=`). Kept until the first session connects,
-     * then sent as `roster acceptInvite`, as the invite sheet would.
+     * then sent as `roster accept_invite`, as the invite sheet would.
      */
     #pendingInvite = '';
     /**

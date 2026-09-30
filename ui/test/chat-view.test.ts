@@ -412,7 +412,7 @@ describe('<aim-chat-view> with the store', () => {
         const lock = composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
         expect(lock).not.toBeNull();
         lock.click();
-        expect(frames('omemo', 'setEnabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
         lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         const item = store.ui.state.menu!.items[0]!;
         expect(item.label).toBe('OMEMO keys…');

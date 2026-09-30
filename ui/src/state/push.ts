@@ -13,7 +13,7 @@ import { androidCallbacks, androidShell, type AndroidShell } from './android-she
  * Every piece but the last is tacky's or the server's, and this only joins
  * them:
  *
- * 1. **tacky's `push` module** registers XEP-0357 targets. `setTarget`
+ * 1. **tacky's `push` module** registers XEP-0357 targets. `set_target`
  *    persists one and re-sends it on every fresh session, so a registration
  *    made once holds across restarts and reconnects.
  * 2. **fpush** (another-fpush), the App Server, answers disco#info as
@@ -165,7 +165,7 @@ export class Push {
         this.#patch({ enabled: false });
         for (const rec of await this.#env.keystore.all().catch(() => [] as PushRecord[])) {
             if (rec.node && rec.service) {
-                this.#store.backend.notify('push', 'removeTarget', { acc: rec.acc, serviceJid: rec.service, node: rec.node });
+                this.#store.backend.notify('push', 'remove_target', { acc: rec.acc, serviceJid: rec.service, node: rec.node });
             }
             await this.#env.keystore.put({ ...rec, node: '', service: '' });
             this.#account(rec.acc, 'off', '');
@@ -223,11 +223,11 @@ export class Push {
             if (rec.node && (rec.node !== node || rec.service !== service)) {
                 // The browser rotated the subscription, or the service moved:
                 // the old registration would push into nothing.
-                this.#store.backend.notify('push', 'removeTarget', { acc, serviceJid: rec.service, node: rec.node });
+                this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
             const options: Record<string, JsonValue> = { pushModule: module };
             if (rec.publicKey) options.fpushEncryptionPublicKey = rec.publicKey;
-            await this.#store.backend.request('push', 'setTarget', { acc, serviceJid: service, node, options });
+            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options });
             await this.#env.keystore.put({ ...rec, node, service, stale: false });
             this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {

@@ -76,7 +76,7 @@ describe('media encryption', () => {
     });
 
     /*
-     * The 16 bytes `message uploadSlot` adds to the size it asks the server
+     * The 16 bytes `message upload_slot` adds to the size it asks the server
      * for. If this ever stops being true the slot is asked for the wrong
      * number and the PUT is refused by a server that was told less.
      */

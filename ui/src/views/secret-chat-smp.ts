@@ -14,13 +14,13 @@ import './sheet.js';
  * (GROUPCALLS.md §4.5). Two ways in:
  *
  * - `mode: 'start'` -- we ask. Either a question the peer must answer
- *   (`smpStart -secret A -question Q`) or a secret both already know
- *   (`smpStart -secret S`).
+ *   (`smp_start -secret A -question Q`) or a secret both already know
+ *   (`smp_start -secret S`).
  * - `mode: 'answer'` -- they asked (`<SmpRequest>`); the question is shown
- *   when there is one, and the answer goes as `smpAnswer`.
+ *   when there is one, and the answer goes as `smp_answer`.
  *
  * Once running, the sheet waits on `<SmpResult>` and says what came of it;
- * Abort is `smpAbort`. Success is what verifies the fingerprint, so the
+ * Abort is `smp_abort`. Success is what verifies the fingerprint, so the
  * sheet says so rather than asking for a switch to be flipped too.
  */
 @customElement('aim-secret-chat-smp')

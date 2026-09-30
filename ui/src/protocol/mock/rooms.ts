@@ -17,14 +17,14 @@ const LISTED: Record<string, Array<{ jid: string; name: string; occupants: numbe
     ],
 };
 
-mockHandler('muc.discoverRooms', (args) => {
+mockHandler('muc.discover_rooms', (args) => {
     const service = String(args.jid ?? '');
     const rooms = LISTED[service];
     if (!rooms) throw new Error(`remote-server-not-found: ${service}`);
     return rooms as unknown as JsonValue;
 });
 
-mockHandler('bookmarks.defaultNick', (_args, ctx) => ctx.acc.split('@')[0] ?? 'me');
+mockHandler('bookmarks.default_nick', (_args, ctx) => ctx.acc.split('@')[0] ?? 'me');
 
 /*
  * Who is in the rooms, and what the account may do about them. The account
@@ -88,9 +88,9 @@ function joined(ctx: MockContext, jid: string): boolean {
     return !!chat && chat.room_state !== 'idle' && !!room(ctx, bare);
 }
 
-mockHandler('muc.isJoined', (_args, ctx) => joined(ctx, ctx.jid));
-mockHandler('muc.myNick', (_args, ctx) => (joined(ctx, ctx.jid) ? ME : ''));
-mockHandler('muc.getSubject', (_args, ctx) => (joined(ctx, ctx.jid) ? (room(ctx, ctx.jid)?.subject ?? '') : ''));
+mockHandler('muc.is_joined', (_args, ctx) => joined(ctx, ctx.jid));
+mockHandler('muc.my_nick', (_args, ctx) => (joined(ctx, ctx.jid) ? ME : ''));
+mockHandler('muc.get_subject', (_args, ctx) => (joined(ctx, ctx.jid) ? (room(ctx, ctx.jid)?.subject ?? '') : ''));
 mockHandler('muc.occupants', (_args, ctx) =>
     joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map(withCaps) as unknown as JsonValue) : [],
 );
@@ -139,7 +139,7 @@ mockHandler('muc.affiliation', (args, ctx) => {
     return '';
 });
 
-mockHandler('muc.destroyRoom', (_args, ctx) => {
+mockHandler('muc.destroy_room', (_args, ctx) => {
     const jid = ctx.jid;
     ctx.later(() => ctx.emit('muc', 'Destroyed', { acc: ctx.acc, jid, altRoom: '', reason: '' }), 200);
     return '';
@@ -153,7 +153,7 @@ mockHandler('muc.subject', (args, ctx) => {
 });
 
 mockHandler('muc.invite', () => undefined);
-mockHandler('muc.requestVoice', () => undefined);
+mockHandler('muc.request_voice', () => undefined);
 
 mockHandler('bookmarks.nick', (args, ctx) => {
     const r = room(ctx, ctx.jid);

@@ -98,12 +98,12 @@ class MainActivity : TauriActivity() {
 
   // Liveness, as the Qt client's Android side does it (LIVENESS §6a, §9):
   // coming back in front tells the session whether there is a network
-  // right now (`conn setOnline`: without one it holds as `offline` instead
+  // right now (`conn set_online`: without one it holds as `offline` instead
   // of burning attempts on a radio that is still attaching -- the user,
   // 2026-09-29: "cannot resolve hostname" in red, then "Reconnecting" for
-  // 30 s), pokes it (`conn networkChanged`: a waiting reconnect dials now,
+  // 30 s), pokes it (`conn network_changed`: a waiting reconnect dials now,
   // a live stream is probed and replaced if the sleep killed it) and says
-  // the user is looking (`conn setActive 1`, XEP-0352); going away says
+  // the user is looking (`conn set_active 1`, XEP-0352); going away says
   // they are not. The default network coming or going says which, for as
   // long as the activity exists (not only while it is started, so the
   // sleep's own transitions are known); while the page is paused the

@@ -165,7 +165,7 @@ export class OmemoDevices extends Observable {
     }
 
     /**
-     * Rename this device: `omemo setDeviceLabel`, optimistic here, confirmed
+     * Rename this device: `omemo set_device_label`, optimistic here, confirmed
      * by the `<TrustList>` that follows the republished device list.
      */
     setOwnLabel(label: string): void {

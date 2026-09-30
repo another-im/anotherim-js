@@ -68,18 +68,18 @@ export function installShellLiveness(store: Store): void {
         __anotherNetworkChanged?: () => void;
         __anotherNetwork?: (online: boolean) => void;
     };
-    const online = (on: boolean) => store.backend.notify('conn', 'setOnline', { online: on ? 1 : 0 });
-    g.__anotherNetworkChanged = () => store.backend.notify('conn', 'networkChanged', {});
+    const online = (on: boolean) => store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
+    g.__anotherNetworkChanged = () => store.backend.notify('conn', 'network_changed', {});
     g.__anotherNetwork = (on: boolean) => {
         online(on);
-        if (on) store.backend.notify('conn', 'networkChanged', {});
+        if (on) store.backend.notify('conn', 'network_changed', {});
     };
     g.__anotherResumed = (on?: boolean) => {
         if (typeof on === 'boolean') online(on);
-        store.backend.notify('conn', 'networkChanged', {});
-        store.backend.notify('conn', 'setActive', { active: 1 });
+        store.backend.notify('conn', 'network_changed', {});
+        store.backend.notify('conn', 'set_active', { active: 1 });
     };
-    g.__anotherPaused = () => store.backend.notify('conn', 'setActive', { active: 0 });
+    g.__anotherPaused = () => store.backend.notify('conn', 'set_active', { active: 0 });
 }
 
 /**
@@ -94,8 +94,8 @@ export function installShellLiveness(store: Store): void {
  */
 export function installNetworkWatch(store: Store, win: Pick<Window, 'addEventListener'> & { navigator?: { onLine?: boolean } } = globalThis as unknown as Window): void {
     const say = (on: boolean) => {
-        store.backend.notify('conn', 'setOnline', { online: on ? 1 : 0 });
-        if (on) store.backend.notify('conn', 'networkChanged', {});
+        store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
+        if (on) store.backend.notify('conn', 'network_changed', {});
     };
     win.addEventListener('online', () => say(true));
     win.addEventListener('offline', () => say(false));

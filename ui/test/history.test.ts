@@ -212,7 +212,7 @@ describe('ChatHistory jumps', () => {
             const seen: number[] = [];
             history.onAnchored((t) => seen.push(t));
             history.gotoReply(200);
-            expect(transport.calls('message', 'gotoReply')[0]![0]).toEqual({
+            expect(transport.calls('message', 'goto_reply')[0]![0]).toEqual({
                 acc: ACC,
                 chat: CHAT,
                 reply_id: 'oid-1',
@@ -221,7 +221,7 @@ describe('ChatHistory jumps', () => {
                 tag: `${CHAT}/goto`,
                 thread: '',
             });
-            transport.answer('message', 'gotoReply', { anchor: 20, messages: json([row(10), row(20), row(30)]) });
+            transport.answer('message', 'goto_reply', { anchor: 20, messages: json([row(10), row(20), row(30)]) });
             await vi.advanceTimersByTimeAsync(0);
             expect(ts(history)).toEqual([10, 20, 30]);
             expect(history.state.atTail).toBe(false);
@@ -256,7 +256,7 @@ describe('ChatHistory jumps', () => {
         expect(ts(history)).toEqual([100, 200, 300]);
         expect(history.state.atTail).toBe(true);
         history.gotoReply(300);
-        expect(transport.calls('message', 'gotoReply')).toHaveLength(0);
+        expect(transport.calls('message', 'goto_reply')).toHaveLength(0);
     });
 
     it('goes back to the newest page from a jump', async () => {
@@ -272,17 +272,17 @@ describe('ChatHistory read markers', () => {
         const { transport, history } = await opened();
         history.markRead();
         history.markRead();
-        expect(transport.calls('message', 'markOwnRead')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
-        expect(transport.calls('message', 'markDisplayed')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
+        expect(transport.calls('message', 'mark_own_read')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
+        expect(transport.calls('message', 'mark_displayed')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
         transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
         history.markRead();
-        expect(transport.calls('message', 'markOwnRead').map((c) => c[0].timestamp)).toEqual([300, 400]);
+        expect(transport.calls('message', 'mark_own_read').map((c) => c[0].timestamp)).toEqual([300, 400]);
     });
 
     it('sends no displayed marker in a room', async () => {
         const { transport, history } = await opened(true);
         history.markRead();
-        expect(transport.calls('message', 'markOwnRead')).toHaveLength(1);
-        expect(transport.calls('message', 'markDisplayed')).toHaveLength(0);
+        expect(transport.calls('message', 'mark_own_read')).toHaveLength(1);
+        expect(transport.calls('message', 'mark_displayed')).toHaveLength(0);
     });
 });

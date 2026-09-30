@@ -105,10 +105,10 @@ describe('the shell liveness pokes', () => {
         g.__anotherResumed!();
         g.__anotherPaused!();
         expect(sent).toEqual([
-            ['conn', 'networkChanged', {}],
-            ['conn', 'networkChanged', {}],
-            ['conn', 'setActive', { active: 1 }],
-            ['conn', 'setActive', { active: 0 }],
+            ['conn', 'network_changed', {}],
+            ['conn', 'network_changed', {}],
+            ['conn', 'set_active', { active: 1 }],
+            ['conn', 'set_active', { active: 0 }],
         ]);
         // The shell that knows says so (LIVENESS §9): the network gone is
         // the word alone, the network back is the word and a poke, and a
@@ -118,12 +118,12 @@ describe('the shell liveness pokes', () => {
         g.__anotherNetwork!(true);
         g.__anotherResumed!(false);
         expect(sent).toEqual([
-            ['conn', 'setOnline', { online: 0 }],
-            ['conn', 'setOnline', { online: 1 }],
-            ['conn', 'networkChanged', {}],
-            ['conn', 'setOnline', { online: 0 }],
-            ['conn', 'networkChanged', {}],
-            ['conn', 'setActive', { active: 1 }],
+            ['conn', 'set_online', { online: 0 }],
+            ['conn', 'set_online', { online: 1 }],
+            ['conn', 'network_changed', {}],
+            ['conn', 'set_online', { online: 0 }],
+            ['conn', 'network_changed', {}],
+            ['conn', 'set_active', { active: 1 }],
         ]);
         delete g.__anotherResumed;
         delete g.__anotherPaused;
@@ -141,14 +141,14 @@ describe('the shell liveness pokes', () => {
             navigator: { onLine: false },
         };
         installNetworkWatch(store, win);
-        expect(sent).toEqual([['conn', 'setOnline', { online: 0 }]]);
+        expect(sent).toEqual([['conn', 'set_online', { online: 0 }]]);
         sent.length = 0;
         handlers.get('online')!();
         handlers.get('offline')!();
         expect(sent).toEqual([
-            ['conn', 'setOnline', { online: 1 }],
-            ['conn', 'networkChanged', {}],
-            ['conn', 'setOnline', { online: 0 }],
+            ['conn', 'set_online', { online: 1 }],
+            ['conn', 'network_changed', {}],
+            ['conn', 'set_online', { online: 0 }],
         ]);
         // A start that says online says nothing: online is where the sessions begin.
         sent.length = 0;

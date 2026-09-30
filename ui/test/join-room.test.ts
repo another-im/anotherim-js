@@ -17,12 +17,12 @@ describe('RoomDiscovery', () => {
         d.requestDefaultNick();
         d.discover('conference.x');
         expect(transport.sent).toEqual([
-            ['bookmarks', 'defaultNick', { acc: ACC }, expect.any(Number)],
-            ['muc', 'discoverRooms', { acc: ACC, jid: 'conference.x' }, expect.any(Number)],
+            ['bookmarks', 'default_nick', { acc: ACC }, expect.any(Number)],
+            ['muc', 'discover_rooms', { acc: ACC, jid: 'conference.x' }, expect.any(Number)],
         ]);
         expect(d.state.loading).toBe(true);
-        transport.answer('bookmarks', 'defaultNick', 'ann');
-        transport.answer('muc', 'discoverRooms', [
+        transport.answer('bookmarks', 'default_nick', 'ann');
+        transport.answer('muc', 'discover_rooms', [
             { jid: 'b@conference.x', name: 'B', occupants: 3 },
             { jid: 'a@conference.x' },
         ]);
@@ -38,12 +38,12 @@ describe('RoomDiscovery', () => {
         const { transport, backend } = await fakeBackend();
         const d = new RoomDiscovery(backend, ACC);
         d.discover('one.x');
-        const [, first] = transport.calls('muc', 'discoverRooms')[0]!;
+        const [, first] = transport.calls('muc', 'discover_rooms')[0]!;
         d.discover('two.x');
         transport.deliver(['result', first!, [{ jid: 'late@one.x' }]]);
         await flush();
         expect(d.state.rooms).toEqual([]);
-        transport.fail('muc', 'discoverRooms', 'remote-server-not-found');
+        transport.fail('muc', 'discover_rooms', 'remote-server-not-found');
         await flush();
         expect(d.state).toMatchObject({ loading: false, loaded: false, error: 'remote-server-not-found' });
     });
@@ -101,7 +101,7 @@ describe('<aim-join-room-sheet>', () => {
         expect(defaultService('ann@another.im')).toBe('conference.another.im');
         const { transport, el, root } = await mounted();
         expect(root.querySelector<HTMLInputElement>('#join-room-service')!.value).toBe('conference.another.im');
-        transport.answer('bookmarks', 'defaultNick', 'ann');
+        transport.answer('bookmarks', 'default_nick', 'ann');
         await flush();
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('#join-room-nick')!.value).toBe('ann');
@@ -111,11 +111,11 @@ describe('<aim-join-room-sheet>', () => {
     it('discovers, fills the room from a pick, and joins through the bookmark', async () => {
         const { transport, el, root, type } = await mounted();
         await type('#join-room-nick', 'annie');
-        transport.answer('bookmarks', 'defaultNick', 'ann');
+        transport.answer('bookmarks', 'default_nick', 'ann');
         await flush();
         root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
-        expect(transport.calls('muc', 'discoverRooms')[0]![0]).toEqual({ acc: ACC, jid: 'conference.another.im' });
-        transport.answer('muc', 'discoverRooms', [{ jid: 'pond@conference.another.im', name: 'Pond', occupants: 12 }]);
+        expect(transport.calls('muc', 'discover_rooms')[0]![0]).toEqual({ acc: ACC, jid: 'conference.another.im' });
+        transport.answer('muc', 'discover_rooms', [{ jid: 'pond@conference.another.im', name: 'Pond', occupants: 12 }]);
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.count')!.textContent!.trim()).toBe('12');
@@ -147,7 +147,7 @@ describe('<aim-join-room-sheet>', () => {
         expect(join.disabled).toBe(false);
         expect(root.querySelector('.hint')!.textContent).toBe('Type a room address, or Discover what a service hosts.');
         root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
-        transport.answer('muc', 'discoverRooms', []);
+        transport.answer('muc', 'discover_rooms', []);
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.hint')!.textContent).toBe('That service lists no rooms.');

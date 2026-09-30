@@ -8,7 +8,7 @@ import type { Store } from './store.js';
  * another's composer would misreport how the next message goes out. A change
  * is applied at once and confirmed by `omemo <Enabled>`, which also outranks
  * a read still in flight. Once a chat is known to be encrypted its keys are
- * fetched ahead (`prepareChat`), once per chat per session -- a notify,
+ * fetched ahead (`prepare_chat`), once per chat per session -- a notify,
  * because its reply is two bare words the reply layer cannot take.
  */
 export interface OmemoChatState {

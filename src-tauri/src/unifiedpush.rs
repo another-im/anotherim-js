@@ -7,7 +7,7 @@
 //! registers the way a browser does (ui/src/state/push.ts): the page learns
 //! the service and its VAPID key over XMPP, this module registers with the
 //! distributor and reports the endpoint and the keys, and the page declares
-//! the target through tacky's `push setTarget`.
+//! the target through tacky's `push set_target`.
 //!
 //! When a push arrives this module does what the service worker does in a
 //! browser (ui/src/push/sw.ts): takes the RFC 8291 layer off with the

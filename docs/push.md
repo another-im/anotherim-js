@@ -23,7 +23,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   | adhoc execute #key ---->  | XEP-0050 -------------------------------> vapid-public-key, push-module
   | PushManager.subscribe(applicationServerKey = VAPID)  ------------------------------------------>  endpoint, p256dh, auth
   | X25519 pair (WebCrypto, private key non-extractable, IndexedDB)
-  | push setTarget -------->  | XEP-0357 enable: node = base64url{e,k,a,t},
+  | push set_target ------->  | XEP-0357 enable: node = base64url{e,k,a,t},
   |                           |   pushModule, fpushEncryptionPublicKey
                                             message for an offline session:
                                             summary sealed to the device key --> publish -->  RFC 8291 + VAPID POST --> push --> open envelope,
@@ -42,9 +42,9 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   vendor's push service carry only that envelope, and `push/envelope.ts`
   opens it in the service worker. A browser without X25519 in WebCrypto
   registers no key and gets a notice that says only "New message".
-- **tacky keeps the registration.** `push setTarget` persists the target and
+- **tacky keeps the registration.** `push set_target` persists the target and
   re-sends it on every fresh session; the page re-declares it on each connect
-  so a rotated subscription replaces the old one (`removeTarget`).
+  so a rotated subscription replaces the old one (`remove_target`).
 - Turning it on is a button in *Notifications…* (the app menu): browsers
   refuse a permission prompt no click caused.
 

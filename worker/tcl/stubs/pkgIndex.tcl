@@ -17,7 +17,7 @@
 # transfer refuses at once.
 #
 # The decision of 2026-09-18 stands: a browser uses what a browser has, and
-# the seam is the XMPP/HTTP line. `message uploadSlot` and `file slot` answer
+# the seam is the XMPP/HTTP line. `message upload_slot` and `file slot` answer
 # the half of a transfer that is XMPP -- disco, and the XEP-0363 IQ -- and the
 # page does the PUT, the GET, the XEP-0454 crypto and the caching with its own
 # HTTP and its own WebCrypto (anotherim-web/ui/src/protocol/{http,media}.ts).

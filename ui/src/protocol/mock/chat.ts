@@ -53,7 +53,7 @@ mockHandler('message.history', (args, ctx) => {
 
 mockHandler('message.goto', (args, ctx) => around(rows(ctx), Number(args.date ?? 0), Number(args.limit ?? 50)));
 
-mockHandler('message.gotoReply', (args, ctx) => {
+mockHandler('message.goto_reply', (args, ctx) => {
     const all = rows(ctx);
     const target = all.find((m) => m.own_id && m.own_id === args.reply_id);
     if (!target) return { messages: [], anchor: '' };
@@ -81,16 +81,16 @@ mockHandler('message.threads', (_args, ctx) => {
         .sort((a, b) => b.last_ts - a.last_ts) as unknown as JsonValue;
 });
 
-/** `message threadId`: the id a reply would name (THREADS.md §2), and the row's own thread. */
-mockHandler('message.threadId', (args, ctx) => {
+/** `message thread_id`: the id a reply would name (THREADS.md §2), and the row's own thread. */
+mockHandler('message.thread_id', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     if (!m) return { thread: '', parent: '' };
     return { thread: m.server_id || m.origin_id || m.own_id || `mock-${m.timestamp}`, parent: m.thread ?? '' };
 });
 
 mockHandler('message.cancel', () => null);
-mockHandler('message.markDisplayed', () => null);
-mockHandler('message.reactClear', () => null);
+mockHandler('message.mark_displayed', () => null);
+mockHandler('message.react_clear', () => null);
 
 /** A LIKE match, newest first, with the hit's place in code points. */
 mockHandler('message.search', (args, ctx) => {
@@ -125,7 +125,7 @@ mockHandler('message.search', (args, ctx) => {
 });
 
 /** Every archive here can search its text, so the "Server" leg shows. */
-mockHandler('mam.fulltextSupported', () => true);
+mockHandler('mam.fulltext_supported', () => true);
 
 mockHandler('message.rawxml', (args, ctx) => {
     const m = row(ctx, args.timestamp);
@@ -188,7 +188,7 @@ function sentAgain(args: Record<string, unknown>, ctx: MockContext) {
     return null;
 }
 mockHandler('message.resend', sentAgain);
-mockHandler('message.retryUpload', sentAgain);
+mockHandler('message.retry_upload', sentAgain);
 
 function forwardName(jid: string): string {
     return ROSTER.find((r) => r.jid === jid)?.name || jid;

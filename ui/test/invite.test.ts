@@ -76,7 +76,7 @@ describe('qrcodegen', () => {
 });
 
 describe('InviteCode', () => {
-    it('makes a code with roster invite and accepts one with roster acceptInvite', async () => {
+    it('makes a code with roster invite and accepts one with roster accept_invite', async () => {
         const { transport, backend } = await fakeBackend();
         const code = new InviteCode(backend, ACC);
         code.create();
@@ -90,8 +90,8 @@ describe('InviteCode', () => {
         expect(code.state).toMatchObject({ uri: 'xmpp:ann@another.im?roster;preauth=T', busy: false });
 
         code.accept('  xmpp:bob@x?roster;preauth=Q  ');
-        expect(transport.calls('roster', 'acceptInvite')[0]![0]).toEqual({ acc: ACC, uri: 'xmpp:bob@x?roster;preauth=Q' });
-        transport.answer('roster', 'acceptInvite', 'bob@x');
+        expect(transport.calls('roster', 'accept_invite')[0]![0]).toEqual({ acc: ACC, uri: 'xmpp:bob@x?roster;preauth=Q' });
+        transport.answer('roster', 'accept_invite', 'bob@x');
         await flush();
         expect(code.state.accepted).toBe('bob@x');
     });
@@ -100,7 +100,7 @@ describe('InviteCode', () => {
         const { transport, backend } = await fakeBackend();
         const code = new InviteCode(backend, ACC);
         code.accept('nonsense');
-        transport.fail('roster', 'acceptInvite', 'not an xmpp: URI');
+        transport.fail('roster', 'accept_invite', 'not an xmpp: URI');
         await flush();
         expect(code.state).toMatchObject({ error: 'not an xmpp: URI', busy: false });
         code.create();
@@ -146,7 +146,7 @@ describe('<aim-invite-sheet>', () => {
         expect(transport.calls('roster', 'invite')).toHaveLength(0);
         expect(el.shadowRoot!.querySelector<HTMLInputElement>('#invite-paste')!.value).toBe('xmpp:bob@x?roster;preauth=Q');
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        transport.answer('roster', 'acceptInvite', 'bob@x');
+        transport.answer('roster', 'accept_invite', 'bob@x');
         await flush();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.accepted')!.textContent).toBe('Contact request sent to bob@x.');

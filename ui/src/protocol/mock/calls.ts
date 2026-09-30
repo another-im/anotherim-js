@@ -6,7 +6,7 @@ import { mockHandler, type MockContext } from './handlers.js';
  * The rest of `audio.tcl` and `video.tcl` for the dev server: the prefs are
  * kept under tacky's own `setting` keys, and every write is echoed as the
  * event the real module emits, so a second picker (or a test) hears it.
- * `audio.enumerateDevices` and `audio.engine` are in the mock's own switch.
+ * `audio.enumerate_devices` and `audio.engine` are in the mock's own switch.
  */
 
 const DEVICE_KEY = { capture: 'audio_input_device', playback: 'audio_output_device' } as const;
@@ -17,9 +17,9 @@ function kind(args: Args): 'capture' | 'playback' {
     return args.kind;
 }
 
-mockHandler('audio.getPreferredDevice', (args, ctx) => ctx.settings.get(DEVICE_KEY[kind(args)]) ?? '');
+mockHandler('audio.get_preferred_device', (args, ctx) => ctx.settings.get(DEVICE_KEY[kind(args)]) ?? '');
 
-mockHandler('audio.setPreferredDevice', (args, ctx) => {
+mockHandler('audio.set_preferred_device', (args, ctx) => {
     const k = kind(args);
     const id = String(args.id ?? '');
     ctx.settings.set(DEVICE_KEY[k], id);
@@ -27,23 +27,23 @@ mockHandler('audio.setPreferredDevice', (args, ctx) => {
 });
 
 // "1.0" when unset, and text otherwise: the setting table stores strings.
-mockHandler('audio.getVolume', (args, ctx) => ctx.settings.get(VOLUME_KEY[kind(args)]) || 1.0);
+mockHandler('audio.get_volume', (args, ctx) => ctx.settings.get(VOLUME_KEY[kind(args)]) || 1.0);
 
-mockHandler('audio.setVolume', (args, ctx) => {
+mockHandler('audio.set_volume', (args, ctx) => {
     const k = kind(args);
     const volume = Number(args.volume ?? 1);
     ctx.settings.set(VOLUME_KEY[k], String(volume));
     ctx.emit('audio', 'Volume', { kind: k, volume });
 });
 
-mockHandler('video.enumerateCameras', () => [
+mockHandler('video.enumerate_cameras', () => [
     { id: '/dev/video0', name: 'Integrated Camera', facing: 0 },
     { id: 'test', name: 'Test pattern', facing: 0 },
 ]);
 
-mockHandler('video.getPreferredCamera', (_args, ctx) => ctx.settings.get('video_camera') ?? '');
+mockHandler('video.get_preferred_camera', (_args, ctx) => ctx.settings.get('video_camera') ?? '');
 
-mockHandler('video.setPreferredCamera', (args, ctx) => {
+mockHandler('video.set_preferred_camera', (args, ctx) => {
     const id = String(args.id ?? '');
     ctx.settings.set('video_camera', id);
     // Bracketed, as `CameraDevices.cpp` compares it.

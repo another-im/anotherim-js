@@ -13,7 +13,7 @@ import { uploadAndSend } from '../src/state/uploads.js';
 
 /**
  * The page's half of a file transfer, which since the design of 2026-09-18 is
- * all of the HTTP and all of the media crypto: the backend answers `uploadSlot`
+ * all of the HTTP and all of the media crypto: the backend answers `upload_slot`
  * and is handed a finished url, and everything between those two is here.
  *
  * No server. The one thing these tests must not do is prove the browser can
@@ -138,7 +138,7 @@ class StubTransport implements Transport {
             return;
         }
         const result =
-            key === 'message.uploadSlot'
+            key === 'message.upload_slot'
                 ? this.slot
                 : key === 'setting.get'
                   ? (this.settings[String((frame[2] as Record<string, unknown>).key)] ?? '')
@@ -181,7 +181,7 @@ describe('uploading a file', () => {
         const transport = new StubTransport();
         const api = await apiOn(transport);
         await uploadAndSend(api, 'me@h', 'bob@h', file('voice-1.webm', 'audio/webm'), { kind: 'voice', duration: 4200.4 });
-        const [sent] = transport.notifies('message', 'sendFile');
+        const [sent] = transport.notifies('message', 'send_file');
         expect(sent).toMatchObject({ acc: 'me@h', chat: 'bob@h', mime: 'audio/webm', kind: 'voice', duration: 4200 });
     });
 
@@ -189,7 +189,7 @@ describe('uploading a file', () => {
         const transport = new StubTransport();
         const api = await apiOn(transport);
         await uploadAndSend(api, 'me@h', 'bob@h', file('notes.pdf', 'application/pdf'));
-        const [sent] = transport.notifies('message', 'sendFile');
+        const [sent] = transport.notifies('message', 'send_file');
         expect(sent).not.toHaveProperty('kind');
         expect(sent).not.toHaveProperty('duration');
     });
@@ -203,7 +203,7 @@ describe('uploading a file', () => {
         // GCM tag itself, since only it knows whether there will be one.
         expect(transport.sent[0]).toEqual([
             'message',
-            'uploadSlot',
+            'upload_slot',
             { acc: 'me@h', chat: 'bob@h', name: 'pic.png', size: 11, mime: 'image/png' },
             1,
         ]);
@@ -218,7 +218,7 @@ describe('uploading a file', () => {
         // No thumbnail: node has no `createImageBitmap`, and the keys go out
         // empty rather than absent, which is what the backend's option
         // defaults expect.
-        expect(transport.notifies('message', 'sendFile')).toEqual([
+        expect(transport.notifies('message', 'send_file')).toEqual([
             {
                 acc: 'me@h',
                 chat: 'bob@h',
@@ -237,7 +237,7 @@ describe('uploading a file', () => {
      * The XEP-0264 thumbnail, made here and carried by the stanza, so the
      * recipient draws the picture before any request exists. The two browser
      * APIs it needs do not exist in node, so they are stood in for -- what is
-     * under test is that a thumbnail reaches `sendFile`, not that a browser
+     * under test is that a thumbnail reaches `send_file`, not that a browser
      * can scale an image.
      */
     describe('with an image decoder', () => {
@@ -275,7 +275,7 @@ describe('uploading a file', () => {
             const transport = new StubTransport();
             const api = await apiOn(transport);
             await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
-            const [sent] = transport.notifies('message', 'sendFile');
+            const [sent] = transport.notifies('message', 'send_file');
             expect(sent!['thumb']).toBe('data:image/webp;base64,UklGRg==');
             // 1600x900 fitted to a 160px long side, and XEP-0264's attributes
             // are the *thumbnail's* size, not the original's.
@@ -295,7 +295,7 @@ describe('uploading a file', () => {
             transport.slot = { ...SLOT, encrypt: true };
             const api = await apiOn(transport);
             await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
-            const [sent] = transport.notifies('message', 'sendFile');
+            const [sent] = transport.notifies('message', 'send_file');
             expect(sent!['thumb']).toBe('');
         });
 
@@ -303,7 +303,7 @@ describe('uploading a file', () => {
             const transport = new StubTransport();
             const api = await apiOn(transport);
             await uploadAndSend(api, 'me@h', 'bob@h', file('notes.pdf', 'application/pdf'));
-            expect(transport.notifies('message', 'sendFile')[0]!['thumb']).toBe('');
+            expect(transport.notifies('message', 'send_file')[0]!['thumb']).toBe('');
         });
     });
 
@@ -325,7 +325,7 @@ describe('uploading a file', () => {
         expect(ciphertext).not.toEqual(new TextEncoder().encode('hello there'));
         expect(ciphertext.byteLength).toBe(11 + 16);
 
-        const [sent] = transport.notifies('message', 'sendFile');
+        const [sent] = transport.notifies('message', 'send_file');
         const url = String(sent!.url);
         expect(url.startsWith('aesgcm://dl.example/GET/pic.png#')).toBe(true);
         // The row still says how big the file is, not how big its ciphertext is.
@@ -361,19 +361,19 @@ describe('uploading a file', () => {
         const api = await apiOn(transport);
         answer = (x) => x.finish(507);
         await expect(uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'))).rejects.toThrow('507');
-        expect(transport.notifies('message', 'sendFile')).toEqual([]);
+        expect(transport.notifies('message', 'send_file')).toEqual([]);
     });
 
     /* A slot the backend refused -- no upload component, or over its cap. */
     it('never PUTs when there is no slot', async () => {
         const transport = new StubTransport();
-        transport.errors['message.uploadSlot'] = 'no upload service advertised by server';
+        transport.errors['message.upload_slot'] = 'no upload service advertised by server';
         const api = await apiOn(transport);
         await expect(uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'))).rejects.toThrow(
             'no upload service',
         );
         expect(calls).toEqual([]);
-        expect(transport.notifies('message', 'sendFile')).toEqual([]);
+        expect(transport.notifies('message', 'send_file')).toEqual([]);
     });
 });
 
@@ -764,7 +764,7 @@ describe('fetching an attachment', () => {
 /*
  * The whole page half at once, against the mock backend: the reader drops a
  * file on a chat and a message appears. What is stubbed is the upload host and
- * nothing else -- the mock answers `uploadSlot` and `sendFile` the way taco
+ * nothing else -- the mock answers `upload_slot` and `send_file` the way taco
  * does, and `Store` runs unmodified.
  */
 describe('attaching a file to a chat', () => {

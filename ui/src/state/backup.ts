@@ -39,7 +39,7 @@ export interface ExportOptions {
  * named and taken back out to be saved. A transport without a bridge has
  * `available` false and the views say the feature is not in this build.
  *
- * Restore is inspect-then-import on purpose: `inspectBackup` needs no
+ * Restore is inspect-then-import on purpose: `inspect_backup` needs no
  * passphrase, so a file that is not a backup at all is refused as that before
  * a wrong-passphrase error could be blamed on the typist.
  */

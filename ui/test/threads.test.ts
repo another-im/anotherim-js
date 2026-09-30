@@ -97,7 +97,7 @@ describe('threads on the timeline', () => {
         const { backend, store, frames, requests } = await onMock();
         const th = threads(store);
         await th.open(ROOT);
-        expect(requests('message', 'threadId')).toEqual([{ acc: ACC, chat: MIRA, timestamp: ROOT.timestamp }]);
+        expect(requests('message', 'thread_id')).toEqual([{ acc: ACC, chat: MIRA, timestamp: ROOT.timestamp }]);
         expect(th.pane).toMatchObject({ acc: ACC, jid: MIRA, thread: 'oid-mallard', parent: '' });
         expect(th.pane!.root?.timestamp).toBe(ROOT.timestamp);
         await settle();

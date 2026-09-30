@@ -35,35 +35,35 @@ describe('devices where the backend owns the media', () => {
         const { transport, d } = await native();
         void d.refresh();
         expect(frames(transport)).toEqual([
-            ['audio', 'enumerateDevices', {}, true],
-            ['audio', 'getPreferredDevice', { kind: 'capture' }, true],
-            ['audio', 'getPreferredDevice', { kind: 'playback' }, true],
-            ['audio', 'getVolume', { kind: 'capture' }, true],
-            ['audio', 'getVolume', { kind: 'playback' }, true],
-            ['video', 'enumerateCameras', {}, true],
-            ['video', 'getPreferredCamera', {}, true],
+            ['audio', 'enumerate_devices', {}, true],
+            ['audio', 'get_preferred_device', { kind: 'capture' }, true],
+            ['audio', 'get_preferred_device', { kind: 'playback' }, true],
+            ['audio', 'get_volume', { kind: 'capture' }, true],
+            ['audio', 'get_volume', { kind: 'playback' }, true],
+            ['video', 'enumerate_cameras', {}, true],
+            ['video', 'get_preferred_camera', {}, true],
         ]);
     });
 
     it('fills the pickers from the answers, the default row left to the picker', async () => {
         const { transport, d } = await native();
         const done = d.refresh();
-        transport.answer('audio', 'enumerateDevices', {
+        transport.answer('audio', 'enumerate_devices', {
             capture: [
                 { id: '', name: 'Default', default: true },
                 { id: 'hw:1', name: 'USB headset', default: false },
             ],
             playback: [{ id: 'hw:2', name: 'Speakers', default: true }],
         });
-        const [capDev, playDev] = transport.calls('audio', 'getPreferredDevice');
+        const [capDev, playDev] = transport.calls('audio', 'get_preferred_device');
         transport.deliver(['result', capDev![1]!, 'hw:1']);
         transport.deliver(['result', playDev![1]!, '']);
-        const [capVol, playVol] = transport.calls('audio', 'getVolume');
+        const [capVol, playVol] = transport.calls('audio', 'get_volume');
         // Text, as the setting table keeps it.
         transport.deliver(['result', capVol![1]!, '0.4']);
         transport.deliver(['result', playVol![1]!, 1.0]);
-        transport.answer('video', 'enumerateCameras', [{ id: '/dev/video0', name: 'Integrated Camera', facing: 0 }]);
-        transport.answer('video', 'getPreferredCamera', '');
+        transport.answer('video', 'enumerate_cameras', [{ id: '/dev/video0', name: 'Integrated Camera', facing: 0 }]);
+        transport.answer('video', 'get_preferred_camera', '');
         await done;
         expect(d.state.capture).toMatchObject({ devices: [{ id: 'hw:1', name: 'USB headset' }], id: 'hw:1', volume: 0.4 });
         expect(d.state.playback).toMatchObject({ devices: [{ id: 'hw:2', name: 'Speakers' }], id: '', volume: 1 });
@@ -75,7 +75,7 @@ describe('devices where the backend owns the media', () => {
         const { transport, d } = await native();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const done = d.refresh();
-        transport.fail('audio', 'enumerateDevices', 'unimplemented');
+        transport.fail('audio', 'enumerate_devices', 'unimplemented');
         for (const [, t] of transport.sent.map((f) => [f, f[3]] as const).slice(1)) transport.deliver(['result', t!, '']);
         await done;
         expect(d.state.capture.devices).toEqual([]);
@@ -90,9 +90,9 @@ describe('devices where the backend owns the media', () => {
         d.setDevice('playback', '');
         d.setDevice('camera', '/dev/video0');
         expect(frames(transport)).toEqual([
-            ['audio', 'setPreferredDevice', { kind: 'capture', id: 'hw:1' }, false],
-            ['audio', 'setPreferredDevice', { kind: 'playback', id: '' }, false],
-            ['video', 'setPreferredCamera', { id: '/dev/video0' }, false],
+            ['audio', 'set_preferred_device', { kind: 'capture', id: 'hw:1' }, false],
+            ['audio', 'set_preferred_device', { kind: 'playback', id: '' }, false],
+            ['video', 'set_preferred_camera', { id: '/dev/video0' }, false],
         ]);
         expect([d.state.capture.id, d.state.camera.id]).toEqual(['hw:1', '/dev/video0']);
     });
@@ -106,11 +106,11 @@ describe('devices where the backend owns the media', () => {
         d.setMuted('capture', false);
         d.setVolume('playback', 7);
         expect(transport.sent).toEqual([
-            ['audio', 'setVolume', { kind: 'capture', volume: 0.35 }],
-            ['audio', 'setVolume', { kind: 'capture', volume: 0 }],
-            ['audio', 'setVolume', { kind: 'capture', volume: 0.35 }],
+            ['audio', 'set_volume', { kind: 'capture', volume: 0.35 }],
+            ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
+            ['audio', 'set_volume', { kind: 'capture', volume: 0.35 }],
             // Clamped, as `AudioDevices::setVolume` qBounds it.
-            ['audio', 'setVolume', { kind: 'playback', volume: 1 }],
+            ['audio', 'set_volume', { kind: 'playback', volume: 1 }],
         ]);
         expect(captureVolumes).toEqual([0.35, 0, 0.35]);
     });
@@ -132,7 +132,7 @@ describe('devices where the backend owns the media', () => {
 async function answerAll(transport: FakeTransport, done: Promise<void>) {
     for (const f of transport.sent) {
         if (f[3] === undefined) continue;
-        const value: JsonValue = f[1] === 'enumerateDevices' ? { capture: [], playback: [] } : f[1] === 'enumerateCameras' ? [] : '';
+        const value: JsonValue = f[1] === 'enumerate_devices' ? { capture: [], playback: [] } : f[1] === 'enumerate_cameras' ? [] : '';
         transport.deliver(['result', f[3], value]);
     }
     await done;
@@ -405,7 +405,7 @@ describe('the call engine', () => {
         deny = { name: 'NotAllowedError', message: 'The request is not allowed by the user agent' };
         transport.event('calls', 'MediaOpen', { acc: ACC, sid: 's1', role: 'offer', video: false, ice_servers: [] });
         await flush();
-        expect(transport.calls('calls', 'mediaFailed')[0]?.[0]).toEqual({
+        expect(transport.calls('calls', 'media_failed')[0]?.[0]).toEqual({
             acc: ACC,
             sid: 's1',
             reason: 'Microphone access is off for another.im.',
@@ -457,7 +457,7 @@ describe('the call engine', () => {
         expect(old.stopped).toBe(true);
         // Still muted: the new track takes the call's state.
         expect(fresh.enabled).toBe(false);
-        expect(transport.calls('calls', 'localDescription')).toHaveLength(1);
+        expect(transport.calls('calls', 'local_description')).toHaveLength(1);
         expect(calls()['s1']?.warning).toBe('');
     });
 
@@ -542,9 +542,9 @@ class BootTransport extends FakeTransport {
             'audio.engine': this.engine,
             'account.list': [ACC],
             'setting.get': '',
-            'audio.enumerateDevices': { capture: [], playback: [] },
-            'video.enumerateCameras': [],
-            'audio.getVolume': 1,
+            'audio.enumerate_devices': { capture: [], playback: [] },
+            'video.enumerate_cameras': [],
+            'audio.get_volume': 1,
             // Whom the store may ring: the list says the peer can take a call.
             'chatlist.get': [{ jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1, callable: true }],
         };
@@ -574,12 +574,12 @@ describe('the store and the devices', () => {
         store.startCall('pavel@example.test');
         await flush();
         store.callAction('tk-1', 'mute');
-        expect(transport.sent.filter((f) => f[1] === 'setVolume')).toEqual([
-            ['audio', 'setVolume', { kind: 'capture', volume: 0 }],
+        expect(transport.sent.filter((f) => f[1] === 'set_volume')).toEqual([
+            ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
         ]);
         expect(store.state.calls['tk-1']?.muted).toBe(true);
         store.callAction('tk-1', 'mute');
-        expect(transport.sent.filter((f) => f[1] === 'setVolume').at(-1)?.[2]).toEqual({ kind: 'capture', volume: 1 });
+        expect(transport.sent.filter((f) => f[1] === 'set_volume').at(-1)?.[2]).toEqual({ kind: 'capture', volume: 1 });
         expect(store.state.calls['tk-1']?.muted).toBe(false);
     });
 
@@ -618,8 +618,8 @@ describe('the store and the devices', () => {
         const { transport, store } = await booted('native');
         const d = callDevices(store);
         expect(callDevices(store)).toBe(d);
-        const n = transport.calls('audio', 'enumerateDevices').length;
+        const n = transport.calls('audio', 'enumerate_devices').length;
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('audio', 'enumerateDevices').length).toBe(n + 1);
+        expect(transport.calls('audio', 'enumerate_devices').length).toBe(n + 1);
     });
 });

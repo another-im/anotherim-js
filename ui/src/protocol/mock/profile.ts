@@ -5,7 +5,7 @@ import { nowUs } from './fixtures.js';
 
 /*
  * The profile screen's and the contacts-first gate's corner of the mock: the
- * frames the profile screen writes (`vcard get/setName/clearName`, `nick
+ * frames the profile screen writes (`vcard get/set_name/clear_name`, `nick
  * publish`; `avatar publish` is the accounts mock's), and a stranger to meet
  * the gate. The broker is not the backend, so it is not here: `make dev`
  * signs in through `mock/sso-broker.ts`, which the Vite server answers.
@@ -28,7 +28,7 @@ mockHandler('vcard.get', (_args, ctx) => {
     return { fetched: true, fn: c?.fn ?? '', given: c?.given ?? '', family: c?.family ?? '', nickname: c?.nickname ?? '' };
 });
 
-mockHandler('vcard.setName', (args, ctx) => {
+mockHandler('vcard.set_name', (args, ctx) => {
     ctx.state.set(`vcard:${ctx.acc}`, {
         fn: String(args.fn ?? ''),
         given: String(args.given ?? ''),
@@ -38,7 +38,7 @@ mockHandler('vcard.setName', (args, ctx) => {
     return {};
 });
 
-mockHandler('vcard.clearName', (_args, ctx) => {
+mockHandler('vcard.clear_name', (_args, ctx) => {
     ctx.state.delete(`vcard:${ctx.acc}`);
     return {};
 });

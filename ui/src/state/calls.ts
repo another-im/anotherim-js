@@ -20,8 +20,8 @@ import { t } from '../i18n/index.js';
  *   `<MediaCandidate>`  one trickled ICE candidate
  *   `<MediaClose>`      close it all and stop the devices
  *
- * and takes four notifies back: `localDescription`, `localCandidate`,
- * `mediaState` and `mediaFailed`. That is the whole contract. Converse's
+ * and takes four notifies back: `local_description`, `local_candidate`,
+ * `media_state` and `media_failed`. That is the whole contract. Converse's
  * `rtp.js` owns the same object; what it also does -- building Jingle from SDP
  * in `sdp.js` -- is the part that stays in Tcl here, so the two desktop clients
  * and this one negotiate a call with one piece of code.
@@ -117,7 +117,7 @@ export function noticeFor(notices: Record<string, string>, acc: string, jid: str
 
 /**
  * The data channel's low mark (JINGLE-FT.md §2): the backend hands over
- * 256 KiB per window and waits for `dataLow`, which fires when the send
+ * 256 KiB per window and waits for `data_low`, which fires when the send
  * buffer has drained below this.
  */
 export const DATA_LOW_MARK = 65536;
@@ -132,7 +132,7 @@ interface Peer {
      * offerer, or the one the peer's offer brought. Null on a call's pc.
      */
     channel: RTCDataChannel | null;
-    /** A `dataLow` report is queued (§2 pacing): one per burst of sends, not one per chunk. */
+    /** A `data_low` report is queued (§2 pacing): one per burst of sends, not one per chunk. */
     lowQueued: boolean;
     /** The serialisation point for everything done to `pc`. */
     queue: Promise<void>;
@@ -618,7 +618,7 @@ export class Calls {
         }
     }
 
-    /** `dataLow` for the account the pc was opened under. */
+    /** `data_low` for the account the pc was opened under. */
     #dataLow(sid: string): void {
         const acc = this.#dataAcc.get(sid);
         if (acc !== undefined) this.api.callsDataLow(acc, sid);

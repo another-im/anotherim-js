@@ -22,9 +22,9 @@ describe('StorageControl', () => {
         const { transport, store, c } = await opened('plaintext');
         const before = transport.calls('storage', 'status').length;
         const done = c.requestEncrypt();
-        expect(transport.calls('storage', 'requestEncrypt')[0]![1]).toBeTypeOf('number');
+        expect(transport.calls('storage', 'request_encrypt')[0]![1]).toBeTypeOf('number');
         expect(c.busy).toBe(true);
-        transport.answer('storage', 'requestEncrypt', null);
+        transport.answer('storage', 'request_encrypt', null);
         await flush();
         expect(transport.calls('storage', 'status')).toHaveLength(before + 1);
         transport.answer('storage', 'status', 'pending-encrypt');
@@ -39,7 +39,7 @@ describe('StorageControl', () => {
     it('puts a refused action in `error`, and follows <MigrateProgress>', async () => {
         const { transport, c } = await opened('plaintext');
         const done = c.requestDecrypt();
-        transport.fail('storage', 'requestDecrypt', 'storage is not unlocked');
+        transport.fail('storage', 'request_decrypt', 'storage is not unlocked');
         await done;
         expect([c.busy, c.error]).toEqual([false, 'storage is not unlocked']);
         transport.event('storage', 'MigrateProgress', { done: 2, total: 5 });

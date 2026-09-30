@@ -45,7 +45,7 @@ const TAB_LABEL: Readonly<Record<MediaTab, () => string>> = {
     link: () => t('Links'),
 };
 
-/** The count a tab shows beside its name, from `message mediaCounts`. */
+/** The count a tab shows beside its name, from `message media_counts`. */
 function tabCount(counts: MediaCounts | undefined, tab: MediaTab): number | undefined {
     if (!counts) return undefined;
     return counts[tab];
@@ -695,7 +695,7 @@ export class AimMediaBrowser extends LitElement {
 
 /**
  * The row a details page shows: "Media, files and links", with how many
- * once `message mediaCounts` has answered, opening the browser on the chat.
+ * once `message media_counts` has answered, opening the browser on the chat.
  */
 @customElement('aim-media-entry')
 export class AimMediaEntry extends LitElement {

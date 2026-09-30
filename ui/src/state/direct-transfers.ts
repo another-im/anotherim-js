@@ -11,7 +11,7 @@ import type { JsonValue } from '../protocol/frames.js';
  * is the one difference from an HTTP share, where the page carries the
  * bytes itself (`state/uploads.ts`, `state/attachments.ts`) and the backend
  * hears of a url when it is done. Every such update names its row: `message`
- * is the row's timestamp (`message sendFile`'s own_id going out, which is
+ * is the row's timestamp (`message send_file`'s own_id going out, which is
  * also the transfer's `id`; the row the offer inserted coming in, whose
  * `id` is the file module's own counter), so a row finds its transfer by
  * its own key, url or no url.

@@ -224,7 +224,7 @@ export class ChatHistory {
      * Move the read point to the newest row, which the view calls whenever
      * the chat is being read: on every new row, scroll and focus. Forward-only
      * and deduplicated here, so those calls cost nothing when it has not
-     * moved. `markDisplayed` is the wire half, 1:1 only (XEP-0333).
+     * moved. `mark_displayed` is the wire half, 1:1 only (XEP-0333).
      */
     markRead(): void {
         const { acc, chat, groupchat, messages } = this.#state;

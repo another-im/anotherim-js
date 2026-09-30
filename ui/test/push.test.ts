@@ -89,7 +89,7 @@ describe('Push', () => {
         });
         await settle();
         expect(subscribe).toHaveBeenCalledOnce();
-        const [args] = transport.calls('push', 'setTarget').at(-1)!;
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
         const rec = records.get('ann@another.im')!;
         expect(args).toEqual({
             acc: 'ann@another.im',
@@ -100,7 +100,7 @@ describe('Push', () => {
         // The key tacky is given is the raw 32-byte X25519 public key.
         expect(fromBase64(rec.publicKey)).toHaveLength(32);
         expect(rec.privateKey?.extractable).toBe(false);
-        transport.answer('push', 'setTarget', '');
+        transport.answer('push', 'set_target', '');
         await done;
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         expect(records.get('ann@another.im')?.node).toBe(args.node);
@@ -136,12 +136,12 @@ describe('Push', () => {
         await settle();
         transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
         await settle();
-        expect(transport.calls('push', 'removeTarget')[0]?.[0]).toEqual({
+        expect(transport.calls('push', 'remove_target')[0]?.[0]).toEqual({
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: 'OLDNODE',
         });
-        transport.answer('push', 'setTarget', '');
+        transport.answer('push', 'set_target', '');
         await done;
     });
 
@@ -172,7 +172,7 @@ describe('Push', () => {
         const { transport, push, records } = await setup();
         records.set('a@x', { acc: 'a@x', tag: 't', privateKey: null, publicKey: '', node: 'N', service: 'push.x' });
         await push.disable();
-        expect(transport.calls('push', 'removeTarget')[0]?.[0]).toEqual({ acc: 'a@x', serviceJid: 'push.x', node: 'N' });
+        expect(transport.calls('push', 'remove_target')[0]?.[0]).toEqual({ acc: 'a@x', serviceJid: 'push.x', node: 'N' });
         expect(records.get('a@x')?.node).toBe('');
     });
 
@@ -197,14 +197,14 @@ describe('Push', () => {
         expect(shell.subscribe).toHaveBeenCalledWith(VAPID);
         const tag = records.get('ann@another.im')!.tag;
         expect(shell.map).toHaveBeenCalledWith(tag, 'ann@another.im');
-        const [args] = transport.calls('push', 'setTarget').at(-1)!;
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
         expect(args).toEqual({
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag),
             options: { pushModule: 'webpush', fpushEncryptionPublicKey: 'X25519PUB=' },
         });
-        transport.answer('push', 'setTarget', '');
+        transport.answer('push', 'set_target', '');
         await done;
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         await push.disable();

@@ -166,7 +166,7 @@ export class Connectivity extends Observable {
     }
 
     /**
-     * Try now rather than at the end of the wait. `conn networkChanged` is
+     * Try now rather than at the end of the wait. `conn network_changed` is
      * the session's own "the world may have changed" entry: a scheduled
      * reconnect dials at once with the backoff reset, a live connection is
      * probed, and anything else is left alone.

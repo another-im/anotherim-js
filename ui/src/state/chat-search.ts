@@ -11,7 +11,7 @@ import type { Store } from './store.js';
  * `local` goto -- the target is in the store by definition, and a remote one
  * would put an archive fetch in front of every keypress.
  *
- * The "Server" leg asks the archive too, where `mam fulltextSupported` says
+ * The "Server" leg asks the archive too, where `mam fulltext_supported` says
  * it can; off by default, since the store already holds every OMEMO message,
  * which the server has only as ciphertext. Only a first page may be `both`:
  * tacky skips its remote half the moment a cursor is passed.
@@ -62,7 +62,7 @@ export class ChatSearch {
     /** Unique per page: tacky keys cancellation by tag alone. */
     #tag = `another_js/search/${++tagSeq}`;
     #gen = 0;
-    /** The `fulltextSupported` read out, so a closed bar ignores its answer. */
+    /** The `fulltext_supported` read out, so a closed bar ignores its answer. */
     #capsGen = 0;
     #cursor = 0;
     /** The query the rows answer, which paging repeats. */

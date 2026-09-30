@@ -45,7 +45,7 @@ async function boot(hash: string, options: { accounts?: string[] } = {}) {
 }
 
 const joins = (sent: Array<[string, string, Args]>) => sent.filter((f) => f[0] === 'bookmarks' && f[1] === 'item');
-const accepts = (asked: Array<[string, string, Args]>) => asked.filter((f) => f[0] === 'roster' && f[1] === 'acceptInvite');
+const accepts = (asked: Array<[string, string, Args]>) => asked.filter((f) => f[0] === 'roster' && f[1] === 'accept_invite');
 
 afterEach(() => {
     document.body.replaceChildren();

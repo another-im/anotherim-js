@@ -10,7 +10,7 @@ export interface DeviceLinkState {
 }
 
 /**
- * The "Link a device" corner of the account sheet: one `account linkDevice`
+ * The "Link a device" corner of the account sheet: one `account link_device`
  * at a time, its answer kept until the sheet lets go of it.
  *
  * The request is slow for a request -- the backend opens a second session
@@ -49,7 +49,7 @@ export class DeviceLinkCode {
         if (this.#state.busy) return;
         const gen = this.#gen;
         this.#patch({ busy: true, error: '', link: null });
-        this.#backend.request<DeviceLink>('account', 'linkDevice', { acc: this.#acc }).then(
+        this.#backend.request<DeviceLink>('account', 'link_device', { acc: this.#acc }).then(
             (link) => gen === this.#gen && this.#patch({ busy: false, link }),
             (err: unknown) => gen === this.#gen && this.#patch({ busy: false, error: reason(err) }),
         );

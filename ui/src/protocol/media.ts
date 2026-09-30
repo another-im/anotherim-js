@@ -26,7 +26,7 @@
 export const KEY_BYTES = 32;
 export const IV_BYTES = 12;
 
-/** What `crypto.subtle` appends to the ciphertext, and `uploadSlot` allows for. */
+/** What `crypto.subtle` appends to the ciphertext, and `upload_slot` allows for. */
 export const TAG_BYTES = 16;
 
 export interface MediaSecret {

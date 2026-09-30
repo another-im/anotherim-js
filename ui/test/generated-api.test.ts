@@ -13,9 +13,9 @@ describe('generated wire', () => {
     it('sends a notify as a three-element frame and a request with a token', async () => {
         const { transport, backend } = await fakeBackend();
         const wire = new TackyWire(backend);
-        wire.conn.setOnline({ online: 0 });
+        wire.conn.set_online({ online: 0 });
         const reply = wire.account.list<string[]>({ enabled: 1 });
-        expect(transport.calls('conn', 'setOnline')).toEqual([[{ online: 0 }, undefined]]);
+        expect(transport.calls('conn', 'set_online')).toEqual([[{ online: 0 }, undefined]]);
         const [[args, token]] = transport.calls('account', 'list');
         expect(args).toEqual({ enabled: 1 });
         expect(typeof token).toBe('number');

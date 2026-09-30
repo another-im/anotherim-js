@@ -108,7 +108,7 @@ describe('the backup file', () => {
         expect(sent).toEqual([{ bytes: summary!.bytes, entries: 2, accounts: [ACCOUNT], format: 'plain' }]);
         // The document, put back through the bridge, inspects as a plain one.
         const path = await backend.files!.put('gajim.xml', new Uint8Array(await blobs[0]!.arrayBuffer()));
-        expect(await backend.request('storage', 'inspectBackup', { path })).toEqual({
+        expect(await backend.request('storage', 'inspect_backup', { path })).toEqual({
             version: 0,
             created: expect.any(Number),
             entries: 1,

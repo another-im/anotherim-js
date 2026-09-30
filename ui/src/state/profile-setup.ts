@@ -188,7 +188,7 @@ export class ProfileSetup extends Observable {
         // none when not. The photo is left to the avatar publish below.
         if (this.#listed && name) {
             work.push(
-                api.request('vcard', 'setName', {
+                api.request('vcard', 'set_name', {
                     acc,
                     fn: name,
                     given: this.#given,
@@ -197,7 +197,7 @@ export class ProfileSetup extends Observable {
                 }),
             );
         } else {
-            work.push(api.request('vcard', 'clearName', { acc }));
+            work.push(api.request('vcard', 'clear_name', { acc }));
         }
         // Contacts see a name either way: the PEP nick is theirs to read, not
         // the directory's to index.

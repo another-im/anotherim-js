@@ -482,7 +482,7 @@ export class Store {
                 this.#patchUpload(id, (u) => ({ ...u, path }));
                 setTimeout(() => this.#dropUpload(id), 10_000);
             })(),
-            'message.sendFile',
+            'message.send_file',
         );
     }
 
@@ -535,7 +535,7 @@ export class Store {
 
     /**
      * Send a failed upload again, from the file the page still holds. The
-     * browser's half of `message retryUpload`: here the upload never became a
+     * browser's half of `message retry_upload`: here the upload never became a
      * row the backend could retry, so the page starts it over itself.
      */
     retryUpload(id: string): void {
@@ -707,7 +707,7 @@ export class Store {
 
     /**
      * Send a recorded voice note: an upload like any file's, marked `voice`
-     * with its length so the other side draws a player (`message sendFile`
+     * with its length so the other side draws a player (`message send_file`
      * `-kind voice -duration`, as `ChatModel::sendVoice` sends it).
      */
     sendVoice(blob: Blob, durationMs: number): void {
@@ -765,7 +765,7 @@ export class Store {
         })
             .then((url) => {
                 /*
-                 * Held, not dropped. `sendFile` is a notify, so the real row
+                 * Held, not dropped. `send_file` is a notify, so the real row
                  * comes back a round trip later; dropping here leaves a gap
                  * with nothing in the chat where the file was. The `<New>`
                  * quoting this url is what ends it, and the timer is only

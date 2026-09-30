@@ -145,7 +145,7 @@ export class AimTrustPicker extends LitElement {
  * fingerprint and picker per device, each under the device's published
  * name (OMEMO 2's label, "Unnamed device" when it has none) and its id, and
  * "Set all" above them once there is more than one to set. The account's own
- * row is a name field with Rename: `omemo setDeviceLabel`. A compromised device -- its key changed under us --
+ * row is a name field with Rename: `omemo set_device_label`. A compromised device -- its key changed under us --
  * says so and has no picker: the backend pins it.
  *
  * The interface other pages use: `.store`, `.acc` and `.jid` name the

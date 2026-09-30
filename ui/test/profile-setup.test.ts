@@ -82,12 +82,12 @@ describe('ProfileSetup', () => {
         profile.save();
         expect(profile.busy).toBe(true);
         expect(transport.sent.map(([m, n, a]) => [m, n, a])).toEqual([
-            ['vcard', 'setName', { acc: ACC, fn: 'Mari Maasikas', given: 'Mari', family: 'Maasikas', nickname: 'Mari Maasikas' }],
+            ['vcard', 'set_name', { acc: ACC, fn: 'Mari Maasikas', given: 'Mari', family: 'Maasikas', nickname: 'Mari Maasikas' }],
             ['nick', 'publish', { acc: ACC, nick: 'Mari Maasikas' }],
             ['avatar', 'publish', { acc: ACC, data: '/9j/4AAQ', type: 'image/jpeg' }],
         ]);
         // All three are requests; the screen is done when all have answered.
-        transport.answer('vcard', 'setName', {});
+        transport.answer('vcard', 'set_name', {});
         transport.answer('nick', 'publish', null);
         await flush();
         expect(profile.done).toBe(false);
@@ -104,7 +104,7 @@ describe('ProfileSetup', () => {
         profile.displayName = '  Mari  ';
         profile.save();
         expect(transport.sent.map(([m, n, a]) => [m, n, a])).toEqual([
-            ['vcard', 'clearName', { acc: ACC }],
+            ['vcard', 'clear_name', { acc: ACC }],
             ['nick', 'publish', { acc: ACC, nick: 'Mari' }],
         ]);
     });
@@ -115,7 +115,7 @@ describe('ProfileSetup', () => {
         profile.displayName = '';
         profile.listed = true;
         profile.save();
-        expect(transport.sent.map(([m, n, a]) => [m, n, a])).toEqual([['vcard', 'clearName', { acc: ACC }]]);
+        expect(transport.sent.map(([m, n, a]) => [m, n, a])).toEqual([['vcard', 'clear_name', { acc: ACC }]]);
     });
 
     it('publishes a picked picture as PNG', async () => {
@@ -129,7 +129,7 @@ describe('ProfileSetup', () => {
     it('keeps the sheet open with the error when a write fails, and records nothing', async () => {
         const { profile, transport } = await begun();
         profile.save();
-        transport.answer('vcard', 'clearName', {});
+        transport.answer('vcard', 'clear_name', {});
         transport.fail('nick', 'publish', 'not connected');
         transport.answer('avatar', 'publish', null);
         await flush();

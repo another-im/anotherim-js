@@ -182,7 +182,7 @@ function settle(ctx: MockContext, jid: string, s: Session, secret: string): void
     }, 1200);
 }
 
-mockHandler('otr.smpStart', (args, ctx) => {
+mockHandler('otr.smp_start', (args, ctx) => {
     const jid = fullJid(ctx);
     const s = session(ctx, jid);
     if (s.state !== 'encrypted') throw new Error('the secret chat is not encrypted');
@@ -194,7 +194,7 @@ mockHandler('otr.smpStart', (args, ctx) => {
     return null;
 });
 
-mockHandler('otr.smpAnswer', (args, ctx) => {
+mockHandler('otr.smp_answer', (args, ctx) => {
     const jid = fullJid(ctx);
     const s = session(ctx, jid);
     if (!s.smp || s.smp.initiator) throw new Error('nobody asked');
@@ -202,7 +202,7 @@ mockHandler('otr.smpAnswer', (args, ctx) => {
     return null;
 });
 
-mockHandler('otr.smpAbort', (_args, ctx) => {
+mockHandler('otr.smp_abort', (_args, ctx) => {
     const jid = fullJid(ctx);
     const s = session(ctx, jid);
     if (!s.smp) return null;

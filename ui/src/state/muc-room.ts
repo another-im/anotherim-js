@@ -142,9 +142,9 @@ export class MucRoom {
         void ask<Occupant[]>('occupants', (v) =>
             this.#patch({ occupants: [...(Array.isArray(v) ? v : [])].sort(compareOccupants) }),
         );
-        void ask<string>('getSubject', (v) => this.#patch({ subject: String(v ?? '') }));
-        void ask<string>('myNick', (v) => this.#patch({ myNick: String(v ?? '') }));
-        void ask<boolean>('isJoined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
+        void ask<string>('get_subject', (v) => this.#patch({ subject: String(v ?? '') }));
+        void ask<string>('my_nick', (v) => this.#patch({ myNick: String(v ?? '') }));
+        void ask<boolean>('is_joined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
     }
 
     // -- moderation: requests, refused by an error reply -----------------
@@ -167,7 +167,7 @@ export class MucRoom {
     }
 
     destroyRoom(why = ''): void {
-        this.#action(t('Destroy room'), 'destroyRoom', why ? { reason: why } : {});
+        this.#action(t('Destroy room'), 'destroy_room', why ? { reason: why } : {});
     }
 
     // -- room chores: notifies -------------------------------------------
@@ -181,7 +181,7 @@ export class MucRoom {
     }
 
     requestVoice(): void {
-        this.#notify('muc', 'requestVoice', {});
+        this.#notify('muc', 'request_voice', {});
     }
 
     /** Kept in the bookmark, so the next join uses it too. */

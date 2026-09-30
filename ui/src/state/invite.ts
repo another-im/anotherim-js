@@ -16,7 +16,7 @@ export interface InviteState {
  *
  * `roster invite` mints a single-use token and answers with the whole
  * `xmpp:me@domain?roster;preauth=TOKEN` link; whoever follows it is approved
- * and asked back by tacky without a question. `roster acceptInvite` is the
+ * and asked back by tacky without a question. `roster accept_invite` is the
  * other side: it adds the inviter and sends the subscription with the token,
  * and answers with the JID it went to. Both are requests, one at a time.
  */
@@ -59,7 +59,7 @@ export class InviteCode {
             return;
         }
         this.#run(
-            this.#backend.request<string>('roster', 'acceptInvite', { acc: this.#acc, uri: trimmed }),
+            this.#backend.request<string>('roster', 'accept_invite', { acc: this.#acc, uri: trimmed }),
             (jid) => ({ accepted: jid }),
         );
     }

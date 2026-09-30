@@ -72,7 +72,7 @@ describe('ChatActions', () => {
             ['bookmarks', 'item', { acc: ACC, jid: 'r@muc.x', autojoin: 1 }],
             ['bookmarks', 'item', { acc: ACC, jid: 'r@muc.x', autojoin: 1, nick: 'ann', password: 'pw' }],
             ['bookmarks', 'leave', { acc: ACC, jid: 'r@muc.x?join' }],
-            ['bookmarks', 'forceJoin', { acc: ACC, jid: 'r@muc.x?join' }],
+            ['bookmarks', 'force_join', { acc: ACC, jid: 'r@muc.x?join' }],
             ['bookmarks', 'item', { acc: ACC, jid: 'r@muc.x?join', name: 'Room' }],
             ['bookmarks', 'remove', { acc: ACC, jid: 'r@muc.x?join' }],
         ]);

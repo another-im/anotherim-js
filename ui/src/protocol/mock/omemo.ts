@@ -5,7 +5,7 @@ import { mockHandler, type MockContext } from './handlers.js';
 /*
  * OMEMO trust (F1): the device lists, blind trust, and this device's own key.
  *
- * The account's own list includes this device, as `omemo trustList` does for
+ * The account's own list includes this device, as `omemo trust_list` does for
  * the account's own JID -- the client is the one that leaves it out, once
  * `device_id` has said which it is.
  */
@@ -69,15 +69,15 @@ function listFor(ctx: MockContext, jid: string): OmemoTrust[] {
     return rows;
 }
 
-mockHandler('omemo.trustList', (_args, ctx) => listFor(ctx, ctx.jid) as unknown as JsonValue);
+mockHandler('omemo.trust_list', (_args, ctx) => listFor(ctx, ctx.jid) as unknown as JsonValue);
 
 mockHandler('omemo.own_fingerprint', () => OWN_FINGERPRINT);
 
 mockHandler('omemo.device_id', () => OWN_DEVICE);
 
-mockHandler('omemo.blindTrust', (_args, ctx) => (ctx.state.get(`blind:${ctx.acc}`) as boolean | undefined) ?? true);
+mockHandler('omemo.blind_trust', (_args, ctx) => (ctx.state.get(`blind:${ctx.acc}`) as boolean | undefined) ?? true);
 
-mockHandler('omemo.setBlindTrust', (args, ctx) => {
+mockHandler('omemo.set_blind_trust', (args, ctx) => {
     const on = args.value === 1 || args.value === true || args.value === '1';
     ctx.state.set(`blind:${ctx.acc}`, on);
     ctx.emit('omemo', 'BlindTrust', { acc: ctx.acc, value: on });
@@ -86,7 +86,7 @@ mockHandler('omemo.setBlindTrust', (args, ctx) => {
 
 // Renaming this device republishes the list with the new label; the account's
 // own trust list follows, as it does for real.
-mockHandler('omemo.setDeviceLabel', (args, ctx) => {
+mockHandler('omemo.set_device_label', (args, ctx) => {
     const rows = listFor(ctx, ctx.acc);
     for (const r of rows) if (r.device === OWN_DEVICE) r.label = String(args.label ?? '');
     ctx.emit('omemo', 'TrustList', {

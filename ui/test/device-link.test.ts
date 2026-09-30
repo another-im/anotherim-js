@@ -34,18 +34,18 @@ describe('the device-link URI', () => {
 });
 
 describe('TackyApi device linking', () => {
-    it('sends account linkDevice {acc} and account addFromUri {uri} as requests', async () => {
+    it('sends account link_device {acc} and account add_from_uri {uri} as requests', async () => {
         const { transport, backend } = await fakeBackend();
         const api = new TackyApi(backend);
         const linked = api.accountLinkDevice(ACCOUNT);
-        expect(transport.sent).toEqual([['account', 'linkDevice', { acc: ACCOUNT }, expect.any(Number)]]);
+        expect(transport.sent).toEqual([['account', 'link_device', { acc: ACCOUNT }, expect.any(Number)]]);
         const answer = { ...LINK, ws: '', uri: deviceLoginUri(LINK) };
-        transport.answer('account', 'linkDevice', answer);
+        transport.answer('account', 'link_device', answer);
         await expect(linked).resolves.toEqual(answer);
 
         const added = api.accountAddFromUri(answer.uri);
-        expect(transport.calls('account', 'addFromUri')[0]![0]).toEqual({ uri: answer.uri });
-        transport.answer('account', 'addFromUri', 'ann@another.im');
+        expect(transport.calls('account', 'add_from_uri')[0]![0]).toEqual({ uri: answer.uri });
+        transport.answer('account', 'add_from_uri', 'ann@another.im');
         await expect(added).resolves.toBe('ann@another.im');
     });
 });
@@ -56,16 +56,16 @@ describe('DeviceLinkCode', () => {
         const code = new DeviceLinkCode(backend, ACCOUNT);
         code.create();
         code.create();
-        expect(transport.calls('account', 'linkDevice')).toHaveLength(1);
+        expect(transport.calls('account', 'link_device')).toHaveLength(1);
         expect(code.state.busy).toBe(true);
         const answer = { ...LINK, ws: '', uri: deviceLoginUri(LINK) };
-        transport.answer('account', 'linkDevice', answer);
+        transport.answer('account', 'link_device', answer);
         await flush();
         expect(code.state).toEqual({ link: answer, busy: false, error: '' });
 
         code.create();
         expect(code.state.link).toBeNull();
-        transport.fail('account', 'linkDevice', 'Account holds no password: linking a device needs one');
+        transport.fail('account', 'link_device', 'Account holds no password: linking a device needs one');
         await flush();
         expect(code.state).toEqual({ link: null, busy: false, error: 'Account holds no password: linking a device needs one' });
     });
@@ -75,7 +75,7 @@ describe('DeviceLinkCode', () => {
         const code = new DeviceLinkCode(backend, ACCOUNT);
         code.create();
         code.reset();
-        transport.answer('account', 'linkDevice', { ...LINK, ws: '', uri: deviceLoginUri(LINK) });
+        transport.answer('account', 'link_device', { ...LINK, ws: '', uri: deviceLoginUri(LINK) });
         await flush();
         expect(code.state).toEqual({ link: null, busy: false, error: '' });
     });
