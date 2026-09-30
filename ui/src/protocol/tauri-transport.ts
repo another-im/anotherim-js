@@ -34,7 +34,8 @@ export class TauriTransport implements Transport {
      * app's cache the backend can open, and a file the backend wrote comes
      * back the same way. `save` goes to the downloads folder, because the
      * webview does not handle a download link by itself. Bytes travel as raw
-     * bodies with the name in a header, as `http.rs` takes its uploads.
+     * bodies with the name in a header. The page's uploads and downloads
+     * cross the same way to the backend's `http upload` / `http download`.
      */
     readonly files: TransportFiles = {
         put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),

@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
 import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
@@ -63,8 +64,7 @@ export interface SsoHost {
     /**
      * Get ready to be called back and say at which URI. The loopback host
      * binds its port here, which is why the URI is not known before.
-     * `broker` is the one this sign-in goes to: the loopback host's shell
-     * posts the token exchange to its `/v1/token` and nowhere else.
+     * `broker` is the one this sign-in goes to.
      */
     prepare(state: string, broker: string): Promise<string>;
     /**
@@ -246,16 +246,21 @@ async function tauriInvoke(): Promise<Invoke> {
  * The desktop shell's loopback redirect (`src-tauri/src/sso.rs`): the shell
  * binds 127.0.0.1 on a port of the system's choosing, opens the system
  * browser and answers the one request that carries our state. The token is
- * fetched from the shell too: from `tauri://localhost` the POST would be a
- * cross-origin request the broker sends no CORS headers for.
+ * fetched by the backend (`http request`, Tacky's client over rustls with the
+ * installation's certificate answers; https, or http to this machine only):
+ * from `tauri://localhost` the page's own POST would be a cross-origin
+ * request the broker sends no CORS headers for.
  */
-export function loopbackHost(load: () => Promise<Invoke> = tauriInvoke): SsoHost {
+export function loopbackHost(
+    http: Pick<TackyApi, 'httpRequest'>,
+    load: () => Promise<Invoke> = tauriInvoke,
+): SsoHost {
     // Imported on first use, so a browser build never loads Tauri's API.
     let loaded: Promise<Invoke> | null = null;
     const invoke = () => (loaded ??= load());
     return {
-        async prepare(state, broker) {
-            return (await invoke())<string>('sso_listen', { state, broker });
+        async prepare(state) {
+            return (await invoke())<string>('sso_listen', { state });
         },
         async open(url) {
             const i = await invoke();
@@ -271,7 +276,16 @@ export function loopbackHost(load: () => Promise<Invoke> = tauriInvoke): SsoHost
                 .catch(() => undefined);
         },
         async post(url, body) {
-            return (await invoke())<{ status: number; text: string }>('sso_token', { url, body });
+            // `SsoLogin::exchange` gives the broker 30 s.
+            const r = await http.httpRequest({
+                method: 'POST',
+                url,
+                body,
+                type: 'application/json',
+                headers: { Accept: 'application/json' },
+                timeout_ms: 30_000,
+            });
+            return { status: r.status, text: r.body };
         },
     };
 }
@@ -632,11 +646,11 @@ export class SsoLogin extends Observable {
 
 /** The page's sign-in, made on first use with the host this page runs in. */
 export function ssoLogin(store: Store, host?: SsoHost): SsoLogin {
-    return store.feature('sso', (s) => new SsoLogin(s, host ?? defaultHost()));
+    return store.feature('sso', (s) => new SsoLogin(s, host ?? defaultHost(s)));
 }
 
-function defaultHost(): SsoHost {
-    return '__TAURI_INTERNALS__' in globalThis ? loopbackHost() : redirectHost();
+function defaultHost(store: Store): SsoHost {
+    return '__TAURI_INTERNALS__' in globalThis ? loopbackHost(store.api) : redirectHost();
 }
 
 function str(v: unknown): string {

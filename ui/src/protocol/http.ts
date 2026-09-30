@@ -2,20 +2,32 @@
  * The two HTTP requests an XMPP client makes: the PUT of XEP-0363 and the GET
  * of whatever a message points at.
  *
- * `XMLHttpRequest`, not `fetch`, and the reason is the progress bar. `fetch`
- * reports download progress well enough through a body reader and cannot
- * report **upload** progress at all -- that needs request streaming, which
- * wants HTTP/2 and a `duplex` option no browser has shipped for this. A file
- * going up with no indication of how far is exactly the case this code exists
- * for, so the older API is the right one. It also aborts, and has a `timeout`
- * that fires on its own.
+ * Two transports, and the page picks by where it runs:
+ *
+ * - **the backend** (the Tauri shell, desktop and Android): Tacky makes the
+ *   request with its own client, lib/tackyhttp over rustls (`http upload`,
+ *   `http download`, `http cancel`, `http <Progress>`; TRANSFER.md §10), so
+ *   the account's certificate answers, https-only and the redirect rules
+ *   hold here as they do for every other host, and no server needs CORS for
+ *   the window's `tauri://` origin. The bytes cross through the shell's file
+ *   bridge (`TransportFiles`): an upload is put where the backend opens it,
+ *   a download written where the page takes it back from. `boot.ts` turns
+ *   this on with `routeHttpThroughBackend`.
+ * - **`XMLHttpRequest`** (a browser tab): the worker has no sockets, so the
+ *   page keeps its own fetch -- the one host whose HTTP is not Tacky's, under
+ *   the browser's TLS and trust. `XMLHttpRequest`, not `fetch`, for the
+ *   progress bar: `fetch` cannot report **upload** progress at all -- that
+ *   needs request streaming, which wants HTTP/2 and a `duplex` option no
+ *   browser has shipped for this. It also aborts, and has a `timeout` that
+ *   fires on its own.
  *
  * Nothing here knows about XMPP, encryption or attachments: `state/uploads.ts`
  * and `state/attachments.ts` own those. This is the transport and only that.
  */
 
+import type { TackyApi } from './api.js';
 import { trace } from '../trace.js';
-import { TauriTransport } from './tauri-transport.js';
+import type { TransportFiles } from './transport.js';
 
 export interface Progress {
     loaded: number;
@@ -36,6 +48,20 @@ export interface HttpOptions {
      * anything is allocated for it.
      */
     maxBytes?: number;
+    /**
+     * The account the request is for. Through the backend its certificate
+     * answers apply (a pin or an exception the user gave it) and a refused
+     * certificate is asked about as that account's; a browser ignores it.
+     */
+    acc?: string;
+    /**
+     * An automatic fetch (needs `acc`): through the backend the URL and
+     * every redirect must stay within the account's domain unless the
+     * reader allowed foreign hosts, and a refusal is an `HttpError` whose
+     * message starts `redirect refused` or `autofetch refused`. The page's
+     * own check came first; this one also sees the redirects.
+     */
+    auto?: boolean;
 }
 
 /**
@@ -74,66 +100,89 @@ function send(
     body: XMLHttpRequestBodyInit | null,
     options: HttpOptions,
 ): Promise<ArrayBuffer | null> {
-    return TauriTransport.available() ? viaShell(method, url, body, options) : viaXhr(method, url, body, options);
+    return route ? viaBackend(route, method, url, body, options) : viaXhr(method, url, body, options);
+}
+
+/** What the backend route needs: the wire, and the shell's file bridge. */
+export interface HttpRoute {
+    api: Pick<TackyApi, 'httpUpload' | 'httpDownload' | 'httpCancel' | 'onHttpProgress'>;
+    files: Pick<TransportFiles, 'put' | 'scratch' | 'take' | 'drop'>;
+}
+
+let route: HttpRoute | null = null;
+
+/**
+ * Send every `httpPut` and `httpGet` through the backend from now on, or
+ * back to `XMLHttpRequest` with null. The Tauri shell's boot does this: its
+ * backend has sockets and a disk the shell can hand bytes across.
+ */
+export function routeHttpThroughBackend(r: HttpRoute | null): void {
+    route = r;
 }
 
 let transferSeq = 0;
 
 /**
- * The same request made by the desktop shell (src-tauri/src/http.rs), so it
- * carries no origin and needs no CORS from the upload server -- which from
- * the window's `tauri://localhost` it otherwise would, and which WKWebView
- * on macOS enforces most strictly. The body goes over as raw IPC bytes,
- * progress comes back as `http://progress` events for this transfer's id.
+ * The same request made by Tacky (`http upload` / `http download`). The
+ * page's timeout, when it names one, is the backend's `timeout_ms`; without
+ * one the backend's stall watch ends a transfer that stopped moving, so a
+ * large file is not cut off at a fixed minute. A cancel is `http cancel`,
+ * which the backend answers as the error `cancelled`.
  */
-async function viaShell(
+async function viaBackend(
+    { api, files }: HttpRoute,
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = 0 }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
-    const id = `t${Date.now().toString(36)}-${++transferSeq}`;
-    const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
-    const bytes = await toBytes(body);
-    trace('http', `${method}: start (shell)`, { url, bytes: bytes.byteLength });
-    const unlisten = onProgress
-        ? await listen<{ id: string; loaded: number; total: number }>('http://progress', (e) => {
-              if (e.payload.id === id) onProgress({ loaded: e.payload.loaded, total: e.payload.total });
-          })
-        : undefined;
-    let timedOut = false;
-    const cancel = () => void invoke('http_cancel', { id });
-    const timer = setTimeout(() => {
-        timedOut = true;
-        cancel();
-    }, timeoutMs);
+    const id = `h${Date.now().toString(36)}-${++transferSeq}`;
+    const unlisten = onProgress ? api.onHttpProgress(id, onProgress) : undefined;
+    const cancel = () => api.httpCancel(id);
     signal?.addEventListener('abort', cancel, { once: true });
+    const common = {
+        id,
+        url,
+        headers,
+        ...(acc ? { acc } : {}),
+        ...(timeoutMs && timeoutMs > 0 ? { timeout_ms: Math.floor(timeoutMs) } : {}),
+    };
+    let put = '';
     try {
-        const out = await invoke<ArrayBuffer>('http_request', bytes, {
-            headers: {
-                'x-method': method,
-                'x-url': url,
-                'x-id': id,
-                'x-headers': JSON.stringify(headers),
-                // The shell's own limits, so a stalled or oversized transfer
-                // ends there even if this page's timer or cap never gets to
-                // say so.
-                'x-max-bytes': String(maxBytes > 0 ? Math.floor(maxBytes) : 0),
-                'x-timeout-ms': String(timeoutMs),
-            },
-        });
-        return method === 'GET' ? out : null;
-    } catch (err) {
-        const text = err instanceof Error ? err.message : String(err);
+        if (method === 'PUT') {
+            const bytes = await toBytes(body);
+            put = await files.put('upload', bytes);
+            if (signal?.aborted) throw abortError();
+            trace('http', 'PUT: start (backend)', { url, bytes: bytes.byteLength });
+            const r = await api.httpUpload({ ...common, path: put });
+            if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
+            return null;
+        }
+        const path = await files.scratch('download');
         if (signal?.aborted) throw abortError();
-        if (timedOut) throw new HttpError(0, `no answer in ${timeoutMs}ms`);
-        const status = /^HTTP (\d{3})/.exec(text);
-        throw new HttpError(status ? Number(status[1]) : 0, status ? `the server answered ${text.slice(5)}` : text);
+        trace('http', 'GET: start (backend)', { url, maxBytes });
+        const r = await api.httpDownload({
+            ...common,
+            path,
+            ...(maxBytes > 0 ? { max_bytes: Math.floor(maxBytes) } : {}),
+            ...(auto && acc ? { auto: true } : {}),
+        });
+        if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
+        const got = await files.take(r.path);
+        return got.buffer.slice(got.byteOffset, got.byteOffset + got.byteLength) as ArrayBuffer;
+    } catch (err) {
+        if (err instanceof HttpError) throw err;
+        if (signal?.aborted) throw abortError();
+        // The backend's reason, without `BackendError`'s `http.download: `.
+        const text = (err instanceof Error ? err.message : String(err)).replace(/^http\.\w+: /, '');
+        trace('http', `${method}: failed (backend)`, { url, error: text });
+        if (text === 'timeout') throw new HttpError(0, `no answer in ${timeoutMs}ms`);
+        throw new HttpError(0, text);
     } finally {
-        clearTimeout(timer);
         signal?.removeEventListener('abort', cancel);
         unlisten?.();
+        if (put) void files.drop?.(put).catch(() => undefined);
     }
 }
 

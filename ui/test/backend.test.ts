@@ -136,6 +136,21 @@ describe('Backend', () => {
         vi.useRealTimers();
     });
 
+    it('leaves an upload or a download to the backend, which bounds the transfer itself', async () => {
+        vi.useFakeTimers();
+        const transport = new FakeTransport();
+        const backend = new Backend(transport, { timeoutMs: 100 });
+        await backend.start();
+        const up = backend.request('http', 'upload', { id: 'u', url: 'https://x/', path: '/p' });
+        const down = backend.request('http', 'download', { id: 'd', url: 'https://x/' });
+        vi.advanceTimersByTime(60_000);
+        transport.deliver(['result', transport.token(0), { status: 201 }]);
+        transport.deliver(['error', transport.token(1), 'stalled']);
+        await expect(up).resolves.toEqual({ status: 201 });
+        await expect(down).rejects.toThrow('http.download: stalled');
+        vi.useRealTimers();
+    });
+
     it('fans an event out to matching subscribers only', async () => {
         const { transport, backend } = await started();
         const all: string[] = [];

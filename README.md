@@ -438,26 +438,39 @@ settings card says instead that the certificate is accepted in the browser
 (open the server's address in a tab) or in the desktop or Android app
 (`state/certificates.ts`'s `certificatesByBrowser`).
 
-### The webview reaches `https:` for media, and nothing else new
+### HTTP is Tacky's in the shells; the browser tab is the exception
 
-`src-tauri/tauri.conf.json`'s `connect-src` lists `https:`, which it did not
-until 2026-09-18. Attachments are fetched by the *page*, with
-`XMLHttpRequest` (`ui/src/protocol/http.ts`), from whichever host the sender's
-upload service happens to be -- discovered per account at runtime, so it cannot
-be narrowed to a hostname here.
+In the Tauri shells, desktop and Android, the page makes no HTTP request of
+its own. An upload into a XEP-0363 slot, the download of an attachment and
+the SSO sign-in's token exchange go to the backend as `http upload`, `http
+download` and `http request` (`ui/src/protocol/http.ts` routes to them when
+`boot.ts` finds the Tauri transport; `state/sso.ts`'s `loopbackHost`), and
+Tacky makes them with its own client, lib/tackyhttp over rustls, with
+`http <Progress>` for the bars and `http cancel` for a tap on the cross. So
+the certificate answers above hold for them too -- an account's attachment
+host behind a self-signed certificate is asked about and answered like its
+XMPP server -- with https only (plain http to this machine alone), an
+upload's redirects kept to its origin and an automatic fetch's redirects to
+the account's domain (`attachment_autofetch_foreign` aside). The bytes cross
+through the shell's file bridge (`src-tauri/src/files.rs`: `file_put` for an
+upload, `file_scratch` and `file_take` for a download), not through JSON.
+The shell has no HTTP client of its own any more (`src/http.rs` and reqwest
+went on 2026-09-30), `-transfer builtin` is on its backend's command line,
+and `tauri.conf.json`'s `connect-src` no longer lists `https:`: nothing in
+the window reaches a web server by itself. No server needs CORS headers for
+the window's `tauri://` origin either.
 
-Without it every remote image, voice note and file silently failed to arrive in
-the desktop shell, and nowhere obvious said why: a CSP-blocked request looks
-exactly like an unreachable host, `status: 0` with no response line, and a
-release webview has no devtools to show the violation. `img-src` already
-allowed `https:`, so a plain `<img>` loaded while the fetch that feeds the
-cache and the decryption did not -- which is what made it look like nothing was
-happening rather than something failing.
+The browser tab cannot do this. Its backend is the wasm worker, which has no
+sockets (`-transfer none`); the page keeps `XMLHttpRequest` for uploads and
+downloads and `fetch` for the token, under the browser's TLS and trust
+store, and none of Tacky's certificate answers or redirect rules apply there.
+It is the one host whose HTTP is not Tacky's.
 
-Only `connect-src` changed, and only by `https:`. The XMPP connection itself is
-not affected either way: it belongs to the backend, not the webview.
+`--debug-level debug` traces both paths (see *Running it*): `PUT: start
+(backend)` / `GET: start (backend)` in the shell, `GET: answered ...
+status=200` or `GET: transport error ... status=0` in a tab.
 
-The same policy gained `style-src 'self' 'unsafe-inline'` on 2026-09-28. The
+The shell's policy (`tauri.conf.json`) gained `style-src 'self' 'unsafe-inline'` on 2026-09-28. The
 page's own policy (`ui/index.html`) had it from the start, because lit sets
 `style=` attributes -- the XEP-0392 tint on an avatar and a room-mate's nick
 (`--tint`), the aspect-ratio box a picture reserves, a picked wallpaper -- but
@@ -466,10 +479,6 @@ about styles and so fell back to `default-src 'self'`: every inline style was
 refused in the desktop shell and honoured in a browser. Contacts without a
 picture were grey in Tauri and coloured everywhere else, and again nothing
 said why. Styles cannot run code; the allowance is the same one the page has.
-
-`--debug-level debug` traces this end to end (see *Running it*); a blocked
-request shows as `GET: transport error ... status=0`, a working one as
-`GET: answered ... status=200`.
 
 ## Layout
 
@@ -484,7 +493,8 @@ ui/                     the client, and the only place any UI lives
     tauri-transport.ts  invoke + listen, to the desktop shell
     worker-transport.ts postMessage, to the Emscripten worker
     lenpipe.ts          <len>\n<json> framing, as tackyd-json writes it
-    http.ts, media.ts, thumbs.ts  the page's HTTP, media and thumbnail halves
+    http.ts, media.ts, thumbs.ts  the page's HTTP (the backend's in the shell,
+                        XMLHttpRequest in a tab), media and thumbnail halves
     mock/               an in-page backend, so the UI can be built and tested;
                         one file per feature, registered in features.ts
   src/state/store.ts    the core: events become view state; feature
@@ -506,7 +516,8 @@ src-tauri/              the desktop shell
   src/main.rs           the commands the page invokes and one event; no
                         business logic
   src/notify.rs         org.freedesktop.Notifications
-  src/http.rs           uploads and downloads from the shell (no CORS needed)
+  src/files.rs          bytes to and from the backend's disk (backups, uploads,
+                        downloads)
   src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a

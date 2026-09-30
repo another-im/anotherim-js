@@ -1,5 +1,7 @@
 //! Files between the webview and the backend's disk, for the calls that take
-//! a path (`storage export`, `storage import`, `storage inspectBackup`).
+//! a path (`storage export`, `storage import`, `storage inspectBackup`, and
+//! the page's HTTP: `http upload` sends what `file_put` left, `http download`
+//! writes where `file_scratch` said and `file_take` collects it).
 //!
 //! The webview's `<input type=file>` yields bytes and a name, never a path,
 //! and the backend opens paths and nothing else -- so a file picked in the
@@ -10,7 +12,7 @@
 //! folder, which is where a browser would have put them, since the webview
 //! has no download handling of its own.
 //!
-//! Bodies are raw (`InvokeBody::Raw`), as `http.rs` takes them: a backup is
+//! Bodies are raw (`InvokeBody::Raw`): a backup or an attachment is
 //! megabytes, and JSON-encoding those as an array of numbers is not a
 //! serious way to move them.
 

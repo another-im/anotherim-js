@@ -24,7 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
-use crate::{clipboard, files, http, notify, sso, unifiedpush};
+use crate::{clipboard, files, notify, sso, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -246,7 +246,6 @@ fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    http::init();
     let builder = tauri::Builder::default();
     // One window, however many times the app is launched. Not on Android,
     // where the system runs one activity anyway and the plugin does not build.
@@ -278,9 +277,8 @@ pub fn run() {
     builder
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
-        .manage(http::Transfers::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, http::http_request, http::http_cancel, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, sso::sso_token])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

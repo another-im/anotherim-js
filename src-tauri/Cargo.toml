@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:reqwest", "dep:rustls", "dep:futures-util", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:webpki-roots", "dep:jni"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni"]
 # The same application on Android ("desktop" means the Tauri app; the name
 # predates the apk). Only what builds there: no single-instance plugin, no
 # notify-rust, no D-Bus.
@@ -46,16 +46,14 @@ serde_json = { version = "1", optional = true }
 # permission, so the shell shows them: org.freedesktop.Notifications over
 # zbus on Linux, where a notice must be replaced, withdrawn and clicked;
 # notify-rust's show-only path elsewhere.
-# XEP-0363 uploads and attachment downloads for the page (src/http.rs): from
-# here no server needs CORS headers for the window's tauri:// origin, which
-# WKWebView on macOS is strictest about. rustls on ring, with the platform's
-# own trust store (Keychain, the Windows store, the distro's) through
-# rustls-platform-verifier; reqwest's default provider is aws-lc, a C library.
-reqwest = { version = "0.13", optional = true, default-features = false, features = ["rustls-no-provider", "http2", "stream"] }
-rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
-futures-util = { version = "0.3", optional = true }
-# Already in the tree under tauri; named for a cancellable transfer.
-tokio = { version = "1", optional = true, features = ["sync", "macros"] }
+
+# No HTTP client here: the page's uploads, downloads and the SSO token
+# exchange are Tacky's (`http upload` / `http download` / `http request`,
+# lib/tackyhttp over rustls inside libtacky.a, with the account's certificate
+# answers), which is also why no server needs CORS for the tauri:// origin.
+# tokio for the loopback's oneshot channel (src/sso.rs); already in the tree
+# under tauri.
+tokio = { version = "1", optional = true, features = ["sync"] }
 # The UnifiedPush connector (src/unifiedpush.rs): RFC 8291 off a push with the
 # subscription's P-256 key, then mod_fpush's X25519 envelope. RustCrypto only.
 web-push-native = { version = "0.5", optional = true, default-features = false }
@@ -80,9 +78,7 @@ gtk = { version = "0.18", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
 notify-rust = { version = "4", optional = true }
 
-# Android only: the HTTP client's root store (src/http.rs says why).
 [target.'cfg(target_os = "android")'.dependencies]
-webpki-roots = { version = "1", optional = true }
 # The push entries Kotlin calls (src/push_android.rs).
 jni = { version = "0.21", optional = true }
 

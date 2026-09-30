@@ -1,4 +1,5 @@
 import { Backend } from './protocol/backend.js';
+import { routeHttpThroughBackend } from './protocol/http.js';
 import { MockTransport } from './protocol/mock/mock-transport.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
@@ -74,9 +75,15 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 }
 
 export async function main(): Promise<void> {
-    const backend = new Backend(pickTransport());
+    const transport = pickTransport();
+    const backend = new Backend(transport);
     stopOnPageHide(window, backend);
     const store = new Store(backend);
+    // In the Tauri shell the page's uploads and downloads are Tacky's
+    // (`http upload` / `http download`, over rustls with the account's
+    // certificate answers); a browser tab's worker has no sockets and keeps
+    // the page's own fetch.
+    if (transport instanceof TauriTransport) routeHttpThroughBackend({ api: store.api, files: transport.files });
     installShellBack(store);
     installShellLiveness(store);
     installNetworkWatch(store);

@@ -40,6 +40,14 @@ export class Backend {
     /** Milliseconds a request waits before it is declared unanswered. */
     static readonly DEFAULT_TIMEOUT_MS = 30_000;
 
+    /**
+     * Requests that answer when the transfer they start ends, which for an
+     * attachment is minutes rather than seconds: the backend bounds them
+     * itself (its stall watch, the caller's `timeout_ms`, `http cancel`), so
+     * the page's clock does not.
+     */
+    static readonly UNTIMED: ReadonlySet<string> = new Set(['http.upload', 'http.download']);
+
     #transport: Transport;
     #pending = new Map<number, Pending>();
     #handlers = new Set<{ module: string | null; name: string | null; fn: EventHandler }>();
@@ -137,19 +145,20 @@ export class Backend {
             return Promise.reject(new BackendError(module, method, `the backend stopped: ${this.#closed}`));
         }
         const token = this.#nextToken++;
+        const limit = Backend.UNTIMED.has(`${module}.${method}`) ? 0 : this.#timeoutMs;
         return new Promise<T>((resolve, reject) => {
             const timer =
-                this.#timeoutMs > 0
+                limit > 0
                     ? setTimeout(() => {
                           this.#pending.delete(token);
                           reject(
                               new BackendError(
                                   module,
                                   method,
-                                  `no reply in ${this.#timeoutMs}ms -- the backend must answer every token`,
+                                  `no reply in ${limit}ms -- the backend must answer every token`,
                               ),
                           );
-                      }, this.#timeoutMs)
+                      }, limit)
                     : undefined;
             this.#pending.set(token, {
                 module,

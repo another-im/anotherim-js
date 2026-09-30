@@ -160,6 +160,8 @@ async function uploadOnly(
         },
         onProgress: hooks.onProgress,
         signal: hooks.signal,
+        // The account's certificate answers, where the backend makes the PUT.
+        acc,
     });
 
     /*

@@ -1,7 +1,15 @@
 import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
-import type { StorageExportArgs } from './generated/api.js';
+import type {
+    HttpDownloadArgs,
+    HttpDownloadReply,
+    HttpRequestArgs,
+    HttpRequestReply,
+    HttpUploadArgs,
+    HttpUploadReply,
+    StorageExportArgs,
+} from './generated/api.js';
 import type {
     AccountInfo,
     AudioDevice,
@@ -51,9 +59,48 @@ export class TackyApi {
      * `wire.tell`, as a notify, exactly as it did before.
      */
     readonly wire: TackyWire;
+    readonly #backend: Backend;
 
     constructor(backend: Backend) {
         this.wire = new TackyWire(backend);
+        this.#backend = backend;
+    }
+
+    // -- http (TRANSFER.md §10) --------------------------------------------
+
+    /*
+     * The HTTP of a page in the Tauri shell, made by Tacky: its own client
+     * over rustls, with the account's certificate answers (or the
+     * installation's) and its redirect rules. `protocol/http.ts` routes
+     * uploads and downloads here there, and the SSO sign-in its token
+     * exchange; a browser tab's worker has no sockets and keeps its fetch.
+     */
+
+    /** PUT or POST a file the backend can open (`path`) or bytes (`data`, base64). */
+    httpUpload(args: HttpUploadArgs): Promise<HttpUploadReply> {
+        return this.wire.http.upload<HttpUploadReply>(args);
+    }
+
+    /** GET into a file the backend writes (`path`) or into the answer's `data`. */
+    httpDownload(args: HttpDownloadArgs): Promise<HttpDownloadReply> {
+        return this.wire.http.download<HttpDownloadReply>(args);
+    }
+
+    /** One exchange with a text body, answered with any status. */
+    httpRequest(args: HttpRequestArgs): Promise<HttpRequestReply> {
+        return this.wire.http.request<HttpRequestReply>(args);
+    }
+
+    /** Stop the upload, download or request the page named `id`: it answers `cancelled`. */
+    httpCancel(id: string): void {
+        this.wire.http.cancel({ id });
+    }
+
+    /** `http <Progress>` for one transfer. @returns an unsubscribe function. */
+    onHttpProgress(id: string, fn: (p: { loaded: number; total: number }) => void): () => void {
+        return this.#backend.on('http', 'Progress', (args) => {
+            if (args.id === id) fn({ loaded: Number(args.loaded) || 0, total: Number(args.total) || 0 });
+        });
     }
 
     // -- accounts ------------------------------------------------------

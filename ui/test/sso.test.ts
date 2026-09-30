@@ -5,6 +5,7 @@ import {
     authorizeUrl,
     BROKER_NOT_ALLOWED,
     isAllowedBroker,
+    loopbackHost,
     pageRedirectUri,
     PENDING_KEY,
     pkceChallenge,
@@ -497,5 +498,40 @@ describe('the browser round trip', () => {
         expect(await other.resume(again.win)).toBe(true);
         expect(other.stage).toBe('error');
         expect(posts).toEqual([]);
+    });
+});
+
+describe('the Tauri shell\'s loopback host', () => {
+    it('asks the shell for the port by state alone and has the backend post the token', async () => {
+        const invoked: Array<[string, unknown]> = [];
+        const load = async () =>
+            (async (cmd: string, args?: Record<string, unknown>) => {
+                invoked.push([cmd, args]);
+                return 'http://127.0.0.1:4711/callback';
+            }) as <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+        const asked: unknown[] = [];
+        const http = {
+            httpRequest: async (args: Record<string, unknown>) => {
+                asked.push(args);
+                return { status: 400, body: '{"error_description":"code expired"}', url: String(args.url) };
+            },
+        };
+        const host = loopbackHost(http as never, load);
+        expect(await host.prepare('st4te', BROKER)).toBe('http://127.0.0.1:4711/callback');
+        expect(invoked).toEqual([['sso_listen', { state: 'st4te' }]]);
+        const answer = await host.post(`${BROKER}/v1/token`, '{"code":"c"}');
+        expect(answer).toEqual({ status: 400, text: '{"error_description":"code expired"}' });
+        expect(asked).toEqual([
+            {
+                method: 'POST',
+                url: `${BROKER}/v1/token`,
+                body: '{"code":"c"}',
+                type: 'application/json',
+                headers: { Accept: 'application/json' },
+                timeout_ms: 30_000,
+            },
+        ]);
+        // No shell command carries the token exchange any more.
+        expect(invoked.map(([cmd]) => cmd)).not.toContain('sso_token');
     });
 });

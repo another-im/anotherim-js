@@ -300,7 +300,7 @@ export class Attachments {
         }
         let bytes = await this.#cached(httpUrl);
         if (!bytes) {
-            bytes = await httpGet(httpUrl, {});
+            bytes = await httpGet(httpUrl, { acc: this.#account() || undefined });
             await this.#store(httpUrl, bytes);
         }
         const plain = secret ? await decryptMedia(bytes, secret) : bytes;
@@ -374,6 +374,11 @@ export class Attachments {
             if (!bytes && !kept) {
                 bytes = await httpGet(httpUrl, {
                     signal: abort.signal,
+                    // Whose fetch this is: the account's certificate answers,
+                    // and for an automatic one its domain rule on every
+                    // redirect too, where the backend makes the request.
+                    acc: this.#account() || undefined,
+                    auto,
                     // The same cap, told to a transport that can act on it
                     // before the first byte (the desktop shell does).
                     maxBytes: auto ? this.#maxBytes : 0,
@@ -424,11 +429,14 @@ export class Attachments {
             // A cancel and a cap are the same neutral end as a policy refusal:
             // nothing is on disk, nothing failed, and a tap will start it.
             // The cap may have been applied by the transport itself (the
-            // shell answers "too large" before the first byte), and that is
-            // the same cap, so the same end.
+            // backend answers "too large" before the first byte), and that
+            // is the same cap, so the same end; so is the backend's domain
+            // rule refusing a redirect (or the URL) of an automatic fetch.
             const aborted =
                 (err instanceof Error && err.name === 'AbortError') ||
-                (auto && err instanceof HttpError && err.message.startsWith('too large'));
+                (auto &&
+                    err instanceof HttpError &&
+                    /^(too large|redirect refused|autofetch refused)/.test(err.message));
             trace('media', aborted ? 'fetch: aborted' : 'fetch: failed', {
                 url: httpUrl,
                 error: aborted ? undefined : err,

@@ -358,10 +358,38 @@ export interface GotoResult {
     messages: Message[];
 }
 
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
+/** The answer to `http download`. Other fields may arrive, as strings. */
+export interface HttpDownloadReply {
+    /** The body, when no `path` was named and the status is 2xx; else empty. */
+    data: Base64;
+    /** Where the body was written: the `path` asked for, when the status is 2xx; else empty. */
+    path: string;
+    /** The body's size in bytes; 0 for a status outside 2xx. */
+    size: number;
+    /** The HTTP status. */
+    status: number;
+    /** The URL that answered: the request's, or the last redirect's. */
+    url: string;
+}
+
+/** The answer to `http request`. Other fields may arrive, as strings. */
 export interface HttpRequestReply {
-    body?: string;
-    status?: number;
+    /** The response body as text, a mebibyte at most. */
+    body: string;
+    /** The HTTP status. */
+    status: number;
+    /** The URL that answered: the request's, or the last redirect's. */
+    url?: string;
+}
+
+/** The answer to `http upload`. Other fields may arrive, as strings. */
+export interface HttpUploadReply {
+    /** The response body as text (a POST's answer); often empty. */
+    body: string;
+    /** The HTTP status: XEP-0363 wants 200 or 201. */
+    status: number;
+    /** The URL that answered. */
+    url: string;
 }
 
 /** A STUN/TURN server. Other fields may arrive, as strings. */
@@ -1535,18 +1563,67 @@ export type GatewayResolveArgs = {
     address: string;
 };
 
-export type HttpRequestArgs = {
-    /** The message text. */
-    body?: string;
-    /** HTTP headers, as a key/value object. */
+export type HttpCancelArgs = {
+    /** The id the host gave the transfer. */
+    id: string;
+};
+
+export type HttpDownloadArgs = {
+    /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
+    acc?: Jid;
+    /** An automatic fetch (needs `acc`): the URL and every redirect must be the account's domain or below it unless the `attachment_autofetch_foreign` setting allows any host. */
+    auto?: boolean | 0 | 1;
+    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
     headers?: Record<string, string>;
-    /** The HTTP method. */
-    method: string;
-    /** A timeout in milliseconds. */
+    /** The host's name for the transfer: `http <Progress>` carries it and `http cancel` takes it. */
+    id: string;
+    /** Stop with `too large` once the announced or received size passes this; 0 or absent is no cap (16 MiB when the bytes come back in `data`). */
+    max_bytes?: number;
+    /** Where to write the body, on the host running Tacky. Absent, the bytes come back as `data`. */
+    path?: string;
+    /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
     timeout_ms?: number;
-    /** The type, as the method lists them. */
+    /** An https URL (plain http only to this machine). */
+    url: string;
+};
+
+export type HttpRequestArgs = {
+    /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
+    acc?: Jid;
+    /** The request body, as text (UTF-8). */
+    body?: string;
+    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
+    headers?: Record<string, string>;
+    /** The host's name for the exchange, for `http cancel`. */
+    id?: string;
+    /** GET, POST or PUT. */
+    method: string;
+    /** The whole exchange's deadline in milliseconds; 30000 when absent. */
+    timeout_ms?: number;
+    /** The body's Content-Type. */
     type?: string;
-    /** A URL. */
+    /** An https URL (plain http only to this machine). */
+    url: string;
+};
+
+export type HttpUploadArgs = {
+    /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
+    acc?: Jid;
+    /** The bytes to send, 16 MiB at most; name a `path` for more. Exactly one of `data` and `path`. */
+    data?: Base64;
+    /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
+    headers?: Record<string, string>;
+    /** The host's name for the transfer: `http <Progress>` carries it and `http cancel` takes it. */
+    id: string;
+    /** PUT (the default, XEP-0363) or POST. */
+    method?: string;
+    /** A file on the host running Tacky whose bytes are sent (streamed, never held in memory). */
+    path?: string;
+    /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
+    timeout_ms?: number;
+    /** The body's Content-Type. */
+    type?: string;
+    /** An https URL (plain http only to this machine), such as a slot's PUT URL. */
     url: string;
 };
 
@@ -3382,6 +3459,16 @@ export type FileUpdateEvent = {
     url?: string;
 };
 
+/** Bytes moved by an `http upload` or `http download`, a few times a second at most and once at the end. */
+export type HttpProgressEvent = {
+    /** The id the host gave the transfer. */
+    id: string;
+    /** Bytes sent (an upload) or received (a download) so far. */
+    loaded: number;
+    /** The size, when known; 0 while it is not. */
+    total: number;
+};
+
 /** An archive query finished. */
 export type MamQueryEndEvent = {
     /** The account the event is about. */
@@ -3972,6 +4059,7 @@ export interface TackyEvents {
     'file.Transfer': FileTransferEvent;
     'file.TransferCancel': FileTransferCancelEvent;
     'file.Update': FileUpdateEvent;
+    'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'media.HostCommand': MediaHostCommandEvent;
     'message.Blocked': MessageBlockedEvent;
@@ -4746,7 +4834,7 @@ export class GatewayWire {
     }
 }
 
-/** Small HTTP exchanges a host asks Tacky to make, over its own client (TRANSFER.md §8). */
+/** The HTTP a host asks Tacky to make -- uploads, downloads and plain requests -- over lib/tackyhttp and rustls, with the account's or the installation's certificate answers and Tacky's redirect rules (TRANSFER.md §8, §10). Every host but the browser tab: its worker has no sockets, and the page keeps its own fetch. */
 export class HttpWire {
     readonly #backend: WireBackend;
 
@@ -4754,9 +4842,24 @@ export class HttpWire {
         this.#backend = backend;
     }
 
-    /** Make one HTTP request and answer {status body}. */
+    /** Stop the upload, download or request with this id: its request answers with the error `cancelled`. */
+    cancel(args: HttpCancelArgs): void {
+        this.#backend.notify('http', 'cancel', args);
+    }
+
+    /** Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, a TLS or network error), and nothing is left at `path`. */
+    download<T = HttpDownloadReply>(args: HttpDownloadArgs): Promise<T> {
+        return this.#backend.request<T>('http', 'download', args);
+    }
+
+    /** Make one HTTP request with a text body and answer {status body url}: any completed exchange, any status. The answer's body is text, a mebibyte at most. Anything that did not complete (no route, TLS, the deadline, a cancel) is an error frame with the reason. Redirects are followed ten deep, never from https to http. */
     request<T = HttpRequestReply>(args: HttpRequestArgs): Promise<T> {
         return this.#backend.request<T>('http', 'request', args);
+    }
+
+    /** Send a file or bytes with PUT or POST, with progress (`http <Progress>`), and answer {status body url}: any completed exchange, any status. A redirect is followed only within the URL's origin. Anything that did not complete is an error frame with the reason (`cancelled`, `stalled`, `timeout`, `redirect refused: URL`, a TLS or network error). */
+    upload<T = HttpUploadReply>(args: HttpUploadArgs): Promise<T> {
+        return this.#backend.request<T>('http', 'upload', args);
     }
 }
 
@@ -6462,8 +6565,20 @@ export class HttpTell {
         this.#backend = backend;
     }
 
+    cancel(args: HttpCancelArgs): void {
+        this.#backend.notify('http', 'cancel', args);
+    }
+
+    download(args: HttpDownloadArgs): void {
+        this.#backend.notify('http', 'download', args);
+    }
+
     request(args: HttpRequestArgs): void {
         this.#backend.notify('http', 'request', args);
+    }
+
+    upload(args: HttpUploadArgs): void {
+        this.#backend.notify('http', 'upload', args);
     }
 }
 
@@ -7657,7 +7772,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.uncache': 'notify',
     'file.upload': 'request',
     'gateway.resolve': 'request',
+    'http.cancel': 'notify',
+    'http.download': 'request',
     'http.request': 'request',
+    'http.upload': 'request',
     'log.getfile': 'request',
     'log.getlevel': 'request',
     'log.getnativelevel': 'request',

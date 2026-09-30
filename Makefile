@@ -582,9 +582,10 @@ bundle-windows:
 # * Entitlements.plist -- audio-input and camera for the hardened runtime a
 #   signed, notarised build runs under;
 # * build.rs -- libc++ and the frameworks the archive reaches for;
-# * src/http.rs -- uploads and attachments from the shell, not the page, so
-#   no upload server has to send CORS headers for tauri://localhost (the
-#   other half of what did not work);
+# * uploads and attachments are the backend's (`http upload` / `http
+#   download`, TRANSFER.md §10), not the page's, so no upload server has to
+#   send CORS headers for tauri://localhost (the other half of what did not
+#   work; the shell's own src/http.rs did it until 2026-09-30);
 # * rtc-mv builds receive-only on Apple until an AVFoundation camera exists
 #   (rtc-mv 7e6e2f1, pinned by another-rtc): it used to name a camera file
 #   that was never written, which failed the whole a/v build there.

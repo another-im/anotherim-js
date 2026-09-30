@@ -35,8 +35,6 @@ mod clipboard;
 #[cfg(feature = "desktop")]
 mod files;
 #[cfg(feature = "desktop")]
-mod http;
-#[cfg(feature = "desktop")]
 mod notify;
 #[cfg(feature = "desktop")]
 mod push_crypto;

@@ -1,7 +1,7 @@
 //! The shell's half of a state sign-in (the Estonian edition), behind
 //! `loopbackHost` in ui/src/state/sso.ts. The page does the protocol -- PKCE,
 //! `state`, the authorize URL, reading the broker's answer -- and asks this
-//! process for the three things a page cannot do:
+//! process for the two things a page cannot do:
 //!
 //! - `sso_listen {state}` binds 127.0.0.1 on a port of the system's choosing
 //!   and answers its `redirect_uri`; `sso_wait` resolves with the URL the
@@ -10,15 +10,12 @@
 //!   §7.3, another-xmpp-server `util::redirect_uri_allowed`), which is what
 //!   anotherim-desktop's `SsoLogin::openLoopback` registers too;
 //! - `sso_open {url}` opens the system browser, since the sign-in page is
-//!   GovSSO's and belongs in a real browser, not in this window;
-//! - `sso_token {url, body}` does the `POST /v1/token`. From the page it would
-//!   be a cross-origin request from `tauri://localhost`, and the broker sends
-//!   no CORS headers (it has no reason to: its app clients are native). Only
-//!   to `<broker>/v1/token` of the broker `sso_listen` was told of, once per
-//!   listen, and only over https or to this machine (`loopback::token_url`;
-//!   review 2026-09-29, L8), so it is not a general POST without CORS.
-//!   Answered as `{status, text}` either way, so the page reads the broker's
-//!   `error_description` itself rather than this saying "HTTP 400".
+//!   GovSSO's and belongs in a real browser, not in this window.
+//!
+//! The `POST /v1/token` that follows is not the shell's: the page makes it
+//! through the backend (`http request`, Tacky's client over rustls with the
+//! installation's certificate answers, https or this machine only), as every
+//! host does; the shell has no HTTP client of its own.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,19 +29,14 @@ use tokio::sync::oneshot;
 /// a port held longer than that is waiting for a redirect that cannot come.
 const WAIT: Duration = Duration::from_secs(600);
 
-/// `SsoLogin::exchange` gives the broker 30 s.
-const TOKEN_TIMEOUT: Duration = Duration::from_secs(30);
-
 struct Pending {
     cancel: Arc<AtomicBool>,
     back: Option<oneshot::Receiver<Option<String>>>,
 }
 
-/// The one sign-in this window may have in flight, and the token address of
-/// its broker: kept apart, since the page gives the port back
-/// (`sso_cancel`) before it trades the code.
+/// The one sign-in this window may have in flight.
 #[derive(Default)]
-pub struct Sso(Mutex<Option<Pending>>, Mutex<Option<String>>);
+pub struct Sso(Mutex<Option<Pending>>);
 
 impl Sso {
     fn stop(&self) {
@@ -55,10 +47,8 @@ impl Sso {
 }
 
 #[tauri::command]
-pub fn sso_listen(state: String, broker: String, sso: State<'_, Sso>) -> Result<String, String> {
+pub fn sso_listen(state: String, sso: State<'_, Sso>) -> Result<String, String> {
     sso.stop();
-    let token = crate::loopback::token_url(&broker).ok_or("the broker is not an https address")?;
-    *sso.1.lock().map_err(|_| "lock poisoned")? = Some(token);
     let lb = Loopback::bind().map_err(|e| format!("no local port: {e}"))?;
     let uri = lb.redirect_uri();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -131,23 +121,4 @@ fn opener(url: &str) -> std::process::Command {
     let mut c = std::process::Command::new("xdg-open");
     c.arg(url);
     c
-}
-
-#[tauri::command]
-pub async fn sso_token(url: String, body: String, sso: State<'_, Sso>) -> Result<serde_json::Value, String> {
-    let token = sso.1.lock().map_err(|_| "lock poisoned")?.take();
-    if token.as_deref() != Some(url.as_str()) {
-        return Err("not the token address of the sign-in under way".into());
-    }
-    let resp = crate::http::client()?
-        .post(&url)
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .timeout(TOKEN_TIMEOUT)
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| crate::http::describe(&e))?;
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| crate::http::describe(&e))?;
-    Ok(serde_json::json!({ "status": status, "text": text }))
 }
