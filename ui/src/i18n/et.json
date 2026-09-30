@@ -180,6 +180,7 @@
   "Could not copy": "Kopeerimine nurjus",
   "Could not deliver": "Ei õnnestunud kohale toimetada",
   "Could not encrypt": "Ei õnnestunud krüpteerida",
+  "Could not encrypt for {members}": "Ei õnnestunud krüpteerida: {members}",
   "Could not end the secret chat: {error}": "Salajast vestlust ei õnnestunud lõpetada: {error}",
   "Could not fetch it": "Ei õnnestunud alla laadida",
   "Could not forget the secret chat: {error}": "Salajast vestlust ei õnnestunud unustada: {error}",

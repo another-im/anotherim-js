@@ -180,6 +180,7 @@
   "Could not copy": "Neizdevās nokopēt",
   "Could not deliver": "Neizdevās piegādāt",
   "Could not encrypt": "Neizdevās šifrēt",
+  "Could not encrypt for {members}": "Neizdevās šifrēt: {members}",
   "Could not end the secret chat: {error}": "Neizdevās beigt slepeno tērzēšanu: {error}",
   "Could not fetch it": "Neizdevās ielādēt",
   "Could not forget the secret chat: {error}": "Neizdevās aizmirst slepeno tērzēšanu: {error}",

@@ -180,6 +180,7 @@
   "Could not copy": "",
   "Could not deliver": "",
   "Could not encrypt": "",
+  "Could not encrypt for {members}": "",
   "Could not end the secret chat: {error}": "",
   "Could not fetch it": "",
   "Could not forget the secret chat: {error}": "",

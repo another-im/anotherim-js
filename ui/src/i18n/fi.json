@@ -180,6 +180,7 @@
   "Could not copy": "Kopiointi epäonnistui",
   "Could not deliver": "Toimitus epäonnistui",
   "Could not encrypt": "Salaus epäonnistui",
+  "Could not encrypt for {members}": "Salaus epäonnistui: {members}",
   "Could not end the secret chat: {error}": "Salaista keskustelua ei voitu lopettaa: {error}",
   "Could not fetch it": "Sitä ei voitu hakea",
   "Could not forget the secret chat: {error}": "Salaista keskustelua ei voitu unohtaa: {error}",

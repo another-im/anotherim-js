@@ -107,6 +107,12 @@ export class ChatHistory {
     #synced = 0;
     /** The last watermark sent; `markRead` never sends one at or below it. */
     #markedRead = 0;
+    /**
+     * Who stopped this room's last encrypted send, from `omemo
+     * <MembersUnreachable>`, kept for the `<Status>` that fails the row
+     * right after it (tacky tells who, then fails the row with `encrypt`).
+     */
+    #unreachable: string[] | null = null;
     #fade: ReturnType<typeof setTimeout> | undefined;
 
     constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
@@ -114,6 +120,7 @@ export class ChatHistory {
         this.#hooks = hooks;
         backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
         backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
+        backend.on('omemo', 'MembersUnreachable', (args) => this.#onUnreachable(args));
     }
 
     get state(): HistoryState {
@@ -145,6 +152,7 @@ export class ChatHistory {
         this.#tailTs = 0;
         this.#synced = 0;
         this.#markedRead = 0;
+        this.#unreachable = null;
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
@@ -446,7 +454,15 @@ export class ChatHistory {
                 // `server_status: ""` is the server confirming it has the
                 // message, and `fail_reason: ""` a failure taken back.
                 const { acc: _a, jid: _j, timestamp: _t, ...fields } = args;
-                this.#patchRow(ts, (m) => ({ ...m, ...(fields as Partial<Message>) }));
+                const patch = fields as Partial<Message>;
+                // A room send that failed closed: the row says who it could
+                // not be encrypted to, which the event before it named.
+                const who = this.#unreachable;
+                if (patch.server_status === 'failed' && patch.fail_reason === 'encrypt' && who) {
+                    this.#unreachable = null;
+                    if (!patch.error) patch.error = t('Could not encrypt for {members}', { members: who.join(', ') });
+                }
+                this.#patchRow(ts, (m) => ({ ...m, ...patch }));
                 return;
             }
             case 'Reactions':
@@ -478,6 +494,17 @@ export class ChatHistory {
     /** A row belongs in this window when its thread is the window's; absent reads as the timeline. */
     #inScope(m: Message): boolean {
         return (m.thread ?? '') === this.#state.thread;
+    }
+
+    /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send could reach. */
+    #onUnreachable(args: Record<string, JsonValue>): void {
+        const { acc, chat, groupchat } = this.#state;
+        if (!acc || !groupchat || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        const members = Array.isArray(args.members) ? args.members : [];
+        const jids = members
+            .map((m) => (m && typeof m === 'object' && !Array.isArray(m) ? str(m.jid) : ''))
+            .filter((j) => j !== '');
+        this.#unreachable = jids.length ? jids : null;
     }
 
     /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */

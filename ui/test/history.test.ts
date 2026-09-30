@@ -194,6 +194,38 @@ describe('ChatHistory live events', () => {
         expect(history.state.messages[1]!.server_status).toBe('');
     });
 
+    it('fails a room send that could not be encrypted, naming who <MembersUnreachable> said stopped it', async () => {
+        const own = (ts: number) => row(ts, { is_outgoing: true, server_status: 'pending', encryption: 'omemo' });
+        const { transport, history } = await opened(true, [own(100), own(200)]);
+        // tacky tells who first, then fails the row with `encrypt`.
+        transport.event('omemo', 'MembersUnreachable', {
+            acc: ACC,
+            jid: CHAT,
+            members: [
+                { jid: 'reed@example.net', reason: 'no_devices' },
+                { jid: 'lena@example.org', reason: 'downgrade' },
+            ],
+        });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[0]).toMatchObject({
+            server_status: 'failed',
+            fail_reason: 'encrypt',
+            error: 'Could not encrypt for reed@example.net, lena@example.org',
+        });
+        // Used once: a later failure without its own event is the plain encrypt failure.
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[1]).toMatchObject({ server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[1]!.error).toBeUndefined();
+    });
+
+    it('hears <MembersUnreachable> only for its own room', async () => {
+        const { transport, history } = await opened(true, [row(100, { is_outgoing: true, server_status: 'pending' })]);
+        transport.event('omemo', 'MembersUnreachable', { acc: ACC, jid: 'other@muc.x', members: [{ jid: 'x@y', reason: 'no_devices' }] });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, server_status: 'failed', fail_reason: 'encrypt' });
+        expect(history.state.messages[0]!.error).toBeUndefined();
+        expect(history.state.messages[0]!.fail_reason).toBe('encrypt');
+    });
+
     it('turns a retracted row into a tombstone and swaps an edited one whole', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'Retracted', { acc: ACC, jid: CHAT, timestamp: 100 });

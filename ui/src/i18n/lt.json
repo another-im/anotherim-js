@@ -180,6 +180,7 @@
   "Could not copy": "Nepavyko nukopijuoti",
   "Could not deliver": "Nepavyko pristatyti",
   "Could not encrypt": "Nepavyko užšifruoti",
+  "Could not encrypt for {members}": "Nepavyko užšifruoti: {members}",
   "Could not end the secret chat: {error}": "Nepavyko baigti slapto pokalbio: {error}",
   "Could not fetch it": "Nepavyko atsiųsti",
   "Could not forget the secret chat: {error}": "Nepavyko pamiršti slapto pokalbio: {error}",

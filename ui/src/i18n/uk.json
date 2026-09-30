@@ -180,6 +180,7 @@
   "Could not copy": "Не вдалося скопіювати",
   "Could not deliver": "Не вдалося доставити",
   "Could not encrypt": "Не вдалося зашифрувати",
+  "Could not encrypt for {members}": "Не вдалося зашифрувати для: {members}",
   "Could not end the secret chat: {error}": "Не вдалося завершити секретний чат: {error}",
   "Could not fetch it": "Не вдалося отримати",
   "Could not forget the secret chat: {error}": "Не вдалося забути секретний чат: {error}",
