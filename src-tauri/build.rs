@@ -55,7 +55,7 @@ fn main() {
         // winpthread for the backend thread, ntdll for the Rust std's direct
         // Nt* calls, and MinGW's libstdc++ for libdatachannel.
         for lib in [
-            "ws2_32", "crypt32", "netapi32", "userenv", "iphlpapi", "bcrypt", "ncrypt", "winpthread", "ssp",
+            "ws2_32", "advapi32", "crypt32", "netapi32", "userenv", "iphlpapi", "bcrypt", "ncrypt", "winpthread", "ssp",
             "ntdll", "stdc++",
         ] {
             println!("cargo:rustc-link-lib=dylib={lib}");

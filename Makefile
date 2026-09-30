@@ -11,7 +11,8 @@ CHROME ?= chromium
 
 # Everything builds from this clone in its own images (docker/run.sh here:
 # `make docker-build` for the backend, dist/web and the AppImage, `make
-# docker-android` for the apk; README.md, "Building from a clean clone").
+# docker-android` for the apk, `make docker-windows` for the Windows
+# installer; README.md, "Building from a clean clone").
 UI     := ui
 TAURI  := src-tauri
 WORKER := worker
@@ -162,6 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
+        libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
 
 # `make` alone is the browser client (README.md, "From this clone"); `make
@@ -408,12 +410,12 @@ docker-build: docker-prep
 	docker/run.sh docker/in-image.sh
 
 ## docker-shell: a shell in this clone's image, the checkout at /src
-##   (PROFILE=android for the android one)
+##   (PROFILE=android or PROFILE=windows for those)
 PROFILE ?= web
 docker-shell:
 	docker/run.sh $(PROFILE) bash
 
-## docker-image: build (or confirm) the image alone (PROFILE=android likewise)
+## docker-image: build (or confirm) the image alone (PROFILE=android|windows likewise)
 docker-image:
 	docker/run.sh $(PROFILE) true
 
@@ -538,36 +540,122 @@ docker-android: docker-prep
 bundle-android: docker-prep
 	@$(ANDROID_RUN) make apk
 
-# Windows, and why there is no container for it.
+# ---------------------------------------------------------------------------
+# Windows: the same app as an NSIS installer, x86_64, cross-built in the
+# windows image (docker/windows.Dockerfile, FROM the backend's own
+# docker/windows.Dockerfile: MinGW-w64, Rust's x86_64-pc-windows-gnu std, a
+# native Tcl 9 and xwin, plus node, makensis and the tauri CLI).
 #
-# The shell links libtacky's libtacky.a, whose Windows build is MinGW --
-# so the executable has to be Rust's `x86_64-pc-windows-gnu`, the only target
-# with a matching ABI. `cargo-xwin`, the usual way to cross-build Windows from
-# Linux, produces MSVC objects, which will not link against a MinGW archive:
-# the two disagree about C++ runtimes, exception tables and the CRT.
+# The shell links the backend's MinGW archive, so the exe is Rust's
+# x86_64-pc-windows-gnu (cargo-xwin's MSVC objects do not link against it:
+# the two disagree about C++ runtimes, exception tables and the CRT), and the
+# tauri CLI builds that target and runs makensis on a Linux host when told
+# to bundle NSIS alone (docker/tauri-windows.sh). The backend's own cross
+# builds make its two halves, with every build tree under build/backend/windows:
 #
-# windows-gnu itself is not the blocker -- Rust builds it and ../docker/common
-# already carries the MinGW toolchain and wine. Tauri is: upstream supports
-# neither cross-compilation nor the gnu ABI, and its NSIS bundler expects a
-# Windows host. Both could be worked through, and neither has been, so this
-# target does the one honest thing available and builds on Windows.
+#   tacky/platforms/windows.mk   LibreSSL, tacky-omemo, the tacky-core
+#                                staticlib and a static libdatachannel for
+#                                MinGW, then the backend's win-lib (the MinGW
+#                                Tcl, the extensions, the a/v bindings, the
+#                                merge) -> libtacky-win.a
+#   tacky/platforms/webrtc.mk    `win-dll`: the wrapper over the prebuilt
+#                                libwebrtc, clang-cl over the MSVC CRT and
+#                                SDK xwin lays down (Microsoft's licence,
+#                                fetched into build/backend/webrtc at build
+#                                time) -> libtacky_webrtc-win.dll
 #
-# The web client has no such problem and runs on Windows today: `make web`
-# produces a static tree that any browser opens.
-## bundle-windows: the desktop app as a Windows exe — only ON Windows, see the Makefile
-bundle-windows:
-	@if [ "$$OS" != "Windows_NT" ]; then \
-	    echo "bundle-windows must run on Windows."; \
-	    echo "The shell links libtacky's MinGW libtacky.a, so the binary needs"; \
-	    echo "Rust's x86_64-pc-windows-gnu; cargo-xwin gives MSVC, which cannot link"; \
-	    echo "against it, and Tauri supports neither cross-compiling nor the gnu ABI."; \
-	    echo "See the comment above this target."; \
-	    echo; \
-	    echo "For Windows users today: 'make web' builds a static tree any browser opens."; \
-	    exit 1; \
-	fi
-	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES) --bundles nsis
+# Both land in build/backend/root/dist, where src-tauri/build.rs finds
+# libtacky-win.a (TACKY_ROOT) and docker/tauri-windows.sh the DLL. As on
+# Android, the backend's win-lib also copies its archive into the checkout's
+# own dist/ (gitignored). A sibling ../libtacky (or TACKY_ROOT) is used
+# instead when there is one: it is mounted into the container, and its own
+# `make docker-windows` must have left dist/libtacky-win.a and
+# dist/libtacky_webrtc-win.dll there -- the same image, so the same Rust.
+WIN_BACKEND    := $(BACKEND_ABS)/windows
+WIN_LIBTACKY   := $(LINK_ROOT)/dist/libtacky-win.a
+WIN_WEBRTC_DLL := $(LINK_ROOT)/dist/libtacky_webrtc-win.dll
+WIN_VERSION     = $(shell $(NODE) -p "require('./$(TAURI)/tauri.conf.json').version")
+WIN_SETUP       = dist/another-im-tauri-$(WIN_VERSION)-x86_64-setup.exe
+# On the command line, so the backend's := paths under its own _build/ give
+# way; the $$ ones are expanded there, against the backend's own pins. The
+# downloads and the SQLCipher amalgamation are platform-neutral and shared
+# with the native build's trees. WIN_TCLSH is the image's native tclsh9.0.
+WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
+    WIN_OUT=$(WIN_BACKEND)/deps WIN_BUILD=$(WIN_BACKEND)/tacky \
+    WIN_DEPS_DIR=$(WIN_BACKEND)/deps-src WIN_TCLSH=/usr/local/bin/tclsh9.0 \
+    SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher MEDIA_DL=$(BACKEND_ABS)/dl \
+    'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
+    'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
+    'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
+    $(if $(JOBS),JOBS=$(JOBS))
+# The Tcl source tree the win-lib pass unpacked; the DLL compiles Tcl's stubs
+# library from it (expanded when webrtc-win runs, after libtacky-win).
+WIN_TCL_SRC = $(patsubst %/generic/tclStubLib.c,%,$(firstword $(wildcard $(WIN_BACKEND)/deps-src/tcl9*/generic/tclStubLib.c)))
+WEBRTC_WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
+    'WEBRTC_PREBUILT=$(BACKEND_ABS)/webrtc/$$(WEBRTC_RELEASE)' \
+    WEBRTC_WINDOWS_BUILD=$(WIN_BACKEND)/webrtc-build \
+    WEBRTC_TCL_SRC=$(WIN_TCL_SRC) DIST=$(BACKEND_ROOT)/dist \
+    $(if $(JOBS),JOBS=$(JOBS))
+
+libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
+
+## libtacky-win: build/backend/root/dist/libtacky-win.a through the backend's
+##   platforms/windows.mk (in the windows image)
+libtacky-win: tacky-media
+	@test "$(TACKY)" = tacky || { echo "libtacky-win builds the nested tacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
+	mkdir -p $(BACKEND_ROOT)/dist
+	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	$(MAKE) -f $(TACKY_ABS)/platforms/windows.mk $(WIN_VARS) libtacky-win
+	cp -f $(TACKY_ABS)/dist/libtacky-win.a $(BACKEND_ROOT)/dist/libtacky-win.a
+	@ls -l $(BACKEND_ROOT)/dist/libtacky-win.a
+
+## webrtc-win: build/backend/root/dist/libtacky_webrtc-win.dll through the
+##   backend's platforms/webrtc.mk win-dll (in the windows image)
+webrtc-win: libtacky-win
+	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_WIN_VARS) win-dll
+
+## windows-setup: the Tauri shell as dist/another-im-tauri-<version>-x86_64-setup.exe
+##   over this clone's backend, or a sibling libtacky's (in the windows image:
+##   docker/tauri-windows.sh)
+windows-setup: $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
+	TACKY_ROOT=$(LINK_ROOT) docker/tauri-windows.sh
+
+## windows-smoke: under wine, headless (in the windows image:
+##   docker/smoke-windows.sh) -- the installer unpacked and its files checked,
+##   the embed test cross-built and run against libtacky-win.a, and
+##   anotherim.exe started and still running after a few seconds
+windows-smoke: $(WIN_LIBTACKY)
+	TACKY_ROOT=$(LINK_ROOT) docker/smoke-windows.sh
+
+ifeq ($(TACKY),tacky)
+$(WIN_LIBTACKY): libtacky-win
+$(WIN_WEBRTC_DLL): webrtc-win
+else
+$(WIN_LIBTACKY) $(WIN_WEBRTC_DLL):
+	@echo "$@ is missing. The backend at $(TACKY) builds its Windows half itself:"; \
+	 echo "    make -C $(TACKY) docker-windows"; \
+	 exit 1
+endif
+
+# From outside. The backend the container sees is the nested tacky/ unless
+# a sibling ../libtacky (or TACKY_ROOT) exists, which is then mounted in
+# (docker/run.sh, ANOTHER_IM_TACKY) and must have built its dist/ already.
+# (../another-tacky, the superproject's name, is not taken here: under the
+# superproject the container builds the nested backend, as docker-build does.)
+WIN_TACKY_HOST := $(if $(TACKY_ROOT),$(abspath $(TACKY_ROOT)),$(if $(wildcard ../libtacky/Makefile),$(abspath ../libtacky)))
+WIN_RUN = $(if $(WIN_TACKY_HOST),ANOTHER_IM_TACKY=$(WIN_TACKY_HOST) )docker/run.sh windows
+WIN_PREP = $(if $(WIN_TACKY_HOST),,docker-prep)
+
+## docker-windows: in the windows image -- the backend for Windows (unless a
+##   sibling libtacky built it), the installer, and the smoke run under wine
+##   (docker/in-image-windows.sh; ANOTHER_IM_WIN_SMOKE=0 skips the smoke)
+docker-windows: $(WIN_PREP)
+	$(WIN_RUN) docker/in-image-windows.sh
+
+## bundle-windows: the same without the smoke run: `make windows-setup` in the
+##   windows image, dist/another-im-tauri-<version>-x86_64-setup.exe
+bundle-windows: $(WIN_PREP)
+	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)}
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
 # something to cross-compile around. What is here is what that build needs and

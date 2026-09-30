@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# The Tauri shell for Windows x64 as an NSIS installer, inside
+# docker/windows.Dockerfile (`make windows-setup`, which `make
+# docker-windows` and `make bundle-windows` run). It assumes that image's
+# MinGW-w64, Rust with the x86_64-pc-windows-gnu std, node, makensis and
+# tauri CLI, and a backend root already built: TACKY_ROOT (the Makefile
+# passes build/backend/root, or a sibling libtacky's checkout) with embed/,
+# dist/libtacky-win.a and dist/libtacky_webrtc-win.dll.
+#
+# Leaves dist/another-im-tauri-<version>-x86_64-setup.exe (the version is
+# tauri.conf.json's). The installer carries anotherim.exe, the
+# WebView2Loader.dll the bundler adds, the MinGW runtime the exe and the
+# archive's C++ import (libstdc++-6, libgcc_s_seh-1, libwinpthread-1: the
+# image's own, the toolchain the archive was compiled with) and the webrtc
+# media backend under the name src-tauri/src/app.rs loads,
+# libtacky_webrtc.dll. The WebView2 runtime is not bundled: the installer
+# fetches Microsoft's bootstrapper when the machine lacks it (tauri's
+# default webviewInstallMode).
+#
+# Why the gnu ABI and a cross build at all: the archive is MinGW, so the exe
+# has to be Rust's x86_64-pc-windows-gnu (cargo-xwin's MSVC objects will
+# not link against it), and the tauri CLI builds that target and runs
+# makensis on a Linux host once told to (the NSIS target below).
+set -euo pipefail
+
+app=$(cd "$(dirname "$0")/.." && pwd)
+root=${TACKY_ROOT:?the backend root: make windows-setup sets it}
+for f in embed/tacky.h dist/libtacky-win.a dist/libtacky_webrtc-win.dll; do
+    [ -f "$root/$f" ] || {
+        echo "tauri-windows.sh: $root has no $f (make libtacky-win webrtc-win, or the sibling's make docker-windows)" >&2
+        exit 1
+    }
+done
+export TACKY_ROOT=$root
+
+export TZ=UTC LC_ALL=C.UTF-8
+: "${SOURCE_DATE_EPOCH:=$(git -C "$app" log -1 --format=%ct 2>/dev/null || echo 0)}"
+export SOURCE_DATE_EPOCH
+echo "==> SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+
+. "$app/docker/windows-env.sh"
+
+# libtacky-win.a carries tacky-core's Rust std and the shell brings its own;
+# two different ones do not link (appimage.sh has the story). Both come from
+# the one image when the archive was built here or by the sibling's own
+# docker/windows.Dockerfile; compared rather than assumed.
+want=$(basename "$(echo "$(rustc --print sysroot)"/lib/rustlib/$triple/lib/libstd-*.rlib)" .rlib)
+want=${want#libstd-}
+have=$(ar t "$root/dist/libtacky-win.a" 2>/dev/null | sed -n 's/^std-\([0-9a-f]*\)\..*/\1/p' | head -1)
+if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    echo "tauri-windows.sh: $root/dist/libtacky-win.a was built by another Rust ($have, this image's is $want)." >&2
+    echo "    Rebuild it in this image: make libtacky-win (or the sibling's make docker-windows)" >&2
+    exit 1
+fi
+
+# The UI into ui/dist, tauri.conf.json's frontendDist; `npm ci`, the
+# lockfile is the input.
+echo "==> the UI"
+(cd "$app/ui" && npm ci --no-audit --no-fund && npm run build -- --outDir dist)
+
+# makensis. The tauri CLI runs `makensis` from PATH with NSISDIR removed from
+# its environment, and the image's makensis (NSIS_CONFIG_CONST_DATA_PATH=no)
+# then looks for its data beside its own directory, where there is none: a
+# wrapper first on PATH names the data directory again. NSIS_PATH is where
+# the bundler looks for the system plugins when it signs.
+nsis=$W/nsis-bin
+mkdir -p "$nsis"
+printf '#!/bin/sh\nNSISDIR=%s exec /usr/local/bin/makensis "$@"\n' "${NSISDIR:-/usr/local/share/nsis}" > "$nsis/makensis"
+chmod +x "$nsis/makensis"
+export PATH=$nsis:$PATH NSIS_PATH=${NSISDIR:-/usr/local/share/nsis}
+
+# The bundler's tools cache ($XDG_CACHE_HOME/tauri): the nsis_tauri_utils
+# plugin it would download at packaging time, staged by the image at the
+# version and hash tauri-bundler checks, so the packaging step is offline.
+export XDG_CACHE_HOME=$W/cache
+plug=$XDG_CACHE_HOME/tauri/NSIS/Plugins/x86-unicode/additional
+mkdir -p "$plug"
+cp -f /opt/tauri-nsis/nsis_tauri_utils.dll "$plug/"
+
+# What goes beside anotherim.exe (tauri's resources land in the install
+# directory on Windows): the MinGW runtime and the webrtc DLL, renamed to
+# what app.rs asks for.
+stage=$W/stage
+rm -rf "$stage"; mkdir -p "$stage"
+for dll in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
+    cp -f "$sysroot/bin/$dll" "$stage/"
+done
+cp -f "$root/dist/libtacky_webrtc-win.dll" "$stage/libtacky_webrtc.dll"
+res=$(cd "$stage" && for f in *.dll; do printf '"%s/%s":"%s",' "$stage" "$f" "$f"; done)
+res="{${res%,}}"
+
+# The NSIS target alone, over tauri.conf.json's app/dmg (a JSON merge patch
+# replaces the array), and the staged resources.
+echo "==> the shell and the installer (cargo tauri build --target $triple)"
+cd "$app/src-tauri"
+cargo tauri build --ci --target $triple --features desktop \
+    --config '{"bundle":{"targets":["nsis"],"resources":'"$res"'}}' -- --locked
+
+version=$(node -p "require('$app/src-tauri/tauri.conf.json').version")
+built=$(ls "$CARGO_TARGET_DIR/$triple/release/bundle/nsis/"*"_${version}_x64-setup.exe")
+out=$app/dist/another-im-tauri-$version-x86_64-setup.exe
+mkdir -p "$app/dist"
+cp -f "$built" "$out"
+echo "==> $out"
+ls -l "$out"
+sha256sum "$out"

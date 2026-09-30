@@ -254,6 +254,36 @@ build makes them; nothing tracked in the nested checkout changes.
 `WEBRTC_LIBCXX_SEED` works here as above. `make bundle-android` is `make apk`
 in the same image, and `make docker-shell PROFILE=android` a shell in it.
 
+The Windows installer builds here too, in a third image:
+
+```sh
+make docker-windows     # the backend for MinGW, its webrtc DLL, the installer, the wine smoke
+```
+
+`docker/run.sh windows` builds `anotherim-web-build:windows` from
+`docker/windows.Dockerfile` *on top of* the backend's own
+`tacky/docker/windows.Dockerfile` (tagged here `windows-base`: Rocky 9 from a
+vault snapshot, Fedora's MinGW-w64, a native Tcl 9, xwin, Rust 1.98.1 with
+the `x86_64-pc-windows-gnu` std), adding node, NSIS 3.11, the tauri CLI 2.9.1
+and wine -- one image, so the shell and the archive it links share one Rust
+and one MinGW. `docker/in-image-windows.sh` then runs, with every tree under
+`build/backend/windows` and `build/windows`:
+
+| Step | Target | Output |
+|---|---|---|
+| the backend for Windows | `make libtacky-win` (`tacky/platforms/windows.mk`) | `build/backend/root/dist/libtacky-win.a` |
+| its libwebrtc media backend | `make webrtc-win` (`tacky/platforms/webrtc.mk win-dll`; the MSVC CRT from xwin, Microsoft's licence) | `build/backend/root/dist/libtacky_webrtc-win.dll` |
+| the installer | `make windows-setup` (`docker/tauri-windows.sh`: the UI, `cargo tauri build --target x86_64-pc-windows-gnu`, NSIS) | `dist/another-im-tauri-<version>-x86_64-setup.exe` |
+| the smoke run | `make windows-smoke` (`docker/smoke-windows.sh`) | the installer's files checked, the embed test run against `libtacky-win.a` under wine, `anotherim.exe` started under wine on Xvfb |
+
+The installer carries `anotherim.exe`, `WebView2Loader.dll`, the MinGW runtime
+(`libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`) and
+`libtacky_webrtc.dll`; the WebView2 runtime itself is fetched by the installer
+when the machine lacks it. `ANOTHER_IM_WIN_SMOKE=0` skips the smoke run. With
+a `../libtacky` beside this checkout (or `TACKY_ROOT`), that checkout is
+mounted instead of building the nested one, and its own `make docker-windows`
+must have left `dist/libtacky-win.a` and `dist/libtacky_webrtc-win.dll`.
+
 For UI work alone, with node on the machine:
 
 ```sh
@@ -721,11 +751,12 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
 | Android apk | `make docker-android` (or `make bundle-android`: `make apk` in this clone's android image) → `dist/`; see "Building from a clean clone" |
 | Linux Flatpak | from the workspace: `make docker-flatpak FLATPAK_TARGETS=tauri`; the manifest and its helpers are in `flatpak/` |
 | macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
-| Windows | `make bundle-windows` on Windows, with Rust's `x86_64-pc-windows-gnu` and `another-tacky/dist/libtacky-win.a` from `make docker-windows` |
+| Windows installer | `make docker-windows` (or `make bundle-windows`: `make windows-setup` in this clone's windows image, without the smoke run) → `dist/another-im-tauri-<version>-x86_64-setup.exe`; see "Building from a clean clone" |
 
 DEPLOY.md's "The Tauri desktop shell" section has the details and the state of
-each: the two Linux bundles have been built and the AppImage smoke-tested;
-neither the macOS nor the Windows bundle has been built yet.
+each: the two Linux bundles have been built and the AppImage smoke-tested; the
+Windows installer is cross-built and smoke-run under wine (never yet on a
+Windows machine); the macOS bundle has not been built yet.
 
 ## Licence
 

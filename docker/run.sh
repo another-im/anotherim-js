@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Run a command inside one of this client's build images.
 #
-#   docker/run.sh [web|android] <command...>   # e.g. docker/run.sh make test-ui
+#   docker/run.sh [web|android|windows] <command...>   # e.g. docker/run.sh make test-ui
 #   make docker-build                   # docker/run.sh docker/in-image.sh
 #   make docker-android                 # docker/run.sh android docker/in-image-android.sh
-#   make docker-shell                   # docker/run.sh bash (PROFILE=android for that one)
+#   make docker-windows                 # docker/run.sh windows docker/in-image-windows.sh
+#   make docker-shell                   # docker/run.sh bash (PROFILE=android|windows likewise)
 #
-# Two profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
-# the backend, the browser client and the AppImage) and `android`
+# Three profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
+# the backend, the browser client and the AppImage), `android`
 # (docker/android.Dockerfile, derived from the web image: the NDK, the SDK,
-# a JDK and Rust's Android targets, for the apk). The first argument names
-# the profile when it is one of the two. Each image is built as
-# anotherim-web-build:<profile> and labelled with its Dockerfile's checksum
-# (the android one with both, since it is built FROM the web one), so it is
+# a JDK and Rust's Android targets, for the apk) and `windows`
+# (docker/windows.Dockerfile, derived from the backend's own
+# docker/windows.Dockerfile, built here first as windows-base: MinGW-w64,
+# Rust's windows-gnu std, node, makensis and the tauri CLI, for the
+# installer). The first argument names the profile when it is one of the
+# three. Each image is built as anotherim-web-build:<profile> and labelled
+# with its Dockerfile's checksum (a derived one with both), so it is
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
 # tree on the machine and a different Dockerfile behind one of them rebuilds
@@ -25,6 +29,10 @@
 # git inside the container then cannot see it, which is why the host's commit
 # time is handed in as SOURCE_DATE_EPOCH, and why the submodules are
 # initialised on this side, `make tacky-media`, before the container runs.)
+# ANOTHER_IM_TACKY=<dir> names a backend checkout outside this one instead --
+# a sibling ../libtacky, as the Makefile's Windows targets pass it -- which
+# is mounted at /libtacky with TACKY_ROOT=/libtacky, the nested tacky/ then
+# neither needed nor read.
 #
 # The container runs as the invoking user (podman rootless: keep-id), with
 # HOME=/tmp and the caches under build/ -- cargo's registry, npm's, ccache --
@@ -40,14 +48,21 @@ checkout=$(cd "$here/.." && pwd)
 
 profile=web
 case ${1-} in
-    web|android) profile=$1; shift ;;
+    web|android|windows) profile=$1; shift ;;
 esac
 if [ "$#" -lt 1 ]; then
-    echo "usage: docker/run.sh [web|android] <command...>" >&2
+    echo "usage: docker/run.sh [web|android|windows] <command...>" >&2
     exit 2
 fi
 
-if [ ! -e "$checkout/tacky/embed/tacky.h" ]; then
+tacky=$checkout/tacky
+tacky_args=()
+if [ -n "${ANOTHER_IM_TACKY-}" ]; then
+    tacky=$(cd "$ANOTHER_IM_TACKY" && pwd)
+    tacky_args=(-v "$tacky:/libtacky" -e TACKY_ROOT=/libtacky)
+fi
+if [ ! -e "$tacky/embed/tacky.h" ]; then
+    [ -n "${ANOTHER_IM_TACKY-}" ] && { echo "docker/run.sh: $tacky is not a backend checkout" >&2; exit 1; }
     echo "docker/run.sh: the backend is not checked out at $checkout/tacky" >&2
     echo "    git -C $checkout submodule update --init --recursive" >&2
     exit 1
@@ -66,19 +81,30 @@ fi
 
 # ensure_image <profile> <checksum> [build args...]: build anotherim-web-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
+# DOCKERFILE=<path> builds from another file (the windows base: the backend's).
 ensure_image() {
     local p=$1 sum=$2; shift 2
-    local img=anotherim-web-build:$p have
+    local img=anotherim-web-build:$p have file=${DOCKERFILE:-$here/$p.Dockerfile}
     have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
         DOCKER_BUILDKIT=1 $engine build -t "$img" "$@" \
-            --label "another_im_web.dockerfile=$sum" -f "$here/$p.Dockerfile" "$here" >&2
+            --label "another_im_web.dockerfile=$sum" -f "$file" "$(dirname "$file")" >&2
     fi
 }
-web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
-ensure_image web "$web_sum"
-image=anotherim-web-build:web
+if [ "$profile" = windows ]; then
+    base_file=$tacky/docker/windows.Dockerfile
+    [ -f "$base_file" ] || { echo "docker/run.sh: $base_file is missing (the backend is older than its Windows image)" >&2; exit 1; }
+    base_sum=$(sha256sum "$base_file" | cut -d' ' -f1)
+    DOCKERFILE=$base_file ensure_image windows-base "$base_sum"
+    windows_sum=$(cat "$base_file" "$here/windows.Dockerfile" | sha256sum | cut -d' ' -f1)
+    ensure_image windows "$windows_sum" --build-arg BASE=anotherim-web-build:windows-base
+    image=anotherim-web-build:windows
+else
+    web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
+    ensure_image web "$web_sum"
+    image=anotherim-web-build:web
+fi
 if [ "$profile" = android ]; then
     android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
     ensure_image android "$android_sum" --build-arg BASE=anotherim-web-build:web
@@ -91,7 +117,7 @@ export SOURCE_DATE_EPOCH
 env_args=()
 for name in $(compgen -e); do
     case $name in
-        ANOTHER_IM_RUN_MOUNTS|ANOTHER_IM_RUN_ARGS) ;;
+        ANOTHER_IM_RUN_MOUNTS|ANOTHER_IM_RUN_ARGS|ANOTHER_IM_TACKY) ;;
         SOURCE_DATE_EPOCH|JOBS|WEBRTC_*|ANOTHER_QT_*|ANOTHER_IM_*) env_args+=(-e "$name") ;;
     esac
 done
@@ -120,6 +146,7 @@ exec $engine run --rm --init "${tty_flags[@]}" \
     -e npm_config_cache=/src/build/.npm \
     -e GRADLE_USER_HOME=/src/build/.gradle \
     "${env_args[@]}" \
+    ${tacky_args[@]+"${tacky_args[@]}"} \
     ${run_args[@]+"${run_args[@]}"} \
     -v "$checkout:/src" \
     ${mount_args[@]+"${mount_args[@]}"} \

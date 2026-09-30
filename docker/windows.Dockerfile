@@ -1,0 +1,104 @@
+# This client's Windows image: the Tauri shell cross-built for Windows x64
+# (Rust's x86_64-pc-windows-gnu, the ABI of the backend's MinGW archive) and
+# bundled as an NSIS installer, `make docker-windows`. Driven by
+# docker/run.sh windows, which builds it as anotherim-web-build:windows.
+#
+# FROM the backend's own Windows image, libtacky's docker/windows.Dockerfile
+# (tacky/docker/, or the sibling ../libtacky's), which docker/run.sh builds
+# first as anotherim-web-build:windows-base: Rocky 9 from the vault snapshot,
+# Fedora's mingw64 toolchain, a native Tcl 9, xwin, and one pinned Rust with
+# the windows-gnu std. The shell must be linked by the same Rust that built
+# the archive's tacky-core (two stds in one link fail on a duplicate
+# rust_eh_personality) and ship the libstdc++/libgcc/winpthread DLLs of the
+# MinGW the archive was compiled with; deriving from that image is what
+# makes both true by construction.
+#
+# What this layer adds, everything pinned by version and sha256:
+#
+#   node, npm        the UI (vite, tsc), from nodejs.org's release tarball:
+#                    EL9's module streams are not in the vault snapshot's
+#                    pinned form, the tarball is
+#   makensis         NSIS 3.11, which the tauri CLI runs from PATH to build
+#                    the installer on a Linux host. Not packaged for EL9
+#                    (neither is scons), so the compiler is built from the
+#                    source tarball and the stubs and plugins it prepends are
+#                    the official zip's prebuilt Windows binaries
+#   nsis_tauri_utils the NSIS plugin tauri's installer template calls, which
+#                    the bundler would otherwise download at packaging time
+#                    (tauri-bundler 2.7.1 pins v0.5.1 by SHA-1; staged here
+#                    and copied into its tools cache by docker/tauri-windows.sh)
+#   tauri-cli        2.9.1, `cargo install --locked --version`, the same pin as
+#                    docker/web.Dockerfile
+#   wine, Xvfb, 7z   the smoke run only (docker/smoke-windows.sh): unpack the
+#                    installer and start its exe for a few seconds, headless.
+#                    From EPEL, the one floating repo; none of them reaches
+#                    the installer
+ARG BASE=anotherim-web-build:windows-base
+FROM ${BASE}
+
+ARG NODE_VERSION=22.23.3
+ARG NODE_SHA256=df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de
+RUN curl -fsSL -o /tmp/node.tar.xz \
+        https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz \
+    && printf '%s  %s\n' "${NODE_SHA256}" /tmp/node.tar.xz | sha256sum -c - \
+    && mkdir -p /opt/node \
+    && tar xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 \
+    && rm -f /tmp/node.tar.xz \
+    && /opt/node/bin/node --version
+ENV PATH=/opt/node/bin:$PATH
+
+# NSIS as common.Dockerfile in the workspace builds it: scons from pip (a
+# venv, versioned), makensis with SKIPSTUBS/SKIPPLUGINS, the data from the
+# official zip under /usr/local/share/nsis. The tauri CLI removes NSISDIR
+# from makensis's environment, and this makensis then looks for its data
+# beside its own directory; docker/tauri-windows.sh puts a wrapper first on
+# PATH that names the directory again.
+ARG SCONS_VERSION=4.9.1
+ARG NSIS_VERSION=3.11
+ARG NSIS_SRC_SHA256=19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b
+ARG NSIS_BIN_SHA256=c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1
+RUN python3 -m venv /opt/scons \
+    && /opt/scons/bin/pip install --no-cache-dir scons==${SCONS_VERSION} \
+    && base=https://downloads.sourceforge.net/project/nsis/NSIS%203/${NSIS_VERSION} \
+    && curl -fsSL -o /tmp/nsis-src.tar.bz2 "$base/nsis-${NSIS_VERSION}-src.tar.bz2" \
+    && curl -fsSL -o /tmp/nsis-bin.zip "$base/nsis-${NSIS_VERSION}.zip" \
+    && printf '%s  %s\n%s  %s\n' \
+        "${NSIS_SRC_SHA256}" /tmp/nsis-src.tar.bz2 \
+        "${NSIS_BIN_SHA256}" /tmp/nsis-bin.zip | sha256sum -c - \
+    && tar xjf /tmp/nsis-src.tar.bz2 -C /tmp \
+    && cd /tmp/nsis-${NSIS_VERSION}-src \
+    && /opt/scons/bin/scons -j"$(nproc)" \
+        VERSION=${NSIS_VERSION} \
+        SKIPSTUBS=all SKIPPLUGINS=all SKIPUTILS=all SKIPMISC=all \
+        NSIS_CONFIG_CONST_DATA_PATH=no PREFIX=/usr/local install-compiler \
+    && mkdir -p /usr/local/bin /usr/local/share/nsis \
+    && mv /usr/local/makensis /usr/local/bin/makensis \
+    && unzip -q /tmp/nsis-bin.zip -d /tmp/nsis-bin \
+    && cp -r /tmp/nsis-bin/nsis-${NSIS_VERSION}/. /usr/local/share/nsis/ \
+    && rm -rf /tmp/nsis-src.tar.bz2 /tmp/nsis-bin.zip /tmp/nsis-bin \
+        /tmp/nsis-${NSIS_VERSION}-src /opt/scons \
+    && NSISDIR=/usr/local/share/nsis makensis -VERSION
+ENV NSISDIR=/usr/local/share/nsis
+
+ARG NSIS_TAURI_UTILS_VERSION=0.5.1
+ARG NSIS_TAURI_UTILS_SHA256=3697d11bdbe1e34daa26b1e89d84276d9ff28148906943d0fe888354c3b13620
+RUN mkdir -p /opt/tauri-nsis \
+    && curl -fsSL -o /opt/tauri-nsis/nsis_tauri_utils.dll \
+        https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v${NSIS_TAURI_UTILS_VERSION}/nsis_tauri_utils.dll \
+    && printf '%s  %s\n' "${NSIS_TAURI_UTILS_SHA256}" /opt/tauri-nsis/nsis_tauri_utils.dll | sha256sum -c - \
+    && chmod -R a+rX /opt/tauri-nsis
+
+# The tauri CLI into the image's CARGO_HOME (world-readable, on PATH);
+# docker/run.sh points CARGO_HOME under build/ at run time.
+ARG TAURI_CLI_VERSION=2.9.1
+RUN CARGO_HOME=/opt/cargo cargo install --locked tauri-cli --version ${TAURI_CLI_VERSION} \
+    && rm -rf /opt/cargo/registry /opt/cargo/git \
+    && chmod -R a+rX /opt/cargo \
+    && cargo tauri --version
+
+RUN dnf -y --disablerepo='*' --enablerepo='vault-*' --enablerepo=epel install \
+        wine xorg-x11-server-Xvfb xorg-x11-xauth p7zip p7zip-plugins \
+    && dnf clean all
+ENV WINEDEBUG=-all
+
+WORKDIR /src
