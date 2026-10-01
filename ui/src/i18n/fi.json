@@ -216,6 +216,7 @@
     "Could not remove the picture": "Kuvaa ei voitu poistaa",
     "Could not save": "Tallennus ei onnistunut",
     "Could not save the file.": "Tiedostoa ei voitu tallentaa.",
+    "Could not share the file.": "Tiedostoa ei voitu jakaa.",
     "Could not sign in with the code: {reason}": "Koodilla ei voitu kirjautua: {reason}",
     "Could not start a secret chat: {error}": "Salaista keskustelua ei voitu aloittaa: {error}",
     "Couldn't list rooms.": "Huoneita ei voitu luetella.",
@@ -575,6 +576,7 @@
     "Open chat": "Avaa keskustelu",
     "Open the sign-in page again": "Avaa kirjautumissivu uudelleen",
     "Open thread": "Avaa ketju",
+    "Open with": "Avaa sovelluksella",
     "Opening your message store…": "Avataan viestivarastoasi…",
     "Optional, for a browser: the account keeps it.": "Valinnainen, selainta varten: tili säilyttää sen.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Valinnainen. Jätä tyhjäksi, niin palvelin etsitään nimen perusteella; WebSocket-URL ohittaa isännän.",
@@ -711,6 +713,7 @@
     "Save": "Tallenna",
     "Saved": "Tallennettu",
     "Saved messages": "Tallennetut viestit",
+    "Saved to Downloads": "Tallennettu Lataukset-kansioon",
     "Saved to your downloads.": "Tallennettu latauksiisi.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Tallennettu latauksiisi. Tämän tyyppisiä tiedostoja ei avata sovelluksesta.",
     "Saved to {path}.": "Tallennettu polkuun {path}.",
@@ -768,6 +771,8 @@
     "Setting up your account…": "Tiliä luodaan…",
     "Setting up…": "Valmistellaan…",
     "Settings": "Asetukset",
+    "Share": "Jaa",
+    "Share ({what})": "Jaa ({what})",
     "Share log": "Jaa loki",
     "Shared secret": "Jaettu salaisuus",
     "Show": "Näytä",
@@ -1153,5 +1158,7 @@
     "Audio": "Ääni",
     "Exit full screen": "Poistu koko näytöstä",
     "Full screen": "Koko näyttö",
-    "This file cannot be shown here.": "Tätä tiedostoa ei voi näyttää täällä."
+    "This file cannot be shown here.": "Tätä tiedostoa ei voi näyttää täällä.",
+    "This file is too large to save from here.": "Tiedosto on liian suuri tallennettavaksi täältä.",
+    "This file is too large to share from here.": "Tiedosto on liian suuri jaettavaksi täältä."
 }

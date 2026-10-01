@@ -216,6 +216,7 @@
     "Could not remove the picture": "Pilti ei õnnestunud eemaldada",
     "Could not save": "Salvestamine ei õnnestunud",
     "Could not save the file.": "Faili ei õnnestunud salvestada.",
+    "Could not share the file.": "Faili ei õnnestunud jagada.",
     "Could not sign in with the code: {reason}": "Koodiga sisselogimine nurjus: {reason}",
     "Could not start a secret chat: {error}": "Salajast vestlust ei õnnestunud alustada: {error}",
     "Couldn't list rooms.": "Ruume ei õnnestunud loetleda.",
@@ -575,6 +576,7 @@
     "Open chat": "Ava vestlus",
     "Open the sign-in page again": "Ava sisselogimisleht uuesti",
     "Open thread": "Ava lõim",
+    "Open with": "Ava rakendusega",
     "Opening your message store…": "Sõnumihoidla avamine…",
     "Optional, for a browser: the account keeps it.": "Valikuline, brauseri jaoks: konto jätab selle meelde.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Valikuline. Jäta tühjaks, et server leitaks nime järgi; WebSocketi URL on hosti ees.",
@@ -711,6 +713,7 @@
     "Save": "Salvesta",
     "Saved": "Salvestatud",
     "Saved messages": "Salvestatud sõnumid",
+    "Saved to Downloads": "Salvestatud kausta Allalaadimised",
     "Saved to your downloads.": "Salvestatud teie allalaadimiste kausta.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Salvestatud teie allalaadimiste kausta. Sellist tüüpi faile rakendusest ei avata.",
     "Saved to {path}.": "Salvestatud asukohta {path}.",
@@ -768,6 +771,8 @@
     "Setting up your account…": "Konto seadistamine…",
     "Setting up…": "Seadistamine…",
     "Settings": "Seaded",
+    "Share": "Jaga",
+    "Share ({what})": "Jaga ({what})",
     "Share log": "Jaga logi",
     "Shared secret": "Jagatud saladus",
     "Show": "Näita",
@@ -1153,5 +1158,7 @@
     "Audio": "Heli",
     "Exit full screen": "Välju täisekraanist",
     "Full screen": "Täisekraan",
-    "This file cannot be shown here.": "Seda faili ei saa siin näidata."
+    "This file cannot be shown here.": "Seda faili ei saa siin näidata.",
+    "This file is too large to save from here.": "See fail on siit salvestamiseks liiga suur.",
+    "This file is too large to share from here.": "See fail on siit jagamiseks liiga suur."
 }

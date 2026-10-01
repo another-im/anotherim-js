@@ -7,6 +7,7 @@ import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
+import { saveAttachment, shareAttachment } from './file-actions.js';
 import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
@@ -645,13 +646,18 @@ export class AimMediaViewer extends LitElement {
     // -- the host's doors -----------------------------------------------
 
     /**
-     * Save: the desktop shell's file save, a browser's download. Not in the
-     * Android app, whose shell has no door for a file to leave by -- its
-     * `file_save` writes into the app's private storage, where the reader
-     * would never find it.
+     * Save: the desktop shell's file save, a browser's download, the Android
+     * app's public Downloads folder (state/android-files.ts). Not in an
+     * Android shell without that bridge, whose `file_save` writes into the
+     * app's private storage, where the reader would never find it.
      */
     get #canSave(): boolean {
-        return !androidShell();
+        return !androidShell() || this.store.canShareFiles;
+    }
+
+    /** Share: the Android app's share sheet, as a mail app offers beside Save. */
+    get #canShare(): boolean {
+        return this.store.canShareFiles === true;
     }
 
     /**
@@ -672,13 +678,12 @@ export class AimMediaViewer extends LitElement {
         }
     }
 
-    async #save(item: ViewerItem) {
-        try {
-            await this.store.saveAttachment(item.url, item.name || t('file'));
-            this.store.ui.toast(t('Saved'));
-        } catch {
-            this.store.ui.toast(t('Could not save the file.'), 5000);
-        }
+    #save(item: ViewerItem) {
+        return saveAttachment(this.store, item);
+    }
+
+    #share(item: ViewerItem) {
+        return shareAttachment(this.store, item);
     }
 
     // -- drawing ---------------------------------------------------------
@@ -698,6 +703,11 @@ export class AimMediaViewer extends LitElement {
                       >
                           ${icon(this.fullscreen ? 'fullscreenExit' : 'fullscreen', 18)}
                           <span class="sr-only">${this.fullscreen ? t('Exit full screen') : t('Full screen')}</span>
+                      </button>`
+                    : nothing}
+                ${item && this.#canShare
+                    ? html`<button class="tool share" title=${t('Share')} @click=${() => void this.#share(item)}>
+                          ${icon('share', 18)}<span class="sr-only">${t('Share')}</span>
                       </button>`
                     : nothing}
                 ${item && this.#canSave
@@ -742,6 +752,7 @@ export class AimMediaViewer extends LitElement {
                 ${icon('attachFile', 40)}
                 <span>${t('This file cannot be shown here.')}</span>
                 ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
+                ${this.#canShare ? html`<button class="btn share" @click=${() => void this.#share(item)}>${t('Share')}</button>` : nothing}
             </div>`;
         }
         if (failed === 'fetch') {

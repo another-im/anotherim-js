@@ -1,0 +1,181 @@
+package im.another.desktop
+
+import java.io.File
+import java.io.IOException
+import java.util.Base64
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class FileHandoutTest {
+  @get:Rule val tmp = TemporaryFolder()
+
+  private fun b64(bytes: ByteArray) = Base64.getEncoder().encodeToString(bytes)
+
+  // -- names ----------------------------------------------------------------
+
+  @Test fun dedupeKeepsAFreeName() {
+    assertEquals("photo.jpg", FileHandout.dedupe("photo.jpg") { false })
+  }
+
+  @Test fun dedupeNumbersBeforeTheExtensionAsAMailAppDoes() {
+    val taken = setOf("photo.jpg", "photo (1).jpg", "photo (2).jpg")
+    assertEquals("photo (3).jpg", FileHandout.dedupe("photo.jpg") { it in taken })
+    assertEquals("notes (1)", FileHandout.dedupe("notes") { it == "notes" })
+    assertEquals("clip.tar (1).gz", FileHandout.dedupe("clip.tar.gz") { it == "clip.tar.gz" })
+  }
+
+  @Test fun dedupeTreatsALeadingDotAsPartOfTheStem() {
+    assertEquals(".profile (1)", FileHandout.dedupe(".profile") { it == ".profile" })
+  }
+
+  @Test fun cleanNameTakesTheLastSegmentAndDropsWhatAVolumeRefuses() {
+    assertEquals("passwd", FileHandout.cleanName("../../etc/passwd"))
+    assertEquals("evil.exe", FileHandout.cleanName("C:\\x\\evil.exe"))
+    assertEquals("ab.txt", FileHandout.cleanName("a\u0000<b>.txt"))
+    assertEquals("hidden", FileHandout.cleanName("...hidden"))
+    assertEquals("file", FileHandout.cleanName(""))
+    assertEquals("file", FileHandout.cleanName("  ..  "))
+    assertEquals("file", FileHandout.cleanName("dir/"))
+    assertEquals("Фото 1.jpg", FileHandout.cleanName("Фото 1.jpg"))
+  }
+
+  @Test fun cleanNameShortensALongNameKeepingTheExtension() {
+    val n = FileHandout.cleanName("x".repeat(300) + ".mp4")
+    assertEquals(120, n.length)
+    assertTrue(n.endsWith("x.mp4"))
+  }
+
+  @Test fun cleanMimeKeepsATypeAndRefusesTheRest() {
+    assertEquals("video/mp4", FileHandout.cleanMime("Video/MP4; codecs=avc1"))
+    assertEquals("application/octet-stream", FileHandout.cleanMime(""))
+    assertEquals("application/octet-stream", FileHandout.cleanMime("text"))
+    assertEquals("application/octet-stream", FileHandout.cleanMime("a/b\nc"))
+  }
+
+  @Test fun aPackageIsKnownByTypeOrName() {
+    assertTrue(FileHandout.isPackage("x.bin", "application/vnd.android.package-archive"))
+    assertTrue(FileHandout.isPackage("Game.APK", "application/octet-stream"))
+    assertFalse(FileHandout.isPackage("clip.mp4", "video/mp4"))
+  }
+
+  // -- staging --------------------------------------------------------------
+
+  @Test fun piecesAddUpToTheFileUnderStaging() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    val id = h.begin("clip.mp4", "video/mp4")
+    h.append(id, b64(byteArrayOf(1, 2, 3, 4)))
+    h.append(id, b64(byteArrayOf(5)))
+    h.append(id, "")
+    val s = h.take(id)
+    assertEquals("clip.mp4", s.name)
+    assertEquals("video/mp4", s.mime)
+    assertEquals(5L, s.size)
+    assertEquals(File(cache, "staging"), s.file.parentFile)
+    assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), s.file.readBytes())
+  }
+
+  @Test fun pastTheCapTheFileGoesAndTheIdIsForgotten() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache, maxBytes = 4)
+    val id = h.begin("big.bin", "")
+    h.append(id, b64(byteArrayOf(1, 2, 3)))
+    try {
+      h.append(id, b64(byteArrayOf(4, 5)))
+      fail("over the cap")
+    } catch (e: FileHandout.TooLarge) {
+      assertEquals(4L, e.cap)
+    }
+    assertEquals(0, File(cache, "staging").listFiles()!!.size)
+    try {
+      h.take(id)
+      fail("taken after the cap")
+    } catch (_: IOException) {
+    }
+  }
+
+  @Test fun badBase64DropsTheFile() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    val id = h.begin("a", "")
+    try {
+      h.append(id, "*not base64*")
+      fail("accepted")
+    } catch (e: IOException) {
+      assertFalse(e is FileHandout.TooLarge)
+    }
+    assertEquals(0, File(cache, "staging").listFiles()!!.size)
+  }
+
+  @Test fun anUnknownIdIsAnError() {
+    val h = FileHandout(tmp.newFolder("cache"))
+    try {
+      h.append("nope", b64(byteArrayOf(1)))
+      fail("accepted")
+    } catch (_: IOException) {
+    }
+    h.abort("nope")
+  }
+
+  @Test fun abortRemovesThePart() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    val id = h.begin("a", "")
+    h.append(id, b64(byteArrayOf(9)))
+    h.abort(id)
+    assertEquals(0, File(cache, "staging").listFiles()!!.size)
+  }
+
+  @Test fun aNewHandOutClearsPartsADeadProcessLeftAndKeepsOpenOnes() {
+    val cache = tmp.newFolder("cache")
+    val stale = File(cache, "staging").apply { mkdirs() }.resolve("old.part").apply { writeText("x") }
+    val h = FileHandout(cache)
+    val first = h.begin("a", "")
+    h.append(first, b64(byteArrayOf(1)))
+    assertFalse(stale.exists())
+    h.begin("b", "")
+    assertArrayEquals(byteArrayOf(1), h.take(first).file.readBytes())
+  }
+
+  // -- the share cache ------------------------------------------------------
+
+  @Test fun aShareMovesTheFileUnderSharedByItsName() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    val id = h.begin("../clip.mp4", "video/mp4")
+    h.append(id, b64(byteArrayOf(7, 7)))
+    val s = h.take(id)
+    val f = h.toShared(s)
+    assertEquals(File(cache, "shared/clip.mp4"), f)
+    assertArrayEquals(byteArrayOf(7, 7), f.readBytes())
+    assertFalse(s.file.exists())
+  }
+
+  @Test fun theNextShareRemovesWhatTheLastOneLeftAndNothingOutside() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    fun share(name: String): File {
+      val id = h.begin(name, "")
+      h.append(id, b64(name.toByteArray()))
+      return h.toShared(h.take(id))
+    }
+    val first = share("one.jpg")
+    val leftover = File(cache, "shared/sub").apply { mkdirs() }.resolve("x").apply { writeText("x") }
+    val beside = File(cache, "logs/another-im-log-1.txt").apply { parentFile.mkdirs(); writeText("log") }
+    val second = share("one.jpg")
+    assertTrue(second.exists())
+    assertEquals("one.jpg", second.readText())
+    assertFalse(leftover.exists())
+    val third = share("two.png")
+    assertFalse(first.exists())
+    assertTrue(third.exists())
+    assertEquals(listOf("two.png"), File(cache, "shared").list()!!.toList())
+    assertTrue(beside.exists())
+  }
+}

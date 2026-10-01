@@ -33,6 +33,16 @@ export interface AndroidShell {
      * Optional: a shell older than the page has none.
      */
     openLog?(text: string, shareTitle: string): string;
+    // -- Save and Share (state/android-files.ts, FileHandout.kt) --
+    // A file handed out of the app in base64 pieces, then put in Downloads
+    // or offered to another app. Optional, as openLog; `androidFiles()` is
+    // null unless all six are there.
+    fileBegin?(name: string, mime: string): string;
+    fileAppend?(id: string, base64: string): string;
+    fileAbort?(id: string): void;
+    saveFile?(id: string, notice: string): string;
+    shareFile?(id: string, title: string): string;
+    openFile?(id: string, title: string): string;
     // -- calls (state/native-calls.ts, docs/android-calls.md) --
     // The call's life reaches the shell from the backend itself, so the page
     // says only what the backend does not. Optional: a shell older than the

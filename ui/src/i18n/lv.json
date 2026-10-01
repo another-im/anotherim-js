@@ -216,6 +216,7 @@
     "Could not remove the picture": "Neizdevās noņemt attēlu",
     "Could not save": "Neizdevās saglabāt",
     "Could not save the file.": "Neizdevās saglabāt failu.",
+    "Could not share the file.": "Neizdevās kopīgot failu.",
     "Could not sign in with the code: {reason}": "Neizdevās pierakstīties ar kodu: {reason}",
     "Could not start a secret chat: {error}": "Neizdevās sākt slepenu tērzēšanu: {error}",
     "Couldn't list rooms.": "Neizdevās iegūt istabu sarakstu.",
@@ -576,6 +577,7 @@
     "Open chat": "Atvērt tērzēšanu",
     "Open the sign-in page again": "Vēlreiz atvērt pierakstīšanās lapu",
     "Open thread": "Atvērt pavedienu",
+    "Open with": "Atvērt ar",
     "Opening your message store…": "Atver jūsu ziņu krātuvi…",
     "Optional, for a browser: the account keeps it.": "Neobligāti, pārlūkam: konts to saglabā.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Neobligāti. Atstājiet tukšu, lai serveri atrastu pēc nosaukuma; WebSocket URL ir pārāks par resursdatoru.",
@@ -714,6 +716,7 @@
     "Save": "Saglabāt",
     "Saved": "Saglabāts",
     "Saved messages": "Saglabātās ziņas",
+    "Saved to Downloads": "Saglabāts mapē Lejupielādes",
     "Saved to your downloads.": "Saglabāts jūsu lejupielādēs.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Saglabāts jūsu lejupielādēs. Šāda veida faili no lietotnes netiek atvērti.",
     "Saved to {path}.": "Saglabāts: {path}.",
@@ -772,6 +775,8 @@
     "Setting up your account…": "Iestata jūsu kontu…",
     "Setting up…": "Iestata…",
     "Settings": "Iestatījumi",
+    "Share": "Kopīgot",
+    "Share ({what})": "Kopīgot ({what})",
     "Share log": "Kopīgot žurnālu",
     "Shared secret": "Kopīgs noslēpums",
     "Show": "Rādīt",
@@ -1168,5 +1173,7 @@
     "Audio": "Audio",
     "Exit full screen": "Iziet no pilnekrāna",
     "Full screen": "Pilnekrāns",
-    "This file cannot be shown here.": "Šo failu šeit nevar parādīt."
+    "This file cannot be shown here.": "Šo failu šeit nevar parādīt.",
+    "This file is too large to save from here.": "Šis fails ir pārāk liels, lai to saglabātu no šejienes.",
+    "This file is too large to share from here.": "Šis fails ir pārāk liels, lai to kopīgotu no šejienes."
 }

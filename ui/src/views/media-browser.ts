@@ -21,6 +21,7 @@ import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
+import { saveAttachment } from './file-actions.js';
 import './sheet.js';
 import './voice-note.js';
 import { openMediaViewer, viewerItem } from './media-viewer.js';
@@ -495,12 +496,7 @@ export class AimMediaBrowser extends LitElement {
     async #save(item: MediaItem) {
         const a = item.attachment;
         if (!a) return;
-        try {
-            await this.store.saveAttachment(a.url, a.name || t('file'));
-            this.store.ui.toast(t('Saved'));
-        } catch {
-            this.store.ui.toast(t('Could not save the file.'), 5000);
-        }
+        await saveAttachment(this.store, a);
     }
 
     /** Close the browser, open the chat and land on the message, as a search hit does. */

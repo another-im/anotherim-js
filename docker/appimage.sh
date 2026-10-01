@@ -204,6 +204,15 @@ DEPLOY_GTK_VERSION=3 linuxdeploy --appdir "$appdir" \
     --plugin gtk --plugin gstreamer \
     "${exclude[@]}" "${include[@]}"
 
+# The decoders for a phone's video and sound (docker/web.Dockerfile builds
+# gst-libav over a decoders-only FFmpeg into the system's plugin directory,
+# which the gstreamer plugin above copies whole): without them every H.264
+# or AAC clip is "This file cannot be shown here." in the viewer, and that
+# is a silent loss, so it is checked rather than assumed.
+for f in usr/lib/gstreamer-1.0/libgstlibav.so usr/lib/libavcodec.so.61 usr/lib/libavutil.so.59; do
+    [ -f "$appdir/$f" ] || { echo "appimage.sh: $f was not deployed (the H.264/AAC decoders)" >&2; exit 1; }
+done
+
 # WebKitGTK, whole. The library and JavaScriptCore came in with the binary's
 # NEEDED entries above; the helpers it spawns -- the network, web and GPU
 # processes and the injected bundle the web process loads -- are copied

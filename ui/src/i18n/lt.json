@@ -216,6 +216,7 @@
     "Could not remove the picture": "Nepavyko pašalinti nuotraukos",
     "Could not save": "Nepavyko išsaugoti",
     "Could not save the file.": "Nepavyko įrašyti failo.",
+    "Could not share the file.": "Nepavyko pasidalyti failu.",
     "Could not sign in with the code: {reason}": "Nepavyko prisijungti su kodu: {reason}",
     "Could not start a secret chat: {error}": "Nepavyko pradėti slapto pokalbio: {error}",
     "Couldn't list rooms.": "Nepavyko gauti kambarių sąrašo.",
@@ -577,6 +578,7 @@
     "Open chat": "Atverti pokalbį",
     "Open the sign-in page again": "Dar kartą atverti prisijungimo puslapį",
     "Open thread": "Atverti giją",
+    "Open with": "Atverti su",
     "Opening your message store…": "Atveriama jūsų žinučių saugykla…",
     "Optional, for a browser: the account keeps it.": "Neprivaloma, naršyklei: paskyra jį išsaugo.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Neprivaloma. Palikite tuščią, kad serveris būtų rastas pagal pavadinimą; WebSocket URL turi pirmenybę prieš adresą.",
@@ -717,6 +719,7 @@
     "Save": "Įrašyti",
     "Saved": "Įrašyta",
     "Saved messages": "Išsaugotos žinutės",
+    "Saved to Downloads": "Įrašyta į Atsisiuntimus",
     "Saved to your downloads.": "Įrašyta į jūsų atsiuntimus.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Įrašyta į jūsų atsiuntimus. Tokio tipo failai iš programos neatveriami.",
     "Saved to {path}.": "Įrašyta į {path}.",
@@ -776,6 +779,8 @@
     "Setting up your account…": "Ruošiama jūsų paskyra…",
     "Setting up…": "Ruošiama…",
     "Settings": "Nustatymai",
+    "Share": "Bendrinti",
+    "Share ({what})": "Bendrinti ({what})",
     "Share log": "Bendrinti žurnalą",
     "Shared secret": "Bendra paslaptis",
     "Show": "Rodyti",
@@ -1183,5 +1188,7 @@
     "Audio": "Garsas",
     "Exit full screen": "Išeiti iš viso ekrano",
     "Full screen": "Visas ekranas",
-    "This file cannot be shown here.": "Šio failo čia parodyti negalima."
+    "This file cannot be shown here.": "Šio failo čia parodyti negalima.",
+    "This file is too large to save from here.": "Šis failas per didelis, kad jį būtų galima įrašyti iš čia.",
+    "This file is too large to share from here.": "Šis failas per didelis, kad juo būtų galima pasidalyti iš čia."
 }

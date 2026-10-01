@@ -1,0 +1,119 @@
+/**
+ * Save and Share in the Android app (the user: "android save - just as in
+ * email"): an attachment's plain bytes handed to the shell, which puts them
+ * in the public Downloads folder (MediaStore, with a notice that opens the
+ * file) or offers them to another app through the share sheet
+ * (MainActivity's `fileBegin`/`fileAppend`/`saveFile`/`shareFile`,
+ * FileHandout.kt); Open is the same hand-over to whatever views the type.
+ *
+ * The bytes cross the bridge as base64 in pieces of 768 KiB (1 MiB of text),
+ * so no single string the size of a video is built on either side; they are
+ * the page's to give because the page holds them -- an attachment is fetched
+ * into its Cache Storage and an aesgcm:// share decrypted here, so the
+ * backend has no copy to export. Tauri's own `file_put` is no door either:
+ * on Android its IPC is a JSON message, which turns bytes into an array of
+ * numbers.
+ */
+import { toBase64 } from '../protocol/bytes.js';
+import { androidShell, type AndroidShell } from './android-shell.js';
+
+/** The shell's half; each answers `error:<why>` rather than throwing. */
+export interface AndroidFileShell {
+    /** A new hand-out of `name` typed `mime`: its id, or `error:…`. */
+    fileBegin(name: string, mime: string): string;
+    /** One piece of base64: '' or `error:…` (`error:too-large` past the shell's cap). */
+    fileAppend(id: string, base64: string): string;
+    fileAbort(id: string): void;
+    /** Into Downloads, a notice titled `notice` opening it: `saved:<name it got>` or `error:…`. */
+    saveFile(id: string, notice: string): string;
+    /** The share sheet titled `title`: `share` or `error:…`. */
+    shareFile(id: string, title: string): string;
+    /** Whatever views its type (`view`), else the share sheet titled `title` (`share`), or `error:…`. */
+    openFile(id: string, title: string): string;
+}
+
+/**
+ * The most the page hands over: the shell's own bound (FileHandout.MAX_BYTES),
+ * checked here first so a file past it is refused before a byte crosses.
+ */
+export const ANDROID_FILE_CAP = 512 * 1024 * 1024;
+
+/** One piece: a multiple of 3, so each encodes to whole base64 quads (1 MiB of text). */
+export const ANDROID_FILE_PIECE = 768 * 1024;
+
+/** A file past `ANDROID_FILE_CAP`, said as such rather than as a failure. */
+export class FileTooLarge extends Error {
+    constructor() {
+        super('too large');
+        this.name = 'FileTooLarge';
+    }
+}
+
+/** The shell's Save and Share, where it has every method of them; null in a browser, on the desktop, in an older shell. */
+export function androidFiles(shell: AndroidShell | null = androidShell()): AndroidFileShell | null {
+    if (!shell) return null;
+    const has = ['fileBegin', 'fileAppend', 'fileAbort', 'saveFile', 'shareFile', 'openFile'] as const;
+    return has.every((m) => typeof shell[m] === 'function') ? (shell as AndroidFileShell) : null;
+}
+
+function failed(answer: string): Error {
+    return answer === 'error:too-large' ? new FileTooLarge() : new Error(answer.slice('error:'.length) || 'failed');
+}
+
+/** Stage `bytes` in the shell, a piece per turn of the event loop so the page keeps drawing; the id. */
+async function handOut(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array): Promise<string> {
+    if (bytes.byteLength > ANDROID_FILE_CAP) throw new FileTooLarge();
+    const id = shell.fileBegin(name, mime);
+    if (id.startsWith('error:')) throw failed(id);
+    try {
+        for (let at = 0; at < bytes.byteLength; at += ANDROID_FILE_PIECE) {
+            const answer = shell.fileAppend(id, toBase64(bytes.subarray(at, at + ANDROID_FILE_PIECE)));
+            if (answer.startsWith('error:')) throw failed(answer);
+            if (at + ANDROID_FILE_PIECE < bytes.byteLength) await new Promise((r) => setTimeout(r, 0));
+        }
+    } catch (err) {
+        shell.fileAbort(id);
+        throw err;
+    }
+    return id;
+}
+
+/** Into the public Downloads folder; the name it was given there ("photo (1).jpg" beside an earlier one). */
+export async function saveToDownloads(
+    shell: AndroidFileShell,
+    name: string,
+    mime: string,
+    bytes: Uint8Array,
+    notice: string,
+): Promise<string> {
+    const id = await handOut(shell, name, mime, bytes);
+    const answer = shell.saveFile(id, notice);
+    if (!answer.startsWith('saved:')) throw failed(answer);
+    return answer.slice('saved:'.length);
+}
+
+/** Through the share sheet, titled `title`. */
+export async function shareBytes(
+    shell: AndroidFileShell,
+    name: string,
+    mime: string,
+    bytes: Uint8Array,
+    title: string,
+): Promise<void> {
+    const id = await handOut(shell, name, mime, bytes);
+    const answer = shell.shareFile(id, title);
+    if (answer !== 'share') throw failed(answer);
+}
+
+/** Open: to whatever views its type, else the share sheet titled `title`. */
+export async function openBytes(
+    shell: AndroidFileShell,
+    name: string,
+    mime: string,
+    bytes: Uint8Array,
+    title: string,
+): Promise<void> {
+    const id = await handOut(shell, name, mime, bytes);
+    const answer = shell.openFile(id, title);
+    if (answer !== 'view' && answer !== 'share') throw failed(answer);
+}
