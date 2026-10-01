@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
@@ -8,26 +8,33 @@ import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icons.js';
+import { adoptVideo, parkVideo } from './call-media.js';
 import './audio-level-row.js';
 import './avatar.js';
 
 /**
- * The call itself, larger: `CallWindow.qml` as a sheet over the panes.
+ * The call itself: `CallWindow.qml` and `IncomingCallDialog.qml` as one
+ * sheet over the panes, in the frame every other dialog has (`aim-sheet`,
+ * which `views/calls.ts` wraps it in).
  *
  * Who you are talking to, how it is going, the devices, and the way out --
  * with the peer's video where there is some and a mirrored self-view in the
  * corner while the camera is on (mirrored as the Qt window mirrors it: people
  * expect to see themselves as in a mirror, and the peer is sent the true
- * image regardless).
+ * image regardless). A call ringing at us has Answer and Decline here, where
+ * the Qt client opens its own dialog.
  *
  * One difference from the Qt window is on purpose. There the window *is* the
- * call, so Esc and its close button hang up. Here the call lives on in its
- * card whatever this sheet does, so closing the sheet only closes the view;
- * hanging up stays a button. A call that is over is dismissed along with it.
+ * call, so Esc and its close button hang up. Here the call lives on when the
+ * sheet is put aside -- in the strip at the top of the window
+ * (`call-dock.ts`), from which it is restored -- so Esc, the scrim and the
+ * header's button *minimize*, and only the red button ends anything. A call
+ * that is over is dismissed along with its view.
  *
- * This element plays no sound. The card in the chat (or over the panes, for a
- * call elsewhere) holds the one element that does, so that opening this view
- * never plays the peer twice; the videos here are muted.
+ * This element plays no sound and owns no media element. The sinks are made
+ * once per call (`call-media.ts`) and rest in the dock; this view adopts the
+ * two videos into its stage while it is up and parks them again when it
+ * goes, so the same elements keep playing through a minimize and a restore.
  */
 @customElement('aim-call-view')
 export class AimCallView extends LitElement {
@@ -61,6 +68,11 @@ export class AimCallView extends LitElement {
                 background: #000;
             }
 
+            /* The adopted sinks' box: the whole stage, under the avatar's cell. */
+            .sinks {
+                display: contents;
+            }
+
             .remote {
                 display: block;
                 width: 100%;
@@ -84,11 +96,36 @@ export class AimCallView extends LitElement {
                 transform: scaleX(-1);
             }
 
+            .remote[hidden],
+            .self[hidden] {
+                display: none;
+            }
+
+            .stage--video .remote {
+                position: absolute;
+                inset: 0;
+            }
+
+            .lead {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             .peer {
                 display: block;
                 max-width: 100%;
                 font-size: var(--font-size-large);
                 font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .to {
+                display: block;
+                max-width: 100%;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -204,6 +241,10 @@ export class AimCallView extends LitElement {
             .cbtn--negative .disc {
                 background: var(--negative);
             }
+
+            .cbtn--warning .disc {
+                background: var(--warning);
+            }
         `,
     ];
 
@@ -213,8 +254,12 @@ export class AimCallView extends LitElement {
     @state() private call: Call | null = null;
     /** The peer's `callable` as the list has it now; "Call again" hangs on it. */
     @state() private callable = false;
+    /** More than one account: the call says which it is for, as the Qt dialog does. */
+    @state() private several = false;
     @state() private devices!: DevicesState;
     @state() private tick = 0;
+
+    @query('.sinks') private sinks?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
     #timer: ReturnType<typeof setInterval> | undefined;
@@ -237,40 +282,61 @@ export class AimCallView extends LitElement {
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
         clearInterval(this.#timer);
+        // Minimized, or over: the videos go back to the dock's host, still
+        // playing, for the next view of this call to adopt.
+        parkVideo(this.sid);
     }
 
     override updated() {
-        // The row went (dismissed, here or on the card): nothing is left to
+        // The row went (dismissed, here or on the strip): nothing is left to
         // show, so the sheet goes too, as AppWindows destroys the window.
         if (this.call) this.#seen = true;
         else if (this.#seen) {
             this.#seen = false;
             this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
         }
+        this.#placeVideo();
+    }
+
+    /**
+     * The call's own video elements into the stage, and shown or hidden as
+     * the call stands: the peer's once their stream carries video, ours
+     * while the camera is on. The elements are the same ones the strip's
+     * host held a moment ago; nothing is made here.
+     */
+    #placeVideo() {
+        const c = this.call;
+        const box = this.sinks;
+        if (!c || !box) return;
+        const s = adoptVideo(c.sid, box);
+        s.remote.hidden = !remoteVideo(c);
+        s.self.hidden = !selfView(c);
     }
 
     override render() {
         const c = this.call;
         if (!c) return nothing;
         const terminal = c.state === 'ended' || c.state === 'failed';
-        const remoteVideo = c.video && (c.remoteStream?.getVideoTracks?.().length ?? 0) > 0;
-        const selfView = c.video && c.localStream && !c.cameraOff;
+        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
+        const video = remoteVideo(c) || selfView(c);
         const why = c.state === 'failed' ? c.endedReason : c.warning;
         return html`
-            <div class="stage ${remoteVideo || selfView ? 'stage--video' : ''}">
-                ${remoteVideo
-                    ? html`<video class="remote" autoplay playsinline muted .srcObject=${c.remoteStream}></video>`
+            <div class="stage ${video ? 'stage--video' : ''}">
+                ${remoteVideo(c)
+                    ? nothing
                     : html`<aim-avatar style="--size:96px" .acc=${c.acc} .jid=${c.peer} .name=${shortJid(c.peer)}></aim-avatar>`}
-                ${selfView
-                    ? html`<video class="self" autoplay playsinline muted .srcObject=${c.localStream}></video>`
-                    : nothing}
+                <div class="sinks"></div>
             </div>
+            ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
             <span class="peer" title=${c.peer}>${c.peer}</span>
-            <div class="status ${c.state === 'failed' ? 'status--failed' : ''}">${callWindowStatus(c)}</div>
+            ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
+            ${ringingIn
+                ? nothing
+                : html`<div class="status ${c.state === 'failed' ? 'status--failed' : ''}">${callWindowStatus(c)}</div>`}
             ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
             ${terminal ? nothing : this.#security(c)}
-            ${terminal ? nothing : this.#devices(c)}
-            <div class="buttons">${this.#buttons(c, terminal)}</div>
+            ${terminal || ringingIn ? nothing : this.#devices(c)}
+            <div class="buttons">${this.#buttons(c, terminal, ringingIn)}</div>
         `;
     }
 
@@ -303,6 +369,7 @@ export class AimCallView extends LitElement {
         const c = s.calls[this.sid] ?? null;
         this.call = c;
         this.callable = c ? this.store.peerCallable(c.acc, c.peer) : false;
+        this.several = s.accounts.length > 1;
     }
 
     /**
@@ -356,11 +423,24 @@ export class AimCallView extends LitElement {
         </div>`;
     }
 
-    #buttons(c: Call, terminal: boolean) {
-        const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
+    /**
+     * The round buttons along the bottom. A call ringing at us: Answer and
+     * Decline, as `IncomingCallDialog.qml`. One that is up or ringing out:
+     * Mute, the camera when there is one, Hang up. One that is over: Call
+     * again for a peer who can take one, and Close.
+     */
+    #buttons(c: Call, terminal: boolean, ringingIn: boolean) {
+        if (ringingIn) {
+            return html`${this.#button('accept', 'call', t('Answer'), 'positive')}
+            ${this.#button('reject', 'callEnd', t('Decline'), 'negative')}`;
+        }
+        if (terminal) {
+            return html`${this.callable ? this.#button('again', 'call', t('Call again'), 'positive') : nothing}
+            ${this.#button('dismiss', 'close', t('Close'), '')}`;
+        }
         return html`
-            ${terminal && this.callable ? this.#button('again', 'call', t('Call again'), 'positive') : nothing}
-            ${!terminal && c.video
+            ${this.#button('mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'warning' : '')}
+            ${c.video
                 ? this.#button(
                       'camera',
                       c.cameraOff ? 'videoCamOff' : 'videoCam',
@@ -368,15 +448,11 @@ export class AimCallView extends LitElement {
                       c.cameraOff ? '' : 'positive',
                   )
                 : nothing}
-            ${terminal
-                ? this.#button('dismiss', 'close', t('Close'), '')
-                : ringingIn
-                  ? this.#button('reject', 'callEnd', t('Decline'), 'negative')
-                  : this.#button('hangup', 'callEnd', t('Hang up'), 'negative')}
+            ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative')}
         `;
     }
 
-    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative') {
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning') {
         return html`<button
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
             data-action=${action}
@@ -385,6 +461,16 @@ export class AimCallView extends LitElement {
             <span class="disc">${icon(glyph, 24)}</span><span>${label}</span>
         </button>`;
     }
+}
+
+/** Whether the peer's stream carries a picture to show. */
+function remoteVideo(c: Call): boolean {
+    return c.video && (c.remoteStream?.getVideoTracks?.().length ?? 0) > 0;
+}
+
+/** Whether our own camera is on, for the self-view. */
+function selfView(c: Call): boolean {
+    return c.video && !!c.localStream && !c.cameraOff;
 }
 
 /**

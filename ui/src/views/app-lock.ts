@@ -30,8 +30,8 @@ export class AimAppLock extends LitElement {
     static override styles = [
         sharedStyles,
         css`
-            /* Above the incoming-call dialog (60) too: answering a call is
-               not a way past the PIN. */
+            /* Above the call's sheet and strip too: answering a call is not
+               a way past the PIN. */
             :host {
                 position: fixed;
                 inset: 0;

@@ -1,0 +1,331 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import type { AppState, Store } from '../state/store.js';
+import type { Call } from '../state/calls.js';
+import type { SheetSpec } from '../state/ui.js';
+import { callDevices } from '../state/call-devices.js';
+import { t } from '../i18n/index.js';
+import { duration, shortJid } from './format.js';
+import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import type { IconName } from './icons.js';
+import { applyPlayback, feedSinks, mediaHome, releaseSinks } from './call-media.js';
+import './avatar.js';
+
+/**
+ * The top of the window, where a call lives when its sheet is put aside:
+ * one strip per call that has no sheet open -- who, how it is going (the
+ * clock running once connected), and the two things one does without
+ * looking: mute and hang up, or Answer and Decline while it rings at us. A
+ * tap anywhere else on the strip brings the sheet back.
+ *
+ * Mounted once by the shell above the panes, in the flow rather than over
+ * it, so it is in view on every screen -- the list, a chat, under any
+ * sheet's scrim -- and the panes shrink under it instead of the composer
+ * being covered. Nothing at all (`display: none`) while no call needs a
+ * strip, so the panes have the window.
+ *
+ * The dock is also the one place that sees every call, so it does what no
+ * card can from inside a chat:
+ *
+ *  - opens the sheet for a call that has just appeared -- someone ringing
+ *    us, or the one we placed -- as `AppWindows.qml` opens the dialog or the
+ *    window;
+ *  - holds the media (`call-media.ts`): the `<audio>` the peer is heard
+ *    through, with the speaker's volume and output applied, and the videos
+ *    while no sheet shows them. They stay here whatever is open, which is
+ *    why minimizing never stops the sound;
+ *  - takes an ended or failed call down after a few seconds (Converse's
+ *    `DISMISS_DELAY`), as its card used to: the sheet shows the end, the
+ *    strip says "Call ended" in red, then both go.
+ *
+ * The state word is a live region, so a screen reader hears "Connected"
+ * and "Call ended" without the clock being read out every second.
+ */
+@customElement('aim-call-dock')
+export class AimCallDock extends LitElement {
+    /** How long an ended call stays up, as Converse's `DISMISS_DELAY`. */
+    static readonly DISMISS_DELAY = 5000;
+
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: block;
+                flex: 0 0 auto;
+            }
+
+            :host([quiet]) {
+                display: none;
+            }
+
+            .media {
+                display: none;
+            }
+
+            .strip {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-height: 40px;
+                padding: 3px var(--gutter) 3px 10px;
+                border-left: 4px solid var(--positive);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+                /* The tint: a wash of the state's colour over the surface. */
+                background: color-mix(in srgb, var(--positive) 16%, var(--surface));
+            }
+
+            .strip--over {
+                border-left-color: var(--negative);
+                background: color-mix(in srgb, var(--negative) 16%, var(--surface));
+            }
+
+            .restore {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex: 1;
+                min-width: 0;
+                padding: 2px 6px 2px 2px;
+                border-radius: var(--radius-control);
+                text-align: left;
+            }
+
+            .restore:hover {
+                background: rgb(0 0 0 / 6%);
+            }
+
+            .who {
+                display: flex;
+                align-items: baseline;
+                gap: 8px;
+                min-width: 0;
+                flex: 1;
+            }
+
+            .name {
+                font-weight: 600;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .state {
+                flex: 0 0 auto;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+            }
+
+            .strip--over .state {
+                color: var(--negative);
+            }
+
+            .time {
+                flex: 0 0 auto;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .quick {
+                display: flex;
+                gap: 6px;
+                flex: 0 0 auto;
+            }
+
+            .quick button {
+                display: grid;
+                place-items: center;
+                width: 32px;
+                height: 32px;
+                border-radius: 50%;
+                color: #fff;
+                background: var(--text-dim);
+            }
+
+            .quick button:hover {
+                filter: brightness(0.92);
+            }
+
+            .quick .positive {
+                background: var(--positive);
+            }
+
+            .quick .negative {
+                background: var(--negative);
+            }
+
+            .quick .warning {
+                background: var(--warning);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @state() private snapshot!: AppState;
+    @state() private sheets: SheetSpec[] = [];
+    @state() private tick = 0;
+
+    @query('.media') private media?: HTMLElement;
+
+    #unsubscribe: Array<() => void> = [];
+    #devices: ReturnType<typeof callDevices> | null = null;
+    #clock: ReturnType<typeof setInterval> | undefined;
+    #dismiss = new Map<string, ReturnType<typeof setTimeout>>();
+    /** The calls whose sheet this dock has opened, so each is opened once. */
+    #opened = new Set<string>();
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const devices = callDevices(this.store);
+        this.#devices = devices;
+        this.sheets = this.store.ui.state.sheets;
+        this.#unsubscribe = [
+            this.store.subscribe((s) => this.#read(s)),
+            this.store.ui.subscribe((u) => (this.sheets = u.sheets)),
+            devices.subscribe(() => applyPlayback(devices.playback())),
+        ];
+        this.#read(this.store.state);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const u of this.#unsubscribe) u();
+        this.#unsubscribe = [];
+        clearInterval(this.#clock);
+        this.#clock = undefined;
+        for (const timer of this.#dismiss.values()) clearTimeout(timer);
+        this.#dismiss.clear();
+        // The dock is the sinks' one owner: with it gone, nothing plays.
+        for (const sid of this.#opened) releaseSinks(sid);
+        this.#opened.clear();
+        this.#devices = null;
+        mediaHome(null);
+    }
+
+    override firstUpdated() {
+        mediaHome(this.media ?? null);
+    }
+
+    /** Every change to the calls: sinks fed, sheets opened, ended ones timed out. */
+    #read(s: AppState) {
+        this.snapshot = s;
+        const live = new Set(Object.keys(s.calls));
+        for (const c of Object.values(s.calls)) {
+            feedSinks(c.sid, c.remoteStream, c.localStream);
+            if (!this.#opened.has(c.sid)) {
+                this.#opened.add(c.sid);
+                this.store.ui.open('call', { sid: c.sid });
+            }
+            const over = c.state === 'ended' || c.state === 'failed';
+            if (over && !this.#dismiss.has(c.sid)) {
+                this.#dismiss.set(
+                    c.sid,
+                    setTimeout(() => this.store.callAction(c.sid, 'dismiss'), AimCallDock.DISMISS_DELAY),
+                );
+            }
+        }
+        for (const sid of [...this.#opened]) {
+            if (live.has(sid)) continue;
+            this.#opened.delete(sid);
+            releaseSinks(sid);
+            clearTimeout(this.#dismiss.get(sid));
+            this.#dismiss.delete(sid);
+        }
+        // A sink made just now plays at the speaker's level like the rest.
+        if (this.#devices) applyPlayback(this.#devices.playback());
+        // The clock, only while a call is connected and only one of it.
+        const ticking = Object.values(s.calls).some((c) => c.state === 'active');
+        if (ticking && this.#clock === undefined) this.#clock = setInterval(() => this.tick++, 1000);
+        if (!ticking && this.#clock !== undefined) {
+            clearInterval(this.#clock);
+            this.#clock = undefined;
+        }
+    }
+
+    /** The calls with no sheet open on them: the ones that get a strip. */
+    #minimized(): Call[] {
+        const shown = new Set(this.sheets.filter((s) => s.kind === 'call').map((s) => String(s.props.sid ?? '')));
+        return Object.values(this.snapshot.calls).filter((c) => !shown.has(c.sid));
+    }
+
+    override render() {
+        const strips = this.#minimized();
+        this.toggleAttribute('quiet', strips.length === 0);
+        return html`<div class="media" aria-hidden="true"></div>
+            ${repeat(
+                strips,
+                (c) => c.sid,
+                (c) => this.#strip(c),
+            )}`;
+    }
+
+    #strip(c: Call) {
+        const over = c.state === 'ended' || c.state === 'failed';
+        const name = shortJid(c.peer);
+        const word = stripStatus(c);
+        return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.sid}>
+            <button
+                class="restore"
+                title=${t('Show the call')}
+                aria-label=${t('Show the call with {peer}', { peer: name })}
+                @click=${() => this.store.callAction(c.sid, 'expand')}
+            >
+                <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.peer} .name=${name}></aim-avatar>
+                <span class="who">
+                    <span class="name">${name}</span>
+                    <span class="state" role="status" aria-live="polite">${word}</span>
+                    ${c.state === 'active' && c.startedAt
+                        ? html`<span class="time">${duration(Date.now() - c.startedAt)}</span>`
+                        : nothing}
+                </span>
+            </button>
+            <div class="quick">${this.#quick(c, over)}</div>
+        </div>`;
+    }
+
+    #quick(c: Call, over: boolean) {
+        if (over) return this.#button(c, 'dismiss', 'close', t('Close'), '');
+        if (c.state === 'ringing' && c.direction === 'incoming') {
+            return html`${this.#button(c, 'accept', 'call', t('Answer'), 'positive')}
+            ${this.#button(c, 'reject', 'callEnd', t('Decline'), 'negative')}`;
+        }
+        return html`${this.#button(c, 'mute', c.muted ? 'micOff' : 'mic', c.muted ? t('Unmute') : t('Mute'), c.muted ? 'warning' : '')}
+        ${this.#button(c, 'hangup', 'callEnd', t('Hang up'), 'negative')}`;
+    }
+
+    #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning') {
+        return html`<button class=${tone} data-action=${action} title=${label} @click=${() => this.store.callAction(c.sid, action)}>
+            ${icon(glyph, 18)}<span class="sr-only">${label}</span>
+        </button>`;
+    }
+}
+
+/** The strip's word for the state; the clock is drawn beside it, not in it. */
+export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'>): string {
+    switch (c.state) {
+        case 'calling':
+            return t('Calling…');
+        case 'ringing':
+            return c.direction === 'incoming' ? t('Incoming call') : t('Ringing…');
+        case 'connecting':
+            return t('Connecting…');
+        case 'active':
+            return t('Connected');
+        case 'ended':
+            return t('Call ended');
+        case 'failed':
+            return c.endedReason || t('Call failed');
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-call-dock': AimCallDock;
+    }
+}

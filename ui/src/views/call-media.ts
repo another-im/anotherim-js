@@ -1,0 +1,139 @@
+/**
+ * Where a call is heard and seen: one set of media elements per call, made
+ * once when the call appears and kept until it is dismissed, whichever view
+ * is showing the call at the moment.
+ *
+ * The call's sheet comes and goes -- minimized to the strip at the top of
+ * the window, restored from it -- and a media element drawn by the sheet's
+ * template would go with it: the peer's voice would stop mid-sentence the
+ * moment the sheet was put aside, and come back a second later from a new
+ * element with a new buffer. So the sinks live here, outside any template:
+ *
+ *  - the `<audio>` that plays the peer never moves. It stays in the dock's
+ *    hidden host (`<aim-call-dock>`, mounted once by the shell), which is
+ *    where the speaker's volume and output are applied, so there is exactly
+ *    one element playing each call wherever the call is drawn;
+ *  - the two `<video>` elements -- the peer's picture, muted since the
+ *    audio element has the sound, and our own camera -- are *adopted* by
+ *    the view that shows them (the sheet's stage) and *parked* back in the
+ *    host when it goes. Moving an element is `append` on a new parent: the
+ *    element is never out of the document at a stable state, so the engine
+ *    does not pause it, and `srcObject` is untouched.
+ *
+ * A test checks that minimizing and restoring hands back the same element
+ * instances, which is the whole point.
+ */
+
+export interface CallSinks {
+    sid: string;
+    /** The peer's sound. Always plays, from the host; never moves. */
+    audio: HTMLAudioElement;
+    /** The peer's picture, muted; held by whichever view shows the call. */
+    remote: HTMLVideoElement;
+    /** Our own camera for the self-view, muted; mirrored by the view's CSS. */
+    self: HTMLVideoElement;
+}
+
+const sinks = new Map<string, CallSinks>();
+let home: HTMLElement | null = null;
+
+/**
+ * The hidden host every sink rests in (the dock's). Set once the dock has
+ * rendered; every sink made before that is moved in. `null` when the dock
+ * goes, which leaves the elements where they are.
+ */
+export function mediaHome(el: HTMLElement | null): void {
+    home = el;
+    if (!home) return;
+    for (const s of sinks.values()) {
+        if (!s.audio.parentNode) home.append(s.audio);
+        if (!s.remote.parentNode) home.append(s.remote);
+        if (!s.self.parentNode) home.append(s.self);
+    }
+}
+
+/** The sinks of one call, made on first ask. */
+export function callSinks(sid: string): CallSinks {
+    let s = sinks.get(sid);
+    if (s) return s;
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    const remote = video('remote');
+    const self = video('self');
+    s = { sid, audio, remote, self };
+    sinks.set(sid, s);
+    home?.append(audio, remote, self);
+    return s;
+}
+
+/** `playsinline` keeps iOS from going full-screen; muted, since the audio element has the sound. */
+function video(cls: string): HTMLVideoElement {
+    const v = document.createElement('video');
+    v.className = cls;
+    v.autoplay = true;
+    v.muted = true;
+    v.setAttribute('muted', '');
+    v.setAttribute('playsinline', '');
+    return v;
+}
+
+/** The streams onto the sinks, only where they changed: setting `srcObject` again restarts playback. */
+export function feedSinks(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
+    const s = callSinks(sid);
+    if (s.audio.srcObject !== remote) s.audio.srcObject = remote;
+    if (s.remote.srcObject !== remote) s.remote.srcObject = remote;
+    if (s.self.srcObject !== local) s.self.srcObject = local;
+}
+
+/** The two videos into a view's own container (the sheet's stage). */
+export function adoptVideo(sid: string, container: HTMLElement): CallSinks {
+    const s = callSinks(sid);
+    if (s.remote.parentNode !== container) container.append(s.remote);
+    if (s.self.parentNode !== container) container.append(s.self);
+    return s;
+}
+
+/** The two videos back into the host, when the view that held them goes. */
+export function parkVideo(sid: string): void {
+    const s = sinks.get(sid);
+    if (!s) return;
+    if (home) {
+        if (s.remote.parentNode !== home) home.append(s.remote);
+        if (s.self.parentNode !== home) home.append(s.self);
+    } else {
+        s.remote.remove();
+        s.self.remove();
+    }
+}
+
+/** The call is gone: the elements are stopped and dropped. */
+export function releaseSinks(sid: string): void {
+    const s = sinks.get(sid);
+    if (!s) return;
+    sinks.delete(sid);
+    for (const el of [s.audio, s.remote, s.self]) {
+        el.srcObject = null;
+        el.remove();
+    }
+}
+
+/** For a test: every call that has sinks. */
+export function sinkSids(): string[] {
+    return [...sinks.keys()];
+}
+
+/**
+ * The speaker's volume and output onto every element playing a peer.
+ * `setSinkId` is feature-detected: WebKitGTK has none, and there the picker
+ * is not offered either, so the id is always `""`.
+ */
+export function applyPlayback(playback: { volume: number; sinkId: string }): void {
+    for (const s of sinks.values()) {
+        const el = s.audio;
+        if (el.volume !== playback.volume) el.volume = playback.volume;
+        const sinkable = el as HTMLMediaElement & { sinkId?: string; setSinkId?: (id: string) => Promise<void> };
+        if (typeof sinkable.setSinkId === 'function' && (sinkable.sinkId ?? '') !== playback.sinkId) {
+            sinkable.setSinkId(playback.sinkId).catch((err: unknown) => console.warn('anotherim: setSinkId refused:', err));
+        }
+    }
+}

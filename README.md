@@ -592,13 +592,13 @@ Strophe stack are not used:
 - **the form controls.** `ui/src/views/data-form.ts` follows Converse's
   `src/templates/form_*.js` — a label, a description as small print, a fieldset
   per checkbox, the XEP-0221 media field drawn above its answer box;
-- **the call card.** `ui/src/views/call-card.ts` follows
-  `src/plugins/jingle/templates/call.js` and its `CALL_STATES`: five states,
-  the same actions per state, the same habit of letting an ended card linger
+- **the call's states.** `ui/src/views/call-dock.ts` and `call-view.ts` keep
+  `src/plugins/jingle/templates/call.js`'s `CALL_STATES`: five states, the
+  same actions per state, the same habit of letting an ended call linger
   before it removes itself. What Converse's card does not have is the lock:
   the backend seals the DTLS fingerprint with OMEMO and opens the peer's
   (`calls.tcl`, "OMEMO-verified DTLS"), and `calls <Encryption>` tells the
-  card which of the peer's devices sealed it and how far that device is
+  view which of the peer's devices sealed it and how far that device is
   trusted -- amber for a key not yet verified, plain for a trusted one;
 - **the WebRTC shape.** Converse's `rtp.js` owns an `RTCPeerConnection` and
   `sdp.js` converts Jingle to SDP and back. Here `jinglesdp.tcl` already does

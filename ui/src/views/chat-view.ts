@@ -40,7 +40,6 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { canRecord } from '../state/voice-recorder.js';
 import './avatar.js';
-import './call-card.js';
 import './call-log-row.js';
 import './call-notice.js';
 import './secret-chat-bar.js';
@@ -527,7 +526,11 @@ export class AimChatView extends LitElement {
     /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
 
-    /** The call with this chat's contact, if there is one; drawn under the header. */
+    /**
+     * The call with this chat's contact, if there is one: the header's call
+     * buttons are disabled meanwhile. The call itself is drawn by its sheet
+     * or the dock's strip (`call-dock.ts`), not here.
+     */
     @property({ attribute: false }) call: Call | null = null;
 
     /** Whether a video call may be offered: only where the page owns the media. */
@@ -880,27 +883,6 @@ export class AimChatView extends LitElement {
         return html`
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
-            ${this.call
-                ? html`<aim-call-card
-                      .acc=${this.acc}
-                      .peer=${this.call.peer}
-                      ?callable=${this.chat.callable === true}
-                      .callState=${this.call.state}
-                      .direction=${this.call.direction}
-                      ?muted=${this.call.muted}
-                      ?video=${this.call.video}
-                      ?cameraOff=${this.call.cameraOff}
-                      .remoteStream=${this.call.remoteStream}
-                      .localStream=${this.call.localStream}
-                      .startedAt=${this.call.startedAt}
-                      .endedReason=${this.call.endedReason}
-                      .warning=${this.call.warning}
-                      .encryption=${this.call.encryption}
-                      .trust=${this.call.trust}
-                      @call-action=${(e: CustomEvent<{ action: string }>) => this.#callAction(e, e.detail.action)}
-                      @dismiss-call=${(e: Event) => this.#callAction(e, 'dismiss')}
-                  ></aim-call-card>`
-                : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             ${modules.secret ? html`<aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>` : nothing}
             <div class="feed">
@@ -1591,23 +1573,6 @@ export class AimChatView extends LitElement {
         if (!this.chat) return;
         this.dispatchEvent(
             new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
-        );
-    }
-
-    /**
-     * The card's event again, with the sid on it. The card's own is stopped
-     * first: it is composed, so it would otherwise reach the shell as well and
-     * be taken for a second press.
-     */
-    #callAction(e: Event, action: string) {
-        e.stopPropagation();
-        if (!this.call) return;
-        this.dispatchEvent(
-            new CustomEvent('call-action', {
-                detail: { sid: this.call.sid, action },
-                bubbles: true,
-                composed: true,
-            }),
         );
     }
 }
