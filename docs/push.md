@@ -119,6 +119,20 @@ the pushes:
   Rust over JNI (`PushCrypto.kt`) and shown by `ShellNotifications.kt`,
   one notice per chat, whose tap opens the activity on that chat. Skipped
   while the activity is resumed: the live session already said it.
+- **Muted chats stay quiet.** A push names its chat only by the sealed
+  summary's `last-message-sender`: the contact's bare JID, or the room's
+  for a groupchat message (mod_another_fpush strips the nick). The page
+  keeps the shell told of each account's muted chats
+  (`state/android-mutes.ts` → the bridge's `pushMutes(acc, json)` →
+  `PushMutes.kt`, the `push_mutes` preferences, `[{jid, until,
+  mentions}]`), and `onMessage` asks it: a chat muted outright shows
+  nothing, one muted with mentions getting through (`notify` `mentions`,
+  a room's default) a silent notice, since a push cannot say whether it is
+  a mention; a call, a push with no sender and a chat not in the list are
+  shown as before. A chat newly muted outright loses the notice it had,
+  and the summary is gathered again without it. When an account connects,
+  its senderless notice ("New message (acc)") is withdrawn: the live
+  session catches up and alerts, mute applied, where tacky says so.
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
@@ -168,5 +182,12 @@ scheme no workers); in `make dev` only with `?sw`.
   rotated subscription (disable, enable) reaching the new endpoint only. What
   no test has met is a real vendor (Mozilla, Google, Apple) and a real
   browser's `PushManager`; the fake follows the RFCs, not their quirks.
+- **Mutes on the server.** A muted chat's push still wakes the phone and
+  the distributor: the client drops or silences it, but only the server
+  could leave it unsent (mod_another_fpush would need the account's
+  mute list, which is in a private PEP node it does not read), and a push
+  without a sender (no envelope key, or `include_sender` off) cannot be
+  matched to a chat at all. The desktop shell's UnifiedPush notices
+  (`push_notice.rs`) do not consult the mute list yet either.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.

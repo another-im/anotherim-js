@@ -11,6 +11,7 @@ import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
+import { androidMuteSync } from './state/android-mutes.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { roomInvites } from './state/room-invites.js';
 import { pushOf } from './views/notifications-sheet.js';
@@ -112,6 +113,8 @@ export async function main(): Promise<void> {
                 android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
             ),
     );
+    // The Android shell keeps the mute list, so a push for a muted chat stays quiet.
+    androidMuteSync(store, android);
     let push: Push;
     if (inTauri) {
         // Push through the shell's UnifiedPush connector, when a distributor

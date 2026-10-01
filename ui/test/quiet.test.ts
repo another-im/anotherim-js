@@ -140,6 +140,24 @@ describe('mute (NOTIFY.md §2)', () => {
         expect(n.shown[0]![1].body).toBe('hi again');
     });
 
+    it('lets a mention through a chat muted for mentions only, and nothing through one muted outright', async () => {
+        const ROOM = 'lobby@rooms.example.net';
+        const { store, transport } = await seeded([chat({ jid: REED })]);
+        const n = new FakeNotifier();
+        new Notifications(store, n);
+        item(transport, chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' }));
+        await flush();
+        transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'mira', body: 'hi all', unread: 1, mention: 0 });
+        expect(n.shown).toHaveLength(0);
+        transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'mira', body: 'ann: look', unread: 2, mention: 1 });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['ann: look']);
+        expect(mutes(store).silences(ACC, ROOM, true)).toBe(false);
+        item(transport, chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'none' }));
+        await flush();
+        transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'mira', body: 'ann: again', unread: 3, mention: 1 });
+        expect(n.shown).toHaveLength(1);
+    });
+
     it('draws the crossed bell and dims the badge on a muted row', async () => {
         const { store } = await seeded([chat({ jid: REED, muted: 1, muted_until: 'never', unread: 2 })]);
         const el = document.createElement('aim-chat-list');

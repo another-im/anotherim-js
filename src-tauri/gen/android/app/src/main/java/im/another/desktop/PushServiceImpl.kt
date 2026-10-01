@@ -64,7 +64,15 @@ class PushServiceImpl : PushService() {
         return
       }
     }
-    ShellNotifications.show(this, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count)
+    // A chat the page said is muted (PushMutes): nothing for one muted
+    // outright, a silent notice where a mention would still get through,
+    // since the summary cannot say whether this is one.
+    val decision = PushMutes.decide(this, acc, jid, push.call)
+    if (decision == PushMutes.Decision.DROP) return
+    ShellNotifications.show(
+      this, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
+      silent = decision == PushMutes.Decision.SILENT,
+    )
   }
 
   override fun onRegistrationFailed(reason: FailedReason, instance: String) {

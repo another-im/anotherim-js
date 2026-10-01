@@ -23,6 +23,16 @@ export const sharedStyles = css`
         box-sizing: inherit;
     }
 
+    /* What is typed into stays selectable where app.css turns selection off
+       for a touch screen (the long-press handles). */
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable='false']) {
+        -webkit-user-select: text;
+        user-select: text;
+        -webkit-touch-callout: default;
+    }
+
     button {
         font: inherit;
         color: inherit;

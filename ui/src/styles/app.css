@@ -28,3 +28,23 @@ body:empty::after {
 ::selection {
     background: var(--selection);
 }
+
+/* A finger's long press is the app's own menu (the chat row's, the bubble's,
+   the media's), never the engine's text selection: on Android's WebView it
+   drew its two handles and the magnifier over whatever was held, a row's
+   name or a bubble, and the menu opened under them. So on a touch screen
+   nothing is selectable but what is typed into -- the composer, search and
+   every other field and textarea, re-enabled in sharedStyles because they
+   sit in shadow roots this sheet does not reach -- and the text viewers
+   that ask for it (the log, a message's XML). Copying a message is the
+   menu's Copy, or Select for several. A mouse keeps selecting text in the
+   bubbles as before (the menu's "Copy selection" reads it), so this is for
+   a coarse pointer only. `user-select` is inherited through the shadow
+   roots in WebKit and Blink, which is what lets one rule here cover them. */
+@media (pointer: coarse) {
+    html {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+}

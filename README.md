@@ -121,13 +121,13 @@ Architecture). Coverage: not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 93 | 1,153 | 2026-10-01, all passed |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-01, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 8 | 37 | 2026-10-01, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 95 | 1,167 | 2026-10-02, all passed |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-02, passed |
+| Tauri shell, plain-std modules | `make test-shell` | 8 | 37 | 2026-10-02, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 13 | 51 | not run for this count |
-| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 6 | 50 | not run for this count |
+| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 7 | 56 | 2026-10-02, all passed |
 | wasm worker, under node | `make test-worker` | 5 | 5 suites | not run for this count |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 815 checks | 2026-10-01: 800 passed, 15 failed (the same 15 as before this count: the unseen badge, styled spans, gateway icons, transports cards, a swatch, the organisation button) |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 828 checks | 2026-10-02: 813 passed, 15 failed (the same 15 as before this count: the unseen badge, styled spans, gateway icons, transports cards, a swatch, the organisation button) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it

@@ -57,8 +57,11 @@ export class Notifications {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
-            // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves, no notice.
-            if (mutes(this.#store).isMuted(acc, jid)) return;
+            const mention = args.mention === true || args.mention === 1 || args.mention === '1';
+            // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
+            // no notice -- but a mention in a chat muted "mentions only" (a
+            // room's default) is what tacky alerted for, and is shown.
+            if (mutes(this.#store).silences(acc, jid, mention)) return;
             const unread = Number(args.unread ?? 0) || 0;
             const nick = str(args.nick) || jid;
             this.#notifier.show(keyFor(acc, jid), {
@@ -68,7 +71,7 @@ export class Notifications {
                 title: unread > 1 ? `${nick} (${unread})` : nick,
                 body: str(args.body),
                 unread,
-                mention: args.mention === true || args.mention === 1 || args.mention === '1',
+                mention,
             });
         };
         const onRead = (args: Record<string, unknown>) => {

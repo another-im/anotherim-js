@@ -197,6 +197,21 @@ COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 DEEP_ACTIVE = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; })()"
 
 
+# The sheet's `(pointer: coarse)` rules copied out of their @media into a
+# <style> of their own: a phone's rules on a desktop engine. True when there
+# were any.
+COARSE_ON = ("(() => { const css = []; for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } "
+             "for (const r of rules) if (r.media && /pointer:\\s*coarse/.test(r.media.mediaText)) for (const x of r.cssRules) css.push(x.cssText); } "
+             "const st = document.createElement('style'); st.id = 'smoke-coarse'; st.textContent = css.join('\\n'); document.head.append(st); return css.length > 0; })()")
+# Set the media of the sheet's coarse rules (`not all` turns them off for a
+# mouse); true when there were any.
+COARSE_MEDIA = ("((m) => { if (!window.__coarseRules) { window.__coarseRules = []; for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } "
+                "for (const r of rules) if (r.media && /pointer:\\s*coarse/.test(r.media.mediaText)) window.__coarseRules.push(r); } } "
+                "for (const r of window.__coarseRules) r.media.mediaText = m; return window.__coarseRules.length > 0; })")
+# An element's computed user-select, under either of its names.
+USER_SELECT = "((el) => { const cs = getComputedStyle(el); return cs.getPropertyValue('-webkit-user-select') || cs.getPropertyValue('user-select'); })"
+
+
 def sheet(tag):
     """The shadow root of the sheet element `tag` on top of the overlays."""
     return f"{OVERLAYS}.querySelector('{tag}').shadowRoot"
@@ -334,6 +349,24 @@ SCREENS = [
         ('the menu opens with Reply and View XML', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('View XML'); }})()"),
         ('and the reaction bar above it', f"{OVERLAYS}.querySelectorAll('.quick button').length === 6"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+    ]),
+    # A touch screen selects nothing on a long press but what is typed into
+    # (app.css, the user on Android: "when you long tap somewhere, the
+    # selection two cursors appears"). Broadway has no mouse and answers
+    # `(pointer: coarse)` already, but a desktop with one would not, so the
+    # sheet's coarse rules are applied outright here, then switched off for
+    # the mouse's own selection and back on.
+    ('touch selection', 1100, 720, [
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        ('a chat list row selects nothing', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) === 'none'"),
+        ('nor a bubble', f"{USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) === 'none'"),
+        ('the composer still does', f"{USER_SELECT}({COMPOSER}.querySelector('textarea')) === 'text'"),
+        f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
+        ("a long press still opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        "document.getElementById('smoke-coarse').remove(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+        ('with a mouse a bubble is selectable as before', f"{COARSE_MEDIA}('not all') && {USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) !== 'none'"),
+        ('and a chat list row too', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) !== 'none' && {COARSE_MEDIA}('(pointer: coarse)')"),
     ]),
     ('reply banner', 1100, 720, [
         OPEN_PAVEL,

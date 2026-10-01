@@ -25,6 +25,12 @@ export interface AndroidShell {
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
+    /**
+     * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
+     * the list before (state/android-mutes.ts, PushMutes.kt): what a push for
+     * one of them becomes. Optional: a shell older than the page has none.
+     */
+    pushMutes?(acc: string, json: string): void;
     // -- the log (views/sheets/log-view.ts) --
     /**
      * Write the log's text to a file in the app's cache (the earlier one

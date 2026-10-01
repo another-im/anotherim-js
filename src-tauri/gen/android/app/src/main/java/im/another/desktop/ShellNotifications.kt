@@ -61,8 +61,10 @@ object ShellNotifications {
   /**
    * A chat's notice; `count` is a push's message count (PushServiceImpl), 0
    * for the page's own notice, which carries the decrypted message.
+   * `silent`: shown without sound or vibration (a push for a chat muted
+   * with mentions on, PushMutes).
    */
-  fun show(context: Context, key: String, title: String, body: String, acc: String, jid: String, count: Int = 0) {
+  fun show(context: Context, key: String, title: String, body: String, acc: String, jid: String, count: Int = 0, silent: Boolean = false) {
     if (!allowed(context)) return
     channel(context)
     val open = Intent(context, MainActivity::class.java)
@@ -82,6 +84,7 @@ object ShellNotifications {
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setOnlyAlertOnce(false)
+      .setSilent(silent)
       .setContentIntent(tap)
       .setGroup(GROUP)
       .addExtras(Bundle().apply {
@@ -90,20 +93,20 @@ object ShellNotifications {
       })
       .build()
     NotificationManagerCompat.from(context).notify(id(key), n)
-    summarize(context, PushNotices.Pending(key, title, count), null)
+    summarize(context, PushNotices.Pending(key, title, count), emptySet())
   }
 
   fun withdraw(context: Context, key: String) {
     NotificationManagerCompat.from(context).cancel(id(key))
-    summarize(context, null, key)
+    summarize(context, null, setOf(key))
   }
 
   /**
    * Post, update or remove the group summary. The notice just posted and the
-   * one just withdrawn are taken as given, since the active list may not
+   * ones just withdrawn are taken as given, since the active list may not
    * show them yet.
    */
-  private fun summarize(context: Context, posted: PushNotices.Pending?, dropped: String?) {
+  private fun summarize(context: Context, posted: PushNotices.Pending?, dropped: Set<String>) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val active = try {
       nm.activeNotifications.toList()
@@ -117,7 +120,7 @@ object ShellNotifications {
         val key = x.getString(EXTRA_KEY) ?: return@mapNotNull null
         PushNotices.Pending(key, x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "", x.getInt(EXTRA_COUNT, 0))
       }
-      .filter { it.key != dropped && it.key != posted?.key } + listOfNotNull(posted)
+      .filter { it.key !in dropped && it.key != posted?.key } + listOfNotNull(posted)
     val summary = PushNotices.summary(pending)
     if (summary == null) {
       NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
@@ -147,6 +150,28 @@ object ShellNotifications {
       .setContentIntent(tap)
       .build()
     NotificationManagerCompat.from(context).notify(SUMMARY_ID, n)
+  }
+
+  /**
+   * Withdraw every chat notice whose key (`acc\u001fjid`) `drop` picks -- the
+   * chats the page has just said are muted outright -- and gather the rest.
+   */
+  fun withdrawWhere(context: Context, drop: (String) -> Boolean) {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val active = try {
+      nm.activeNotifications.toList()
+    } catch (_: RuntimeException) {
+      emptyList()
+    }
+    val gone = HashSet<String>()
+    for (sbn in active) {
+      if (sbn.id == SUMMARY_ID || sbn.notification.group != GROUP) continue
+      val key = sbn.notification.extras.getString(EXTRA_KEY) ?: continue
+      if (!drop(key)) continue
+      NotificationManagerCompat.from(context).cancel(sbn.id)
+      gone.add(key)
+    }
+    if (gone.isNotEmpty()) summarize(context, null, gone)
   }
 
   fun withdrawAll(context: Context) {
