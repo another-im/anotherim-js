@@ -743,6 +743,71 @@ for _scale in (100, 125):
 
 failures = 0
 
+# The media viewer (views/media-viewer.ts; the user: "Please add simple media
+# player. Should play images, audio, video."), over Mira's chat, with a
+# picture drawn on a canvas and a second of VP8 in WebM (made with ffmpeg's
+# testsrc; VP8 is what gst-plugins-good decodes in the build image, which
+# carries no H.264 decoder) handed out as object URLs where the store's
+# would be -- the mock's upload host is not on the network.
+SMOKE_WEBM = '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'
+VIEWER = sheet('aim-media-viewer')
+VIEWER_CARD = f"{VIEWER}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
+VIEWER_STAGE = f"{VIEWER}.querySelector('.stage')"
+OPEN_VIEWER = (
+    "anotherim.store.openChat('mira@example.org'); "
+    "anotherim.store.openAttachment = async (url) => { "
+    "if (url.endsWith('.webm')) { const b = Uint8Array.from(atob('SMOKE'), (c) => c.charCodeAt(0)); return URL.createObjectURL(new Blob([b], { type: 'video/webm' })); } "
+    "const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
+    "const f = g.createLinearGradient(0, 0, 1600, 1000); f.addColorStop(0, '#3a7bd5'); f.addColorStop(1, '#f6d365'); g.fillStyle = f; g.fillRect(0, 0, 1600, 1000); "
+    "return URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png'))); }; "
+    "anotherim.store.closeAttachment = (src) => URL.revokeObjectURL(src); "
+    "const at = (Date.now() - 3600e3) * 1000; "
+    "anotherim.store.ui.open('media-viewer', { index: INDEX, items: ["
+    "{ key: 'p', url: 'https://example.org/upload/pond.jpg', mime: 'image/jpeg', name: 'pond.jpg', kind: 'image', author: 'Mira', ts: at, poster: '', duration: 0, size: 184320 }, "
+    "{ key: 'v', url: 'https://example.org/upload/ducks.webm', mime: 'video/webm', name: 'ducks.webm', kind: 'video', author: 'Mira', ts: at + 60e6, poster: '', duration: 600, size: 2821 }] })"
+).replace('SMOKE', SMOKE_WEBM)
+
+
+def viewer_screens(width):
+    phone = ' phone' if width < 600 else ''
+    common = [
+        ('the viewer takes the whole window, dark', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgb(13, 13, 13)'; }})()"),
+        ('the position reads n / 2', f"/^[12] \\/ 2$/.test({VIEWER}.querySelector('.pos').textContent)"),
+        ('the header keeps its tools inside it', inside(f"{VIEWER_CARD}.querySelector('header')", 'button')),
+        ('the steps sit on the stage', inside(VIEWER_STAGE, '.step')),
+        ('the caption says who, under the stage', f"(() => {{ const c = {VIEWER}.querySelector('.caption'); return c.textContent.includes('Mira') && c.getBoundingClientRect().top >= {VIEWER_STAGE}.getBoundingClientRect().bottom - 1 && c.getBoundingClientRect().bottom <= innerHeight; }})()"),
+    ]
+    return [
+        (f'media viewer image{phone}', width, 720, [
+            OPEN_VIEWER.replace('INDEX', '0'),
+            "",
+            ('the picture decoded, at its own size', f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); return !!i && i.naturalWidth === 1600 && i.src.startsWith('blob:'); }})()"),
+            ('and fitted inside the stage', inside(VIEWER_STAGE, 'img.photo')),
+            *common,
+            ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
+            f"{VIEWER}.querySelector('.stage').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }}))",
+            ('a double click shows the picture at its own pixels', f"!{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
+            f"{VIEWER}.querySelector('.stage').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }}))",
+            ('and another fits it again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
+        ]),
+        (f'media viewer video{phone}', width, 720, [
+            OPEN_VIEWER.replace('INDEX', '1'),
+            "",
+            ('the video is a player with controls', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.controls && v.src.startsWith('blob:'); }})()"),
+            ('VP8 in WebM decodes here: its size is read', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.readyState >= 1 && v.videoWidth === 96; }})()"),
+            ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
+            *common,
+            ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
+            f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
+            ('the left arrow steps back to the picture', f"{VIEWER}.querySelector('.pos').textContent === '1 / 2' && !!{VIEWER}.querySelector('img.photo')"),
+            f"{VIEWER}.querySelector('aim-sheet').shadowRoot.querySelector('header button.x').click()",
+            ('the X closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
+        ]),
+    ]
+
+
+SCREENS += viewer_screens(1100) + viewer_screens(380)
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")

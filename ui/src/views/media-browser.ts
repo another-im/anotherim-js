@@ -23,6 +23,7 @@ import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
 import './sheet.js';
 import './voice-note.js';
+import { openMediaViewer, viewerItem } from './media-viewer.js';
 
 /*
  * The media browser (MEDIA.md §5.1): a chat's pictures and videos, files,
@@ -256,90 +257,6 @@ export class AimMediaBrowser extends LitElement {
             .sentinel {
                 height: 1px;
             }
-
-            /* The viewer: one item at a time over the sheet, with its neighbours a key away. */
-            .viewer {
-                position: fixed;
-                inset: 0;
-                z-index: 30;
-                display: grid;
-                grid-template-rows: auto 1fr auto;
-                background: rgba(0, 0, 0, 0.92);
-                color: #fff;
-            }
-
-            .viewer .bar {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 10px 12px;
-                min-width: 0;
-            }
-
-            .viewer .bar .title {
-                flex: 1;
-                min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .viewer .bar .sub {
-                color: rgba(255, 255, 255, 0.7);
-                font-size: var(--font-size-small);
-            }
-
-            .viewer .bar button {
-                padding: 6px 10px;
-                border-radius: var(--radius-control);
-                color: #fff;
-            }
-
-            .viewer .bar button:hover {
-                background: rgba(255, 255, 255, 0.15);
-            }
-
-            .viewer .stage {
-                position: relative;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                min-height: 0;
-                overflow: hidden;
-            }
-
-            .viewer .stage img,
-            .viewer .stage video {
-                max-width: 100%;
-                max-height: 100%;
-                object-fit: contain;
-            }
-
-            .viewer .step {
-                position: absolute;
-                top: 50%;
-                transform: translateY(-50%);
-                padding: 14px 8px;
-                border-radius: var(--radius-control);
-                color: #fff;
-                background: rgba(0, 0, 0, 0.35);
-            }
-
-            .viewer .step:disabled {
-                opacity: 0.25;
-            }
-
-            .viewer .prev {
-                left: 8px;
-            }
-
-            .viewer .next {
-                right: 8px;
-            }
-
-            .viewer .waiting {
-                color: rgba(255, 255, 255, 0.7);
-            }
         `,
     ];
 
@@ -357,19 +274,11 @@ export class AimMediaBrowser extends LitElement {
 
     @state() private snapshot!: AppState;
 
-    /** The item in the viewer, and the full-size url behind it once derived. */
-    @state() private viewing: MediaItem | null = null;
-
-    @state() private viewSrc = '';
-
-    @state() private viewFailed = false;
-
     #list: MediaList | null = null;
     #unsubscribe: Array<() => void> = [];
     /** Pictures already asked for, so a re-render asks nothing twice. */
     #asked = new Set<string>();
     #observer: IntersectionObserver | null = null;
-    #onKey = (e: KeyboardEvent) => this.#key(e);
 
     override connectedCallback() {
         super.connectedCallback();
@@ -381,7 +290,6 @@ export class AimMediaBrowser extends LitElement {
             mediaCounts(this.store).subscribe(() => this.requestUpdate()),
         ];
         this.#list.pick('media');
-        this.addEventListener('keydown', this.#onKey);
     }
 
     override disconnectedCallback() {
@@ -392,8 +300,6 @@ export class AimMediaBrowser extends LitElement {
         this.#list = null;
         this.#observer?.disconnect();
         this.#observer = null;
-        this.removeEventListener('keydown', this.#onKey);
-        if (this.viewSrc) URL.revokeObjectURL(this.viewSrc);
     }
 
     /** The list, for a test to drive. */
@@ -444,7 +350,6 @@ export class AimMediaBrowser extends LitElement {
                 })}
             </div>
             ${this.#body()}
-            ${this.viewing ? this.#viewer(this.viewing) : nothing}
         </aim-sheet>`;
     }
 
@@ -563,7 +468,7 @@ export class AimMediaBrowser extends LitElement {
 
     #open(item: MediaItem) {
         if (item.kind === 'image' || item.kind === 'video') {
-            void this.#view(item);
+            this.#view(item);
             return;
         }
         void this.#showInChat(item);
@@ -614,82 +519,19 @@ export class AimMediaBrowser extends LitElement {
 
     // -- the viewer ------------------------------------------------------
 
-    /** The pictures and videos of the list, which the viewer steps through. */
-    get #viewable(): MediaItem[] {
-        return this.list.items.filter((i) => i.kind === 'image' || i.kind === 'video');
-    }
-
-    async #view(item: MediaItem) {
-        if (this.viewSrc) URL.revokeObjectURL(this.viewSrc);
-        this.viewSrc = '';
-        this.viewFailed = false;
-        this.viewing = item;
-        const a = item.attachment!;
-        try {
-            const src = await this.store.openAttachment(a.url, a.mime);
-            if (this.viewing === item) this.viewSrc = src;
-            else URL.revokeObjectURL(src);
-        } catch {
-            if (this.viewing === item) this.viewFailed = true;
-        }
-    }
-
-    #closeViewer() {
-        if (this.viewSrc) URL.revokeObjectURL(this.viewSrc);
-        this.viewSrc = '';
-        this.viewing = null;
-    }
-
-    #step(by: number) {
-        const all = this.#viewable;
-        const at = all.findIndex((i) => i.key === this.viewing?.key);
-        const next = all[at + by];
-        if (next) void this.#view(next);
-        // The last picture on the last page is the last there is; short of
-        // that, stepping past the page's end asks for the next one.
-        else if (by > 0) this.#list?.loadMore();
-    }
-
-    #key(e: KeyboardEvent) {
-        if (!this.viewing) return;
-        if (e.key === 'Escape') this.#closeViewer();
-        else if (e.key === 'ArrowLeft') this.#step(-1);
-        else if (e.key === 'ArrowRight') this.#step(1);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-    }
-
-    #viewer(item: MediaItem) {
-        const a = item.attachment!;
-        const all = this.#viewable;
-        const at = all.findIndex((i) => i.key === item.key);
-        const title = a.name || (item.kind === 'video' ? t('Video') : t('Photo'));
-        return html`<div class="viewer" role="dialog" aria-label=${title} tabindex="-1">
-            <div class="bar">
-                <div class="title">
-                    <div>${title}</div>
-                    <div class="sub">${itemAuthor(item.message, item.chat)} · ${longDate(item.ts)}</div>
-                </div>
-                <button class="save" @click=${() => void this.#save(item)}>${t('Save')}</button>
-                <button class="show" @click=${() => void this.#showInChat(item)}>${t('Show in chat')}</button>
-                <button class="close" title=${t('Close')} @click=${this.#closeViewer}>${icon('close')}</button>
-            </div>
-            <div class="stage">
-                ${this.viewFailed
-                    ? html`<span class="waiting">${t('Could not fetch it')}</span>`
-                    : !this.viewSrc
-                      ? html`<span class="waiting">${t('Loading…')}</span>`
-                      : item.kind === 'video'
-                        ? html`<video src=${this.viewSrc} controls autoplay playsinline></video>`
-                        : html`<img src=${this.viewSrc} alt=${title} />`}
-                <button class="step prev" title=${t('Previous')} ?disabled=${at <= 0} @click=${() => this.#step(-1)}>${icon('chevronLeft')}</button>
-                <button class="step next" title=${t('Next')} ?disabled=${at >= all.length - 1 && this.list.complete} @click=${() => this.#step(1)}>
-                    ${icon('chevronLeft')}
-                </button>
-            </div>
-            <div class="bar"></div>
-        </div>`;
+    /**
+     * The media viewer (`media-viewer.ts`) on a cell, stepping through the
+     * pictures and videos this list has loaded, oldest first as a chat
+     * reads, so "next" is the newer one.
+     */
+    #view(item: MediaItem) {
+        const all = this.list.items.filter((i) => i.kind === 'image' || i.kind === 'video').reverse();
+        const items = all.flatMap((i) => {
+            const v = viewerItem(i.message, i.attachment!, i.chat, i.key, itemAuthor(i.message, i.chat));
+            return v ? [v] : [];
+        });
+        const at = items.findIndex((v) => v.key === item.key);
+        if (at >= 0) openMediaViewer(this.store, items, at);
     }
 }
 

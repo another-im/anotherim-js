@@ -349,6 +349,48 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 cursor: pointer;
             }
+            /* A fetched video or sound, with the viewer's button over its corner. */
+            .player {
+                position: relative;
+                width: min(320px, 100%);
+            }
+            .player--round {
+                width: fit-content;
+            }
+            .player .expand {
+                position: absolute;
+                top: 10px;
+                right: 6px;
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 30px;
+                border-radius: 50%;
+                color: #fff;
+                background: rgb(0 0 0 / 55%);
+            }
+            .player--round .expand {
+                top: 4px;
+                right: 4px;
+            }
+            .sound {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+            .sound .expand {
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 30px;
+                border-radius: 50%;
+                color: var(--text-dim);
+                flex: 0 0 auto;
+            }
+            .sound .expand:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
             video.clip {
                 display: block;
                 object-fit: contain;
@@ -854,12 +896,15 @@ export class AimMessageRow extends LitElement {
         const tr = this.transfers[a.url];
         if (a.type === 'image') return this.#picture(a, tr);
         if (isAudio(a)) {
-            return html`<aim-voice-note
-                .src=${tr?.state === 'done' ? tr.src : ''}
-                .state=${tr?.state ?? ''}
-                .duration=${a.duration ?? 0}
-                @want-load=${() => this.#load(a)}
-            ></aim-voice-note>`;
+            return html`<div class="sound">
+                <aim-voice-note
+                    .src=${tr?.state === 'done' ? tr.src : ''}
+                    .state=${tr?.state ?? ''}
+                    .duration=${a.duration ?? 0}
+                    @want-load=${() => this.#load(a)}
+                ></aim-voice-note>
+                ${tr?.state === 'done' ? this.#expand(a, 'audio') : nothing}
+            </div>`;
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
         if (isVideo(a)) return this.#video(a, tr);
@@ -958,14 +1003,17 @@ export class AimMessageRow extends LitElement {
      */
     #videoNote(a: Attachment, tr: Transfer | undefined) {
         if (tr?.state === 'done') {
-            return html`<video
-                class="round"
-                src=${tr.src}
-                poster=${tr.poster || inlineThumb(a.thumb) || nothing}
-                controls
-                playsinline
-                preload="metadata"
-            ></video>`;
+            return html`<div class="player player--round">
+                <video
+                    class="round"
+                    src=${tr.src}
+                    poster=${tr.poster || inlineThumb(a.thumb) || nothing}
+                    controls
+                    playsinline
+                    preload="metadata"
+                ></video>
+                ${this.#expand(a, 'video')}
+            </div>`;
         }
         return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" />` : nothing}
@@ -984,16 +1032,19 @@ export class AimMessageRow extends LitElement {
         const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
         const length = a.duration ? duration(a.duration) : '';
         if (tr?.state === 'done') {
-            return html`<video
-                class="clip"
-                src=${tr.src}
-                poster=${tr.poster || inlineThumb(a.thumb) || nothing}
-                style=${ratio}
-                controls
-                playsinline
-                preload="metadata"
-                title=${a.name || t('Video')}
-            ></video>`;
+            return html`<div class="player">
+                <video
+                    class="clip"
+                    src=${tr.src}
+                    poster=${tr.poster || inlineThumb(a.thumb) || nothing}
+                    style=${ratio}
+                    controls
+                    playsinline
+                    preload="metadata"
+                    title=${a.name || t('Video')}
+                ></video>
+                ${this.#expand(a, 'video')}
+            </div>`;
         }
         return html`<button
             class="clip clip--idle"
@@ -1072,13 +1123,28 @@ export class AimMessageRow extends LitElement {
             this.#load(a);
             return;
         }
+        this.#view(a, 'image');
+    }
+
+    /** Open an attachment in the media viewer (`app-shell.ts` hears it). */
+    #view(a: Attachment, kind: 'image' | 'video' | 'audio') {
         this.dispatchEvent(
             new CustomEvent('open-attachment', {
-                detail: { url: a.url, mime: a.mime },
+                detail: { url: a.url, mime: a.mime, kind },
                 bubbles: true,
                 composed: true,
             }),
         );
+    }
+
+    /**
+     * The button that opens a fetched video or sound in the media viewer,
+     * over its corner: a tap on the player itself is the player's own.
+     */
+    #expand(a: Attachment, kind: 'video' | 'audio') {
+        return html`<button class="expand" title=${t('Full screen')} @click=${() => this.#view(a, kind)}>
+            ${icon('fullscreen', 18)}<span class="sr-only">${t('Full screen')}</span>
+        </button>`;
     }
 
     /** A pending upload, in the bubble the real message will take over. */

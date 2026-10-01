@@ -295,6 +295,19 @@ export class Attachments {
     }
 
     /**
+     * Give back one url `full` handed out, before the next `release`: the
+     * media viewer keeps the item on screen and its two neighbours, and
+     * lets the rest go as it steps, so a walk through a long chat holds
+     * three originals in memory and not every one it passed.
+     */
+    revoke(src: string): void {
+        const at = this.#opened.indexOf(src);
+        if (at < 0) return;
+        this.#opened.splice(at, 1);
+        URL.revokeObjectURL(src);
+    }
+
+    /**
      * The plain bytes behind an attachment, for a reader that is not the
      * browser: "Save…" (`Store.saveAttachment`). Cached like `full`,
      * decrypted when the url carries a key, never capped -- the reader asked.

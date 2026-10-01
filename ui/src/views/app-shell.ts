@@ -27,6 +27,7 @@ import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
 import { openAttachment } from './chat-actions.js';
+import { viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { shellLayers } from './shell-layers.js';
@@ -236,8 +237,8 @@ export class AimAppShell extends LitElement {
                     @load-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
                         this.store.loadAttachment(e.detail.url, e.detail.mime)}
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
-                    @open-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
-                        this.#openAttachment(e.detail.url, e.detail.mime)}
+                    @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string }>) =>
+                        this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind)}
                 ></aim-chat-view>
             </div>
             ${this.#welcome(s)}
@@ -457,9 +458,13 @@ export class AimAppShell extends LitElement {
      * HTML file called a picture -- into a download rather than a document
      * that could run script as this origin.
      */
-    /** A tap on a picture: the original, in a tab (`chat-actions.ts`, shared with the bubble menu). */
-    #openAttachment(url: string, mime: string) {
-        openAttachment(this.store, url, mime);
+    /**
+     * A tap on a picture, or a video's or a sound's viewer button: the media
+     * viewer, among the chat's media (`media-viewer.ts`). Anything it does
+     * not show goes where the bubble menu's Open sends it (`chat-actions.ts`).
+     */
+    #openAttachment(url: string, mime: string, kind = '') {
+        if (!viewAttachment(this.store, url, mime, kind)) openAttachment(this.store, url, mime);
     }
 }
 

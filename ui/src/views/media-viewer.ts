@@ -1,0 +1,826 @@
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
+import type { Attachment, Message } from '../protocol/model.js';
+import { attachmentMediaKind, messageAttachments } from '../protocol/model.js';
+import { inlineThumb } from '../protocol/thumbs.js';
+import { androidShell } from '../state/android-shell.js';
+import { safeBlobType } from '../state/attachments.js';
+import type { Store } from '../state/store.js';
+import { clock, duration, longDate, shortJid, sizeText } from './format.js';
+import { icon } from './icon.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import './sheet.js';
+
+/*
+ * The media viewer: one picture, video or sound of a chat at a time, over
+ * the whole window, with the chat's others a key, a swipe or a button away.
+ * Opened by a tap on an attachment in a bubble (`app-shell.ts`'s
+ * `open-attachment`) and on a cell of the media browser.
+ *
+ * Every byte comes from `state/attachments.ts` as an object URL
+ * (`Store.openAttachment`): decrypted in memory, typed by `safeBlobType`, so
+ * nothing here names a file path, a local server or the sender's URL. A
+ * picture is an `<img>`, never an `<object>` or a frame, so even an SVG a
+ * sender called a photo is decoded as an image (or not at all) and never
+ * runs. The item shown and its two neighbours hold an original each; the
+ * rest are given back as the reader steps (`Store.closeAttachment`), and all
+ * of them when the viewer closes.
+ */
+
+export type ViewerKind = 'image' | 'video' | 'audio';
+
+/** One thing the viewer shows, with what its caption says. */
+export interface ViewerItem {
+    /** Unique within the list. */
+    key: string;
+    url: string;
+    mime: string;
+    name: string;
+    kind: ViewerKind;
+    /** Who sent it, in the words a bubble uses. */
+    author: string;
+    /** The message's stamp, microseconds. */
+    ts: number;
+    /** The thumbnail the message carried (a `data:image/` URI), or ''. */
+    poster: string;
+    /** A recorded note's length, milliseconds; 0 when unknown. */
+    duration: number;
+    size: number;
+}
+
+/** What the viewer makes of an attachment, or null for a file it does not show. */
+export function viewerKind(a: Pick<Attachment, 'type' | 'mime' | 'kind'>): ViewerKind | null {
+    const k = attachmentMediaKind(a);
+    return k === 'file' ? null : k;
+}
+
+/** Who a message is from, as a bubble says it. */
+function author(m: Message, chat: string): string {
+    if (m.is_outgoing) return t('You');
+    return m.nick || (m.from_jid ?? '').split('/')[1] || shortJid(m.from_jid || chat);
+}
+
+export function viewerItem(m: Message, a: Attachment, chat: string, key: string, who = author(m, chat)): ViewerItem | null {
+    const kind = viewerKind(a);
+    if (!kind || !a.url) return null;
+    return {
+        key,
+        url: a.url,
+        mime: a.mime ?? '',
+        name: a.name ?? '',
+        kind,
+        author: who,
+        ts: m.timestamp,
+        poster: inlineThumb(a.thumb),
+        duration: a.duration ?? 0,
+        size: a.size ?? 0,
+    };
+}
+
+/** The pictures, videos and sounds of a run of messages, in the messages' order. */
+export function viewerItemsOf(messages: readonly Message[], chat: string): ViewerItem[] {
+    const out: ViewerItem[] = [];
+    for (const m of messages) {
+        messageAttachments(m).forEach((a, i) => {
+            const item = viewerItem(m, a, chat, `${m.timestamp}:${i}`);
+            if (item) out.push(item);
+        });
+    }
+    return out;
+}
+
+/** Open the viewer on `items[index]`, in place of one already open. */
+export function openMediaViewer(store: Store, items: ViewerItem[], index: number): void {
+    store.ui.closeKind('media-viewer');
+    store.ui.open('media-viewer', { items, index });
+}
+
+/**
+ * A tap on an attachment in a bubble: the viewer on it, among the open
+ * chat's media. An attachment not among the chat's rows (a thread's reply,
+ * say) is shown alone. False when it is not a kind the viewer shows.
+ */
+export function viewAttachment(store: Store, url: string, mime = '', kind = ''): boolean {
+    const items = viewerItemsOf(store.state.messages, store.state.openChat);
+    let at = -1;
+    for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i]!.url === url) {
+            at = i;
+            break;
+        }
+    }
+    if (at >= 0) {
+        openMediaViewer(store, items, at);
+        return true;
+    }
+    const k = viewerKind({ type: kind, mime, kind: '' });
+    if (!k) return false;
+    openMediaViewer(store, [{ key: url, url, mime, name: '', kind: k, author: '', ts: 0, poster: '', duration: 0, size: 0 }], 0);
+    return true;
+}
+
+/**
+ * Whether an item may be tried at all. A picture must be of a raster type
+ * `safeBlobType` keeps (or carry no type, and be sniffed by the `<img>`):
+ * an SVG, a TIFF or an HTML page called a photo is "cannot be shown"
+ * without a fetch. A video or a sound is always tried -- its blob is typed
+ * by `safeBlobType` all the same, and a media element only ever plays --
+ * and judged by the element, which says so with `error`.
+ */
+export function viewable(item: Pick<ViewerItem, 'kind' | 'mime'>): boolean {
+    if (item.kind !== 'image') return true;
+    const bare = (item.mime.split(';')[0] ?? '').trim();
+    return !bare || safeBlobType(bare).startsWith('image/');
+}
+
+const MAX_ZOOM = 8;
+const SWIPE = 60;
+
+type Failure = 'fetch' | 'show';
+
+@customElement('aim-media-viewer')
+export class AimMediaViewer extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            .tools {
+                color: rgb(255 255 255 / 80%);
+            }
+
+            .tools .tool {
+                color: inherit;
+            }
+
+            .tools .tool:hover,
+            .tools .tool:focus-visible {
+                background: rgb(255 255 255 / 14%);
+                color: #fff;
+            }
+
+            .pos {
+                padding: 0 6px;
+                font-variant-numeric: tabular-nums;
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+            }
+
+            .stage {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+                touch-action: none;
+                user-select: none;
+                background: #000;
+            }
+
+            .stage:fullscreen {
+                width: 100vw;
+                height: 100vh;
+            }
+
+            .photo {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain;
+                transform-origin: center;
+                cursor: zoom-in;
+                -webkit-user-drag: none;
+            }
+
+            .photo.zoomed {
+                cursor: grab;
+            }
+
+            .movie {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                background: #000;
+            }
+
+            .sound {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 12px;
+                width: min(480px, 100% - 32px);
+                text-align: center;
+            }
+
+            .sound .name {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-weight: 600;
+            }
+
+            .sound .length {
+                color: rgb(255 255 255 / 70%);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .sound audio {
+                width: 100%;
+            }
+
+            .notice {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 12px;
+                max-width: min(420px, 100% - 32px);
+                text-align: center;
+                color: rgb(255 255 255 / 75%);
+            }
+
+            .notice .btn {
+                color: #fff;
+                background: rgb(255 255 255 / 16%);
+            }
+
+            .under {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                opacity: 0.35;
+                pointer-events: none;
+            }
+
+            .step {
+                position: absolute;
+                top: 50%;
+                transform: translateY(-50%);
+                display: grid;
+                place-items: center;
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                color: #fff;
+                background: rgb(0 0 0 / 45%);
+                z-index: 1;
+            }
+
+            .step:hover:not(:disabled) {
+                background: rgb(0 0 0 / 70%);
+            }
+
+            .step:disabled {
+                opacity: 0.25;
+                cursor: default;
+            }
+
+            .prev {
+                left: 10px;
+            }
+
+            .next {
+                right: 10px;
+            }
+
+            .caption {
+                display: flex;
+                gap: 6px;
+                padding: 8px var(--gutter) calc(8px + env(safe-area-inset-bottom, 0px));
+                color: rgb(255 255 255 / 75%);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                flex: 0 0 auto;
+                border-top: var(--hairline-width) solid rgb(255 255 255 / 12%);
+            }
+
+            .caption .who {
+                color: #fff;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                min-width: 0;
+            }
+
+            @media (max-width: 480px) {
+                .step {
+                    width: 38px;
+                    height: 38px;
+                }
+
+                .prev {
+                    left: 4px;
+                }
+
+                .next {
+                    right: 4px;
+                }
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @property({ attribute: false }) items: ViewerItem[] = [];
+
+    /** Where the viewer opens. */
+    @property({ type: Number }) index = 0;
+
+    /** The item shown. */
+    @state() private at = 0;
+
+    /** Object URLs in hand, by item key: the one shown and its neighbours at most. */
+    @state() private srcs: Readonly<Record<string, string>> = {};
+
+    @state() private failed: Readonly<Record<string, Failure>> = {};
+
+    /** A sound's length read off its bytes, where the message did not say. */
+    @state() private lengths: Readonly<Record<string, number>> = {};
+
+    @state() private zoom = 1;
+
+    @state() private tx = 0;
+
+    @state() private ty = 0;
+
+    @state() private fullscreen = false;
+
+    #asked = new Set<string>();
+    #alive = false;
+    #pointers = new Map<number, { x: number; y: number }>();
+    #gesture: { x: number; y: number; t: number; zoom: number; tx: number; ty: number; dist: number } | null = null;
+    #pinched = false;
+    #lastTap = { t: 0, x: 0, y: 0 };
+    #onKey = (e: KeyboardEvent) => this.#key(e);
+    #onFullscreen = () => (this.fullscreen = !!document.fullscreenElement);
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#alive = true;
+        this.addEventListener('keydown', this.#onKey);
+        document.addEventListener('fullscreenchange', this.#onFullscreen);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#alive = false;
+        this.removeEventListener('keydown', this.#onKey);
+        document.removeEventListener('fullscreenchange', this.#onFullscreen);
+        if (document.fullscreenElement && this.renderRoot.contains(document.fullscreenElement)) void document.exitFullscreen?.().catch(() => {});
+        for (const src of Object.values(this.srcs)) this.store.closeAttachment(src);
+        this.srcs = {};
+        this.#asked.clear();
+    }
+
+    override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('index') || changed.has('items')) {
+            this.at = Math.max(0, Math.min(this.items.length - 1, this.index | 0));
+            this.#settle();
+        }
+    }
+
+    /** The item shown, for a test. */
+    get current(): ViewerItem | undefined {
+        return this.items[this.at];
+    }
+
+    /** The object URLs held, by key, for a test. */
+    get held(): Readonly<Record<string, string>> {
+        return this.srcs;
+    }
+
+    // -- the bytes -------------------------------------------------------
+
+    /** Ask for the item shown and the pictures beside it; give back the rest. */
+    #settle() {
+        const keep = new Set(this.#window().map((i) => i.key));
+        let srcs = this.srcs;
+        for (const [key, src] of Object.entries(srcs)) {
+            if (keep.has(key)) continue;
+            this.store.closeAttachment(src);
+            srcs = { ...srcs };
+            delete (srcs as Record<string, string>)[key];
+        }
+        this.srcs = srcs;
+        const here = this.items[this.at];
+        if (here) this.#load(here);
+        // A neighbour is fetched ahead only when it is a picture: a video
+        // or a sound may be large, and is wanted only once it is shown.
+        for (const i of this.#window()) if (i !== here && i.kind === 'image') this.#load(i);
+    }
+
+    #window(): ViewerItem[] {
+        return this.items.slice(Math.max(0, this.at - 1), this.at + 2);
+    }
+
+    #load(item: ViewerItem) {
+        if (this.srcs[item.key] || this.#asked.has(item.key) || this.failed[item.key]) return;
+        if (!viewable(item)) {
+            this.failed = { ...this.failed, [item.key]: 'show' };
+            return;
+        }
+        this.#asked.add(item.key);
+        this.store
+            .openAttachment(item.url, item.mime)
+            .then((src) => {
+                this.#asked.delete(item.key);
+                if (!this.#alive || !this.#window().some((i) => i.key === item.key)) {
+                    this.store.closeAttachment(src);
+                    return;
+                }
+                this.srcs = { ...this.srcs, [item.key]: src };
+            })
+            .catch(() => {
+                this.#asked.delete(item.key);
+                if (this.#alive) this.failed = { ...this.failed, [item.key]: 'fetch' };
+            });
+    }
+
+    #retry(item: ViewerItem) {
+        const failed = { ...this.failed };
+        delete failed[item.key];
+        this.failed = failed;
+        this.#load(item);
+    }
+
+    /** The element could not decode it: say so rather than draw a broken one. */
+    #undecodable(item: ViewerItem) {
+        const src = this.srcs[item.key];
+        if (src) {
+            this.store.closeAttachment(src);
+            const srcs = { ...this.srcs };
+            delete srcs[item.key];
+            this.srcs = srcs;
+        }
+        this.failed = { ...this.failed, [item.key]: 'show' };
+    }
+
+    // -- moving ----------------------------------------------------------
+
+    go(to: number) {
+        const n = Math.max(0, Math.min(this.items.length - 1, to));
+        if (n === this.at) return;
+        this.at = n;
+        this.#resetZoom();
+        this.#settle();
+    }
+
+    #close() {
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    }
+
+    #key(e: KeyboardEvent) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const item = this.items[this.at];
+        switch (e.key) {
+            case 'ArrowLeft':
+                this.go(this.at - 1);
+                break;
+            case 'ArrowRight':
+                this.go(this.at + 1);
+                break;
+            case 'Home':
+                this.go(0);
+                break;
+            case 'End':
+                this.go(this.items.length - 1);
+                break;
+            case '+':
+            case '=':
+                if (item?.kind !== 'image') return;
+                this.#zoomAt(0, 0, this.zoom * 1.5);
+                break;
+            case '-':
+                if (item?.kind !== 'image') return;
+                this.#zoomAt(0, 0, this.zoom / 1.5);
+                break;
+            case '0':
+                if (item?.kind !== 'image') return;
+                this.#resetZoom();
+                break;
+            case 'f':
+            case 'F':
+                if (!this.#canFullscreen) return;
+                void this.#toggleFullscreen();
+                break;
+            default:
+                return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    // -- zoom and pan ----------------------------------------------------
+
+    #resetZoom() {
+        this.zoom = 1;
+        this.tx = 0;
+        this.ty = 0;
+    }
+
+    /** Zoom to `to`, keeping the point (x, y) -- from the stage's centre -- where it is. */
+    #zoomAt(x: number, y: number, to: number) {
+        const z = Math.max(1, Math.min(MAX_ZOOM, to));
+        if (z === 1) {
+            this.#resetZoom();
+            return;
+        }
+        const k = z / this.zoom;
+        this.tx = x - (x - this.tx) * k;
+        this.ty = y - (y - this.ty) * k;
+        this.zoom = z;
+    }
+
+    /** A point of the page, from the stage's centre. */
+    #fromCentre(clientX: number, clientY: number): { x: number; y: number } {
+        const r = this.renderRoot.querySelector('.stage')?.getBoundingClientRect();
+        if (!r) return { x: 0, y: 0 };
+        return { x: clientX - (r.left + r.width / 2), y: clientY - (r.top + r.height / 2) };
+    }
+
+    /** Fit, or the picture's own pixels (twice the fit for one smaller than the window). */
+    #toggleZoom(clientX: number, clientY: number) {
+        if (this.zoom > 1) {
+            this.#resetZoom();
+            return;
+        }
+        const img = this.renderRoot.querySelector<HTMLImageElement>('.photo');
+        const ratio = img && img.clientWidth ? img.naturalWidth / img.clientWidth : 0;
+        const p = this.#fromCentre(clientX, clientY);
+        this.#zoomAt(p.x, p.y, ratio > 1.05 ? ratio : 2);
+    }
+
+    #wheel(e: WheelEvent) {
+        if (this.items[this.at]?.kind !== 'image' || !this.srcs[this.items[this.at]!.key]) return;
+        e.preventDefault();
+        const p = this.#fromCentre(e.clientX, e.clientY);
+        this.#zoomAt(p.x, p.y, this.zoom * Math.exp(-e.deltaY * 0.002));
+    }
+
+    #down(e: PointerEvent) {
+        const target = e.composedPath()[0] as Element | undefined;
+        // The controls are their own: a press on a button or a sound's player is not a gesture.
+        if (target?.closest?.('button, audio')) return;
+        this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.items[this.at]?.kind === 'image') (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        this.#begin(e.timeStamp);
+    }
+
+    #begin(t: number) {
+        const pts = [...this.#pointers.values()];
+        const c = centre(pts);
+        this.#gesture = { x: c.x, y: c.y, t, zoom: this.zoom, tx: this.tx, ty: this.ty, dist: spread(pts) };
+        if (pts.length > 1) this.#pinched = true;
+    }
+
+    #move(e: PointerEvent) {
+        if (!this.#pointers.has(e.pointerId) || !this.#gesture) return;
+        this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.items[this.at]?.kind !== 'image') return;
+        const g = this.#gesture;
+        const pts = [...this.#pointers.values()];
+        if (pts.length >= 2 && g.dist > 0) {
+            const c = centre(pts);
+            const p = this.#fromCentre(g.x, g.y);
+            this.zoom = g.zoom;
+            this.tx = g.tx;
+            this.ty = g.ty;
+            this.#zoomAt(p.x, p.y, (g.zoom * spread(pts)) / g.dist);
+            this.tx += c.x - g.x;
+            this.ty += c.y - g.y;
+        } else if (this.zoom > 1) {
+            this.tx = g.tx + (e.clientX - g.x);
+            this.ty = g.ty + (e.clientY - g.y);
+        }
+    }
+
+    #up(e: PointerEvent) {
+        const g = this.#gesture;
+        if (!this.#pointers.has(e.pointerId) || !g) return;
+        const single = this.#pointers.size === 1;
+        this.#pointers.delete(e.pointerId);
+        if (this.#pointers.size) {
+            // A finger of a pinch lifted: the other carries on from here.
+            this.#begin(e.timeStamp);
+            return;
+        }
+        this.#gesture = null;
+        const pinched = this.#pinched;
+        this.#pinched = false;
+        if (!single || pinched || e.type === 'pointercancel') return;
+        const dx = e.clientX - g.x;
+        const dy = e.clientY - g.y;
+        const dt = e.timeStamp - g.t;
+        const kind = this.items[this.at]?.kind;
+        if (this.zoom === 1 || kind !== 'image') {
+            if (Math.abs(dx) > SWIPE && Math.abs(dx) > 1.5 * Math.abs(dy) && dt < 800) {
+                this.go(this.at + (dx < 0 ? 1 : -1));
+                return;
+            }
+            if (dy > SWIPE * 1.5 && dy > 1.5 * Math.abs(dx) && dt < 800 && e.pointerType !== 'mouse') {
+                this.#close();
+                return;
+            }
+        }
+        // A double tap on a picture, by touch (a mouse has dblclick).
+        if (kind === 'image' && e.pointerType !== 'mouse' && Math.hypot(dx, dy) < 10 && dt < 300) {
+            const last = this.#lastTap;
+            if (e.timeStamp - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+                this.#lastTap = { t: 0, x: 0, y: 0 };
+                this.#toggleZoom(e.clientX, e.clientY);
+            } else {
+                this.#lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+            }
+        }
+    }
+
+    // -- the host's doors -----------------------------------------------
+
+    /**
+     * Save: the desktop shell's file save, a browser's download. Not in the
+     * Android app, whose shell has no door for a file to leave by -- its
+     * `file_save` writes into the app's private storage, where the reader
+     * would never find it.
+     */
+    get #canSave(): boolean {
+        return !androidShell();
+    }
+
+    /**
+     * Full screen where the engine has the Fullscreen API. Not in the
+     * Android app: wry's WebChromeClient answers `onShowCustomView` by
+     * hiding the view at once, and the viewer already takes the window.
+     */
+    get #canFullscreen(): boolean {
+        return !androidShell() && document.fullscreenEnabled === true && typeof HTMLElement.prototype.requestFullscreen === 'function';
+    }
+
+    async #toggleFullscreen() {
+        try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await this.renderRoot.querySelector<HTMLElement>('.stage')?.requestFullscreen();
+        } catch {
+            // Refused (no gesture the engine counts, or an embedder that says no): the viewer stays as it is.
+        }
+    }
+
+    async #save(item: ViewerItem) {
+        try {
+            await this.store.saveAttachment(item.url, item.name || t('file'));
+            this.store.ui.toast(t('Saved'));
+        } catch {
+            this.store.ui.toast(t('Could not save the file.'), 5000);
+        }
+    }
+
+    // -- drawing ---------------------------------------------------------
+
+    override render() {
+        const item = this.items[this.at];
+        const n = this.items.length;
+        const title = item ? item.name || kindLabel(item.kind) : '';
+        return html`<aim-sheet stage heading=${title}>
+            <div slot="header" class="tools">
+                ${n > 1 ? html`<span class="pos" aria-live="polite">${this.at + 1} / ${n}</span>` : nothing}
+                ${item && item.kind !== 'audio' && this.#canFullscreen
+                    ? html`<button
+                          class="tool fs"
+                          title=${this.fullscreen ? t('Exit full screen') : t('Full screen')}
+                          @click=${() => void this.#toggleFullscreen()}
+                      >
+                          ${icon(this.fullscreen ? 'fullscreenExit' : 'fullscreen', 18)}
+                          <span class="sr-only">${this.fullscreen ? t('Exit full screen') : t('Full screen')}</span>
+                      </button>`
+                    : nothing}
+                ${item && this.#canSave
+                    ? html`<button class="tool save" title=${t('Save')} @click=${() => void this.#save(item)}>
+                          ${icon('save', 18)}<span class="sr-only">${t('Save')}</span>
+                      </button>`
+                    : nothing}
+            </div>
+            <div
+                class="stage"
+                @pointerdown=${this.#down}
+                @pointermove=${this.#move}
+                @pointerup=${this.#up}
+                @pointercancel=${this.#up}
+                @wheel=${this.#wheel}
+                @dblclick=${(e: MouseEvent) => item?.kind === 'image' && this.#toggleZoom(e.clientX, e.clientY)}
+            >
+                ${item ? this.#content(item) : nothing}
+                ${n > 1
+                    ? html`<button class="step prev" title=${t('Previous')} ?disabled=${this.at <= 0} @click=${() => this.go(this.at - 1)}>
+                              ${icon('chevronLeft', 26)}<span class="sr-only">${t('Previous')}</span>
+                          </button>
+                          <button class="step next" title=${t('Next')} ?disabled=${this.at >= n - 1} @click=${() => this.go(this.at + 1)}>
+                              ${icon('chevronRight', 26)}<span class="sr-only">${t('Next')}</span>
+                          </button>`
+                    : nothing}
+            </div>
+            ${item && (item.author || item.ts)
+                ? html`<div class="caption">
+                      ${item.author ? html`<span class="who">${item.author}</span>` : nothing}
+                      ${item.ts ? html`<span class="when">${longDate(item.ts)}, ${clock(item.ts)}</span>` : nothing}
+                      ${item.size ? html`<span class="size">${sizeText(item.size)}</span>` : nothing}
+                  </div>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    #content(item: ViewerItem) {
+        const failed = this.failed[item.key];
+        if (failed === 'show') {
+            return html`<div class="notice unsupported" role="status">
+                ${icon('attachFile', 40)}
+                <span>${t('This file cannot be shown here.')}</span>
+                ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
+            </div>`;
+        }
+        if (failed === 'fetch') {
+            return html`<div class="notice failed" role="status">
+                <span>${t('Could not fetch it')}</span>
+                <button class="btn retry" @click=${() => this.#retry(item)}>${t('Try again')}</button>
+            </div>`;
+        }
+        const src = this.srcs[item.key];
+        if (!src) {
+            return html`${item.poster ? html`<img class="under" src=${item.poster} alt="" />` : nothing}
+                <div class="notice loading" role="status">${t('Loading…')}</div>`;
+        }
+        switch (item.kind) {
+            case 'image':
+                return html`<img
+                    class="photo ${this.zoom > 1 ? 'zoomed' : ''}"
+                    src=${src}
+                    alt=${item.name || t('Photo')}
+                    draggable="false"
+                    style="transform: translate(${this.tx}px, ${this.ty}px) scale(${this.zoom})"
+                    @error=${() => this.#undecodable(item)}
+                />`;
+            case 'video':
+                return html`<video
+                    class="movie"
+                    src=${src}
+                    poster=${item.poster || nothing}
+                    controls
+                    playsinline
+                    autoplay
+                    preload="metadata"
+                    controlslist=${androidShell() ? 'nofullscreen' : nothing}
+                    @error=${() => this.#undecodable(item)}
+                ></video>`;
+            case 'audio': {
+                const length = item.duration || this.lengths[item.key] || 0;
+                return html`<div class="sound">
+                    ${icon('volumeUp', 56)}
+                    <span class="name">${item.name || t('Audio')}</span>
+                    ${length ? html`<span class="length">${duration(length)}</span>` : nothing}
+                    <audio
+                        src=${src}
+                        controls
+                        autoplay
+                        preload="metadata"
+                        @loadedmetadata=${(e: Event) => {
+                            const d = (e.target as HTMLAudioElement).duration;
+                            if (Number.isFinite(d) && d > 0) this.lengths = { ...this.lengths, [item.key]: Math.round(d * 1000) };
+                        }}
+                        @error=${() => this.#undecodable(item)}
+                    ></audio>
+                </div>`;
+            }
+        }
+    }
+}
+
+function kindLabel(kind: ViewerKind): string {
+    return kind === 'image' ? t('Photo') : kind === 'video' ? t('Video') : t('Audio');
+}
+
+function centre(pts: Array<{ x: number; y: number }>): { x: number; y: number } {
+    const n = pts.length || 1;
+    return { x: pts.reduce((s, p) => s + p.x, 0) / n, y: pts.reduce((s, p) => s + p.y, 0) / n };
+}
+
+function spread(pts: Array<{ x: number; y: number }>): number {
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+}
+
+registerSheet('media-viewer', (props, { store }) => {
+    const items = Array.isArray(props.items) ? (props.items as ViewerItem[]) : [];
+    return html`<aim-media-viewer .store=${store} .items=${items} .index=${Number(props.index ?? 0)}></aim-media-viewer>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-media-viewer': AimMediaViewer;
+    }
+}
