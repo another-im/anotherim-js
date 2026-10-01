@@ -86,8 +86,7 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
 
 /**
  * Toggle a reaction, and say so when tacky refuses it: a chip for a peer's
- * reaction that is not one emoji (text, two emoji) cannot be echoed, and a
- * secret chat takes none.
+ * reaction that is not one emoji (text, two emoji) cannot be echoed.
  */
 export function react(store: Store, acc: string, chat: string, ts: number, emoji: string): void {
     store.api.messageReact(acc, chat, ts, emoji).catch((err: unknown) => {

@@ -166,7 +166,7 @@ function mockSsoBroker(): Plugin {
  * the import or nothing, and the bundle has no app lock in it when it is off.
  * The tests run with every module unless VITE_MODULES says otherwise.
  */
-const ALL_MODULES = ['calls', 'transports', 'threads', 'secret', 'stickers', 'backup', 'lock'];
+const ALL_MODULES = ['calls', 'transports', 'threads', 'stickers', 'backup', 'lock'];
 const DEFAULT_MODULES = ALL_MODULES;
 function moduleDefines(value: string | undefined): Record<string, string> {
     const text = (value ?? (process.env.VITEST ? 'all' : '')).trim();

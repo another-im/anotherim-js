@@ -93,7 +93,7 @@ export interface TransportFiles {
     /**
      * Remove what `put` left at `path`, once the backend is done with it.
      * A restore's copy is the whole backup -- in a plain one the passwords
-     * and the OTR key in the clear -- and was otherwise kept for good in the
+     * in the clear -- and was otherwise kept for good in the
      * shell's cache, or in the worker's memory until a reload (review
      * 2026-09-29, M7). A path already gone is not an error.
      */

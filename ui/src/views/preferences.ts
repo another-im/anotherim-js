@@ -6,7 +6,6 @@ import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
     AUTOFETCH_MAX,
-    FILE_TRANSFER_P2P,
     KEEP_DECRYPTED,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
@@ -440,14 +439,6 @@ export class AimPreferences extends LitElement {
                 checked: p.get(AUTOFETCH_FOREIGN) === '1',
                 cls: 'autofetch-foreign',
                 onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
-            }),
-            // JINGLE-FT.md §0.7. Unset reads as on; `0` is off.
-            toggleRow({
-                title: t('Send files directly in secret chats'),
-                subtitle: t('A file in a private chat goes straight to the contact\'s device when one of theirs can take it; otherwise, and in rooms, it is uploaded to the server.'),
-                checked: p.get(FILE_TRANSFER_P2P) !== '0',
-                cls: 'file-transfer-p2p',
-                onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
             actionRow({
                 title: t('Notifications…'),

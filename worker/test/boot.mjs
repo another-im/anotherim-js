@@ -181,10 +181,10 @@ check(
 /*
  * Every linked-in extension answers `package require` with its own version,
  * not a stand-in's 0.0: the bindings of libtacky's crates (ext/), the
- * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto and tclotr.
+ * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto.
  * sqlite3 answered above with the amalgamation's version.
  */
-for (const pkg of ['tackykeyring', 'tackyxml', 'tackycore', 'tackyomemo', 'tclcrypto', 'tclotr']) {
+for (const pkg of ['tackykeyring', 'tackyxml', 'tackycore', 'tackyomemo', 'tclcrypto']) {
     check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === 'ok 0.1', log.at(-1));
 }
 
@@ -227,7 +227,7 @@ check('and brings no tackytls with it', evalTcl('package provide tackytls') === 
  * hosts' job), so it no longer appears here; the a/v extensions were
  * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackycore', 'tclcrypto', 'tclotr', 'Thread'];
+const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackycore', 'tclcrypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
 for (const pkg of ['xmppnode', 'tacky::storage', 'taco']) {

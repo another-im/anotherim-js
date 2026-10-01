@@ -190,7 +190,6 @@ describe('pinned chats', () => {
         expect(header.map((i) => i.label)).toEqual([
             'Search this chat',
             'Threads…',
-            'Start secret chat',
             'Details…',
             'Pin chat',
             'Mute…',

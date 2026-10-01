@@ -464,7 +464,7 @@ export class Store {
     #mayGoDirect(chat: string): boolean {
         if (!this.backend.files) return false;
         const entry = this.#state.chats.find((c) => c.jid === chat);
-        if (!entry || entry.groupchat || entry.kind === 'secret') return false;
+        if (!entry || entry.groupchat) return false;
         if (entry.self === true || entry.self === 1) return false;
         return true;
     }

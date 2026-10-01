@@ -17,4 +17,3 @@ import './profile.js';
 import './rooms.js';
 
 if (__MODULE_CALLS__) await import('./calls.js');
-if (__MODULE_SECRET__) await import('./otr.js');

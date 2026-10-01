@@ -173,8 +173,7 @@ export class ChatActions {
  * message either way -- `last_message`, or the `last_activity` stamp a
  * backend from before it sends -- a room we are in or meant to be (joined,
  * joining, or set to autojoin; a bookmark we left is the address book), a
- * secret chat (a session, with or without words yet), a chat with a draft,
- * or Saved messages (a row that exists to be opened).
+ * chat with a draft, or Saved messages (a row that exists to be opened).
  */
 export function isActive(c: ChatEntry): boolean {
     if (c.last_activity > 0 || c.last_message) return true;
@@ -182,7 +181,6 @@ export function isActive(c: ChatEntry): boolean {
         if (c.room_state === 'joined' || c.room_state === 'joining') return true;
         if (c.autojoin === true || (c.autojoin as unknown) === 1) return true;
     }
-    if (c.kind === 'secret') return true;
     if (c.draft) return true;
     return c.self === 1 || c.self === true;
 }

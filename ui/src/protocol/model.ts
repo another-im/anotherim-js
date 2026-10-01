@@ -568,10 +568,10 @@ export interface ChatEntry {
     groupchat: boolean;
     /**
      * What kind of conversation the row is: `muc` for a XEP-0045 room,
-     * `secret` for an OTR secret chat, `chat` for anyone else. Absent from
-     * an older backend, which reads as `groupchat ? 'muc' : 'chat'`.
+     * `chat` for anyone else. Absent from an older backend, which reads as
+     * `groupchat ? 'muc' : 'chat'`.
      */
-    kind?: 'chat' | 'muc' | 'secret';
+    kind?: 'chat' | 'muc';
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -634,13 +634,6 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
-    /**
-     * Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR
-     * session with one resource, its `jid` the peer's full JID; where the
-     * session stands and whether its fingerprint has been verified.
-     */
-    otr_state?: 'plaintext' | 'awaiting' | 'encrypted' | 'finished' | (string & {});
-    otr_trust?: 'untrusted' | 'verified' | (string & {});
     /**
      * CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`,
      * `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot

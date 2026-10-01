@@ -12,7 +12,6 @@ import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
-import { composerRule, isSecretChat, secretChats } from '../state/secret-chats.js';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -42,7 +41,6 @@ import { canRecord } from '../state/voice-recorder.js';
 import './avatar.js';
 import './call-log-row.js';
 import './call-notice.js';
-import './secret-chat-bar.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -341,21 +339,6 @@ export class AimChatView extends LitElement {
                 background: var(--negative);
             }
 
-            /* "Secret" beside a secret chat's name, as on its list row. */
-            .kind {
-                flex: 0 0 auto;
-                display: inline-flex;
-                align-items: center;
-                gap: 2px;
-                padding: 0 5px;
-                border: 1px solid var(--accent);
-                border-radius: var(--radius-control);
-                color: var(--accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 600;
-                line-height: 1.4;
-            }
-
             .count {
                 flex: 1;
                 min-width: 0;
@@ -624,8 +607,8 @@ export class AimChatView extends LitElement {
     #resize: ResizeObserver | undefined;
     /**
      * The scroller the observer watches, so a scroller lit rebuilt -- the
-     * pane emptied on an account switch or a secret chat forgotten, then a
-     * chat opened again -- is observed in its turn and the old one let go.
+     * pane emptied on an account switch, then a chat opened again -- is
+     * observed in its turn and the old one let go.
      * Keyed on the element, not on a "done once" flag (review 2026-09-28, M1).
      */
     #observedEl: HTMLElement | null = null;
@@ -692,7 +675,6 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
-            secretChats(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling') bump();
@@ -887,7 +869,6 @@ export class AimChatView extends LitElement {
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
-            ${modules.secret ? html`<aim-secret-chat-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-secret-chat-bar>` : nothing}
             <div class="feed">
                 <div
                     class="scroll"
@@ -947,7 +928,6 @@ export class AimChatView extends LitElement {
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
-                        ${isSecretChat(chat) ? html`<span class="kind" title=${t('Secret chat')}>${icon('lock', 11)}${t('Secret')}</span>` : nothing}
                     </span>
                     ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
                 </span>
@@ -1396,11 +1376,8 @@ export class AimChatView extends LitElement {
         const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
-        // A secret chat sends only while encrypted (GROUPCALLS.md §4.5); the reason takes the placeholder.
-        const rule = composerRule(chat, secretChats(store).stateOf(this.acc, chat.jid, chat));
         return html`<aim-composer
-            .placeholder=${rule.disabled ? rule.reason : t('Message {name}', { name })}
-            ?disabled=${rule.disabled}
+            .placeholder=${t('Message {name}', { name })}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -1466,8 +1443,7 @@ export class AimChatView extends LitElement {
     #lock(): ComposerLock | null {
         const store = this.store;
         const chat = this.chat;
-        // A secret chat is OTR's, not OMEMO's: no padlock to flip.
-        if (!store || !chat || chat.groupchat || isSecretChat(chat)) return null;
+        if (!store || !chat || chat.groupchat) return null;
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known ? { on: s.enabled } : null;
     }

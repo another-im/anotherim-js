@@ -10,7 +10,6 @@ declare const __APP_VERSION__: string;
 declare const __MODULE_CALLS__: boolean;
 declare const __MODULE_TRANSPORTS__: boolean;
 declare const __MODULE_THREADS__: boolean;
-declare const __MODULE_SECRET__: boolean;
 declare const __MODULE_STICKERS__: boolean;
 declare const __MODULE_BACKUP__: boolean;
 declare const __MODULE_LOCK__: boolean;

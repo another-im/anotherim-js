@@ -254,7 +254,7 @@ export type ChatEntry = {
     groupchat: boolean;
     groups: string[];
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` for an OTR secret chat, `chat` for anyone else. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. */
     kind?: string;
     last_activity: TimestampUs;
     /** The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history. */
@@ -262,9 +262,6 @@ export type ChatEntry = {
     muted_until?: string;
     name?: string;
     notify?: string;
-    /** Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR session with one resource, its `jid` the peer's full JID; where the session stands and whether its fingerprint has been verified. */
-    otr_state?: string;
-    otr_trust?: string;
     /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). */
     pinned?: number;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
@@ -526,7 +523,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version), `otr`, empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
     encryption?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
@@ -3059,91 +3056,6 @@ export type OmemoWipeOwnDevicesArgs = {
     profile?: string;
 };
 
-export type OtrEndArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrFingerprintArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-};
-
-export type OtrForgetArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrPullArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** An event name, without the angle brackets. */
-    event: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrResourcesArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrSmpAbortArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrSmpAnswerArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** The secret the step needs (a PIN or an SMP answer). */
-    secret: string;
-};
-
-export type OtrSmpStartArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-    /** The question shown to the peer. */
-    question?: string;
-    /** The secret the step needs (a PIN or an SMP answer). */
-    secret: string;
-};
-
-export type OtrStartArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrStateArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
-};
-
-export type OtrVerifyArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The peer's full JID. */
-    jid: Jid;
-    /** 1 verified, 0 back to untrusted. */
-    value: boolean | 0 | 1;
-};
-
 export type PresenceGetArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4519,49 +4431,6 @@ export type OmemoTrustListEvent = {
     trustList?: OmemoTrust[];
 };
 
-/** A secret chat ended. */
-export type OtrEndedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    by?: string;
-    jid?: Jid;
-};
-
-/** A secret chat error. */
-export type OtrErrorEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    text?: string;
-};
-
-/** The peer asks an SMP question. */
-export type OtrSmpRequestEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    question?: string;
-};
-
-/** An SMP verification finished. */
-export type OtrSmpResultEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    jid?: Jid;
-    result?: string;
-};
-
-/** A secret chat's state changed. */
-export type OtrStateEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    emoji?: string;
-    fingerprint?: string;
-    jid?: Jid;
-    state?: string;
-    trust?: string;
-};
-
 /** A contact's presence changed. */
 export type PresenceChangedEvent = {
     /** The account the event is about. */
@@ -4787,11 +4656,6 @@ export interface TackyEvents {
     'omemo.RoomStatus': OmemoRoomStatusEvent;
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
-    'otr.Ended': OtrEndedEvent;
-    'otr.Error': OtrErrorEvent;
-    'otr.SmpRequest': OtrSmpRequestEvent;
-    'otr.SmpResult': OtrSmpResultEvent;
-    'otr.State': OtrStateEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
     'roster.Changed': RosterChangedEvent;
@@ -6246,70 +6110,6 @@ export class OmemoWire {
     /** Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept under the version it speaks unless `include_self`, when it is renewed as wipe_own_device says; its OMEMO 2 publication, a version it does not speak while OMEMO 2 is switched off, goes like any other. */
     wipe_own_devices<T = OmemoWipe>(args: OmemoWipeOwnDevicesArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'wipe_own_devices', args);
-    }
-}
-
-/** Secret chats: OTRv3 sessions with one full JID, and SMP verification. */
-export class OtrWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** End the secret chat; the entry stays, finished. */
-    end<T = string>(args: OtrEndArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'end', args);
-    }
-
-    /** Our OTR fingerprint, 40 hex in five groups. */
-    fingerprint<T = string>(args: OtrFingerprintArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'fingerprint', args);
-    }
-
-    /** Forget a secret chat: its session, entry and history. */
-    forget<T = string>(args: OtrForgetArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'forget', args);
-    }
-
-    /** Re-emit a secret chat's <State>. */
-    pull<T = string>(args: OtrPullArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'pull', args);
-    }
-
-    /** The full JIDs of a contact that are online, for the start picker. */
-    resources<T = string[]>(args: OtrResourcesArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'resources', args);
-    }
-
-    /** Abort an SMP verification. */
-    smp_abort<T = string>(args: OtrSmpAbortArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smp_abort', args);
-    }
-
-    /** Answer the peer's SMP question. */
-    smp_answer<T = string>(args: OtrSmpAnswerArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smp_answer', args);
-    }
-
-    /** Start an SMP verification, with an optional question. */
-    smp_start<T = string>(args: OtrSmpStartArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smp_start', args);
-    }
-
-    /** Start a secret chat with a full JID. */
-    start<T = string>(args: OtrStartArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'start', args);
-    }
-
-    /** A secret chat's state, fingerprint and trust. */
-    state<T = Dict>(args: OtrStateArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'state', args);
-    }
-
-    /** Mark the peer's fingerprint verified (1) or not (0). */
-    verify<T = string>(args: OtrVerifyArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'verify', args);
     }
 }
 
@@ -7973,59 +7773,6 @@ export class OmemoTell {
     }
 }
 
-/** `otr` with every method sent as a notify (no token, no reply). */
-export class OtrTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    end(args: OtrEndArgs): void {
-        this.#backend.notify('otr', 'end', args);
-    }
-
-    fingerprint(args: OtrFingerprintArgs): void {
-        this.#backend.notify('otr', 'fingerprint', args);
-    }
-
-    forget(args: OtrForgetArgs): void {
-        this.#backend.notify('otr', 'forget', args);
-    }
-
-    pull(args: OtrPullArgs): void {
-        this.#backend.notify('otr', 'pull', args);
-    }
-
-    resources(args: OtrResourcesArgs): void {
-        this.#backend.notify('otr', 'resources', args);
-    }
-
-    smp_abort(args: OtrSmpAbortArgs): void {
-        this.#backend.notify('otr', 'smp_abort', args);
-    }
-
-    smp_answer(args: OtrSmpAnswerArgs): void {
-        this.#backend.notify('otr', 'smp_answer', args);
-    }
-
-    smp_start(args: OtrSmpStartArgs): void {
-        this.#backend.notify('otr', 'smp_start', args);
-    }
-
-    start(args: OtrStartArgs): void {
-        this.#backend.notify('otr', 'start', args);
-    }
-
-    state(args: OtrStateArgs): void {
-        this.#backend.notify('otr', 'state', args);
-    }
-
-    verify(args: OtrVerifyArgs): void {
-        this.#backend.notify('otr', 'verify', args);
-    }
-}
-
 /** `presence` with every method sent as a notify (no token, no reply). */
 export class PresenceTell {
     readonly #backend: WireBackend;
@@ -8442,7 +8189,6 @@ export class TackyTell {
     readonly nick: NickTell;
     readonly notify: NotifyTell;
     readonly omemo: OmemoTell;
-    readonly otr: OtrTell;
     readonly presence: PresenceTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
@@ -8483,7 +8229,6 @@ export class TackyTell {
         this.nick = new NickTell(backend);
         this.notify = new NotifyTell(backend);
         this.omemo = new OmemoTell(backend);
-        this.otr = new OtrTell(backend);
         this.presence = new PresenceTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
@@ -8528,7 +8273,6 @@ export class TackyWire {
     readonly nick: NickWire;
     readonly notify: NotifyWire;
     readonly omemo: OmemoWire;
-    readonly otr: OtrWire;
     readonly presence: PresenceWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
@@ -8570,7 +8314,6 @@ export class TackyWire {
         this.nick = new NickWire(backend);
         this.notify = new NotifyWire(backend);
         this.omemo = new OmemoWire(backend);
-        this.otr = new OtrWire(backend);
         this.presence = new PresenceWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
@@ -8823,17 +8566,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.trust_list': 'request',
     'omemo.wipe_own_device': 'request',
     'omemo.wipe_own_devices': 'request',
-    'otr.end': 'request',
-    'otr.fingerprint': 'request',
-    'otr.forget': 'request',
-    'otr.pull': 'request',
-    'otr.resources': 'request',
-    'otr.smp_abort': 'request',
-    'otr.smp_answer': 'request',
-    'otr.smp_start': 'request',
-    'otr.start': 'request',
-    'otr.state': 'request',
-    'otr.verify': 'request',
     'presence.get': 'request',
     'presence.is_online': 'request',
     'presence.own': 'request',

@@ -339,7 +339,7 @@ describe('<aim-chat-list> with a store', () => {
 // -- the conversations, not the address book (CHATLIST.md §2) ----------------
 
 describe('the active rule', () => {
-    it('keeps a messaged chat, a room we are in or meant to be, a secret chat, a draft and Saved messages', () => {
+    it('keeps a messaged chat, a room we are in or meant to be, a draft and Saved messages', () => {
         expect(isActive(chat({ jid: 'said@x', source: 'roster', last_activity: 300 }))).toBe(true);
         expect(
             isActive(chat({ jid: 'tail@x', source: 'free', last_message: { ...CHATS[0]!.last_message!, content: { type: 'text', body: 'hi' } } })),
@@ -347,7 +347,6 @@ describe('the active rule', () => {
         expect(isActive(chat({ jid: 'in@m?join', groupchat: true, room_state: 'joined' }))).toBe(true);
         expect(isActive(chat({ jid: 'way@m?join', groupchat: true, room_state: 'joining' }))).toBe(true);
         expect(isActive(chat({ jid: 'auto@m?join', groupchat: true, room_state: 'error', autojoin: true }))).toBe(true);
-        expect(isActive(chat({ jid: 'sec@x/phone', kind: 'secret' }))).toBe(true);
         expect(isActive(chat({ jid: 'draft@x', source: 'roster', draft: 'soon' }))).toBe(true);
         expect(isActive(chat({ jid: ACC, self: 1 }))).toBe(true);
     });

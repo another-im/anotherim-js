@@ -88,7 +88,6 @@ README, *Supported features*).
 | Gateways | **Transports.** The transports browser, and phone numbers and other foreign addresses resolved to a gateway. Registering with a gateway is only through its ad-hoc commands (libtacky's XEP-0100 row). | 🟡 WIP |
 | Rooms | **Group chats (MUC).** Join with room discovery, bookmarks with autojoin, occupants with roles and presence, subject, invitations, kick, ban, roles and memberships, voice requests, destroy, room avatars. | 🔵 MOSTLY |
 | OMEMO | **End-to-end encryption, OMEMO 0.3.** The composer's padlock per 1:1 chat, the device trust list with fingerprints, blind trust, key verification by QR. Rooms have no padlock of their own; OMEMO 2 is switched off in libtacky in this release. | 🟡 WIP |
-| Secret chats | **OTR.** A chat of its own with one device of the contact, its lock coloured by the session's state, verification by a question or a shared secret (SMP), fingerprints; ending and forgetting it. | 🔵 MOSTLY |
 | Files | **Attachments.** A tray per chat (pick, paste, drop), HTTP upload (XEP-0363), OMEMO-encrypted files (`aesgcm://`), thumbnails before the download, automatic download by policy, retry of a failed transfer. | 🔵 MOSTLY |
 | Keep attachments decrypted | **A setting, off by default.** Off, an encrypted file is kept as ciphertext and decrypted in memory when shown; on, it is decrypted once when it lands and the plaintext is kept, and turning it either way decrypts or reseals what is already stored. | 🔵 MOSTLY |
 | Direct file transfer | **Jingle (XEP-0234).** Device to device over a data channel or in-band, encrypted with JET where the peer offers it; accept, decline, cancel. In the desktop and Android apps only: the browser's backend has no transfer engine. | 🔵 MOSTLY |
@@ -178,7 +177,7 @@ as it is:
 Two build knobs shape the client: `AUTH_SOURCES` (the welcome screen's ways
 in, `xmpp` and `sso`, both by default; `SSO_BROKER_URL` names the broker)
 and `MODULES` (the optional areas `calls`, `transports`, `threads`,
-`secret`, `stickers`, `backup` and `lock`, all by default). A module left
+`stickers`, `backup` and `lock`, all by default). A module left
 out is neither registered nor bundled.
 
 On the wire the client is `another.im (Js)`, its XEP-0030 identity `web`,

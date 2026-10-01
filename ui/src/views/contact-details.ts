@@ -25,7 +25,6 @@ export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
             return 'desktop';
     }
 }
-import { startSecretChat } from './secret-chat-flow.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -315,9 +314,6 @@ export class AimContactDetails extends LitElement {
                           ${rostered ? t('Ask to see their status') : t('Send contact request')}
                       </button>`
                     : nothing}
-                <button class="btn btn--quiet secret-chat" @click=${() => void startSecretChat(this.store, this.acc, this.jid)}>
-                    Start secret chat
-                </button>
                 <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-media-entry>
             </section>
 

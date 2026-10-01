@@ -13,13 +13,9 @@ import { DirectTransfers } from '../src/state/direct-transfers.js';
 import { Attachments } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { ChatHistory } from '../src/state/history.js';
-import { FILE_TRANSFER_P2P } from '../src/state/preferences.js';
 import { fromBase64, toBase64 } from '../src/protocol/bytes.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { menuItems } from '../src/views/menus.js';
 import '../src/views/message-row.js';
-import '../src/views/overlays.js';
-import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -643,31 +639,5 @@ describe('an offer row patched in place (JINGLE-FT.md, stream T)', () => {
         transport.event('message', 'Edited', { acc: ACC, jid: chat, timestamp: 777, message: declined as unknown as JsonValue });
         expect(history.state.messages[0]).toMatchObject({ fail_reason: 'declined' });
         expect(history.state.messages[0]?.content?.attachments?.[0]?.p2p_state).toBe('declined');
-    });
-});
-
-describe('the setting (JINGLE-FT.md §0.7)', () => {
-    it('is a switch on the preferences sheet, on unless set to 0, writing file_transfer_p2p', async () => {
-        const { store } = await opened();
-        const overlays = document.createElement('aim-overlays') as AimOverlays;
-        overlays.store = store;
-        document.body.replaceChildren(overlays);
-        await overlays.updateComplete;
-        await wait(30);
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
-        await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
-        await el.updateComplete;
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.file-transfer-p2p')!;
-        expect(sw().getAttribute('role')).toBe('switch');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
-        sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet(FILE_TRANSFER_P2P)).toBe('0');
-        expect(sw().getAttribute('aria-checked')).toBe('false');
-        sw().click();
-        await wait(20);
-        expect(await store.api.settingGet(FILE_TRANSFER_P2P)).toBe('1');
     });
 });

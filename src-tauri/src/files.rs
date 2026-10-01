@@ -157,7 +157,7 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
 
 /// Remove what `file_put` left at `path`, once the backend is done with it
 /// (review 2026-09-29, M7): a restore's copy is the whole backup, a plain
-/// one with the passwords and the OTR key in the clear, and it otherwise
+/// one with the passwords in the clear, and it otherwise
 /// stayed in the cache for good. Only the transfer folder, as `file_take`;
 /// a path already gone is not an error.
 #[tauri::command]

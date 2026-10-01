@@ -662,9 +662,7 @@ export class AimMessageRow extends LitElement {
                 <div class="meta">
                     ${m.encryption === 'omemo'
                         ? html`<span title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`
-                        : m.encryption === 'otr'
-                          ? html`<span title=${t('Encrypted with OTR')}>${icon('lock', 12)}</span>`
-                          : nothing}
+                        : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}

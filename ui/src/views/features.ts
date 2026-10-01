@@ -32,4 +32,3 @@ if (__MODULE_BACKUP__) await import('./backup-sheet.js');
 if (__MODULE_TRANSPORTS__) await import('./transports-sheet.js');
 if (__MODULE_CALLS__) await import('./calls.js');
 if (__MODULE_THREADS__) await import('./threads.js');
-if (__MODULE_SECRET__) await import('./secret-chat-actions.js');

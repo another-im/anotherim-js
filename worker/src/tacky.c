@@ -49,7 +49,6 @@ extern int Tackykeyring_Init(Tcl_Interp *);
 extern int Tackyxml_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
-extern int Tclotr_Init(Tcl_Interp *);
 extern int Tclcrypto_Init(Tcl_Interp *);
 
 static const struct {
@@ -81,8 +80,6 @@ static const struct {
      * the 0.0 the stand-in provided meant the opposite.
      */
     { "tackyomemo", Tackyomemo_Init },
-    /* OTRv3 for secret chats: the engine is C over the same libcrypto. */
-    { "tclotr", Tclotr_Init },
     /*
      * The push envelope and the registration hashcash, C over the same
      * libcrypto (libtacky's tclcrypto/). Registering against a

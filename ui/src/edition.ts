@@ -40,7 +40,6 @@ export type Module =
     | 'calls'
     | 'transports'
     | 'threads'
-    | 'secret'
     | 'stickers'
     | 'backup'
     | 'lock';
@@ -48,7 +47,6 @@ export const ALL_MODULES: readonly Module[] = [
     'calls',
     'transports',
     'threads',
-    'secret',
     'stickers',
     'backup',
     'lock',
@@ -190,7 +188,6 @@ export const modules = {
     calls: __MODULE_CALLS__,
     transports: __MODULE_TRANSPORTS__,
     threads: __MODULE_THREADS__,
-    secret: __MODULE_SECRET__,
     stickers: __MODULE_STICKERS__,
     backup: __MODULE_BACKUP__,
     lock: __MODULE_LOCK__,

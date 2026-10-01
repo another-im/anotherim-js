@@ -382,9 +382,9 @@ describe('the chat feed follows, holds and counts', () => {
 
     // Review 2026-09-28 (reviews/2026-09-28/another-im-js.md, finding M1):
     // the observer was attached once per connection, so a scroller rebuilt
-    // after the pane was emptied (an account switch, a secret chat
-    // forgotten) was never observed and the hold no longer corrected
-    // growth. The view now observes the scroller it has, not the one it had.
+    // after the pane was emptied (an account switch) was never observed and
+    // the hold no longer corrected growth. The view now observes the
+    // scroller it has, not the one it had.
     it('keeps the hold after the pane was emptied and a chat opened again', async () => {
         const p = await page();
         try {

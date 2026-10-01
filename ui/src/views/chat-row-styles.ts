@@ -65,7 +65,7 @@ export const chatRowStyles = css`
         min-width: 0;
     }
 
-    /* The name and its badge (Secret, Blocked): the name gives way, the
+    /* The name and its badge (Blocked): the name gives way, the
        badge never does, and neither is inside the other's ellipsis. */
     .title {
         flex: 1;
@@ -105,25 +105,7 @@ export const chatRowStyles = css`
         font-style: italic;
     }
 
-    /* A secret chat's state (GROUPCALLS.md §4.5): waiting is warned about,
-       encrypted takes the accent, verified the positive, ended is dimmed. */
-    .name--awaiting {
-        color: var(--warning);
-    }
-
-    .name--encrypted {
-        color: var(--accent-deep);
-    }
-
-    .name--verified {
-        color: var(--positive);
-    }
-
-    .name--finished {
-        color: var(--text-dim);
-    }
-
-    /* A badge beside a row's name (Secret, Blocked): a small capsule
+    /* A badge beside a row's name (Blocked): a small capsule
        that ellipsises with the name rather than pushing the stamp out. */
     .kind {
         flex: 0 0 auto;
