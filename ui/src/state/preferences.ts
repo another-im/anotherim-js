@@ -36,6 +36,13 @@ export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
 export const CHAT_AVATARS = 'chat_avatars';
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
+/**
+ * The bound on the copies of sent files the shell keeps (`state/outbox.ts`):
+ * bytes, `512 MiB` by default. Oldest copies go first once the folder is
+ * over it; a copy whose upload has not succeeded never does.
+ */
+export const SENT_FILES_CAP = 'sent_files_cap_bytes';
+export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -50,6 +57,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_TRANSFER_P2P]: '',
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',
+    [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',

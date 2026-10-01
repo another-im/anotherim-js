@@ -9,6 +9,7 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    PendingUpload,
     StorageExportArgs,
     VcardCard,
 } from './generated/api.js';
@@ -408,6 +409,17 @@ export class TackyApi {
     /** Try again an upload the backend carried and lost. */
     messageRetryUpload(acc: string, jid: string, timestamp: number): void {
         this.wire.tell.message.retry_upload({ acc, chat: jid, timestamp });
+    }
+
+    /**
+     * Every row of ours whose file is still only on this device --
+     * `uploading`, or `failed` and waiting for `retry_upload` -- with the
+     * path it is sent from, oldest first (`message pending_uploads`): what
+     * the shell's bound on the kept copies must leave alone (`state/outbox.ts`).
+     */
+    async messagePendingUploads(acc: string): Promise<PendingUpload[]> {
+        const r = await this.wire.message.pending_uploads({ acc });
+        return Array.isArray(r) ? r : [];
     }
 
     /**

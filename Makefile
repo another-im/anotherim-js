@@ -293,7 +293,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the outbox bound), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -305,6 +305,8 @@ test-shell:
 	$(TAURI)/target/args-test
 	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
 	$(TAURI)/target/open-test
+	rustc --edition 2024 --test $(TAURI)/src/outbox.rs -o $(TAURI)/target/outbox-test
+	$(TAURI)/target/outbox-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)

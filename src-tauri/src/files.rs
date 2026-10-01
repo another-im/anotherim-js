@@ -92,6 +92,30 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Bring the outbox under `cap` bytes, oldest copies first, never one of
+/// `keep` -- the paths `message pending_uploads` names, whose upload has not
+/// succeeded and which a Retry is sent from (`outbox.rs`). The page runs it
+/// at start, after each upload that succeeds, when the cap is changed and
+/// for "Clear sent-file copies now" (a cap of 0). What it did and left, as
+/// `[removed, freed, left, pending]`.
+#[tauri::command]
+pub fn outbox_trim(app: AppHandle, cap: u64, keep: Vec<String>) -> Result<[u64; 4], String> {
+    let dir = outbox_dir(&app)?;
+    // Only a path in the outbox itself is worth keeping by name: the list
+    // is the backend's, read off rows, and a stray path elsewhere names
+    // nothing here.
+    let keep: std::collections::HashSet<PathBuf> =
+        keep.into_iter().map(PathBuf::from).filter(|p| p.parent() == Some(dir.as_path())).collect();
+    let r = crate::outbox::trim(&dir, cap, &keep)?;
+    Ok([r.removed, r.freed, r.left, r.pending])
+}
+
+/// The bytes the outbox holds, for Preferences to show.
+#[tauri::command]
+pub fn outbox_usage(app: AppHandle) -> Result<u64, String> {
+    crate::outbox::usage(&outbox_dir(&app)?)
+}
+
 /// A path the backend may write `name` to, for `file_take` later.
 #[tauri::command]
 pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {

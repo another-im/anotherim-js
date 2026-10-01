@@ -40,6 +40,14 @@ export class TauriTransport implements Transport {
     readonly files: TransportFiles = {
         put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),
         keep: (name, bytes) => this.#call<string>('file_keep', bytes, { 'x-name': name }),
+        outboxTrim: async (cap, keep) => {
+            const [removed, freed, left, pending] = await this.#call<[number, number, number, number]>('outbox_trim', {
+                cap: Math.max(0, Math.floor(cap)),
+                keep: [...keep],
+            });
+            return { removed, freed, left, pending };
+        },
+        outboxUsage: () => this.#call<number>('outbox_usage', {}),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
         drop: async (path) => {

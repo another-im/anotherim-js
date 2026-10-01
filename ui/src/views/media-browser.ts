@@ -20,7 +20,7 @@ import { duration, longDate, shortJid } from './format.js';
 import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { sizeText } from './backup-sheet.js';
+import { sizeText } from './format.js';
 import './sheet.js';
 import './voice-note.js';
 
