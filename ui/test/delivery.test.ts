@@ -1,0 +1,588 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import {
+    Delivery,
+    androidDeliveryEnv,
+    assess,
+    seenFlag,
+    type Assessment,
+    type DeliveryEnv,
+    type DeliveryInput,
+    type PushLike,
+} from '../src/state/delivery.js';
+import type { PushState } from '../src/state/push.js';
+import type { AndroidShell } from '../src/state/android-shell.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { menuItems } from '../src/views/menus.js';
+import { deliveryLine } from '../src/views/delivery-sheet.js';
+import '../src/views/overlays.js';
+import '../src/views/chat-list.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import type { AimDeliveryBanner } from '../src/views/delivery-banner.js';
+import type { AimDeliverySheet } from '../src/views/delivery-sheet.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * Will a message reach this device while the app is closed (state/delivery.ts)?
+ * The rule as a table per platform, the controller's first-run gate, and
+ * the three places the answer shows: the banner over the chat list, the
+ * step it opens, and the Preferences row.
+ */
+
+const ACC = 'ann@another.im';
+const ACC2 = 'ann@other.example';
+
+function pushState(over: Partial<PushState> = {}, status: Record<string, PushState['accounts'][string]['status']> = { [ACC]: 'on' }): PushState {
+    const accounts: PushState['accounts'] = {};
+    for (const [acc, st] of Object.entries(status)) accounts[acc] = { status: st, detail: st === 'error' ? 'boom' : '', service: 'push.another.im' };
+    return { enabled: true, permission: 'granted', accounts, ...over };
+}
+
+function input(over: Partial<DeliveryInput>): DeliveryInput {
+    return { platform: 'browser', accounts: [ACC], push: pushState(), pushSupported: true, ...over };
+}
+
+const brief = (a: Assessment) => [a.path, a.pushProblem, a.warn] as const;
+
+describe('assess: Android', () => {
+    const android = (over: Partial<DeliveryInput>) => assess(input({ platform: 'android', android: { exempt: false, service: false }, notifications: true, ...over }));
+
+    it('is push with a distributor installed and every account registered', () => {
+        expect(brief(android({}))).toEqual(['push', '', false]);
+    });
+
+    it('is none without a distributor and without the background service, and warns', () => {
+        const a = android({ pushSupported: false });
+        expect(brief(a)).toEqual(['none', 'no-distributor', true]);
+    });
+
+    it('is background with the service on and the exemption granted; shaky without the exemption', () => {
+        expect(brief(android({ pushSupported: false, android: { exempt: true, service: true } }))).toEqual(['background', 'no-distributor', false]);
+        expect(brief(android({ pushSupported: false, android: { exempt: false, service: true } }))).toEqual(['background', 'no-distributor', true]);
+    });
+
+    it('is off with a distributor but no notification permission, so push never registered', () => {
+        const a = android({ push: pushState({ permission: 'default', enabled: false }, {}), notifications: false });
+        expect(brief(a)).toEqual(['none', 'off', true]);
+        expect(a.notifications).toBe(false);
+    });
+
+    it('names the account whose server offers no push service, and the failed registration\'s detail', () => {
+        const none = android({ accounts: [ACC, ACC2], push: pushState({}, { [ACC]: 'on', [ACC2]: 'no-service' }) });
+        expect(brief(none)).toEqual(['none', 'no-service', true]);
+        expect(none.failing).toEqual([ACC2]);
+        const failed = android({ push: pushState({}, { [ACC]: 'error' }) });
+        expect([failed.pushProblem, failed.detail]).toEqual(['error', 'boom']);
+    });
+
+    it('is pending while a registration is being made, and warns about nothing then', () => {
+        expect(brief(android({ push: pushState({}, { [ACC]: 'working' }) }))).toEqual(['pending', '', false]);
+        expect(brief(android({ accounts: [] }))).toEqual(['pending', '', false]);
+    });
+
+    it('warns when push is on but notices may not be shown, and takes the permission from the bridge, not the push state', () => {
+        // No distributor: the push permission reads `unsupported` whatever POST_NOTIFICATIONS says.
+        const granted = android({ pushSupported: false, push: pushState({ permission: 'unsupported', enabled: false }, {}), android: { exempt: true, service: true }, notifications: true });
+        expect(brief(granted)).toEqual(['background', 'no-distributor', false]);
+        const refused = android({ android: { exempt: true, service: true }, notifications: false });
+        expect(brief(refused)).toEqual(['push', '', true]);
+    });
+
+    it('has no background path on a shell older than the page', () => {
+        const a = android({ pushSupported: false, android: null });
+        expect(brief(a)).toEqual(['none', 'no-distributor', true]);
+        expect(a.android).toBeNull();
+    });
+});
+
+describe('assess: the desktop', () => {
+    const desktop = (over: Partial<DeliveryInput>) =>
+        assess(input({ platform: 'desktop', desktop: { hideOnClose: false, autostart: false, autostartAvailable: true }, ...over }));
+
+    it('is push with a distributor on the bus, none without one, background when the window hides on close', () => {
+        expect(brief(desktop({}))).toEqual(['push', '', false]);
+        expect(brief(desktop({ pushSupported: false }))).toEqual(['none', 'no-distributor', true]);
+        expect(brief(desktop({ pushSupported: false, desktop: { hideOnClose: true, autostart: false, autostartAvailable: true } }))).toEqual([
+            'background',
+            'no-distributor',
+            false,
+        ]);
+    });
+
+    it('never asks about notifications: the shell shows its own', () => {
+        expect(desktop({ push: pushState({ permission: 'default' }) }).notifications).toBe(true);
+    });
+
+    it('is none before the shell has answered, with a distributor the registration failed on', () => {
+        expect(brief(desktop({ desktop: null, push: pushState({}, { [ACC]: 'error' }) }))).toEqual(['none', 'error', true]);
+    });
+});
+
+describe('assess: a browser', () => {
+    const browser = (over: Partial<DeliveryInput>) => assess(input(over));
+
+    it('is push with the permission granted and every account on, and none for everything else', () => {
+        expect(brief(browser({}))).toEqual(['push', '', false]);
+        expect(brief(browser({ pushSupported: false, push: pushState({ permission: 'unsupported', enabled: false }, {}) }))).toEqual(['none', 'unsupported', true]);
+        expect(brief(browser({ push: pushState({ permission: 'denied', enabled: false }, {}) }))).toEqual(['none', 'denied', true]);
+        expect(brief(browser({ push: pushState({ permission: 'default', enabled: false }, {}) }))).toEqual(['none', 'off', true]);
+        expect(brief(browser({ push: pushState({}, { [ACC]: 'no-service' }) }))).toEqual(['none', 'no-service', true]);
+    });
+
+    it('carries whether the page is secure, for the sentence', () => {
+        expect(browser({ secure: false }).secure).toBe(false);
+        expect(browser({}).secure).toBe(true);
+    });
+});
+
+/** A push controller the test steers by hand. */
+function fakePush(state: PushState = pushState()): PushLike & { set(s: PushState): void; enabled: string[][]; registered: string[] } {
+    const listeners = new Set<(s: PushState) => void>();
+    const p = {
+        state,
+        enabled: [] as string[][],
+        registered: [] as string[],
+        subscribe(fn: (s: PushState) => void) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+        },
+        set(s: PushState) {
+            p.state = s;
+            for (const fn of [...listeners]) fn(s);
+        },
+        async enable(accounts: string[]) {
+            p.enabled.push(accounts);
+            p.set({ ...p.state, permission: 'granted', enabled: true });
+        },
+        async register(acc: string) {
+            p.registered.push(acc);
+        },
+    };
+    return p;
+}
+
+function memorySeen(seen = false): DeliveryEnv['seen'] {
+    return { get: () => seen, set: () => (seen = true) };
+}
+
+/**
+ * A store over the fake transport, begun, with these accounts listed: every
+ * request `begin` makes on its way to the account list answered, in order.
+ */
+async function storeWith(accounts = [ACC]) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    void store.begin();
+    const answered = new Set<number>();
+    const answers: Record<string, unknown> = { 'storage.status': 'open', 'setting.get': '', 'audio.engine': 'native', 'account.list': accounts };
+    for (let i = 0; i < 8; i++) {
+        await flush();
+        for (const f of transport.sent) {
+            const token = f[3] as number | undefined;
+            const key = `${f[0]}.${f[1]}`;
+            if (token === undefined || answered.has(token) || !(key in answers)) continue;
+            answered.add(token);
+            transport.deliver(['result', token, answers[key] as never]);
+        }
+    }
+    expect(store.state.accounts).toEqual(accounts);
+    return { transport, store };
+}
+
+describe('Delivery', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('opens the step once, after the first account connects and the registration has settled, and never again', async () => {
+        const { transport, store } = await storeWith();
+        const push = fakePush(pushState({}, { [ACC]: 'working' }));
+        const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
+        d.watchFirstRun();
+        expect(store.ui.state.sheets).toEqual([]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        // Still registering: the step waits rather than show "Checking…".
+        expect(store.ui.state.sheets).toEqual([]);
+        push.set(pushState({}, { [ACC]: 'no-service' }));
+        await flush();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['delivery', { firstRun: true }]]);
+        expect(d.firstRunDue).toBe(false);
+        store.ui.closeAll();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('shows what it has after ten seconds of a registration that never settles', async () => {
+        const { transport, store } = await storeWith();
+        vi.useFakeTimers();
+        const push = fakePush(pushState({}, { [ACC]: 'working' }));
+        new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() }).watchFirstRun();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await vi.advanceTimersByTimeAsync(9_000);
+        expect(store.ui.state.sheets).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1_100);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['delivery']);
+    });
+
+    it('does not open the step on a device that has seen it', async () => {
+        const { transport, store } = await storeWith();
+        new Delivery(store, fakePush(), { platform: 'browser', pushSupported: () => true, seen: memorySeen(true) }).watchFirstRun();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('re-assesses on push and store changes, tells its listeners only when the answer changed, and keeps a dismissal', async () => {
+        const { store } = await storeWith();
+        const push = fakePush(pushState({ permission: 'default', enabled: false }, {}));
+        const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
+        const seen: string[] = [];
+        d.subscribe(() => seen.push(d.assessment.path));
+        expect(brief(d.assessment)).toEqual(['none', 'off', true]);
+        push.set(pushState({ permission: 'default', enabled: false }, {}));
+        expect(seen).toEqual([]);
+        push.set(pushState());
+        expect(seen).toEqual(['push']);
+        expect(d.dismissed).toBe(false);
+        d.dismiss();
+        expect(d.dismissed).toBe(true);
+    });
+
+    it('Android: allowing the background asks for notifications first, starts the service, then opens the system dialog; the answer is a status change', async () => {
+        const { store } = await storeWith();
+        const calls: string[] = [];
+        let exempt = false;
+        let service = false;
+        let allowed = false;
+        let onChange: (() => void) | undefined;
+        const env: DeliveryEnv = {
+            platform: 'android',
+            pushSupported: () => false,
+            android: {
+                status: () => ({ exempt, service }),
+                requestExemption: () => void calls.push('exemption'),
+                setService: (on) => {
+                    calls.push(`service:${on}`);
+                    service = on;
+                },
+                notificationsAllowed: () => allowed,
+                requestNotifications: async () => {
+                    calls.push('notifications');
+                    allowed = true;
+                    return true;
+                },
+            },
+            seen: memorySeen(),
+            onChange: (cb) => (onChange = cb),
+        };
+        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), env);
+        expect(brief(d.assessment)).toEqual(['none', 'no-distributor', true]);
+        await d.allowBackground();
+        expect(calls).toEqual(['notifications', 'service:true', 'exemption']);
+        // The service is on, the exemption not yet: shaky.
+        expect(brief(d.assessment)).toEqual(['background', 'no-distributor', true]);
+        exempt = true;
+        onChange!();
+        expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
+        // Exempt already: the dialog is not opened again.
+        await d.allowBackground();
+        expect(calls.filter((c) => c === 'exemption')).toHaveLength(1);
+        d.stopBackground();
+        expect(brief(d.assessment)).toEqual(['none', 'no-distributor', true]);
+    });
+
+    it('the desktop: reads the shell\'s settings on construction and writes them back', async () => {
+        const { store } = await storeWith();
+        let settings = { hideOnClose: false, autostart: false, autostartAvailable: true };
+        const env: DeliveryEnv = {
+            platform: 'desktop',
+            pushSupported: () => false,
+            desktop: {
+                status: async () => settings,
+                set: async (part) => (settings = { ...settings, ...part }),
+            },
+            seen: memorySeen(),
+        };
+        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), env);
+        await flush();
+        expect(brief(d.assessment)).toEqual(['none', 'no-distributor', true]);
+        await d.setDesktop({ hideOnClose: true });
+        expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
+        expect(d.assessment.desktop).toEqual({ hideOnClose: true, autostart: false, autostartAvailable: true });
+    });
+
+    it('enables push for every account and retries the failing ones', async () => {
+        const { store } = await storeWith([ACC, ACC2]);
+        const push = fakePush(pushState({}, { [ACC]: 'on', [ACC2]: 'error' }));
+        const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
+        await d.retryPush();
+        expect(push.registered).toEqual([ACC2]);
+        await d.enablePush();
+        expect(push.enabled).toEqual([[ACC, ACC2]]);
+    });
+});
+
+describe('the Android environment', () => {
+    afterEach(() => {
+        delete androidCallbacks().__anotherBackgroundChanged;
+        delete androidCallbacks().__anotherNotificationPermission;
+    });
+
+    function shell(over: Partial<AndroidShell> = {}, push = { available: false }): AndroidShell & { calls: string[] } {
+        const calls: string[] = [];
+        return {
+            calls,
+            setSystemBars: () => {},
+            notificationsAllowed: () => false,
+            requestNotifications: () => void calls.push('requestNotifications'),
+            notify: () => {},
+            withdraw: () => {},
+            withdrawAll: () => {},
+            takeActivation: () => '',
+            pushStatus: () => JSON.stringify(push),
+            pushRegister: () => {},
+            pushMap: () => {},
+            pushUnregister: () => {},
+            backgroundStatus: () => JSON.stringify({ exempt: true, service: false }),
+            requestBatteryExemption: () => void calls.push('requestBatteryExemption'),
+            setConnectedService: (on) => void calls.push(`setConnectedService:${on}`),
+            ...over,
+        };
+    }
+
+    it('reads the bridge, drives it, and hears the shell\'s change callback', async () => {
+        const sh = shell();
+        const env = androidDeliveryEnv(sh, memorySeen());
+        expect(env.platform).toBe('android');
+        expect(env.pushSupported()).toBe(false);
+        expect(env.android!.status()).toEqual({ exempt: true, service: false });
+        env.android!.requestExemption();
+        env.android!.setService(true);
+        const asked = env.android!.requestNotifications();
+        androidCallbacks().__anotherNotificationPermission!(true);
+        await expect(asked).resolves.toBe(true);
+        expect(sh.calls).toEqual(['requestBatteryExemption', 'setConnectedService:true', 'requestNotifications']);
+        let changed = 0;
+        env.onChange!(() => changed++);
+        androidCallbacks().__anotherBackgroundChanged!({ exempt: true, service: true });
+        expect(changed).toBe(1);
+    });
+
+    it('has no background status on a shell without the method, and a distributor makes push supported', () => {
+        const old = shell({ backgroundStatus: undefined, requestBatteryExemption: undefined, setConnectedService: undefined }, { available: true });
+        const env = androidDeliveryEnv(old, memorySeen());
+        expect(env.android!.status()).toBeNull();
+        expect(env.pushSupported()).toBe(true);
+        // Nothing to call: no throw.
+        env.android!.requestExemption();
+        env.android!.setService(true);
+    });
+
+    it('keeps the seen flag in storage, and in memory where storage refuses', () => {
+        const kept = new Map<string, string>();
+        const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+        const flag = seenFlag(storage);
+        expect(flag.get()).toBe(false);
+        flag.set();
+        expect(flag.get()).toBe(true);
+        expect(kept.get('anotherim.delivery.seen')).toBe('1');
+        const refusing = seenFlag({
+            getItem: () => {
+                throw new Error('private');
+            },
+            setItem: () => {
+                throw new Error('private');
+            },
+        });
+        expect(refusing.get()).toBe(false);
+        refusing.set();
+        expect(refusing.get()).toBe(true);
+    });
+});
+
+// -- the views --------------------------------------------------------------------
+
+/** A store over the mock, opened, with the overlays drawn and a Delivery of this environment in place. */
+async function opened(env: DeliveryEnv, push: PushLike = fakePush(pushState({ permission: 'unsupported', enabled: false }, {}))) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const delivery = store.feature('delivery', (s) => new Delivery(s, push, env));
+    await flush();
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.replaceChildren(overlays);
+    await overlays.updateComplete;
+    return { backend, store, overlays, delivery };
+}
+
+async function sheetOf<T extends HTMLElement & { updateComplete: Promise<unknown> }>(overlays: AimOverlays, tag: string): Promise<T> {
+    await overlays.updateComplete;
+    const el = overlays.shadowRoot!.querySelector(tag) as T;
+    await el.updateComplete;
+    return el;
+}
+
+const textOf = (root: ParentNode) => root.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+afterEach(() => document.body.replaceChildren());
+
+describe('the delivery banner', () => {
+    it('shows over the chat list while messages may not arrive, opens the step from Fix, and goes on dismiss', async () => {
+        const { store, overlays, delivery } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+        const list = document.createElement('aim-chat-list') as AimChatList;
+        list.store = store;
+        list.acc = ACCOUNT;
+        document.body.appendChild(list);
+        await list.updateComplete;
+        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
+        await banner.updateComplete;
+        expect(banner.hidden).toBe(false);
+        expect(textOf(banner.shadowRoot!)).toContain('Messages may not arrive while another.im is closed.');
+        banner.shadowRoot!.querySelector<HTMLButtonElement>('button.fix')!.click();
+        await overlays.updateComplete;
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['delivery']);
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        // Reopened from the banner, not the first run: the button says Done.
+        expect(sheet.shadowRoot!.querySelector('.done')!.textContent!.trim()).toBe('Done');
+        banner.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        await banner.updateComplete;
+        expect(delivery.dismissed).toBe(true);
+        expect(banner.hidden).toBe(true);
+    });
+
+    it('is hidden while the answer is good', async () => {
+        const { store } = await opened({ platform: 'browser', pushSupported: () => true, seen: memorySeen() }, fakePush(pushState({}, { [ACCOUNT]: 'on' })));
+        const list = document.createElement('aim-chat-list') as AimChatList;
+        list.store = store;
+        list.acc = ACCOUNT;
+        document.body.appendChild(list);
+        await list.updateComplete;
+        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
+        await banner.updateComplete;
+        expect(banner.hidden).toBe(true);
+    });
+});
+
+describe('the delivery step', () => {
+    it('Android without a distributor: the verdict, the distributor link, and Allow running in background drives the shell; Later on the first run', async () => {
+        const calls: string[] = [];
+        let service = false;
+        const { store, overlays } = await opened({
+            platform: 'android',
+            pushSupported: () => false,
+            android: {
+                status: () => ({ exempt: false, service }),
+                requestExemption: () => void calls.push('exemption'),
+                setService: (on) => {
+                    calls.push(`service:${on}`);
+                    service = on;
+                },
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+            },
+            seen: memorySeen(),
+        });
+        store.ui.open('delivery', { firstRun: true });
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        const root = sheet.shadowRoot!;
+        expect(textOf(root.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
+        expect(root.querySelector<HTMLAnchorElement>('a.get-distributor')!.href).toContain('unifiedpush.org');
+        expect(root.querySelector('.done')!.textContent!.trim()).toBe('Later');
+        root.querySelector<HTMLButtonElement>('.allow-background')!.click();
+        await flush();
+        await sheet.updateComplete;
+        expect(calls).toEqual(['service:true', 'exemption']);
+        expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+        expect(textOf(root.querySelector('.verdict')!)).toContain('the system may still stop it');
+        expect(root.querySelector('.request-exemption')).not.toBeNull();
+        // Later closes the sheet and changes nothing else.
+        root.querySelector<HTMLButtonElement>('.done')!.click();
+        await overlays.updateComplete;
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('Android with a distributor whose server has no push service says which', async () => {
+        const { store, overlays } = await opened(
+            {
+                platform: 'android',
+                pushSupported: () => true,
+                android: {
+                    status: () => ({ exempt: false, service: false }),
+                    requestExemption: () => {},
+                    setService: () => {},
+                    notificationsAllowed: () => true,
+                    requestNotifications: async () => true,
+                },
+                seen: memorySeen(),
+            },
+            fakePush(pushState({}, { [ACCOUNT]: 'no-service' })),
+        );
+        store.ui.open('delivery');
+        const root = (await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet')).shadowRoot!;
+        expect(textOf(root.querySelector('.no-service')!)).toBe(`The server of ${ACCOUNT} offers no push service, so nothing wakes another.im for its messages.`);
+        expect(root.querySelector('.retry')).not.toBeNull();
+        expect(root.querySelector('.allow-background')).not.toBeNull();
+    });
+
+    it('a browser without the permission offers to turn notifications on, and a blocked one explains', async () => {
+        const push = fakePush(pushState({ permission: 'default', enabled: false }, {}));
+        const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => true, seen: memorySeen() }, push);
+        store.ui.open('delivery');
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.turn-on')!.click();
+        await flush();
+        expect(push.enabled).toEqual([[ACCOUNT]]);
+        push.set(pushState({ permission: 'denied', enabled: false }, {}));
+        await sheet.updateComplete;
+        expect(textOf(sheet.shadowRoot!.querySelector('.denied')!)).toContain('blocked for this site');
+    });
+
+    it('the desktop without a distributor: the switch hides the window on close, and autostart where the shell can', async () => {
+        let settings = { hideOnClose: false, autostart: false, autostartAvailable: true };
+        const { store, overlays } = await opened({
+            platform: 'desktop',
+            pushSupported: () => false,
+            desktop: { status: async () => settings, set: async (part) => (settings = { ...settings, ...part }) },
+            seen: memorySeen(),
+        });
+        store.ui.open('delivery');
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        const root = sheet.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.hide-on-close')!.click();
+        await flush();
+        await sheet.updateComplete;
+        expect(settings.hideOnClose).toBe(true);
+        expect(textOf(root.querySelector('.verdict')!)).toBe('another.im keeps running when its window is closed, so messages arrive and are announced.');
+        root.querySelector<HTMLButtonElement>('.autostart')!.click();
+        await flush();
+        expect(settings.autostart).toBe(true);
+    });
+
+    it('is reachable from the app menu\'s Preferences as a Delivery row with the same Fix', async () => {
+        const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        const prefs = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const row = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
+        expect(row.classList.contains('delivery--warn')).toBe(true);
+        expect(textOf(row)).toContain('Messages arrive only while another.im is open.');
+        expect(textOf(row)).toContain('Fix…');
+        row.click();
+        await overlays.updateComplete;
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
+    });
+
+    it('words each answer', () => {
+        const base = assess(input({}));
+        expect(deliveryLine(base)).toBe('Messages reach this device through push while another.im is closed.');
+        expect(deliveryLine({ ...base, path: 'pending' })).toBe('Checking…');
+        expect(deliveryLine({ ...base, path: 'push', notifications: false })).toContain('notifications are not allowed');
+        expect(deliveryLine({ ...base, platform: 'android', path: 'background', android: { exempt: true, service: true } })).toContain('stays connected');
+    });
+});
