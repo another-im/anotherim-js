@@ -58,6 +58,29 @@ describe('OmemoDevices', () => {
         expect(d.rows.map((r) => r.device)).toEqual([11, 12, 13]);
     });
 
+    it('takes this device from <IdentityReady> when the account had no identity yet', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, ACC);
+        transport.answer('omemo', 'trust_list', ROWS);
+        transport.answer('omemo', 'own_fingerprint', '');
+        transport.answer('omemo', 'device_id', 0);
+        await flush();
+        expect(d.ownDevice).toBe(0);
+        expect(d.ownFingerprint).toBe('');
+        expect(d.rows).toHaveLength(4);
+        // Another account's identity is not ours.
+        transport.event('omemo', 'IdentityReady', { acc: 'other@another.im', device: 4242, fingerprint: FP });
+        expect(d.ownDevice).toBe(0);
+        transport.event('omemo', 'IdentityReady', { acc: ACC, device: 4242, fingerprint: FP });
+        expect(d.ownDevice).toBe(4242);
+        expect(d.ownFingerprint).toBe(FP);
+        expect(d.rows.map((r) => r.device)).toEqual([11, 12, 13]);
+        // A contact's controller ignores it.
+        const peer = new OmemoDevices(store, ACC, PEER);
+        transport.event('omemo', 'IdentityReady', { acc: ACC, device: 4242, fingerprint: FP });
+        expect(peer.ownDevice).toBe(0);
+    });
+
     it('carries each device\'s label, reads our own off the dropped row, and renames this device', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, ACC);

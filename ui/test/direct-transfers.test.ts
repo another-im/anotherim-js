@@ -434,7 +434,8 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         expect(text(el)).toContain('connectivity-error');
         // The failures libtacky names since the direct transfers verify what
         // they carry: each shown in its words, none lost to "Transfer failed".
-        for (const why of ['checksum mismatch', 'no hash to verify the file with', 'more bytes than announced', 'unconfirmed']) {
+        // (A file with no hash to check is no failure: it is kept, unverified.)
+        for (const why of ['checksum mismatch', 'more bytes than announced', 'unconfirmed']) {
             el.direct = { ...el.direct, state: 'failed', error: why };
             await el.updateComplete;
             expect(text(el), why).toContain(why);

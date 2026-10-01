@@ -68,6 +68,18 @@ export class OmemoDevices extends Observable {
             if (args.acc !== acc) return;
             this.#applyBlind(truthy(args.value));
         });
+        // A new account (or a backup import) makes its identity only once
+        // both of our device lists have answered, which can be after the
+        // connect this asked on: device_id answered 0 and own_fingerprint
+        // "" then, and <IdentityReady> brings the two.
+        store.backend.on('omemo', 'IdentityReady', (args) => {
+            if (args.acc !== acc || !this.isOwn) return;
+            this.#ownDevice = Number(args.device) || 0;
+            this.#ownFingerprint = typeof args.fingerprint === 'string' ? args.fingerprint : '';
+            this.#rows = this.#visible(this.#all);
+            this.#readOwnLabel();
+            this.changed();
+        });
         store.onConnected((a) => {
             if (a === acc) this.refresh();
         });
@@ -88,11 +100,12 @@ export class OmemoDevices extends Observable {
         return this.#blindTrust;
     }
 
-    /** This device's key, hex; "" before the account first connected. Own subject only. */
+    /** This device's key, hex; "" until the account has an OMEMO identity. Own subject only. */
     get ownFingerprint(): string {
         return this.#ownFingerprint;
     }
 
+    /** This device's id; 0 until the account has an OMEMO identity. */
     get ownDevice(): number {
         return this.#ownDevice;
     }
