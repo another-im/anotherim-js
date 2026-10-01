@@ -128,7 +128,7 @@ describe('viewing the log', () => {
         await backend.stop();
     });
 
-    it('on Android offers Copy alone, and says so', async () => {
+    it('on Android without the bridge offers Copy alone, and says so', async () => {
         logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/data/tacky.log' }));
         const { transport, backend, overlays, prefs } = await opened();
         // The Android app is a Tauri shell too, whose file_save lands in private storage.
@@ -137,7 +137,59 @@ describe('viewing the log', () => {
         const el = await viewLog(overlays, prefs);
         expect(button(el, 'copy')).not.toBeNull();
         expect(button(el, 'save')).toBeNull();
+        expect(button(el, 'open-text')).toBeNull();
         expect(el.shadowRoot!.querySelector('.android')!.textContent).toContain('can only be copied');
+        await backend.stop();
+    });
+
+    /** The sheet on Android with the shell's openLog answering `answer`; its calls. */
+    async function android(answer: () => string) {
+        const calls = logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/data/tacky.log' }));
+        const opened_ = await opened();
+        const openLog = vi.fn((_text: string, _title: string) => answer());
+        g.AndroidShell = { pushStatus: () => '{}', openLog };
+        const toast = vi.spyOn(opened_.store.ui, 'toast');
+        const el = await viewLog(opened_.overlays, opened_.prefs);
+        return { ...opened_, el, calls, openLog, toast };
+    }
+
+    it('on Android opens the log as a text file, read up to the backend bound, with Copy all kept', async () => {
+        const { backend, el, calls, openLog, toast } = await android(() => 'view');
+        expect(button(el, 'copy')).not.toBeNull();
+        expect(button(el, 'save')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.android')).toBeNull();
+        button(el, 'open-text')!.click();
+        await wait(20);
+        expect(calls.at(-1)).toEqual({ lines: SAVE_LINES });
+        expect(openLog).toHaveBeenCalledWith(`${LINES.join('\n')}\n`, 'Share log');
+        expect(toast).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+
+    it('on Android takes the share sheet the shell fell back to as done', async () => {
+        const { backend, el, openLog, toast } = await android(() => 'share');
+        button(el, 'open-text')!.click();
+        await wait(20);
+        expect(openLog).toHaveBeenCalledTimes(1);
+        expect(toast).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+
+    it('on Android says so when the shell could not write or open the file', async () => {
+        const { backend, el, toast } = await android(() => 'error:No space left on device');
+        button(el, 'open-text')!.click();
+        await wait(20);
+        expect(toast).toHaveBeenCalledWith('Could not open the log.', 5000);
+        await backend.stop();
+    });
+
+    it('on Android says so when the bridge throws', async () => {
+        const { backend, el, toast } = await android(() => {
+            throw new Error('bridge gone');
+        });
+        button(el, 'open-text')!.click();
+        await wait(20);
+        expect(toast).toHaveBeenCalledWith('Could not open the log.', 5000);
         await backend.stop();
     });
 

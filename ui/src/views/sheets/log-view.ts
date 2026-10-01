@@ -20,7 +20,10 @@ import '../sheet.js';
  * that lands somewhere the user can reach (the desktop's downloads folder;
  * not Android, whose `file_save` writes into the app's private storage
  * too), reads again with the backend's widest line bound, so the file is up
- * to the last 2 MiB of the log rather than the screenful.
+ * to the last 2 MiB of the log rather than the screenful. On Android "Open
+ * as text file" reads the same and hands it to the shell (`openLog`), which
+ * writes it to a file and opens it in a text viewer, or shares it where
+ * nothing views text.
  */
 
 /** How many lines `log read` may answer at most, for Save. */
@@ -107,6 +110,25 @@ export class AimLogView extends LitElement {
         return !androidShell() && !!this.store.backend.files?.save;
     }
 
+    /** The Android shell's `openLog`, or null where there is none. */
+    get #openLog(): ((text: string, shareTitle: string) => string) | null {
+        const shell = androidShell();
+        return shell && typeof shell.openLog === 'function' ? shell.openLog.bind(shell) : null;
+    }
+
+    async #openAsText() {
+        const open = this.#openLog;
+        if (!open) return;
+        let answer: string;
+        try {
+            const full = await this.store.api.logRead(SAVE_LINES);
+            answer = open(full.text ? `${full.text}\n` : '', t('Share log'));
+        } catch {
+            answer = 'error';
+        }
+        if (answer !== 'view' && answer !== 'share') this.store.ui.toast(t('Could not open the log.'), 5000);
+    }
+
     async #save() {
         const save = this.store.backend.files?.save;
         if (!save) return;
@@ -140,7 +162,7 @@ export class AimLogView extends LitElement {
                       <span class="path">${this.tail.path}</span>
                   </p>`
                 : nothing}
-            ${androidShell() && text
+            ${androidShell() && !this.#openLog && text
                 ? html`<p class="note android">${t('On Android the log can only be copied from here: paste it into your report.')}</p>`
                 : nothing}
             ${this.#body()}
@@ -150,6 +172,11 @@ export class AimLogView extends LitElement {
             ${text
                 ? html`<button slot="actions" class="btn copy" @click=${() => void this.store.ui.copy(text)}>
                       ${t('Copy all')}
+                  </button>`
+                : nothing}
+            ${text && this.#openLog
+                ? html`<button slot="actions" class="btn open-text" @click=${() => void this.#openAsText()}>
+                      ${t('Open as text file')}
                   </button>`
                 : nothing}
             ${text && this.#canSave

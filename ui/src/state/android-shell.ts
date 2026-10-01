@@ -25,6 +25,14 @@ export interface AndroidShell {
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;
     pushUnregister(): void;
+    // -- the log (views/sheets/log-view.ts) --
+    /**
+     * Write the log's text to a file in the app's cache (the earlier one
+     * removed) and open it with a text viewer, or, where there is none, the
+     * share sheet titled `shareTitle`. `view`, `share` or `error:<why>`.
+     * Optional: a shell older than the page has none.
+     */
+    openLog?(text: string, shareTitle: string): string;
 }
 
 export interface AndroidCallbacks {

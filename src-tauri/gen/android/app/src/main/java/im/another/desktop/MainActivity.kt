@@ -6,8 +6,11 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -22,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
 import java.lang.ref.WeakReference
+import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -263,6 +267,23 @@ class MainActivity : TauriActivity() {
       runOnUiThread { UnifiedPush.unregister(this@MainActivity) }
     }
 
+    // -- the log (views/sheets/log-view.ts) -----------------------------------
+
+    /**
+     * "Open as text file": the log's text (the backend's `log read`, at most
+     * 2 MiB) written to cache/logs (LogExport, the earlier exports removed)
+     * and opened with whatever views text/plain; where nothing does, the
+     * share sheet titled shareTitle, so it can go to someone. Answers `view`,
+     * `share`, or `error:<why>`; nothing is thrown into the page.
+     */
+    @JavascriptInterface
+    fun openLog(text: String, shareTitle: String): String = try {
+      val file = LogExport.write(cacheDir, text)
+      openText(FileProvider.getUriForFile(this@MainActivity, "$packageName.logs", file), file.name, shareTitle)
+    } catch (e: Exception) {
+      "error:" + (e.message ?: e.javaClass.simpleName)
+    }
+
     // -- the bars (state/theme.ts) --------------------------------------------
 
     @JavascriptInterface
@@ -278,6 +299,30 @@ class MainActivity : TauriActivity() {
         controller.isAppearanceLightNavigationBars = ColorUtils.calculateLuminance(b) > 0.5
       }
     }
+  }
+
+  /** ACTION_VIEW on a text file's URI, else ACTION_SEND through a chooser: `view` or `share`. */
+  private fun openText(uri: Uri, name: String, shareTitle: String): String {
+    val view = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(uri, "text/plain")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    if (view.resolveActivity(packageManager) != null) {
+      try {
+        startActivity(view)
+        return "view"
+      } catch (_: ActivityNotFoundException) {
+        // Resolved and then gone: share instead.
+      }
+    }
+    val send = Intent(Intent.ACTION_SEND)
+      .setType("text/plain")
+      .putExtra(Intent.EXTRA_STREAM, uri)
+      .putExtra(Intent.EXTRA_SUBJECT, name)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser passes the grant on only for a URI in the clip.
+    send.clipData = ClipData.newRawUri(name, uri)
+    startActivity(Intent.createChooser(send, shareTitle))
+    return "share"
   }
 
   /** The bands around the padded content: the top one in the header's colour, the bottom one in the pane's. */

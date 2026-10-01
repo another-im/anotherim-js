@@ -5,6 +5,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- "Open as text file" asks whether anything views text before it falls back to sharing (MainActivity.openLog); package visibility hides the answer otherwise. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
@@ -44,6 +52,17 @@
           <meta-data
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- The exported log, cache/logs only (LogFileProvider, res/xml/log_paths.xml). -->
+        <provider
+          android:name=".LogFileProvider"
+          android:authorities="${applicationId}.logs"
+          android:exported="false"
+          android:grantUriPermissions="true">
+          <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/log_paths" />
         </provider>
     </application>
 </manifest>
