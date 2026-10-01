@@ -20,6 +20,7 @@ in-page   libtacky.a   Tacky under Emscripten
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
+| Delivery check | **built.** On the first run, and in Preferences: will a message reach this device while the app is closed -- push, a background mode (Android's foreground service and battery exemption, the desktop's hide-on-close and autostart), or only while open -- with the fix for this platform. [docs/delivery.md](docs/delivery.md) |
 | One client | **since 0.14.** The Estonian edition is gone: the organisation sign-in is one of every build's buttons, the profile screen and the contacts-first preference are everyone's, and a build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=…`. [docs/one-client.md](docs/one-client.md)
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the sqlite3 Tcl package (plain SQLite, no codec) and the Rust core with the session's browser driver and the keyring — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 

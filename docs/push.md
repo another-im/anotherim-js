@@ -7,6 +7,10 @@ Three situations, three mechanisms, one UI:
 | browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → fpush → the browser's push service → `sw.js` |
 | desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → fpush → the distributor → the shell's connector, which the distributor starts |
 
+Whether a message reaches a device at all while the app is closed -- push,
+a background mode, or neither -- is assessed on the first run and in
+Preferences: [docs/delivery.md](delivery.md).
+
 Whatever shows a notice, it is one per chat, replaced as messages arrive,
 withdrawn on `message <OwnRead>` (read here, in another tab, or on another
 device), and a click opens the chat -- `NotificationController.cpp` and
