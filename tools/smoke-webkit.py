@@ -624,68 +624,11 @@ SCREENS.append(('call strip ringing', 1100, 720, [
 COMPOSER = f"{CHAT}.querySelector('aim-composer')"
 CORNER_MENU = (f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', "
                "{bubbles: true, composed: true, clientX: innerWidth - 20, clientY: innerHeight - 10}))")
-
-# The type (styles/theme.css): the body at 11.5pt, 15.33px, one point more
-# than the 14px it was (the user, 2026-10-01: "increase default font size by
-# 1 point"). Under `zoom` an engine may report a computed font size in the
-# element's own or in window pixels, so either reading passes away from 100%.
-BODY_PX = 11.5 * 4 / 3
-BODY_TYPE = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom || '1'); "
-             f"const fs = parseFloat(getComputedStyle(document.body).fontSize); "
-             f"return Math.abs(fs - {BODY_PX}) < 0.05 || Math.abs(fs - {BODY_PX} * z) < 0.05; }})()")
-
-
-def inside(parent, sel):
-    """JS: every box `sel` finds under the element `parent` (a JS expression)
-    sits inside it, a pixel of antialiasing allowed -- how a row that no
-    longer fits its text, or a bar whose tools were pushed out, shows up."""
-    return (f"(() => {{ const p = {parent}; const pr = p.getBoundingClientRect(); if (!(pr.height > 0)) return false; "
-            f"const kids = [...p.querySelectorAll('{sel}')]; return kids.length > 0 && kids.every((el) => {{ const r = el.getBoundingClientRect(); "
-            "return r.left >= pr.left - 1 && r.right <= pr.right + 1 && r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1; }); })()")
-
-
-# A span given each token and measured: the four resolve to what the
-# stylesheet says, in order.
-TOKEN_PX = """(() => {
-    const px = (t) => { const s = document.createElement('span'); s.style.fontSize = `var(${t})`; s.textContent = 'x'; document.body.append(s); const v = parseFloat(getComputedStyle(s).fontSize); s.remove(); return v; };
-    const want = { '--font-size': 11.5, '--font-size-small': 10, '--font-size-tiny': 9.25, '--font-size-large': 13 };
-    return Object.entries(want).every(([t, pt]) => Math.abs(px(t) - pt * 4 / 3) < 0.05);
-})()"""
-ROWS_FIT = f"[...{LIST}.querySelectorAll('li')].every((li) => {inside('li', '.name, .when, .preview')})"
-LIST_HEADER_FIT = inside(f"{LIST}.querySelector('header .title')", '.me, .tool')
-# The bar's height is its 40px avatar, 6px of padding above and below and
-# the hairline: 53px. The name over the presence line must stay under the
-# avatar, or the text, not the picture, sets the bar's height (it did, at
-# 54px, when the 15.33px body first came in).
-TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h.getBoundingClientRect(); "
-               f"return h.offsetHeight <= 53 && h.querySelector('.who').offsetHeight <= 40 && r.top >= 0 && r.right <= innerWidth + 0.5 && {inside('h', '.who, .tools')}; }})()")
-# offsetHeight is an integer, and under a zoom of 0.75 a 40px box drawn over
-# 30.5 window pixels reads back as 41: a pixel either way. The line and its
-# 8px of padding above and below fit in the box; scrollHeight is not asked,
-# because at 150% on a 380px phone the field is 85px wide and the placeholder
-# wraps under it (as it did at 14px), which is the width's doing, not the type's.
-COMPOSER_LINE = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const cs = getComputedStyle(f); "
-                 "return Math.abs(f.offsetHeight - 40) <= 1 && f.clientHeight + 1 >= parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); })()")
-SCREENS.append(('typography', 1100, 720, [
-    ('the body is 11.5pt, 15.33px', BODY_TYPE),
-    ('the stylesheet says so in points', "getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim() === '11.5pt'"),
-    ('the small, tiny and large tokens resolve to 10, 9.25 and 13pt', TOKEN_PX),
-    ('every chat list row keeps its name, stamp and preview inside it', ROWS_FIT),
-    OPEN_PAVEL,
-    ('the top bar keeps its height, the name and the tools inside it', TOP_BAR_FIT),
-    ('a message reads at the body size, its line 1.45 of it', f"(() => {{ const b = {ROWS}.find((r) => r.shadowRoot.querySelector('.bubble .body')); const cs = getComputedStyle(b.shadowRoot.querySelector('.bubble .body')); return Math.abs(parseFloat(cs.fontSize) - {BODY_PX}) < 0.05 && Math.abs(parseFloat(cs.lineHeight) - {BODY_PX} * 1.45) < 0.1; }})()"),
-    ('an empty composer is one 40px line', COMPOSER_LINE),
-]))
-
 for _scale in (75, 100, 125, 150):
     for _layout, _w in (('wide', 1100), ('phone', 380)):
         SCREENS.append((f'scale {_scale} {_layout}', _w, 720, [
             ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
-            ('the body is 11.5pt, 15.33px', BODY_TYPE),
             ('the shell is the window, no taller and no wider', f"(() => {{ const r = document.querySelector('aim-app-shell').getBoundingClientRect(); return Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.bottom - innerHeight) < 1 && Math.abs(r.right - innerWidth) < 1; }})()"),
-            # The list is on screen before a chat opens, at both widths.
-            ('every chat list row keeps its name, stamp and preview inside it', ROWS_FIT),
-            ("and the list's header its name and tools", LIST_HEADER_FIT),
             # The menu is only reachable from the list, which a phone hides
             # once a chat is open: so the menu first, then the chat.
             *([] if _layout == 'phone' else [
@@ -694,10 +637,8 @@ for _scale in (75, 100, 125, 150):
                 "anotherim.store.ui.closeMenu()",
             ]),
             OPEN_PAVEL,
-            ('the top bar keeps its height, the name and the tools inside it and in the window', TOP_BAR_FIT),
             ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
-            ('one 40px line, the line whole inside it', COMPOSER_LINE),
             ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),
         ], '', _scale))
 

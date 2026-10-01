@@ -225,15 +225,10 @@ export class AimChatView extends LitElement {
                 min-width: 0;
             }
 
-            /* Two lines set at 1.3, as the chat list's heading is: the bar's
-               height is its 40px avatar's, and at the body's 1.45 the
-               15.33px name over the 13.33px subject ran to 42px and grew
-               the bar with it (tools/smoke-webkit.py measures this). */
             .name {
                 display: block;
                 min-width: 0;
                 font-weight: 600;
-                line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -243,7 +238,6 @@ export class AimChatView extends LitElement {
                 display: block;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;

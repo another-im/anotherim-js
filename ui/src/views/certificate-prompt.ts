@@ -118,7 +118,7 @@ export class AimCertificatePrompt extends LitElement {
 
             .fp {
                 font-family: var(--font-mono);
-                font-size: var(--font-size-small);
+                font-size: 12px;
             }
 
             .note {

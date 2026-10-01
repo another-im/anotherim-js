@@ -38,7 +38,7 @@ export class AimConnectionNotice extends LitElement {
                 background: var(--surface);
                 border: 1px solid var(--warning);
                 box-shadow: var(--shadow-raised);
-                font-size: 14px;
+                font-size: 13px;
                 color: var(--text-primary);
             }
 
@@ -106,7 +106,7 @@ export class AimConnectionNotice extends LitElement {
                 border: 1px solid var(--accent);
                 color: var(--accent);
                 background: transparent;
-                font-size: var(--font-size-small);
+                font-size: 12px;
                 cursor: pointer;
             }
 
