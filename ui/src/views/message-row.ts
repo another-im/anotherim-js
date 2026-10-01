@@ -536,6 +536,12 @@ export class AimMessageRow extends LitElement {
      */
     @property({ attribute: false }) direct: DirectTransfer | null = null;
 
+    /**
+     * Our own file whose upload failed is no longer where the backend was
+     * handed it: no Retry could send it, so the row says so instead.
+     */
+    @property({ type: Boolean }) fileGone = false;
+
     #press: ReturnType<typeof setTimeout> | undefined;
 
     /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
@@ -782,8 +788,21 @@ export class AimMessageRow extends LitElement {
      */
     #failedLine(m: Message) {
         if (m.server_status !== 'failed' || m.retracted) return nothing;
+        if (this.fileGone) {
+            return html`<div class="failed-line">
+                <span class="why">${t('Not sent: the file is no longer on this device')}</span>
+            </div>`;
+        }
+        // An upload of our own that failed (the file still only on its
+        // path): the transfer's own words while they are known, which a
+        // restart forgets; the row keeps no reason of its own.
+        const upload = isLocalUpload(m);
+        const why =
+            m.error ||
+            (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
+            (upload ? (this.direct?.state === 'failed' && this.direct.error) || t('Upload failed') : t('Not sent'));
         return html`<div class="failed-line">
-            <span class="why">${m.error || failReasonText(m.fail_reason)}</span>
+            <span class="why">${why}</span>
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
     }
@@ -806,6 +825,13 @@ export class AimMessageRow extends LitElement {
      */
     #attachment(a: Attachment) {
         const d = this.direct;
+        // The backend's own upload of our file, as it goes: the card with
+        // its progress. Failed or not begun, the file as we have it, and
+        // the failed line under the bubble says why.
+        if (d && d.direction === 'upload' && d.transport === 'http') {
+            if (d.state === 'active') return this.#directCard(a, d);
+            if (d.state !== 'done') return this.#localFile(a);
+        }
         // A direct transfer in progress, or one that ended without a file:
         // the card says where it stands (JINGLE-FT.md §5).
         if (d && d.state !== 'done') return this.#directCard(a, d);
@@ -823,6 +849,8 @@ export class AimMessageRow extends LitElement {
                 <span class="dim">${endedText(ended)}</span>
             </div>`;
         }
+        // Our own file not uploaded (yet): nothing to fetch, it is here.
+        if (!a.url && a.path && this.message?.is_outgoing) return this.#localFile(a);
         const tr = this.transfers[a.url];
         if (a.type === 'image') return this.#picture(a, tr);
         if (isAudio(a)) {
@@ -855,6 +883,29 @@ export class AimMessageRow extends LitElement {
                   : html`<button class="link" @click=${() => this.#load(a)}>
                         ${tr?.state === 'failed' ? t('Retry') : t('Download')}
                     </button>`}
+        </div>`;
+    }
+
+    /**
+     * A file of ours that is not on the server: going up, or failed to. Its
+     * picture is the thumbnail made when it was sent, else a card; the
+     * status under the bubble says the rest.
+     */
+    #localFile(a: Attachment) {
+        const thumb = inlineThumb(a.thumb);
+        if (a.type === 'image' && thumb) {
+            return html`<img
+                class="shot"
+                src=${thumb}
+                alt=${a.name || t('Attached image')}
+                style=${aspect(a.thumb_width, a.thumb_height)}
+                decoding="async"
+            />`;
+        }
+        return html`<div class="attachment attachment--local">
+            ${icon('attachFile', 18)}
+            <span class="grow">${a.name || t('File')}</span>
+            <span class="dim">${size(a.size)}</span>
         </div>`;
     }
 
@@ -1184,6 +1235,13 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-message-row': AimMessageRow;
     }
+}
+
+/** Our own file the backend was to upload, still only on its path (no url, not a direct one). */
+export function isLocalUpload(m: Message): boolean {
+    if (!m.is_outgoing) return false;
+    const a = messageAttachments(m)[0];
+    return !!a && !!a.path && !a.url && !(a.p2p === true || a.p2p === 1);
 }
 
 /** The words for a failure code when tacky gave none of its own. */

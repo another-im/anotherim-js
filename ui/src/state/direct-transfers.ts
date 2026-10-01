@@ -99,8 +99,14 @@ export class DirectTransfers {
         const id = Number(args.id ?? 0);
         // An outgoing transfer's id is its row's timestamp; an incoming one
         // names the row beside its own id. A backend that names neither has
-        // nothing a row could be found by.
-        const row = Number(args.message ?? args.timestamp ?? id);
+        // nothing a row could be found by. The backend's own HTTP upload of
+        // a row's file (`send_file -path` where it uploads itself) says
+        // `-message 0`, and its id is the row's timestamp too; an HTTP
+        // download of the file module's has an id that is no row's, and is
+        // not this page's to draw.
+        const named = Number(args.message ?? 0) || Number(args.timestamp ?? 0);
+        const upload = String(args.direction ?? this.#state[String(id)]?.direction ?? '') === 'upload';
+        const row = named || (upload || args.message === undefined ? id : 0);
         if (!row) return;
         const prev = this.#state[String(row)];
         const t: DirectTransfer = {

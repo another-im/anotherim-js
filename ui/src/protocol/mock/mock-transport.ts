@@ -85,7 +85,27 @@ export class MockTransport implements Transport {
         drop: async (path) => {
             this.#xfer.delete(path);
         },
+        // A file kept for the backend to send from: the same folder here,
+        // under a name of its own, so a test can take it away.
+        keep: async (name, bytes) => {
+            const path = `/outbox/${++this.#xferSeq}-${name}`;
+            this.#xfer.set(path, bytes.slice());
+            return path;
+        },
     };
+
+    /**
+     * Whether this backend uploads a file from a path itself, as the Tauri
+     * shells' does (`Transport.hostUploads`). Off by default: the mock
+     * stands for the browser tab, whose page uploads.
+     */
+    readonly hostUploads: boolean;
+
+    /**
+     * Why the pretend upload host refuses the next upload the backend makes
+     * (`hostUploads`), or '' to take it. A test sets it.
+     */
+    uploadFailure = '';
 
     /** The transfer folder's paths, for a test that wants it empty. */
     get xferPaths(): string[] {
@@ -99,8 +119,10 @@ export class MockTransport implements Transport {
             storageStatus?: StorageStatus;
             accounts?: string[];
             fastTokens?: boolean;
+            hostUploads?: boolean;
         } = {},
     ) {
+        this.hostUploads = options.hostUploads ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
         this.#storageStatus = options.storageStatus ?? 'plaintext';
@@ -120,6 +142,12 @@ export class MockTransport implements Transport {
 
     async start(onFrame: (frame: InboundFrame) => void): Promise<void> {
         this.#onFrame = onFrame;
+        // `message.tcl`'s start: an upload a previous run left `uploading`
+        // never finished (a PUT is not resumable), so it is failed, for the
+        // reader to retry (`failStaleUploads`).
+        for (const rows of Object.values(this.#history)) {
+            for (const m of rows) if (m.server_status === 'uploading') m.server_status = 'failed';
+        }
         // The real backend emits for already-known accounts as taco is built,
         // before anyone has asked it anything.
         for (const acc of this.#accounts) {
@@ -511,14 +539,18 @@ export class MockTransport implements Transport {
                             name: String(args.name ?? 'file'),
                             size: Number(args.size ?? 0),
                             mime: String(args.mime ?? ''),
-                            thumb: '',
-                            thumb_width: 0,
-                            thumb_height: 0,
+                            thumb: String(args.thumb ?? ''),
+                            thumb_width: Number(args['thumb-width'] ?? 0),
+                            thumb_height: Number(args['thumb-height'] ?? 0),
                         }),
                         { server_status: 'uploading' },
+                        !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
-                    this.#emit('message', 'UploadNeeded', { acc, chat: jid, timestamp: row.timestamp, path });
+                    // A backend that uploads by itself does, from the path
+                    // (`StartUpload`); the browser's asks the page to.
+                    if (this.hostUploads) this.#hostUpload(jid, row);
+                    else this.#emit('message', 'UploadNeeded', { acc, chat: jid, timestamp: row.timestamp, path });
                     return null;
                 }
                 // The thumbnail comes back on the row exactly as the backend
@@ -558,6 +590,24 @@ export class MockTransport implements Transport {
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                 }
                 return null;
+            }
+            case 'message.retry_upload': {
+                // The backend's own retry, from the path on the row: the
+                // page's own uploads are retried by the chat handler.
+                if (!this.hostUploads) return UNIMPLEMENTED;
+                const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
+                const att = row?.content?.attachments?.[0];
+                if (!row || !att?.path || row.server_status !== 'failed') return null;
+                row.server_status = 'uploading';
+                this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'uploading' });
+                this.#hostUpload(jid, row);
+                return null;
+            }
+            case 'file.describe': {
+                // Only what a path asks: whether the file is still there.
+                const path = String(args.path ?? '');
+                const there = path !== '' && this.#xfer.has(path);
+                return { hash: '', downloaded: there, localpath: there ? path : '', encrypted: false, verified: there };
             }
             case 'file.accept':
                 this.#emit('file', 'Update', {
@@ -762,8 +812,72 @@ export class MockTransport implements Transport {
 
     // -- the moving parts ----------------------------------------------
 
+    /**
+     * The backend's own upload of a row's file (`file upload` under
+     * `StartUpload`): `file <Update>`s keyed by the row's timestamp with
+     * `-message 0`, as an HTTP transfer's are, then the row sent on
+     * (`OnUploaded`) or failed (`markUploadFailed`, a `<Status>` with no
+     * reason). A file gone from its path fails as the real one does,
+     * `file not readable`.
+     */
+    #hostUpload(jid: string, row: Message): void {
+        const att = row.content?.attachments?.[0];
+        if (!att) return;
+        const ts = row.timestamp;
+        const update = (state: string, extra: Record<string, JsonValue> = {}) =>
+            this.#emit('file', 'Update', {
+                acc: ACCOUNT,
+                id: ts,
+                direction: 'upload',
+                state,
+                loaded: 0,
+                total: att.size,
+                url: '',
+                localpath: att.path,
+                encrypted: 0,
+                error: '',
+                verified: 0,
+                transport: 'http',
+                peer: '',
+                message: 0,
+                ...extra,
+            });
+        this.#later(() => {
+            if (!this.#xfer.has(att.path)) {
+                update('failed', { error: 'file not readable' });
+                row.server_status = 'failed';
+                this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
+                return;
+            }
+            update('active');
+            this.#later(() => {
+                if (this.uploadFailure) {
+                    update('failed', { error: this.uploadFailure });
+                    row.server_status = 'failed';
+                    this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
+                    return;
+                }
+                att.url = `${origin()}/mock-upload/${encodeURIComponent(att.name)}`;
+                update('done', { url: att.url, loaded: att.size });
+                row.server_status = 'pending';
+                this.#emit('message', 'Edited', { acc: ACCOUNT, jid, timestamp: ts, message: row as unknown as JsonValue });
+                this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'pending' });
+                this.#later(() => {
+                    row.server_status = '';
+                    this.#emit('message', 'Confirmed', {
+                        acc: ACCOUNT,
+                        jid,
+                        timestamp: ts,
+                        newtimestamp: ts,
+                        server_status: '',
+                    });
+                }, 50);
+            }, 30);
+        });
+    }
+
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
-    #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}): void {
+    #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}, confirm = true): void {
         const timestamp = nowUs();
         const row: Message = {
             timestamp,
@@ -781,6 +895,8 @@ export class MockTransport implements Transport {
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 0);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
+        // A row whose file is still going up is sent on by its upload.
+        if (!confirm) return;
         // The real progression, in the real vocabulary: the server confirming
         // it is a `<Confirmed>` carrying an *empty* `server_status` -- there is
         // no value meaning "sent" -- and what happens after that is the peer's

@@ -235,6 +235,7 @@ export class AimAppShell extends LitElement {
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
                     .uploads=${this.snapshot.uploads}
+                    .goneFiles=${this.snapshot.goneFiles}
                     .direct=${this.snapshot.direct}
                     .call=${here}
                     .callNotice=${noticeFor(s.callNotices, s.activeAccount, s.openChat)}

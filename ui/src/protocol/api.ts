@@ -614,6 +614,16 @@ export class TackyApi {
         return fromBase64(b64);
     }
 
+    /**
+     * Whether a file the backend was handed by path is still there
+     * (`file describe -path`, its `downloaded`): what a failed upload is
+     * retried from.
+     */
+    async fileOnDisk(acc: string, path: string): Promise<boolean> {
+        const r = await this.wire.file.describe<{ downloaded?: boolean | number }>({ acc, path, url: '' });
+        return r?.downloaded === true || r?.downloaded === 1;
+    }
+
     /** The XEP-0333 `displayed` marker; tacky skips it in a room. */
     messageMarkDisplayed(acc: string, jid: string, timestamp: number): void {
         this.wire.tell.message.mark_displayed({ acc, chat: jid, timestamp });

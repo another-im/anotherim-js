@@ -110,6 +110,25 @@ export async function uploadForRow(
     return (await uploadOnly(api, acc, chat, file, hooks)).url;
 }
 
+/**
+ * The thumbnail and length of a file the backend will upload itself, from a
+ * path (`Transport.hostUploads`): made here as for the page's own upload,
+ * since thumbnails are the host's job. Whether it goes out is the backend's
+ * call -- an OMEMO share carries no SIMS, so the picture stays on our row.
+ */
+export async function shareExtras(file: File): Promise<{ thumb: WireThumb | null; durationMs: number }> {
+    const mime = file.type || '';
+    if (mime.startsWith('image/')) return { thumb: await wireThumbnail(file), durationMs: 0 };
+    if (mime.startsWith('video/')) {
+        const frame = await wireVideoThumbnail(file);
+        return {
+            thumb: frame ? { dataUrl: frame.dataUrl, width: frame.width, height: frame.height } : null,
+            durationMs: frame?.durationMs ?? 0,
+        };
+    }
+    return { thumb: null, durationMs: 0 };
+}
+
 async function uploadOnly(
     api: TackyApi,
     acc: string,
