@@ -16,4 +16,5 @@ local.properties
 key.properties
 
 /.tauri
-/tauri.settings.gradle
+/tauri.settings.gradle# The Kotlin Gradle plugin's session cache (buildSrc/.kotlin and the like).
+.kotlin/

@@ -25,6 +25,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
 import org.unifiedpush.android.connector.UnifiedPush
 import java.lang.ref.WeakReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
@@ -277,11 +280,35 @@ class MainActivity : TauriActivity() {
      * `share`, or `error:<why>`; nothing is thrown into the page.
      */
     @JavascriptInterface
-    fun openLog(text: String, shareTitle: String): String = try {
-      val file = LogExport.write(cacheDir, text)
-      openText(FileProvider.getUriForFile(this@MainActivity, "$packageName.logs", file), file.name, shareTitle)
-    } catch (e: Exception) {
-      "error:" + (e.message ?: e.javaClass.simpleName)
+    fun openLog(text: String, shareTitle: String): String {
+      // The file on this, the bridge's, thread: up to 2 MiB is no work for
+      // the UI thread. The activity is started there, as Android wants, and
+      // the page answered once that start has been tried, so `view` and
+      // `share` say what happened. The bridge thread is not the UI thread
+      // and the UI thread never waits on it, so the wait cannot deadlock.
+      val uri: Uri
+      val name: String
+      try {
+        val file = LogExport.write(cacheDir, text)
+        uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.logs", file)
+        name = file.name
+      } catch (e: Exception) {
+        return "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+      val answer = AtomicReference("error:the window did not answer")
+      val done = CountDownLatch(1)
+      runOnUiThread {
+        answer.set(
+          try {
+            openText(uri, name, shareTitle)
+          } catch (e: Exception) {
+            "error:" + (e.message ?: e.javaClass.simpleName)
+          },
+        )
+        done.countDown()
+      }
+      done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
+      return answer.get()
     }
 
     // -- the bars (state/theme.ts) --------------------------------------------
@@ -301,7 +328,7 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  /** ACTION_VIEW on a text file's URI, else ACTION_SEND through a chooser: `view` or `share`. */
+  /** ACTION_VIEW on a text file's URI, else ACTION_SEND through a chooser: `view` or `share`. On the UI thread. */
   private fun openText(uri: Uri, name: String, shareTitle: String): String {
     val view = Intent(Intent.ACTION_VIEW)
       .setDataAndType(uri, "text/plain")
@@ -347,6 +374,9 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    /** How long openLog waits for the UI thread to try the start before answering the page. */
+    private const val OPEN_LOG_WAIT_MS = 5000L
+
     /** The activity while one exists, for the push service to reach the page. */
     private var current: WeakReference<MainActivity>? = null
     val page: MainActivity? get() = current?.get()
