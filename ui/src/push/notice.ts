@@ -44,9 +44,11 @@ export function notice(
             body: acc && !sender ? `${text} (${acc})` : text,
             icon: './icons/icon-192.png',
             badge: './icons/badge-96.png',
-            // One notice per chat, replaced as more arrive; without a sender,
-            // one per account.
-            tag: `${acc}\n${sender || '*'}`,
+            // One notice per chat, replaced as more arrive -- and replaced by the
+            // page's own notice for the same chat once the session has opened the
+            // message (state/notifications.ts keyFor, the same acc\u001fjid tag);
+            // without a sender, one per account.
+            tag: `${acc}\u001f${sender || '*'}`,
             renotify: !ctx.muted,
             silent: !!ctx.muted,
             requireInteraction: call && !ctx.muted,

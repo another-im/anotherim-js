@@ -223,7 +223,10 @@ describe('notice (the service worker)', () => {
         const n = notice({ kind: 'alert', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', body: 'Tea?', count: 1 });
         expect(n.title).toBe('pavel');
         expect(n.options.body).toBe('Tea?');
-        expect(n.options.tag).toBe('ann@another.im\npavel@another.im');
+        expect(n.options.tag).toBe('ann@another.im\u001fpavel@another.im');
+        // The page's notice for the same chat carries the same tag, so it replaces
+        // this summary once the session has the message itself.
+        expect(n.options.tag).toBe(keyFor('ann@another.im', 'pavel@another.im'));
         expect(n.options.data).toEqual({ acc: 'ann@another.im', jid: 'pavel@another.im' });
     });
 
