@@ -357,7 +357,7 @@ class MainActivity : TauriActivity() {
 
     /**
      * The account's muted chats, `[{"jid","until","mentions"}]`, replacing
-     * the list before (PushMutes, state/android-mutes.ts): what a push for
+     * the list before (PushMutes, state/shell-mutes.ts): what a push for
      * one of them becomes while no page is up. A chat muted outright loses
      * the notice it already has.
      */

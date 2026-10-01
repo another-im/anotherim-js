@@ -1,0 +1,417 @@
+//! The chats muted on each account (NOTIFY.md §2), as the page last told the
+//! desktop shell (`push_mutes`, ui/src/state/shell-mutes.ts), so a push for
+//! one of them stays quiet while no page is up to ask: plain `std`, tested
+//! alone under `make test-shell` like `outbox.rs`. The Android shell's twin
+//! is PushMutes.kt, and the rule is the same:
+//!
+//!  - a chat muted outright (`notify` none): the push shows nothing;
+//!  - a chat muted with mentions getting through (a room's default): the push
+//!    cannot say whether it is a mention, so it is shown, silent;
+//!  - a call, a push with no sender, a chat not in the list, or a mute whose
+//!    time has passed: as before.
+//!
+//! A push names its chat by the sealed summary's `last-message-sender`: the
+//! contact's bare JID, or the room's for a groupchat message
+//! (mod_another_fpush strips the nick). Our own mute state is what counts
+//! here; the bookmark's XEP-0492 setting is libtacky's to apply once the
+//! messages are fetched.
+//!
+//! The lists are kept in memory and in `push-mutes.tsv` in the app's data
+//! directory, so a push that starts the app (`--unifiedpush`) before the
+//! page has loaded is filtered too. One line per muted chat,
+//! `acc<TAB>jid<TAB>until<TAB>0|1` (a JID holds no control characters, RFC
+//! 7622 by way of PRECIS), each account's lines replaced whole when the page
+//! sends its list.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// What becomes of a push.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Show,
+    /// Shown without sound (and at low urgency).
+    Silent,
+    Drop,
+}
+
+/// One muted chat: `until` empty or `never` (no end) or an RFC 3339 stamp;
+/// `mentions` whether a mention still gets through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rule {
+    pub until: String,
+    pub mentions: bool,
+}
+
+/// acc -> lower-cased bare JID -> its rule.
+pub type Lists = HashMap<String, HashMap<String, Rule>>;
+
+/// Whether a mute that runs `until` still holds at `now` (ms since the
+/// epoch). An unreadable stamp holds, as the page reads it (`Date.parse`
+/// giving NaN is "not expired").
+pub fn holds(until: &str, now: i64) -> bool {
+    if until.is_empty() || until == "never" {
+        return true;
+    }
+    match rfc3339_ms(until) {
+        Some(at) => at > now,
+        None => true,
+    }
+}
+
+/// What becomes of a push for `jid` (the summary's sender, maybe empty) on
+/// an account whose rules are `rules`; `call` a call's.
+pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, now: i64) -> Decision {
+    if call || jid.is_empty() {
+        return Decision::Show;
+    }
+    // A push's sender is a bare JID; a MUC PM's notice key (room/nick) is
+    // its own chat, never the room's.
+    let Some(rule) = rules.and_then(|r| r.get(&jid.to_lowercase())) else { return Decision::Show };
+    if !holds(&rule.until, now) {
+        return Decision::Show;
+    }
+    if rule.mentions { Decision::Silent } else { Decision::Drop }
+}
+
+/// Whether a notice keyed `acc\u{1f}jid` (notify.rs) is for a chat of `acc`
+/// muted outright, and should go.
+pub fn silenced(rules: &HashMap<String, Rule>, acc: &str, key: &str, now: i64) -> bool {
+    let Some((owner, jid)) = key.split_once('\u{1f}') else { return false };
+    owner == acc && decide(Some(rules), jid, false, now) == Decision::Drop
+}
+
+/// The file's text for `lists`, sorted so the same lists write the same bytes.
+pub fn to_text(lists: &Lists) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for (acc, rules) in lists {
+        for (jid, rule) in rules {
+            if [acc.as_str(), jid.as_str(), rule.until.as_str()].iter().any(|f| f.chars().any(char::is_control)) {
+                continue;
+            }
+            lines.push(format!("{acc}\t{jid}\t{}\t{}", rule.until, if rule.mentions { 1 } else { 0 }));
+        }
+    }
+    lines.sort();
+    let mut out = String::from("# another.im muted chats, for pushes (push_mutes.rs)\n");
+    for l in lines {
+        out.push_str(&l);
+        out.push('\n');
+    }
+    out
+}
+
+/// The lists in a file's text; a line that does not read is skipped.
+pub fn from_text(text: &str) -> Lists {
+    let mut lists = Lists::new();
+    for line in text.lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() != 4 || f[0].is_empty() || f[1].is_empty() {
+            continue;
+        }
+        let rule = Rule { until: f[2].to_owned(), mentions: f[3] == "1" };
+        lists.entry(f[0].to_owned()).or_default().insert(f[1].to_lowercase(), rule);
+    }
+    lists
+}
+
+/// The shell's copy: the lists, and where they are kept.
+pub struct PushMutes {
+    path: PathBuf,
+    lists: Mutex<Lists>,
+}
+
+impl PushMutes {
+    /// The lists kept at `path`; none when it is missing or unreadable.
+    pub fn load(path: PathBuf) -> Self {
+        let lists = std::fs::read_to_string(&path).map(|t| from_text(&t)).unwrap_or_default();
+        Self { path, lists: Mutex::new(lists) }
+    }
+
+    /// `acc`'s list as the page sent it (`(jid, rule)` pairs), replacing the
+    /// one before, and written out. An empty `acc` is ignored.
+    pub fn set(&self, acc: &str, rows: impl IntoIterator<Item = (String, Rule)>) -> Result<(), String> {
+        if acc.is_empty() {
+            return Ok(());
+        }
+        let rules: HashMap<String, Rule> =
+            rows.into_iter().filter(|(jid, _)| !jid.trim().is_empty()).map(|(jid, r)| (jid.trim().to_lowercase(), r)).collect();
+        let text = {
+            let mut lists = self.lists.lock().map_err(|_| "push mutes lock poisoned")?;
+            if rules.is_empty() {
+                lists.remove(acc);
+            } else {
+                lists.insert(acc.to_owned(), rules);
+            }
+            to_text(&lists)
+        };
+        write(&self.path, text.as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))
+    }
+
+    pub fn decide(&self, acc: &str, jid: &str, call: bool, now: i64) -> Decision {
+        match self.lists.lock() {
+            Ok(lists) => decide(lists.get(acc), jid, call, now),
+            Err(_) => Decision::Show,
+        }
+    }
+
+    /// Of `keys` (notify.rs's `acc\u{1f}jid`), those of `acc`'s chats muted
+    /// outright.
+    pub fn silenced_keys<'a>(&self, acc: &str, keys: impl IntoIterator<Item = &'a String>, now: i64) -> Vec<String> {
+        let Ok(lists) = self.lists.lock() else { return Vec::new() };
+        let Some(rules) = lists.get(acc) else { return Vec::new() };
+        keys.into_iter().filter(|k| silenced(rules, acc, k, now)).cloned().collect()
+    }
+}
+
+/// Milliseconds since the epoch, now.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(unix)]
+fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Written beside and renamed over, so a push read never sees half a file.
+    let tmp = path.with_extension("tsv.new");
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    f.write_all(bytes)?;
+    drop(f);
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(not(unix))]
+fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tsv.new");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// An RFC 3339 date-time (`2026-09-21T00:00:00Z`, `...+02:00`, with or
+/// without a fraction) as ms since the epoch; anything else is `None`.
+fn rfc3339_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    if b.len() < 20 {
+        return None;
+    }
+    let num = |from: usize, len: usize| -> Option<i64> {
+        let part = b.get(from..from + len)?;
+        if !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        std::str::from_utf8(part).ok()?.parse().ok()
+    };
+    let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
+    if b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't' | b' ') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let (h, mi, sec) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || sec > 60 {
+        return None;
+    }
+    let mut at = 19;
+    let mut ms = 0i64;
+    if b.get(at) == Some(&b'.') {
+        at += 1;
+        let start = at;
+        while b.get(at).is_some_and(u8::is_ascii_digit) {
+            at += 1;
+        }
+        if at == start {
+            return None;
+        }
+        let frac = &s[start..at.min(start + 3)];
+        ms = format!("{frac:0<3}").parse().ok()?;
+    }
+    let offset_min = match b.get(at)? {
+        b'Z' | b'z' if at + 1 == b.len() => 0,
+        sign @ (b'+' | b'-') if at + 6 == b.len() && b[at + 3] == b':' => {
+            let (oh, om) = (num(at + 1, 2)?, num(at + 4, 2)?);
+            if oh > 23 || om > 59 {
+                return None;
+            }
+            let m = oh * 60 + om;
+            if *sign == b'-' { -m } else { m }
+        }
+        _ => return None,
+    };
+    let days = days_from_civil(y, mo, d);
+    let secs = days * 86_400 + h * 3600 + mi * 60 + sec - offset_min * 60;
+    Some(secs * 1000 + ms)
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 1_790_000_000_000; // 2026-09-21
+    const ACC: &str = "ann@another.im";
+
+    fn r(until: &str, mentions: bool) -> Rule {
+        Rule { until: until.into(), mentions }
+    }
+
+    fn rules() -> HashMap<String, Rule> {
+        [
+            ("lobby@rooms.example.org", r("never", false)),
+            ("team@rooms.example.org", r("", true)),
+            ("alice@example.org", r("2030-01-01T00:00:00Z", false)),
+            ("old@example.org", r("2020-01-01T00:00:00Z", false)),
+            ("lobby@rooms.example.org/mira", r("never", true)),
+        ]
+        .into_iter()
+        .map(|(j, r)| (j.to_owned(), r))
+        .collect()
+    }
+
+    #[test]
+    fn a_room_muted_outright_shows_nothing() {
+        let rules = rules();
+        // the summary's sender for a groupchat message is the room's bare JID
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org", false, NOW), Decision::Drop);
+        // in whatever case the server spelt it
+        assert_eq!(decide(Some(&rules), "Lobby@Rooms.Example.org", false, NOW), Decision::Drop);
+    }
+
+    #[test]
+    fn a_room_muted_but_for_mentions_is_silent() {
+        // a push cannot say whether it is a mention: shown, without sound
+        assert_eq!(decide(Some(&rules()), "team@rooms.example.org", false, NOW), Decision::Silent);
+    }
+
+    #[test]
+    fn a_muted_contact_until_later_and_an_expired_mute() {
+        let rules = rules();
+        assert_eq!(decide(Some(&rules), "alice@example.org", false, NOW), Decision::Drop);
+        assert_eq!(decide(Some(&rules), "old@example.org", false, NOW), Decision::Show);
+        assert!(holds("never", NOW));
+        assert!(holds("", NOW));
+        assert!(holds("2026-09-21T00:00:00+02:00", NOW - 86_400_000));
+        assert!(!holds("2026-09-21T00:00:00+02:00", NOW));
+        // a stamp that does not read holds, as the page reads it
+        assert!(holds("soon", NOW));
+    }
+
+    #[test]
+    fn reads_rfc3339_as_the_page_does() {
+        assert_eq!(rfc3339_ms("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(rfc3339_ms("2026-09-21T14:13:20Z"), Some(NOW));
+        assert_eq!(rfc3339_ms("2026-09-21T16:13:20+02:00"), Some(NOW));
+        assert_eq!(rfc3339_ms("2026-09-21T13:13:20.250-01:00"), Some(NOW + 250));
+        assert_eq!(rfc3339_ms("2000-02-29T00:00:00Z"), Some(951_782_400_000));
+        for junk in ["2026-09-21", "2026-09-21T14:13:20", "2026-13-01T00:00:00Z", "2026-09-21T14:13:20Zx", "2026-09-21T14:13:20.Z"] {
+            assert_eq!(rfc3339_ms(junk), None, "{junk}");
+        }
+    }
+
+    #[test]
+    fn unmuted_chats_calls_and_senderless_pushes_are_unchanged() {
+        let rules = rules();
+        assert_eq!(decide(Some(&rules), "bob@example.org", false, NOW), Decision::Show);
+        // a call from a muted contact still rings
+        assert_eq!(decide(Some(&rules), "alice@example.org", true, NOW), Decision::Show);
+        // no sender: nothing to match
+        assert_eq!(decide(Some(&rules), "", false, NOW), Decision::Show);
+        // no list yet (the page has not run since the install)
+        assert_eq!(decide(None, "lobby@rooms.example.org", false, NOW), Decision::Show);
+    }
+
+    #[test]
+    fn a_muc_pm_is_its_own_chat() {
+        let rules = rules();
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, NOW), Decision::Silent);
+        assert_eq!(decide(Some(&rules), "team@rooms.example.org/mira", false, NOW), Decision::Show);
+    }
+
+    #[test]
+    fn the_notices_of_chats_muted_outright_are_withdrawn() {
+        let rules = rules();
+        assert!(silenced(&rules, ACC, &format!("{ACC}\u{1f}lobby@rooms.example.org"), NOW));
+        // mentions only: its notice may be a mention's, so it stays
+        assert!(!silenced(&rules, ACC, &format!("{ACC}\u{1f}team@rooms.example.org"), NOW));
+        // another account's chat of the same address
+        assert!(!silenced(&rules, "pavel@another.im", &format!("{ACC}\u{1f}lobby@rooms.example.org"), NOW));
+        // the account's senderless push notice, an unmuted chat, a key without an account
+        assert!(!silenced(&rules, ACC, &format!("{ACC}\u{1f}"), NOW));
+        assert!(!silenced(&rules, ACC, &format!("{ACC}\u{1f}bob@example.org"), NOW));
+        assert!(!silenced(&rules, ACC, "lobby@rooms.example.org", NOW));
+    }
+
+    #[test]
+    fn the_text_round_trips_and_skips_what_does_not_read() {
+        let mut lists = Lists::new();
+        lists.insert(ACC.into(), rules());
+        lists.insert("pavel@another.im".into(), [("x@example.org".to_owned(), r("never", true))].into_iter().collect());
+        let text = to_text(&lists);
+        assert_eq!(from_text(&text), lists);
+        assert_eq!(to_text(&from_text(&text)), text, "the same lists write the same bytes");
+        let read = from_text("# a comment\n\nbroken line\nann@another.im\tAlice@Example.org\tnever\t0\n\tnobody@example.org\tnever\t1\n");
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[ACC]["alice@example.org"], r("never", false));
+    }
+
+    #[test]
+    fn kept_across_a_restart_and_replaced_whole_per_account() {
+        let dir = std::env::temp_dir().join(format!("push-mutes-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("push-mutes.tsv");
+        // nothing kept yet: every push as before
+        let first = PushMutes::load(path.clone());
+        assert_eq!(first.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Show);
+        first.set(ACC, [("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        first.set("pavel@another.im", [("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        // a process started for a push, before any page: read from the file
+        let next = PushMutes::load(path.clone());
+        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Drop);
+        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, NOW), Decision::Silent);
+        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, NOW), Decision::Silent);
+        let keys: Vec<String> = [
+            format!("{ACC}\u{1f}lobby@rooms.example.org"),
+            format!("{ACC}\u{1f}team@rooms.example.org"),
+            format!("{ACC}\u{1f}"),
+            format!("pavel@another.im\u{1f}lobby@rooms.example.org"),
+        ]
+        .into();
+        assert_eq!(next.silenced_keys(ACC, &keys, NOW), vec![format!("{ACC}\u{1f}lobby@rooms.example.org")]);
+        // the room unmuted: the list sent again without it replaces the old
+        next.set(ACC, [("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Show);
+        // nothing muted any more on that account
+        next.set(ACC, []).unwrap();
+        let last = PushMutes::load(path.clone());
+        assert_eq!(last.decide(ACC, "team@rooms.example.org", false, NOW), Decision::Show);
+        assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, NOW), Decision::Silent);
+        assert!(!dir.join("push-mutes.tsv.new").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

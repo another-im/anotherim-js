@@ -6,7 +6,7 @@ import java.time.OffsetDateTime
 
 /**
  * The chats muted on this account (NOTIFY.md §2), as the page last told the
- * shell (the bridge's `pushMutes`, state/android-mutes.ts), so a push for one
+ * shell (the bridge's `pushMutes`, state/shell-mutes.ts), so a push for one
  * of them stays quiet while no page is up to ask. A push names its chat by the
  * sealed summary's `last-message-sender`: the contact's bare JID, or the
  * room's for a groupchat message (mod_another_fpush `include_sender`).

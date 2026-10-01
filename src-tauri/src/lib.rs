@@ -67,6 +67,10 @@ pub mod open;
 // The bound on the outbox (`src/files.rs`'s `file_keep`): plain `std`,
 // tested alone under `make test-shell` like the two above.
 pub mod outbox;
+// Which pushes a muted chat silences or drops, and the lists kept for it
+// (`src/unifiedpush.rs`'s `push_mutes`): plain `std`, tested alone under
+// `make test-shell` like the above.
+pub mod push_mutes;
 // The bytes of a file the page hands `src/files.rs`, raw or Android's JSON
 // array: plain `std`, tested alone under `make test-shell` like the above.
 pub mod ipc_body;

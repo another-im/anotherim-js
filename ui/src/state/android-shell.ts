@@ -27,7 +27,7 @@ export interface AndroidShell {
     pushUnregister(): void;
     /**
      * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
-     * the list before (state/android-mutes.ts, PushMutes.kt): what a push for
+     * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for
      * one of them becomes. Optional: a shell older than the page has none.
      */
     pushMutes?(acc: string, json: string): void;

@@ -1,15 +1,23 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { androidMuteSync, muteRows, type MuteShell } from '../src/state/android-mutes.js';
+import { muteRows, muteShell, shellMuteSync, type MuteShell } from '../src/state/shell-mutes.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
- * The mute list the page keeps the Android shell told of (PushMutes.kt), so
- * a push for a muted room or contact stays quiet while no page is up.
+ * The mute list the page keeps the shell told of (Android's PushMutes.kt,
+ * the desktop's push_mutes.rs), so a push for a muted room or contact stays
+ * quiet while no page is up.
  */
+const invoked = vi.hoisted(() => ({ calls: [] as Array<[string, Record<string, unknown>]>, fail: false }));
+vi.mock('@tauri-apps/api/core', () => ({
+    invoke: async (cmd: string, args: Record<string, unknown>) => {
+        invoked.calls.push([cmd, args]);
+        if (invoked.fail && cmd === 'push_mutes') throw new Error('the shell said no');
+    },
+}));
 const ACC = 'ann@another.im';
 const OTHER = 'ann@work.example';
 const ROOM = 'lobby@rooms.example.org';
@@ -58,14 +66,19 @@ function fakeShell() {
         pushMutes: (acc, json) => void sent.push([acc, JSON.parse(json)]),
         withdraw: (key) => void withdrawn.push(key),
     };
-    return { shell: shell as unknown as AndroidShell, sent, withdrawn };
+    return { shell, sent, withdrawn };
 }
 
 function item(transport: FakeTransport, acc: string, c: ChatEntry) {
     transport.event('chatlist', 'Item', { acc, item: c as never });
 }
 
-describe('the mute list for the Android shell', () => {
+describe('the mute list for the shell', () => {
+    beforeEach(() => {
+        invoked.calls = [];
+        invoked.fail = false;
+    });
+
     it('lists the muted chats with their expiry and whether a mention gets through', () => {
         const rows = muteRows([
             chat({ jid: REED }),
@@ -81,11 +94,44 @@ describe('the mute list for the Android shell', () => {
         ]);
     });
 
-    it('is not started for a shell older than the page', async () => {
+    it('is not started for an Android shell older than the page, nor in a browser', async () => {
         const { store } = await seeded([]);
-        const old = { ...fakeShell().shell, pushMutes: undefined } as AndroidShell;
-        expect(androidMuteSync(store, old)).toBeNull();
-        expect(androidMuteSync(store, null)).toBeNull();
+        const old = { withdraw: () => undefined } as unknown as AndroidShell;
+        expect(muteShell(old, true)).toBeNull();
+        expect(muteShell(null, false)).toBeNull();
+        expect(shellMuteSync(store, null)).toBeNull();
+    });
+
+    it("tells the Android bridge when there is one, Tauri's commands or not", () => {
+        const { shell, sent, withdrawn } = fakeShell();
+        const bridge = muteShell(shell as unknown as AndroidShell, true)!;
+        bridge.pushMutes(ACC, '[]');
+        bridge.withdraw('k');
+        expect(sent).toEqual([[ACC, []]]);
+        expect(withdrawn).toEqual(['k']);
+        expect(invoked.calls).toEqual([]);
+    });
+
+    it("tells the desktop shell through its commands, and again after a list did not arrive", async () => {
+        const { store, transport } = await seeded([chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' })], [ACC, OTHER]);
+        invoked.fail = true;
+        shellMuteSync(store, muteShell(null, true));
+        await flush();
+        const json = JSON.stringify([{ jid: ROOM, until: 'never', mentions: true }]);
+        expect(invoked.calls).toEqual([['push_mutes', { acc: ACC, json }]]);
+        // refused: not taken as sent, so the next look at the list sends it again
+        invoked.fail = false;
+        item(transport, ACC, chat({ jid: REED, unread: 1, last_activity: 9 }));
+        await flush();
+        expect(invoked.calls.filter(([c]) => c === 'push_mutes')).toHaveLength(2);
+        // and only once it is through
+        item(transport, ACC, chat({ jid: REED, unread: 2, last_activity: 10 }));
+        await flush();
+        expect(invoked.calls.filter(([c]) => c === 'push_mutes')).toHaveLength(2);
+        // another account connecting: its senderless push notice is withdrawn in the shell
+        transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        await flush();
+        expect(invoked.calls).toContainEqual(['notify_withdraw', { key: `${OTHER}\u001f` }]);
     });
 
     it('sends the active account list once loaded, and again only when a mute moves', async () => {
@@ -94,7 +140,7 @@ describe('the mute list for the Android shell', () => {
             chat({ jid: REED }),
         ]);
         const { shell, sent } = fakeShell();
-        androidMuteSync(store, shell);
+        shellMuteSync(store, shell);
         expect(sent).toEqual([[ACC, [{ jid: ROOM, until: 'never', mentions: false }]]]);
         // a message moving the row is not a change of the list
         item(transport, ACC, chat({ jid: REED, unread: 2, last_activity: 5 }));
@@ -119,14 +165,14 @@ describe('the mute list for the Android shell', () => {
     it('never takes a list not loaded yet for "nothing muted"', async () => {
         const { store } = await seeded([]);
         const { shell, sent } = fakeShell();
-        androidMuteSync(store, shell);
+        shellMuteSync(store, shell);
         expect(sent).toEqual([]);
     });
 
     it("keeps another account's list from chatlist get on connect and its rows after", async () => {
         const { transport, store } = await seeded([chat({ jid: REED })], [ACC, OTHER]);
         const { shell, sent, withdrawn } = fakeShell();
-        androidMuteSync(store, shell);
+        shellMuteSync(store, shell);
         transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
         await flush();
         // its senderless push notice gives way to the live session

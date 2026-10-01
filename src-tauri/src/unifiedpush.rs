@@ -12,7 +12,10 @@
 //! When a push arrives this module does what the service worker does in a
 //! browser (ui/src/push/sw.ts): takes the RFC 8291 layer off with the
 //! subscription's P-256 key, opens mod_fpush's sealed summary with the X25519
-//! key, and shows the notice through `notify.rs`. The distributor starts the
+//! key, and shows the notice through `notify.rs` -- unless the chat is muted
+//! (`push_mutes.rs`: nothing for one muted outright, a silent notice for one
+//! muted but for mentions), by the list the page keeps the shell told of
+//! (`push_mutes`, ui/src/state/shell-mutes.ts). The distributor starts the
 //! app for it when it is not running (the D-Bus service file, `dbus/`), which
 //! is `--unifiedpush`: the window stays hidden and the process leaves again
 //! unless a notice is clicked.
@@ -28,10 +31,11 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::push_crypto::{Keys, Public, decrypt_push, notice, open_envelope, summary_fields};
+use crate::push_mutes::{Decision, PushMutes, Rule, now_ms};
 
 /// The event the page hears an endpoint on (a distributor answers
 /// `Register` at once and sends the endpoint later, by `NewEndpoint`).
@@ -134,6 +138,37 @@ pub fn unifiedpush_map(tag: String, acc: String, up: State<'_, UnifiedPush>) {
     });
 }
 
+/// One row of the page's mute list (`muteRows`, ui/src/state/shell-mutes.ts).
+#[derive(Deserialize)]
+struct MuteRow {
+    jid: String,
+    #[serde(default)]
+    until: String,
+    #[serde(default)]
+    mentions: bool,
+}
+
+/// The muted chats the page keeps for pushes (the Android shell's
+/// `pushMutes` bridge method, here a command): `acc`'s list as
+/// `[{jid, until, mentions}]` JSON, replacing the one before and kept in
+/// `push-mutes.tsv` in the app's data directory. A chat now muted outright
+/// loses the notice it has. A list that does not read is refused and the
+/// one before kept.
+#[tauri::command]
+pub fn push_mutes(acc: String, json: String, mutes: State<'_, PushMutes>, notices: State<'_, crate::notify::Notices>) -> Result<(), String> {
+    let rows: Vec<MuteRow> = serde_json::from_str(&json).map_err(|e| format!("the mute list does not read: {e}"))?;
+    mutes.set(&acc, rows.into_iter().map(|r| (r.jid, Rule { until: r.until, mentions: r.mentions })))?;
+    let now = now_ms();
+    crate::notify::withdraw_where(&notices, |keys| mutes.silenced_keys(&acc, keys, now));
+    Ok(())
+}
+
+/// The shell's mute lists, from where the page last left them.
+pub fn load_mutes(app: &AppHandle) -> PushMutes {
+    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
+    PushMutes::load(dir.join("push-mutes.tsv"))
+}
+
 #[tauri::command]
 pub fn unifiedpush_unregister(up: State<'_, UnifiedPush>) -> Result<(), String> {
     let (distributor, token) = up.with(|k| {
@@ -185,10 +220,18 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         .map(|xml| summary_fields(&xml));
     // Who and how many, never what was said (push_notice.rs).
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
+    let call = body.kind == "voip" || summary.as_ref().is_some_and(|s| s.call);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
+    // A chat the page said is muted (push_mutes.rs): nothing for one muted
+    // outright, a silent notice where a mention would still get through,
+    // since the summary cannot say whether this is one.
+    let decision = app.state::<PushMutes>().decide(&acc, &jid, call, now_ms());
+    if decision == Decision::Drop {
+        return;
+    }
     let key = format!("{acc}\u{1f}{jid}");
     let notices = app.state::<crate::notify::Notices>();
-    let _ = crate::notify::show_for(&notices, key, &title, &text);
+    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent);
 }
 
 fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {

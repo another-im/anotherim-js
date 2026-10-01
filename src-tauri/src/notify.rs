@@ -40,13 +40,15 @@ impl Notices {
 /// Show or replace this chat's notice.
 #[tauri::command]
 pub fn notify_show(key: String, title: String, body: String, notices: State<'_, Notices>) -> Result<(), String> {
-    show_for(&notices, key, &title, &body)
+    show_for(&notices, key, &title, &body, false)
 }
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
-pub fn show_for(notices: &Notices, key: String, title: &str, body: &str) -> Result<(), String> {
+/// `silent`: without sound and at low urgency (a push for a chat muted with
+/// mentions getting through, push_mutes.rs).
+pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
     let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
-    let id = platform::show(previous, title, body)?;
+    let id = platform::show(previous, title, body, silent)?;
     if let Some(id) = id {
         notices.ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
     }
@@ -61,6 +63,20 @@ pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), S
         platform::close(id);
     }
     Ok(())
+}
+
+/// Withdraw every notice whose key (`acc\x1fjid`) `pick` picks -- the chats
+/// the page has just said are muted outright (push_mutes.rs). Only the
+/// notices this process put up: their ids die with it.
+pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<String>) {
+    let ids: Vec<u32> = {
+        let Ok(mut map) = notices.ids.lock() else { return };
+        let keys: Vec<String> = map.keys().cloned().collect();
+        pick(&keys).iter().filter_map(|k| map.remove(k)).collect()
+    };
+    for id in ids {
+        platform::close(id);
+    }
 }
 
 /// Start listening for clicks; called once from setup.
@@ -106,14 +122,19 @@ mod platform {
         Connection::session().map_err(|e| format!("no session bus: {e}"))
     }
 
-    pub fn show(previous: Option<u32>, title: &str, body: &str) -> Result<Option<u32>, String> {
+    pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool) -> Result<Option<u32>, String> {
         let conn = session()?;
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", Value::from("im.another.desktop"));
         hints.insert("category", Value::from("im.received"));
         // Normal, mention or not: critical keeps a notice on screen until it
-        // is dismissed, which is more than any message deserves.
-        hints.insert("urgency", Value::U8(1));
+        // is dismissed, which is more than any message deserves. A silent
+        // one (a push for a chat muted but for mentions) is low, which most
+        // servers keep in the list without a banner, and plays no sound.
+        hints.insert("urgency", Value::U8(if silent { 0 } else { 1 }));
+        if silent {
+            hints.insert("suppress-sound", Value::Bool(true));
+        }
         let actions = ["default", "Open"];
         let reply = conn
             .call_method(
@@ -192,7 +213,7 @@ mod platform {
 // this process without a Java side; nothing is shown, and nothing fails.
 #[cfg(target_os = "android")]
 mod platform {
-    pub fn show(_previous: Option<u32>, _title: &str, _body: &str) -> Result<Option<u32>, String> {
+    pub fn show(_previous: Option<u32>, _title: &str, _body: &str, _silent: bool) -> Result<Option<u32>, String> {
         Ok(None)
     }
 
@@ -203,7 +224,8 @@ mod platform {
 
 #[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
 mod platform {
-    pub fn show(_previous: Option<u32>, title: &str, body: &str) -> Result<Option<u32>, String> {
+    // No UnifiedPush off Linux, so nothing asks for a silent notice here.
+    pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool) -> Result<Option<u32>, String> {
         notify_rust::Notification::new()
             .appname("another.im")
             .summary(title)

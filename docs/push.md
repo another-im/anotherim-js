@@ -94,6 +94,24 @@ registers exactly like a browser -- only the subscription is the shell's:
   (`flatpak/im.another.desktop.service`, with the sandboxed exec line)
   install, with `--unifiedpush`: no window, and gone after 90 s unless a
   notice is clicked.
+- **Muted chats stay quiet**, by the Android shell's rule (below): the page
+  keeps the shell told of each account's muted chats
+  (`state/shell-mutes.ts`, the same module that tells Android, → the
+  `push_mutes` command with the `[{jid, until, mentions}]` JSON →
+  `src/push_mutes.rs`), kept in memory and in `push-mutes.tsv` (0600) in
+  the app's data directory, so a push that starts the app before the page
+  has loaded is filtered by the list the page left last time. A chat muted
+  outright shows nothing; one muted with mentions getting through a notice
+  with `suppress-sound` at low urgency (most notification servers then keep
+  it in their list without a banner); a call, a push with no sender, an
+  expired mute and a chat not in the list as before. Our own mute is what
+  counts, as on Android: the bookmark's XEP-0492 setting is libtacky's to
+  apply once the messages are fetched. A chat newly muted outright loses
+  its notice (`CloseNotification`), and an account's senderless notice
+  ("New message (acc)") is withdrawn when it connects -- both only for the
+  notices this process put up: the ids `org.freedesktop.Notifications`
+  hands out are kept in memory, so the notice of a push-started process
+  that has since left (90 s without a click) stays until dismissed.
 - No distributor on the bus: the Notifications sheet says which to install.
 
 ## The Android app, through UnifiedPush
@@ -123,7 +141,7 @@ the pushes:
   summary's `last-message-sender`: the contact's bare JID, or the room's
   for a groupchat message (mod_another_fpush strips the nick). The page
   keeps the shell told of each account's muted chats
-  (`state/android-mutes.ts` → the bridge's `pushMutes(acc, json)` →
+  (`state/shell-mutes.ts` → the bridge's `pushMutes(acc, json)` →
   `PushMutes.kt`, the `push_mutes` preferences, `[{jid, until,
   mentions}]`), and `onMessage` asks it: a chat muted outright shows
   nothing, one muted with mentions getting through (`notify` `mentions`,
@@ -187,7 +205,6 @@ scheme no workers); in `make dev` only with `?sw`.
   could leave it unsent (mod_another_fpush would need the account's
   mute list, which is in a private PEP node it does not read), and a push
   without a sender (no envelope key, or `include_sender` off) cannot be
-  matched to a chat at all. The desktop shell's UnifiedPush notices
-  (`push_notice.rs`) do not consult the mute list yet either.
+  matched to a chat at all.
 - **Sender names.** The service worker names the sender by JID; the roster
   names are in the page, not in IndexedDB.
