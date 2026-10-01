@@ -420,6 +420,8 @@ describe('fetching an attachment', () => {
         attachments.useOwnDomain(() => 'h');
         build(attachments);
         attachments.want(url, opts);
+        // A contact test may answer later; give it the turn it needs.
+        await new Promise((r) => setTimeout(r, 1));
         for (let i = 0; i < 200 && last.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
         return last;
     }
@@ -442,21 +444,78 @@ describe('fetching an attachment', () => {
      * went wrong, and a tap still works.
      */
     it('holds back an automatic fetch from someone not on the roster', async () => {
-        const t = await fetched((a) => a.useContactTest(() => false), 'https://h/x.png', {
-            auto: true,
-            from: 'stranger@h/phone',
-        });
+        const t = await fetched(
+            (a) => {
+                a.useContactTest(() => false);
+                a.applySetting('attachment_autofetch_foreign', '1');
+            },
+            'https://other.example/x.png',
+            { auto: true, from: 'stranger@other.example/phone' },
+        );
         expect(t.state).toBe('idle');
         expect(calls).toEqual([]);
     });
 
     it('fetches automatically from a contact', async () => {
         answer = (x) => x.finish(200, body('a picture'));
-        const t = await fetched((a) => a.useContactTest((jid) => jid === 'friend@h'), 'https://h/x.png', {
-            auto: true,
-            from: 'friend@h/phone',
-        });
+        const t = await fetched(
+            (a) => {
+                a.useContactTest((jid) => jid === 'friend@other.example');
+                a.applySetting('attachment_autofetch_foreign', '1');
+            },
+            'https://other.example/x.png',
+            { auto: true, from: 'friend@other.example' },
+        );
         expect(t.state).toBe('done');
+    });
+
+    /*
+     * "I'm on server 'another.im' but attachments from 'tg.another.im' not
+     * downloading": the Telegram gateway's peers are none of them on the
+     * roster, but their files are on our own server, and fetching from there
+     * tells the sender nothing it chose. So a file on our own domain or a
+     * subdomain of it is fetched whoever sent it.
+     */
+    it('fetches a file on our own server or a subdomain of it automatically, whoever sent it', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const stranger = (a: Attachments) => a.useContactTest(() => false);
+        const gateway = await fetched(stranger, 'https://tg.h/media/x.jpg', { auto: true, from: '777@tg.h' });
+        expect(gateway.state).toBe('done');
+        expect(calls[0]!.url).toBe('https://tg.h/media/x.jpg');
+        const upload = await fetched(stranger, 'https://h/x.png', { auto: true, from: 'stranger@other.example' });
+        expect(upload.state).toBe('done');
+        // `never` is still never.
+        const never = await fetched(
+            (a) => {
+                stranger(a);
+                a.applySetting('attachment_autofetch', 'never');
+            },
+            'https://tg.h/media/y.jpg',
+            { auto: true, from: '777@tg.h' },
+        );
+        expect(never.state).toBe('idle');
+    });
+
+    /*
+     * "messages from roster contacts in muc - file not downloaded": a room's
+     * sender is room/nick, so the contact test is handed that and may answer
+     * later, once the room has said whose real JID the nick is.
+     */
+    it('waits for a contact test that answers later, and fetches when it says yes', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const asked: string[] = [];
+        const later = (a: Attachments) => {
+            a.applySetting('attachment_autofetch_foreign', '1');
+            a.useContactTest((jid) => {
+                asked.push(jid);
+                return Promise.resolve(jid === 'room@muc.other.example/friend');
+            });
+        };
+        const yes = await fetched(later, 'https://other.example/a.png', { auto: true, from: 'room@muc.other.example/friend' });
+        expect(yes.state).toBe('done');
+        const no = await fetched(later, 'https://other.example/b.png', { auto: true, from: 'room@muc.other.example/masked' });
+        expect(no.state).toBe('idle');
+        expect(asked).toEqual(['room@muc.other.example/friend', 'room@muc.other.example/masked']);
     });
 
     /*
