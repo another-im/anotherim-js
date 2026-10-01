@@ -37,6 +37,21 @@
   </developer>
 
   <releases>
+    <release version="0.2.0" date="2026-10-01">
+      <description>
+        <p>
+          The client runs on libtacky 0.9.9-alpha2 and later: OMEMO 0.3
+          alone for one-to-one chats, rooms, private messages, carbons and
+          the archive, every backend call by its new snake_case name, files
+          received with their checksums verified, and the backend's calls
+          to list and wipe this account's own published OMEMO identities.
+          The client follows the new backend throughout: the device and
+          fingerprint arrive when the identity is ready, undecryptable and
+          unencryptable messages say why, reactions are single emoji, and
+          a profile picture is published with a PNG.
+        </p>
+      </description>
+    </release>
     <release version="0.18.0-alpha1" date="2026-09-28">
       <description>
         <p>
