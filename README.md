@@ -20,6 +20,7 @@ in-page   libtacky.a   Tacky under Emscripten
 | Mock backend | **runs.** Answers the protocol in-page; a request for a method it does not have gets an `error` reply naming it, not silence |
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
+| Delivery check | **built.** On the first run, and in Preferences: will a message reach this device while the app is closed -- push, a background mode (Android's foreground service and battery exemption, the desktop's hide-on-close and autostart), or only while open -- with the fix for this platform. [docs/delivery.md](docs/delivery.md) |
 | One client | **since 0.14.** The Estonian edition is gone: the organisation sign-in is one of every build's buttons, the profile screen and the contacts-first preference are everyone's, and a build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=…`. [docs/one-client.md](docs/one-client.md)
 | Calls on Android | **built, untested on a phone.** A ringing call in the background or over the lock screen is a `CallStyle` notification with the call ringtone and a full-screen activity; a `voip` push rings before the backend has connected and is reconciled with the propose; a call that is up is a `phoneCall` foreground service with its own notification, audio focus and a speaker switch; Answer, Decline and Hang up reach the backend past a sleeping page. Telecom is a described follow-up. The web and desktop call UI is unchanged. [docs/android-calls.md](docs/android-calls.md) |
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the sqlite3 Tcl package (plain SQLite, no codec) and the Rust core with the session's browser driver and the keyring — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
@@ -598,13 +599,13 @@ Strophe stack are not used:
 - **the form controls.** `ui/src/views/data-form.ts` follows Converse's
   `src/templates/form_*.js` — a label, a description as small print, a fieldset
   per checkbox, the XEP-0221 media field drawn above its answer box;
-- **the call card.** `ui/src/views/call-card.ts` follows
-  `src/plugins/jingle/templates/call.js` and its `CALL_STATES`: five states,
-  the same actions per state, the same habit of letting an ended card linger
+- **the call's states.** `ui/src/views/call-dock.ts` and `call-view.ts` keep
+  `src/plugins/jingle/templates/call.js`'s `CALL_STATES`: five states, the
+  same actions per state, the same habit of letting an ended call linger
   before it removes itself. What Converse's card does not have is the lock:
   the backend seals the DTLS fingerprint with OMEMO and opens the peer's
   (`calls.tcl`, "OMEMO-verified DTLS"), and `calls <Encryption>` tells the
-  card which of the peer's devices sealed it and how far that device is
+  view which of the peer's devices sealed it and how far that device is
   trusted -- amber for a key not yet verified, plain for a trusted one;
 - **the WebRTC shape.** Converse's `rtp.js` owns an `RTCPeerConnection` and
   `sdp.js` converts Jingle to SDP and back. Here `jinglesdp.tcl` already does

@@ -50,6 +50,17 @@ export interface AndroidShell {
     callsFullScreenAllowed?(): boolean;
     /** Open the system's setting for it; false where there is none. */
     requestFullScreenCalls?(): boolean;
+    // -- the background path (state/delivery.ts, ConnectedService.kt) --
+    /**
+     * JSON: `exempt` (from battery optimisation), `service` (the foreground
+     * "connected" service is wanted). Optional, as openLog: a shell without
+     * it has no background path to offer.
+     */
+    backgroundStatus?(): string;
+    /** The system's ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS dialog; the answer comes as `__anotherBackgroundChanged`. */
+    requestBatteryExemption?(): void;
+    /** Keep the foreground "connected" service running (and start it now), or stop it. */
+    setConnectedService?(on: boolean): void;
 }
 
 /** The call half of the shell, present only where every one of its methods is. */
@@ -65,6 +76,37 @@ export interface AndroidCallbacks {
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */
     __anotherCallAudioRoute?: (route: string) => void;
     __anotherCallPermission?: (granted: boolean) => void;
+    /** The background status changed (the activity resumed after the exemption dialog). */
+    __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
+}
+
+/**
+ * Android's POST_NOTIFICATIONS through the bridge: asked with
+ * `requestNotifications`, answered through `__anotherNotificationPermission`.
+ * Shared by the push environment (`push.ts`) and the delivery step
+ * (`delivery.ts`), which asks for it even where there is no distributor to
+ * push through -- the live notices and the background service's need it too.
+ */
+export function androidNotificationPermission(shell: AndroidShell): {
+    permission(): NotificationPermission;
+    request(): Promise<NotificationPermission>;
+} {
+    const permission = (): NotificationPermission => (shell.notificationsAllowed() ? 'granted' : 'default');
+    return {
+        permission,
+        request: () =>
+            new Promise<NotificationPermission>((resolve) => {
+                if (permission() === 'granted') {
+                    resolve('granted');
+                    return;
+                }
+                androidCallbacks().__anotherNotificationPermission = (granted) => {
+                    delete androidCallbacks().__anotherNotificationPermission;
+                    resolve(granted ? 'granted' : 'denied');
+                };
+                shell.requestNotifications();
+            }),
+    };
 }
 
 export function androidShell(): AndroidShell | null {

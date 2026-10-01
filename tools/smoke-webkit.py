@@ -199,8 +199,21 @@ def sheet(tag):
     return f"{OVERLAYS}.querySelector('{tag}').shadowRoot"
 
 
-CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
+# The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
+# is minimized into (call-dock.ts), above the panes.
+DOCK = f"{SHELL}.querySelector('aim-call-dock')"
+DOCKROOT = f"{DOCK}.shadowRoot"
+STRIP = f"{DOCKROOT}.querySelector('.strip')"
+CALLSHEET = f"{OVERLAYS}.querySelector('[data-kind=call] aim-sheet')"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
+SID = "Object.keys(anotherim.store.state.calls)[0]"
+# Ring us (the mock's call that stays ringing until answered), answer in the
+# sheet and have the mock put the call through: a connected call with no
+# microphone in the runtime.
+RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })"
+ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
+CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
+MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -450,22 +463,23 @@ SCREENS = [
     ]),
     ('incoming call', 1100, 720, [
         "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 1 })",
-        ('the dialog is up, over everything', f"{CALLHOST}.querySelectorAll('.dialog').length === 1"),
-        ('it names a video call', f"{CALLHOST}.querySelector('.dialog .lead').textContent.includes('video call')"),
-        ('and has the focus, so Esc declines', f"{CALLHOST}.activeElement === {CALLHOST}.querySelector('.dialog')"),
-        ('Answer and Decline are round and sized', f"[...{CALLHOST}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52)"),
+        ('the call opens by itself as a sheet, in the shared chrome', f"!!{CALLSHEET} && {CALLSHEET}.shadowRoot.querySelector('.card[role=dialog]') !== null"),
+        ('headed after the peer, with Minimize where Close would be', f"{CALLSHEET}.getAttribute('heading') === 'Call — pavel@another.im' && {CALLSHEET}.shadowRoot.querySelector('header button.x').title === 'Minimize'"),
+        ('it names a video call', f"{CALLVIEW}.querySelector('.lead').textContent.includes('video call')"),
+        ('and has the focus, so Esc minimizes', f"{CALLSHEET}.shadowRoot.activeElement === {CALLSHEET}.shadowRoot.querySelector('.card')"),
+        ('Answer and Decline are round and sized', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52) && {CALLVIEW}.querySelectorAll('.cbtn').length === 2"),
+        ('no strip while the sheet shows the call', f"{DOCKROOT}.querySelectorAll('.strip').length === 0 && getComputedStyle({DOCK}).display === 'none'"),
     ]),
     ('call view', 1100, 720, [
         "anotherim.store.startCall('pavel@another.im')",
-        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
-        ('the call opens as a sheet', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
+        ('the call opens as a sheet by itself', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
         ('with its device rows', f"{CALLVIEW}.querySelectorAll('aim-audio-level-row').length >= 2"),
         ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
         ('no row spills out of the sheet', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => r.getBoundingClientRect().right <= {OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5)"),
+        ('Mute and Hang up along the bottom', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,hangup'"),
     ]),
     ('call view phone', 380, 720, [
         "anotherim.store.startCall('pavel@another.im')",
-        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
         ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
@@ -591,6 +605,16 @@ SCREENS += [
     ]),
 ]
 
+# A call ringing at us, minimized: Answer and Decline on the strip.
+SCREENS.append(('call strip ringing', 1100, 720, [
+    RING,
+    MINIMIZE,
+    ('the strip offers Answer and Decline', f"[...{STRIP}.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'accept,reject' && {STRIP}.querySelector('.state').textContent === 'Incoming call'"),
+    ('the state is a live region', f"{STRIP}.querySelector('.state').getAttribute('role') === 'status'"),
+    f"{STRIP}.querySelector('[data-action=reject]').click()",
+    ('declined from the strip: red, "Call ended"', f"{STRIP}.classList.contains('strip--over') && {STRIP}.querySelector('.state').textContent === 'Call ended'"),
+]))
+
 # The interface scale (state/scale.ts: `zoom` on <html>), each step at a
 # desktop and a phone width, set the way the Appearance row keeps it: in
 # localStorage before the page's scripts run. The user, 2026-10-01: "when
@@ -600,11 +624,68 @@ SCREENS += [
 COMPOSER = f"{CHAT}.querySelector('aim-composer')"
 CORNER_MENU = (f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', "
                "{bubbles: true, composed: true, clientX: innerWidth - 20, clientY: innerHeight - 10}))")
+
+# The type (styles/theme.css): the body at 11.5pt, 15.33px, one point more
+# than the 14px it was (the user, 2026-10-01: "increase default font size by
+# 1 point"). Under `zoom` an engine may report a computed font size in the
+# element's own or in window pixels, so either reading passes away from 100%.
+BODY_PX = 11.5 * 4 / 3
+BODY_TYPE = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom || '1'); "
+             f"const fs = parseFloat(getComputedStyle(document.body).fontSize); "
+             f"return Math.abs(fs - {BODY_PX}) < 0.05 || Math.abs(fs - {BODY_PX} * z) < 0.05; }})()")
+
+
+def inside(parent, sel):
+    """JS: every box `sel` finds under the element `parent` (a JS expression)
+    sits inside it, a pixel of antialiasing allowed -- how a row that no
+    longer fits its text, or a bar whose tools were pushed out, shows up."""
+    return (f"(() => {{ const p = {parent}; const pr = p.getBoundingClientRect(); if (!(pr.height > 0)) return false; "
+            f"const kids = [...p.querySelectorAll('{sel}')]; return kids.length > 0 && kids.every((el) => {{ const r = el.getBoundingClientRect(); "
+            "return r.left >= pr.left - 1 && r.right <= pr.right + 1 && r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1; }); })()")
+
+
+# A span given each token and measured: the four resolve to what the
+# stylesheet says, in order.
+TOKEN_PX = """(() => {
+    const px = (t) => { const s = document.createElement('span'); s.style.fontSize = `var(${t})`; s.textContent = 'x'; document.body.append(s); const v = parseFloat(getComputedStyle(s).fontSize); s.remove(); return v; };
+    const want = { '--font-size': 11.5, '--font-size-small': 10, '--font-size-tiny': 9.25, '--font-size-large': 13 };
+    return Object.entries(want).every(([t, pt]) => Math.abs(px(t) - pt * 4 / 3) < 0.05);
+})()"""
+ROWS_FIT = f"[...{LIST}.querySelectorAll('li')].every((li) => {inside('li', '.name, .when, .preview')})"
+LIST_HEADER_FIT = inside(f"{LIST}.querySelector('header .title')", '.me, .tool')
+# The bar's height is its 40px avatar, 6px of padding above and below and
+# the hairline: 53px. The name over the presence line must stay under the
+# avatar, or the text, not the picture, sets the bar's height (it did, at
+# 54px, when the 15.33px body first came in).
+TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h.getBoundingClientRect(); "
+               f"return h.offsetHeight <= 53 && h.querySelector('.who').offsetHeight <= 40 && r.top >= 0 && r.right <= innerWidth + 0.5 && {inside('h', '.who, .tools')}; }})()")
+# offsetHeight is an integer, and under a zoom of 0.75 a 40px box drawn over
+# 30.5 window pixels reads back as 41: a pixel either way. The line and its
+# 8px of padding above and below fit in the box; scrollHeight is not asked,
+# because at 150% on a 380px phone the field is 85px wide and the placeholder
+# wraps under it (as it did at 14px), which is the width's doing, not the type's.
+COMPOSER_LINE = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const cs = getComputedStyle(f); "
+                 "return Math.abs(f.offsetHeight - 40) <= 1 && f.clientHeight + 1 >= parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); })()")
+SCREENS.append(('typography', 1100, 720, [
+    ('the body is 11.5pt, 15.33px', BODY_TYPE),
+    ('the stylesheet says so in points', "getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim() === '11.5pt'"),
+    ('the small, tiny and large tokens resolve to 10, 9.25 and 13pt', TOKEN_PX),
+    ('every chat list row keeps its name, stamp and preview inside it', ROWS_FIT),
+    OPEN_PAVEL,
+    ('the top bar keeps its height, the name and the tools inside it', TOP_BAR_FIT),
+    ('a message reads at the body size, its line 1.45 of it', f"(() => {{ const b = {ROWS}.find((r) => r.shadowRoot.querySelector('.bubble .body')); const cs = getComputedStyle(b.shadowRoot.querySelector('.bubble .body')); return Math.abs(parseFloat(cs.fontSize) - {BODY_PX}) < 0.05 && Math.abs(parseFloat(cs.lineHeight) - {BODY_PX} * 1.45) < 0.1; }})()"),
+    ('an empty composer is one 40px line', COMPOSER_LINE),
+]))
+
 for _scale in (75, 100, 125, 150):
     for _layout, _w in (('wide', 1100), ('phone', 380)):
         SCREENS.append((f'scale {_scale} {_layout}', _w, 720, [
             ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
+            ('the body is 11.5pt, 15.33px', BODY_TYPE),
             ('the shell is the window, no taller and no wider', f"(() => {{ const r = document.querySelector('aim-app-shell').getBoundingClientRect(); return Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.bottom - innerHeight) < 1 && Math.abs(r.right - innerWidth) < 1; }})()"),
+            # The list is on screen before a chat opens, at both widths.
+            ('every chat list row keeps its name, stamp and preview inside it', ROWS_FIT),
+            ("and the list's header its name and tools", LIST_HEADER_FIT),
             # The menu is only reachable from the list, which a phone hides
             # once a chat is open: so the menu first, then the chat.
             *([] if _layout == 'phone' else [
@@ -613,9 +694,39 @@ for _scale in (75, 100, 125, 150):
                 "anotherim.store.ui.closeMenu()",
             ]),
             OPEN_PAVEL,
+            ('the top bar keeps its height, the name and the tools inside it and in the window', TOP_BAR_FIT),
             ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+            ('one 40px line, the line whole inside it', COMPOSER_LINE),
             ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),
+        ], '', _scale))
+
+# A connected call minimized to the strip (call-dock.ts), at a desktop and
+# a phone width and at 100 and 125%: the sheet is put aside by its header
+# button, the strip sits along the top of the window above the panes, the
+# clock runs on it, and the composer of a chat opened under it is still
+# whole along the bottom. Then the sheet is brought back from the strip.
+for _scale in (100, 125):
+    for _layout, _w in (('wide', 1100), ('phone', 380)):
+        SCREENS.append((f'call strip {_scale} {_layout}', _w, 720, [
+            RING,
+            ANSWER,
+            CONNECT,
+            ('the call is connected, in its sheet', f"anotherim.store.state.calls[{SID}].state === 'active' && !!{CALLSHEET}"),
+            MINIMIZE,
+            ('the sheet is gone and the call lives on', f"!{CALLSHEET} && anotherim.store.state.calls[{SID}].state === 'active'"),
+            ('a strip along the top of the window, inside it', f"(() => {{ const r = {STRIP}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.top < 8 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > innerWidth - 8; }})()"),
+            ('the peer, the state and the clock on it, the clock running', f"(() => {{ const s = {STRIP}; return s.querySelector('.name').textContent === 'pavel' && s.querySelector('.state').textContent === 'Connected' && /^\\d+:\\d\\d$/.test(s.querySelector('.time').textContent) && s.querySelector('.time').textContent !== '0:00'; }})()"),
+            ('tinted green, with Mute and Hang up', f"(() => {{ const s = {STRIP}; return !s.classList.contains('strip--over') && [...s.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'mute,hangup' && [...s.querySelectorAll('.quick button')].every((b) => Math.abs(b.getBoundingClientRect().width - 32 * (parseFloat(getComputedStyle(document.documentElement).zoom) || 1)) < 1); }})()"),
+            ('nothing on the strip spills out of it', f"(() => {{ const s = {STRIP}; const r = s.getBoundingClientRect(); return [...s.querySelectorAll('button, aim-avatar')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+            OPEN_PAVEL,
+            ('the strip stays over the open chat, and the chat starts under it', f"(() => {{ const s = {STRIP}.getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return s.height > 0 && c.top >= s.bottom - 0.5; }})()"),
+            ('the composer is whole along the bottom of the window', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
+            f"{STRIP}.querySelector('.restore').click()",
+            ('a tap on the strip brings the sheet back, and the strip goes', f"!!{CALLSHEET} && {DOCKROOT}.querySelectorAll('.strip').length === 0"),
+            ('the sheet shows the connected call with its clock', f"/Connected · \\d+:\\d\\d/.test({CALLVIEW}.querySelector('.status').textContent)"),
+            MINIMIZE,
+            ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
 
 failures = 0

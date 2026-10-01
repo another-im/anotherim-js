@@ -17,6 +17,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -148,6 +150,12 @@ class MainActivity : TauriActivity() {
     // surface does (CallCoordinator.inFront).
     calls.coordinator.inFront = true
     page("window.__anotherResumed && window.__anotherResumed(" + hasNetwork() + ")")
+    // The background path (ConnectedService.kt): the service the user asked
+    // for, if the system took it down, and the page's word on the status --
+    // this is also how the exemption dialog's answer reaches it, since the
+    // dialog is another activity and the answer is only readable afterwards.
+    ConnectedService.onResume(this)
+    page("window.__anotherBackgroundChanged && window.__anotherBackgroundChanged(" + ConnectedService.status(this) + ")")
   }
 
   override fun onPause() {
@@ -386,6 +394,37 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    // -- the background path (state/delivery.ts, ConnectedService.kt) ---------
+
+    /** JSON: `exempt` (from battery optimisation), `service` (the foreground service is wanted). */
+    @JavascriptInterface
+    fun backgroundStatus(): String = ConnectedService.status(this@MainActivity)
+
+    /**
+     * The system's own "let this app run in the background" dialog
+     * (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which the manifest asks
+     * leave for). Nothing is faked: the answer is whatever the user tells the
+     * system, read back on resume and sent as `__anotherBackgroundChanged`.
+     * A device without the dialog (some vendors' builds) gets the battery
+     * settings page instead, where the same choice is made by hand.
+     */
+    @JavascriptInterface
+    fun requestBatteryExemption() {
+      if (!Background.askExemption(ConnectedService.exempt(this@MainActivity), Build.VERSION.SDK_INT)) return
+      runOnUiThread {
+        val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName"))
+        try {
+          startActivity(ask)
+        } catch (_: ActivityNotFoundException) {
+          try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+          } catch (e: ActivityNotFoundException) {
+            Log.w(ConnectedService.TAG, "no battery settings to open: $e")
+          }
+        }
+      }
+    }
+
     /** Whether a ringing call may be drawn over the lock screen (Android 14 asks). */
     @JavascriptInterface
     fun callsFullScreenAllowed(): Boolean = CallNotifier.fullScreenAllowed(this@MainActivity)
@@ -393,6 +432,12 @@ class MainActivity : TauriActivity() {
     /** Open the system's setting for it; false where there is none. */
     @JavascriptInterface
     fun requestFullScreenCalls(): Boolean = CallNotifier.requestFullScreen(this@MainActivity)
+
+    /** Keep the foreground "connected" service running, or stop it; kept across starts. */
+    @JavascriptInterface
+    fun setConnectedService(on: Boolean) {
+      runOnUiThread { ConnectedService.set(this@MainActivity, on) }
+    }
 
     // -- the log (views/sheets/log-view.ts) -----------------------------------
 

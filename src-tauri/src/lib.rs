@@ -40,6 +40,8 @@ mod notify;
 mod push_crypto;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
+#[cfg(feature = "desktop")]
+mod background;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The Android app's native call surface: Kotlin's Answer, Decline and Hang up

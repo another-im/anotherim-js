@@ -1,8 +1,9 @@
 # Calls on Android: the native surface
 
-The web and desktop clients draw a call inside the page: the incoming-call
-dialog (`ui/src/views/incoming-call.ts`), the card and the call view. On a
-phone that is not enough -- the page is asleep in the background, nothing
+The web and desktop clients draw a call inside the page: the `call` sheet
+(`ui/src/views/call-view.ts`, every state from ringing to ended) and the
+strip it minimizes to (`call-dock.ts`, which opens the sheet for every new
+call). On a phone that is not enough -- the page is asleep in the background, nothing
 rings over a locked screen, and a call is dropped with the app the moment
 it leaves the foreground. So the Android app has a native surface around
 the same page, and the page's own call UI stays exactly as it is
@@ -58,13 +59,14 @@ when the person opened the app, which is too late to ring. So Rust reads
 the five events off the emit callback and Kotlin's Answer, Decline and
 Hang up go to the backend as frames of the shell's own (`shell_request`),
 whose replies never reach the page. What the page tells the shell is only
-what the backend does not say: that the page answered a call itself (its
-dialog), the speaker switch, and a microphone request ahead of answering.
+what the backend does not say: that the page answered a call itself (the
+sheet's or the strip's Answer), the speaker switch, and a microphone
+request ahead of answering.
 
 ## What the person sees
 
-**App in front.** As before: the page's incoming-call dialog, its card,
-its call view. The coordinator knows the call too (`inFront` is true) but
+**App in front.** As before: the page's `call` sheet, rung in by the dock,
+minimizable to the strip. The coordinator knows the call too (`inFront` is true) but
 shows no ringing notification. When the call is up -- answered in the
 page, or placed from it -- the ongoing notification and `CallService` come
 up, so leaving the app mid-call keeps the call and the microphone alive;
@@ -80,7 +82,8 @@ the process (the activity exists, paused). `calls <Incoming>` reaches the
 coordinator through Rust; a heads-up `CallStyle` notification rings with
 the system's call ringtone and vibration, looping until it is taken down,
 with Answer and Decline. Answer opens the app on the call (the page's
-`call` sheet, through `__anotherCallOpen`); Decline sends `calls reject`
+`call` sheet, through `__anotherCallOpen`; the dock opens it for a new call
+as well, and `ui.open` dedups); Decline sends `calls reject`
 without opening anything. A call that rang out shows "Missed call"
 (`<Ended>` with outcome `missed`); one answered on another device shows
 nothing. If a ringing call is on the page when the app goes to the

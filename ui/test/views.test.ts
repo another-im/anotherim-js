@@ -16,7 +16,6 @@ import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
 import { callLength, duration, shortJid, stamp } from '../src/views/format.js';
 import { rowStamp } from '../src/views/chat-list.js';
-import '../src/views/call-card.js';
 import { callLogText } from '../src/views/call-log-row.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
@@ -790,82 +789,20 @@ describe('calls in the chat view', () => {
         ]);
     });
 
-    it('draws the call under the header, and its buttons are disabled meanwhile', async () => {
+    // The call itself is the sheet's and the dock's (call-dock.ts); the chat
+    // only knows not to offer a second one.
+    it('disables the call buttons while a call with the contact is up, and draws no card of its own', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = contact;
+        el.videoCalls = true;
         el.call = call();
         await el.updateComplete;
-        const card = el.shadowRoot!.querySelector('aim-call-card')!;
-        expect(card).not.toBeNull();
         expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.disabled).toBe(true);
-        await card.updateComplete;
-        expect(text(card)).toContain('Incoming call');
-    });
-
-    it('routes a card action out with the sid', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
-        el.chat = contact;
-        el.call = call();
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Video call"]')!.disabled).toBe(true);
+        expect(el.shadowRoot!.querySelector('aim-call-card')).toBeNull();
+        el.call = call({ state: 'ended' });
         await el.updateComplete;
-        const card = el.shadowRoot!.querySelector('aim-call-card')!;
-        await card.updateComplete;
-        const got: Array<{ sid: string; action: string }> = [];
-        el.addEventListener('call-action', (e) => got.push((e as CustomEvent<{ sid: string; action: string }>).detail));
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.action--accept')!.click();
-        expect(got).toEqual([{ sid: 'tk-1', action: 'accept' }]);
-    });
-
-    it('an active video call gets a stage with the peer and the self-view', async () => {
-        const el = await mount(document.createElement('aim-call-card'));
-        el.peer = contact.jid;
-        el.callState = 'active';
-        el.video = true;
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelectorAll('.stage video')).toHaveLength(2);
-        expect(el.shadowRoot!.querySelector('audio')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.action--camera')).not.toBeNull();
-        el.cameraOff = true;
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector<HTMLVideoElement>('.self')!.hidden).toBe(true);
-    });
-
-    it('an audio call plays through a hidden audio element and offers no camera', async () => {
-        const el = await mount(document.createElement('aim-call-card'));
-        el.peer = contact.jid;
-        el.callState = 'active';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.stage')).toBeNull();
-        expect(el.shadowRoot!.querySelector('audio')).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('.action--camera')).toBeNull();
-    });
-
-    it('shows a warning under the status without changing the state', async () => {
-        const el = await mount(document.createElement('aim-call-card'));
-        el.peer = contact.jid;
-        el.callState = 'active';
-        el.warning = 'media path interrupted';
-        await el.updateComplete;
-        expect(text(el)).toContain('media path interrupted');
-        expect(el.shadowRoot!.querySelector('.action--hangup')).not.toBeNull();
-    });
-
-    it('wears a lock only once the fingerprint was opened with OMEMO, coloured by trust', async () => {
-        const el = await mount(document.createElement('aim-call-card'));
-        el.peer = contact.jid;
-        el.callState = 'active';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.lock')).toBeNull();
-        el.encryption = 'omemo';
-        el.trust = 'undecided';
-        await el.updateComplete;
-        const lock = el.shadowRoot!.querySelector<HTMLElement>('.lock')!;
-        expect(lock.classList.contains('lock--unverified')).toBe(true);
-        expect(lock.title).toContain('not verified yet');
-        el.trust = 'trusted';
-        await el.updateComplete;
-        const verified = el.shadowRoot!.querySelector<HTMLElement>('.lock')!;
-        expect(verified.classList.contains('lock--unverified')).toBe(false);
-        expect(verified.title).toContain('trusted OMEMO key');
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.disabled).toBe(false);
     });
 });
 

@@ -67,19 +67,26 @@ export class AimComposer extends LitElement {
             /* border-box, and #fit() measures the same way whether the box
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
-               was scrollHeight (padding, no border) plus the border. */
+               was scrollHeight (padding, no border) plus the border. One
+               empty line is the 40px of the buttons beside it: 8 + 22 + 8
+               and the hairline each side. The line-height comes after
+               font: inherit, which resets it, so it is in force (set
+               before the shorthand, as it was, it was overridden by the
+               body's 1.45 and the field stood 42px). 22px is the body's own
+               rhythm at 15.33px (theme.css), so a draft reads as the
+               bubbles do. */
             textarea {
                 flex: 1;
                 box-sizing: border-box;
                 min-height: 40px;
                 max-height: 40vh;
-                padding: 10px 12px;
-                line-height: 20px;
+                padding: 8px 12px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-card);
                 background: var(--field);
                 color: var(--text-primary);
                 font: inherit;
+                line-height: 22px;
                 resize: none;
                 overflow-y: auto;
             }

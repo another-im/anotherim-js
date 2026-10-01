@@ -1,0 +1,227 @@
+//! The desktop's background path (the page's state/delivery.ts, docs/delivery.md).
+//!
+//! Without a UnifiedPush distributor on the bus nothing wakes a closed
+//! another.im for a message: it has to keep running. Two settings, kept in
+//! `background.json` beside `unifiedpush.json` in the app's config directory:
+//!
+//! - `hide_on_close`: closing the window hides it instead of quitting. The
+//!   connection stays up and a message is announced through `notify.rs` as
+//!   while the window was open; the window comes back from a notice's click
+//!   (`notify::listen` shows it) or from launching the app again, which the
+//!   single-instance plugin turns into a show of this one (`app.rs`).
+//! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`)
+//!   that starts the app hidden at login, `--background`. Linux only: on
+//!   Windows and macOS the setting reads as unavailable and the page says so.
+//!
+//! `--background` (`started_in_background`) hides the window at start and
+//! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
+//! again after 90 s when no notice is clicked.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+
+pub const BACKGROUND_FLAG: &str = "--background";
+
+/// Whether this start was asked to keep its window hidden.
+pub fn started_in_background() -> bool {
+    std::env::args().skip(1).any(|a| a == BACKGROUND_FLAG)
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Settings {
+    #[serde(default)]
+    pub hide_on_close: bool,
+    #[serde(default)]
+    pub autostart: bool,
+}
+
+pub struct Background {
+    path: PathBuf,
+    settings: Mutex<Settings>,
+}
+
+impl Background {
+    pub fn load(app: &AppHandle) -> Self {
+        let path = app
+            .path()
+            .app_config_dir()
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join("background.json");
+        let settings = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
+            .unwrap_or_default();
+        Self { path, settings: Mutex::new(settings) }
+    }
+
+    pub fn hide_on_close(&self) -> bool {
+        self.settings.lock().map(|s| s.hide_on_close).unwrap_or(false)
+    }
+
+    fn save(&self) {
+        let Ok(settings) = self.settings.lock() else { return };
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_vec_pretty(&*settings) {
+            let _ = std::fs::write(&self.path, text);
+        }
+    }
+}
+
+/// What the page reads: the two settings, and whether autostart can be set here.
+#[derive(Serialize)]
+pub struct Status {
+    hide_on_close: bool,
+    autostart: bool,
+    autostart_available: bool,
+}
+
+fn status(bg: &Background) -> Result<Status, String> {
+    let s = bg.settings.lock().map_err(|_| "lock")?;
+    Ok(Status { hide_on_close: s.hide_on_close, autostart: s.autostart && autostart::enabled(), autostart_available: autostart::available() })
+}
+
+#[tauri::command]
+pub fn background_status(bg: State<'_, Background>) -> Result<Status, String> {
+    status(&bg)
+}
+
+/// Set either setting; `null` leaves one as it is. Autostart writes or removes the entry.
+#[tauri::command]
+pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
+    {
+        let mut s = bg.settings.lock().map_err(|_| "lock")?;
+        if let Some(on) = hide_on_close {
+            s.hide_on_close = on;
+        }
+        if let Some(on) = autostart {
+            if on && !autostart::available() {
+                return Err("autostart is not available on this platform".into());
+            }
+            let exec = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
+            autostart::set(&app.config().identifier, &exec, on)?;
+            s.autostart = on;
+        }
+    }
+    bg.save();
+    status(&bg)
+}
+
+/// The window's close: hidden rather than closed when the setting says so.
+/// Returns whether the close was taken over.
+pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
+    let bg = app.state::<Background>();
+    if !bg.hide_on_close() {
+        return false;
+    }
+    let _ = window.hide();
+    true
+}
+
+/// The XDG autostart entry's text: the app, started hidden.
+pub fn autostart_entry(exec: &Path) -> String {
+    // A path with a space or a quote is quoted as the Desktop Entry spec
+    // wants (backslash-escaped inside double quotes).
+    let path = exec.to_string_lossy();
+    let quoted = if path.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
+        format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        path.into_owned()
+    };
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=another.im\n\
+         Comment=Started with the session so messages arrive while the window is closed\n\
+         Exec={quoted} {BACKGROUND_FLAG}\n\
+         Icon=im.another.desktop\n\
+         Terminal=false\n\
+         X-GNOME-Autostart-enabled=true\n"
+    )
+}
+
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+mod autostart {
+    use std::path::{Path, PathBuf};
+
+    fn dir() -> Option<PathBuf> {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(xdg).join("autostart"));
+        }
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("autostart"))
+    }
+
+    fn file(id: &str) -> Option<PathBuf> {
+        dir().map(|d| d.join(format!("{id}.desktop")))
+    }
+
+    pub fn available() -> bool {
+        // A Flatpak's home is its own sandbox: the entry would start nothing.
+        dir().is_some() && std::env::var_os("FLATPAK_ID").is_none()
+    }
+
+    /// Whether the entry is there: the setting read back from the file system, not from memory.
+    pub fn enabled() -> bool {
+        file("im.another.desktop").map(|f| f.exists()).unwrap_or(false)
+    }
+
+    pub fn set(id: &str, exec: &Path, on: bool) -> Result<(), String> {
+        let path = file(id).ok_or("no home directory for the autostart entry")?;
+        if on {
+            if let Some(d) = path.parent() {
+                std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
+            }
+            std::fs::write(&path, super::autostart_entry(exec)).map_err(|e| format!("cannot write {}: {e}", path.display()))
+        } else {
+            match std::fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!("cannot remove {}: {e}", path.display())),
+            }
+        }
+    }
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+mod autostart {
+    use std::path::Path;
+
+    pub fn available() -> bool {
+        false
+    }
+    pub fn enabled() -> bool {
+        false
+    }
+    pub fn set(_: &str, _: &Path, _: bool) -> Result<(), String> {
+        Err("autostart is not available on this platform".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_autostart_entry_starts_the_app_hidden_and_quotes_a_path_with_spaces() {
+        let plain = autostart_entry(Path::new("/usr/bin/anotherim"));
+        assert!(plain.starts_with("[Desktop Entry]\nType=Application\n"), "{plain}");
+        assert!(plain.contains("\nExec=/usr/bin/anotherim --background\n"), "{plain}");
+        assert!(plain.contains("\nTerminal=false\n"));
+        let spaced = autostart_entry(Path::new("/home/ann/Apps/another im/anotherim.AppImage"));
+        assert!(spaced.contains("\nExec=\"/home/ann/Apps/another im/anotherim.AppImage\" --background\n"), "{spaced}");
+    }
+
+    #[test]
+    fn settings_read_back_what_was_written_and_default_to_off() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s, Settings::default());
+        let s: Settings = serde_json::from_str(r#"{"hide_on_close":true}"#).unwrap();
+        assert!(s.hide_on_close && !s.autostart);
+        let text = serde_json::to_string(&Settings { hide_on_close: true, autostart: true }).unwrap();
+        assert_eq!(text, r#"{"hide_on_close":true,"autostart":true}"#);
+    }
+}

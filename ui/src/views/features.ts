@@ -21,6 +21,7 @@ import './contacts.js';
 import './quiet-actions.js';
 import './chat-keys.js';
 import './notifications-sheet.js';
+import './delivery-sheet.js';
 import './media-browser.js';
 import './contacts-first.js';
 import './sso-signin.js';

@@ -4,6 +4,12 @@
     <!-- The default-network callback and the resume's "is there a network" (MainActivity.watchNetwork, hasNetwork). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The background path (ConnectedService.kt, docs/delivery.md): the foreground "connected" service that keeps the
+         connection up where no UnifiedPush distributor is installed, of type specialUse (the one type with no time bound
+         on a connection held open), and the system's own dialog for leaving the app out of battery optimisation. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Calls (docs/android-calls.md). The microphone and the camera are the
          call's media, asked for at run time before a call is answered or
@@ -91,6 +97,16 @@
             <intent-filter>
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
+        </service>
+
+        <!-- "Stay connected in the background": the foreground service and why it is a special use (Background.SPECIAL_USE_SUBTYPE). -->
+        <service
+            android:name=".ConnectedService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the XMPP connection open so messages arrive without a push distributor" />
         </service>
 
         <provider

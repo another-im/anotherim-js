@@ -29,7 +29,7 @@ export class AimPresenceGate extends LitElement {
                 min-width: 0;
                 margin: 0;
                 color: var(--text-dim);
-                font-size: 13px;
+                font-size: 14px;
                 overflow-wrap: anywhere;
             }
 

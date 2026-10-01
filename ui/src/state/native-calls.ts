@@ -10,7 +10,8 @@ import type { Store } from './store.js';
  * page runs nothing; so what crosses the bridge is only what the backend
  * does not say:
  *
- * - **to the shell**: that this page answered a call itself (its dialog), so
+ * - **to the shell**: that this page answered a call itself (the sheet's or
+ *   the strip's Answer), so
  *   the ringing notification goes and the ongoing one comes; which way the
  *   sound should go (the speaker switch); and a request for the microphone
  *   before a call is answered, so the system's permission dialog shows

@@ -14,6 +14,7 @@ import { androidShell } from './state/android-shell.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
+import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 
 /**
@@ -94,6 +95,7 @@ export async function main(): Promise<void> {
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();
+    const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come
     // the same way); the desktop shell through its own; a browser itself.
@@ -106,15 +108,21 @@ export async function main(): Promise<void> {
                 android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
             ),
     );
+    let push: Push;
     if (inTauri) {
         // Push through the shell's UnifiedPush connector, when a distributor
         // runs: the desktop's over D-Bus, the Android app's Kotlin one.
         const env = await shellEnv();
-        store.feature('push', (st) => new Push(st, env));
+        push = store.feature('push', (st) => new Push(st, env));
     } else {
         registerServiceWorker(activate);
-        pushOf(store);
+        push = pushOf(store);
     }
+    // Whether a message will reach this device while the app is closed
+    // (state/delivery.ts): assessed for this host, and asked about once,
+    // after the first account connects, never before a sign-in.
+    const delivery = store.feature('delivery', (st) => new Delivery(st, push, deliveryEnv));
+    delivery.watchFirstRun();
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);

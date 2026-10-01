@@ -4,7 +4,7 @@ import { keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, 
 import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
-import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
+import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -406,22 +406,11 @@ export function androidEnv(shell: AndroidShell): PushEnv {
     const available = !!status().available;
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
-    const permission = (): NotificationPermission => (shell.notificationsAllowed() ? 'granted' : 'default');
+    const { permission, request } = androidNotificationPermission(shell);
     return {
         supported: () => available,
         permission,
-        requestPermission: () =>
-            new Promise<NotificationPermission>((resolve) => {
-                if (permission() === 'granted') {
-                    resolve('granted');
-                    return;
-                }
-                androidCallbacks().__anotherNotificationPermission = (granted) => {
-                    delete androidCallbacks().__anotherNotificationPermission;
-                    resolve(granted ? 'granted' : 'denied');
-                };
-                shell.requestNotifications();
-            }),
+        requestPermission: request,
         registration: async () => null,
         x25519: async () => false,
         keystore: web.keystore,

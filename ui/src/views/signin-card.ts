@@ -153,7 +153,7 @@ export class AimSignInCard extends LitElement {
                 min-height: 44px;
                 padding: 10px 14px;
                 border-radius: var(--radius-card);
-                font-size: 15px;
+                font-size: 16px;
                 font-weight: 700;
             }
 
@@ -262,7 +262,7 @@ export class AimSignInCard extends LitElement {
                 width: 100%;
                 min-height: 44px;
                 border-radius: var(--radius-card);
-                font-size: 15px;
+                font-size: 16px;
                 font-weight: 700;
             }
 

@@ -30,8 +30,8 @@ export class AimAppLock extends LitElement {
     static override styles = [
         sharedStyles,
         css`
-            /* Above the incoming-call dialog (60) too: answering a call is
-               not a way past the PIN. */
+            /* Above the call's sheet and strip too: answering a call is not
+               a way past the PIN. */
             :host {
                 position: fixed;
                 inset: 0;
@@ -57,7 +57,7 @@ export class AimAppLock extends LitElement {
 
             h2 {
                 margin: 0;
-                font-size: 17px;
+                font-size: 18px;
                 font-weight: 500;
             }
 
@@ -65,12 +65,12 @@ export class AimAppLock extends LitElement {
                 margin: 0;
                 min-height: 1.4em;
                 color: var(--negative);
-                font-size: 13px;
+                font-size: 14px;
             }
 
             .forgot {
                 color: var(--text-dim);
-                font-size: 13px;
+                font-size: 14px;
                 padding: 6px 10px;
                 border-radius: var(--radius-control);
             }
@@ -82,7 +82,7 @@ export class AimAppLock extends LitElement {
             .explain {
                 margin: 0;
                 color: var(--text-dim);
-                font-size: 13px;
+                font-size: 14px;
             }
         `,
     ];

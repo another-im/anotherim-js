@@ -340,9 +340,9 @@
     --tool-icon: 18px;
     --header-height: 52px;
 
-    /* One frame for everything that floats: the sheet, the confirm dialog,
-       the sign-in card and the incoming call share the radius, the scrim
-       and the card's own radius, and stack in this order. */
+    /* One frame for everything that floats: the sheet (the call's too, so
+       --z-call is spare), the confirm dialog and the sign-in card share the
+       radius, the scrim and the card's own radius, and stack in this order. */
     --radius-sheet: 6px;
     --radius-card: 6px;
     --scrim: rgb(0 0 0 / 36%);
@@ -362,10 +362,17 @@
        the list header); one weight. */
     --font-narrow: "Fira Sans Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
-    --font-size: 14px;
-    --font-size-small: 12px;
-    --font-size-tiny: 11px;
-    --font-size-large: 16px;
+    /* The type, in points (1pt = 4/3 px) so the step reads as what it is:
+       one point more than the 10.5/9/8.25/12pt (14/12/11/16px) they were, on
+       every token (the user, 2026-10-01: "increase default font size by 1
+       point"), which puts the body at 11.5pt = 15.33px, 110% of what it was.
+       The views size their boxes in px; a row grows with its line, a badge
+       and a control hold their heights (test/typography.test.ts, and the
+       scale screens of tools/smoke-webkit.py). */
+    --font-size: 11.5pt; /* 15.33px */
+    --font-size-small: 10pt; /* 13.33px */
+    --font-size-tiny: 9.25pt; /* 12.33px */
+    --font-size-large: 13pt; /* 17.33px */
     --line-height: 1.45;
 
     --shadow-raised: 0 1px 3px rgb(0 0 0 / 18%);
