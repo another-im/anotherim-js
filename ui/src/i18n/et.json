@@ -1160,5 +1160,12 @@
     "Full screen": "Täisekraan",
     "This file cannot be shown here.": "Seda faili ei saa siin näidata.",
     "This file is too large to save from here.": "See fail on siit salvestamiseks liiga suur.",
-    "This file is too large to share from here.": "See fail on siit jagamiseks liiga suur."
+    "This file is too large to share from here.": "See fail on siit jagamiseks liiga suur.",
+    "Room invitations": "Ruumikutsed",
+    "Someone": "Keegi",
+    "{name} invites you": "{name} kutsub teid",
+    "The room says {name} invites you": "Ruumi sõnul kutsub {name} teid",
+    "Password: {password}": "Parool: {password}",
+    "Decline the invitation to {room}?": "Keelduda kutsest ruumi {room}?",
+    "Reason (optional)": "Põhjus (valikuline)"
 }

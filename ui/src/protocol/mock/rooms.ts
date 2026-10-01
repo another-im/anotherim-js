@@ -1,6 +1,6 @@
 import type { JsonValue } from '../frames.js';
 import type { Occupant } from '../model.js';
-import { mockHandler, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
  * The MUC service's side of the world: what `conference.another.im` lists
@@ -153,6 +153,38 @@ mockHandler('muc.subject', (args, ctx) => {
 });
 
 mockHandler('muc.invite', () => undefined);
+mockHandler('muc.decline', () => undefined);
+
+/*
+ * Two invitations a while after connecting, for the room invitations card:
+ * Pavel's direct one (XEP-0249) with a reason and the room's password, and
+ * Mira's mediated one relayed by a room tacky does not know, which tacky
+ * passes only as a request (`request` 1). Only with the timed script on, so a
+ * test or a smoke screen that turned it off stays still.
+ */
+mockStartup((ctx) => {
+    if (!ctx.scripted) return;
+    ctx.later(() => {
+        ctx.emit('muc', 'Invite', {
+            acc: ctx.acc,
+            jid: 'pond@conference.another.im',
+            from: 'pavel@another.im/laptop',
+            reason: 'The duck pond meets on Thursday',
+            password: 'quack',
+            continue: '',
+            request: false,
+        });
+        ctx.emit('muc', 'Invite', {
+            acc: ctx.acc,
+            jid: 'meetup@rooms.example.org',
+            from: 'mira@example.org',
+            reason: '',
+            password: '',
+            continue: '',
+            request: true,
+        });
+    }, 2400);
+});
 mockHandler('muc.request_voice', () => undefined);
 
 mockHandler('bookmarks.nick', (args, ctx) => {

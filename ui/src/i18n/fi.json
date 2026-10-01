@@ -1160,5 +1160,12 @@
     "Full screen": "Koko näyttö",
     "This file cannot be shown here.": "Tätä tiedostoa ei voi näyttää täällä.",
     "This file is too large to save from here.": "Tiedosto on liian suuri tallennettavaksi täältä.",
-    "This file is too large to share from here.": "Tiedosto on liian suuri jaettavaksi täältä."
+    "This file is too large to share from here.": "Tiedosto on liian suuri jaettavaksi täältä.",
+    "Room invitations": "Huonekutsut",
+    "Someone": "Joku",
+    "{name} invites you": "{name} kutsuu sinut",
+    "The room says {name} invites you": "Huoneen mukaan {name} kutsuu sinut",
+    "Password: {password}": "Salasana: {password}",
+    "Decline the invitation to {room}?": "Hylätäänkö kutsu huoneeseen {room}?",
+    "Reason (optional)": "Syy (valinnainen)"
 }

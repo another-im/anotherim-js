@@ -1190,5 +1190,12 @@
     "Full screen": "Visas ekranas",
     "This file cannot be shown here.": "Šio failo čia parodyti negalima.",
     "This file is too large to save from here.": "Šis failas per didelis, kad jį būtų galima įrašyti iš čia.",
-    "This file is too large to share from here.": "Šis failas per didelis, kad juo būtų galima pasidalyti iš čia."
+    "This file is too large to share from here.": "Šis failas per didelis, kad juo būtų galima pasidalyti iš čia.",
+    "Room invitations": "Kvietimai į kambarius",
+    "Someone": "Kažkas",
+    "{name} invites you": "{name} kviečia jus",
+    "The room says {name} invites you": "Kambario teigimu, {name} kviečia jus",
+    "Password: {password}": "Slaptažodis: {password}",
+    "Decline the invitation to {room}?": "Atmesti kvietimą į {room}?",
+    "Reason (optional)": "Priežastis (neprivaloma)"
 }

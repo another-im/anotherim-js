@@ -8,6 +8,80 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
 
+/** The rows of the cards over the conversation list: this one and the room invitations'. */
+export const requestRowStyles = css`
+    /* Rows of the list's own scroller, and nothing at all while
+       there is nothing to show. */
+    :host {
+        display: contents;
+    }
+
+    /* The chat list's own section strip and row rhythm (chat-row-styles.ts). */
+    .label {
+        padding: 10px var(--list-gutter) 4px;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    .row {
+        display: flex;
+        align-items: center;
+        /* The buttons keep their captions whole; a language whose
+           Accept and Decline are long (Ukrainian, Lithuanian) wraps
+           them under the name rather than crushing it to a sliver. */
+        flex-wrap: wrap;
+        gap: 8px var(--list-gutter);
+        padding: 8px var(--list-gutter);
+        background: var(--surface);
+    }
+
+    .row aim-avatar {
+        --size: 40px;
+    }
+
+    .who {
+        flex: 1;
+        min-width: 5em;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .name {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sub {
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .buttons {
+        display: flex;
+        gap: 4px;
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+
+    .network {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--field);
+        color: var(--accent);
+        flex: none;
+    }
+`;
+
 /**
  * "Contact requests", over the conversation list: `RequestsCard.qml`. The one
  * thing a stranger can send, shown with what they published about themselves
@@ -22,81 +96,7 @@ import './avatar.js';
  */
 @customElement('aim-requests-card')
 export class AimRequestsCard extends LitElement {
-    static override styles = [
-        sharedStyles,
-        css`
-            /* Rows of the list's own scroller, and nothing at all while
-               there is nothing to show. */
-            :host {
-                display: contents;
-            }
-
-            /* The chat list's own section strip and row rhythm (chat-row-styles.ts). */
-            .label {
-                padding: 10px var(--list-gutter) 4px;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                line-height: 1.3;
-            }
-
-            .row {
-                display: flex;
-                align-items: center;
-                /* The buttons keep their captions whole; a language whose
-                   Accept and Decline are long (Ukrainian, Lithuanian) wraps
-                   them under the name rather than crushing it to a sliver. */
-                flex-wrap: wrap;
-                gap: 8px var(--list-gutter);
-                padding: 8px var(--list-gutter);
-                background: var(--surface);
-            }
-
-            .row aim-avatar {
-                --size: 40px;
-            }
-
-            .who {
-                flex: 1;
-                min-width: 5em;
-                display: flex;
-                flex-direction: column;
-            }
-
-            .name {
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .sub {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .buttons {
-                display: flex;
-                gap: 4px;
-                flex: 0 0 auto;
-                margin-left: auto;
-            }
-
-            .network {
-                display: grid;
-                place-items: center;
-                width: 40px;
-                height: 40px;
-                border-radius: 50%;
-                background: var(--field);
-                color: var(--accent);
-                flex: none;
-            }
-        `,
-    ];
+    static override styles = [sharedStyles, requestRowStyles];
 
     @property({ attribute: false }) store!: Store;
 

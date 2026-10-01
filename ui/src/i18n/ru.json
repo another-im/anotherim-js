@@ -1190,5 +1190,12 @@
     "Full screen": "Во весь экран",
     "This file cannot be shown here.": "Этот файл нельзя показать здесь.",
     "This file is too large to save from here.": "Этот файл слишком велик, чтобы сохранить его отсюда.",
-    "This file is too large to share from here.": "Этот файл слишком велик, чтобы поделиться им отсюда."
+    "This file is too large to share from here.": "Этот файл слишком велик, чтобы поделиться им отсюда.",
+    "Room invitations": "Приглашения в комнаты",
+    "Someone": "Кто-то",
+    "{name} invites you": "{name} приглашает вас",
+    "The room says {name} invites you": "Комната сообщает, что {name} приглашает вас",
+    "Password: {password}": "Пароль: {password}",
+    "Decline the invitation to {room}?": "Отклонить приглашение в {room}?",
+    "Reason (optional)": "Причина (необязательно)"
 }
