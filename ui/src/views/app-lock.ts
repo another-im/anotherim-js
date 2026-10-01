@@ -57,7 +57,7 @@ export class AimAppLock extends LitElement {
 
             h2 {
                 margin: 0;
-                font-size: 18px;
+                font-size: 17px;
                 font-weight: 500;
             }
 
@@ -65,12 +65,12 @@ export class AimAppLock extends LitElement {
                 margin: 0;
                 min-height: 1.4em;
                 color: var(--negative);
-                font-size: 14px;
+                font-size: 13px;
             }
 
             .forgot {
                 color: var(--text-dim);
-                font-size: 14px;
+                font-size: 13px;
                 padding: 6px 10px;
                 border-radius: var(--radius-control);
             }
@@ -82,7 +82,7 @@ export class AimAppLock extends LitElement {
             .explain {
                 margin: 0;
                 color: var(--text-dim);
-                font-size: 14px;
+                font-size: 13px;
             }
         `,
     ];

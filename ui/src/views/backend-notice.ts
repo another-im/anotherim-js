@@ -33,7 +33,7 @@ export class AimBackendNotice extends LitElement {
                 background: var(--surface);
                 border: 1px solid var(--negative);
                 box-shadow: var(--shadow-raised);
-                font-size: 14px;
+                font-size: 13px;
                 text-align: center;
                 overflow-wrap: anywhere;
             }
