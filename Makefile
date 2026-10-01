@@ -12,7 +12,8 @@ CHROME ?= chromium
 # Everything builds from this clone in its own images (docker/run.sh here:
 # `make docker-build` for the backend, dist/web and the AppImage, `make
 # docker-android` for the apk, `make docker-windows` for the Windows
-# installer; README.md, "Building from a clean clone").
+# installer, `make bundle-flatpak` for the Flatpak; README.md, "Building from
+# a clean clone").
 UI     := ui
 TAURI  := src-tauri
 WORKER := worker
@@ -162,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
-        app app-release bundle bundle-appimage bundle-android bundle-windows bundle-macos clean distclean \
+        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
 
@@ -427,6 +428,26 @@ appimage: libtacky webrtc
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's image
 bundle-appimage: docker-prep
 	docker/run.sh make appimage
+
+# The Flatpak: flatpak/build.sh in this clone's flatpak image
+# (docker/flatpak.Dockerfile: flatpak and flatpak-builder; docker/flatpak.sh
+# installs the GNOME sdk the manifest names, at the commits
+# flatpak/runtime.pin records, into build/.flatpak and keeps it there).
+# flatpak-builder builds the backend from the nested tacky/ and the shell
+# inside the GNOME sdk itself, offline, from the sources
+# tools/flatpak-sources.py lists; two inputs come from the web image first:
+# the libwebrtc media backend (`make webrtc`: Chromium's clang and libc++,
+# which the sdk cannot fetch) and ui/node_modules (`npm ci`), which the
+# manifest unpacks for vite. --privileged for flatpak-builder's bubblewrap,
+# which needs user namespaces inside the container (rootless podman:
+# privileged within the user's own namespace only); this target alone.
+
+## bundle-flatpak: the Tauri shell as dist/another-im-tauri-<version>-x86_64.flatpak
+##   (flatpak/build.sh in this clone's flatpak image, docker/flatpak.sh; the
+##   webrtc backend and ui/node_modules from the web image first)
+bundle-flatpak: docker-prep
+	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
+	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
 
 # ---------------------------------------------------------------------------
 # Android: the same app as an apk, arm64-v8a, API 30, in the android image

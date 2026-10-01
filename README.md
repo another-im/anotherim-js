@@ -760,7 +760,7 @@ The first two belong upstream, and are recorded in ROBOTS.md §9:
 |---|---|
 | Linux AppImage | `make docker-build` (or `make bundle-appimage`: `make appimage` in this clone's image) → `dist/` |
 | Android apk | `make docker-android` (or `make bundle-android`: `make apk` in this clone's android image) → `dist/`; see "Building from a clean clone" |
-| Linux Flatpak | from the workspace: `make docker-flatpak FLATPAK_TARGETS=tauri`; the manifest and its helpers are in `flatpak/` |
+| Linux Flatpak | `make bundle-flatpak`: `flatpak/build.sh` in this clone's flatpak image (`docker/flatpak.Dockerfile`, run `--privileged` for flatpak-builder's sandbox; the GNOME 50 sdk is installed into `build/.flatpak` at the commits `flatpak/runtime.pin` records), the backend built inside the sdk from the nested `tacky/` (`tools/flatpak-sources.py` lists its sources) and the libwebrtc media backend from the web image → `dist/another-im-tauri-<version>-x86_64.flatpak` |
 | macOS | `make bundle-macos` on a Mac, after `make -f build.mk libtacky` in the workspace; or `make mac-tauri` from anywhere with ssh to one |
 | Windows installer | `make docker-windows` (or `make bundle-windows`: `make windows-setup` in this clone's windows image, without the smoke run) → `dist/another-im-tauri-<version>-x86_64-setup.exe`; see "Building from a clean clone" |
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Run a command inside one of this client's build images.
 #
-#   docker/run.sh [web|android|windows] <command...>   # e.g. docker/run.sh make test-ui
+#   docker/run.sh [web|android|windows|flatpak] <command...>   # e.g. docker/run.sh make test-ui
 #   make docker-build                   # docker/run.sh docker/in-image.sh
 #   make docker-android                 # docker/run.sh android docker/in-image-android.sh
 #   make docker-windows                 # docker/run.sh windows docker/in-image-windows.sh
+#   make bundle-flatpak                 # docker/run.sh flatpak docker/flatpak.sh
 #   make docker-shell                   # docker/run.sh bash (PROFILE=android|windows likewise)
 #
 # Three profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
@@ -14,8 +15,10 @@
 # (docker/windows.Dockerfile, derived from the backend's own
 # docker/windows.Dockerfile, built here first as windows-base: MinGW-w64,
 # Rust's windows-gnu std, node, makensis and the tauri CLI, for the
-# installer). The first argument names the profile when it is one of the
-# three. Each image is built as anotherim-web-build:<profile> and labelled
+# installer). A fourth, `flatpak` (docker/flatpak.Dockerfile, on its own:
+# flatpak and flatpak-builder, the GNOME sdk installed at run time under
+# build/.flatpak by docker/flatpak.sh), builds the Flatpak. The first
+# argument names the profile when it is one of the four. Each image is built as anotherim-web-build:<profile> and labelled
 # with its Dockerfile's checksum (a derived one with both), so it is
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
@@ -48,10 +51,10 @@ checkout=$(cd "$here/.." && pwd)
 
 profile=web
 case ${1-} in
-    web|android|windows) profile=$1; shift ;;
+    web|android|windows|flatpak) profile=$1; shift ;;
 esac
 if [ "$#" -lt 1 ]; then
-    echo "usage: docker/run.sh [web|android|windows] <command...>" >&2
+    echo "usage: docker/run.sh [web|android|windows|flatpak] <command...>" >&2
     exit 2
 fi
 
@@ -100,6 +103,9 @@ if [ "$profile" = windows ]; then
     windows_sum=$(cat "$base_file" "$here/windows.Dockerfile" | sha256sum | cut -d' ' -f1)
     ensure_image windows "$windows_sum" --build-arg BASE=anotherim-web-build:windows-base
     image=anotherim-web-build:windows
+elif [ "$profile" = flatpak ]; then
+    ensure_image flatpak "$(sha256sum "$here/flatpak.Dockerfile" | cut -d' ' -f1)"
+    image=anotherim-web-build:flatpak
 else
     web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
     ensure_image web "$web_sum"

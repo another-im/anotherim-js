@@ -1,19 +1,18 @@
-# The Tauri desktop shell as a Flatpak: the backend from an archive of the
-# workspace's checkouts (tools/flatpak-sources.py, as the Qt client's
-# manifest does), the UI from a vendored node_modules, the shell from vendored
-# crates -- everything offline once flatpak-builder has fetched the sources
-# it is told about.
+# The Tauri desktop shell as a Flatpak: the backend built from the nested
+# tacky/ and the tarballs its make would download, the UI from a vendored
+# node_modules, the shell from vendored crates -- everything offline once
+# flatpak-builder has fetched the sources it is told about. The generated
+# source lists are written from this clone by tools/flatpak-sources.py
+# (flatpak/build.sh runs it through check-pin.sh --sync); `make
+# bundle-flatpak` runs the whole build in this clone's flatpak image.
 #
 # The GNOME runtime rather than the KDE one: webkit2gtk-4.1 and libsoup3,
 # which Tauri links, are GNOME's to ship (org.gnome.Platform carries both).
-# 50, on freedesktop 25.08, whose rust-stable extension is the 1.98.1 the
-# workspace's containers pin; 48 was end-of-life when this was written.
+# 50, on freedesktop 25.08, whose rust-stable extension builds both the
+# backend's crates and the shell, so the two Rust std's in the binary are one.
 # runtime-version is a branch, not a version, so the commits it was built
-# against are recorded in flatpak/runtime.pin by check-runtime-pin.sh, as for
-# the Qt client, and flatpak/build.sh checks the pin before it builds.
-#
-# UNEXECUTED as of 2026-09-23: written beside the Qt manifest, which builds;
-# see ROBOTS.md 10.48 for what was checked and what was not.
+# against are recorded in flatpak/runtime.pin by check-runtime-pin.sh, and
+# flatpak/build.sh checks the pin before it builds.
 
 app-id: im.another.desktop
 runtime: org.gnome.Platform
@@ -49,10 +48,15 @@ cleanup:
   - /lib/tacky
 
 modules:
-  # The backend, exactly as the Qt manifest builds it: the workspace's own
-  # `make -f build.mk libtacky` over the archived checkouts and the vendored
-  # crates. Both source files are written by ../../tools/flatpak-sources.py
-  # (flatpak/build.sh and check-pin.sh --sync run it) and are not committed.
+  # The backend: its own `make lib` over the nested tacky/, with every build
+  # tree under b/ as the Makefile's `make libtacky` puts them under
+  # build/backend, and the tarballs it would download already there
+  # (TCL_OFFLINE=1 makes a missing one an error rather than a curl inside a
+  # sandbox with no network). Both source lists are written by
+  # ../tools/flatpak-sources.py and are not committed. The libwebrtc media
+  # backend is the one `make webrtc` built in the web image (Chromium's
+  # clang and libc++ cannot be fetched here); it links only libc, libm and
+  # libgcc_s and reaches Tcl through its stubs.
   - name: tacky
     buildsystem: simple
     build-options:
@@ -60,13 +64,19 @@ modules:
       env:
         CARGO_HOME: /run/build/tacky/cargo
         CARGO_NET_OFFLINE: 'true'
+        TCL_OFFLINE: '1'
       no-debuginfo: true
     build-commands:
-      - make -f build.mk libtacky JOBS="$FLATPAK_BUILDER_N_JOBS"
-          CARGO_PROFILE=release BUILD_TYPE=Release
-          TACKY_FLAGS="TCL_OFFLINE=1"
-      - install -Dm644 another-tacky/dist/libtacky.a /app/lib/tacky/dist/libtacky.a
-      - install -Dm644 another-tacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
+      - make -C tacky JOBS="$FLATPAK_BUILDER_N_JOBS"
+          BUILDDIR=/run/build/tacky/b/tacky DEPSDIR=/run/build/tacky/b/deps
+          LIBRESSL_BUILD=/run/build/tacky/b/libressl SQLCIPHER_BUILD=/run/build/tacky/b/sqlcipher
+          OMEMO_BUILD=/run/build/tacky/b/omemo LIBOMEMO_BUILD=/run/build/tacky/b/libomemo-c
+          MEDIA_BUILD=/run/build/tacky/b/media MEDIA_DL=/run/build/tacky/b/dl
+          CARGO_TARGET_DIR=/run/build/tacky/b/target
+          LIBOUT=/run/build/tacky/b/libtacky.a lib
+      - install -Dm644 b/libtacky.a /app/lib/tacky/dist/libtacky.a
+      - install -Dm644 tacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
+      - install -Dm755 libtacky_webrtc.so /app/bin/libtacky_webrtc.so
     sources:
       - another-im-sources.json
       - another-im-cargo-sources.json
@@ -113,6 +123,9 @@ modules:
         skip:
           - .git
           - .claude
+          - .flatpak-builder
+          - build
+          - tacky
           - dist
           - target
           - flatpak/build-dir
@@ -120,10 +133,13 @@ modules:
           - flatpak/.flatpak-builder
           - flatpak/another-im-src.tar.gz
           - flatpak/node-modules.tar.gz
+          - flatpak/another-im-sources.json
+          - flatpak/another-im-cargo-sources.json
           - ui/node_modules
           - ui/dist
           - src-tauri/target
           - src-tauri/target-container
+          - src-tauri/target-android
           - src-tauri/gen
           - worker/build
       - type: archive

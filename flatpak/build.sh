@@ -3,9 +3,12 @@
 #
 #   flatpak/build.sh [--keep-repo]
 #
+# `make bundle-flatpak` runs it in this clone's flatpak image
+# (docker/flatpak.sh, which installs the pinned GNOME runtime first).
+#
 # Settled here rather than left to the caller, so that anyone building from a
 # clean clone gets the same bundle: the backend sources are written from the
-# checkouts and the runtime pin is checked first, and
+# checkout and the runtime pin is checked first, and
 # SOURCE_DATE_EPOCH is taken from the commit date and handed to
 # flatpak-builder. Left to itself flatpak-builder dates the build by the
 # manifest's *file mtime*, which is whenever the tree happened to be checked
@@ -15,8 +18,8 @@
 # because an ostree repo that already holds a commit for this ref is a second
 # input nobody records.
 #
-# Companion to ../docker/in-image-tauri-appimage.sh. The Qt client's
-# flatpak/build.sh is this file's original; the two differ in names only.
+# Companion to ../docker/appimage.sh. The Qt client's flatpak/build.sh is
+# this file's original.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -43,21 +46,20 @@ command -v flatpak >/dev/null || die "flatpak is not on PATH"
 version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
 [ -n "$version" ] || die "no version in src-tauri/tauri.conf.json"
 
-# The backend sources the manifest reads are written here, from the checkouts
-# beside this repo (check-pin.sh; tools/flatpak-sources.py in the workspace),
-# and so are the shell's vendored crates and the UI's node_modules tarball:
+# The backend sources the manifest reads are written here, from the nested
+# tacky/ (check-pin.sh; ../tools/flatpak-sources.py), and so are the shell's vendored crates and the UI's node_modules tarball:
 # flatpak-builder cannot fetch any of them itself. The GNOME sdk, which the
 # manifest can only name by branch, is checked before the long build rather
 # than after.
 ./flatpak/check-pin.sh --sync
 # And removed again when this script ends, built or not: the set is an input
 # of this one build, made from the checkouts as they are now. Left behind, it
-# is stale the moment anything under the workspace is committed, and a check
+# is stale the moment anything under tacky/ is committed, and a check
 # against it (check-pin.sh with no argument, `make check-pins`) then fails on
 # every tree that has ever built a Flatpak -- which is what it did until
 # 2026-09-27, when the Qt client's ctest case for it was dropped. With no set
 # present that check passes, and the next build writes a fresh one anyway.
-trap 'rm -f flatpak/another-im-src.tar.gz flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json' EXIT
+trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz' EXIT
 ./flatpak/check-runtime-pin.sh
 
 # The commit date, matching ../docker/appimage-qt.sh. An explicit value in the
@@ -77,15 +79,17 @@ fi
 
 # No --disable-updates, whatever libtacky's own Makefile does: it stops
 # flatpak-builder refreshing an already-mirrored git repo, so a stale mirror
-# gets built while the right sources sit unread.
-flatpak-builder --force-clean --ccache \
+# gets built while the right sources sit unread. --disable-rofiles-fuse: a
+# container has no /dev/fuse (docker/flatpak.sh), and the build is a copy
+# either way.
+flatpak-builder --force-clean --ccache --disable-rofiles-fuse \
     --override-source-date-epoch="$SOURCE_DATE_EPOCH" \
     --repo=flatpak/repo \
     flatpak/build-dir "$manifest"
 
 # --runtime-repo is what lets `flatpak install` on the bundle go and fetch
-# org.kde.Platform; without it the install fails on a machine that has no KDE
-# runtime, which is most of them.
+# org.gnome.Platform; without it the install fails on a machine that has no
+# GNOME runtime.
 mkdir -p dist
 out=dist/another-im-tauri-$version-x86_64.flatpak
 rm -f "$out"

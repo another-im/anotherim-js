@@ -1,7 +1,7 @@
 #!/bin/sh
-# The KDE runtime is the one build input the Flatpak does not compile from
+# The GNOME runtime is the one build input the Flatpak does not compile from
 # pinned sources: the manifest names a branch, and whatever commit that branch
-# points at supplies Qt, gcc and the rest. A manifest has no key for a commit,
+# points at supplies webkit2gtk, gcc and the rest. A manifest has no key for a commit,
 # so it is recorded in flatpak/runtime.pin instead and this holds the installed
 # runtime to it. flatpak/build.sh checks it before building.
 #
@@ -11,7 +11,7 @@
 # To go the other way and reproduce an older release, install its commits rather
 # than the branch tip:
 #
-#   flatpak update --commit=<commit> org.kde.Sdk//<branch>
+#   flatpak update --commit=<commit> org.gnome.Sdk//<branch>
 set -eu
 
 case "${1-}" in
