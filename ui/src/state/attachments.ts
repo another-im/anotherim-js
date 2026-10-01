@@ -13,7 +13,10 @@ const AUTOFETCH_MAX_DEFAULT = 5_242_880;
 /**
  * MEDIA.md §5.4: `1` lets an automatic fetch go to any host; `0` (the
  * default) only to the account's own server or a subdomain of it -- the
- * upload service's usual address. A fetch the reader asked for goes anywhere.
+ * upload service's usual address, or a gateway's such as `tg.<domain>`. A
+ * file there is fetched whoever sent it, since the request goes nowhere the
+ * sender chose; a foreign host also needs a sender the policy admits. A
+ * fetch the reader asked for goes anywhere.
  */
 const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 
@@ -127,7 +130,9 @@ export class Attachments {
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
     #ownDomain: () => string = () => '';
-    #isContact: (jid: string) => boolean = () => false;
+    #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
+    /** Automatic fetches waiting on an asynchronous contact test. */
+    #judging = new Set<string>();
     /** Whose page this is, for `file read`; the store knows. */
     #account: () => string = () => '';
 
@@ -178,8 +183,13 @@ export class Attachments {
         this.#ownDomain = fn;
     }
 
-    /** How the `contacts` policy decides; the store knows the roster. */
-    useContactTest(fn: (jid: string) => boolean): void {
+    /**
+     * How the `contacts` policy decides; the store knows the roster. Given
+     * the sender as stored -- a bare JID, or `room/nick` in a group chat,
+     * where the answer may need the room's word on the occupant's real JID
+     * and so may come later.
+     */
+    useContactTest(fn: (jid: string) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
     }
 
@@ -226,16 +236,41 @@ export class Attachments {
         }
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
-        if (opts.auto && !direct && !(this.#autofetchAllowed(opts.from ?? '') && this.#hostAllowed(url))) {
-            trace('media', 'want: autofetch refused', {
-                url: loggable(url),
-                from: opts.from ?? '',
-                policy: this.#autofetch,
-                foreign: this.#foreign,
-            });
-            this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
-            return;
+        if (opts.auto && !direct) {
+            const ok = this.#autofetchAllowed(url, opts.from ?? '');
+            if (ok instanceof Promise) {
+                if (this.#judging.has(url)) return;
+                this.#judging.add(url);
+                void ok
+                    .catch(() => false)
+                    .then((yes) => {
+                        this.#judging.delete(url);
+                        const now = this.#state.get(url);
+                        if (now && now.state !== 'idle') return;
+                        if (yes) this.#start(url, opts);
+                        else this.#refuse(url, opts.from ?? '');
+                    });
+                return;
+            }
+            if (!ok) {
+                this.#refuse(url, opts.from ?? '');
+                return;
+            }
         }
+        this.#start(url, opts);
+    }
+
+    #refuse(url: string, from: string): void {
+        trace('media', 'want: autofetch refused', {
+            url: loggable(url),
+            from,
+            policy: this.#autofetch,
+            foreign: this.#foreign,
+        });
+        this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+    }
+
+    #start(url: string, opts: { auto?: boolean; mime?: string }): void {
         trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '' });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         void this.#fetch(url, opts.auto === true, opts.mime ?? '');
@@ -431,32 +466,32 @@ export class Attachments {
         }
     }
 
-    #autofetchAllowed(from: string): boolean {
-        switch (this.#autofetch) {
-            case 'never':
-                return false;
-            case 'contacts':
-                /*
-                 * A fetch is an outbound request to a host the *sender* chose,
-                 * so under `everyone` a stranger's message reports our address
-                 * the moment it arrives. A room JID is never a roster entry,
-                 * so a MUC image waits for a tap under this default -- which
-                 * is the same behaviour the desktop clients have.
-                 */
-                return from !== '' && this.#isContact(bare(from));
-            default:
-                return true;
-        }
+    /**
+     * Whether an automatic fetch of `url` sent by `from` is made, as
+     * libtacky's `AutofetchRefusal` has it. `never` refuses all. A file on
+     * our own server (the account's domain or a subdomain: the upload
+     * service, a gateway's media) is fetched whoever sent it: the request
+     * goes where this client already talks and tells the sender nothing it
+     * chose. Anywhere else needs both the foreign-host setting and, under
+     * `contacts`, a sender on the roster -- in a room, the occupant's real
+     * JID when the room gives it, which the contact test may have to ask
+     * for; an anonymous room's occupant is a stranger.
+     */
+    #autofetchAllowed(url: string, from: string): boolean | Promise<boolean> {
+        if (this.#autofetch === 'never') return false;
+        if (this.#ownHost(url)) return true;
+        if (!this.#foreign) return false;
+        if (this.#autofetch !== 'contacts') return true;
+        return from !== '' && this.#isContact(from);
     }
 
     /**
-     * The own-server rule (`attachment_autofetch_foreign`): unless foreign
-     * hosts are allowed, an automatic fetch goes only to the account's own
-     * domain or a subdomain of it, which is where its upload service lives.
-     * An encrypted share is judged by its `https://` form.
+     * Whether a URL is on our own server (`attachment_autofetch_foreign`):
+     * the account's domain or a subdomain of it, where its upload service
+     * and its gateways live. An encrypted share is judged by its `https://`
+     * form.
      */
-    #hostAllowed(url: string): boolean {
-        if (this.#foreign) return true;
+    #ownHost(url: string): boolean {
         return isOwnHost(parseAesgcmUrl(url)?.url ?? url, this.#ownDomain());
     }
 
@@ -528,10 +563,6 @@ export class Attachments {
         this.#state.set(url, t);
         this.#onChange(url, t);
     }
-}
-
-function bare(jid: string): string {
-    return jid.split('/')[0] ?? jid;
 }
 
 /**

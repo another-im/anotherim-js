@@ -208,11 +208,7 @@ export class Store {
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
         );
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
-        this.#attachments.useContactTest((jid) =>
-            this.#state.roster.some(
-                (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
-            ),
-        );
+        this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
@@ -432,6 +428,30 @@ export class Store {
         }
         // Our own file goes out: the feed follows it down (chat-view's rule 3).
         if (any) this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * The `contacts` autofetch policy's test: a sender with a subscription
+     * either way. In a room the sender is `room/nick`, never a roster item,
+     * so it is judged by the occupant's real JID, which the backend holds
+     * when the room gave it (a non-anonymous room) and the nick is there;
+     * an anonymous occupant is nobody we know.
+     */
+    #isSubscribed(from: string): boolean | Promise<boolean> {
+        const subscribed = (jid: string) =>
+            this.#state.roster.some(
+                (r) => r.jid === jid && (r.subscription === 'to' || r.subscription === 'from' || r.subscription === 'both'),
+            );
+        const slash = from.indexOf('/');
+        const bareJid = slash < 0 ? from : from.slice(0, slash);
+        if (subscribed(bareJid)) return true;
+        const nick = slash < 0 ? '' : from.slice(slash + 1);
+        const acc = this.#state.activeAccount;
+        if (!nick || !acc || !this.#state.chats.some((c) => c.jid === bareJid && c.groupchat)) return false;
+        return this.api.mucOccupants(acc, bareJid).then((occupants) => {
+            const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
+            return real !== '' && subscribed(real.split('/')[0]!.toLowerCase());
+        });
     }
 
     /**
@@ -681,7 +701,7 @@ export class Store {
      */
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
-        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
+        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime });
     }
 
     /** The full-size image behind an attachment, for opening or saving. */
@@ -929,7 +949,7 @@ export class Store {
         for (const a of messageAttachments(m)) {
             // Pictures, under the policy.
             if (a.type !== 'image' || !a.url) continue;
-            this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.jid ?? '', mime: a.mime });
+            this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime });
         }
     }
 
