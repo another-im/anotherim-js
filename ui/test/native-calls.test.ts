@@ -1,0 +1,209 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import { Store } from '../src/state/store.js';
+import { FakeTransport } from './fake-transport.js';
+import { androidCallbacks, callShell, type AndroidCallShell, type AndroidShell } from '../src/state/android-shell.js';
+import { installNativeCalls, nativeCalls, NativeCalls } from '../src/state/native-calls.js';
+
+/*
+ * The page's end of the Android app's native call surface
+ * (`state/native-calls.ts`): what crosses the bridge to Kotlin, what the
+ * shell's window callbacks do to the page, and that without a shell -- a
+ * browser, the desktop -- nothing happens at all.
+ */
+const ACC = 'ann@example.org';
+const PAVEL = 'pavel@example.org';
+
+function fakeShell(over: Partial<AndroidCallShell> = {}) {
+    const calls: string[][] = [];
+    let route = 'earpiece';
+    const shell: AndroidCallShell = {
+        setSystemBars: () => undefined,
+        notificationsAllowed: () => true,
+        requestNotifications: () => undefined,
+        notify: () => undefined,
+        withdraw: () => undefined,
+        withdrawAll: () => undefined,
+        takeActivation: () => '',
+        pushStatus: () => '{}',
+        pushRegister: () => undefined,
+        pushMap: () => undefined,
+        pushUnregister: () => undefined,
+        callAccepted: (sid) => void calls.push(['callAccepted', sid]),
+        callSpeaker: (on) => {
+            calls.push(['callSpeaker', String(on)]);
+            route = on ? 'speaker' : 'earpiece';
+            return route;
+        },
+        callAudioRoute: () => route,
+        takeCallOpen: () => '',
+        requestCallPermissions: (video) => void calls.push(['requestCallPermissions', String(video)]),
+        callsFullScreenAllowed: () => true,
+        requestFullScreenCalls: () => {
+            calls.push(['requestFullScreenCalls']);
+            return true;
+        },
+        ...over,
+    };
+    return { shell, calls };
+}
+
+/** Answers what `Store.begin` asks, as a shell with one account and the native media engine. */
+class BootTransport extends FakeTransport {
+    override send(frame: OutboundFrame) {
+        super.send(frame);
+        const [module, method, , token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
+        if (token === undefined) return;
+        const answers: Record<string, JsonValue> = {
+            'storage.status': 'plaintext',
+            'audio.engine': 'native',
+            'account.list': [ACC],
+        };
+        const key = `${module}.${method}`;
+        const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
+        queueMicrotask(() => this.deliver(['result', token, value]));
+    }
+}
+
+async function booted(shell: AndroidCallShell | null) {
+    const transport = new BootTransport();
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const native = installNativeCalls(store, shell);
+    return { transport, store, native };
+}
+
+const sheets = (store: Store) => store.ui.state.sheets.map((s) => `${s.kind}:${String(s.props.sid ?? '')}`);
+
+afterEach(() => {
+    const cb = androidCallbacks();
+    delete cb.__anotherCallOpen;
+    delete cb.__anotherCallAudioRoute;
+    delete cb.__anotherCallPermission;
+});
+
+describe('without the Android app', () => {
+    it('is a null object: nothing available, every call a no-op, no callbacks in the window', async () => {
+        const { store, native } = await booted(null);
+        expect(native.available).toBe(false);
+        expect(native.route).toBe('');
+        expect(native.fullScreenAllowed()).toBeNull();
+        expect(native.requestFullScreen()).toBe(false);
+        native.setSpeaker(true);
+        await expect(native.requestPermissions(true)).resolves.toBe(false);
+        expect(androidCallbacks().__anotherCallOpen).toBeUndefined();
+        expect(androidCallbacks().__anotherCallAudioRoute).toBeUndefined();
+        expect(nativeCalls(store)).toBe(native);
+    });
+
+    it('needs the whole call half of the bridge, not an older shell', () => {
+        const older: AndroidShell = fakeShell().shell;
+        delete (older as Partial<AndroidShell>).callAccepted;
+        expect(callShell(older)).toBeNull();
+        expect(callShell(null)).toBeNull();
+        expect(callShell(fakeShell().shell)).not.toBeNull();
+    });
+});
+
+describe('with the Android app', () => {
+    it('tells the shell when this page answers a call itself, and not when the backend connects one', async () => {
+        const { shell, calls } = fakeShell();
+        const { transport, store } = await booted(shell);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's1', from: PAVEL, video: false });
+        await Promise.resolve();
+        // The microphone is asked for while the call still rings.
+        expect(calls).toEqual([['requestCallPermissions', 'false']]);
+        calls.length = 0;
+        store.callAction('s1', 'accept');
+        expect(calls).toEqual([['callAccepted', 's1']]);
+        calls.length = 0;
+        // A call the shell answered goes ringing -> active without this page.
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's2', from: 'mira@example.org', video: true });
+        transport.event('calls', 'Active', { acc: ACC, sid: 's2' });
+        await Promise.resolve();
+        expect(calls).toEqual([['requestCallPermissions', 'true']]);
+    });
+
+    it('asks for the microphone for an outgoing call too, and hears the answer', async () => {
+        const { shell, calls } = fakeShell();
+        const { transport, native } = await booted(shell);
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 'o1', to: PAVEL });
+        await Promise.resolve();
+        expect(calls).toEqual([['requestCallPermissions', 'false']]);
+        const asked = native.requestPermissions(true);
+        androidCallbacks().__anotherCallPermission!(true);
+        await expect(asked).resolves.toBe(true);
+        // A second ask before the first was answered settles the first as refused.
+        const a = native.requestPermissions(false);
+        const b = native.requestPermissions(false);
+        await expect(a).resolves.toBe(false);
+        androidCallbacks().__anotherCallPermission!(false);
+        await expect(b).resolves.toBe(false);
+    });
+
+    it('opens the call the shell answered: at once when the store has it, else when it arrives', async () => {
+        const { shell } = fakeShell();
+        const { transport, store } = await booted(shell);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's1', from: PAVEL, video: false });
+        androidCallbacks().__anotherCallOpen!('s1');
+        expect(sheets(store)).toEqual(['call:s1']);
+        store.ui.close();
+        // Answered from a push before the propose: the sid comes first, the call later.
+        androidCallbacks().__anotherCallOpen!('s2');
+        expect(sheets(store)).toEqual([]);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's2', from: 'mira@example.org', video: false });
+        transport.event('calls', 'Active', { acc: ACC, sid: 's2' });
+        expect(sheets(store)).toEqual(['call:s2']);
+        // An empty sid is nothing to open.
+        store.ui.close();
+        androidCallbacks().__anotherCallOpen!('');
+        expect(sheets(store)).toEqual([]);
+    });
+
+    it('opens the call a fresh start was made for, once the backend lists it', async () => {
+        const { shell } = fakeShell({ takeCallOpen: () => 's9' });
+        const { transport, store } = await booted(shell);
+        expect(sheets(store)).toEqual([]);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's9', from: PAVEL, video: false });
+        expect(sheets(store)).toEqual(['call:s9']);
+    });
+
+    it('switches the speaker through the shell and follows the route the shell reports', async () => {
+        const { shell, calls } = fakeShell();
+        const { native } = await booted(shell);
+        expect(native.route).toBe('earpiece');
+        const heard: string[] = [];
+        const off = native.onRoute((r) => heard.push(r));
+        native.setSpeaker(true);
+        expect(calls).toEqual([['callSpeaker', 'true']]);
+        expect(native.route).toBe('speaker');
+        androidCallbacks().__anotherCallAudioRoute!('bluetooth');
+        androidCallbacks().__anotherCallAudioRoute!('bluetooth');
+        androidCallbacks().__anotherCallAudioRoute!('nonsense');
+        expect(heard).toEqual(['speaker', 'bluetooth', '']);
+        off();
+        androidCallbacks().__anotherCallAudioRoute!('wired');
+        expect(heard).toHaveLength(3);
+        expect(native.route).toBe('wired');
+    });
+
+    it('offers the lock-screen setting only where the system withholds it', async () => {
+        const allowed = await booted(fakeShell().shell);
+        expect(allowed.native.fullScreenAllowed()).toBe(true);
+        const { shell, calls } = fakeShell({ callsFullScreenAllowed: () => false });
+        const withheld = await booted(shell);
+        expect(withheld.native.fullScreenAllowed()).toBe(false);
+        expect(withheld.native.requestFullScreen()).toBe(true);
+        expect(calls).toEqual([['requestFullScreenCalls']]);
+    });
+
+    it('is one instance per store', async () => {
+        const { shell } = fakeShell();
+        const { store, native } = await booted(shell);
+        expect(nativeCalls(store)).toBe(native);
+        expect(native).toBeInstanceOf(NativeCalls);
+    });
+});

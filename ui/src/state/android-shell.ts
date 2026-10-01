@@ -33,17 +33,50 @@ export interface AndroidShell {
      * Optional: a shell older than the page has none.
      */
     openLog?(text: string, shareTitle: string): string;
+    // -- calls (state/native-calls.ts, docs/android-calls.md) --
+    // The call's life reaches the shell from the backend itself, so the page
+    // says only what the backend does not. Optional: a shell older than the
+    // page has none of these, and `callShell()` then answers null.
+    /** The page answered `sid` itself: the ringing notification goes, the ongoing one comes. */
+    callAccepted?(sid: string): void;
+    /** The speaker on or off; the route that resulted. */
+    callSpeaker?(on: boolean): string;
+    callAudioRoute?(): string;
+    /** The call answered on the native surface before the page was up, once: its sid, or "". */
+    takeCallOpen?(): string;
+    /** Ask for the microphone (and the camera); answered through `__anotherCallPermission(granted)`. */
+    requestCallPermissions?(video: boolean): void;
+    /** Whether a ringing call may be drawn over the lock screen (Android 14 asks). */
+    callsFullScreenAllowed?(): boolean;
+    /** Open the system's setting for it; false where there is none. */
+    requestFullScreenCalls?(): boolean;
 }
+
+/** The call half of the shell, present only where every one of its methods is. */
+export type AndroidCallShell = AndroidShell &
+    Required<Pick<AndroidShell, 'callAccepted' | 'callSpeaker' | 'callAudioRoute' | 'takeCallOpen' | 'requestCallPermissions' | 'callsFullScreenAllowed' | 'requestFullScreenCalls'>>;
 
 export interface AndroidCallbacks {
     __anotherNotificationPermission?: (granted: boolean) => void;
     __anotherPushEndpoint?: (status: { endpoint: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string }) => void;
     __anotherActivate?: (acc: string, jid: string) => void;
+    /** A call answered on the native surface: show it. */
+    __anotherCallOpen?: (sid: string) => void;
+    /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */
+    __anotherCallAudioRoute?: (route: string) => void;
+    __anotherCallPermission?: (granted: boolean) => void;
 }
 
 export function androidShell(): AndroidShell | null {
     const shell = (globalThis as { AndroidShell?: Partial<AndroidShell> }).AndroidShell;
     return shell && typeof shell.pushStatus === 'function' ? (shell as AndroidShell) : null;
+}
+
+/** The shell with its call surface, or null: a browser, the desktop, an older Android shell. */
+export function callShell(shell: AndroidShell | null = androidShell()): AndroidCallShell | null {
+    if (!shell) return null;
+    const has = ['callAccepted', 'callSpeaker', 'callAudioRoute', 'takeCallOpen', 'requestCallPermissions', 'callsFullScreenAllowed', 'requestFullScreenCalls'] as const;
+    return has.every((m) => typeof shell[m] === 'function') ? (shell as AndroidCallShell) : null;
 }
 
 export function androidCallbacks(): AndroidCallbacks {

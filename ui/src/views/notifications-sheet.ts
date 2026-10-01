@@ -9,6 +9,7 @@ import { actionRow, card, noteRow, settingsStyles } from './settings-rows.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { t } from '../i18n/index.js';
 import { androidShell } from '../state/android-shell.js';
+import { nativeCalls } from '../state/native-calls.js';
 
 /**
  * Notifications and push, per browser: whether this browser may show
@@ -138,7 +139,29 @@ export class AimNotificationsSheet extends LitElement {
                           'New messages are announced by your desktop while another.im is running, one notice per conversation, and withdrawn once you have read them here or on another device.',
                       ),
             ),
+            ...this.#lockScreenCalls(),
         ]);
+    }
+
+    /**
+     * Android 14 lets an app draw a ringing call over the lock screen only
+     * once the person has allowed its full-screen notifications
+     * (docs/android-calls.md). Where the system withholds it the call still
+     * rings as a notification with Answer and Decline, and this row opens
+     * the setting. Nothing where the question does not arise.
+     */
+    #lockScreenCalls() {
+        const native = nativeCalls(this.store);
+        if (native.fullScreenAllowed() !== false) return [];
+        return [
+            noteRow(t('A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.')),
+            actionRow({
+                title: t('Allow calls over the lock screen'),
+                cls: 'full-screen-calls',
+                trailing: 'none',
+                onClick: () => void native.requestFullScreen(),
+            }),
+        ];
     }
 
     /** The desktop without a UnifiedPush distributor: nothing wakes a closed app. */

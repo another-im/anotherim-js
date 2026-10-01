@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
+import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { t } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
@@ -215,6 +216,8 @@ export class AimCallView extends LitElement {
     @state() private callable = false;
     @state() private devices!: DevicesState;
     @state() private tick = 0;
+    /** Where the Android app sends the sound; '' everywhere else, and the speaker button is not drawn. */
+    @state() private route: AudioRoute = '';
 
     #unsubscribe: Array<() => void> = [];
     #timer: ReturnType<typeof setInterval> | undefined;
@@ -225,7 +228,13 @@ export class AimCallView extends LitElement {
         const d = callDevices(this.store);
         this.devices = d.state;
         this.#read(this.store.state);
-        this.#unsubscribe = [d.subscribe((s) => (this.devices = s)), this.store.subscribe((s) => this.#read(s))];
+        const native = nativeCalls(this.store);
+        this.route = native.route;
+        this.#unsubscribe = [
+            d.subscribe((s) => (this.devices = s)),
+            this.store.subscribe((s) => this.#read(s)),
+            native.onRoute((r) => (this.route = r)),
+        ];
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
         void d.refresh();
@@ -360,6 +369,7 @@ export class AimCallView extends LitElement {
         const ringingIn = c.state === 'ringing' && c.direction === 'incoming';
         return html`
             ${terminal && this.callable ? this.#button('again', 'call', t('Call again'), 'positive') : nothing}
+            ${!terminal && nativeCalls(this.store).available ? this.#speaker() : nothing}
             ${!terminal && c.video
                 ? this.#button(
                       'camera',
@@ -374,6 +384,25 @@ export class AimCallView extends LitElement {
                   ? this.#button('reject', 'callEnd', t('Decline'), 'negative')
                   : this.#button('hangup', 'callEnd', t('Hang up'), 'negative')}
         `;
+    }
+
+    /**
+     * The Android app's speaker switch: the phone's earpiece is the default
+     * for a call, as for the phone app, and this sends the sound to the
+     * loudspeaker instead (state/native-calls.ts). The headset, wired or
+     * Bluetooth, is the system's choice and shows as the button's label.
+     */
+    #speaker() {
+        const on = this.route === 'speaker';
+        const label = this.route === 'bluetooth' ? t('Bluetooth') : this.route === 'wired' ? t('Headset') : t('Speaker');
+        return html`<button
+            class="cbtn ${on ? 'cbtn--positive' : ''}"
+            data-action="speaker"
+            aria-pressed=${on ? 'true' : 'false'}
+            @click=${() => nativeCalls(this.store).setSpeaker(!on)}
+        >
+            <span class="disc">${icon(on ? 'volumeUp' : 'volumeOff', 24)}</span><span>${label}</span>
+        </button>`;
     }
 
     #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative') {

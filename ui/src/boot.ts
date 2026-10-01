@@ -11,6 +11,7 @@ import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
+import { installNativeCalls } from './state/native-calls.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { traceSink, traceTopics } from './trace.js';
@@ -86,6 +87,9 @@ export async function main(): Promise<void> {
     if (transport instanceof TauriTransport) routeHttpThroughBackend({ api: store.api, files: transport.files });
     installShellBack(store);
     installShellLiveness(store);
+    // The Android app's native call surface (docs/android-calls.md): a
+    // no-op everywhere else.
+    installNativeCalls(store);
     installNetworkWatch(store);
     useAvatars(store.avatars);
     useTints(store.colors);
