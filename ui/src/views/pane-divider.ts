@@ -1,6 +1,7 @@
 import { LitElement, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
+import { cssPerWindowPx } from '../state/scale.js';
 
 const KEY = 'anotherim.listWidth';
 export const MIN_LIST = 220;
@@ -63,6 +64,8 @@ export class AimPaneDivider extends LitElement {
 
     #startX = 0;
     #startWidth = 0;
+    /** CSS pixels per window pixel while a drag lasts. */
+    #k = 1;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -100,9 +103,15 @@ export class AimPaneDivider extends LitElement {
         return root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
     }
 
+    /*
+     * Everything here is in the shell's CSS pixels, the ones --list-width is
+     * set in: under the interface scale (state/scale.ts) a pointer's clientX
+     * and a rect are window pixels, `zoom` times fewer, and innerWidth too.
+     */
     #apply(px: number): number {
-        const w = clampListWidth(px, window.innerWidth);
-        this.#shell()?.style.setProperty('--list-width', `${w}px`);
+        const shell = this.#shell();
+        const w = clampListWidth(px, shell?.offsetWidth || window.innerWidth);
+        shell?.style.setProperty('--list-width', `${w}px`);
         this.setAttribute('aria-valuenow', String(w));
         return w;
     }
@@ -111,7 +120,8 @@ export class AimPaneDivider extends LitElement {
         if (e.button !== 0) return;
         e.preventDefault();
         this.#startX = e.clientX;
-        this.#startWidth = this.#list()?.getBoundingClientRect().width ?? MIN_LIST;
+        this.#startWidth = this.#list()?.offsetWidth ?? MIN_LIST;
+        this.#k = cssPerWindowPx(this.#shell() ?? this);
         this.classList.add('dragging');
         this.setPointerCapture?.(e.pointerId);
         this.addEventListener('pointermove', this.#move);
@@ -120,7 +130,7 @@ export class AimPaneDivider extends LitElement {
     };
 
     #move = (e: PointerEvent) => {
-        this.#apply(this.#startWidth + e.clientX - this.#startX);
+        this.#apply(this.#startWidth + (e.clientX - this.#startX) * this.#k);
     };
 
     #up = (e: PointerEvent) => {
@@ -129,13 +139,13 @@ export class AimPaneDivider extends LitElement {
         this.removeEventListener('pointermove', this.#move);
         this.removeEventListener('pointerup', this.#up);
         this.removeEventListener('pointercancel', this.#up);
-        remember(this.#apply(this.#startWidth + e.clientX - this.#startX));
+        remember(this.#apply(this.#startWidth + (e.clientX - this.#startX) * this.#k));
     };
 
     #key = (e: KeyboardEvent) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
-        const now = this.#list()?.getBoundingClientRect().width ?? MIN_LIST;
+        const now = this.#list()?.offsetWidth ?? MIN_LIST;
         remember(this.#apply(now + (e.key === 'ArrowRight' ? 16 : -16)));
     };
 }

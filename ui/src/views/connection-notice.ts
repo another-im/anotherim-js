@@ -26,7 +26,7 @@ export class AimConnectionNotice extends LitElement {
                 right: 16px;
                 bottom: 16px;
                 z-index: 44;
-                max-width: min(380px, calc(100vw - 32px));
+                max-width: min(380px, calc(100% - 32px));
             }
 
             .bubble {

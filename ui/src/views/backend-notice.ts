@@ -22,7 +22,7 @@ export class AimBackendNotice extends LitElement {
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 45;
-                width: min(420px, calc(100vw - 24px));
+                width: min(420px, calc(100% - 24px));
             }
 
             button {

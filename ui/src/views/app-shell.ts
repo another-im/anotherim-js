@@ -47,10 +47,16 @@ export class AimAppShell extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /*
+             * The window, as a fixed box with no inset: 100dvh was a quarter
+             * taller than the window at 125% in Chromium, which zooms viewport
+             * units with the page, and the composer went under the bottom edge
+             * (state/scale.ts).
+             */
             :host {
                 display: flex;
-                height: 100dvh;
-                width: 100%;
+                position: fixed;
+                inset: 0;
                 overflow: hidden;
                 background: var(--background);
             }

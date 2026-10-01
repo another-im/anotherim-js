@@ -8,6 +8,7 @@ import { icon } from './icon.js';
 import type { IconName } from './icons.js';
 import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
+import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import './sheet.js';
 import './features.js';
 
@@ -36,8 +37,10 @@ export class AimOverlays extends LitElement {
             .menu {
                 position: fixed;
                 min-width: 200px;
-                max-width: min(320px, calc(100vw - 16px));
-                max-height: calc(100vh - 16px);
+                /* Of the window (a fixed box's containing block), not 100vw/vh,
+                   which Chromium zooms with the page (state/scale.ts). */
+                max-width: min(320px, calc(100% - 16px));
+                max-height: calc(100% - 16px);
                 overflow-y: auto;
                 padding: 6px 0;
                 background: var(--surface);
@@ -249,11 +252,14 @@ export class AimOverlays extends LitElement {
         const el = this.renderRoot.querySelector<HTMLElement>('.menu');
         const m = this.ui.menu;
         if (!el || !m) return;
-        const r = el.getBoundingClientRect();
-        const x = Math.max(8, Math.min(m.x, innerWidth - r.width - 8));
-        const y = Math.max(8, Math.min(m.y, innerHeight - r.height - 8));
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
+        // The pointer and the rects are window pixels, `left`/`top` the zoomed
+        // page's own (state/scale.ts); the scrim is the window in both.
+        const scrim = this.renderRoot.querySelector<HTMLElement>('.menu-scrim');
+        const bounds = scrim?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+        const k = scrim ? cssPerWindowPx(scrim) : 1;
+        const p = placeInside(m, el.getBoundingClientRect(), bounds, k);
+        el.style.left = `${p.left}px`;
+        el.style.top = `${p.top}px`;
         if (document.activeElement !== el && !el.contains(document.activeElement)) {
             el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
         }

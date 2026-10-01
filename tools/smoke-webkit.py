@@ -591,6 +591,33 @@ SCREENS += [
     ]),
 ]
 
+# The interface scale (state/scale.ts: `zoom` on <html>), each step at a
+# desktop and a phone width, set the way the Appearance row keeps it: in
+# localStorage before the page's scripts run. The user, 2026-10-01: "when
+# selecting 125% interface ui, the input bar is not visible" -- the shell was
+# 100dvh tall, which Chromium zooms with the page. Everything is measured in
+# window pixels (rects, innerHeight), which is what the zoom draws to.
+COMPOSER = f"{CHAT}.querySelector('aim-composer')"
+CORNER_MENU = (f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', "
+               "{bubbles: true, composed: true, clientX: innerWidth - 20, clientY: innerHeight - 10}))")
+for _scale in (75, 100, 125, 150):
+    for _layout, _w in (('wide', 1100), ('phone', 380)):
+        SCREENS.append((f'scale {_scale} {_layout}', _w, 720, [
+            ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
+            ('the shell is the window, no taller and no wider', f"(() => {{ const r = document.querySelector('aim-app-shell').getBoundingClientRect(); return Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.bottom - innerHeight) < 1 && Math.abs(r.right - innerWidth) < 1; }})()"),
+            # The menu is only reachable from the list, which a phone hides
+            # once a chat is open: so the menu first, then the chat.
+            *([] if _layout == 'phone' else [
+                CORNER_MENU,
+                ('a menu opened in the corner stays inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+                "anotherim.store.ui.closeMenu()",
+            ]),
+            OPEN_PAVEL,
+            ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
+            ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+            ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),
+        ], '', _scale))
+
 failures = 0
 
 def check(name, ok, detail=''):
@@ -600,7 +627,7 @@ def check(name, ok, detail=''):
         failures += 1
 
 
-def run_screen(name, width, height, steps, query=''):
+def run_screen(name, width, height, steps, query='', scale=None):
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
@@ -608,6 +635,10 @@ def run_screen(name, width, height, steps, query=''):
     if lang:
         view.get_user_content_manager().add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+    if scale:
+        view.get_user_content_manager().add_script(WebKit2.UserScript(
+            f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()

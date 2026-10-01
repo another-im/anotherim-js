@@ -162,7 +162,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve web-smoke webkit-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve web-smoke webkit-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -351,6 +351,10 @@ web-smoke: web
 ## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build
 	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(UIDIST)
+
+## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=...; not in the build image)
+scale-smoke: build
+	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(UIDIST)
 
 ## web-clean: drop dist/web
 web-clean:

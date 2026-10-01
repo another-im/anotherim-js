@@ -26,13 +26,16 @@ export class AimAddAccount extends LitElement {
                 inset: 0;
                 display: grid;
                 place-items: center;
+                padding: var(--gutter);
+                box-sizing: border-box;
                 background: var(--scrim);
                 z-index: var(--z-account);
             }
 
+            /* Of the window inside the gutter, not 100vw/vh (state/scale.ts). */
             .sheet {
-                width: min(420px, calc(100vw - 2 * var(--gutter)));
-                max-height: calc(100vh - 2 * var(--gutter));
+                width: min(420px, 100%);
+                max-height: 100%;
                 overflow-y: auto;
                 padding: var(--gutter);
                 box-sizing: border-box;
