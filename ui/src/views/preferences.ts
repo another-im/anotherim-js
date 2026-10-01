@@ -7,6 +7,7 @@ import {
     AUTOFETCH_FOREIGN,
     AUTOFETCH_MAX,
     FILE_TRANSFER_P2P,
+    KEEP_DECRYPTED,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
     LOG_LEVEL,
@@ -522,8 +523,25 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /** MEDIA.md §0.2: how received encrypted media is kept, in Tacky's store and the browser's cache. */
+    #keepDecrypted(p: Preferences) {
+        return toggleRow({
+            title: t('Keep attachments decrypted on disk'),
+            subtitle: t(
+                'Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.',
+            ),
+            checked: p.get(KEEP_DECRYPTED) === '1',
+            cls: 'keep-attachments-decrypted',
+            onChange: (on) => p.set(KEEP_DECRYPTED, on ? '1' : '0'),
+        });
+    }
+
     #privacy(p: Preferences) {
-        return card({ title: t('Privacy'), cls: 'privacy' }, [this.#strangers(p), this.#blocked()]);
+        return card({ title: t('Privacy'), cls: 'privacy' }, [
+            this.#strangers(p),
+            this.#keepDecrypted(p),
+            this.#blocked(),
+        ]);
     }
 
     /*

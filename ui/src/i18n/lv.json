@@ -399,6 +399,7 @@
         "one": "Pāriet pie jaunākās ziņas, {n} jauna",
         "other": "Pāriet pie jaunākās ziņas, {n} jaunas"
     },
+    "Keep attachments decrypted on disk": "Glabāt pielikumus diskā atšifrētus",
     "Keep copies of sent files up to": "Glabāt nosūtīto failu kopijas līdz",
     "Keep running in the background": "Turpināt darboties fonā",
     "Kept in this browser.": "Glabājas šajā pārlūkprogrammā.",
@@ -557,6 +558,7 @@
     "Off": "Izslēgts",
     "Off: files are fetched automatically only from your own server.": "Izslēgts: faili tiek lejupielādēti automātiski tikai no jūsu servera.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Izslēgts: ziņas no cilvēkiem, kas nav jūsu kontakti, netiek piegādātas. Viņi joprojām var nosūtīt jums kontakta pieprasījumu.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Izslēgts: saņemtie šifrētie multivides faili paliek šifrēti tur, kur tie glabājas, un tiek atšifrēti tikai rādīšanas laikā. Ieslēgts: tie tiek atšifrēti vienreiz lejupielādes brīdī, tāpēc atveras ātrāk, bet diskā ir nolasāmi.",
     "Offer expired": "Piedāvājums beidzies",
     "Offline": "Bezsaistē",
     "On": "Ieslēgts",

@@ -400,6 +400,7 @@
         "many": "Pereiti į naujausią žinutę, {n} naujos",
         "other": "Pereiti į naujausią žinutę, {n} naujų"
     },
+    "Keep attachments decrypted on disk": "Laikyti priedus diske iššifruotus",
     "Keep copies of sent files up to": "Laikyti išsiųstų failų kopijas iki",
     "Keep running in the background": "Toliau veikti fone",
     "Kept in this browser.": "Saugoma šioje naršyklėje.",
@@ -558,6 +559,7 @@
     "Off": "Išjungta",
     "Off: files are fetched automatically only from your own server.": "Išjungta: failai automatiškai atsisiunčiami tik iš jūsų serverio.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Išjungta: žinutės iš žmonių, kurie nėra jūsų kontaktai, nepristatomos. Jie vis tiek gali atsiųsti jums kontakto užklausą.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Išjungta: gauta šifruota medija lieka šifruota ten, kur saugoma, ir iššifruojama tik rodant. Įjungta: ji iššifruojama vieną kartą atsisiunčiant, todėl atsidaro greičiau, bet diske ją galima perskaityti.",
     "Offer expired": "Pasiūlymas nebegalioja",
     "Offline": "Neprisijungta",
     "On": "Įjungta",

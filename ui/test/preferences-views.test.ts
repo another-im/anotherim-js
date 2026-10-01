@@ -73,22 +73,32 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('chat_avatars')).toBe('0');
         expect(avatars().getAttribute('aria-checked')).toBe('false');
 
-        // MEDIA.md §5.3 and §5.4: the two switches, each at its default.
-        // There is no decrypt-on-the-fly switch: encrypted files are always
-        // kept encrypted and decrypted only when shown ("go simple").
+        // MEDIA.md §0.2, §5.3 and §5.4: the three switches, each at its
+        // default -- keeping attachments decrypted is off, in the Privacy card.
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
-        expect(root.textContent).not.toContain('Decrypt files only while shown');
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
+        const keep = () => root.querySelector<HTMLButtonElement>('.privacy .keep-attachments-decrypted')!;
+        expect(keep().getAttribute('role')).toBe('switch');
+        expect(keep().getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('.privacy')!.textContent).toContain('Keep attachments decrypted on disk');
         sw('autofetch-foreign').click();
         sw('messages-from-strangers').click();
+        keep().click();
         await wait(20);
         await el.updateComplete;
         expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+        expect(keep().getAttribute('aria-checked')).toBe('true');
+        keep().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
+        expect(keep().getAttribute('aria-checked')).toBe('false');
 
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
         level.value = 'debug';

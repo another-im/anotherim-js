@@ -398,6 +398,7 @@
         "one": "Siirry uusimpaan viestiin, {n} uusi",
         "other": "Siirry uusimpaan viestiin, {n} uutta"
     },
+    "Keep attachments decrypted on disk": "Säilytä liitteet levyllä salaamattomina",
     "Keep copies of sent files up to": "Säilytä lähetettyjen tiedostojen kopioita enintään",
     "Keep running in the background": "Jatka toimintaa taustalla",
     "Kept in this browser.": "Säilytetään tässä selaimessa.",
@@ -556,6 +557,7 @@
     "Off": "Pois",
     "Off: files are fetched automatically only from your own server.": "Pois: tiedostot haetaan automaattisesti vain omalta palvelimeltasi.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Pois: viestejä ihmisiltä, jotka eivät ole yhteystietojasi, ei toimiteta. He voivat silti lähettää sinulle yhteystietopyynnön.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Pois: vastaanotettu salattu media pysyy salattuna tallennuspaikassaan, ja sen salaus puretaan vain näytettäessä. Päällä: salaus puretaan kerran latauksen yhteydessä, joten se avautuu nopeammin mutta on luettavissa levyltä.",
     "Offer expired": "Tarjous vanheni",
     "Offline": "Offline",
     "On": "Päällä",

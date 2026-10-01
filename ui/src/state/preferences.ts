@@ -21,6 +21,13 @@ export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
  */
 export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
 /**
+ * MEDIA.md §0.2: `1` keeps an encrypted file decrypted on disk -- in Tacky's
+ * store, and here in the browser's cache -- once it is downloaded; `0` (the
+ * default) keeps it as ciphertext and decrypts it in memory on every use.
+ * Read by `attachments.ts` too.
+ */
+export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
+/**
  * JINGLE-FT.md §0.7: `""` (unset) and `1` send a file in a private chat
  * straight to the contact's device when one of theirs can take it; `0`
  * uploads everything. Tacky decides per send; the page only shows the switch.
@@ -46,6 +53,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_MAX]: '5242880',
     [AUTOFETCH_FOREIGN]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
+    [KEEP_DECRYPTED]: '0',
     [FILE_TRANSFER_P2P]: '',
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',

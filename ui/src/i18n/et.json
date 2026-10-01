@@ -398,6 +398,7 @@
         "one": "Hüppa viimase sõnumi juurde, {n} uus",
         "other": "Hüppa viimase sõnumi juurde, {n} uut"
     },
+    "Keep attachments decrypted on disk": "Hoia manuseid kettal dekrüpteerituna",
     "Keep copies of sent files up to": "Hoia saadetud failide koopiaid kuni",
     "Keep running in the background": "Jätka töötamist taustal",
     "Kept in this browser.": "Hoitakse selles brauseris.",
@@ -556,6 +557,7 @@
     "Off": "Väljas",
     "Off: files are fetched automatically only from your own server.": "Väljas: faile laaditakse automaatselt ainult sinu enda serverist.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Väljas: sõnumeid inimestelt, kes pole sinu kontaktid, ei toimetata kohale. Nad saavad siiski saata sulle kontaktikutse.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Väljas: vastuvõetud krüpteeritud meedia jääb oma salvestuskohas krüpteerituks ja dekrüpteeritakse ainult näitamise ajaks. Sees: see dekrüpteeritakse allalaadimisel üks kord, nii et see avaneb kiiremini, kuid on kettal loetav.",
     "Offer expired": "Pakkumine aegus",
     "Offline": "Võrguühenduseta",
     "On": "Sees",

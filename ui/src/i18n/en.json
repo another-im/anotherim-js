@@ -401,6 +401,7 @@
     "one": "Jump to the latest message, {n} new",
     "other": "Jump to the latest message, {n} new"
   },
+  "Keep attachments decrypted on disk": "",
   "Keep copies of sent files up to": "",
   "Keep running in the background": "",
   "Kept in this browser.": "",
@@ -559,6 +560,7 @@
   "Off": "",
   "Off: files are fetched automatically only from your own server.": "",
   "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "",
+  "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "",
   "Offer expired": "",
   "Offline": "",
   "On": "",

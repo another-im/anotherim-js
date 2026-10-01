@@ -688,29 +688,57 @@ describe('fetching an attachment', () => {
             expect(store.has('anotherim-attachments-plain')).toBe(false);
         });
 
-        it('never writes or reads a plaintext cache, whatever the old setting says', async () => {
+        it('keeps the plaintext too once keep_attachments_decrypted is on, reads it first, and drops it all when it goes off', async () => {
             const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
             answer = (x) => x.finish(200, enc.bytes);
             const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
-            const off = (a: Attachments) => a.applySetting('attachment_decrypt_on_the_fly', '0');
-            expect((await fetched(off, url, { mime: 'image/png' })).state).toBe('done');
+            const on = (a: Attachments) => a.applySetting('keep_attachments_decrypted', '1');
+            expect((await fetched(on, url, { mime: 'image/png' })).state).toBe('done');
+            expect(await text('anotherim-attachments-plain', 'https://dl.example/GET/pic.png')).toBe('a secret picture');
+            // A second instance with the choice on answers from the plaintext, no request.
+            calls.length = 0;
             const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
-            off(attachments);
+            on(attachments);
+            (await open('anotherim-attachments')).map.delete('https://dl.example/GET/pic.png');
             expect(await blobs.get(await attachments.full(url, 'image/png'))!.text()).toBe('a secret picture');
-            expect(await attachments.bytes(url)).toEqual(new TextEncoder().encode('a secret picture'));
+            expect(calls).toEqual([]);
+            // Off: the plaintext goes.
+            attachments.applySetting('keep_attachments_decrypted', '0');
+            await new Promise((r) => setTimeout(r, 5));
             expect(store.has('anotherim-attachments-plain')).toBe(false);
-            // A plaintext left behind by an earlier version is not consulted.
+            // And the plaintext is not consulted while off, even if something left one behind.
+            (await open('anotherim-attachments')).map.set('https://dl.example/GET/pic.png', enc.bytes.slice(0));
             (await open('anotherim-attachments-plain')).map.set('https://dl.example/GET/pic.png', new TextEncoder().encode('stale').buffer as ArrayBuffer);
             expect(await blobs.get(await attachments.full(url, 'image/png'))!.text()).toBe('a secret picture');
         });
 
-        it('deletes the plaintext cache an earlier version kept when it reads the policy', async () => {
+        it('never writes a plaintext cache while off, whatever the old setting says', async () => {
+            const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+            answer = (x) => x.finish(200, enc.bytes);
+            const url = aesgcmUrl('https://dl.example/GET/pic.png', enc);
+            const old = (a: Attachments) => a.applySetting('attachment_decrypt_on_the_fly', '0');
+            expect((await fetched(old, url, { mime: 'image/png' })).state).toBe('done');
+            const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+            old(attachments);
+            expect(attachments.keepDecrypted).toBe(false);
+            expect(await attachments.bytes(url)).toEqual(new TextEncoder().encode('a secret picture'));
+            expect(store.has('anotherim-attachments-plain')).toBe(false);
+        });
+
+        it('reads the setting with the policy, off unless 1, and deletes the plaintext cache when off', async () => {
             (await open('anotherim-attachments-plain')).map.set('https://dl.example/GET/pic.png', new TextEncoder().encode('old plaintext').buffer as ArrayBuffer);
             (await open('anotherim-attachments')).map.set('https://dl.example/GET/pic.png', new TextEncoder().encode('ciphertext').buffer as ArrayBuffer);
             const transport = new StubTransport();
-            transport.settings['attachment_decrypt_on_the_fly'] = '0';
+            transport.settings['keep_attachments_decrypted'] = '1';
             const attachments = new Attachments(await apiOn(transport), () => {});
             await attachments.loadPolicy();
+            expect(attachments.keepDecrypted).toBe(true);
+            expect(store.has('anotherim-attachments-plain')).toBe(true);
+            transport.settings['keep_attachments_decrypted'] = '';
+            transport.settings['attachment_decrypt_on_the_fly'] = '0';
+            const fresh = new Attachments(await apiOn(transport), () => {});
+            await fresh.loadPolicy();
+            expect(fresh.keepDecrypted).toBe(false);
             expect(store.has('anotherim-attachments-plain')).toBe(false);
             expect(store.get('anotherim-attachments')?.map.has('https://dl.example/GET/pic.png')).toBe(true);
         });

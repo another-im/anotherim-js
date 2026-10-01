@@ -69,7 +69,7 @@ export type Attachment = {
     downloaded?: boolean;
     /** A note's length, in milliseconds. */
     duration?: number;
-    /** Whether the file is on disk as ciphertext: every OMEMO (XEP-0454 aesgcm://) download and direct JET file is kept so, under its own key, and decrypted in memory only when `file read` (or export, plain_copy) asks for it; `localpath` is then ''. A plain download is plaintext with its path. There is no setting for it ("go simple", 2026-10-01). */
+    /** Whether the file is on disk as ciphertext: by default every OMEMO (XEP-0454 aesgcm://) download and direct JET file is kept so, under its own key, and decrypted in memory only when `file read` (or export, plain_copy) asks for it; `localpath` is then ''. With the installation setting `keep_attachments_decrypted` at 1 they are decrypted once when they land and are plaintext with their path, and turning it on or off decrypts or seals the files already on disk. A plain download is plaintext with its path either way. */
     encrypted?: boolean;
     /** What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, and whether it is on disk at all. Thumbnails are the host's own, decoded from the bytes `file read` hands it. */
     hash?: string;
@@ -370,7 +370,7 @@ export type Draft = {
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type FileDescribeReply = {
     downloaded?: boolean;
-    /** Whether the file is on disk as ciphertext: every OMEMO (XEP-0454 aesgcm://) download and direct JET file is kept so, under its own key, and decrypted in memory only when `file read` (or export, plain_copy) asks for it; `localpath` is then ''. A plain download is plaintext with its path. There is no setting for it ("go simple", 2026-10-01). */
+    /** Whether the file is on disk as ciphertext: by default every OMEMO (XEP-0454 aesgcm://) download and direct JET file is kept so, under its own key, and decrypted in memory only when `file read` (or export, plain_copy) asks for it; `localpath` is then ''. With the installation setting `keep_attachments_decrypted` at 1 they are decrypted once when they land and are plaintext with their path, and turning it on or off decrypts or seals the files already on disk. A plain download is plaintext with its path either way. */
     encrypted?: boolean;
     hash?: string;
     localpath?: string;
@@ -4058,7 +4058,7 @@ export type FileUpdateEvent = {
     /** The account the event is about. */
     acc: Jid;
     direction?: string;
-    /** Whether the file landed as ciphertext at rest (an OMEMO download or JET file, `Attachment.encrypted`); `localpath` is then ''. */
+    /** Whether the file landed as ciphertext at rest (an OMEMO download or JET file while `keep_attachments_decrypted` is off, `Attachment.encrypted`); `localpath` is then ''. */
     encrypted?: boolean;
     /** Why a `failed` transfer failed, '' otherwise. For an upload whose slot the service refused, the texts of `file slot`'s notes (`slot refused: ...`); `hash mismatch` for a download whose bytes do not hash to what its share advertised; `decrypt: ...` for an OMEMO file whose tag fails; for a direct transfer `checksum mismatch`, `more bytes than announced` or `unconfirmed` (the receiver never confirmed a file we sent). A direct file whose sender gave no hash Tacky computes (none at all, or only in functions Tacky lacks) is not a failure: it ends `done` with `verified` false. */
     error?: string;

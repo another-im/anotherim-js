@@ -400,6 +400,7 @@
         "many": "К последнему сообщению, {n} новых",
         "other": "К последнему сообщению, {n} нового"
     },
+    "Keep attachments decrypted on disk": "Хранить вложения на диске расшифрованными",
     "Keep copies of sent files up to": "Хранить копии отправленных файлов до",
     "Keep running in the background": "Продолжать работу в фоне",
     "Kept in this browser.": "Хранится в этом браузере.",
@@ -558,6 +559,7 @@
     "Off": "Выключено",
     "Off: files are fetched automatically only from your own server.": "Выключено: файлы загружаются автоматически только с вашего сервера.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Выключено: сообщения от людей не из ваших контактов не доставляются. Они всё ещё могут отправить вам запрос на добавление в контакты.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Выключено: полученные зашифрованные медиафайлы остаются зашифрованными там, где хранятся, и расшифровываются только при показе. Включено: они расшифровываются один раз при загрузке, поэтому открываются быстрее, но читаемы на диске.",
     "Offer expired": "Предложение истекло",
     "Offline": "Не в сети",
     "On": "Включено",

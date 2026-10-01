@@ -400,6 +400,7 @@
         "many": "До останнього повідомлення, {n} нових",
         "other": "До останнього повідомлення, {n} нового"
     },
+    "Keep attachments decrypted on disk": "Зберігати вкладення на диску розшифрованими",
     "Keep copies of sent files up to": "Зберігати копії надісланих файлів до",
     "Keep running in the background": "Продовжувати роботу у фоні",
     "Kept in this browser.": "Зберігається в цьому браузері.",
@@ -558,6 +559,7 @@
     "Off": "Вимкнено",
     "Off: files are fetched automatically only from your own server.": "Вимкнено: файли завантажуються автоматично лише з вашого сервера.",
     "Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.": "Вимкнено: повідомлення від людей, яких немає у ваших контактах, не доставляються. Вони все ще можуть надіслати вам запит на контакт.",
+    "Off: received encrypted media stays encrypted where it is stored and is decrypted only while shown. On: it is decrypted once when downloaded, so it opens faster but is readable on disk.": "Вимкнено: отримані зашифровані медіафайли залишаються зашифрованими там, де зберігаються, і розшифровуються лише під час показу. Увімкнено: вони розшифровуються один раз під час завантаження, тому відкриваються швидше, але їх можна прочитати на диску.",
     "Offer expired": "Пропозиція вичерпана",
     "Offline": "Офлайн",
     "On": "Увімкнено",

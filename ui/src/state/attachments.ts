@@ -19,16 +19,25 @@ const AUTOFETCH_MAX_DEFAULT = 5_242_880;
  * fetch the reader asked for goes anywhere.
  */
 const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
+/**
+ * MEDIA.md §0.2, the browser's reading: `1` keeps the *decrypted* bytes of
+ * an `aesgcm://` share too, in a cache of their own; anything else -- `""`,
+ * unset, is the default -- keeps only the ciphertext between visits and
+ * decrypts it on every use. Tacky reads the same key for its own store;
+ * `state/preferences.ts` shows the switch.
+ */
+const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 
 /** Where the ciphertext lives between visits, when the browser allows one. */
 const CACHE = 'anotherim-attachments';
 /**
- * Where the plaintext of an encrypted share was kept while a reader could
- * turn decrypt-on-the-fly off. That switch is gone (MEDIA.md §0.2, "go
- * simple", 2026-10-01): only ciphertext is cached now, and what an earlier
- * version left here is deleted when the policy is first read.
+ * Where the plaintext of an encrypted share lives when, and only when, the
+ * reader turned `keep_attachments_decrypted` on. A cache of its own, so
+ * turning it off is one `caches.delete` and nothing has to tell a
+ * ciphertext entry from a plaintext one. What an earlier version left here
+ * goes the same way when the policy is read with the switch off.
  */
-const LEGACY_PLAIN_CACHE = 'anotherim-attachments-plain';
+const PLAIN_CACHE = 'anotherim-attachments-plain';
 
 /** Only these are fetched, as `is_remote_attachment_url` has it. */
 function fetchable(url: string): boolean {
@@ -114,8 +123,9 @@ function loggable(url: string): string {
  * would leave OMEMO media in plaintext in the browser profile beside a store
  * that may be encrypted, which is the trade `file.tcl` refuses too ("never
  * decrypted to plaintext at rest"). The key and IV live only in the message
- * row, which is inside that store. There is no switch for it (MEDIA.md
- * §0.2): the plaintext is never written to the browser's storage.
+ * row, which is inside that store. The one exception is the reader's own
+ * choice (`keep_attachments_decrypted` set to `1`, MEDIA.md §0.2): then the
+ * plaintext is kept too, in a cache of its own, and read first.
  *
  * Object URLs hold plaintext, and only in memory. `release` drops them.
  */
@@ -129,6 +139,7 @@ export class Attachments {
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
+    #keepDecrypted = false;
     #ownDomain: () => string = () => '';
     #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
     /** Automatic fetches waiting on an asynchronous contact test. */
@@ -149,15 +160,18 @@ export class Attachments {
      * policy the backend would have applied.
      */
     async loadPolicy(): Promise<void> {
-        const [mode, max, foreign] = await Promise.all([
+        const [mode, max, foreign, keep] = await Promise.all([
             this.#api.settingGet(AUTOFETCH).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_MAX).catch(() => ''),
             this.#api.settingGet(AUTOFETCH_FOREIGN).catch(() => ''),
-            this.#dropLegacyPlain(),
+            this.#api.settingGet(KEEP_DECRYPTED).catch(() => ''),
         ]);
         this.applySetting(AUTOFETCH, mode);
         this.applySetting(AUTOFETCH_MAX, max);
         this.applySetting(AUTOFETCH_FOREIGN, foreign);
+        this.applySetting(KEEP_DECRYPTED, keep);
+        // Off: a plaintext cache left by an earlier spell (or version) goes.
+        if (!this.#keepDecrypted) await this.#dropPlain();
     }
 
     /**
@@ -175,7 +189,16 @@ export class Attachments {
             this.#maxBytes = value !== '' && Number.isFinite(n) && n >= 0 ? n : AUTOFETCH_MAX_DEFAULT;
         } else if (key === AUTOFETCH_FOREIGN) {
             this.#foreign = value === '1';
+        } else if (key === KEEP_DECRYPTED) {
+            const on = value === '1';
+            if (!on && this.#keepDecrypted) void this.#dropPlain();
+            this.#keepDecrypted = on;
         }
+    }
+
+    /** Whether the plaintext of an encrypted share is kept too (`keep_attachments_decrypted`). */
+    get keepDecrypted(): boolean {
+        return this.#keepDecrypted;
     }
 
     /** The account's domain, for the own-server rule; the store knows whose page this is. */
@@ -329,12 +352,18 @@ export class Attachments {
         }
         const secret = parseAesgcmUrl(url);
         const httpUrl = secret?.url ?? url;
+        if (secret) {
+            const kept = await this.#cachedPlain(httpUrl);
+            if (kept) return kept;
+        }
         let bytes = await this.#cached(httpUrl);
         if (!bytes) {
             bytes = await httpGet(httpUrl, { acc: this.#account() || undefined });
             await this.#store(httpUrl, bytes);
         }
-        return secret ? await decryptMedia(bytes, secret) : bytes;
+        const plain = secret ? await decryptMedia(bytes, secret) : bytes;
+        if (secret) await this.#keep(httpUrl, plain);
+        return plain;
     }
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
@@ -357,6 +386,7 @@ export class Attachments {
         if (typeof caches === 'undefined') return;
         try {
             await (await caches.open(CACHE)).delete(httpUrl);
+            await (await caches.open(PLAIN_CACHE)).delete(httpUrl);
         } catch {
             // No storage to delete from; nothing was kept.
         }
@@ -393,12 +423,16 @@ export class Attachments {
         this.#aborts.set(url, abort);
         try {
             let bytes = await this.#cached(httpUrl);
-            trace('media', bytes ? 'fetch: cache hit' : 'fetch: cache miss', {
+            // The plaintext kept by the reader's choice stands in for both
+            // the ciphertext and the decryption.
+            const kept = secret && !bytes ? await this.#cachedPlain(httpUrl) : null;
+            trace('media', bytes || kept ? 'fetch: cache hit' : 'fetch: cache miss', {
                 url: httpUrl,
                 encrypted: secret !== null,
-                bytes: bytes?.byteLength,
+                bytes: (bytes ?? kept)?.byteLength,
+                plain: kept !== null,
             });
-            if (!bytes) {
+            if (!bytes && !kept) {
                 bytes = await httpGet(httpUrl, {
                     signal: abort.signal,
                     // Whose fetch this is: the account's certificate answers,
@@ -426,8 +460,11 @@ export class Attachments {
                 trace('media', 'fetch: got bytes', { url: httpUrl, bytes: bytes.byteLength });
                 await this.#store(httpUrl, bytes);
             }
-            const plain = secret ? await decryptMedia(bytes, secret) : bytes;
-            if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
+            const plain = kept ?? (secret ? await decryptMedia(bytes!, secret) : bytes!);
+            if (secret && !kept) {
+                trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
+                await this.#keep(httpUrl, plain);
+            }
             const blob = new Blob([plain], { type: safeBlobType(mime) });
             /*
              * A row holds the scaled copy, not the picture. CSS scales after
@@ -531,11 +568,21 @@ export class Attachments {
         }
     }
 
-    /** The plaintext an earlier version could keep: gone, all of it, at once. */
-    async #dropLegacyPlain(): Promise<void> {
+    /** The kept plaintext of an encrypted share, only while keep-decrypted is on. */
+    async #cachedPlain(url: string): Promise<ArrayBuffer | null> {
+        return this.#keepDecrypted ? this.#cached(url, PLAIN_CACHE) : null;
+    }
+
+    /** Keep the plaintext of an encrypted share, only while keep-decrypted is on. */
+    async #keep(url: string, plain: ArrayBuffer): Promise<void> {
+        if (this.#keepDecrypted) await this.#store(url, plain, PLAIN_CACHE);
+    }
+
+    /** Keep-decrypted turned off: what was kept goes, all of it, at once. */
+    async #dropPlain(): Promise<void> {
         if (typeof caches === 'undefined') return;
         try {
-            await caches.delete(LEGACY_PLAIN_CACHE);
+            await caches.delete(PLAIN_CACHE);
         } catch {
             // Nothing there to drop.
         }
@@ -545,7 +592,7 @@ export class Attachments {
      * A `p2p:` file, from the backend's store rather than a host: one
      * `file read`, then the same blob, thumbnail and object URL a fetched
      * file gets. Not cached in the browser -- the backend is the cache, and
-     * keeps an encrypted one as ciphertext.
+     * keeps the file as `keep_attachments_decrypted` says.
      */
     async #read(url: string, mime: string): Promise<void> {
         try {
