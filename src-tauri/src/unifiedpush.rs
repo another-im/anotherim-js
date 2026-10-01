@@ -183,8 +183,9 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         .as_deref()
         .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
         .map(|xml| summary_fields(&xml));
-    let (title, text) = notice(&body, &acc, summary.clone());
-    let jid = summary.map(|(s, _)| s).unwrap_or_default();
+    // Who and how many, never what was said (push_notice.rs).
+    let (title, text) = notice(&body.kind, &acc, summary.as_ref());
+    let jid = summary.map(|s| s.sender).unwrap_or_default();
     let key = format!("{acc}\u{1f}{jid}");
     let notices = app.state::<crate::notify::Notices>();
     let _ = crate::notify::show_for(&notices, key, &title, &text);

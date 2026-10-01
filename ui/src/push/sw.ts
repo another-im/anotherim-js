@@ -13,9 +13,9 @@
  * account, through the record the page keeps in IndexedDB; the envelope,
  * when there is one, is opened with that account's private key.
  */
-import { openEnvelope, summaryOf, type Summary } from './envelope.js';
-import { mutedNow, notice, type PushBody } from './notice.js';
-import { keystore, mutes, names, type PushRecord } from './keystore.js';
+import { pushNotice } from './handle.js';
+import type { PushBody } from './notice.js';
+import { keystore, mutes, names } from './keystore.js';
 import { resubscribe } from './resubscribe.js';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -112,13 +112,8 @@ async function onPush(event: PushEvent): Promise<void> {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (windows.some((w) => w.focused && w.visibilityState === 'visible')) return;
 
-    const summary = await open(body, rec);
-    // The roster name and the mute list the page mirrored (NOTIFY.md §2, push.md).
-    const acc = rec?.acc ?? '';
-    const sender = summary?.sender ?? '';
-    const name = acc && sender ? (await names.get(acc, sender).catch(() => undefined))?.name : undefined;
-    const mute = acc && sender ? await mutes.get(acc, sender).catch(() => undefined) : undefined;
-    const { title, options } = notice(body, rec, summary, { name, muted: mutedNow(mute?.until) });
+    // Who and how many, never what was said (`notice.ts`).
+    const { title, options } = await pushNotice(body, rec, { names, mutes });
     await self.registration.showNotification(title, options);
 }
 
@@ -133,15 +128,6 @@ self.addEventListener('pushsubscriptionchange', (event) => {
         }),
     );
 });
-
-async function open(body: PushBody, rec: PushRecord | undefined): Promise<Summary | null> {
-    if (!body.enc || !rec?.privateKey) return null;
-    try {
-        return summaryOf(await openEnvelope(body.enc, rec.privateKey));
-    } catch {
-        return null;
-    }
-}
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();

@@ -38,6 +38,9 @@ mod files;
 mod notify;
 #[cfg(feature = "desktop")]
 mod push_crypto;
+// A push's notice words, plain std (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod push_notice;
 #[cfg(feature = "desktop")]
 mod unifiedpush;
 #[cfg(feature = "desktop")]
