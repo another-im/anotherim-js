@@ -1,0 +1,317 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { drafts } from '../src/state/drafts.js';
+import { Store } from '../src/state/store.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/message-row.js';
+import '../src/views/sheet.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimComposer } from '../src/views/composer.js';
+import { deepActiveElement } from '../src/views/sheet.js';
+
+/*
+ * The keyboard stays up after a send (the user, on Android: "keyboard is
+ * closed when message sent"). A phone's keyboard follows the focus: it goes
+ * when the focused field blurs, is replaced, or when the focus moves to
+ * something that is not a field. So after a send -- by Enter, by a tap on
+ * Send, with a file in the tray -- the caret must be where it was, in the
+ * very same <textarea>, with the field cleared.
+ */
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+
+async function composer(init: Partial<AimComposer> = {}): Promise<AimComposer> {
+    const el = document.createElement('aim-composer') as AimComposer;
+    Object.assign(el, init);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+const area = (c: AimComposer) => c.shadowRoot!.querySelector('textarea')!;
+
+/** Words into the field as a keyboard puts them: the value, then `input`. */
+function type(c: AimComposer, text: string) {
+    const a = area(c);
+    a.value = text;
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+const enter = (el: Element) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, composed: true }));
+
+/**
+ * A tap on a button as Chromium (the Android WebView) delivers it:
+ * `pointerdown`, whose default action moves the focus to the button -- the
+ * step that closes a phone's keyboard, since it follows the focused field --
+ * then the compatibility `mousedown` (also a focus move, in an engine that
+ * still derives one) and the click. Cancelling either `*down` leaves the
+ * focus where it is and the click still comes; that is what the composer
+ * relies on. happy-dom moves no focus of its own, so the engine's default
+ * action is played here, and the events say whether they were cancelled.
+ */
+function tap(button: HTMLElement) {
+    const down = new PointerEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        pointerType: 'touch',
+        pointerId: 3,
+        button: 0,
+        isPrimary: true,
+    });
+    button.dispatchEvent(down);
+    if (!down.defaultPrevented) {
+        const md = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0 });
+        button.dispatchEvent(md);
+        if (!md.defaultPrevented) button.focus();
+    }
+    button.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 3, button: 0 }),
+    );
+    // detail 1: a pointer's click, not a keyboard's (the mic reads the difference).
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, detail: 1 }));
+    return down;
+}
+
+/** The composer's Send is a submit button; the click submits the form it is in. */
+function tapSend(c: AimComposer) {
+    const send = c.shadowRoot!.querySelector<HTMLButtonElement>('.send')!;
+    const down = tap(send);
+    return down;
+}
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+describe('the caret after a send', () => {
+    it('Enter sends and leaves the caret in the same field, emptied', async () => {
+        const el = await composer({ voice: true });
+        const a = area(el);
+        a.focus();
+        type(el, 'hello');
+        await el.updateComplete;
+        const sent: string[] = [];
+        el.addEventListener('compose', (e) => sent.push((e as CustomEvent<{ body: string }>).detail.body));
+        enter(a);
+        await el.updateComplete;
+        expect(sent).toEqual(['hello']);
+        expect(area(el)).toBe(a);
+        expect(a.value).toBe('');
+        // Nothing left to send, so the mic stands where Send stood -- and the field stayed.
+        expect(el.shadowRoot!.querySelector('.mic')).not.toBeNull();
+        expect(deepActiveElement()).toBe(a);
+        expect(el.typing).toBe(false);
+    });
+
+    it('a tap on Send keeps the caret in the field, though the button gives way to the mic', async () => {
+        const el = await composer({ voice: true });
+        const a = area(el);
+        a.focus();
+        type(el, 'hello');
+        await el.updateComplete;
+        const sent: string[] = [];
+        el.addEventListener('compose', (e) => sent.push((e as CustomEvent<{ body: string }>).detail.body));
+        const down = tapSend(el);
+        await el.updateComplete;
+        expect(sent).toEqual(['hello']);
+        // The tap did not move the focus: the composer cancelled the default action.
+        expect(down.defaultPrevented).toBe(true);
+        expect(area(el)).toBe(a);
+        expect(a.value).toBe('');
+        expect(el.shadowRoot!.querySelector('.send')).toBeNull();
+        expect(deepActiveElement()).toBe(a);
+    });
+
+    it('a tap on Send keeps the caret where there is no mic to take its place', async () => {
+        const el = await composer({ voice: false });
+        const a = area(el);
+        a.focus();
+        type(el, 'hello');
+        await el.updateComplete;
+        tapSend(el);
+        await el.updateComplete;
+        expect(a.value).toBe('');
+        expect(area(el)).toBe(a);
+        expect(deepActiveElement()).toBe(a);
+    });
+
+    it('a Send reached by the keyboard hands the caret back to the field', async () => {
+        const el = await composer();
+        const a = area(el);
+        a.focus();
+        type(el, 'hello');
+        await el.updateComplete;
+        const send = el.shadowRoot!.querySelector<HTMLButtonElement>('.send')!;
+        // Tab to the button, Space on it: the form submits with the button focused.
+        send.focus();
+        expect(deepActiveElement()).toBe(send);
+        el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        expect(a.value).toBe('');
+        expect(deepActiveElement()).toBe(a);
+    });
+
+    it('a tap on Send with nothing in the field and the keyboard down does not bring it up', async () => {
+        const el = await composer({
+            tray: [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }],
+        });
+        expect(deepActiveElement()).not.toBe(area(el));
+        const sent: string[] = [];
+        el.addEventListener('compose', (e) => sent.push((e as CustomEvent<{ body: string }>).detail.body));
+        tapSend(el);
+        await el.updateComplete;
+        expect(sent).toEqual(['']);
+        // The focus was not in the field and is not put there: a keyboard popping up uninvited.
+        expect(deepActiveElement()).not.toBe(area(el));
+    });
+
+    it('the paperclip, the padlock, the mic, the banner and the tray leave the caret in the field too', async () => {
+        const el = await composer({
+            voice: true,
+            lock: { on: true },
+            banner: { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' },
+            tray: [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }],
+        });
+        const a = area(el);
+        a.focus();
+        const root = el.shadowRoot!;
+        for (const sel of ['.attach', '.lock', '.banner .x', '.tile .x']) {
+            const down = tap(root.querySelector<HTMLElement>(sel)!);
+            expect(down.defaultPrevented, sel).toBe(true);
+            expect(deepActiveElement(), sel).toBe(a);
+        }
+        // The mic shows once the tray is gone (the owner answers `unattach`); its press is a recording, so pointerdown alone.
+        el.tray = [];
+        await el.updateComplete;
+        const mic = root.querySelector<HTMLElement>('.mic')!;
+        const down = new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 3, button: 0 });
+        mic.dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+        if (!down.defaultPrevented) mic.focus();
+        expect(deepActiveElement()).toBe(a);
+    });
+});
+
+/** The chat page on the mock, as the shell draws it. */
+async function page(jid = PAVEL) {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(jid);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+        view.transfers = s.transfers;
+        view.uploads = s.uploads;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.appendChild(view);
+    await view.updateComplete;
+    const composer = async () => {
+        await view.updateComplete;
+        const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        return c;
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+    };
+    return { store, view, composer, settle, done };
+}
+
+describe('the caret after a send, on the chat page', () => {
+    it('Enter and a tap on Send each leave the same field focused and empty, the message in the feed', async () => {
+        const { store, view, composer, settle, done } = await page();
+        const c = await composer();
+        const a = area(c);
+        a.focus();
+        type(c, 'first');
+        await settle();
+        enter(a);
+        await settle();
+        const c2 = await composer();
+        expect(c2).toBe(c);
+        expect(area(c2)).toBe(a);
+        expect(a.value).toBe('');
+        expect(drafts(store).get(ACC, PAVEL).text).toBe('');
+        expect(deepActiveElement()).toBe(a);
+        type(c, 'second');
+        await settle();
+        const down = tapSend(c);
+        await settle();
+        expect(down.defaultPrevented).toBe(true);
+        expect(area(await composer())).toBe(a);
+        expect(a.value).toBe('');
+        expect(deepActiveElement()).toBe(a);
+        const bodies = view.messages.filter((m) => m.is_outgoing).map((m) => (m.content as { body?: string }).body);
+        expect(bodies).toEqual(expect.arrayContaining(['first', 'second']));
+        await done();
+    });
+
+    it('a file sent from the tray by a tap on Send keeps the caret, with the tray and the field cleared', async () => {
+        const { store, composer, settle, done } = await page();
+        drafts(store).attach(ACC, PAVEL, [new File(['x'], 'x.txt', { type: 'text/plain' })]);
+        let c = await composer();
+        const a = area(c);
+        a.focus();
+        type(c, 'with a file');
+        await settle();
+        expect(c.shadowRoot!.querySelector('.tile')).not.toBeNull();
+        const down = tapSend(c);
+        await settle();
+        c = await composer();
+        expect(down.defaultPrevented).toBe(true);
+        expect(drafts(store).get(ACC, PAVEL)).toMatchObject({ text: '', tray: [] });
+        expect(c.shadowRoot!.querySelector('.tile')).toBeNull();
+        expect(area(c)).toBe(a);
+        expect(a.value).toBe('');
+        expect(deepActiveElement()).toBe(a);
+        await done();
+    });
+
+    it('a sheet over the chat gives the caret back on a desktop and leaves the keyboard down on a phone', async () => {
+        const { composer, settle, done } = await page();
+        const c = await composer();
+        const a = area(c);
+        const width = window.innerWidth;
+        try {
+            for (const [w, back] of [
+                [1100, true],
+                [480, false],
+            ] as const) {
+                (window as { innerWidth: number }).innerWidth = w;
+                a.focus();
+                expect(deepActiveElement()).toBe(a);
+                // The first-run delivery step, say, opening over the chat (state/delivery.ts).
+                const sheet = document.createElement('aim-sheet');
+                sheet.heading = 'Message delivery';
+                document.body.appendChild(sheet);
+                await sheet.updateComplete;
+                await settle();
+                expect(deepActiveElement()).toBe(sheet.shadowRoot!.querySelector('.card'));
+                sheet.remove();
+                await settle();
+                expect(deepActiveElement() === a, `${w}px`).toBe(back);
+                expect(area(c)).toBe(a);
+            }
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+        await done();
+    });
+});
