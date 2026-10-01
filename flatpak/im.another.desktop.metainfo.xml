@@ -37,14 +37,22 @@
   </developer>
 
   <releases>
-    <release version="0.2.1" date="2026-10-01">
+    <release version="0.2.2" date="2026-10-01">
       <description>
         <p>
-          Preferences keeps the app lock's PIN and the storage passphrase
-          together in one "Lock and encryption" card, with Privacy and
-          Backup as cards of their own. At 125% and 150% interface scale
-          the message bar stays on screen, and menus stay inside the
-          window at every scale.
+          Native calls on Android: a system call screen with Answer and
+          Decline, over the lock screen, and an ongoing-call notification.
+          The call view is a sheet like the other dialogs and can be
+          minimized to a strip above the chats. A media viewer for
+          pictures, video and sound; "View log" in Diagnostics; failed
+          uploads stay in the chat with Retry; a first-run check of whether
+          messages can reach this device. Received encrypted media stays
+          encrypted on disk unless "Keep attachments decrypted" is on.
+          Pictures from your own server, its gateways and your contacts in
+          group chats load automatically. PT Sans and PT Sans Narrow
+          throughout, 125% interface scale by default on Android, the
+          keyboard stays up after sending, and a chat with yourself loads
+          its whole history.
         </p>
       </description>
     </release>
