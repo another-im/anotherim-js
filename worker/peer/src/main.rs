@@ -50,6 +50,8 @@ fn main() {
                     resume.unwrap_or_default()
                 ),
                 PeerEvent::TokenIssued(token) => format!("token-issued {token}"),
+                // A finished XEP-0480 upgrade task and whether its hash held.
+                PeerEvent::Upgraded { task, ok } => format!("upgraded task={task} ok={ok}"),
                 PeerEvent::Authenticated => "authenticated".to_owned(),
                 PeerEvent::Ready { resumed } => format!("ready resumed={resumed}"),
                 PeerEvent::Stanza(el) => format!("stanza {}", String::from(&el)),

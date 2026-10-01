@@ -115,11 +115,13 @@ check(
 );
 check(
     'taco_store opens a transient store and runs the schema',
+    // At the schema version the store's code writes, whatever that is now
+    // (2 since the store's first migration), and never 0.
     evalTcl(`
         set s [taco_store %AUTO% -transient 1]
         set v [[$s db] onecolumn {PRAGMA user_version}]
         $s destroy
-        set v
+        expr {$v > 0 && $v == $::tacky::storage::SCHEMA_VERSION}
     `) === 'ok 1',
     log.at(-1),
 );

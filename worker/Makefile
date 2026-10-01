@@ -14,6 +14,9 @@ NODE     ?= node
 # default in 22; 20 (Debian stable's) has it behind a flag, since 20.10.
 NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.split(".")[0] < 22 ? "--experimental-websocket" : "")')
 PYTHON   ?= python3
+# The host cargo that builds the connection test's fake peer (and the wasm
+# cargo's fallback, WASM_CARGO below).
+CARGO    ?= cargo
 PORT     ?= 8099
 
 # libtacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live

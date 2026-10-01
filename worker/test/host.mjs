@@ -188,6 +188,31 @@ check('two frames in one post are both delivered', five !== null && six !== null
  * the whole client down, and the next extension to be stubbed or to fail its
  * init will do it the same way.
  */
+/*
+ * The page's HTTP, as a worker has it and node does not. Before it dials, the
+ * browser driver looks the domain's WebSocket endpoint up in its XEP-0156
+ * host-meta through XMLHttpRequest (emscripten_async_wget2_data), and falls
+ * back to the conventional URL when there is no answer. example.test does not
+ * resolve, so this one fails every request the way a worker's would -- after
+ * the call returns, status 0 -- and keeps the URLs it was asked for.
+ */
+const fetched = [];
+globalThis.XMLHttpRequest = class {
+    status = 0;
+    statusText = '';
+    response = null;
+    open(method, url) {
+        fetched.push(`${method} ${url}`);
+    }
+    setRequestHeader() {}
+    send() {
+        setTimeout(() => this.onerror?.({}), 0);
+    }
+    abort() {
+        this.onabort?.({});
+    }
+};
+
 send(['account', 'add', { acc: 'user@example.test', password: 'secret', enabled: '1' }, 10]);
 await until((f) => f[0] === 'result' && f[1] === 10);
 // A notify, not a request: `account.enable` answers no token, which is what
@@ -213,6 +238,8 @@ const dialing = await until((f) => f[0] === 'event' && f[1] === 'conn', 20_000);
 check('a client is built, and no module took it down on the way',
     !notes.some((n) => n.includes('tackyomemo')), notes.filter((n) => n.includes('tackyomemo')).join(' | '));
 check('and it reaches the transport and dials', dialing !== null, JSON.stringify(dialing));
+check('having asked the domain\'s host-meta for its endpoint first',
+    fetched.includes('GET https://example.test/.well-known/host-meta'), fetched.join(' | '));
 
 /* A clean stop: the loop leaves `vwait`, having destroyed the backend. */
 globalThis.tackyStopRequested = true;
