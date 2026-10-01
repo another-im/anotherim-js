@@ -10,6 +10,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
@@ -28,6 +29,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
@@ -43,6 +45,24 @@ class MainActivity : TauriActivity() {
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
+  /** The native call surface (docs/android-calls.md): the coordinator, the notifications, the call's audio. */
+  private val calls by lazy { CallsShell.get(this) }
+  /** A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen). */
+  private var pendingCallOpen: String = ""
+  /** What to do once the microphone (and camera) permission dialog has been answered. */
+  private var afterCallPermissions: ((Boolean) -> Unit)? = null
+  private val askCallPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+    val then = afterCallPermissions
+    afterCallPermissions = null
+    then?.invoke(granted.values.all { it })
+  }
+  /** Shown over the lock screen only while a call is answered here; back to normal when none is left. */
+  private val callsChanged: () -> Unit = {
+    if (!calls.coordinator.hasCalls()) {
+      setShowWhenLocked(false)
+      setTurnScreenOn(false)
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -57,6 +77,11 @@ class MainActivity : TauriActivity() {
     Class.forName("org.webrtc.ContextUtils")
       .getMethod("initialize", android.content.Context::class.java)
       .invoke(null, applicationContext)
+    // The native call surface, before the backend starts: Rust hands its
+    // call events to NativeCalls from the first frame on (native_calls.rs),
+    // and they go to the coordinator CallsShell holds.
+    NativeCalls.attach()
+    calls.coordinator.addListener(callsChanged)
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
     takeIntent(intent)
@@ -119,12 +144,16 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     inFront = true
+    // In front, the page draws a ringing call itself; away, the native
+    // surface does (CallCoordinator.inFront).
+    calls.coordinator.inFront = true
     page("window.__anotherResumed && window.__anotherResumed(" + hasNetwork() + ")")
   }
 
   override fun onPause() {
     super.onPause()
     inFront = false
+    calls.coordinator.inFront = false
     page("window.__anotherPaused && window.__anotherPaused()")
   }
 
@@ -165,6 +194,7 @@ class MainActivity : TauriActivity() {
 
   override fun onDestroy() {
     super.onDestroy()
+    calls.coordinator.removeListener(callsChanged)
     if (watchingNetwork) {
       runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(networkWatch) }
       watchingNetwork = false
@@ -177,14 +207,64 @@ class MainActivity : TauriActivity() {
     takeIntent(intent)
   }
 
-  /** A notice's tap (ShellNotifications.ACTION_OPEN): the chat to open, to the page now or when it is up. */
+  /**
+   * What the activity was started or brought up for: a notice's tap
+   * (ShellNotifications.ACTION_OPEN: the chat to open, to the page now or
+   * when it is up), Answer on a ringing call (CallNotifier.ACTION_ANSWER),
+   * or the ongoing call's notification (ACTION_OPEN_CALL).
+   */
   private fun takeIntent(intent: Intent?) {
-    if (intent?.action != ShellNotifications.ACTION_OPEN) return
-    val what = JSONObject()
-      .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
-      .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
-    pendingActivation = what
-    page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
+    when (intent?.action) {
+      ShellNotifications.ACTION_OPEN -> {
+        val what = JSONObject()
+          .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
+          .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
+        pendingActivation = what
+        page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
+      }
+      CallNotifier.ACTION_ANSWER -> answerCall(intent)
+      CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "")
+    }
+  }
+
+  /**
+   * Answer from the notification or the lock-screen activity: the window
+   * shows over the lock screen for the call, the microphone (and the camera
+   * for a video call) is asked for where it was never granted, and the
+   * coordinator answers through the backend -- even when the permission was
+   * refused: the backend then says what it could not open, which is better
+   * than a caller who hears ringing for ever.
+   */
+  private fun answerCall(intent: Intent) {
+    val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return
+    val video = intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false)
+    setShowWhenLocked(true)
+    setTurnScreenOn(true)
+    ensureCallPermissions(video) { calls.coordinator.answer(key) }
+  }
+
+  /** RECORD_AUDIO, and CAMERA for video, asked for where missing; then `then(all granted)`. On the UI thread. */
+  private fun ensureCallPermissions(video: Boolean, then: (Boolean) -> Unit) {
+    val wanted = listOfNotNull(Manifest.permission.RECORD_AUDIO, if (video) Manifest.permission.CAMERA else null)
+      .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+    if (wanted.isEmpty()) {
+      then(true)
+      return
+    }
+    afterCallPermissions?.invoke(false)
+    afterCallPermissions = then
+    askCallPermissions.launch(wanted.toTypedArray())
+  }
+
+  /** The call answered here is to be shown: to the page now (`__anotherCallOpen`), or when it is up (takeCallOpen). */
+  fun openCall(sid: String) {
+    pendingCallOpen = sid
+    page("window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + ")")
+  }
+
+  /** Where the call's sound goes (CallAudio), to the page. */
+  fun audioRoute(route: String) {
+    page("window.__anotherCallAudioRoute && window.__anotherCallAudioRoute(" + JSONObject.quote(route) + ")")
   }
 
   /** Run a statement in the page, on its thread; nothing when there is no page yet. */
@@ -269,6 +349,50 @@ class MainActivity : TauriActivity() {
     fun pushUnregister() {
       runOnUiThread { UnifiedPush.unregister(this@MainActivity) }
     }
+
+    // -- calls (state/native-calls.ts, docs/android-calls.md) -----------------
+    // The call's life reaches Kotlin from the backend (native_calls.rs); the
+    // page says only what the backend does not: that it answered a call
+    // itself, and which way the sound should go.
+
+    /** The page's own Answer: the ringing is over, the ongoing notification goes up. */
+    @JavascriptInterface
+    fun callAccepted(sid: String) {
+      calls.onMain { calls.coordinator.pageAccepted(sid) }
+    }
+
+    /** The speaker on or off; the route that resulted (`earpiece`, `speaker`, `wired`, `bluetooth`). */
+    @JavascriptInterface
+    fun callSpeaker(on: Boolean): String = calls.audio.setSpeaker(on)
+
+    @JavascriptInterface
+    fun callAudioRoute(): String = calls.audio.route()
+
+    /** The call answered on the native surface before the page was up, once: its sid, or "". */
+    @JavascriptInterface
+    fun takeCallOpen(): String {
+      val sid = pendingCallOpen
+      pendingCallOpen = ""
+      return sid
+    }
+
+    /** Ask for the microphone (and the camera); answered as `__anotherCallPermission(granted)`. */
+    @JavascriptInterface
+    fun requestCallPermissions(video: Boolean) {
+      runOnUiThread {
+        ensureCallPermissions(video) { granted ->
+          page("window.__anotherCallPermission && window.__anotherCallPermission(" + (if (granted) "true" else "false") + ")")
+        }
+      }
+    }
+
+    /** Whether a ringing call may be drawn over the lock screen (Android 14 asks). */
+    @JavascriptInterface
+    fun callsFullScreenAllowed(): Boolean = CallNotifier.fullScreenAllowed(this@MainActivity)
+
+    /** Open the system's setting for it; false where there is none. */
+    @JavascriptInterface
+    fun requestFullScreenCalls(): Boolean = CallNotifier.requestFullScreen(this@MainActivity)
 
     // -- the log (views/sheets/log-view.ts) -----------------------------------
 

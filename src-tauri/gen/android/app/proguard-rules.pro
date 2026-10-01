@@ -40,3 +40,7 @@
 -keepclassmembers class im.another.desktop.MainActivity$ShellBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# The native call surface's JNI class (NativeCalls.kt): Rust calls
+# onCallEvent by name (native_calls.rs) and the natives are bound by name.
+-keep class im.another.desktop.NativeCalls { *; }

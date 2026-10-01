@@ -1,0 +1,31 @@
+package im.another.desktop
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+/**
+ * The notifications' Decline and Hang up (CallNotifier): straight to the
+ * coordinator, which tells the backend off the main thread. No activity is
+ * started, so neither needs the app in front.
+ */
+class CallActionReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val shell = CallsShell.get(context)
+    val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: ""
+    when (intent.action) {
+      ACTION_DECLINE -> shell.coordinator.decline(key)
+      ACTION_HANGUP -> {
+        val sid = intent.getStringExtra(CallNotifier.EXTRA_SID) ?: ""
+        // A call answered from a push before its propose arrived has no sid
+        // yet: hanging it up is declining what is expected.
+        if (sid.isNotEmpty()) shell.coordinator.hangup(sid) else shell.coordinator.decline(key)
+      }
+    }
+  }
+
+  companion object {
+    const val ACTION_DECLINE = "im.another.desktop.DECLINE_CALL"
+    const val ACTION_HANGUP = "im.another.desktop.HANGUP_CALL"
+  }
+}

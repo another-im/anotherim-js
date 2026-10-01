@@ -54,6 +54,12 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // The JVM tests (src/test) run the pure parts -- the call coordinator,
+    // the log export -- and touch android.* only for a class name; the stubs
+    // answer defaults rather than throw.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 rust {

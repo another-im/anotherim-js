@@ -50,6 +50,18 @@ class PushServiceImpl : PushService() {
     }
     val acc = out.optString("acc")
     val jid = out.optString("jid")
+    if (out.optString("kind") == "voip") {
+      // A call: the native surface rings now, from the summary's caller,
+      // and reconciles with the propose once the backend has it
+      // (CallCoordinator.pushRinging, docs/android-calls.md). With no
+      // caller in the summary there is nothing to ring for by name, and the
+      // plain notice says a call is coming.
+      if (jid.isNotEmpty()) {
+        val shell = CallsShell.get(this)
+        shell.onMain { shell.coordinator.pushRinging(acc, jid) }
+        return
+      }
+    }
     ShellNotifications.show(this, "$acc\u001f$jid", out.optString("title"), out.optString("body"), acc, jid)
   }
 

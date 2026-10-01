@@ -5,6 +5,30 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Calls (docs/android-calls.md). The microphone and the camera are the
+         call's media, asked for at run time before a call is answered or
+         placed (MainActivity.ensureCallPermissions); the audio settings for
+         the speaker switch and the communication mode (CallAudio). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The ongoing call's foreground service (CallService): phoneCall, which
+         MANAGE_OWN_CALLS allows, plus the microphone and the camera while
+         they are granted. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- The incoming call over a locked screen (IncomingCallActivity as the
+         ringing notification's full-screen intent); Android 14 may withhold
+         it, and the page then offers the system's setting. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
     <!-- "Open as text file" asks whether anything views text before it falls back to sharing (MainActivity.openLog); package visibility hides the answer otherwise. -->
     <queries>
         <intent>
@@ -34,6 +58,31 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The incoming call over a locked or dark screen: the ringing
+             notification's full-screen intent (CallNotifier, IncomingCallActivity). -->
+        <activity
+            android:name=".IncomingCallActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.anotherim_tauri"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />
+
+        <!-- The call while it is up (CallService): the foreground service that keeps it and its microphone alive in the background. -->
+        <service
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
+
+        <!-- Decline and Hang up from the call notifications (CallActionReceiver). -->
+        <receiver
+            android:name=".CallActionReceiver"
+            android:exported="false" />
 
         <!-- The UnifiedPush connector's service: endpoints and pushes from the distributor (PushServiceImpl.kt). -->
         <service
