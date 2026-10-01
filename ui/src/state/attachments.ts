@@ -293,10 +293,10 @@ export class Attachments {
         this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
     }
 
-    #start(url: string, opts: { auto?: boolean; mime?: string }): void {
+    #start(url: string, opts: { auto?: boolean; from?: string; mime?: string }): void {
         trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '' });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
-        void this.#fetch(url, opts.auto === true, opts.mime ?? '');
+        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '');
     }
 
     /**
@@ -413,7 +413,7 @@ export class Attachments {
 
     // -- the fetch -----------------------------------------------------
 
-    async #fetch(url: string, auto: boolean, mime: string): Promise<void> {
+    async #fetch(url: string, auto: boolean, mime: string, from = ''): Promise<void> {
         if (isDirectUrl(url)) return this.#read(url, mime);
         const secret = parseAesgcmUrl(url);
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
@@ -440,6 +440,9 @@ export class Attachments {
                     // redirect too, where the backend makes the request.
                     acc: this.#account() || undefined,
                     auto,
+                    // The sender, which the backend's own policy check
+                    // judges for a host other than the account's.
+                    ...(auto && from ? { from } : {}),
                     // The same cap, told to a transport that can act on it
                     // before the first byte (the desktop shell does).
                     maxBytes: auto ? this.#maxBytes : 0,

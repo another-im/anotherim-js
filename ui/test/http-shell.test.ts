@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BackendError } from '../src/protocol/backend.js';
 import { HttpError, httpGet, httpPut, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
+import type { TackyApi } from '../src/protocol/api.js';
+import { Attachments } from '../src/state/attachments.js';
 
 /*
  * The Tauri shell's path through protocol/http.ts: the backend makes the
@@ -100,6 +102,7 @@ describe('http through the backend (the Tauri shell)', () => {
         const got = await httpGet('https://files.example/a.png', {
             acc: 'me@example.com',
             auto: true,
+            from: 'friend@files.example',
             maxBytes: 5_242_880,
         });
         expect([...new Uint8Array(got)]).toEqual([9, 8]);
@@ -109,20 +112,70 @@ describe('http through the backend (the Tauri shell)', () => {
             path: '/xfer/download-scratch',
             acc: 'me@example.com',
             auto: true,
+            from: 'friend@files.example',
             max_bytes: 5_242_880,
         });
         expect(disk.size).toBe(0);
     });
 
     it('asks for no automatic-fetch rule without an account, and no cap or deadline the page did not name', async () => {
-        await httpGet('https://files.example/b.png', { auto: true });
+        await httpGet('https://files.example/b.png', { auto: true, from: 'friend@files.example' });
         const call = calls.find((c) => c.verb === 'download')!;
         expect(call.args).not.toHaveProperty('auto');
+        expect(call.args).not.toHaveProperty('from');
         expect(call.args).not.toHaveProperty('max_bytes');
         expect(call.args).not.toHaveProperty('timeout_ms');
         calls = [];
         await httpGet('https://files.example/c.png', { timeoutMs: 30_000 });
         expect(calls.find((c) => c.verb === 'download')!.args.timeout_ms).toBe(30_000);
+    });
+
+    it('names no sender for a fetch the reader asked for, even when given one', async () => {
+        await httpGet('https://files.example/d.png', { acc: 'me@example.com', from: 'friend@files.example' });
+        const call = calls.find((c) => c.verb === 'download')!;
+        expect(call.args).not.toHaveProperty('auto');
+        expect(call.args).not.toHaveProperty('from');
+    });
+
+    /*
+     * libtacky's `http download -auto` applies the autofetch policy itself
+     * and judges the sender it is given: without `from`, a foreign host is
+     * refused under the default `contacts`. An automatic fetch of an
+     * attachment hands on the sender the message names (bare in a 1:1,
+     * `room/nick` for an occupant); one the reader asked for is no
+     * automatic fetch and names none.
+     */
+    describe('an attachment fetched through the backend', () => {
+        async function downloadFor(opts: { auto?: boolean; from?: string }): Promise<Record<string, unknown>> {
+            const attachments = new Attachments({} as TackyApi, () => {});
+            attachments.useOwnDomain(() => 'example.com');
+            attachments.useAccount(() => 'me@example.com');
+            attachments.useContactTest((jid) => jid === 'friend@other.example' || jid === 'room@muc.other.example/friend');
+            attachments.applySetting('attachment_autofetch_foreign', '1');
+            attachments.want('https://files.other.example/a.png', { ...opts, mime: 'image/png' });
+            for (let i = 0; i < 200 && !calls.some((c) => c.verb === 'download'); i++) {
+                await new Promise((r) => setTimeout(r, 1));
+            }
+            const call = calls.find((c) => c.verb === 'download');
+            if (!call) throw new Error('no http download was made');
+            return call.args;
+        }
+
+        it("passes a contact's bare JID as from", async () => {
+            const args = await downloadFor({ auto: true, from: 'friend@other.example' });
+            expect(args).toMatchObject({ acc: 'me@example.com', auto: true, from: 'friend@other.example' });
+        });
+
+        it("passes a room occupant's room/nick as from", async () => {
+            const args = await downloadFor({ auto: true, from: 'room@muc.other.example/friend' });
+            expect(args).toMatchObject({ auto: true, from: 'room@muc.other.example/friend' });
+        });
+
+        it('passes neither auto nor from for a fetch the reader asked for', async () => {
+            const args = await downloadFor({ from: 'stranger@other.example' });
+            expect(args).not.toHaveProperty('auto');
+            expect(args).not.toHaveProperty('from');
+        });
     });
 
     it("turns the server's status outside 2xx into an HttpError with that status", async () => {

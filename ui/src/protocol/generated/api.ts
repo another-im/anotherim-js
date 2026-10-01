@@ -1979,8 +1979,10 @@ export type HttpCancelArgs = {
 export type HttpDownloadArgs = {
     /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
     acc?: Jid;
-    /** An automatic fetch (needs `acc`): the URL and every redirect must be the account's domain or below it unless the `attachment_autofetch_foreign` setting allows any host. */
+    /** An automatic fetch (needs `acc`), gated as `file download -auto` is: `attachment_autofetch` never refuses it; a URL on the account's domain or below is fetched whoever sent it; any other host needs the `attachment_autofetch_foreign` setting and a sender (`from`) the `attachment_autofetch` policy admits (under `contacts`, a contact of the account). Every redirect must stay within the account's domain unless `attachment_autofetch_foreign` allows any host. */
     auto?: boolean | 0 | 1;
+    /** Who sent the URL, for an automatic fetch (`auto`): the sender the `attachment_autofetch` policy judges. */
+    from?: Jid;
     /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
     headers?: Record<string, string>;
     /** The host's name for the transfer: `http <Progress>` carries it and `http cancel` takes it. */

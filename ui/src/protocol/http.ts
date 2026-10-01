@@ -62,6 +62,13 @@ export interface HttpOptions {
      * own check came first; this one also sees the redirects.
      */
     auto?: boolean;
+    /**
+     * Who sent the URL of an automatic fetch (`auto`): bare in a 1:1,
+     * `room/nick` for a room occupant. The backend judges it under the
+     * `attachment_autofetch` policy, so without it a foreign host is refused
+     * under the default `contacts`.
+     */
+    from?: string;
 }
 
 /**
@@ -134,7 +141,7 @@ async function viaBackend(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
     const id = `h${Date.now().toString(36)}-${++transferSeq}`;
@@ -166,7 +173,7 @@ async function viaBackend(
             ...common,
             path,
             ...(maxBytes > 0 ? { max_bytes: Math.floor(maxBytes) } : {}),
-            ...(auto && acc ? { auto: true } : {}),
+            ...(auto && acc ? { auto: true, ...(from ? { from } : {}) } : {}),
         });
         if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
         const got = await files.take(r.path);
