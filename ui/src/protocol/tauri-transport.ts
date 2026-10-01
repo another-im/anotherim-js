@@ -25,6 +25,15 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
  *
  * Tauri's own API is imported lazily so a browser build never pulls it in.
  */
+/**
+ * The headers of a file's bytes on their way to `files.rs`: its name, and
+ * how many bytes the page sent (`src-tauri/src/ipc_body.rs` checks the body
+ * against it, so bytes lost on the way are an error, not an empty file).
+ */
+export function bodyHeaders(name: string, bytes: Uint8Array): Record<string, string> {
+    return { 'x-name': name, 'x-size': String(bytes.byteLength) };
+}
+
 export class TauriTransport implements Transport {
     #unlisten: (() => void) | null = null;
     #invoke: Invoke | null = null;
@@ -34,12 +43,15 @@ export class TauriTransport implements Transport {
      * app's cache the backend can open, and a file the backend wrote comes
      * back the same way. `save` goes to the downloads folder, because the
      * webview does not handle a download link by itself. Bytes travel as raw
-     * bodies with the name in a header. The page's uploads and downloads
+     * bodies with the name in a header (on Android Tauri turns them into a
+     * JSON array of numbers on the way, which the shell reads as well), and
+     * with their count in `x-size`: the shell refuses a body of another
+     * length, so an empty file is written only when it is one. The page's uploads and downloads
      * cross the same way to the backend's `http upload` / `http download`.
      */
     readonly files: TransportFiles = {
-        put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),
-        keep: (name, bytes) => this.#call<string>('file_keep', bytes, { 'x-name': name }),
+        put: (name, bytes) => this.#call<string>('file_put', bytes, bodyHeaders(name, bytes)),
+        keep: (name, bytes) => this.#call<string>('file_keep', bytes, bodyHeaders(name, bytes)),
         outboxTrim: async (cap, keep) => {
             const [removed, freed, left, pending] = await this.#call<[number, number, number, number]>('outbox_trim', {
                 cap: Math.max(0, Math.floor(cap)),
@@ -53,7 +65,7 @@ export class TauriTransport implements Transport {
         drop: async (path) => {
             await this.#call<null>('file_drop', { path });
         },
-        save: (name, bytes) => this.#call<string>('file_save', bytes, { 'x-name': name }),
+        save: (name, bytes) => this.#call<string>('file_save', bytes, bodyHeaders(name, bytes)),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;

@@ -12,9 +12,11 @@
 //! folder, which is where a browser would have put them, since the webview
 //! has no download handling of its own.
 //!
-//! Bodies are raw (`InvokeBody::Raw`): a backup or an attachment is
-//! megabytes, and JSON-encoding those as an array of numbers is not a
-//! serious way to move them.
+//! Bodies are raw (`InvokeBody::Raw`) on the desktops: a backup or an
+//! attachment is megabytes, and JSON-encoding those as an array of numbers
+//! is not a serious way to move them. Android's IPC has no other way, so
+//! there they arrive as just that array (`ipc_body.rs` reads both, and
+//! refuses a body that is neither rather than writing an empty file).
 
 use std::path::{Path, PathBuf};
 
@@ -31,13 +33,28 @@ fn header<'a>(req: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
         .map_err(|_| format!("{name} is not text"))
 }
 
-fn body(req: &Request<'_>) -> Vec<u8> {
-    match req.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        InvokeBody::Json(_) => Vec::new(),
-    }
+/// The file's bytes in `req`: raw on the desktops, a JSON array of numbers
+/// on Android, anything else (or an empty body the page did not declare
+/// empty with `x-size: 0`) refused -- `ipc_body.rs`.
+fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
+    use serde_json::Value;
+    let shape = match req.body() {
+        InvokeBody::Raw(bytes) => Body::Raw(bytes.clone()),
+        InvokeBody::Json(Value::Array(items)) => Body::Numbers(items.iter().map(Value::as_u64).collect()),
+        InvokeBody::Json(Value::Null) => Body::Other("null"),
+        InvokeBody::Json(Value::Bool(_)) => Body::Other("boolean"),
+        InvokeBody::Json(Value::Number(_)) => Body::Other("number"),
+        InvokeBody::Json(Value::String(_)) => Body::Other("string"),
+        InvokeBody::Json(Value::Object(_)) => Body::Other("object"),
+    };
+    let size = match req.headers().get("x-size") {
+        Some(v) => Some(v.to_str().map_err(|_| "x-size is not text".to_string())?),
+        None => None,
+    };
+    ipc_body::bytes(shape, size)
 }
 
+use crate::ipc_body::{self, Body};
 use crate::open::clean;
 
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -64,8 +81,9 @@ fn fresh(dir: &Path, name: &str) -> PathBuf {
 #[tauri::command]
 pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
+    let bytes = body(&request)?;
     let path = fresh(&xfer_dir(&app)?, &name);
-    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -87,8 +105,9 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
+    let bytes = body(&request)?;
     let path = fresh(&outbox_dir(&app)?, &name);
-    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -169,10 +188,11 @@ fn downloads_dir(app: &AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
+    let bytes = body(&request)?;
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = fresh(&dir, &name);
-    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::open::mark_downloaded(&path);
     Ok(path.to_string_lossy().into_owned())
 }
