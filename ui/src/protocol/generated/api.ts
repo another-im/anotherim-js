@@ -30,9 +30,11 @@ export interface WireBackend {
 // -- types ----------------------------------------------------------------
 
 /** An account row. Other fields may arrive, as strings. */
-export interface AccountInfo {
+export type AccountInfo = {
     acc?: string;
     enabled: boolean;
+    /** How many times the account's XEP-0484 FAST token has been presented (its last `count`); null when no token is held or it was never presented. */
+    fast_token_count?: number;
     /** A TCP endpoint named by hand (schema v8), for a server whose XMPP host is not its domain: the host dialled in place of the domain ("" for none), its port (a number; null or absent for the default, 5222 or 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning STARTTLS. The URL above outranks them; with all of them unset the backend looks the domain up (SRV) and falls back to the domain. */
     host?: string;
     jid?: Jid;
@@ -42,30 +44,36 @@ export interface AccountInfo {
     tls?: string;
     /** The RFC 7395 WebSocket endpoint the backend dials instead of any TCP one; "" means none. */
     websocket_url?: string;
-}
+};
 
 /** One stage of an ad-hoc command. Other fields may arrive, as strings. */
-export interface AdhocStage {
+export type AdhocStage = {
     actions?: string[];
     form?: DataForm;
     media?: Record<string, AdhocStageMedia>;
     notes?: Dict[];
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface AdhocStageMedia {
+export type AdhocStageMedia = {
     data?: string;
     type?: string;
-}
+};
 
 /** One file a message carries. Other fields may arrive, as strings. */
-export interface Attachment {
+export type Attachment = {
+    /** The file's date as its share states it (XEP-0446 or XEP-0234 <date/>), unix seconds; 0 when unknown. An outgoing file's is its modification time. */
+    date?: number;
+    /** The file's description as its share states it (XEP-0446 <desc/>), '' for none. */
+    desc?: string;
     downloaded?: boolean;
     /** A note's length, in milliseconds. */
     duration?: number;
     encrypted?: boolean;
     /** What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, and whether it is on disk at all. Thumbnails are the host's own, decoded from the bytes `file read` hands it. */
     hash?: string;
+    /** The original's height in pixels (XEP-0446 <height/>), 0 when unknown. */
+    height?: number;
     /** `voice` or `video_note` for a recorded note, '' for any other file. */
     kind?: string;
     localpath?: string;
@@ -79,6 +87,8 @@ export interface Attachment {
     /** On the sender's row: the full JID the file went to. */
     p2p_to?: string;
     path: string;
+    /** The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none). */
+    sfs_id?: string;
     size: number;
     /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`. */
     thumb: string;
@@ -87,74 +97,88 @@ export interface Attachment {
     thumb_width: number;
     type: string;
     url: string;
-}
+    /** Whether the file's bytes on disk were checked: true when a hash its sender gave, in a function Tacky computes, matched them (a share's XEP-0300 hash for an HTTP or SFS download, a direct offer's or <checksum/>'s for a Jingle file), when an OMEMO (aesgcm) or JET file's GCM tag held, or for our own file; false when the file is not on disk, or was kept with nothing to check it by (an HTTP or SFS share with no hash, or only hashes in functions Tacky lacks; a direct file whose sender gave no hash in a function Tacky computes). A file that fails a check is never kept. On the attachments `message media` returns (the `file describe` fact), and on a direct file's row once it is received; absent elsewhere. */
+    verified?: boolean;
+    /** The original's width in pixels as its share states it (XEP-0446 <width/>), 0 when unknown -- not the thumbnail's. */
+    width?: number;
+};
 
 /** An audio device. Other fields may arrive, as strings. */
-export interface AudioDevice {
+export type AudioDevice = {
     default: boolean;
     id?: string;
     name?: string;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface AudioEnumerateDevicesReply {
+export type AudioEnumerateDevicesReply = {
     capture?: AudioDevice[];
     playback?: AudioDevice[];
-}
+};
 
 /** Stored avatar metadata. Other fields may arrive, as strings. */
-export interface AvatarMeta {
+export type AvatarMeta = {
     bytes: number;
     height: number;
     id?: string;
     type?: string;
     width: number;
-}
+};
 
 /** One store inside a backup. Other fields may arrive, as strings. */
-export interface BackupEntry {
+export type BackupEntry = {
     size?: number;
-}
+};
 
 /** Which file `storage export` writes. */
 export type BackupFormat = 'sealed' | 'plain';
 export const BackupFormatValues = ['sealed', 'plain'] as const;
 
 /** What a backup file says about itself. Other fields may arrive, as strings. */
-export interface BackupInfo {
+export type BackupInfo = {
     created: number;
     encrypted?: boolean;
     entries: number;
     format?: string;
     version: number;
-}
+};
 
 /** A backup written or restored. Other fields may arrive, as strings. */
-export interface BackupSummary {
+export type BackupSummary = {
     /** The account JIDs it carries. */
     accounts: string[];
     /** The size of the file. */
     bytes: number;
     entries?: BackupEntry[];
-}
+};
 
 /** One bookmark. Other fields may arrive, as strings. */
-export interface Bookmark {
+export type Bookmark = {
     autojoin: boolean;
     jid: Jid;
     name?: string;
     nick?: string;
-}
+};
 
 /** A call in flight. Other fields may arrive, as strings. */
-export interface CallRow {
+export type CallRow = {
+    /** We muted our audio (set_mute). */
+    audio_muted: boolean;
     /** `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO. */
     encryption?: string;
+    /** We put the call on hold (set_hold). */
+    held: boolean;
     /** The sealing device's trust (`undecided|trusted|...`) when `encryption` is `omemo`. */
     omemo_trust?: string;
     /** Bare, as the events report it. */
     peer?: string;
+    /** The peer muted its audio (<PeerState>). */
+    peer_audio_muted: boolean;
+    /** The peer has us on hold (<PeerState>). */
+    peer_held: boolean;
     peer_ringing: boolean;
+    /** The peer muted its video (<PeerState>). */
+    peer_video_muted: boolean;
     /** The short authentication string once both DTLS fingerprints are known (calls.tcl, "The SAS"): seven indices into the SAS emoji, and the emoji and names they stand for, in order. */
     sas?: number[];
     sas_emoji?: string[];
@@ -163,36 +187,43 @@ export interface CallRow {
     /** `proposed|ringing|proceeded|new|connecting|active`; nothing terminal is ever listed. */
     state?: string;
     video_local: boolean;
+    /** We muted our video (set_mute, set_video off). */
+    video_muted: boolean;
     video_remote: boolean;
-}
+};
 
 /** What calls run on (calls status). */
-export interface CallsStatus {
+export type CallsStatus = {
     /** media backends: name -> open, available or loadable. */
     backends: Record<string, string>;
     media: MediaStatus;
-}
+};
 
 /** A camera the media backend sees. Other fields may arrive, as strings. */
-export interface CameraDevice {
+export type CameraDevice = {
     facing?: number;
     id?: string;
     name?: string;
-}
+};
 
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface CapsSoftwareVersionReply {
-    error?: boolean;
-}
+/** An entity's XEP-0092 software version. Other fields may arrive, as strings. */
+export type CapsSoftwareVersionReply = {
+    /** The software's name. */
+    name: string;
+    /** The operating system, empty when the entity did not say. */
+    os: string;
+    /** The software's version. */
+    version: string;
+};
 
 /** What `account trust_certificate` and `setting trust_certificate` answer: the host and the fingerprint as stored. */
-export interface CertificatePin {
+export type CertificatePin = {
     host: string;
     sha256: string;
-}
+};
 
 /** One host's entry in `account certificates` or `setting certificates`: the pin and/or the exception the user accepted. */
-export interface CertificateTrust {
+export type CertificateTrust = {
     /** The exception has ended. */
     expired: boolean;
     host: string;
@@ -204,10 +235,10 @@ export interface CertificateTrust {
     sha256: string;
     /** When it was pinned, 0 when not. */
     trusted_at: TimestampS;
-}
+};
 
 /** One chat list row. Other fields may arrive, as strings. */
-export interface ChatEntry {
+export type ChatEntry = {
     acc?: string;
     approved: boolean;
     /** `subscribe` while our own request is unanswered. */
@@ -246,86 +277,107 @@ export interface ChatEntry {
     subscription?: string;
     unread: number;
     unread_mentions: number;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface ColorForReply {
+export type ColorForReply = {
     angle?: number;
     rgb?: number[];
-}
+};
 
 /** A session's state, as `conn <State>` reports it (connection.tcl). */
 export type ConnState = 'disconnected' | 'connecting' | 'authenticating' | 'binding' | 'connected' | 'waiting' | 'suspended' | 'offline';
 export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 'binding', 'connected', 'waiting', 'suspended', 'offline'] as const;
 
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
-export interface DataForm {
+export type DataForm = {
     fields: FormField[];
+    /** Every <instructions> of the form, one per line. */
     instructions?: string;
     /** The table's rows: each a list of {var, values}. */
     items?: DataFormItems[][];
+    /** Set on a form made from a service's legacy fields (XEP-0055 without data forms); passed back as it came, it is answered the same way. */
+    legacy?: boolean;
     /** A result table's columns (XEP-0004 §3.4), when the form has one. */
     reported?: Dict[];
     title?: string;
     /** `form` (questions), `result` (an answer, read-only), `submit`, `cancel`; absent reads as `form`. */
     type?: string;
-}
+};
 
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface DataFormFieldMedia {
+/** A form field's XEP-0221 media: the XEP-0231 blob it names inline (its bytes arrive with the form: `adhoc` stage media, `register media`, a `captcha <Challenge>`'s media), and/or the https renderings the host may fetch (a XEP-0158 CAPTCHA offers either). Other fields may arrive, as strings. */
+export type DataFormFieldMedia = {
+    /** The first cid: rendering's content id, whose bytes came inline and matched it; absent when the form names none. */
     cid?: string;
+    /** The rendering's height in pixels (the <media> height), when the form gives one. */
+    height?: number;
+    /** The MIME type of the cid rendering, else of the first https one. */
     type?: string;
-}
+    /** The first https: rendering the form offers, which Tacky never fetches by itself; the host may, with `http download`, under the account's HTTP rules. A plain http: one is never passed on. */
+    uri?: string;
+    /** That https: rendering's MIME type. */
+    uri_type?: string;
+    /** Every https: rendering as {type, uri}, in the element's order. */
+    uris?: Dict[];
+    /** The rendering's width in pixels (the <media> width), when the form gives one. */
+    width?: number;
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface DataFormFieldOptions {
+export type DataFormFieldOptions = {
     label?: string;
     value?: string;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface DataFormItems {
+export type DataFormItems = {
     value?: string[];
-}
+};
 
-/** What `account linkDevice` answers: the URI to show as a QR code and its parts. */
-export interface DeviceLink {
+/** What `account link_device` answers: the URI to show as a QR code and its parts. */
+export type DeviceLink = {
     jid: Jid;
     mech: string;
     token: string;
     ua: string;
     uri: string;
     ws: string;
-}
+};
 
 /** An entity's disco#info. Other fields may arrive, as strings. */
-export interface DiscoInfo {
+export type DiscoInfo = {
+    /** The feature vars, sorted. */
     features: string[];
+    /** The XEP-0128 extended information: each data form of the answer, FORM_TYPE among its fields, in the entity's order. */
+    forms: DataForm[];
+    /** Each identity as {category, type, name, lang} in the entity's order; lang is its xml:lang, empty when it has none. */
     identities: Dict[];
-}
+};
 
 /** One disco#items entry. Other fields may arrive, as strings. */
-export interface DiscoItem {
+export type DiscoItem = {
     jid: Jid;
     name: string;
     node: string;
-}
+};
 
 /** A synced draft. Other fields may arrive, as strings. */
-export interface Draft {
+export type Draft = {
     ts?: number;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface FileDescribeReply {
+export type FileDescribeReply = {
     downloaded?: boolean;
     encrypted?: boolean;
     hash?: string;
     localpath?: string;
-}
+    /** Whether the bytes on disk were checked when they were kept, as `Attachment.verified` defines it; false when nothing is on disk. */
+    verified?: boolean;
+};
 
 /** One field of a data form. Other fields may arrive, as strings. */
-export interface FormField {
+export type FormField = {
     desc?: string;
     label: string;
     media?: DataFormFieldMedia;
@@ -338,28 +390,36 @@ export interface FormField {
     value: string[];
     /** The field's name, which the answer is keyed by. */
     var?: string;
-}
+};
+
+/** What a gateway asks for to name one of its users (XEP-0100 jabber:iq:gateway). Other fields may arrive, as strings. */
+export type GatewayPrompt = {
+    /** The gateway's explanation, empty when it gave none. */
+    desc: string;
+    /** The name of what to type ("Phone number"), empty when it gave none. */
+    prompt: string;
+};
 
 /** What `gateway resolve` answers about a typed address. Other fields may arrive, as strings. */
-export interface GatewayResolution {
+export type GatewayResolution = {
     error: string;
     gateway: string;
     jid: Jid;
     kind: string;
     label: string;
     ok: boolean;
-}
+};
 
 /** A window of history around a target. Other fields may arrive, as strings. */
-export interface GotoResult {
+export type GotoResult = {
     anchor: TimestampUs;
     bounded_after: boolean;
     bounded_before: boolean;
     messages: Message[];
-}
+};
 
 /** The answer to `http download`. Other fields may arrive, as strings. */
-export interface HttpDownloadReply {
+export type HttpDownloadReply = {
     /** The body, when no `path` was named and the status is 2xx; else empty. */
     data: Base64;
     /** Where the body was written: the `path` asked for, when the status is 2xx; else empty. */
@@ -370,59 +430,64 @@ export interface HttpDownloadReply {
     status: number;
     /** The URL that answered: the request's, or the last redirect's. */
     url: string;
-}
+};
 
 /** The answer to `http request`. Other fields may arrive, as strings. */
-export interface HttpRequestReply {
+export type HttpRequestReply = {
     /** The response body as text, a mebibyte at most. */
     body: string;
     /** The HTTP status. */
     status: number;
     /** The URL that answered: the request's, or the last redirect's. */
     url?: string;
-}
+};
 
 /** The answer to `http upload`. Other fields may arrive, as strings. */
-export interface HttpUploadReply {
+export type HttpUploadReply = {
     /** The response body as text (a POST's answer); often empty. */
     body: string;
     /** The HTTP status: XEP-0363 wants 200 or 201. */
     status: number;
     /** The URL that answered. */
     url: string;
-}
+};
 
 /** A STUN/TURN server. Other fields may arrive, as strings. */
-export interface IceServer {
+export type IceServer = {
     credential: string;
     urls: string;
     username: string;
-}
+};
 
 /** An open roster invitation. Other fields may arrive, as strings. */
-export interface Invite {
-    reusable?: boolean;
-}
+export type Invite = {
+    /** When the token stops being accepted, 0 for never. */
+    expires: TimestampS;
+    /** Whether it survives being used. */
+    reusable: boolean;
+    /** The token, what revoke_invite takes. */
+    token: string;
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface MamMetadataReply {
+export type MamMetadataReply = {
     end_timestamp?: number;
     error?: boolean;
     start_timestamp?: number;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface MamQueryReply {
+export type MamQueryReply = {
     complete?: boolean;
     messages?: string[];
-}
+};
 
 /** Which side holds the peer connection (`audio engine`). */
 export type MediaEngine = 'native' | 'remote';
 export const MediaEngineValues = ['native', 'remote'] as const;
 
 /** Which media backend runs (media status). */
-export interface MediaStatus {
+export type MediaStatus = {
     /** The backend open, "" when none opened. */
     backend: string;
     /** 1 when the open backend is the fallback. */
@@ -431,14 +496,25 @@ export interface MediaStatus {
     reason: string;
     /** The backend -media-backend named. */
     requested: string;
-}
+};
+
+/** A XEP-0372 mention in a message's body: who is named, and where. Other fields may arrive, as strings. */
+export type Mention = {
+    /** Where the mention starts in the body, in code points from 0. */
+    begin: number;
+    /** Where it ends, in code points, exclusive. */
+    end: number;
+    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick. */
+    uri: string;
+};
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
-export interface Message {
+export type Message = {
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
+    /** How the row is protected: `omemo` (OMEMO, either version), `otr`, empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
     encryption?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
@@ -454,6 +530,8 @@ export interface Message {
     jid?: Jid;
     links?: string[];
     media?: string;
+    /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. */
+    mentions?: Mention[];
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
     nick?: string;
@@ -466,7 +544,7 @@ export interface Message {
     reply_author_jid?: Jid;
     /** The XEP-0461 target, as tacky resolved it from its own row: one line of the quoted body and who wrote it (`""` for a reply to ourselves). */
     reply_body?: string;
-    /** What `message gotoReply` needs to find the target again. */
+    /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
     reply_to?: Jid;
     reply_to_ts: TimestampUs;
@@ -482,10 +560,10 @@ export interface Message {
     thread_parent?: string;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
-}
+};
 
 /** What a row carries besides the text: a call record, search matches, attachments. Other fields may arrive, as strings. */
-export interface MessageContent {
+export type MessageContent = {
     /** `media` only. */
     attachments?: Attachment[];
     /** `text` only. */
@@ -508,35 +586,109 @@ export interface MessageContent {
     type: string;
     /** `call` only. */
     video?: boolean;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface MessageOwnReadReply {
+export type MessageOwnReadReply = {
     timestamp?: TimestampUs;
     unread?: number;
-}
+};
+
+/** How much of a room's history to ask for on joining (XEP-0045 §7.2.13); every field is optional, and the room applies all that are given. */
+export type MucHistory = {
+    /** At most this many characters of history, counting the XML of each message; 0 asks for none. */
+    maxchars?: number;
+    /** At most this many messages. */
+    maxstanzas?: number;
+    /** Only the messages of the last this many seconds. */
+    seconds?: number;
+    /** Only the messages since this XEP-0082 date and time, e.g. 2026-09-30T12:00:00Z. */
+    since?: string;
+};
+
+/** A room we are now in. */
+export type MucJoined = {
+    /** The room's bare JID. */
+    jid: Jid;
+    /** Our nick there, which the room may have changed from the one asked for. */
+    nick: string;
+};
+
+/** Someone with an affiliation to a room. */
+export type MucMember = {
+    /** owner, admin or member. */
+    affiliation: string;
+    /** Their bare JID. */
+    jid: Jid;
+    /** The nick reserved for them, "" for none. */
+    nick?: string;
+};
+
+/** What a room says it is and does: its disco#info (XEP-0045 §6.4), read into flags, with its muc#roominfo form. Asked on joining and again when the room reports a configuration change. Whether a room can carry OMEMO is members_only and non_anonymous, with `members` for who is in it. */
+export type MucRoomInfo = {
+    /** urn:xmpp:mam:2: the room keeps its own archive. */
+    archived: boolean;
+    /** muc#roominfo_avatarhash (XEP-0486): the SHA-1 of the room's avatar, "" for none or when unsaid. */
+    avatar_hash?: string;
+    /** muc#roominfo_contactjid: who to contact about the room. */
+    contacts?: Jid[];
+    /** muc#roominfo_description. */
+    description?: string;
+    /** Every feature the room advertises, sorted. */
+    features: string[];
+    /** Whether the room has answered; until it has, every flag is false and every list empty. */
+    fetched: boolean;
+    /** The whole muc#roominfo form, when the room sent one. */
+    form?: DataForm;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** muc#roominfo_lang: the room's language. */
+    lang?: string;
+    /** muc_membersonly: only members may enter. */
+    members_only: boolean;
+    /** muc_moderated: only occupants with voice may speak. */
+    moderated: boolean;
+    /** urn:xmpp:message-moderate:1 or :0 (XEP-0425): a moderator may retract messages (`message moderate`). */
+    moderation: boolean;
+    /** The room's name, from its conference identity. */
+    name?: string;
+    /** muc_nonanonymous: every occupant sees every occupant's real JID. */
+    non_anonymous: boolean;
+    /** urn:xmpp:occupant-id:0 (XEP-0421): the room stamps each occupant's stable id, and only then are occupant ids taken at all (Occupant.occupant_id, a message's author). */
+    occupant_id: boolean;
+    /** muc#roominfo_occupants: how many are in the room, when it says; null when not. */
+    occupants?: number;
+    /** muc_passwordprotected: entering takes a password. */
+    password_protected: boolean;
+    /** muc_persistent: the room outlives its last occupant. */
+    persistent: boolean;
+    /** muc_public: the service lists the room. */
+    public: boolean;
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface NotifyGetReply {
+export type NotifyGetReply = {
     mentions?: boolean;
     muted?: boolean;
-}
+};
 
 /** One room occupant. Other fields may arrive, as strings. */
-export interface Occupant {
+export type Occupant = {
     affiliation?: string;
     caps: OccupantCaps;
     jid?: Jid;
     nick: string;
+    /** Their XEP-0421 occupant id, stable across nick changes; "" unless the room vouches for occupant ids (MucRoomInfo.occupant_id). */
+    occupant_id?: string;
     role?: string;
     /** `""` (available), `chat`, `away`, `xa`, `dnd`. */
     show?: string;
     /** Their own presence text. */
     status?: string;
-}
+};
 
 /** What we may do to an occupant. Other fields may arrive, as strings. */
-export interface OccupantCaps {
+export type OccupantCaps = {
     ban: boolean;
     grant_membership: boolean;
     grant_voice: boolean;
@@ -544,55 +696,155 @@ export interface OccupantCaps {
     make_moderator: boolean;
     revoke_membership: boolean;
     revoke_voice: boolean;
-}
+};
 
-/** One device of a peer with its trust. Other fields may arrive, as strings. */
-export interface OmemoTrust {
-    active: boolean;
+/** One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove. */
+export type OmemoOwnDevice = {
+    /** The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`. */
+    bundles: string[];
+    /** The device id. */
     device: number;
+    /** Its identity key's fingerprint, lowercase hex, as trust_list shows it: this device's own, else the key of its OMEMO 0.3 bundle, else the key on record for it; empty when none is known (a device with an OMEMO 2 bundle alone and never met). */
+    fingerprint: string;
+    /** The name the OMEMO 2 list gives it, as published and unverified; empty when it has none. */
+    label: string;
+    /** Our device lists that name it, `legacy` and/or `v2`; empty for a bundle no list names any more. */
+    lists: string[];
+    /** It is this device. Listed whatever the server holds of it. */
+    this: boolean;
+};
+
+/** What OMEMO can do in one room, and what it did last (omemo room_status, <RoomStatus>). A room can use OMEMO when it is members-only and non-anonymous (XEP-0384 §5.7): only then does the room tell us every reader's real JID. A message to it is encrypted to every device of every member and to our own devices, under one profile every member lists a device under, `v2` first; a member none of whose devices can be encrypted to stops the send (it fails closed, as Conversations does) rather than being left out of it. */
+export type OmemoRoomStatus = {
+    /** Whether the room can use OMEMO: `reasons` is empty. */
+    eligible: boolean;
+    /** Whether messages to the room are encrypted: eligible, and not switched off (is_enabled with the room's JID answers the same). On by default, as a 1:1 chat is. */
+    enabled: boolean;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** What the member list is made of: `complete` (the room's owner, admin and member lists, asked at the join, kept current by its presences and affiliation changes), `partial` (one or two of those lists refused: the members in them are missing unless seen in the room), `presence` (all refused: only the members seen in the room are known, and a member who never came in is not encrypted to), `pending` (being asked), `none` (not asked: not joined this connection, or not eligible). */
+    member_list: string;
+    /** The bare JIDs a message is encrypted to besides our own devices: every owner, admin and member, sorted. Only the room's word makes someone a member; an occupant with no affiliation is never one. */
+    members: Jid[];
+    /** The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has. */
+    profile: string;
+    /** Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join. */
+    reasons: string[];
+    /** The members who stopped the last send that failed closed (as <MembersUnreachable> told), empty once a message has gone out. */
+    unreachable: OmemoUnreachableMember[];
+};
+
+/** One device of a peer with its trust. Identity, pin and trust are the device's, one each whichever OMEMO version it speaks: a device on both is verified once. Other fields may arrive, as strings. */
+export type OmemoTrust = {
+    /** Listed in one of the peer's device lists as last fetched. */
+    active: boolean;
+    /** The device id. */
+    device: number;
+    /** The device is proven to speak `v2` but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it, so nothing reaches it until its OMEMO 2 keys are back. A server withholding them is the attack this refuses; show it as a warning. Always false while OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone), when such a device is written in 0.3 like any other. */
+    downgrade?: boolean;
+    /** The identity key's fingerprint, lowercase hex; empty while no key has been seen. */
     fingerprint?: string;
+    /** The bare JID the device belongs to: the peer asked about, or for a room's list (trust_list with a room's JID) the member it is a device of. */
+    jid?: Jid;
+    /** The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise, and always empty while OMEMO 2 is switched off (as it is for now), since no OMEMO 2 list is read. */
     label?: string;
+    /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists. */
+    last_active?: TimestampS;
+    /** For a `compromised` device, the fingerprint of the key it now claims (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
+    /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat. While OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone, both ways) this is `legacy` alone or empty, whatever the device was once proven to speak. */
+    profiles?: string[];
+    /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed; only accept_identity clears it). */
     trust?: string;
-}
+};
+
+/** A member of a room a message could not be encrypted to, and why. */
+export type OmemoUnreachableMember = {
+    /** The member's bare JID. */
+    jid: Jid;
+    /** `no_devices` (no OMEMO device on either device list), `no_common_profile` (its devices speak only OMEMO 0.3 while another member's speak only OMEMO 2, so no one version reaches the room), `no_usable_device` (its devices are untrusted, compromised, undecided with blind trust off or beside a verified one, or their keys could not be fetched: trust one, or fix what trust_list shows), `downgrade` (its devices are proven to speak OMEMO 2 and the room would have to go out under 0.3 because some member's OMEMO 2 keys are missing -- its own or another's -- while no member speaks only 0.3; such a device is not sent 0.3 in place of the OMEMO 2 keys a server may be withholding. Where a member speaks only 0.3 the room goes out under 0.3 to every member's devices, those proven to speak OMEMO 2 included, and this reason does not arise). */
+    reason: string;
+};
+
+/** What a wipe of our own identities did (omemo wipe_own_device, wipe_own_devices). */
+export type OmemoWipe = {
+    /** This device's id after the wipe: a new one when `renewed`. */
+    device: number;
+    /** Every change went through: no row has an error. */
+    ok: boolean;
+    /** This device was wiped under a version it speaks, so its identity was replaced by a fresh one, published under a new device id (<IdentityReady> tells it too). Its sessions went with the old identity; what is known of contacts' keys and trust stays. */
+    renewed: boolean;
+    /** One row per device and version wiped, by device id. */
+    results: OmemoWipeRow[];
+};
+
+/** What a wipe did to one of our devices under one OMEMO version. `list` and `bundle` are each `removed`, `absent` (nothing there to remove: not on the list, no bundle, or the server had none) or the error condition the server answered (`forbidden`, ...), when that change did not happen. */
+export type OmemoWipeRow = {
+    /** Its bundle: the legacy node of the device deleted, or its item on the OMEMO 2 bundles node retracted (the node deleted when nothing else is on it). */
+    bundle: string;
+    /** The device id. */
+    device: number;
+    /** Our device list under that version, republished without the device and every other entry and label as they were (its node deleted when nothing is left on it). */
+    list: string;
+    /** `legacy` or `v2`. */
+    profile: string;
+    /** It was this device. */
+    this: boolean;
+};
 
 /** A resource's presence. Other fields may arrive, as strings. */
-export interface Presence {
+export type Presence = {
     client?: PresenceClient;
     idle_since: number;
     priority: number;
     show?: string;
     status?: string;
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface PresenceClient {
+export type PresenceClient = {
     features?: string[];
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface PresenceOwnReply {
+export type PresenceOwnReply = {
+    /** Our XEP-0319 idle time, 0 when not idle. */
+    idle_since?: TimestampUs;
     priority?: number;
-}
+};
+
+/** The plaintext of an fpush envelope (`push decrypt_envelope`). Other fields may arrive, as strings. */
+export type PushEnvelope = {
+    /** The plaintext element's attributes (a call's id and from). */
+    attrs: Record<string, string>;
+    /** `form` only: each field's values by var, newline-joined; FORM_TYPE left out. */
+    fields: Record<string, string>;
+    /** `form` (a jabber:x:data summary), `call` (a urn:xmpp:call-push:0 call) or `other`. */
+    kind: string;
+    /** The plaintext element's namespace. */
+    ns: string;
+    /** The plaintext element as XML text. */
+    xml: string;
+};
 
 /** Who reacted with one emoji, and whether we did. Other fields may arrive, as strings. */
-export interface Reaction {
+export type Reaction = {
     mine?: boolean;
     reactors?: string[];
-}
+};
 
 /** One roster row. Other fields may arrive, as strings. */
-export interface RosterItem {
+export type RosterItem = {
     approved: boolean;
     ask?: string;
     groups: string[];
     jid: Jid;
     name?: string;
     subscription?: string;
-}
+};
 
 /** One page of `message search`. Other fields may arrive, as strings. */
-export interface SearchPage {
+export type SearchPage = {
     complete: boolean;
     error?: boolean;
     /** The store's cursor for the next page, 0 when there is none. */
@@ -601,38 +853,41 @@ export interface SearchPage {
     last_id?: string;
     messages: Message[];
     unsupported?: boolean;
-}
+};
 
 /** One directory search result. Other fields may arrive, as strings. */
-export interface SearchRow {
+export type SearchRow = {
+    /** Each field's value; a multi-valued field's values one per line. */
     fields?: Record<string, string>;
-}
+    /** Each field's values as a list, every one of them. */
+    values?: Record<string, string[]>;
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface SearchSubmitReply {
+export type SearchSubmitReply = {
     reported?: string[][];
     rows?: SearchRow[];
-}
+};
 
 /** A service the domain's disco walk found. Other fields may arrive, as strings. */
-export interface Service {
+export type Service = {
     features?: string[];
     identities?: Dict[];
-}
+};
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface StorageInfoReply {
+export type StorageInfoReply = {
     autolock?: number;
     hardware?: string[];
     slots?: string[];
-}
+};
 
 /** The store's state word, a bare string (`storage status`). */
 export type StorageStatus = 'locked' | 'plaintext' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
 export const StorageStatusValues = ['locked', 'plaintext', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
 
 /** A block of styled text (XEP-0393). Other fields may arrive, as strings. */
-export interface StyledBlock {
+export type StyledBlock = {
     blocks?: StyledBlock[];
     depth?: number;
     fence?: boolean;
@@ -640,23 +895,23 @@ export interface StyledBlock {
     lang?: string;
     runs?: StyledRun[];
     text?: string;
-}
+};
 
 /** A run of styled text (XEP-0393). Other fields may arrive, as strings. */
-export interface StyledRun {
+export type StyledRun = {
     marker: boolean;
     styles: string[];
     text: string;
-}
+};
 
 /** A matched range in a body. Other fields may arrive, as strings. */
-export interface TextRange {
+export type TextRange = {
     length: number;
     offset: number;
-}
+};
 
 /** One XEP-0201 thread of a chat. Other fields may arrive, as strings. */
-export interface ThreadRow {
+export type ThreadRow = {
     count: number;
     first_ts: TimestampUs;
     last_ts: TimestampUs;
@@ -664,10 +919,10 @@ export interface ThreadRow {
     root?: Message;
     root_ts: TimestampUs;
     thread: string;
-}
+};
 
 /** An HTTP upload slot and whether to encrypt into it. Other fields may arrive, as strings. */
-export interface UploadSlot {
+export type UploadSlot = {
     encrypt: boolean;
     get_url: string;
     /** Flat `name, value, name, value`: the backend's `list` type is strings. */
@@ -675,12 +930,69 @@ export interface UploadSlot {
     /** The server's advertised cap, or 0 when it advertised none. */
     max_file_size: number;
     put_url: string;
-}
+};
 
-/** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
-export interface VcardGetReply {
+/** The common fields of a vCard (XEP-0054); every field is empty when the card lacks it. Other fields may arrive, as strings. */
+export type VcardCard = {
+    /** BDAY, as the card has it (XEP-0054 asks for ISO 8601). */
+    bday?: string;
+    /** DESC, free text about the person. */
+    desc?: string;
+    /** Every EMAIL's USERID, in order. */
+    email?: string[];
+    /** N/FAMILY. */
+    family?: string;
+    /** FN, the formatted name. */
+    fn?: string;
+    /** N/GIVEN. */
+    given?: string;
+    /** NICKNAME. */
+    nickname?: string;
+    /** ORG/ORGNAME. */
+    org?: string;
+    /** ORG/ORGUNIT. */
+    orgunit?: string;
+    /** ROLE. */
+    role?: string;
+    /** Every TEL's NUMBER, in order. */
+    tel?: string[];
+    /** TITLE. */
+    title?: string;
+    /** URL. */
+    url?: string;
+};
+
+/** Our own vCard's common fields, as cached. Other fields may arrive, as strings. */
+export type VcardGetReply = {
+    /** BDAY, as the card has it (XEP-0054 asks for ISO 8601). */
+    bday?: string;
+    /** DESC, free text about the person. */
+    desc?: string;
+    /** Every EMAIL's USERID, in order. */
+    email?: string[];
+    /** N/FAMILY. */
+    family?: string;
+    /** 0 until the server has answered this session. */
     fetched?: boolean;
-}
+    /** FN, the formatted name. */
+    fn?: string;
+    /** N/GIVEN. */
+    given?: string;
+    /** NICKNAME. */
+    nickname?: string;
+    /** ORG/ORGNAME. */
+    org?: string;
+    /** ORG/ORGUNIT. */
+    orgunit?: string;
+    /** ROLE. */
+    role?: string;
+    /** Every TEL's NUMBER, in order. */
+    tel?: string[];
+    /** TITLE. */
+    title?: string;
+    /** URL. */
+    url?: string;
+};
 
 // -- arguments ------------------------------------------------------------
 
@@ -726,6 +1038,8 @@ export type AccountCertificatesArgs = {
 export type AccountChangePasswordArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** The current password, for a server whose form asks for it; the stored one when left out (an account signed in by token has none). */
+    old_password?: string;
     /** The new password. */
     password: string;
 };
@@ -757,6 +1071,11 @@ export type AccountIgnoreCertificateErrorsArgs = {
     acc: Jid;
     /** The host the certificate was checked against, as `<CertificateUntrusted>` named it (the XMPP domain, or an HTTPS transfer's host); ASCII case does not count. */
     host: string;
+};
+
+export type AccountInvalidateFastTokenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type AccountLinkDeviceArgs = {
@@ -941,9 +1260,11 @@ export type AvatarPublishArgs = {
     data: Base64;
     /** Height in pixels. */
     height?: number;
+    /** The same picture as an image/png, required when type is not image/png: XEP-0084 has every avatar offer one, and its hash names the avatar. */
+    png?: Base64;
     /** A tag <Progress> events carry. */
     tag?: string;
-    /** The MIME type (image/png by default). */
+    /** The MIME type of data (image/png by default); any other needs png beside it. */
     type?: string;
     /** Width in pixels. */
     width?: number;
@@ -966,7 +1287,7 @@ export type AvatarVisibleArgs = {
 export type BlockingBlockArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The JIDs to block (at least one). */
+    /** The JIDs to block (at least one), each as given: a full JID blocks that resource only, a bare JID the account, a domain the whole domain (XEP-0191 3.1). It used to be stripped to the bare JID. */
     jid: Jid[];
 };
 
@@ -997,6 +1318,11 @@ export type BookmarksAutojoinArgs = {
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
+};
+
+export type BookmarksCompatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type BookmarksDefaultNickArgs = {
@@ -1052,24 +1378,24 @@ export type BookmarksNickArgs = {
 export type BookmarksNotificationGetArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The category. */
+    /** The reading client's disco identity category; this client's own (`client`) when left out. */
     category?: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
+    /** The room's JID. */
     jid: Jid;
-    /** The type, as the method lists them. */
+    /** The reading client's disco identity type (with category); this client's own (`pc`, `phone`, ... from -client-form) when category is left out too. */
     type?: string;
 };
 
 export type BookmarksNotificationSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The category. */
+    /** Scope the setting to clients of this disco identity category (`client`, `gateway`, ...); left out, every client applies it. */
     category?: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
+    /** The room's JID. */
     jid: Jid;
-    /** The type, as the method lists them. */
+    /** With category: scope it to this identity type (`pc`, `phone`, ...). */
     type?: string;
-    /** The value to set. */
+    /** `always`, `on-mention`, `never`, or `unspecified` to remove the setting for that scope. */
     value: string;
 };
 
@@ -1218,6 +1544,26 @@ export type CallsSetDevicesArgs = {
     sid: string;
 };
 
+export type CallsSetHoldArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Hold (1) or resume (0). */
+    on: boolean | 0 | 1;
+    /** The call. */
+    sid: string;
+};
+
+export type CallsSetMuteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `audio` or `video`; left out, both. */
+    media?: string;
+    /** Mute (1) or unmute (0). */
+    on: boolean | 0 | 1;
+    /** The call. */
+    sid: string;
+};
+
 export type CallsSetVideoArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1256,6 +1602,22 @@ export type CapsSoftwareVersionArgs = {
     acc: Jid;
     /** The JID the call is addressed to. */
     to?: Jid;
+};
+
+export type CaptchaAnswerArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The challenge's id, as <Challenge> gave it. */
+    id: string;
+    /** The answers, field to value. */
+    values: Dict;
+};
+
+export type CaptchaCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The challenge's id, as <Challenge> gave it. */
+    id: string;
 };
 
 export type ChatlistGetArgs = {
@@ -1499,6 +1861,15 @@ export type FileReadArgs = {
     url?: string;
 };
 
+export type FileRequestDirectArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat of the offer's row. */
+    chat: Jid;
+    /** The offer's row, as `message` events name it and `file <Update>` -message does. */
+    timestamp: TimestampUs;
+};
+
 export type FileSlotArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1556,11 +1927,27 @@ export type FileUploadArgs = {
     personal: boolean | 0 | 1;
 };
 
+export type GatewayPromptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The gateway's JID. */
+    jid: Jid;
+};
+
 export type GatewayResolveArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** An address as the user typed it. */
     address: string;
+};
+
+export type GatewayTranslateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** What the user typed, as the prompt asked for it. */
+    address: string;
+    /** The gateway's JID. */
+    jid: Jid;
 };
 
 export type HttpCancelArgs = {
@@ -1752,7 +2139,7 @@ export type MessageCancelArgs = {
 export type MessageChatStateArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat's JID. */
+    /** The chat's JID: a contact's bare JID, a room occupant's for a private message, or a room's (room@service?join). */
     chat: Jid;
     /** composing, paused, active, inactive or gone. */
     state: string;
@@ -1926,7 +2313,7 @@ export type MessageReactArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
-    /** An emoji. */
+    /** One emoji (XEP-0444): anything else -- text, two emoji -- is an error and nothing is sent. */
     emoji: string;
     /** The message's stamp in microseconds, its key within the chat. */
     timestamp: TimestampUs;
@@ -2011,6 +2398,8 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
+    /** XEP-0372 mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. */
+    mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
     /** The XEP-0201 thread; empty for the timeline. */
@@ -2024,8 +2413,12 @@ export type MessageSendFileArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
+    /** A description of the file (XEP-0446 <desc/>), sent with its metadata; not the caption. */
+    desc?: string;
     /** A note's length in milliseconds. */
     duration?: number;
+    /** The original's height in pixels (XEP-0446 <height/>). */
+    height?: number;
     /** `voice` or `video_note` for a recorded note. */
     kind?: string;
     /** The MIME type. */
@@ -2048,6 +2441,8 @@ export type MessageSendFileArgs = {
     'thumb-width'?: number;
     /** An already uploaded file's URL, in place of -path. */
     url?: string;
+    /** The original's width in pixels, for a picture or a video (XEP-0446 <width/>); the host's to measure. */
+    width?: number;
 };
 
 export type MessageThreadIdArgs = {
@@ -2105,6 +2500,19 @@ export type MucAffiliationArgs = {
     target: Jid;
 };
 
+export type MucAnswerVoiceRequestArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Whether the requester gets voice. */
+    allow: boolean | 0 | 1;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The requester's nick, from <VoiceRequest>. */
+    nick: string;
+    /** The requester's JID, from <VoiceRequest>, when the room named it. */
+    requester?: Jid;
+};
+
 export type MucConfigCancelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2159,6 +2567,23 @@ export type MucDestroyRoomArgs = {
     reason?: string;
 };
 
+export type MucDirectInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Whether the room continues a 1:1 conversation with the invitee (XEP-0249 §3). */
+    continue?: boolean | 0 | 1;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The room's password, for a password-protected room. */
+    password?: string;
+    /** A line to go with it. */
+    reason?: string;
+    /** The <thread/> of the 1:1 conversation it continues. */
+    thread?: string;
+    /** Who to invite: a bare JID, or a full one for one client. */
+    to: Jid;
+};
+
 export type MucDiscoverRoomsArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2171,7 +2596,7 @@ export type MucGetListArgs = {
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
-    /** owner, admin, member or outcast. */
+    /** members, admins, owners or outcasts (by affiliation), or moderators, participants or visitors (by role); the singular is taken too. */
     what: string;
 };
 
@@ -2210,14 +2635,14 @@ export type MucIsJoinedArgs = {
 export type MucJoinArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** How much room history to ask for. */
-    history?: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
+    /** How much room history to ask for; the room's default when absent. */
+    history?: MucHistory;
+    /** The room's bare JID. */
     jid: Jid;
-    /** A nickname. */
+    /** The nick to join with. */
     nick: string;
-    /** A password. */
-    password: string;
+    /** The room's password, for a password-protected room. */
+    password?: string;
 };
 
 export type MucKickArgs = {
@@ -2238,6 +2663,13 @@ export type MucLeaveArgs = {
     jid: Jid;
     /** A status text. */
     status?: string;
+};
+
+export type MucMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
 };
 
 export type MucMyAffiliationArgs = {
@@ -2345,6 +2777,13 @@ export type MucRoleArgs = {
     role: string;
 };
 
+export type MucRoomInfoArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+};
+
 export type MucRoomsArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2357,6 +2796,17 @@ export type MucSayArgs = {
     body: string;
     /** The room's bare JID. */
     jid: Jid;
+};
+
+export type MucSetAvatarArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image bytes, at most 1 MiB, as they are to be shown (the front end crops and scales); absent or empty removes the avatar. */
+    data?: Base64;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The image's MIME type (image/png by default). */
+    type?: string;
 };
 
 export type MucStatusArgs = {
@@ -2446,6 +2896,11 @@ export type OmemoBlindTrustArgs = {
     acc: Jid;
 };
 
+export type OmemoDeviceIdArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type OmemoDeviceLabelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2453,11 +2908,6 @@ export type OmemoDeviceLabelArgs = {
     device: number;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
-};
-
-export type OmemoDeviceIdArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
 };
 
 export type OmemoDevicelistArgs = {
@@ -2472,6 +2922,11 @@ export type OmemoIsEnabledArgs = {
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
+};
+
+export type OmemoOwnDevicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type OmemoOwnFingerprintArgs = {
@@ -2499,6 +2954,13 @@ export type OmemoResetSessionsArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
+    jid: Jid;
+};
+
+export type OmemoRoomStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
     jid: Jid;
 };
 
@@ -2541,6 +3003,24 @@ export type OmemoTrustListArgs = {
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
+};
+
+export type OmemoWipeOwnDeviceArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The device id to wipe. */
+    device: number;
+    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2) or `both`, the default. */
+    profile?: string;
+};
+
+export type OmemoWipeOwnDevicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Wipe this device too, under the versions it speaks, and make it a fresh identity. Off by default. */
+    include_self?: boolean | 0 | 1;
+    /** `legacy` (OMEMO 0.3), `v2` (OMEMO 2) or `both`, the default. */
+    profile?: string;
 };
 
 export type OtrEndArgs = {
@@ -2665,6 +3145,20 @@ export type PresenceSetArgs = {
     status?: string;
 };
 
+export type PresenceSetIdleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** When we went idle; 0 for not idle. A time in the future is taken as now; the wire carries whole seconds. */
+    since: TimestampUs;
+};
+
+export type PushDecryptEnvelopeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The envelope bytes, as the push payload carried them. */
+    envelope: Base64;
+};
+
 export type PushDisableArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2677,8 +3171,8 @@ export type PushDisableArgs = {
 export type PushEnableArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The node (pubsub, disco or push) the call is about. */
-    node?: string;
+    /** The node the App Server handed out; XEP-0357 §5 puts one on every enable. */
+    node: string;
     /** The options, as a key/value object. */
     options?: Dict;
     /** The service's JID. */
@@ -2795,6 +3289,8 @@ export type RosterInviteArgs = {
     acc: Jid;
     /** Whether the invitation may be used more than once (0 or 1). */
     reusable?: boolean | 0 | 1;
+    /** Seconds the token is accepted for; 604800 (7 days) when left out, 0 for until revoked. */
+    ttl?: number;
 };
 
 export type RosterInvitesArgs = {
@@ -2809,8 +3305,15 @@ export type RosterItemArgs = {
     groups?: string[];
     /** The contact's bare JID. */
     jid: Jid;
-    /** The contact's name. */
+    /** The contact's name; an empty one clears it. Left out, the stored name is kept, as the stored groups are when groups is left out. */
     name?: string;
+};
+
+export type RosterPreapproveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
 };
 
 export type RosterRemoveArgs = {
@@ -3027,7 +3530,7 @@ export type VcardClearPhotoArgs = {
 export type VcardFetchArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
+    /** The JID whose vCard to read. */
     jid: Jid;
 };
 
@@ -3039,6 +3542,29 @@ export type VcardGetArgs = {
 export type VcardNickArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type VcardSetFieldsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** BDAY (YYYY-MM-DD); "" drops it. */
+    bday?: string;
+    /** DESC; "" drops it. */
+    desc?: string;
+    /** The email addresses, in order; an empty list drops them. An address already there keeps its TYPE flags. */
+    email?: string[];
+    /** ORG/ORGNAME; "" drops it. */
+    org?: string;
+    /** ORG/ORGUNIT; "" drops it. */
+    orgunit?: string;
+    /** ROLE; "" drops it. */
+    role?: string;
+    /** The telephone numbers, in order; an empty list drops them. */
+    tel?: string[];
+    /** TITLE; "" drops it. */
+    title?: string;
+    /** URL; "" drops it. */
+    url?: string;
 };
 
 export type VcardSetNameArgs = {
@@ -3253,6 +3779,20 @@ export type CallsOutgoingEvent = {
     to?: Jid;
 };
 
+/** The peer put the call on hold or took it off, or muted or unmuted its audio or video (XEP-0167 session-info; <active/> clears all three). Carries the whole state after the change. */
+export type CallsPeerStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The peer is not sending audio. */
+    audio_muted: boolean;
+    /** The peer has us on hold: it neither sends nor listens. */
+    held: boolean;
+    /** The call. */
+    sid: string;
+    /** The peer is not sending video. */
+    video_muted: boolean;
+};
+
 /** The peer's device is ringing. */
 export type CallsRingingEvent = {
     /** The account the event is about. */
@@ -3315,6 +3855,26 @@ export type CapsServerFeaturesEvent = {
     acc: Jid;
     features?: string;
     identities?: string;
+};
+
+/** Someone asks us to solve a CAPTCHA. Only a message whose form is FORM_TYPE urn:xmpp:captcha and whose challenge field repeats the message's id is one; a carbon is not. */
+export type CaptchaChallengeEvent = {
+    /** The form's from field: the entity our held stanza was addressed to (the room joined), empty when absent. */
+    about: string;
+    /** The account the event is about. */
+    acc: Jid;
+    /** The challenge form, hidden fields included; a field's media names its image by cid (in media) or by uri (to fetch). */
+    form: DataForm;
+    /** Who asks: the room or server the answer goes to. */
+    from: Jid;
+    /** The challenge's id, what answer and cancel take. */
+    id: string;
+    /** Whether the asker is our server or a room we are in or joining; a challenge from anyone else deserves a word of caution. */
+    known: boolean;
+    /** The inline images the fields point at by cid, keyed by field var, as {type, data} with data base64 (checked). */
+    media: Record<string, AdhocStageMedia>;
+    /** The message body, empty when none. */
+    text: string;
 };
 
 /** The chat list should be read again. */
@@ -3410,6 +3970,22 @@ export type DiscoEmptyEvent = {
     node?: string;
 };
 
+/** A paged disco#items listing (XEP-0059) broke off before its end: `disco items` answered with the items that came, and this says they are not all of them. */
+export type DiscoTruncatedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** How many items the entity said there are, empty when it did not say. */
+    count: string;
+    /** The entity listed. */
+    jid: Jid;
+    /** The node listed, empty for none. */
+    node: string;
+    /** The stanza condition of the page that was refused, or too-many-pages past the 50 pages followed. */
+    reason: string;
+    /** How many items came before it broke off. */
+    received: number;
+};
+
 /** A background error. */
 export type ErrorBackgroundEvent = {
     errorinfo?: string;
@@ -3447,6 +4023,7 @@ export type FileUpdateEvent = {
     acc: Jid;
     direction?: string;
     encrypted?: boolean;
+    /** Why a `failed` transfer failed, '' otherwise. For an upload whose slot the service refused, the texts of `file slot`'s notes (`slot refused: ...`); `hash mismatch` for a download whose bytes do not hash to what its share advertised; `decrypt: ...` for an OMEMO file whose tag fails; for a direct transfer `checksum mismatch`, `more bytes than announced` or `unconfirmed` (the receiver never confirmed a file we sent). A direct file whose sender gave no hash Tacky computes (none at all, or only in functions Tacky lacks) is not a failure: it ends `done` with `verified` false. */
     error?: string;
     id?: number;
     loaded?: number;
@@ -3457,6 +4034,8 @@ export type FileUpdateEvent = {
     total?: number;
     transport?: string;
     url?: string;
+    /** On a download or direct receive that ended `done`: whether its bytes were checked, as `Attachment.verified` defines it. A direct file with no hash Tacky computes in its offer waits after its last byte up to ten seconds, or until the sender ends the session, for the sender's <checksum/>; with none it is kept and this is false. False on every other update and on an upload. */
+    verified?: boolean;
 };
 
 /** Bytes moved by an `http upload` or `http download`, a few times a second at most and once at the end. */
@@ -3510,11 +4089,15 @@ export type MessageCatchupStartedEvent = {
     jid?: Jid;
 };
 
-/** A contact's chat state. */
+/** A contact's, a private message partner's or a room occupant's chat state (XEP-0085). */
 export type MessageChatStateEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The chat: a contact's bare JID, room@service/nick for a private message, room@service?join for a room. */
     jid?: Jid;
+    /** In a room, the occupant's nick; absent in a 1:1 or a private message. */
+    nick?: string;
+    /** active, composing, paused, inactive or gone. */
     state?: string;
 };
 
@@ -3574,6 +4157,10 @@ export type MessageRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
     jid?: Jid;
+    /** For a room's moderation (XEP-0425), the moderator as the room names them (usually room@service/nick); "" otherwise, or when the room does not say. */
+    moderated_by?: string;
+    /** For a room's moderation, the moderator's reason; "" for none. */
+    reason?: string;
     timestamp?: number;
 };
 
@@ -3608,12 +4195,15 @@ export type MessageUploadNeededEvent = {
     timestamp?: number;
 };
 
-/** An affiliation changed. */
+/** An affiliation changed, as the room said in a message rather than a presence: ours while we were out of it (status 101), or, in a room we are in, someone's who is not in it (the room's notice from its bare JID). An occupant's own change comes as its <Presence>. */
 export type MucAffiliationChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The new affiliation: owner, admin, member, none or outcast. */
     affiliation?: string;
+    /** The room's bare JID. */
     jid?: Jid;
+    /** Whose affiliation it is: their bare JID in a room's notice, what the room wrote for status 101. */
     target?: Jid;
 };
 
@@ -3734,6 +4324,16 @@ export type MucRoomCreatedEvent = {
     jid?: Jid;
 };
 
+/** The room described itself (on joining, and after it reported a configuration change): room_info's answer, now. */
+export type MucRoomInfoEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** What it said. */
+    info?: MucRoomInfo;
+    /** The room's bare JID. */
+    jid?: Jid;
+};
+
 /** The subject changed. */
 export type MucSubjectEvent = {
     /** The account the event is about. */
@@ -3800,16 +4400,23 @@ export type OmemoBlindTrustEvent = {
     value?: boolean;
 };
 
-/** A message could not be decrypted. */
+/** A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. */
 export type OmemoDecryptFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The sending device's id. */
     device?: number;
+    /** The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`). */
     jid?: Jid;
+    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale; also an OMEMO 2 message while OMEMO 2 is switched off, as it is for now, which tacky does not decrypt), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick). */
     reason?: string;
+    /** For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat. */
+    room?: Jid;
+    /** The placeholder the chat shows for it, in words for the user. */
+    text?: string;
 };
 
-/** OMEMO was switched for a chat. */
+/** OMEMO was switched for a chat; for a room, also when it became eligible or stopped being so (`value` is then what is_enabled answers). */
 export type OmemoEnabledEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -3826,6 +4433,36 @@ export type OmemoFingerprintChangedEvent = {
     jid?: Jid;
 };
 
+/** A new OMEMO identity was made for the account: device_id and own_fingerprint answer it from now on. Sent once, when a new account (or one restored from a backup, which makes a new device) has read both of our own device lists; an identity kept in the store is there from the start and sends none. */
+export type OmemoIdentityReadyEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Our new device id, what device_id now answers. */
+    device?: number;
+    /** Its identity key fingerprint, hex, what own_fingerprint now answers. */
+    fingerprint?: string;
+};
+
+/** A message to a room was not sent: these members have no device it could be encrypted to (the send fails closed; the row is failed with reason `encrypt`, and can be resent once they are reachable, or in the clear with OMEMO switched off for the room). */
+export type OmemoMembersUnreachableEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid?: Jid;
+    /** Who stopped it, and why. */
+    members?: OmemoUnreachableMember[];
+};
+
+/** What room_status answers for a room changed: eligibility, the switch, the members, the version used, who stopped a send. Pullable. */
+export type OmemoRoomStatusEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid?: Jid;
+    /** The room's status now. */
+    status?: OmemoRoomStatus;
+};
+
 /** A device's trust changed. */
 export type OmemoTrustChangedEvent = {
     /** The account the event is about. */
@@ -3835,7 +4472,7 @@ export type OmemoTrustChangedEvent = {
     state?: string;
 };
 
-/** A peer's device list. */
+/** A peer's device list; with a room's JID, the list of all its members' devices (trust_list with the room's JID), sent whenever a member's changes. */
 export type OmemoTrustListEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -3900,6 +4537,8 @@ export type PresenceChangedEvent = {
 export type PresenceOwnEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Our XEP-0319 idle time, 0 when not idle. */
+    idle_since?: TimestampUs;
     priority?: number;
     show?: string;
     status?: string;
@@ -4035,6 +4674,7 @@ export interface TackyEvents {
     'calls.MediaData': CallsMediaDataEvent;
     'calls.MediaOpen': CallsMediaOpenEvent;
     'calls.Outgoing': CallsOutgoingEvent;
+    'calls.PeerState': CallsPeerStateEvent;
     'calls.Ringing': CallsRingingEvent;
     'calls.Security': CallsSecurityEvent;
     'calls.VideoEnded': CallsVideoEndedEvent;
@@ -4042,6 +4682,7 @@ export interface TackyEvents {
     'calls.VideoTrack': CallsVideoTrackEvent;
     'calls.Warning': CallsWarningEvent;
     'caps.ServerFeatures': CapsServerFeaturesEvent;
+    'captcha.Challenge': CaptchaChallengeEvent;
     'chatlist.Changed': ChatlistChangedEvent;
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
@@ -4054,6 +4695,7 @@ export interface TackyEvents {
     'conn.State': ConnStateEvent;
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;
+    'disco.Truncated': DiscoTruncatedEvent;
     'error.Background': ErrorBackgroundEvent;
     'error.MethodError': ErrorMethodErrorEvent;
     'file.Transfer': FileTransferEvent;
@@ -4090,6 +4732,7 @@ export interface TackyEvents {
     'muc.NickChanged': MucNickChangedEvent;
     'muc.Presence': MucPresenceEvent;
     'muc.RoomCreated': MucRoomCreatedEvent;
+    'muc.RoomInfo': MucRoomInfoEvent;
     'muc.Subject': MucSubjectEvent;
     'muc.Unavailable': MucUnavailableEvent;
     'muc.VoiceRequest': MucVoiceRequestEvent;
@@ -4100,6 +4743,9 @@ export interface TackyEvents {
     'omemo.DecryptFailed': OmemoDecryptFailedEvent;
     'omemo.Enabled': OmemoEnabledEvent;
     'omemo.FingerprintChanged': OmemoFingerprintChangedEvent;
+    'omemo.IdentityReady': OmemoIdentityReadyEvent;
+    'omemo.MembersUnreachable': OmemoMembersUnreachableEvent;
+    'omemo.RoomStatus': OmemoRoomStatusEvent;
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
     'otr.Ended': OtrEndedEvent;
@@ -4141,8 +4787,8 @@ export class AccountWire {
     }
 
     /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. */
-    addFromUri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
-        return this.#backend.request<T>('account', 'addFromUri', args);
+    add_from_uri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'add_from_uri', args);
     }
 
     /** The certificates the user accepted for the account although they do not verify: one entry per host, its pin and/or its exception. */
@@ -4150,9 +4796,9 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'certificates', args);
     }
 
-    /** Change the account's password at the server (XEP-0077). */
-    changePassword<T = string>(args: AccountChangePasswordArgs): Promise<T> {
-        return this.#backend.request<T>('account', 'changePassword', args);
+    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. */
+    change_password<T = string>(args: AccountChangePasswordArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'change_password', args);
     }
 
     /** Disconnect the account and keep it disabled. */
@@ -4180,9 +4826,14 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'ignore_certificate_errors', args);
     }
 
+    /** Have the next sign-in with the account's FAST token ask the server to invalidate it and issue a replacement (XEP-0484), for a token the user thinks leaked; an enabled account reconnects to do it at once. Answers whether there was a token. The replacement arrives as it does on any sign-in and is stored in place of the old token; a server that invalidates without issuing one leaves the account without a token, and a device with no password then has to be linked again. */
+    invalidate_fast_token<T = boolean>(args: AccountInvalidateFastTokenArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'invalidate_fast_token', args);
+    }
+
     /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. */
-    linkDevice<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
-        return this.#backend.request<T>('account', 'linkDevice', args);
+    link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'link_device', args);
     }
 
     /** The bare JIDs of the configured accounts, or only the enabled ones. Send -enabled as the number 1, not JSON true: the filter compares an INTEGER column, and true reads as 0. */
@@ -4216,8 +4867,8 @@ export class AccountWire {
     }
 
     /** This device's XEP-0388 user-agent id for the account, made once and kept. */
-    userAgentId<T = string>(args: AccountUserAgentIdArgs): Promise<T> {
-        return this.#backend.request<T>('account', 'userAgentId', args);
+    user_agent_id<T = string>(args: AccountUserAgentIdArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'user_agent_id', args);
     }
 }
 
@@ -4229,7 +4880,7 @@ export class AdhocWire {
         this.#backend = backend;
     }
 
-    /** Run one stage of an ad-hoc command and answer the next stage (form, notes, actions). */
+    /** Run one stage of an ad-hoc command and answer the next stage (form, notes, actions, and default: the action execute stands for, next when the service names none). With form, the filled form is checked first: a required field left empty, a bad boolean or several values for a single-valued field is an error and nothing is sent. */
     execute<T = AdhocStage>(args: AdhocExecuteArgs): Promise<T> {
         return this.#backend.request<T>('adhoc', 'execute', args);
     }
@@ -4254,28 +4905,28 @@ export class AudioWire {
     }
 
     /** The capture and playback devices the media backend sees. */
-    enumerateDevices<T = AudioEnumerateDevicesReply>(args: AudioEnumerateDevicesArgs = {}): Promise<T> {
-        return this.#backend.request<T>('audio', 'enumerateDevices', args);
+    enumerate_devices<T = AudioEnumerateDevicesReply>(args: AudioEnumerateDevicesArgs = {}): Promise<T> {
+        return this.#backend.request<T>('audio', 'enumerate_devices', args);
     }
 
     /** The preferred capture or playback device id, empty for the default. */
-    getPreferredDevice<T = string>(args: AudioGetPreferredDeviceArgs): Promise<T> {
-        return this.#backend.request<T>('audio', 'getPreferredDevice', args);
+    get_preferred_device<T = string>(args: AudioGetPreferredDeviceArgs): Promise<T> {
+        return this.#backend.request<T>('audio', 'get_preferred_device', args);
     }
 
     /** The volume of capture or playback, 1.0 when never set. */
-    getVolume<T = number>(args: AudioGetVolumeArgs): Promise<T> {
-        return this.#backend.request<T>('audio', 'getVolume', args);
+    get_volume<T = number>(args: AudioGetVolumeArgs): Promise<T> {
+        return this.#backend.request<T>('audio', 'get_volume', args);
     }
 
     /** Persist the preferred device and move every live call to it; emits <PreferredDevice>. */
-    setPreferredDevice<T = string>(args: AudioSetPreferredDeviceArgs): Promise<T> {
-        return this.#backend.request<T>('audio', 'setPreferredDevice', args);
+    set_preferred_device<T = string>(args: AudioSetPreferredDeviceArgs): Promise<T> {
+        return this.#backend.request<T>('audio', 'set_preferred_device', args);
     }
 
     /** Persist a volume and apply it to every live call; emits <Volume>. */
-    setVolume<T = string>(args: AudioSetVolumeArgs): Promise<T> {
-        return this.#backend.request<T>('audio', 'setVolume', args);
+    set_volume<T = string>(args: AudioSetVolumeArgs): Promise<T> {
+        return this.#backend.request<T>('audio', 'set_volume', args);
     }
 }
 
@@ -4331,7 +4982,7 @@ export class AvatarWire {
         return this.#backend.request<T>('avatar', 'metadata', args);
     }
 
-    /** Publish our avatar from image bytes (XEP-0084, and the vCard mirror where needed). */
+    /** Publish our avatar from image bytes (XEP-0084, and the vCard mirror where needed). Since 1.0.0-beta2 a type other than image/png without png is refused (XEP-0084); the data items are published first, the PNG first, then one metadata item whose id is the PNG's SHA-1 with an info per rendition. */
     publish<T = string>(args: AvatarPublishArgs): Promise<T> {
         return this.#backend.request<T>('avatar', 'publish', args);
     }
@@ -4347,7 +4998,7 @@ export class AvatarWire {
     }
 }
 
-/** XEP-0191 blocking: the server-side block list. */
+/** XEP-0191 blocking: the server-side block list. Support is read off the server's disco#info that caps asks for. A message the server refuses because we block its addressee (urn:xmpp:blocking:errors) fails with fail_reason blocked. */
 export class BlockingWire {
     readonly #backend: WireBackend;
 
@@ -4376,8 +5027,8 @@ export class BlockingWire {
     }
 
     /** Unblock everyone. */
-    unblockAll<T = string>(args: BlockingUnblockAllArgs): Promise<T> {
-        return this.#backend.request<T>('blocking', 'unblockAll', args);
+    unblock_all<T = string>(args: BlockingUnblockAllArgs): Promise<T> {
+        return this.#backend.request<T>('blocking', 'unblock_all', args);
     }
 }
 
@@ -4394,14 +5045,19 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'autojoin', args);
     }
 
+    /** Whether the server keeps these bookmarks in step with XEP-0048's (urn:xmpp:bookmarks:1#compat on the account). `unknown` until the account's disco#info has answered this session, then `supported` or `unsupported`. */
+    compat<T = string>(args: BookmarksCompatArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'compat', args);
+    }
+
     /** The default nickname for new bookmarks; with -nick, set it. */
-    defaultNick<T = string>(args: BookmarksDefaultNickArgs): Promise<T> {
-        return this.#backend.request<T>('bookmarks', 'defaultNick', args);
+    default_nick<T = string>(args: BookmarksDefaultNickArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'default_nick', args);
     }
 
     /** Join a bookmarked room again with its stored nick and password, leaving autojoin as it is. */
-    forceJoin<T = string>(args: BookmarksForceJoinArgs): Promise<T> {
-        return this.#backend.request<T>('bookmarks', 'forceJoin', args);
+    force_join<T = string>(args: BookmarksForceJoinArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'force_join', args);
     }
 
     /** Every bookmark from the store, with its room state. */
@@ -4424,14 +5080,14 @@ export class BookmarksWire {
         this.#backend.notify('bookmarks', 'nick', args);
     }
 
-    /** A room's XEP-0492 notification setting: always, on-mention, never or unspecified. */
-    notificationGet<T = string>(args: BookmarksNotificationGetArgs): Promise<T> {
-        return this.#backend.request<T>('bookmarks', 'notificationGet', args);
+    /** A room's XEP-0492 notification setting as a client of one disco identity applies it: always, on-mention, never or unspecified. Before 1.0.0-beta2 category and type defaulted to the room's identity, conference/text, which is not what XEP-0492's selectors name. */
+    notification_get<T = string>(args: BookmarksNotificationGetArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'notification_get', args);
     }
 
-    /** Set a room's XEP-0492 notification setting. */
-    notificationSet<T = string>(args: BookmarksNotificationSetArgs): Promise<T> {
-        return this.#backend.request<T>('bookmarks', 'notificationSet', args);
+    /** Set a room's XEP-0492 notification setting, for every client or for one disco identity, and republish the bookmark. Before 1.0.0-beta2 a set with no category wrote a conference/text-scoped setting, which no conforming client applies; it now writes the unscoped one. Other clients' settings and <advanced/> are kept. */
+    notification_set<T = string>(args: BookmarksNotificationSetArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'notification_set', args);
     }
 
     /** Remove a bookmark, leaving the room first unless -leave 0. */
@@ -4445,8 +5101,8 @@ export class BookmarksWire {
     }
 
     /** Change the nickname on every bookmark, and in the joined rooms. */
-    setNickAll<T = string>(args: BookmarksSetNickAllArgs): Promise<T> {
-        return this.#backend.request<T>('bookmarks', 'setNickAll', args);
+    set_nick_all<T = string>(args: BookmarksSetNickAllArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'set_nick_all', args);
     }
 }
 
@@ -4464,18 +5120,18 @@ export class CallsWire {
     }
 
     /** The page's data channel drained below its low-water mark (the remote media backend). */
-    dataLow<T = string>(args: CallsDataLowArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'dataLow', args);
+    data_low<T = string>(args: CallsDataLowArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'data_low', args);
     }
 
     /** A data channel message the page received, base64. */
-    dataMessage<T = string>(args: CallsDataMessageArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'dataMessage', args);
+    data_message<T = string>(args: CallsDataMessageArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'data_message', args);
     }
 
     /** The page's data channel opened, closed or failed. */
-    dataState<T = string>(args: CallsDataStateArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'dataState', args);
+    data_state<T = string>(args: CallsDataStateArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'data_state', args);
     }
 
     /** End a call, ours or in progress. */
@@ -4499,23 +5155,23 @@ export class CallsWire {
     }
 
     /** A local ICE candidate from the page's peer connection (the remote media backend). */
-    localCandidate<T = string>(args: CallsLocalCandidateArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'localCandidate', args);
+    local_candidate<T = string>(args: CallsLocalCandidateArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'local_candidate', args);
     }
 
     /** The page's local SDP description (the remote media backend). */
-    localDescription<T = string>(args: CallsLocalDescriptionArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'localDescription', args);
+    local_description<T = string>(args: CallsLocalDescriptionArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'local_description', args);
     }
 
     /** The page could not set up the media for a call. */
-    mediaFailed<T = string>(args: CallsMediaFailedArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'mediaFailed', args);
+    media_failed<T = string>(args: CallsMediaFailedArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'media_failed', args);
     }
 
     /** The page's peer connection state (RTCPeerConnectionState). */
-    mediaState<T = string>(args: CallsMediaStateArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'mediaState', args);
+    media_state<T = string>(args: CallsMediaStateArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'media_state', args);
     }
 
     /** Decline an incoming call. */
@@ -4524,13 +5180,23 @@ export class CallsWire {
     }
 
     /** Move a live call to another microphone or speaker. */
-    setDevices<T = string>(args: CallsSetDevicesArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'setDevices', args);
+    set_devices<T = string>(args: CallsSetDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'set_devices', args);
     }
 
-    /** Turn the local camera on or off on a live video call. */
-    setVideo<T = string>(args: CallsSetVideoArgs): Promise<T> {
-        return this.#backend.request<T>('calls', 'setVideo', args);
+    /** Put a call on hold or take it off (XEP-0167 session-info <hold/>, <unhold/>): held, we neither send nor listen, and the peer is told. Needs the Jingle session to exist (after the session-initiate); an error before that or for a call that is not live. The host and remote backends leave muting their own tracks to the host. */
+    set_hold<T = string>(args: CallsSetHoldArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'set_hold', args);
+    }
+
+    /** Stop or resume sending audio, video or both on a call (XEP-0167 session-info <mute/>, <unmute/>, naming the contents of that medium, or unnamed for both), and tell the peer. The mic goes to zero gain and the camera stops where the backend owns them. Needs the Jingle session to exist; an error before that, for a call that is not live, or for a medium the call does not carry. */
+    set_mute<T = string>(args: CallsSetMuteArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'set_mute', args);
+    }
+
+    /** Turn the local camera on or off on a live video call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. */
+    set_video<T = string>(args: CallsSetVideoArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'set_video', args);
     }
 
     /** Call a contact and answer the new call's session id. */
@@ -4544,7 +5210,7 @@ export class CallsWire {
     }
 }
 
-/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. */
+/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. This client answers disco#info, disco#items, urn:xmpp:ping (XEP-0199) and jabber:iq:version (XEP-0092: its name, version and OS; the installation setting `software_version_private` 1 refuses the query with service-unavailable). */
 export class CapsWire {
     readonly #backend: WireBackend;
 
@@ -4553,18 +5219,37 @@ export class CapsWire {
     }
 
     /** The features our server announced in disco#info. */
-    serverFeatures<T = string[]>(args: CapsServerFeaturesArgs): Promise<T> {
-        return this.#backend.request<T>('caps', 'serverFeatures', args);
+    server_features<T = string[]>(args: CapsServerFeaturesArgs): Promise<T> {
+        return this.#backend.request<T>('caps', 'server_features', args);
     }
 
     /** The identities our server announced in disco#info. */
-    serverIdentities<T = Dict[]>(args: CapsServerIdentitiesArgs): Promise<T> {
-        return this.#backend.request<T>('caps', 'serverIdentities', args);
+    server_identities<T = Dict[]>(args: CapsServerIdentitiesArgs): Promise<T> {
+        return this.#backend.request<T>('caps', 'server_identities', args);
     }
 
-    /** Ask an entity its XEP-0092 software version. */
-    softwareVersion<T = CapsSoftwareVersionReply>(args: CapsSoftwareVersionArgs): Promise<T> {
-        return this.#backend.request<T>('caps', 'softwareVersion', args);
+    /** Ask an entity its XEP-0092 software version. A refusal, or an answer without a version, is an error reply with the entity's text (it used to be a reply with error set). */
+    software_version<T = CapsSoftwareVersionReply>(args: CapsSoftwareVersionArgs): Promise<T> {
+        return this.#backend.request<T>('caps', 'software_version', args);
+    }
+}
+
+/** XEP-0158 CAPTCHA challenges that arrive in a message (a room on a join, a server holding a stanza): the host is told, draws the form and answers. A challenge is kept in memory for 15 minutes, at most 16 at once, and belongs to the stream it came on. */
+export class CaptchaWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Answer a challenge: its form, filled with the values (the hidden fields ride along), goes to the challenger as an IQ set. The reply is empty when the challenger accepts; a refusal (not-acceptable: a wrong answer) is an error with its text, and the challenge is spent either way. A required field left empty is an error, nothing is sent, and the challenge stays. */
+    answer<T = string>(args: CaptchaAnswerArgs): Promise<T> {
+        return this.#backend.request<T>('captcha', 'answer', args);
+    }
+
+    /** Forget a challenge without answering it; nothing is sent, and the challenger's own timeout ends it there. */
+    cancel(args: CaptchaCancelArgs): void {
+        this.#backend.notify('captcha', 'cancel', args);
     }
 }
 
@@ -4654,8 +5339,8 @@ export class ConnWire {
     }
 
     /** The host's network changed: a waiting session dials now, a connected one is probed. Without -acc the taco fans it out over the enabled accounts and replies nothing (a count no -command hears); with -acc it reaches that account's session. */
-    networkChanged(args: ConnNetworkChangedArgs = {}): void {
-        this.#backend.notify('conn', 'networkChanged', args);
+    network_changed(args: ConnNetworkChangedArgs = {}): void {
+        this.#backend.notify('conn', 'network_changed', args);
     }
 
     /** Re-emit the session's current state as the event named, for a host that attaches late. */
@@ -4663,22 +5348,22 @@ export class ConnWire {
         this.#backend.notify('conn', 'pull', args);
     }
 
-    /** Come back from `suspend`: resume the held session, or bind afresh. Fanned out without -acc, like networkChanged. */
+    /** Come back from `suspend`: resume the held session, or bind afresh. Fanned out without -acc, like network_changed. */
     resume(args: ConnResumeArgs = {}): void {
         this.#backend.notify('conn', 'resume', args);
     }
 
     /** XEP-0352: whether the user is looking; remembered for accounts built later. The fan-out form (no -acc) is what every host sends; it is remembered for accounts built later. */
-    setActive(args: ConnSetActiveArgs): void {
-        this.#backend.notify('conn', 'setActive', args);
+    set_active(args: ConnSetActiveArgs): void {
+        this.#backend.notify('conn', 'set_active', args);
     }
 
-    /** Whether the host has a network (LIVENESS.md §9); remembered for accounts built later. As setActive: fanned out without -acc and remembered. */
-    setOnline(args: ConnSetOnlineArgs): void {
-        this.#backend.notify('conn', 'setOnline', args);
+    /** Whether the host has a network (LIVENESS.md §9); remembered for accounts built later. As set_active: fanned out without -acc and remembered. */
+    set_online(args: ConnSetOnlineArgs): void {
+        this.#backend.notify('conn', 'set_online', args);
     }
 
-    /** The host is about to freeze: drop every socket without a footer and wait to be resumed. Fanned out without -acc, like networkChanged. */
+    /** The host is about to freeze: drop every socket without a footer and wait to be resumed. Fanned out without -acc, like network_changed. */
     suspend(args: ConnSuspendArgs = {}): void {
         this.#backend.notify('conn', 'suspend', args);
     }
@@ -4721,7 +5406,7 @@ export class DiscoWire {
         return this.#backend.request<T>('disco', 'info', args);
     }
 
-    /** An entity's disco#items. */
+    /** An entity's disco#items. A paged answer (XEP-0059) is followed to its end, up to 50 pages, and the reply is every item; a listing that breaks off answers what came and emits disco <Truncated>. */
     items<T = DiscoItem[]>(args: DiscoItemsArgs): Promise<T> {
         return this.#backend.request<T>('disco', 'items', args);
     }
@@ -4785,8 +5470,8 @@ export class FileWire {
     }
 
     /** A plaintext scratch copy of a source, for an external application. */
-    plainCopy<T = string>(args: FilePlainCopyArgs): Promise<T> {
-        return this.#backend.request<T>('file', 'plainCopy', args);
+    plain_copy<T = string>(args: FilePlainCopyArgs): Promise<T> {
+        return this.#backend.request<T>('file', 'plain_copy', args);
     }
 
     /** Plaintext bytes of a source on disk, from -offset for -length. */
@@ -4794,19 +5479,24 @@ export class FileWire {
         return this.#backend.request<T>('file', 'read', args);
     }
 
-    /** An upload slot for a caller that does the PUT itself. */
+    /** Ask the device that offered a message's file directly for it again (XEP-0234 §5, senders=responder), once the transfer of that offer ended without the file (declined, cancelled, failed or expired). The rest of the file is asked for when its start was kept from the failed transfer (XEP-0234 §6 ranges), and the whole file is verified against the hashes it was offered with. Its progress and end are `file <Update>` events like an offer's, with -message the row's timestamp. Refused with an error when the row is not a direct offer still without its file, when its offer named no hash this build computes or was under JET (neither is remembered), when a transfer of it is in progress, and when the offering device is not online or offers no transport we can use. The device serves only a file it sent to this same account, still at its path and with the same bytes, and ends the session with <file-not-available/> otherwise (the transfer then fails `cancelled`). */
+    request_direct<T = number>(args: FileRequestDirectArgs): Promise<T> {
+        return this.#backend.request<T>('file', 'request_direct', args);
+    }
+
+    /** An upload slot for a caller that does the PUT itself. A refused slot is an error whose text says why: `slot refused: CONDITION` with the service's stanza error condition (`unknown` when it names none), and for XEP-0363's <file-too-large/> `slot refused: file-too-large max-file-size=N` when the service states its limit; `slot refused: not an https URL` for a slot that is not https. `message upload_slot` answers the same texts. */
     slot<T = string>(args: FileSlotArgs): Promise<T> {
         return this.#backend.request<T>('file', 'slot', args);
     }
 
-    /** The host finished a `file <Transfer>` (the host transfer backend). Tcl: the `done` method (snit keeps `transferDone` for itself). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
-    transferDone(args: FileTransferDoneArgs = {}): void {
-        this.#backend.notify('file', 'transferDone', args);
+    /** The host finished a `file <Transfer>` (the host transfer backend). Tcl: the transfer object's `done` method (the taco drops the `transfer_`). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
+    transfer_done(args: FileTransferDoneArgs = {}): void {
+        this.#backend.notify('file', 'transfer_done', args);
     }
 
-    /** Progress of a `file <Transfer>` the host is moving (the host transfer backend). Tcl: the `progress` method (snit keeps `transferProgress` for itself). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
-    transferProgress(args: FileTransferProgressArgs = {}): void {
-        this.#backend.notify('file', 'transferProgress', args);
+    /** Progress of a `file <Transfer>` the host is moving (the host transfer backend). Tcl: the transfer object's `progress` method (the taco drops the `transfer_`). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
+    transfer_progress(args: FileTransferProgressArgs = {}): void {
+        this.#backend.notify('file', 'transfer_progress', args);
     }
 
     /** Drop a downloaded source and everything cached for it. */
@@ -4820,7 +5510,7 @@ export class FileWire {
     }
 }
 
-/** On an account, `gateway resolve`: what an address means on this domain. */
+/** On an account, XEP-0100 gateways: `gateway resolve`, what an address means on this domain, and the gateway's own address translation (jabber:iq:gateway): `gateway prompt` and `gateway translate`. */
 export class GatewayWire {
     readonly #backend: WireBackend;
 
@@ -4828,9 +5518,19 @@ export class GatewayWire {
         this.#backend = backend;
     }
 
+    /** Ask a gateway what it wants typed to name one of its users (jabber:iq:gateway get). Tcl: the search module's `gateway_prompt`. A gateway that does not translate is an error. */
+    prompt<T = GatewayPrompt>(args: GatewayPromptArgs): Promise<T> {
+        return this.#backend.request<T>('gateway', 'prompt', args);
+    }
+
     /** What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself): the account's `search resolve`. */
     resolve<T = GatewayResolution>(args: GatewayResolveArgs): Promise<T> {
         return this.#backend.request<T>('gateway', 'resolve', args);
+    }
+
+    /** Have a gateway turn what the user typed into the JID to chat with (jabber:iq:gateway set), answered as a bare, normalised JID. An answer outside the gateway's own domain (or below it) is refused as an error. Tcl: the search module's `gateway_translate`. */
+    translate<T = Jid>(args: GatewayTranslateArgs): Promise<T> {
+        return this.#backend.request<T>('gateway', 'translate', args);
     }
 }
 
@@ -4921,8 +5621,8 @@ export class MamWire {
     }
 
     /** Discover the archive's search form fields. */
-    discoverFields<T = string>(args: MamDiscoverFieldsArgs): Promise<T> {
-        return this.#backend.request<T>('mam', 'discoverFields', args);
+    discover_fields<T = string>(args: MamDiscoverFieldsArgs): Promise<T> {
+        return this.#backend.request<T>('mam', 'discover_fields', args);
     }
 
     /** The archive's search form fields. */
@@ -4931,8 +5631,8 @@ export class MamWire {
     }
 
     /** Whether a chat's archive offers full-text search. */
-    fulltextSupported<T = boolean>(args: MamFulltextSupportedArgs): Promise<T> {
-        return this.#backend.request<T>('mam', 'fulltextSupported', args);
+    fulltext_supported<T = boolean>(args: MamFulltextSupportedArgs): Promise<T> {
+        return this.#backend.request<T>('mam', 'fulltext_supported', args);
     }
 
     /** The archive's first and last stamps (XEP-0313 metadata). */
@@ -4970,8 +5670,8 @@ export class MediaWire {
     }
 
     /** An event from the host's own media stack (the host backend). */
-    hostEvent<T = string>(args: MediaHostEventArgs): Promise<T> {
-        return this.#backend.request<T>('media', 'hostEvent', args);
+    host_event<T = string>(args: MediaHostEventArgs): Promise<T> {
+        return this.#backend.request<T>('media', 'host_event', args);
     }
 
     /** The media backends this build offers. */
@@ -4998,14 +5698,14 @@ export class MessageWire {
         this.#backend.notify('message', 'cancel', args);
     }
 
-    /** Send a XEP-0085 chat state in a 1:1. */
-    chatState<T = string>(args: MessageChatStateArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'chatState', args);
+    /** Send a XEP-0085 chat state: in a 1:1 or a PM once the peer has shown it takes them (XEP-0085 §5.1), or in a room we are in. */
+    chat_state<T = string>(args: MessageChatStateArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'chat_state', args);
     }
 
     /** Delete a chat's local history, or every chat's. */
-    clearHistory<T = string>(args: MessageClearHistoryArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'clearHistory', args);
+    clear_history<T = string>(args: MessageClearHistoryArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'clear_history', args);
     }
 
     /** Correct our own message (XEP-0308). */
@@ -5024,8 +5724,8 @@ export class MessageWire {
     }
 
     /** A window of history around the message a reply points at. */
-    gotoReply<T = GotoResult>(args: MessageGotoReplyArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'gotoReply', args);
+    goto_reply<T = GotoResult>(args: MessageGotoReplyArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'goto_reply', args);
     }
 
     /** A page of a chat's history, before or after a stamp. */
@@ -5033,14 +5733,14 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'history', args);
     }
 
-    /** Send a XEP-0333 displayed marker for a message. */
-    markDisplayed<T = string>(args: MessageMarkDisplayedArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'markDisplayed', args);
+    /** Mark a message read: a XEP-0333 displayed marker to a peer that asked and can see our presence (unless send_chat_markers is "0"), and our read point to our other devices (XEP-0490) whatever that setting says. */
+    mark_displayed<T = string>(args: MessageMarkDisplayedArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'mark_displayed', args);
     }
 
     /** Move our read watermark in a chat, synced to our other devices. */
-    markOwnRead<T = string>(args: MessageMarkOwnReadArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'markOwnRead', args);
+    mark_own_read<T = string>(args: MessageMarkOwnReadArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'mark_own_read', args);
     }
 
     /** A chat's messages with media of one kind, newest first. */
@@ -5049,23 +5749,23 @@ export class MessageWire {
     }
 
     /** How many rows of each media kind a chat has. */
-    mediaCounts<T = Record<string, number>>(args: MessageMediaCountsArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'mediaCounts', args);
+    media_counts<T = Record<string, number>>(args: MessageMediaCountsArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'media_counts', args);
     }
 
-    /** Retract a room message as a moderator (XEP-0425). */
+    /** Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0); fails when the room's disco#info shows neither. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason). */
     moderate<T = string>(args: MessageModerateArgs): Promise<T> {
         return this.#backend.request<T>('message', 'moderate', args);
     }
 
     /** Our read watermark in a chat and what is unread past it. */
-    ownRead<T = MessageOwnReadReply>(args: MessageOwnReadArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'ownRead', args);
+    own_read<T = MessageOwnReadReply>(args: MessageOwnReadArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'own_read', args);
     }
 
     /** Whether a file of this size would go direct to the chat's device, and to which JID. */
-    p2pTarget<T = string>(args: MessageP2pTargetArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'p2pTarget', args);
+    p2p_target<T = string>(args: MessageP2pTargetArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'p2p_target', args);
     }
 
     /** Re-emit a chat's <Tail> for a listener that attaches late. */
@@ -5073,7 +5773,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'pull', args);
     }
 
-    /** The stored XML of a message, for the XML view. */
+    /** The stored XML of a message, for the XML view; empty for a retracted message, whose stanza is not kept. */
     rawxml<T = string>(args: MessageRawxmlArgs): Promise<T> {
         return this.#backend.request<T>('message', 'rawxml', args);
     }
@@ -5084,8 +5784,8 @@ export class MessageWire {
     }
 
     /** Drop all our reactions to a message. */
-    reactClear<T = string>(args: MessageReactClearArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'reactClear', args);
+    react_clear<T = string>(args: MessageReactClearArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'react_clear', args);
     }
 
     /** Send a failed message again. */
@@ -5093,7 +5793,7 @@ export class MessageWire {
         this.#backend.notify('message', 'resend', args);
     }
 
-    /** Retract our own message (XEP-0424). */
+    /** Retract our own message (XEP-0424), in a 1:1, a private message or a room; in a room it names the room's stanza-id, and another occupant's message is moderation's (moderate). */
     retract<T = string>(args: MessageRetractArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retract', args);
     }
@@ -5104,8 +5804,8 @@ export class MessageWire {
     }
 
     /** Upload a failed attachment again from its local file. */
-    retryUpload<T = string>(args: MessageRetryUploadArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'retryUpload', args);
+    retry_upload<T = string>(args: MessageRetryUploadArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'retry_upload', args);
     }
 
     /** Search messages, locally or in the archive, a page at a time. */
@@ -5119,13 +5819,13 @@ export class MessageWire {
     }
 
     /** Send a file: upload it, then send the message that carries it. */
-    sendFile<T = string>(args: MessageSendFileArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'sendFile', args);
+    send_file<T = string>(args: MessageSendFileArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send_file', args);
     }
 
     /** The thread a client opens from a message: {thread parent}. */
-    threadId<T = string>(args: MessageThreadIdArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'threadId', args);
+    thread_id<T = string>(args: MessageThreadIdArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'thread_id', args);
     }
 
     /** A chat's XEP-0201 threads, newest activity first. */
@@ -5134,8 +5834,8 @@ export class MessageWire {
     }
 
     /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. */
-    uploadSlot<T = UploadSlot>(args: MessageUploadSlotArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'uploadSlot', args);
+    upload_slot<T = UploadSlot>(args: MessageUploadSlotArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'upload_slot', args);
     }
 
     /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL. */
@@ -5157,24 +5857,29 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'affiliation', args);
     }
 
+    /** Answer a <VoiceRequest> as a moderator (XEP-0045 §8.6): the request form goes back to the room with muc#request_allow, and on an approval the room gives the requester voice (their <Presence> then shows role participant). */
+    answer_voice_request(args: MucAnswerVoiceRequestArgs): void {
+        this.#backend.notify('muc', 'answer_voice_request', args);
+    }
+
     /** Cancel a room configuration in progress. */
-    configCancel<T = string>(args: MucConfigCancelArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'configCancel', args);
+    config_cancel<T = string>(args: MucConfigCancelArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'config_cancel', args);
     }
 
     /** The room's owner configuration form. */
-    configGet<T = DataForm>(args: MucConfigGetArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'configGet', args);
+    config_get<T = DataForm>(args: MucConfigGetArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'config_get', args);
     }
 
     /** Submit the room's configuration form. */
-    configSet<T = string>(args: MucConfigSetArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'configSet', args);
+    config_set<T = string>(args: MucConfigSetArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'config_set', args);
     }
 
     /** Create an instant room with the default configuration. */
-    createInstant<T = string>(args: MucCreateInstantArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'createInstant', args);
+    create_instant<T = string>(args: MucCreateInstantArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'create_instant', args);
     }
 
     /** Decline a room invitation. */
@@ -5183,28 +5888,33 @@ export class MucWire {
     }
 
     /** Destroy a room we own. */
-    destroyRoom<T = string>(args: MucDestroyRoomArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'destroyRoom', args);
+    destroy_room<T = string>(args: MucDestroyRoomArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'destroy_room', args);
+    }
+
+    /** Invite someone to a room directly (XEP-0249), not through the room: the invitee's client gets the room's JID and joins itself. The room grants nothing, so a members-only room also needs the invitee made a member (`affiliation`) or a mediated `invite`. */
+    direct_invite(args: MucDirectInviteArgs): void {
+        this.#backend.notify('muc', 'direct_invite', args);
     }
 
     /** The rooms a MUC service lists. */
-    discoverRooms<T = Dict[]>(args: MucDiscoverRoomsArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'discoverRooms', args);
+    discover_rooms<T = Dict[]>(args: MucDiscoverRoomsArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'discover_rooms', args);
     }
 
-    /** A room's affiliation list (owner, admin, member, outcast). */
-    getList<T = Dict[]>(args: MucGetListArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'getList', args);
+    /** One of a room's affiliation or role lists, each item {jid nick role affiliation reason?}. */
+    get_list<T = Dict[]>(args: MucGetListArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'get_list', args);
     }
 
     /** The room's subject. */
-    getSubject<T = string>(args: MucGetSubjectArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'getSubject', args);
+    get_subject<T = string>(args: MucGetSubjectArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'get_subject', args);
     }
 
     /** Whether we have voice in the room. */
-    haveVoice<T = boolean>(args: MucHaveVoiceArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'haveVoice', args);
+    have_voice<T = boolean>(args: MucHaveVoiceArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'have_voice', args);
     }
 
     /** Invite a contact to a room. */
@@ -5213,12 +5923,12 @@ export class MucWire {
     }
 
     /** Whether we are joined to the room. */
-    isJoined<T = boolean>(args: MucIsJoinedArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'isJoined', args);
+    is_joined<T = boolean>(args: MucIsJoinedArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'is_joined', args);
     }
 
-    /** Join a room. */
-    join<T = string>(args: MucJoinArgs): Promise<T> {
+    /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). */
+    join<T = MucJoined>(args: MucJoinArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join', args);
     }
 
@@ -5232,24 +5942,29 @@ export class MucWire {
         this.#backend.notify('muc', 'leave', args);
     }
 
+    /** Everyone with an affiliation to the room: its owner, admin and member lists, asked together, one entry per JID. A list the room will not show us is left out; only when it refuses all three is it an error. */
+    members<T = MucMember[]>(args: MucMembersArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'members', args);
+    }
+
     /** Our affiliation in the room. */
-    myAffiliation<T = string>(args: MucMyAffiliationArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'myAffiliation', args);
+    my_affiliation<T = string>(args: MucMyAffiliationArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'my_affiliation', args);
     }
 
     /** Our nickname in the room. */
-    myNick<T = string>(args: MucMyNickArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'myNick', args);
+    my_nick<T = string>(args: MucMyNickArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'my_nick', args);
     }
 
     /** Our XEP-0421 occupant id in the room. */
-    myOccupantId<T = string>(args: MucMyOccupantIdArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'myOccupantId', args);
+    my_occupant_id<T = string>(args: MucMyOccupantIdArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'my_occupant_id', args);
     }
 
     /** Our role in the room. */
-    myRole<T = string>(args: MucMyRoleArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'myRole', args);
+    my_role<T = string>(args: MucMyRoleArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'my_role', args);
     }
 
     /** Change our nickname in a room. */
@@ -5273,28 +5988,33 @@ export class MucWire {
     }
 
     /** The room's registration form. */
-    registerGet<T = DataForm>(args: MucRegisterGetArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'registerGet', args);
+    register_get<T = DataForm>(args: MucRegisterGetArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'register_get', args);
     }
 
     /** Submit the room's registration form. */
-    registerSet<T = string>(args: MucRegisterSetArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'registerSet', args);
+    register_set<T = string>(args: MucRegisterSetArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'register_set', args);
     }
 
     /** Ask the moderators for voice. */
-    requestVoice(args: MucRequestVoiceArgs): void {
-        this.#backend.notify('muc', 'requestVoice', args);
+    request_voice(args: MucRequestVoiceArgs): void {
+        this.#backend.notify('muc', 'request_voice', args);
     }
 
     /** Our reserved nickname in a room, if any. */
-    reservedNick<T = string>(args: MucReservedNickArgs): Promise<T> {
-        return this.#backend.request<T>('muc', 'reservedNick', args);
+    reserved_nick<T = string>(args: MucReservedNickArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'reserved_nick', args);
     }
 
     /** Set an occupant's role in a room. */
     role<T = string>(args: MucRoleArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'role', args);
+    }
+
+    /** What the room says it is and does, from its disco#info; `fetched` is false until it has answered (and for a room we are not in). */
+    room_info<T = MucRoomInfo>(args: MucRoomInfoArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'room_info', args);
     }
 
     /** The rooms we are joined to. */
@@ -5305,6 +6025,11 @@ export class MucWire {
     /** Send a message to a room. */
     say(args: MucSayArgs): void {
         this.#backend.notify('muc', 'say', args);
+    }
+
+    /** Set the room's avatar as its owner (XEP-0486: the PHOTO of the room's vCard), or remove it with no data. The rest of the room's vCard is kept. Answers "" once the room has stored it; the room then tells its occupants (a status 104 and a presence with the new hash), and our own copy is read back, so avatar <Update> follows. */
+    set_avatar<T = string>(args: MucSetAvatarArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'set_avatar', args);
     }
 
     /** Send our presence to one room. */
@@ -5375,8 +6100,8 @@ export class OmemoWire {
     }
 
     /** Accept a device's new identity key: forget the old key and session and start over. */
-    acceptIdentity<T = string>(args: OmemoAcceptIdentityArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'acceptIdentity', args);
+    accept_identity<T = string>(args: OmemoAcceptIdentityArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'accept_identity', args);
     }
 
     /** The bare JID this OMEMO store belongs to. */
@@ -5385,18 +6110,18 @@ export class OmemoWire {
     }
 
     /** Whether Blind Trust Before Verification is on. */
-    blindTrust<T = boolean>(args: OmemoBlindTrustArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'blindTrust', args);
+    blind_trust<T = boolean>(args: OmemoBlindTrustArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'blind_trust', args);
+    }
+
+    /** Our own OMEMO device id, or 0 while the account has no OMEMO identity yet (0 is never a device id: XEP-0384's are 1 to 2^31-1). An identity kept in the account's store answers from the start. A new account (or a backup import, which makes a new device) makes its identity only once both of our own device lists have answered, so that its device id is on neither; that can be after message <CatchupDone>, and omemo <IdentityReady> says when it is there. */
+    device_id<T = number>(args: OmemoDeviceIdArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'device_id', args);
     }
 
     /** The verified label of one device. */
-    deviceLabel<T = string>(args: OmemoDeviceLabelArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'deviceLabel', args);
-    }
-
-    /** Our own OMEMO device id. */
-    device_id<T = number>(args: OmemoDeviceIdArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'device_id', args);
+    device_label<T = string>(args: OmemoDeviceLabelArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'device_label', args);
     }
 
     /** A peer's devices as known this connection. */
@@ -5404,44 +6129,54 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'devicelist', args);
     }
 
-    /** Whether OMEMO is on for a chat. */
-    isEnabled<T = boolean>(args: OmemoIsEnabledArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'isEnabled', args);
+    /** Whether OMEMO is on for a chat. For a room's bare JID: whether the room is eligible (members-only and non-anonymous, see OmemoRoomStatus) and not switched off; on by default, as a 1:1 chat is. */
+    is_enabled<T = boolean>(args: OmemoIsEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'is_enabled', args);
     }
 
-    /** Our own identity key fingerprint, hex. */
+    /** Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Both versions whether or not OMEMO 2 is switched off (it is for now), so that what 0.9.9-alpha1 published can be seen and wiped. Fails when a device list or bundle node cannot be read (anything but its absence). */
+    own_devices<T = OmemoOwnDevice[]>(args: OmemoOwnDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'own_devices', args);
+    }
+
+    /** Our own identity key fingerprint, hex; empty while the account has no OMEMO identity yet (see device_id and <IdentityReady>). */
     own_fingerprint<T = string>(args: OmemoOwnFingerprintArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'own_fingerprint', args);
     }
 
     /** Warm a peer's device lists and bundles so the first encrypt is a cache hit. */
-    prepareChat<T = string>(args: OmemoPrepareChatArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'prepareChat', args);
+    prepare_chat<T = string>(args: OmemoPrepareChatArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, ...) for a late listener. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <BlindTrust>, <RoomStatus>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
 
     /** Re-key every device of a peer and answer how many. */
-    resetSessions<T = number>(args: OmemoResetSessionsArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'resetSessions', args);
+    reset_sessions<T = number>(args: OmemoResetSessionsArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'reset_sessions', args);
+    }
+
+    /** What OMEMO can do in a room: whether it can be used and why not, whether it is on, who a message is encrypted to, the version the last one went under and who stopped the last one that failed. An error for a JID that is no room JID. */
+    room_status<T = OmemoRoomStatus>(args: OmemoRoomStatusArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'room_status', args);
     }
 
     /** Turn Blind Trust Before Verification on or off. */
-    setBlindTrust<T = boolean>(args: OmemoSetBlindTrustArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'setBlindTrust', args);
+    set_blind_trust<T = boolean>(args: OmemoSetBlindTrustArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'set_blind_trust', args);
     }
 
-    /** Name this device in the device list; empty goes back to the client's name. */
-    setDeviceLabel<T = string>(args: OmemoSetDeviceLabelArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'setDeviceLabel', args);
+    /** Name this device in the device list; empty goes back to the client's name. Only the OMEMO 2 list carries labels, so while OMEMO 2 is switched off (as it is for now) the label is kept in the account's settings and published nowhere. */
+    set_device_label<T = string>(args: OmemoSetDeviceLabelArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'set_device_label', args);
     }
 
-    /** Turn OMEMO on or off for a chat. */
-    setEnabled<T = boolean>(args: OmemoSetEnabledArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'setEnabled', args);
+    /** Turn OMEMO on or off for a chat, or for a room by its bare JID. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. */
+    set_enabled<T = boolean>(args: OmemoSetEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
 
     /** Set a device's trust: undecided, trusted or untrusted. */
@@ -5449,9 +6184,19 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'trust', args);
     }
 
-    /** Every device of a peer with its trust and fingerprints. */
-    trustList<T = OmemoTrust[]>(args: OmemoTrustListArgs): Promise<T> {
-        return this.#backend.request<T>('omemo', 'trustList', args);
+    /** Every device of a peer with its trust and fingerprints. For a room's bare JID, every device of every member (OmemoRoomStatus.members; our own devices are our account's list), each row's `jid` naming its member; trust is set per device with `trust` and the member's JID, as in a 1:1 chat. */
+    trust_list<T = OmemoTrust[]>(args: OmemoTrustListArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'trust_list', args);
+    }
+
+    /** Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both, OMEMO 2 included while it is switched off. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device under OMEMO 0.3, the version it speaks, is a reinstall: its identity is replaced by a fresh one under a new device id, published at once (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects. */
+    wipe_own_device<T = OmemoWipe>(args: OmemoWipeOwnDeviceArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'wipe_own_device', args);
+    }
+
+    /** Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept under the version it speaks unless `include_self`, when it is renewed as wipe_own_device says; its OMEMO 2 publication, a version it does not speak while OMEMO 2 is switched off, goes like any other. */
+    wipe_own_devices<T = OmemoWipe>(args: OmemoWipeOwnDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'wipe_own_devices', args);
     }
 }
 
@@ -5489,18 +6234,18 @@ export class OtrWire {
     }
 
     /** Abort an SMP verification. */
-    smpAbort<T = string>(args: OtrSmpAbortArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smpAbort', args);
+    smp_abort<T = string>(args: OtrSmpAbortArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'smp_abort', args);
     }
 
     /** Answer the peer's SMP question. */
-    smpAnswer<T = string>(args: OtrSmpAnswerArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smpAnswer', args);
+    smp_answer<T = string>(args: OtrSmpAnswerArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'smp_answer', args);
     }
 
     /** Start an SMP verification, with an optional question. */
-    smpStart<T = string>(args: OtrSmpStartArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smpStart', args);
+    smp_start<T = string>(args: OtrSmpStartArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'smp_start', args);
     }
 
     /** Start a secret chat with a full JID. */
@@ -5533,11 +6278,11 @@ export class PresenceWire {
     }
 
     /** Whether any resource of a JID is available. */
-    isOnline<T = boolean>(args: PresenceIsOnlineArgs): Promise<T> {
-        return this.#backend.request<T>('presence', 'isOnline', args);
+    is_online<T = boolean>(args: PresenceIsOnlineArgs): Promise<T> {
+        return this.#backend.request<T>('presence', 'is_online', args);
     }
 
-    /** Our own presence: show, status, priority. */
+    /** Our own presence: show, status, priority and idle time. */
     own<T = PresenceOwnReply>(args: PresenceOwnArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'own', args);
     }
@@ -5551,6 +6296,11 @@ export class PresenceWire {
     set<T = string>(args: PresenceSetArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'set', args);
     }
+
+    /** Set our own XEP-0319 idle time, sent with our presence from now on. Not kept across restarts: a host sets it again when it knows the user is idle. */
+    set_idle<T = string>(args: PresenceSetIdleArgs): Promise<T> {
+        return this.#backend.request<T>('presence', 'set_idle', args);
+    }
 }
 
 /** XEP-0357 push targets this device wants registered with the account's server. */
@@ -5561,24 +6311,29 @@ export class PushWire {
         this.#backend = backend;
     }
 
+    /** Open one fpushEncrypted push envelope with this account's key and answer what it holds. An envelope that does not open (not ours, forged, malformed) is an error. */
+    decrypt_envelope<T = PushEnvelope>(args: PushDecryptEnvelopeArgs): Promise<T> {
+        return this.#backend.request<T>('push', 'decrypt_envelope', args);
+    }
+
     /** Send a XEP-0357 disable now. */
     disable<T = string>(args: PushDisableArgs): Promise<T> {
         return this.#backend.request<T>('push', 'disable', args);
     }
 
-    /** Send a XEP-0357 enable now. */
+    /** Send a XEP-0357 enable now. Before 1.0.0-beta2 -node was optional and an enable without it went out node-less, which XEP-0357 does not allow. */
     enable<T = string>(args: PushEnableArgs): Promise<T> {
         return this.#backend.request<T>('push', 'enable', args);
     }
 
     /** Withdraw a declared push target. */
-    removeTarget(args: PushRemoveTargetArgs): void {
-        this.#backend.notify('push', 'removeTarget', args);
+    remove_target(args: PushRemoveTargetArgs): void {
+        this.#backend.notify('push', 'remove_target', args);
     }
 
     /** Declare a push target this device wants registered, persistently. Answers "" once the target is persisted (a tackymethod since 0.18.0-alpha1; before, a request sent with a token was answered only on an error). */
-    setTarget<T = string>(args: PushSetTargetArgs): Promise<T> {
-        return this.#backend.request<T>('push', 'setTarget', args);
+    set_target<T = string>(args: PushSetTargetArgs): Promise<T> {
+        return this.#backend.request<T>('push', 'set_target', args);
     }
 
     /** Whether the server supports XEP-0357. */
@@ -5629,9 +6384,9 @@ export class RosterWire {
         this.#backend = backend;
     }
 
-    /** Accept a XEP-0379 invitation URI and answer the inviter's bare JID. */
-    acceptInvite<T = string>(args: RosterAcceptInviteArgs): Promise<T> {
-        return this.#backend.request<T>('roster', 'acceptInvite', args);
+    /** Accept a XEP-0379 invitation URI and answer the inviter's bare JID: the inviter is added and asked for their presence with the token, and their own request back is approved ahead (pre-approval where the server offers it, else on arrival, which <Subscribe> reports with preauth set). Fails on a URI that is not an xmpp: roster query naming an account, or whose percent-encoding does not decode (RFC 3986, strictly: + is +). */
+    accept_invite<T = string>(args: RosterAcceptInviteArgs): Promise<T> {
+        return this.#backend.request<T>('roster', 'accept_invite', args);
     }
 
     /** Add a contact and ask for their presence in one step. */
@@ -5669,6 +6424,11 @@ export class RosterWire {
         this.#backend.notify('roster', 'item', args);
     }
 
+    /** Approve a contact's subscription before they ask (RFC 6121 3.4), so the server answers their subscribe without a question; the item then reads approved. Fails, sending nothing, when the server did not advertise urn:xmpp:features:pre-approval. `deny` cancels it. */
+    preapprove<T = string>(args: RosterPreapproveArgs): Promise<T> {
+        return this.#backend.request<T>('roster', 'preapprove', args);
+    }
+
     /** Remove a roster item. */
     remove(args: RosterRemoveArgs): void {
         this.#backend.notify('roster', 'remove', args);
@@ -5680,8 +6440,8 @@ export class RosterWire {
     }
 
     /** Revoke an invitation. */
-    revokeInvite<T = string>(args: RosterRevokeInviteArgs): Promise<T> {
-        return this.#backend.request<T>('roster', 'revokeInvite', args);
+    revoke_invite<T = string>(args: RosterRevokeInviteArgs): Promise<T> {
+        return this.#backend.request<T>('roster', 'revoke_invite', args);
     }
 
     /** Ask for a contact's presence. */
@@ -5718,7 +6478,7 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'services', args);
     }
 
-    /** Submit a search form and answer the result rows. */
+    /** Submit a search form and answer the result rows. A form marked legacy goes as the legacy <first/> <last/> <nick/> <email/> elements, not a data form. */
     submit<T = SearchSubmitReply>(args: SearchSubmitArgs): Promise<T> {
         return this.#backend.request<T>('search', 'submit', args);
     }
@@ -5782,18 +6542,18 @@ export class StorageWire {
     }
 
     /** Drop a pending migration and boot as the store is. */
-    cancelPending<T = string>(args: StorageCancelPendingArgs = {}): Promise<T> {
-        return this.#backend.request<T>('storage', 'cancelPending', args);
+    cancel_pending<T = string>(args: StorageCancelPendingArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'cancel_pending', args);
     }
 
     /** Remove the device key slot. */
-    clearDeviceKey<T = string>(args: StorageClearDeviceKeyArgs = {}): Promise<T> {
-        return this.#backend.request<T>('storage', 'clearDeviceKey', args);
+    clear_device_key<T = string>(args: StorageClearDeviceKeyArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'clear_device_key', args);
     }
 
     /** Remove the PIN slot. */
-    clearPin<T = string>(args: StorageClearPinArgs = {}): Promise<T> {
-        return this.#backend.request<T>('storage', 'clearPin', args);
+    clear_pin<T = string>(args: StorageClearPinArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'clear_pin', args);
     }
 
     /** Answer a pending decrypt: write the store back out as plaintext. */
@@ -5801,7 +6561,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'decrypt', args);
     }
 
-    /** Destroy the whole store and every key that opened it. Tcl: the `destroyStore` method (snit keeps `destroy` for itself). */
+    /** Destroy the whole store and every key that opened it. Tcl: the `destroy_store` method (snit keeps `destroy` for itself). */
     destroy<T = string>(args: StorageDestroyArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'destroy', args);
     }
@@ -5821,14 +6581,14 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'import', args);
     }
 
-    /** What the lock screen needs before unlock: slots, autolock, hardware. Tcl: the `lockInfo` method (snit keeps `info` for itself). */
+    /** What the lock screen needs before unlock: slots, autolock, hardware. Tcl: the `lock_info` method (snit keeps `info` for itself). */
     info<T = StorageInfoReply>(args: StorageInfoArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'info', args);
     }
 
     /** What a backup file says about itself, before its passphrase. */
-    inspectBackup<T = BackupInfo>(args: StorageInspectBackupArgs): Promise<T> {
-        return this.#backend.request<T>('storage', 'inspectBackup', args);
+    inspect_backup<T = BackupInfo>(args: StorageInspectBackupArgs): Promise<T> {
+        return this.#backend.request<T>('storage', 'inspect_backup', args);
     }
 
     /** Lock the store: disconnect everything and drop the key. */
@@ -5837,28 +6597,28 @@ export class StorageWire {
     }
 
     /** Ask for decryption at the next start. */
-    requestDecrypt<T = string>(args: StorageRequestDecryptArgs = {}): Promise<T> {
-        return this.#backend.request<T>('storage', 'requestDecrypt', args);
+    request_decrypt<T = string>(args: StorageRequestDecryptArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'request_decrypt', args);
     }
 
     /** Ask for encryption at the next start. */
-    requestEncrypt<T = string>(args: StorageRequestEncryptArgs = {}): Promise<T> {
-        return this.#backend.request<T>('storage', 'requestEncrypt', args);
+    request_encrypt<T = string>(args: StorageRequestEncryptArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'request_encrypt', args);
     }
 
     /** Set the inactivity lock delay in seconds; 0 is never. */
-    setAutolock<T = string>(args: StorageSetAutolockArgs): Promise<T> {
-        return this.#backend.request<T>('storage', 'setAutolock', args);
+    set_autolock<T = string>(args: StorageSetAutolockArgs): Promise<T> {
+        return this.#backend.request<T>('storage', 'set_autolock', args);
     }
 
     /** Add or replace the device key slot. */
-    setDeviceKey<T = string>(args: StorageSetDeviceKeyArgs): Promise<T> {
-        return this.#backend.request<T>('storage', 'setDeviceKey', args);
+    set_device_key<T = string>(args: StorageSetDeviceKeyArgs): Promise<T> {
+        return this.#backend.request<T>('storage', 'set_device_key', args);
     }
 
     /** Add or replace the PIN slot. */
-    setPin<T = string>(args: StorageSetPinArgs): Promise<T> {
-        return this.#backend.request<T>('storage', 'setPin', args);
+    set_pin<T = string>(args: StorageSetPinArgs): Promise<T> {
+        return this.#backend.request<T>('storage', 'set_pin', args);
     }
 
     /** The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tackywire schema entry, so it crosses as a JSON string. */
@@ -5900,21 +6660,21 @@ export class VcardWire {
     }
 
     /** Clear the name fields of our vCard. */
-    clearName<T = string>(args: VcardClearNameArgs): Promise<T> {
-        return this.#backend.request<T>('vcard', 'clearName', args);
+    clear_name<T = string>(args: VcardClearNameArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'clear_name', args);
     }
 
     /** Clear the photo of our vCard. */
-    clearPhoto<T = string>(args: VcardClearPhotoArgs): Promise<T> {
-        return this.#backend.request<T>('vcard', 'clearPhoto', args);
+    clear_photo<T = string>(args: VcardClearPhotoArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'clear_photo', args);
     }
 
-    /** Fetch a JID's vCard from the server. */
-    fetch<T = Dict>(args: VcardFetchArgs): Promise<T> {
+    /** Fetch a JID's vCard from the server and answer its common fields. Before 1.0.0-beta2 the reply was an undescribed dict of the four name fields; it is now VcardCard (email and tel are lists). */
+    fetch<T = VcardCard>(args: VcardFetchArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'fetch', args);
     }
 
-    /** Our own vCard. */
+    /** Our own vCard's common fields: the name, email, tel, url, org, title, role, bday, desc. */
     get<T = VcardGetReply>(args: VcardGetArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'get', args);
     }
@@ -5924,14 +6684,19 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'nick', args);
     }
 
+    /** Replace some of our vCard's common fields and publish it; every field not given, and every element not read here, is kept. Fetches the vCard first when it is not cached, so nothing on the server is lost; a refusal comes back as the error. */
+    set_fields<T = VcardCard>(args: VcardSetFieldsArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'set_fields', args);
+    }
+
     /** Set the name fields of our vCard. */
-    setName<T = Dict>(args: VcardSetNameArgs): Promise<T> {
-        return this.#backend.request<T>('vcard', 'setName', args);
+    set_name<T = Dict>(args: VcardSetNameArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'set_name', args);
     }
 
     /** Set NICKNAME and republish our vCard. */
-    setNick<T = string>(args: VcardSetNickArgs): Promise<T> {
-        return this.#backend.request<T>('vcard', 'setNick', args);
+    set_nick<T = string>(args: VcardSetNickArgs): Promise<T> {
+        return this.#backend.request<T>('vcard', 'set_nick', args);
     }
 }
 
@@ -5944,18 +6709,18 @@ export class VideoWire {
     }
 
     /** The cameras the media backend sees. */
-    enumerateCameras<T = CameraDevice[]>(args: VideoEnumerateCamerasArgs = {}): Promise<T> {
-        return this.#backend.request<T>('video', 'enumerateCameras', args);
+    enumerate_cameras<T = CameraDevice[]>(args: VideoEnumerateCamerasArgs = {}): Promise<T> {
+        return this.#backend.request<T>('video', 'enumerate_cameras', args);
     }
 
     /** The preferred camera id, empty for the backend's pick. */
-    getPreferredCamera<T = string>(args: VideoGetPreferredCameraArgs = {}): Promise<T> {
-        return this.#backend.request<T>('video', 'getPreferredCamera', args);
+    get_preferred_camera<T = string>(args: VideoGetPreferredCameraArgs = {}): Promise<T> {
+        return this.#backend.request<T>('video', 'get_preferred_camera', args);
     }
 
     /** Persist the preferred camera and move every live video call to it. */
-    setPreferredCamera<T = string>(args: VideoSetPreferredCameraArgs): Promise<T> {
-        return this.#backend.request<T>('video', 'setPreferredCamera', args);
+    set_preferred_camera<T = string>(args: VideoSetPreferredCameraArgs): Promise<T> {
+        return this.#backend.request<T>('video', 'set_preferred_camera', args);
     }
 }
 
@@ -5971,16 +6736,16 @@ export class AccountTell {
         this.#backend.notify('account', 'add', args);
     }
 
-    addFromUri(args: AccountAddFromUriArgs): void {
-        this.#backend.notify('account', 'addFromUri', args);
+    add_from_uri(args: AccountAddFromUriArgs): void {
+        this.#backend.notify('account', 'add_from_uri', args);
     }
 
     certificates(args: AccountCertificatesArgs): void {
         this.#backend.notify('account', 'certificates', args);
     }
 
-    changePassword(args: AccountChangePasswordArgs): void {
-        this.#backend.notify('account', 'changePassword', args);
+    change_password(args: AccountChangePasswordArgs): void {
+        this.#backend.notify('account', 'change_password', args);
     }
 
     disable(args: AccountDisableArgs): void {
@@ -6003,8 +6768,12 @@ export class AccountTell {
         this.#backend.notify('account', 'ignore_certificate_errors', args);
     }
 
-    linkDevice(args: AccountLinkDeviceArgs): void {
-        this.#backend.notify('account', 'linkDevice', args);
+    invalidate_fast_token(args: AccountInvalidateFastTokenArgs): void {
+        this.#backend.notify('account', 'invalidate_fast_token', args);
+    }
+
+    link_device(args: AccountLinkDeviceArgs): void {
+        this.#backend.notify('account', 'link_device', args);
     }
 
     list(args: AccountListArgs = {}): void {
@@ -6031,8 +6800,8 @@ export class AccountTell {
         this.#backend.notify('account', 'untrust_certificate', args);
     }
 
-    userAgentId(args: AccountUserAgentIdArgs): void {
-        this.#backend.notify('account', 'userAgentId', args);
+    user_agent_id(args: AccountUserAgentIdArgs): void {
+        this.#backend.notify('account', 'user_agent_id', args);
     }
 }
 
@@ -6065,24 +6834,24 @@ export class AudioTell {
         this.#backend.notify('audio', 'engine', args);
     }
 
-    enumerateDevices(args: AudioEnumerateDevicesArgs = {}): void {
-        this.#backend.notify('audio', 'enumerateDevices', args);
+    enumerate_devices(args: AudioEnumerateDevicesArgs = {}): void {
+        this.#backend.notify('audio', 'enumerate_devices', args);
     }
 
-    getPreferredDevice(args: AudioGetPreferredDeviceArgs): void {
-        this.#backend.notify('audio', 'getPreferredDevice', args);
+    get_preferred_device(args: AudioGetPreferredDeviceArgs): void {
+        this.#backend.notify('audio', 'get_preferred_device', args);
     }
 
-    getVolume(args: AudioGetVolumeArgs): void {
-        this.#backend.notify('audio', 'getVolume', args);
+    get_volume(args: AudioGetVolumeArgs): void {
+        this.#backend.notify('audio', 'get_volume', args);
     }
 
-    setPreferredDevice(args: AudioSetPreferredDeviceArgs): void {
-        this.#backend.notify('audio', 'setPreferredDevice', args);
+    set_preferred_device(args: AudioSetPreferredDeviceArgs): void {
+        this.#backend.notify('audio', 'set_preferred_device', args);
     }
 
-    setVolume(args: AudioSetVolumeArgs): void {
-        this.#backend.notify('audio', 'setVolume', args);
+    set_volume(args: AudioSetVolumeArgs): void {
+        this.#backend.notify('audio', 'set_volume', args);
     }
 }
 
@@ -6168,8 +6937,8 @@ export class BlockingTell {
         this.#backend.notify('blocking', 'unblock', args);
     }
 
-    unblockAll(args: BlockingUnblockAllArgs): void {
-        this.#backend.notify('blocking', 'unblockAll', args);
+    unblock_all(args: BlockingUnblockAllArgs): void {
+        this.#backend.notify('blocking', 'unblock_all', args);
     }
 }
 
@@ -6185,12 +6954,16 @@ export class BookmarksTell {
         this.#backend.notify('bookmarks', 'autojoin', args);
     }
 
-    defaultNick(args: BookmarksDefaultNickArgs): void {
-        this.#backend.notify('bookmarks', 'defaultNick', args);
+    compat(args: BookmarksCompatArgs): void {
+        this.#backend.notify('bookmarks', 'compat', args);
     }
 
-    forceJoin(args: BookmarksForceJoinArgs): void {
-        this.#backend.notify('bookmarks', 'forceJoin', args);
+    default_nick(args: BookmarksDefaultNickArgs): void {
+        this.#backend.notify('bookmarks', 'default_nick', args);
+    }
+
+    force_join(args: BookmarksForceJoinArgs): void {
+        this.#backend.notify('bookmarks', 'force_join', args);
     }
 
     get(args: BookmarksGetArgs): void {
@@ -6209,12 +6982,12 @@ export class BookmarksTell {
         this.#backend.notify('bookmarks', 'nick', args);
     }
 
-    notificationGet(args: BookmarksNotificationGetArgs): void {
-        this.#backend.notify('bookmarks', 'notificationGet', args);
+    notification_get(args: BookmarksNotificationGetArgs): void {
+        this.#backend.notify('bookmarks', 'notification_get', args);
     }
 
-    notificationSet(args: BookmarksNotificationSetArgs): void {
-        this.#backend.notify('bookmarks', 'notificationSet', args);
+    notification_set(args: BookmarksNotificationSetArgs): void {
+        this.#backend.notify('bookmarks', 'notification_set', args);
     }
 
     remove(args: BookmarksRemoveArgs): void {
@@ -6225,8 +6998,8 @@ export class BookmarksTell {
         this.#backend.notify('bookmarks', 'request', args);
     }
 
-    setNickAll(args: BookmarksSetNickAllArgs): void {
-        this.#backend.notify('bookmarks', 'setNickAll', args);
+    set_nick_all(args: BookmarksSetNickAllArgs): void {
+        this.#backend.notify('bookmarks', 'set_nick_all', args);
     }
 }
 
@@ -6242,16 +7015,16 @@ export class CallsTell {
         this.#backend.notify('calls', 'accept', args);
     }
 
-    dataLow(args: CallsDataLowArgs): void {
-        this.#backend.notify('calls', 'dataLow', args);
+    data_low(args: CallsDataLowArgs): void {
+        this.#backend.notify('calls', 'data_low', args);
     }
 
-    dataMessage(args: CallsDataMessageArgs): void {
-        this.#backend.notify('calls', 'dataMessage', args);
+    data_message(args: CallsDataMessageArgs): void {
+        this.#backend.notify('calls', 'data_message', args);
     }
 
-    dataState(args: CallsDataStateArgs): void {
-        this.#backend.notify('calls', 'dataState', args);
+    data_state(args: CallsDataStateArgs): void {
+        this.#backend.notify('calls', 'data_state', args);
     }
 
     hangup(args: CallsHangupArgs): void {
@@ -6270,32 +7043,40 @@ export class CallsTell {
         this.#backend.notify('calls', 'list', args);
     }
 
-    localCandidate(args: CallsLocalCandidateArgs): void {
-        this.#backend.notify('calls', 'localCandidate', args);
+    local_candidate(args: CallsLocalCandidateArgs): void {
+        this.#backend.notify('calls', 'local_candidate', args);
     }
 
-    localDescription(args: CallsLocalDescriptionArgs): void {
-        this.#backend.notify('calls', 'localDescription', args);
+    local_description(args: CallsLocalDescriptionArgs): void {
+        this.#backend.notify('calls', 'local_description', args);
     }
 
-    mediaFailed(args: CallsMediaFailedArgs): void {
-        this.#backend.notify('calls', 'mediaFailed', args);
+    media_failed(args: CallsMediaFailedArgs): void {
+        this.#backend.notify('calls', 'media_failed', args);
     }
 
-    mediaState(args: CallsMediaStateArgs): void {
-        this.#backend.notify('calls', 'mediaState', args);
+    media_state(args: CallsMediaStateArgs): void {
+        this.#backend.notify('calls', 'media_state', args);
     }
 
     reject(args: CallsRejectArgs): void {
         this.#backend.notify('calls', 'reject', args);
     }
 
-    setDevices(args: CallsSetDevicesArgs): void {
-        this.#backend.notify('calls', 'setDevices', args);
+    set_devices(args: CallsSetDevicesArgs): void {
+        this.#backend.notify('calls', 'set_devices', args);
     }
 
-    setVideo(args: CallsSetVideoArgs): void {
-        this.#backend.notify('calls', 'setVideo', args);
+    set_hold(args: CallsSetHoldArgs): void {
+        this.#backend.notify('calls', 'set_hold', args);
+    }
+
+    set_mute(args: CallsSetMuteArgs): void {
+        this.#backend.notify('calls', 'set_mute', args);
+    }
+
+    set_video(args: CallsSetVideoArgs): void {
+        this.#backend.notify('calls', 'set_video', args);
     }
 
     start(args: CallsStartArgs): void {
@@ -6315,16 +7096,33 @@ export class CapsTell {
         this.#backend = backend;
     }
 
-    serverFeatures(args: CapsServerFeaturesArgs): void {
-        this.#backend.notify('caps', 'serverFeatures', args);
+    server_features(args: CapsServerFeaturesArgs): void {
+        this.#backend.notify('caps', 'server_features', args);
     }
 
-    serverIdentities(args: CapsServerIdentitiesArgs): void {
-        this.#backend.notify('caps', 'serverIdentities', args);
+    server_identities(args: CapsServerIdentitiesArgs): void {
+        this.#backend.notify('caps', 'server_identities', args);
     }
 
-    softwareVersion(args: CapsSoftwareVersionArgs): void {
-        this.#backend.notify('caps', 'softwareVersion', args);
+    software_version(args: CapsSoftwareVersionArgs): void {
+        this.#backend.notify('caps', 'software_version', args);
+    }
+}
+
+/** `captcha` with every method sent as a notify (no token, no reply). */
+export class CaptchaTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    answer(args: CaptchaAnswerArgs): void {
+        this.#backend.notify('captcha', 'answer', args);
+    }
+
+    cancel(args: CaptchaCancelArgs): void {
+        this.#backend.notify('captcha', 'cancel', args);
     }
 }
 
@@ -6403,8 +7201,8 @@ export class ConnTell {
         this.#backend = backend;
     }
 
-    networkChanged(args: ConnNetworkChangedArgs = {}): void {
-        this.#backend.notify('conn', 'networkChanged', args);
+    network_changed(args: ConnNetworkChangedArgs = {}): void {
+        this.#backend.notify('conn', 'network_changed', args);
     }
 
     pull(args: ConnPullArgs): void {
@@ -6415,12 +7213,12 @@ export class ConnTell {
         this.#backend.notify('conn', 'resume', args);
     }
 
-    setActive(args: ConnSetActiveArgs): void {
-        this.#backend.notify('conn', 'setActive', args);
+    set_active(args: ConnSetActiveArgs): void {
+        this.#backend.notify('conn', 'set_active', args);
     }
 
-    setOnline(args: ConnSetOnlineArgs): void {
-        this.#backend.notify('conn', 'setOnline', args);
+    set_online(args: ConnSetOnlineArgs): void {
+        this.#backend.notify('conn', 'set_online', args);
     }
 
     suspend(args: ConnSuspendArgs = {}): void {
@@ -6515,24 +7313,28 @@ export class FileTell {
         this.#backend.notify('file', 'keep', args);
     }
 
-    plainCopy(args: FilePlainCopyArgs): void {
-        this.#backend.notify('file', 'plainCopy', args);
+    plain_copy(args: FilePlainCopyArgs): void {
+        this.#backend.notify('file', 'plain_copy', args);
     }
 
     read(args: FileReadArgs): void {
         this.#backend.notify('file', 'read', args);
     }
 
+    request_direct(args: FileRequestDirectArgs): void {
+        this.#backend.notify('file', 'request_direct', args);
+    }
+
     slot(args: FileSlotArgs): void {
         this.#backend.notify('file', 'slot', args);
     }
 
-    transferDone(args: FileTransferDoneArgs = {}): void {
-        this.#backend.notify('file', 'transferDone', args);
+    transfer_done(args: FileTransferDoneArgs = {}): void {
+        this.#backend.notify('file', 'transfer_done', args);
     }
 
-    transferProgress(args: FileTransferProgressArgs = {}): void {
-        this.#backend.notify('file', 'transferProgress', args);
+    transfer_progress(args: FileTransferProgressArgs = {}): void {
+        this.#backend.notify('file', 'transfer_progress', args);
     }
 
     uncache(args: FileUncacheArgs): void {
@@ -6552,8 +7354,16 @@ export class GatewayTell {
         this.#backend = backend;
     }
 
+    prompt(args: GatewayPromptArgs): void {
+        this.#backend.notify('gateway', 'prompt', args);
+    }
+
     resolve(args: GatewayResolveArgs): void {
         this.#backend.notify('gateway', 'resolve', args);
+    }
+
+    translate(args: GatewayTranslateArgs): void {
+        this.#backend.notify('gateway', 'translate', args);
     }
 }
 
@@ -6631,16 +7441,16 @@ export class MamTell {
         this.#backend = backend;
     }
 
-    discoverFields(args: MamDiscoverFieldsArgs): void {
-        this.#backend.notify('mam', 'discoverFields', args);
+    discover_fields(args: MamDiscoverFieldsArgs): void {
+        this.#backend.notify('mam', 'discover_fields', args);
     }
 
     formfields(args: MamFormfieldsArgs): void {
         this.#backend.notify('mam', 'formfields', args);
     }
 
-    fulltextSupported(args: MamFulltextSupportedArgs): void {
-        this.#backend.notify('mam', 'fulltextSupported', args);
+    fulltext_supported(args: MamFulltextSupportedArgs): void {
+        this.#backend.notify('mam', 'fulltext_supported', args);
     }
 
     metadata(args: MamMetadataArgs): void {
@@ -6672,8 +7482,8 @@ export class MediaTell {
         this.#backend.notify('media', 'capabilities', args);
     }
 
-    hostEvent(args: MediaHostEventArgs): void {
-        this.#backend.notify('media', 'hostEvent', args);
+    host_event(args: MediaHostEventArgs): void {
+        this.#backend.notify('media', 'host_event', args);
     }
 
     list(args: MediaListArgs = {}): void {
@@ -6697,12 +7507,12 @@ export class MessageTell {
         this.#backend.notify('message', 'cancel', args);
     }
 
-    chatState(args: MessageChatStateArgs): void {
-        this.#backend.notify('message', 'chatState', args);
+    chat_state(args: MessageChatStateArgs): void {
+        this.#backend.notify('message', 'chat_state', args);
     }
 
-    clearHistory(args: MessageClearHistoryArgs): void {
-        this.#backend.notify('message', 'clearHistory', args);
+    clear_history(args: MessageClearHistoryArgs): void {
+        this.#backend.notify('message', 'clear_history', args);
     }
 
     edit(args: MessageEditArgs): void {
@@ -6717,40 +7527,40 @@ export class MessageTell {
         this.#backend.notify('message', 'goto', args);
     }
 
-    gotoReply(args: MessageGotoReplyArgs): void {
-        this.#backend.notify('message', 'gotoReply', args);
+    goto_reply(args: MessageGotoReplyArgs): void {
+        this.#backend.notify('message', 'goto_reply', args);
     }
 
     history(args: MessageHistoryArgs): void {
         this.#backend.notify('message', 'history', args);
     }
 
-    markDisplayed(args: MessageMarkDisplayedArgs): void {
-        this.#backend.notify('message', 'markDisplayed', args);
+    mark_displayed(args: MessageMarkDisplayedArgs): void {
+        this.#backend.notify('message', 'mark_displayed', args);
     }
 
-    markOwnRead(args: MessageMarkOwnReadArgs): void {
-        this.#backend.notify('message', 'markOwnRead', args);
+    mark_own_read(args: MessageMarkOwnReadArgs): void {
+        this.#backend.notify('message', 'mark_own_read', args);
     }
 
     media(args: MessageMediaArgs): void {
         this.#backend.notify('message', 'media', args);
     }
 
-    mediaCounts(args: MessageMediaCountsArgs): void {
-        this.#backend.notify('message', 'mediaCounts', args);
+    media_counts(args: MessageMediaCountsArgs): void {
+        this.#backend.notify('message', 'media_counts', args);
     }
 
     moderate(args: MessageModerateArgs): void {
         this.#backend.notify('message', 'moderate', args);
     }
 
-    ownRead(args: MessageOwnReadArgs): void {
-        this.#backend.notify('message', 'ownRead', args);
+    own_read(args: MessageOwnReadArgs): void {
+        this.#backend.notify('message', 'own_read', args);
     }
 
-    p2pTarget(args: MessageP2pTargetArgs): void {
-        this.#backend.notify('message', 'p2pTarget', args);
+    p2p_target(args: MessageP2pTargetArgs): void {
+        this.#backend.notify('message', 'p2p_target', args);
     }
 
     pull(args: MessagePullArgs): void {
@@ -6765,8 +7575,8 @@ export class MessageTell {
         this.#backend.notify('message', 'react', args);
     }
 
-    reactClear(args: MessageReactClearArgs): void {
-        this.#backend.notify('message', 'reactClear', args);
+    react_clear(args: MessageReactClearArgs): void {
+        this.#backend.notify('message', 'react_clear', args);
     }
 
     resend(args: MessageResendArgs): void {
@@ -6781,8 +7591,8 @@ export class MessageTell {
         this.#backend.notify('message', 'retry', args);
     }
 
-    retryUpload(args: MessageRetryUploadArgs): void {
-        this.#backend.notify('message', 'retryUpload', args);
+    retry_upload(args: MessageRetryUploadArgs): void {
+        this.#backend.notify('message', 'retry_upload', args);
     }
 
     search(args: MessageSearchArgs): void {
@@ -6793,20 +7603,20 @@ export class MessageTell {
         this.#backend.notify('message', 'send', args);
     }
 
-    sendFile(args: MessageSendFileArgs): void {
-        this.#backend.notify('message', 'sendFile', args);
+    send_file(args: MessageSendFileArgs): void {
+        this.#backend.notify('message', 'send_file', args);
     }
 
-    threadId(args: MessageThreadIdArgs): void {
-        this.#backend.notify('message', 'threadId', args);
+    thread_id(args: MessageThreadIdArgs): void {
+        this.#backend.notify('message', 'thread_id', args);
     }
 
     threads(args: MessageThreadsArgs): void {
         this.#backend.notify('message', 'threads', args);
     }
 
-    uploadSlot(args: MessageUploadSlotArgs): void {
-        this.#backend.notify('message', 'uploadSlot', args);
+    upload_slot(args: MessageUploadSlotArgs): void {
+        this.#backend.notify('message', 'upload_slot', args);
     }
 
     uploaded(args: MessageUploadedArgs): void {
@@ -6826,52 +7636,60 @@ export class MucTell {
         this.#backend.notify('muc', 'affiliation', args);
     }
 
-    configCancel(args: MucConfigCancelArgs): void {
-        this.#backend.notify('muc', 'configCancel', args);
+    answer_voice_request(args: MucAnswerVoiceRequestArgs): void {
+        this.#backend.notify('muc', 'answer_voice_request', args);
     }
 
-    configGet(args: MucConfigGetArgs): void {
-        this.#backend.notify('muc', 'configGet', args);
+    config_cancel(args: MucConfigCancelArgs): void {
+        this.#backend.notify('muc', 'config_cancel', args);
     }
 
-    configSet(args: MucConfigSetArgs): void {
-        this.#backend.notify('muc', 'configSet', args);
+    config_get(args: MucConfigGetArgs): void {
+        this.#backend.notify('muc', 'config_get', args);
     }
 
-    createInstant(args: MucCreateInstantArgs): void {
-        this.#backend.notify('muc', 'createInstant', args);
+    config_set(args: MucConfigSetArgs): void {
+        this.#backend.notify('muc', 'config_set', args);
+    }
+
+    create_instant(args: MucCreateInstantArgs): void {
+        this.#backend.notify('muc', 'create_instant', args);
     }
 
     decline(args: MucDeclineArgs): void {
         this.#backend.notify('muc', 'decline', args);
     }
 
-    destroyRoom(args: MucDestroyRoomArgs): void {
-        this.#backend.notify('muc', 'destroyRoom', args);
+    destroy_room(args: MucDestroyRoomArgs): void {
+        this.#backend.notify('muc', 'destroy_room', args);
     }
 
-    discoverRooms(args: MucDiscoverRoomsArgs): void {
-        this.#backend.notify('muc', 'discoverRooms', args);
+    direct_invite(args: MucDirectInviteArgs): void {
+        this.#backend.notify('muc', 'direct_invite', args);
     }
 
-    getList(args: MucGetListArgs): void {
-        this.#backend.notify('muc', 'getList', args);
+    discover_rooms(args: MucDiscoverRoomsArgs): void {
+        this.#backend.notify('muc', 'discover_rooms', args);
     }
 
-    getSubject(args: MucGetSubjectArgs): void {
-        this.#backend.notify('muc', 'getSubject', args);
+    get_list(args: MucGetListArgs): void {
+        this.#backend.notify('muc', 'get_list', args);
     }
 
-    haveVoice(args: MucHaveVoiceArgs): void {
-        this.#backend.notify('muc', 'haveVoice', args);
+    get_subject(args: MucGetSubjectArgs): void {
+        this.#backend.notify('muc', 'get_subject', args);
+    }
+
+    have_voice(args: MucHaveVoiceArgs): void {
+        this.#backend.notify('muc', 'have_voice', args);
     }
 
     invite(args: MucInviteArgs): void {
         this.#backend.notify('muc', 'invite', args);
     }
 
-    isJoined(args: MucIsJoinedArgs): void {
-        this.#backend.notify('muc', 'isJoined', args);
+    is_joined(args: MucIsJoinedArgs): void {
+        this.#backend.notify('muc', 'is_joined', args);
     }
 
     join(args: MucJoinArgs): void {
@@ -6886,20 +7704,24 @@ export class MucTell {
         this.#backend.notify('muc', 'leave', args);
     }
 
-    myAffiliation(args: MucMyAffiliationArgs): void {
-        this.#backend.notify('muc', 'myAffiliation', args);
+    members(args: MucMembersArgs): void {
+        this.#backend.notify('muc', 'members', args);
     }
 
-    myNick(args: MucMyNickArgs): void {
-        this.#backend.notify('muc', 'myNick', args);
+    my_affiliation(args: MucMyAffiliationArgs): void {
+        this.#backend.notify('muc', 'my_affiliation', args);
     }
 
-    myOccupantId(args: MucMyOccupantIdArgs): void {
-        this.#backend.notify('muc', 'myOccupantId', args);
+    my_nick(args: MucMyNickArgs): void {
+        this.#backend.notify('muc', 'my_nick', args);
     }
 
-    myRole(args: MucMyRoleArgs): void {
-        this.#backend.notify('muc', 'myRole', args);
+    my_occupant_id(args: MucMyOccupantIdArgs): void {
+        this.#backend.notify('muc', 'my_occupant_id', args);
+    }
+
+    my_role(args: MucMyRoleArgs): void {
+        this.#backend.notify('muc', 'my_role', args);
     }
 
     nick(args: MucNickArgs): void {
@@ -6918,24 +7740,28 @@ export class MucTell {
         this.#backend.notify('muc', 'pm', args);
     }
 
-    registerGet(args: MucRegisterGetArgs): void {
-        this.#backend.notify('muc', 'registerGet', args);
+    register_get(args: MucRegisterGetArgs): void {
+        this.#backend.notify('muc', 'register_get', args);
     }
 
-    registerSet(args: MucRegisterSetArgs): void {
-        this.#backend.notify('muc', 'registerSet', args);
+    register_set(args: MucRegisterSetArgs): void {
+        this.#backend.notify('muc', 'register_set', args);
     }
 
-    requestVoice(args: MucRequestVoiceArgs): void {
-        this.#backend.notify('muc', 'requestVoice', args);
+    request_voice(args: MucRequestVoiceArgs): void {
+        this.#backend.notify('muc', 'request_voice', args);
     }
 
-    reservedNick(args: MucReservedNickArgs): void {
-        this.#backend.notify('muc', 'reservedNick', args);
+    reserved_nick(args: MucReservedNickArgs): void {
+        this.#backend.notify('muc', 'reserved_nick', args);
     }
 
     role(args: MucRoleArgs): void {
         this.#backend.notify('muc', 'role', args);
+    }
+
+    room_info(args: MucRoomInfoArgs): void {
+        this.#backend.notify('muc', 'room_info', args);
     }
 
     rooms(args: MucRoomsArgs): void {
@@ -6944,6 +7770,10 @@ export class MucTell {
 
     say(args: MucSayArgs): void {
         this.#backend.notify('muc', 'say', args);
+    }
+
+    set_avatar(args: MucSetAvatarArgs): void {
+        this.#backend.notify('muc', 'set_avatar', args);
     }
 
     status(args: MucStatusArgs): void {
@@ -7005,68 +7835,84 @@ export class OmemoTell {
         this.#backend = backend;
     }
 
-    acceptIdentity(args: OmemoAcceptIdentityArgs): void {
-        this.#backend.notify('omemo', 'acceptIdentity', args);
+    accept_identity(args: OmemoAcceptIdentityArgs): void {
+        this.#backend.notify('omemo', 'accept_identity', args);
     }
 
     account_jid(args: OmemoAccountJidArgs): void {
         this.#backend.notify('omemo', 'account_jid', args);
     }
 
-    blindTrust(args: OmemoBlindTrustArgs): void {
-        this.#backend.notify('omemo', 'blindTrust', args);
-    }
-
-    deviceLabel(args: OmemoDeviceLabelArgs): void {
-        this.#backend.notify('omemo', 'deviceLabel', args);
+    blind_trust(args: OmemoBlindTrustArgs): void {
+        this.#backend.notify('omemo', 'blind_trust', args);
     }
 
     device_id(args: OmemoDeviceIdArgs): void {
         this.#backend.notify('omemo', 'device_id', args);
     }
 
+    device_label(args: OmemoDeviceLabelArgs): void {
+        this.#backend.notify('omemo', 'device_label', args);
+    }
+
     devicelist(args: OmemoDevicelistArgs): void {
         this.#backend.notify('omemo', 'devicelist', args);
     }
 
-    isEnabled(args: OmemoIsEnabledArgs): void {
-        this.#backend.notify('omemo', 'isEnabled', args);
+    is_enabled(args: OmemoIsEnabledArgs): void {
+        this.#backend.notify('omemo', 'is_enabled', args);
+    }
+
+    own_devices(args: OmemoOwnDevicesArgs): void {
+        this.#backend.notify('omemo', 'own_devices', args);
     }
 
     own_fingerprint(args: OmemoOwnFingerprintArgs): void {
         this.#backend.notify('omemo', 'own_fingerprint', args);
     }
 
-    prepareChat(args: OmemoPrepareChatArgs): void {
-        this.#backend.notify('omemo', 'prepareChat', args);
+    prepare_chat(args: OmemoPrepareChatArgs): void {
+        this.#backend.notify('omemo', 'prepare_chat', args);
     }
 
     pull(args: OmemoPullArgs): void {
         this.#backend.notify('omemo', 'pull', args);
     }
 
-    resetSessions(args: OmemoResetSessionsArgs): void {
-        this.#backend.notify('omemo', 'resetSessions', args);
+    reset_sessions(args: OmemoResetSessionsArgs): void {
+        this.#backend.notify('omemo', 'reset_sessions', args);
     }
 
-    setBlindTrust(args: OmemoSetBlindTrustArgs): void {
-        this.#backend.notify('omemo', 'setBlindTrust', args);
+    room_status(args: OmemoRoomStatusArgs): void {
+        this.#backend.notify('omemo', 'room_status', args);
     }
 
-    setDeviceLabel(args: OmemoSetDeviceLabelArgs): void {
-        this.#backend.notify('omemo', 'setDeviceLabel', args);
+    set_blind_trust(args: OmemoSetBlindTrustArgs): void {
+        this.#backend.notify('omemo', 'set_blind_trust', args);
     }
 
-    setEnabled(args: OmemoSetEnabledArgs): void {
-        this.#backend.notify('omemo', 'setEnabled', args);
+    set_device_label(args: OmemoSetDeviceLabelArgs): void {
+        this.#backend.notify('omemo', 'set_device_label', args);
+    }
+
+    set_enabled(args: OmemoSetEnabledArgs): void {
+        this.#backend.notify('omemo', 'set_enabled', args);
     }
 
     trust(args: OmemoTrustArgs): void {
         this.#backend.notify('omemo', 'trust', args);
     }
 
-    trustList(args: OmemoTrustListArgs): void {
-        this.#backend.notify('omemo', 'trustList', args);
+    trust_list(args: OmemoTrustListArgs): void {
+        this.#backend.notify('omemo', 'trust_list', args);
+    }
+
+    wipe_own_device(args: OmemoWipeOwnDeviceArgs): void {
+        this.#backend.notify('omemo', 'wipe_own_device', args);
+    }
+
+    wipe_own_devices(args: OmemoWipeOwnDevicesArgs): void {
+        this.#backend.notify('omemo', 'wipe_own_devices', args);
     }
 }
 
@@ -7098,16 +7944,16 @@ export class OtrTell {
         this.#backend.notify('otr', 'resources', args);
     }
 
-    smpAbort(args: OtrSmpAbortArgs): void {
-        this.#backend.notify('otr', 'smpAbort', args);
+    smp_abort(args: OtrSmpAbortArgs): void {
+        this.#backend.notify('otr', 'smp_abort', args);
     }
 
-    smpAnswer(args: OtrSmpAnswerArgs): void {
-        this.#backend.notify('otr', 'smpAnswer', args);
+    smp_answer(args: OtrSmpAnswerArgs): void {
+        this.#backend.notify('otr', 'smp_answer', args);
     }
 
-    smpStart(args: OtrSmpStartArgs): void {
-        this.#backend.notify('otr', 'smpStart', args);
+    smp_start(args: OtrSmpStartArgs): void {
+        this.#backend.notify('otr', 'smp_start', args);
     }
 
     start(args: OtrStartArgs): void {
@@ -7135,8 +7981,8 @@ export class PresenceTell {
         this.#backend.notify('presence', 'get', args);
     }
 
-    isOnline(args: PresenceIsOnlineArgs): void {
-        this.#backend.notify('presence', 'isOnline', args);
+    is_online(args: PresenceIsOnlineArgs): void {
+        this.#backend.notify('presence', 'is_online', args);
     }
 
     own(args: PresenceOwnArgs): void {
@@ -7150,6 +7996,10 @@ export class PresenceTell {
     set(args: PresenceSetArgs): void {
         this.#backend.notify('presence', 'set', args);
     }
+
+    set_idle(args: PresenceSetIdleArgs): void {
+        this.#backend.notify('presence', 'set_idle', args);
+    }
 }
 
 /** `push` with every method sent as a notify (no token, no reply). */
@@ -7160,6 +8010,10 @@ export class PushTell {
         this.#backend = backend;
     }
 
+    decrypt_envelope(args: PushDecryptEnvelopeArgs): void {
+        this.#backend.notify('push', 'decrypt_envelope', args);
+    }
+
     disable(args: PushDisableArgs): void {
         this.#backend.notify('push', 'disable', args);
     }
@@ -7168,12 +8022,12 @@ export class PushTell {
         this.#backend.notify('push', 'enable', args);
     }
 
-    removeTarget(args: PushRemoveTargetArgs): void {
-        this.#backend.notify('push', 'removeTarget', args);
+    remove_target(args: PushRemoveTargetArgs): void {
+        this.#backend.notify('push', 'remove_target', args);
     }
 
-    setTarget(args: PushSetTargetArgs): void {
-        this.#backend.notify('push', 'setTarget', args);
+    set_target(args: PushSetTargetArgs): void {
+        this.#backend.notify('push', 'set_target', args);
     }
 
     supported(args: PushSupportedArgs): void {
@@ -7218,8 +8072,8 @@ export class RosterTell {
         this.#backend = backend;
     }
 
-    acceptInvite(args: RosterAcceptInviteArgs): void {
-        this.#backend.notify('roster', 'acceptInvite', args);
+    accept_invite(args: RosterAcceptInviteArgs): void {
+        this.#backend.notify('roster', 'accept_invite', args);
     }
 
     add(args: RosterAddArgs): void {
@@ -7250,6 +8104,10 @@ export class RosterTell {
         this.#backend.notify('roster', 'item', args);
     }
 
+    preapprove(args: RosterPreapproveArgs): void {
+        this.#backend.notify('roster', 'preapprove', args);
+    }
+
     remove(args: RosterRemoveArgs): void {
         this.#backend.notify('roster', 'remove', args);
     }
@@ -7258,8 +8116,8 @@ export class RosterTell {
         this.#backend.notify('roster', 'request', args);
     }
 
-    revokeInvite(args: RosterRevokeInviteArgs): void {
-        this.#backend.notify('roster', 'revokeInvite', args);
+    revoke_invite(args: RosterRevokeInviteArgs): void {
+        this.#backend.notify('roster', 'revoke_invite', args);
     }
 
     subscribe(args: RosterSubscribeArgs): void {
@@ -7345,16 +8203,16 @@ export class StorageTell {
         this.#backend = backend;
     }
 
-    cancelPending(args: StorageCancelPendingArgs = {}): void {
-        this.#backend.notify('storage', 'cancelPending', args);
+    cancel_pending(args: StorageCancelPendingArgs = {}): void {
+        this.#backend.notify('storage', 'cancel_pending', args);
     }
 
-    clearDeviceKey(args: StorageClearDeviceKeyArgs = {}): void {
-        this.#backend.notify('storage', 'clearDeviceKey', args);
+    clear_device_key(args: StorageClearDeviceKeyArgs = {}): void {
+        this.#backend.notify('storage', 'clear_device_key', args);
     }
 
-    clearPin(args: StorageClearPinArgs = {}): void {
-        this.#backend.notify('storage', 'clearPin', args);
+    clear_pin(args: StorageClearPinArgs = {}): void {
+        this.#backend.notify('storage', 'clear_pin', args);
     }
 
     decrypt(args: StorageDecryptArgs = {}): void {
@@ -7381,32 +8239,32 @@ export class StorageTell {
         this.#backend.notify('storage', 'info', args);
     }
 
-    inspectBackup(args: StorageInspectBackupArgs): void {
-        this.#backend.notify('storage', 'inspectBackup', args);
+    inspect_backup(args: StorageInspectBackupArgs): void {
+        this.#backend.notify('storage', 'inspect_backup', args);
     }
 
     lock(args: StorageLockArgs = {}): void {
         this.#backend.notify('storage', 'lock', args);
     }
 
-    requestDecrypt(args: StorageRequestDecryptArgs = {}): void {
-        this.#backend.notify('storage', 'requestDecrypt', args);
+    request_decrypt(args: StorageRequestDecryptArgs = {}): void {
+        this.#backend.notify('storage', 'request_decrypt', args);
     }
 
-    requestEncrypt(args: StorageRequestEncryptArgs = {}): void {
-        this.#backend.notify('storage', 'requestEncrypt', args);
+    request_encrypt(args: StorageRequestEncryptArgs = {}): void {
+        this.#backend.notify('storage', 'request_encrypt', args);
     }
 
-    setAutolock(args: StorageSetAutolockArgs): void {
-        this.#backend.notify('storage', 'setAutolock', args);
+    set_autolock(args: StorageSetAutolockArgs): void {
+        this.#backend.notify('storage', 'set_autolock', args);
     }
 
-    setDeviceKey(args: StorageSetDeviceKeyArgs): void {
-        this.#backend.notify('storage', 'setDeviceKey', args);
+    set_device_key(args: StorageSetDeviceKeyArgs): void {
+        this.#backend.notify('storage', 'set_device_key', args);
     }
 
-    setPin(args: StorageSetPinArgs): void {
-        this.#backend.notify('storage', 'setPin', args);
+    set_pin(args: StorageSetPinArgs): void {
+        this.#backend.notify('storage', 'set_pin', args);
     }
 
     status(args: StorageStatusArgs = {}): void {
@@ -7443,12 +8301,12 @@ export class VcardTell {
         this.#backend = backend;
     }
 
-    clearName(args: VcardClearNameArgs): void {
-        this.#backend.notify('vcard', 'clearName', args);
+    clear_name(args: VcardClearNameArgs): void {
+        this.#backend.notify('vcard', 'clear_name', args);
     }
 
-    clearPhoto(args: VcardClearPhotoArgs): void {
-        this.#backend.notify('vcard', 'clearPhoto', args);
+    clear_photo(args: VcardClearPhotoArgs): void {
+        this.#backend.notify('vcard', 'clear_photo', args);
     }
 
     fetch(args: VcardFetchArgs): void {
@@ -7463,12 +8321,16 @@ export class VcardTell {
         this.#backend.notify('vcard', 'nick', args);
     }
 
-    setName(args: VcardSetNameArgs): void {
-        this.#backend.notify('vcard', 'setName', args);
+    set_fields(args: VcardSetFieldsArgs): void {
+        this.#backend.notify('vcard', 'set_fields', args);
     }
 
-    setNick(args: VcardSetNickArgs): void {
-        this.#backend.notify('vcard', 'setNick', args);
+    set_name(args: VcardSetNameArgs): void {
+        this.#backend.notify('vcard', 'set_name', args);
+    }
+
+    set_nick(args: VcardSetNickArgs): void {
+        this.#backend.notify('vcard', 'set_nick', args);
     }
 }
 
@@ -7480,16 +8342,16 @@ export class VideoTell {
         this.#backend = backend;
     }
 
-    enumerateCameras(args: VideoEnumerateCamerasArgs = {}): void {
-        this.#backend.notify('video', 'enumerateCameras', args);
+    enumerate_cameras(args: VideoEnumerateCamerasArgs = {}): void {
+        this.#backend.notify('video', 'enumerate_cameras', args);
     }
 
-    getPreferredCamera(args: VideoGetPreferredCameraArgs = {}): void {
-        this.#backend.notify('video', 'getPreferredCamera', args);
+    get_preferred_camera(args: VideoGetPreferredCameraArgs = {}): void {
+        this.#backend.notify('video', 'get_preferred_camera', args);
     }
 
-    setPreferredCamera(args: VideoSetPreferredCameraArgs): void {
-        this.#backend.notify('video', 'setPreferredCamera', args);
+    set_preferred_camera(args: VideoSetPreferredCameraArgs): void {
+        this.#backend.notify('video', 'set_preferred_camera', args);
     }
 }
 
@@ -7504,6 +8366,7 @@ export class TackyTell {
     readonly bookmarks: BookmarksTell;
     readonly calls: CallsTell;
     readonly caps: CapsTell;
+    readonly captcha: CaptchaTell;
     readonly chatlist: ChatlistTell;
     readonly chats: ChatsTell;
     readonly color: ColorTell;
@@ -7544,6 +8407,7 @@ export class TackyTell {
         this.bookmarks = new BookmarksTell(backend);
         this.calls = new CallsTell(backend);
         this.caps = new CapsTell(backend);
+        this.captcha = new CaptchaTell(backend);
         this.chatlist = new ChatlistTell(backend);
         this.chats = new ChatsTell(backend);
         this.color = new ColorTell(backend);
@@ -7588,6 +8452,7 @@ export class TackyWire {
     readonly bookmarks: BookmarksWire;
     readonly calls: CallsWire;
     readonly caps: CapsWire;
+    readonly captcha: CaptchaWire;
     readonly chatlist: ChatlistWire;
     readonly chats: ChatsWire;
     readonly color: ColorWire;
@@ -7629,6 +8494,7 @@ export class TackyWire {
         this.bookmarks = new BookmarksWire(backend);
         this.calls = new CallsWire(backend);
         this.caps = new CapsWire(backend);
+        this.captcha = new CaptchaWire(backend);
         this.chatlist = new ChatlistWire(backend);
         this.chats = new ChatsWire(backend);
         this.color = new ColorWire(backend);
@@ -7664,30 +8530,31 @@ export class TackyWire {
 /** Every method a host may call, `module.method` to its kind. */
 export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.add': 'notify',
-    'account.addFromUri': 'request',
+    'account.add_from_uri': 'request',
     'account.certificates': 'request',
-    'account.changePassword': 'request',
+    'account.change_password': 'request',
     'account.disable': 'notify',
     'account.enable': 'notify',
     'account.exists': 'request',
     'account.get': 'request',
     'account.ignore_certificate_errors': 'request',
-    'account.linkDevice': 'request',
+    'account.invalidate_fast_token': 'request',
+    'account.link_device': 'request',
     'account.list': 'request',
     'account.remove': 'notify',
     'account.set': 'notify',
     'account.trust_certificate': 'request',
     'account.unregister': 'request',
     'account.untrust_certificate': 'request',
-    'account.userAgentId': 'request',
+    'account.user_agent_id': 'request',
     'adhoc.execute': 'request',
     'adhoc.list': 'request',
     'audio.engine': 'request',
-    'audio.enumerateDevices': 'request',
-    'audio.getPreferredDevice': 'request',
-    'audio.getVolume': 'request',
-    'audio.setPreferredDevice': 'request',
-    'audio.setVolume': 'request',
+    'audio.enumerate_devices': 'request',
+    'audio.get_preferred_device': 'request',
+    'audio.get_volume': 'request',
+    'audio.set_preferred_device': 'request',
+    'audio.set_volume': 'request',
     'author.get': 'request',
     'avatar.cancel': 'notify',
     'avatar.data': 'request',
@@ -7702,39 +8569,44 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'blocking.list': 'request',
     'blocking.supported': 'request',
     'blocking.unblock': 'request',
-    'blocking.unblockAll': 'request',
+    'blocking.unblock_all': 'request',
     'bookmarks.autojoin': 'request',
-    'bookmarks.defaultNick': 'request',
-    'bookmarks.forceJoin': 'request',
+    'bookmarks.compat': 'request',
+    'bookmarks.default_nick': 'request',
+    'bookmarks.force_join': 'request',
     'bookmarks.get': 'request',
     'bookmarks.item': 'request',
     'bookmarks.leave': 'notify',
     'bookmarks.nick': 'notify',
-    'bookmarks.notificationGet': 'request',
-    'bookmarks.notificationSet': 'request',
+    'bookmarks.notification_get': 'request',
+    'bookmarks.notification_set': 'request',
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
-    'bookmarks.setNickAll': 'request',
+    'bookmarks.set_nick_all': 'request',
     'calls.accept': 'request',
-    'calls.dataLow': 'request',
-    'calls.dataMessage': 'request',
-    'calls.dataState': 'request',
+    'calls.data_low': 'request',
+    'calls.data_message': 'request',
+    'calls.data_state': 'request',
     'calls.hangup': 'request',
     'calls.hide': 'request',
     'calls.history': 'request',
     'calls.list': 'request',
-    'calls.localCandidate': 'request',
-    'calls.localDescription': 'request',
-    'calls.mediaFailed': 'request',
-    'calls.mediaState': 'request',
+    'calls.local_candidate': 'request',
+    'calls.local_description': 'request',
+    'calls.media_failed': 'request',
+    'calls.media_state': 'request',
     'calls.reject': 'request',
-    'calls.setDevices': 'request',
-    'calls.setVideo': 'request',
+    'calls.set_devices': 'request',
+    'calls.set_hold': 'request',
+    'calls.set_mute': 'request',
+    'calls.set_video': 'request',
     'calls.start': 'request',
     'calls.status': 'request',
-    'caps.serverFeatures': 'request',
-    'caps.serverIdentities': 'request',
-    'caps.softwareVersion': 'request',
+    'caps.server_features': 'request',
+    'caps.server_identities': 'request',
+    'caps.software_version': 'request',
+    'captcha.answer': 'request',
+    'captcha.cancel': 'notify',
     'chatlist.get': 'request',
     'chatlist.pin': 'request',
     'chatlist.unpin': 'request',
@@ -7745,11 +8617,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chats.unmute': 'request',
     'color.batch': 'request',
     'color.for': 'request',
-    'conn.networkChanged': 'notify',
+    'conn.network_changed': 'notify',
     'conn.pull': 'notify',
     'conn.resume': 'notify',
-    'conn.setActive': 'notify',
-    'conn.setOnline': 'notify',
+    'conn.set_active': 'notify',
+    'conn.set_online': 'notify',
     'conn.suspend': 'notify',
     'debugtap.off': 'notify',
     'debugtap.on': 'request',
@@ -7764,14 +8636,17 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.download': 'request',
     'file.export': 'request',
     'file.keep': 'request',
-    'file.plainCopy': 'request',
+    'file.plain_copy': 'request',
     'file.read': 'request',
+    'file.request_direct': 'request',
     'file.slot': 'request',
-    'file.transferDone': 'notify',
-    'file.transferProgress': 'notify',
+    'file.transfer_done': 'notify',
+    'file.transfer_progress': 'notify',
     'file.uncache': 'notify',
     'file.upload': 'request',
+    'gateway.prompt': 'request',
     'gateway.resolve': 'request',
+    'gateway.translate': 'request',
     'http.cancel': 'notify',
     'http.download': 'request',
     'http.request': 'request',
@@ -7784,78 +8659,83 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'log.setlevel': 'request',
     'log.setnativelevel': 'request',
     'log.write': 'request',
-    'mam.discoverFields': 'request',
+    'mam.discover_fields': 'request',
     'mam.formfields': 'request',
-    'mam.fulltextSupported': 'request',
+    'mam.fulltext_supported': 'request',
     'mam.metadata': 'request',
     'mam.query': 'request',
     'media.backend': 'request',
     'media.backends': 'request',
     'media.capabilities': 'request',
-    'media.hostEvent': 'request',
+    'media.host_event': 'request',
     'media.list': 'request',
     'media.status': 'request',
     'message.cancel': 'notify',
-    'message.chatState': 'request',
-    'message.clearHistory': 'request',
+    'message.chat_state': 'request',
+    'message.clear_history': 'request',
     'message.edit': 'request',
     'message.forward': 'request',
     'message.goto': 'request',
-    'message.gotoReply': 'request',
+    'message.goto_reply': 'request',
     'message.history': 'request',
-    'message.markDisplayed': 'request',
-    'message.markOwnRead': 'request',
+    'message.mark_displayed': 'request',
+    'message.mark_own_read': 'request',
     'message.media': 'request',
-    'message.mediaCounts': 'request',
+    'message.media_counts': 'request',
     'message.moderate': 'request',
-    'message.ownRead': 'request',
-    'message.p2pTarget': 'request',
+    'message.own_read': 'request',
+    'message.p2p_target': 'request',
     'message.pull': 'request',
     'message.rawxml': 'request',
     'message.react': 'request',
-    'message.reactClear': 'request',
+    'message.react_clear': 'request',
     'message.resend': 'notify',
     'message.retract': 'request',
     'message.retry': 'notify',
-    'message.retryUpload': 'request',
+    'message.retry_upload': 'request',
     'message.search': 'request',
     'message.send': 'notify',
-    'message.sendFile': 'request',
-    'message.threadId': 'request',
+    'message.send_file': 'request',
+    'message.thread_id': 'request',
     'message.threads': 'request',
-    'message.uploadSlot': 'request',
+    'message.upload_slot': 'request',
     'message.uploaded': 'request',
     'muc.affiliation': 'request',
-    'muc.configCancel': 'request',
-    'muc.configGet': 'request',
-    'muc.configSet': 'request',
-    'muc.createInstant': 'request',
+    'muc.answer_voice_request': 'notify',
+    'muc.config_cancel': 'request',
+    'muc.config_get': 'request',
+    'muc.config_set': 'request',
+    'muc.create_instant': 'request',
     'muc.decline': 'notify',
-    'muc.destroyRoom': 'request',
-    'muc.discoverRooms': 'request',
-    'muc.getList': 'request',
-    'muc.getSubject': 'request',
-    'muc.haveVoice': 'request',
+    'muc.destroy_room': 'request',
+    'muc.direct_invite': 'notify',
+    'muc.discover_rooms': 'request',
+    'muc.get_list': 'request',
+    'muc.get_subject': 'request',
+    'muc.have_voice': 'request',
     'muc.invite': 'notify',
-    'muc.isJoined': 'request',
+    'muc.is_joined': 'request',
     'muc.join': 'request',
     'muc.kick': 'request',
     'muc.leave': 'notify',
-    'muc.myAffiliation': 'request',
-    'muc.myNick': 'request',
-    'muc.myOccupantId': 'request',
-    'muc.myRole': 'request',
+    'muc.members': 'request',
+    'muc.my_affiliation': 'request',
+    'muc.my_nick': 'request',
+    'muc.my_occupant_id': 'request',
+    'muc.my_role': 'request',
     'muc.nick': 'notify',
     'muc.occupant': 'request',
     'muc.occupants': 'request',
     'muc.pm': 'notify',
-    'muc.registerGet': 'request',
-    'muc.registerSet': 'request',
-    'muc.requestVoice': 'notify',
-    'muc.reservedNick': 'request',
+    'muc.register_get': 'request',
+    'muc.register_set': 'request',
+    'muc.request_voice': 'notify',
+    'muc.reserved_nick': 'request',
     'muc.role': 'request',
+    'muc.room_info': 'request',
     'muc.rooms': 'request',
     'muc.say': 'notify',
+    'muc.set_avatar': 'request',
     'muc.status': 'notify',
     'muc.subject': 'notify',
     'nick.fetch': 'request',
@@ -7864,49 +8744,55 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'nick.set': 'request',
     'notify.get': 'request',
     'notify.set': 'request',
-    'omemo.acceptIdentity': 'request',
+    'omemo.accept_identity': 'request',
     'omemo.account_jid': 'request',
-    'omemo.blindTrust': 'request',
-    'omemo.deviceLabel': 'request',
+    'omemo.blind_trust': 'request',
     'omemo.device_id': 'request',
+    'omemo.device_label': 'request',
     'omemo.devicelist': 'request',
-    'omemo.isEnabled': 'request',
+    'omemo.is_enabled': 'request',
+    'omemo.own_devices': 'request',
     'omemo.own_fingerprint': 'request',
-    'omemo.prepareChat': 'request',
+    'omemo.prepare_chat': 'request',
     'omemo.pull': 'request',
-    'omemo.resetSessions': 'request',
-    'omemo.setBlindTrust': 'request',
-    'omemo.setDeviceLabel': 'request',
-    'omemo.setEnabled': 'request',
+    'omemo.reset_sessions': 'request',
+    'omemo.room_status': 'request',
+    'omemo.set_blind_trust': 'request',
+    'omemo.set_device_label': 'request',
+    'omemo.set_enabled': 'request',
     'omemo.trust': 'request',
-    'omemo.trustList': 'request',
+    'omemo.trust_list': 'request',
+    'omemo.wipe_own_device': 'request',
+    'omemo.wipe_own_devices': 'request',
     'otr.end': 'request',
     'otr.fingerprint': 'request',
     'otr.forget': 'request',
     'otr.pull': 'request',
     'otr.resources': 'request',
-    'otr.smpAbort': 'request',
-    'otr.smpAnswer': 'request',
-    'otr.smpStart': 'request',
+    'otr.smp_abort': 'request',
+    'otr.smp_answer': 'request',
+    'otr.smp_start': 'request',
     'otr.start': 'request',
     'otr.state': 'request',
     'otr.verify': 'request',
     'presence.get': 'request',
-    'presence.isOnline': 'request',
+    'presence.is_online': 'request',
     'presence.own': 'request',
     'presence.resources': 'request',
     'presence.set': 'request',
+    'presence.set_idle': 'request',
+    'push.decrypt_envelope': 'request',
     'push.disable': 'request',
     'push.enable': 'request',
-    'push.removeTarget': 'notify',
-    'push.setTarget': 'request',
+    'push.remove_target': 'notify',
+    'push.set_target': 'request',
     'push.supported': 'request',
     'register.cancel': 'notify',
     'register.connect': 'notify',
     'register.form': 'request',
     'register.media': 'request',
     'register.submit': 'notify',
-    'roster.acceptInvite': 'request',
+    'roster.accept_invite': 'request',
     'roster.add': 'notify',
     'roster.approve': 'notify',
     'roster.deny': 'notify',
@@ -7914,9 +8800,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.invite': 'request',
     'roster.invites': 'request',
     'roster.item': 'notify',
+    'roster.preapprove': 'request',
     'roster.remove': 'notify',
     'roster.request': 'request',
-    'roster.revokeInvite': 'request',
+    'roster.revoke_invite': 'request',
     'roster.subscribe': 'notify',
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
@@ -7931,34 +8818,35 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.set': 'notify',
     'setting.trust_certificate': 'request',
     'setting.untrust_certificate': 'request',
-    'storage.cancelPending': 'request',
-    'storage.clearDeviceKey': 'request',
-    'storage.clearPin': 'request',
+    'storage.cancel_pending': 'request',
+    'storage.clear_device_key': 'request',
+    'storage.clear_pin': 'request',
     'storage.decrypt': 'request',
     'storage.destroy': 'request',
     'storage.encrypt': 'request',
     'storage.export': 'request',
     'storage.import': 'request',
     'storage.info': 'request',
-    'storage.inspectBackup': 'request',
+    'storage.inspect_backup': 'request',
     'storage.lock': 'request',
-    'storage.requestDecrypt': 'request',
-    'storage.requestEncrypt': 'request',
-    'storage.setAutolock': 'request',
-    'storage.setDeviceKey': 'request',
-    'storage.setPin': 'request',
+    'storage.request_decrypt': 'request',
+    'storage.request_encrypt': 'request',
+    'storage.set_autolock': 'request',
+    'storage.set_device_key': 'request',
+    'storage.set_pin': 'request',
     'storage.status': 'request',
     'storage.touch': 'request',
     'storage.unlock': 'request',
     'tackyd.shutdown': 'request',
-    'vcard.clearName': 'request',
-    'vcard.clearPhoto': 'request',
+    'vcard.clear_name': 'request',
+    'vcard.clear_photo': 'request',
     'vcard.fetch': 'request',
     'vcard.get': 'request',
     'vcard.nick': 'request',
-    'vcard.setName': 'request',
-    'vcard.setNick': 'request',
-    'video.enumerateCameras': 'request',
-    'video.getPreferredCamera': 'request',
-    'video.setPreferredCamera': 'request',
+    'vcard.set_fields': 'request',
+    'vcard.set_name': 'request',
+    'vcard.set_nick': 'request',
+    'video.enumerate_cameras': 'request',
+    'video.get_preferred_camera': 'request',
+    'video.set_preferred_camera': 'request',
 };
