@@ -3,7 +3,6 @@ package im.another.desktop
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import org.json.JSONObject
 
 /**
  * The Rust side of the native call surface (src-tauri/src/native_calls.rs):
@@ -12,15 +11,30 @@ import org.json.JSONObject
  * `conn network_changed` -- past the page, which may be asleep.
  *
  * [attach] is called once the activity has loaded the library, so Rust holds
- * the VM and this class; before that the events go nowhere, which is right,
- * since there is no backend before the activity either.
+ * the VM, this class and onCallEvent's method id; before that the events go
+ * nowhere, which is right, since there is no backend before the activity
+ * either.
+ *
+ * The shape matters to the Rust side and NativeCallsTest pins it: [attach]
+ * and [request] are *instance* methods of this object (`external fun`, no
+ * `@JvmStatic`), so JNI hands Rust the singleton as their second argument
+ * and Rust takes the class from it; [onCallEvent] is `@JvmStatic`, a true
+ * static method with the descriptor `(Ljava/lang/String;Ljava/lang/String;)V`,
+ * which is what Rust resolves and calls from the backend thread.
  */
 object NativeCalls {
   init {
-    System.loadLibrary("anotherim_tacky")
+    // The activity's process has the library already (Rust.kt loads it for
+    // the Tauri app); on the JVM of src/test there is none, and nothing
+    // here but the two externals needs it.
+    try {
+      System.loadLibrary("anotherim_tacky")
+    } catch (e: UnsatisfiedLinkError) {
+      Log.w(TAG, "anotherim_tacky not loadable here: ${e.message}")
+    }
   }
 
-  /** Keep the VM and this class on the Rust side, for onCallEvent. */
+  /** Keep the VM, this class and onCallEvent's id on the Rust side. */
   external fun attach()
 
   /**
@@ -40,25 +54,14 @@ object NativeCalls {
   fun onCallEvent(name: String, json: String) {
     Handler(Looper.getMainLooper()).post {
       val shell = CallsShell.current() ?: return@post
-      try {
-        val o = JSONObject(json)
-        val outcome = o.optString("outcome")
-        shell.coordinator.backendEvent(
-          name,
-          o.optString("acc"),
-          o.optString("sid"),
-          if (name == "Outgoing") o.optString("to") else o.optString("from"),
-          isTrue(o.opt("video")),
-          outcome,
-        )
-      } catch (e: Exception) {
-        Log.w(TAG, "call event $name not understood: ${e.message}")
+      val event = CallEvent.parse(name, json)
+      if (event == null) {
+        Log.w(TAG, "call event $name not understood")
+        return@post
       }
+      event.applyTo(shell.coordinator)
     }
   }
-
-  /** The schema makes `video` a boolean; older backends sent "1". */
-  fun isTrue(v: Any?): Boolean = v == true || v == 1 || v == "1" || v == "true"
 
   const val TAG = "anotherim-calls"
 }

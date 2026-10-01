@@ -34,9 +34,9 @@ everywhere, the Android app in front included.
 |---|---|---|
 | `call_events.rs` | `src-tauri/src/` | which backend frames are a call's life: `["event","calls",<Incoming\|Outgoing\|Active\|Ended\|Failed>,{...}]`, as name and argument text; plain `std`, `make test-shell` |
 | `shell_frames.rs` | `src-tauri/src/` | the shell's own requests to the backend: `shell-N` tokens, replies taken off the stream before the page sees them; plain `std`, `make test-shell` |
-| `native_calls.rs` | `src-tauri/src/` | Android only: the JNI entries `NativeCalls.attach` and `.request`, and `on_frame`, which hands a call event to `NativeCalls.onCallEvent` on the backend thread |
+| `native_calls.rs` | `src-tauri/src/` | Android only: the JNI entries `NativeCalls.attach` (resolves the VM, a global ref to the class and `onCallEvent`'s method id, once, on the Java thread) and `.request`, and `on_frame`, which attaches the backend thread and calls the cached static method; see "The JNI contract" below |
 | `app.rs` | `src-tauri/src/` | `shell_request` (a frame of the shell's, 30 s wait), the emit callback delivering shell replies and calling `on_frame`; `tacky_send` refuses a page frame with a `shell-` token |
-| `NativeCalls.kt` | `gen/android/.../desktop/` | the JNI class; `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend |
+| `NativeCalls.kt`, `CallEvent.kt` | `gen/android/.../desktop/` | the JNI class (`attach`/`request` instance methods, `onCallEvent` `@JvmStatic`); `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend; `CallEvent.parse` reads the event's JSON for the coordinator, plain Kotlin |
 | `CallCoordinator.kt` | | the decisions: calls by sid, pushed calls by account+caller, Answer/Decline/Hang up, the page's own answer, in front or not, the 30 s push deadline; behind `CallUi`, `CallBackend`, `Scheduler` |
 | `CallsShell.kt` | | one coordinator per process over `CallNotifier`, the JNI backend (requests on their own thread) and the main looper; made by whichever entry runs first |
 | `CallNotifier.kt` | | the notifications: `CallStyle.forIncomingCall` with the ringtone channel, `FLAG_INSISTENT` and the full-screen intent; `CallStyle.forOngoingCall` with Hang up and the chronometer; a missed call; and the Android 14 full-screen permission query/setting |
@@ -62,6 +62,47 @@ whose replies never reach the page. What the page tells the shell is only
 what the backend does not say: that the page answered a call itself (the
 sheet's or the strip's Answer), the speaker switch, and a microphone
 request ahead of answering.
+
+## The JNI contract (and the crash it once caused)
+
+The first signed build died the moment a call started: `SIGSEGV` in
+`art::ClassLinker::VerifyClass` under `GetStaticMethodID`, on the backend's
+pthread, reading an address that looked like string bytes. The cause was
+on the Rust side of `attach`. `attach` and `request` are `external fun`s of
+the Kotlin `object NativeCalls` without `@JvmStatic`, so they are *instance*
+methods and JNI's second argument to them is the singleton
+`NativeCalls.INSTANCE`, not a `jclass`; Rust took it for the class, kept a
+global reference to the instance, and later handed it to
+`GetStaticMethodID` as a class. ART, verifying what it had been told was a
+class, read into the object's fields and crashed. (The Kotlin class itself
+was already initialised on the main thread; nothing in it needs a Looper.)
+
+What holds now, pinned by `NativeCallsTest` on the JVM and by the
+module docs on both sides:
+
+- `attach(this)`: `GetObjectClass(this)` is the class; a **global
+  reference** to it, the **`JavaVM`** and the **method id** of
+  `onCallEvent` (`(Ljava/lang/String;Ljava/lang/String;)V`) are resolved
+  once, on the Java thread, and kept together in one `OnceLock`. Nothing
+  else crosses threads: a `JNIEnv` is per thread and is never stored.
+- `on_frame`, on the backend thread: `attach_current_thread()` for that
+  thread's env, two local strings, `CallStaticVoidMethod` with the cached
+  id on the global class reference, detached again when the guard drops.
+  No `FindClass` from a native thread (its class loader would not find an
+  app class), no method lookup there either.
+- `attach` and `request` stay instance methods (`NativeCallsTest` fails if
+  one becomes `@JvmStatic`, since Rust would then be handed a
+  `java.lang.Class` and take *its* class); `onCallEvent` stays `@JvmStatic`
+  with that exact descriptor, and the R8 rules keep the class, `INSTANCE`
+  and every member as written.
+
+A phone test of this fix should confirm: a call placed from the app
+starts and connects without a native crash (the ongoing notification
+appears -- that is `<Outgoing>`/`<Active>` reaching Kotlin through the
+fixed path); an incoming call while the app is in the background rings
+the native notification (`<Incoming>` through the same path); and
+`logcat` shows no `JNI DETECTED ERROR` or `NoSuchMethodError` for
+`onCallEvent`.
 
 ## What the person sees
 
@@ -191,7 +232,10 @@ routing: `setCommunicationDevice` on Android 12+ for the speaker,
   kept from the page) and `call_events.rs` (the five events picked out,
   everything else left alone).
 - `./gradlew :app:testUniversalReleaseUnitTest` in the android image:
-  `CallCoordinatorTest` -- the backend's calls (ringing, answer, active,
+  `NativeCallsTest` -- the JNI contract above (the object initialises
+  without the library or a Looper, `attach`/`request` instance methods,
+  `onCallEvent` static with Rust's descriptor, an event with no shell
+  dropped without throwing, `CallEvent.parse`); `CallCoordinatorTest` -- the backend's calls (ringing, answer, active,
   ended; in front and out; the page's own answer; decline without a missed
   call; rang out vs taken elsewhere; outgoing; two calls), a push then the
   propose (replaced in place; Answer and Decline before the propose carried

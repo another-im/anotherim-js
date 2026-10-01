@@ -41,6 +41,9 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# The native call surface's JNI class (NativeCalls.kt): Rust calls
-# onCallEvent by name (native_calls.rs) and the natives are bound by name.
+# The native call surface's JNI class (NativeCalls.kt): Rust resolves the
+# static onCallEvent by name and descriptor (native_calls.rs) and the two
+# natives are bound by name, so the class, its INSTANCE and every member
+# stay as written.
 -keep class im.another.desktop.NativeCalls { *; }
+-keepclassmembers class im.another.desktop.NativeCalls { *; }
