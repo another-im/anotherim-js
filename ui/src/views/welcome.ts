@@ -154,7 +154,7 @@ export class AimWelcome extends LitElement {
                 margin: 16px 0 0;
                 max-width: 360px;
                 text-align: center;
-                font-size: 15px;
+                font-size: 16px;
                 line-height: 1.35;
                 opacity: 0.9;
             }
@@ -191,7 +191,7 @@ export class AimWelcome extends LitElement {
                 background: none;
                 color: var(--welcome-ink);
                 font: inherit;
-                font-size: 13px;
+                font-size: 14px;
                 text-decoration: underline;
                 text-underline-offset: 2px;
                 cursor: pointer;
@@ -273,7 +273,7 @@ export class AimWelcome extends LitElement {
                 align-items: center;
                 gap: 6px;
                 margin-top: 24px;
-                font-size: 12px;
+                font-size: var(--font-size-small);
                 color: var(--welcome-ink);
                 opacity: 0.7;
             }

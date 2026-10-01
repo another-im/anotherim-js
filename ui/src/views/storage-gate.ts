@@ -66,7 +66,7 @@ export class AimStorageGate extends LitElement {
             }
 
             .warning {
-                font-size: 13px;
+                font-size: 14px;
             }
 
             .why {

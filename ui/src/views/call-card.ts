@@ -123,7 +123,7 @@ export class AimCallCard extends LitElement {
                 display: inline-flex;
                 gap: 2px;
                 margin-top: 2px;
-                font-size: 15px;
+                font-size: 16px;
                 line-height: 1.2;
                 letter-spacing: 1px;
                 cursor: help;

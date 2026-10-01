@@ -51,7 +51,7 @@ export const settingsStyles = css`
 
     .card > header h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 600;
         line-height: 1.3;
     }
