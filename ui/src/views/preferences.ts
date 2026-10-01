@@ -45,6 +45,7 @@ import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import './palette-picker.js';
 import './sheet.js';
+import './sheets/log-view.js';
 
 // Stored rather than announced, so asked for each time the store opens; the
 // log switches are pushed to the backend from there too.
@@ -752,6 +753,16 @@ export class AimPreferences extends LitElement {
                           checked: p.get(LOG_NATIVE) !== '0',
                           cls: 'log-native',
                           onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
+                      })
+                    : nothing,
+                // Android keeps the file in the app's private storage, so
+                // reading it here is the only way to it there.
+                fileLog
+                    ? actionRow({
+                          title: t('View log…'),
+                          subtitle: t('The newest lines of the log file, to read, copy or save.'),
+                          cls: 'view-log',
+                          onClick: () => this.store.ui.open('log-view'),
                       })
                     : nothing,
                 p.logPath

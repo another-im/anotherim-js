@@ -469,6 +469,16 @@ export type Invite = {
     token: string;
 };
 
+/** The end of the log file (log read). */
+export type LogTail = {
+    /** The file read; empty when there is no log file, and then `text` is empty too. */
+    path: string;
+    /** The last lines, oldest first, joined by newlines, with no trailing one. */
+    text: string;
+    /** Older lines were left out, by the line or byte bound. */
+    truncated: boolean;
+};
+
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type MamMetadataReply = {
     end_timestamp?: number;
@@ -2024,6 +2034,13 @@ export type LogGetlevelArgs = {
 export type LogGetnativelevelArgs = {
     /** The native source, libdatachannel on every a/v build. */
     source: string;
+};
+
+export type LogReadArgs = {
+    /** Read at most this many bytes from the end; 2097152 (2 MiB) by default and at most. */
+    bytes?: number;
+    /** Answer at most this many lines, the newest; 2000 by default, at most 100000. */
+    lines?: number;
 };
 
 export type LogSetenabledArgs = {
@@ -5586,6 +5603,11 @@ export class LogWire {
         return this.#backend.request<T>('log', 'getnativelevel', args);
     }
 
+    /** The end of the log file, for a host to show: its last `lines` lines (2000 by default, at most 100000) taken from at most its last `bytes` bytes (2 MiB by default and at most), oldest first, the previous file that rotation keeps beside it (`<path>.1`) read in front when the current one holds less. When no log file is being written, the one `setenabled` writes is read if it is there, so a log switched off can still be seen. The text is the file's as written (records redacted when they were logged), as UTF-8 with a line cut by the byte bound left out. */
+    read<T = LogTail>(args: LogReadArgs = {}): Promise<T> {
+        return this.#backend.request<T>('log', 'read', args);
+    }
+
     /** Turn the log file on or off. */
     setenabled<T = string>(args: LogSetenabledArgs): Promise<T> {
         return this.#backend.request<T>('log', 'setenabled', args);
@@ -7412,6 +7434,10 @@ export class LogTell {
         this.#backend.notify('log', 'getnativelevel', args);
     }
 
+    read(args: LogReadArgs = {}): void {
+        this.#backend.notify('log', 'read', args);
+    }
+
     setenabled(args: LogSetenabledArgs): void {
         this.#backend.notify('log', 'setenabled', args);
     }
@@ -8654,6 +8680,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'log.getfile': 'request',
     'log.getlevel': 'request',
     'log.getnativelevel': 'request',
+    'log.read': 'request',
     'log.setenabled': 'request',
     'log.setfile': 'request',
     'log.setlevel': 'request',

@@ -19,6 +19,8 @@ mockHandler('log.setenabled', () => undefined);
 
 mockHandler('log.getfile', () => '');
 
+mockHandler('log.read', () => ({ text: '', truncated: false, path: '' }));
+
 mockHandler('log.setnativelevel', () => undefined);
 
 mockHandler('log.getnativelevel', () => {

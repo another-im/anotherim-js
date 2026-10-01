@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { mockHandler } from '../src/protocol/mock/handlers.js';
+import type { Args } from '../src/protocol/frames.js';
+import { Store } from '../src/state/store.js';
+import { logFileName, SAVE_LINES } from '../src/views/sheets/log-view.js';
+import '../src/views/overlays.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+
+/*
+ * Preferences → Diagnostics → "View log…": the end of the backend's log file
+ * (`log read`) in a sheet, with Refresh, Copy all and, on the desktop, Save.
+ * The backend is the mock, its `log read` replaced per test.
+ */
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Shadowed = HTMLElement & { updateComplete: Promise<unknown> };
+const g = globalThis as { __TAURI_INTERNALS__?: unknown; AndroidShell?: unknown };
+
+const LINES = Array.from({ length: 5 }, (_, i) => `[2026-10-01 12:00:0${i}.000 warning] ::c: record ${i}`);
+
+/** `log read` answering `reply`, with every call's args kept. */
+function logRead(reply: () => { text: string; truncated: boolean; path: string }) {
+    const calls: Args[] = [];
+    mockHandler('log.read', (args) => {
+        calls.push(args);
+        return reply();
+    });
+    return calls;
+}
+
+async function opened({ tauri = true } = {}) {
+    if (tauri) g.__TAURI_INTERNALS__ = {};
+    const transport = new MockTransport({ autoScript: false });
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.replaceChildren(overlays);
+    store.ui.open('preferences');
+    await wait(30);
+    await overlays.updateComplete;
+    const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
+    await prefs.updateComplete;
+    return { transport, backend, store, overlays, prefs: prefs.shadowRoot! };
+}
+
+/** Open the log from Diagnostics; the sheet, read. */
+async function viewLog(overlays: AimOverlays, prefs: ShadowRoot) {
+    prefs.querySelector<HTMLButtonElement>('.view-log')!.click();
+    await overlays.updateComplete;
+    const el = overlays.shadowRoot!.querySelector('aim-log-view') as Shadowed;
+    await wait(20);
+    await el.updateComplete;
+    return el;
+}
+
+const button = (el: HTMLElement, cls: string) => el.shadowRoot!.querySelector<HTMLButtonElement>(`button.${cls}`);
+
+afterEach(() => {
+    delete g.__TAURI_INTERNALS__;
+    delete g.AndroidShell;
+    mockHandler('log.read', () => ({ text: '', truncated: false, path: '' }));
+});
+
+describe('viewing the log', () => {
+    it('is not offered in a browser, where there is no log file', async () => {
+        const { backend, prefs } = await opened({ tauri: false });
+        expect(prefs.querySelector('.view-log')).toBeNull();
+        await backend.stop();
+    });
+
+    it('shows the tail newest last, says what was left out, and reads again on Refresh', async () => {
+        let text = LINES.join('\n');
+        const calls = logRead(() => ({ text, truncated: true, path: '/cache/tacky.log' }));
+        const { backend, overlays, prefs } = await opened();
+        const el = await viewLog(overlays, prefs);
+        const root = el.shadowRoot!;
+        expect(calls).toEqual([{}]);
+        expect(root.querySelector('pre')!.textContent).toBe(LINES.join('\n'));
+        expect(root.querySelector('.path')!.textContent).toBe('/cache/tacky.log');
+        expect(root.textContent).toContain('The newest lines; older ones are left out.');
+        // The warning the Diagnostics card gives travels with the log.
+        expect(root.textContent).toContain('The log holds who you talk to');
+        // One <pre>, not a node per line.
+        expect(root.querySelector('pre')!.childElementCount).toBe(0);
+
+        text = `${text}\n[2026-10-01 12:00:09.000 warning] ::c: newer`;
+        button(el, 'refresh')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(calls).toHaveLength(2);
+        expect(root.querySelector('pre')!.textContent!.endsWith('::c: newer')).toBe(true);
+        await backend.stop();
+    });
+
+    it('copies what it shows', async () => {
+        logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/cache/tacky.log' }));
+        const { backend, store, overlays, prefs } = await opened();
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
+        const el = await viewLog(overlays, prefs);
+        expect(el.shadowRoot!.textContent).not.toContain('older ones are left out');
+        button(el, 'copy')!.click();
+        expect(copy).toHaveBeenCalledWith(LINES.join('\n'));
+        await backend.stop();
+    });
+
+    it('on the desktop saves up to the backend line bound to the downloads folder', async () => {
+        const calls = logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/cache/tacky.log' }));
+        const { transport, backend, store, overlays, prefs } = await opened();
+        const save = vi.fn(async (_name: string, _bytes: Uint8Array) => '/home/u/Downloads/log.txt');
+        (transport.files as { save?: typeof save }).save = save;
+        const toast = vi.spyOn(store.ui, 'toast');
+        const el = await viewLog(overlays, prefs);
+        expect(el.shadowRoot!.querySelector('.android')).toBeNull();
+        button(el, 'save')!.click();
+        await wait(20);
+        expect(calls.at(-1)).toEqual({ lines: SAVE_LINES });
+        expect(save).toHaveBeenCalledTimes(1);
+        const [name, bytes] = save.mock.calls[0]!;
+        expect(name).toMatch(/^another-im-log-\d{8}-\d{6}\.txt$/);
+        expect(new TextDecoder().decode(bytes)).toBe(`${LINES.join('\n')}\n`);
+        expect(toast).toHaveBeenCalledWith('Saved to /home/u/Downloads/log.txt.', 5000);
+        await backend.stop();
+    });
+
+    it('on Android offers Copy alone, and says so', async () => {
+        logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/data/tacky.log' }));
+        const { transport, backend, overlays, prefs } = await opened();
+        // The Android app is a Tauri shell too, whose file_save lands in private storage.
+        (transport.files as { save?: unknown }).save = async () => '/data/Downloads/x';
+        g.AndroidShell = { pushStatus: () => '{}' };
+        const el = await viewLog(overlays, prefs);
+        expect(button(el, 'copy')).not.toBeNull();
+        expect(button(el, 'save')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.android')!.textContent).toContain('can only be copied');
+        await backend.stop();
+    });
+
+    it('says when there is no log file, or it is empty, or it could not be read', async () => {
+        let reply: () => { text: string; truncated: boolean; path: string } = () => ({ text: '', truncated: false, path: '' });
+        logRead(() => reply());
+        const { backend, overlays, prefs } = await opened();
+        const el = await viewLog(overlays, prefs);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.none')!.textContent).toContain('There is no log file yet.');
+        expect(button(el, 'copy')).toBeNull();
+
+        reply = () => ({ text: '', truncated: false, path: '/cache/tacky.log' });
+        button(el, 'refresh')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(root.querySelector('.empty')!.textContent).toContain('The log is empty.');
+
+        reply = () => {
+            throw new Error('unreadable');
+        };
+        button(el, 'refresh')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(root.querySelector('.failed')!.textContent).toContain('Could not read the log.');
+        await backend.stop();
+    });
+});
+
+describe('the saved log file name', () => {
+    it('carries the local date and time', () => {
+        expect(logFileName(new Date(2026, 9, 1, 9, 5, 7))).toBe('another-im-log-20261001-090507.txt');
+    });
+});

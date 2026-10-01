@@ -8,6 +8,7 @@ import type {
     HttpRequestReply,
     HttpUploadArgs,
     HttpUploadReply,
+    LogTail,
     StorageExportArgs,
     VcardCard,
 } from './generated/api.js';
@@ -915,6 +916,15 @@ export class TackyApi {
     /** The file the log goes to, or "" when it goes to stderr only. */
     logGetFile(): Promise<string> {
         return this.wire.log.getfile<string>({});
+    }
+
+    /**
+     * The end of the log file, newest last: the last `lines` lines (the
+     * backend's default, 2000, when left out) of at most its last 2 MiB.
+     * `path` is "" where there is no log file, as in a browser.
+     */
+    logRead(lines?: number): Promise<LogTail> {
+        return this.wire.log.read<LogTail>(lines ? { lines } : {});
     }
 
     /** The native (WebRTC) loggers: `debug` or `none`. */
