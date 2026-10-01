@@ -69,3 +69,27 @@ mockHandler('mock.incomingCall', (args: Args, ctx: MockContext) => {
     ctx.emit('calls', 'Incoming', { acc: String(args.acc ?? ACCOUNT), sid, from, video } as Record<string, JsonValue>);
     return sid;
 });
+
+/*
+ * Nor this one: the call named is put through to `active`, as the far side
+ * answering would, with the verdict a real backend gives -- for a screen
+ * that wants a connected call (the strip's running clock) in a runtime with
+ * no microphone to connect one with.
+ *
+ *     anotherim.backend.notify('mock', 'callActive', { sid })
+ */
+mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
+    const sid = String(args.sid ?? '');
+    const acc = String(args.acc ?? ACCOUNT);
+    if (!sid) throw new Error('mock.callActive: sid missing');
+    ctx.emit('calls', 'Encryption', {
+        acc,
+        sid,
+        encryption: 'omemo',
+        device: 4242,
+        fingerprint: '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
+        trust: 'undecided',
+    });
+    ctx.emit('calls', 'Active', { acc, sid });
+    return sid;
+});
