@@ -12,6 +12,7 @@ import { useTints } from './views/tint.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
 import { installNativeCalls } from './state/native-calls.js';
+import { roomInvites } from './state/room-invites.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
@@ -92,6 +93,9 @@ export async function main(): Promise<void> {
     // no-op everywhere else.
     installNativeCalls(store);
     installNetworkWatch(store);
+    // Listening from the start: an invitation that arrives while the chat
+    // list is not on screen waits for it rather than being lost.
+    roomInvites(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();

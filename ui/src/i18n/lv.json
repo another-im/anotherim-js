@@ -1175,5 +1175,12 @@
     "Full screen": "Pilnekrāns",
     "This file cannot be shown here.": "Šo failu šeit nevar parādīt.",
     "This file is too large to save from here.": "Šis fails ir pārāk liels, lai to saglabātu no šejienes.",
-    "This file is too large to share from here.": "Šis fails ir pārāk liels, lai to kopīgotu no šejienes."
+    "This file is too large to share from here.": "Šis fails ir pārāk liels, lai to kopīgotu no šejienes.",
+    "Room invitations": "Uzaicinājumi uz istabām",
+    "Someone": "Kāds",
+    "{name} invites you": "{name} jūs uzaicina",
+    "The room says {name} invites you": "Istaba apgalvo, ka {name} jūs uzaicina",
+    "Password: {password}": "Parole: {password}",
+    "Decline the invitation to {room}?": "Noraidīt uzaicinājumu uz {room}?",
+    "Reason (optional)": "Iemesls (nav obligāts)"
 }

@@ -1,0 +1,176 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Store } from '../src/state/store.js';
+import { roomInvites } from '../src/state/room-invites.js';
+import '../src/views/room-invites-card.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+const ROOM = 'pond@conference.another.im';
+
+async function setup() {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const invites = roomInvites(store);
+    return { transport, store, invites };
+}
+
+const direct = (over: Record<string, string | boolean | number> = {}) => ({
+    acc: ACC,
+    jid: ROOM,
+    from: 'pavel@another.im/laptop',
+    reason: 'Thursday',
+    password: 'quack',
+    continue: '',
+    request: false,
+    ...over,
+});
+
+const mediated = (over: Record<string, string | boolean | number> = {}) => ({
+    acc: ACC,
+    jid: 'meetup@rooms.example.org',
+    from: 'mira@example.org',
+    reason: '',
+    password: '',
+    request: 1,
+    ...over,
+});
+
+describe('RoomInvites', () => {
+    it('keeps a direct invitation and a mediated request alike, each with what it carried', async () => {
+        const { transport, invites } = await setup();
+        transport.event('muc', 'Invite', direct());
+        transport.event('muc', 'Invite', mediated());
+        expect(invites.rows(ACC)).toEqual([
+            { room: ROOM, from: 'pavel@another.im/laptop', reason: 'Thursday', password: 'quack', request: false },
+            { room: 'meetup@rooms.example.org', from: 'mira@example.org', reason: '', password: '', request: true },
+        ]);
+        // Nothing is joined unasked.
+        expect(transport.sent).toEqual([]);
+    });
+
+    it('replaces an invitation to the same room, and keeps accounts apart', async () => {
+        const { transport, invites } = await setup();
+        transport.event('muc', 'Invite', direct());
+        transport.event('muc', 'Invite', direct({ reason: 'Friday now', password: '' }));
+        transport.event('muc', 'Invite', direct({ acc: 'other@x' }));
+        expect(invites.rows(ACC)).toHaveLength(1);
+        expect(invites.rows(ACC)[0]!.reason).toBe('Friday now');
+        expect(invites.rows('other@x')).toHaveLength(1);
+    });
+
+    it('accepts by joining with the password and opening the room', async () => {
+        const { transport, store, invites } = await setup();
+        store.selectAccount(ACC);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        transport.event('muc', 'Invite', direct());
+        transport.sent = [];
+        invites.accept(ACC, ROOM);
+        expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
+        expect(open).toHaveBeenCalledWith(ROOM);
+        expect(invites.rows(ACC)).toEqual([]);
+    });
+
+    it('declines to the inviter, with the reason only when one is given', async () => {
+        const { transport, invites } = await setup();
+        transport.event('muc', 'Invite', direct());
+        transport.event('muc', 'Invite', mediated());
+        transport.sent = [];
+        invites.decline(ACC, ROOM, '  busy  ');
+        invites.decline(ACC, 'meetup@rooms.example.org');
+        expect(transport.sent).toEqual([
+            ['muc', 'decline', { acc: ACC, jid: ROOM, to: 'pavel@another.im/laptop', reason: 'busy' }],
+            ['muc', 'decline', { acc: ACC, jid: 'meetup@rooms.example.org', to: 'mira@example.org' }],
+        ]);
+        expect(invites.rows(ACC)).toEqual([]);
+    });
+
+    it('settles an invitation when the room is joined some other way', async () => {
+        const { transport, invites } = await setup();
+        transport.event('muc', 'Invite', direct());
+        transport.event('muc', 'Joined', { acc: ACC, jid: ROOM, nick: 'ann' });
+        expect(invites.rows(ACC)).toEqual([]);
+    });
+});
+
+describe('<aim-room-invites-card>', () => {
+    async function mount() {
+        const s = await setup();
+        const el = document.createElement('aim-room-invites-card');
+        el.store = s.store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { ...s, el };
+    }
+
+    it('draws nothing until invited, then both kinds with inviter, reason and password', async () => {
+        const { transport, el } = await mount();
+        expect(el.shadowRoot!.querySelector('.row')).toBeNull();
+
+        transport.event('muc', 'Invite', direct());
+        transport.event('muc', 'Invite', mediated());
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.label')!.textContent).toBe('Room invitations');
+        const rows = el.shadowRoot!.querySelectorAll('.row');
+        expect(rows).toHaveLength(2);
+
+        const [a, b] = [rows[0]!, rows[1]!];
+        expect(a.getAttribute('data-jid')).toBe(ROOM);
+        expect(a.querySelector('.name')!.textContent).toBe(ROOM);
+        expect(a.querySelector('.inviter')!.textContent).toBe('pavel@another.im invites you');
+        expect(a.querySelector('.reason')!.textContent).toBe('Thursday');
+        expect(a.querySelector('.password')!.textContent).toBe('Password: quack');
+        expect(a.classList.contains('request')).toBe(false);
+
+        expect(b.classList.contains('request')).toBe(true);
+        expect(b.querySelector('.inviter')!.textContent).toBe('The room says mira@example.org invites you');
+        expect(b.querySelector('.reason')).toBeNull();
+        expect(b.querySelector('.password')).toBeNull();
+        expect(b.querySelector('.accept')).not.toBeNull();
+        expect(b.querySelector('.decline')).not.toBeNull();
+        el.remove();
+    });
+
+    it('Accept joins with the password and the row goes', async () => {
+        const { transport, store, el } = await mount();
+        store.selectAccount(ACC);
+        vi.spyOn(store, 'openChat').mockResolvedValue();
+        transport.event('muc', 'Invite', direct());
+        await el.updateComplete;
+        transport.sent = [];
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.row .accept')!.click();
+        await el.updateComplete;
+        expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
+        expect(store.openChat).toHaveBeenCalledWith(ROOM);
+        expect(el.shadowRoot!.querySelector('.row')).toBeNull();
+        el.remove();
+    });
+
+    it('Decline asks for a reason and sends muc decline; cancelling keeps the invitation', async () => {
+        const { transport, store, el } = await mount();
+        transport.event('muc', 'Invite', mediated());
+        await el.updateComplete;
+        transport.sent = [];
+
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.row .decline')!.click();
+        let d = store.ui.state.dialog!;
+        expect(d.type).toBe('prompt');
+        if (d.type === 'prompt') d.resolve(null);
+        await flush();
+        await el.updateComplete;
+        expect(transport.sent).toEqual([]);
+        expect(el.shadowRoot!.querySelector('.row')).not.toBeNull();
+
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.row .decline')!.click();
+        d = store.ui.state.dialog!;
+        if (d.type === 'prompt') d.resolve('not my kind of meetup');
+        await flush();
+        await el.updateComplete;
+        expect(transport.sent).toEqual([
+            ['muc', 'decline', { acc: ACC, jid: 'meetup@rooms.example.org', to: 'mira@example.org', reason: 'not my kind of meetup' }],
+        ]);
+        expect(el.shadowRoot!.querySelector('.row')).toBeNull();
+        el.remove();
+    });
+});

@@ -4289,7 +4289,7 @@ export type MucErrorEvent = {
     stanza?: string;
 };
 
-/** An invitation to a room. */
+/** An invitation to a room: mediated (XEP-0045, relayed by a room we know or one the stranger rule admits) or direct (XEP-0249, from a contact). Accept it with `muc join`, decline it with `muc decline`. */
 export type MucInviteEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -4298,6 +4298,8 @@ export type MucInviteEvent = {
     jid?: Jid;
     password?: string;
     reason?: string;
+    /** 1 for a mediated invitation from a room we neither know nor admit, passed only because it names a roster contact as `from` and the room's disco#info says it is a conference: `from` is the room's unchecked word, so show it as a request for the user to accept or decline, never join on it unasked. 0 otherwise. Before 1.0.0-beta2 such an invitation was dropped as a stranger's. */
+    request?: boolean;
 };
 
 /** We joined a room. */
@@ -5122,7 +5124,7 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'notification_get', args);
     }
 
-    /** Set a room's XEP-0492 notification setting, for every client or for one disco identity, and republish the bookmark. Before 1.0.0-beta2 a set with no category wrote a conference/text-scoped setting, which no conforming client applies; it now writes the unscoped one. Other clients' settings and <advanced/> are kept. */
+    /** Set a room's XEP-0492 notification setting, for every client or for one disco identity, and republish the bookmark. Before 1.0.0-beta2 a set with no category wrote a conference/text-scoped setting, which no conforming client applies; it now writes the unscoped one, and a conference/text setting already stored is read as the unscoped one (below a real one) and replaced by the next unscoped set, so a room muted before stays muted. Other clients' settings and <advanced/> are kept. */
     notification_set<T = string>(args: BookmarksNotificationSetArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'notification_set', args);
     }
@@ -5247,7 +5249,7 @@ export class CallsWire {
     }
 }
 
-/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. This client answers disco#info, disco#items, urn:xmpp:ping (XEP-0199) and jabber:iq:version (XEP-0092: its name, version and OS; the installation setting `software_version_private` 1 refuses the query with service-unavailable). */
+/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. This client answers disco#info, disco#items, urn:xmpp:ping (XEP-0199) and jabber:iq:version (XEP-0092: its name and version, never the OS; the installation setting `software_version_private`, 1 (private) unless set to 0, refuses the query with service-unavailable, and at 0 only roster contacts and the account's own resources are answered). */
 export class CapsWire {
     readonly #backend: WireBackend;
 
