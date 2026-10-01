@@ -22,7 +22,7 @@ import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
-import { uploadAndSend, uploadForRow, type PendingUpload } from './uploads.js';
+import { shareExtras, uploadAndSend, uploadForRow, type PendingUpload } from './uploads.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
@@ -63,6 +63,12 @@ export interface AppState {
      * reports each step as `file <Update>`; a row draws its own by its key.
      */
     direct: Record<string, DirectTransfer>;
+    /**
+     * The paths of files sent from here that are no longer where the backend
+     * was handed them (`file describe` found nothing): a failed upload of
+     * one cannot be retried, and its row says so instead of offering to.
+     */
+    goneFiles: Record<string, true>;
     /** Every call the backend has told us about, keyed by sid, across accounts. */
     calls: Record<string, Call>;
     /**
@@ -182,6 +188,7 @@ export class Store {
         transfers: {},
         uploads: [],
         direct: {},
+        goneFiles: {},
         calls: {},
         callNotices: {},
         mediaEngine: '',
@@ -213,7 +220,10 @@ export class Store {
         this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
         this.history = new ChatHistory(backend, this.api, {
-            onMessages: (messages) => this.#patch({ messages }),
+            onMessages: (messages) => {
+                this.#patch({ messages });
+                this.#checkLocalFiles(messages);
+            },
             onInserted: (rows) => {
                 for (const m of rows) this.#fetchInline(m);
             },
@@ -321,7 +331,7 @@ export class Store {
             // The pictures of the chat being left go; the bytes behind them
             // stay in the browser's cache, so coming back costs no request.
             this.#attachments.release();
-            this.#patch({ transfers: {} });
+            this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }
         this.#patch({ openChat: jid });
         const groupchat = this.#state.chats.find((c) => c.jid === jid)?.groupchat ?? false;
@@ -338,7 +348,7 @@ export class Store {
     closeChat(): void {
         if (!this.#state.openChat) return;
         this.#attachments.release();
-        this.#patch({ openChat: '', transfers: {} });
+        this.#patch({ openChat: '', transfers: failedOnly(this.#state.transfers) });
     }
 
     /**
@@ -452,6 +462,15 @@ export class Store {
         // The page's row exists from the moment the file is chosen, whichever
         // way the bytes end up going.
         const id = this.#pendingRow(chat, file);
+        this.#route(id, acc, chat, file);
+    }
+
+    /** How the file behind a page row travels: see `#send`. */
+    #route(id: string, acc: string, chat: string, file: File): void {
+        if (this.backend.hostUploads && this.backend.files) {
+            this.#sendByPath(id, acc, chat, file);
+            return;
+        }
         if (!this.#mayGoDirect(chat)) {
             this.#upload(id, acc, chat, file);
             return;
@@ -484,6 +503,89 @@ export class Store {
             })(),
             'message.send_file',
         );
+    }
+
+    /**
+     * A file the backend uploads itself (`Transport.hostUploads`, the Tauri
+     * shells), the way the Qt client sends one: kept where the backend can
+     * open it for as long as the row names it, then `send_file -path`. The
+     * backend writes the row at once, `uploading`, and keeps it: a failed
+     * upload stays in the history as a failed message whose Retry is
+     * `message retry_upload` from that path -- after a chat switch, a reload
+     * or a restart (which fails an upload left `uploading`) alike. The
+     * page's own row only bridges the moment until the backend's arrives.
+     */
+    #sendByPath(id: string, acc: string, chat: string, file: File): void {
+        const files = this.backend.files!;
+        const still = () => this.#state.uploads.some((u) => u.id === id);
+        detach(
+            (async () => {
+                try {
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    if (!still()) return;
+                    const name = file.name || 'file';
+                    const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                    const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                    if (!still()) {
+                        await files.drop?.(path).catch(() => undefined);
+                        return;
+                    }
+                    const note = this.#notes.get(file);
+                    this.#patchUpload(id, (u) => ({ ...u, path }));
+                    this.api.messageSendFile(acc, chat, {
+                        url: '',
+                        path,
+                        name: file.name,
+                        size: file.size,
+                        mime: file.type || 'application/octet-stream',
+                        thumb: thumb?.dataUrl,
+                        thumbWidth: thumb?.width,
+                        thumbHeight: thumb?.height,
+                        kind: note?.kind,
+                        duration: note?.duration || durationMs || undefined,
+                    });
+                    // Held until the backend's row, which names this path,
+                    // arrives as `message <New>`; the timer only guards
+                    // against a lost event.
+                    setTimeout(() => this.#dropUpload(id), 10_000);
+                } catch (err) {
+                    // Nothing reached the backend: the page's row says so,
+                    // and its Retry hands the file over again.
+                    this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                }
+            })(),
+            'message.send_file',
+        );
+    }
+
+    /**
+     * Whether each failed upload in the window can still be retried: its
+     * file must be where the backend was handed it. Asked once a path
+     * (`file describe`); a path found gone is kept in `goneFiles`.
+     */
+    #checkLocalFiles(messages: Message[]): void {
+        const acc = this.#state.activeAccount;
+        if (!acc || !this.backend.hostUploads) return;
+        for (const m of messages) {
+            if (!m.is_outgoing || m.server_status !== 'failed') continue;
+            const a = messageAttachments(m)[0];
+            if (!a?.path || a.url || this.#checkedPaths.has(a.path)) continue;
+            const path = a.path;
+            this.#checkedPaths.add(path);
+            this.api.fileOnDisk(acc, path).then(
+                (there) => {
+                    if (!there) this.#fileGone(path);
+                },
+                () => this.#checkedPaths.delete(path),
+            );
+        }
+    }
+
+    #checkedPaths = new Set<string>();
+
+    #fileGone(path: string): void {
+        if (this.#state.goneFiles[path]) return;
+        this.#patch({ goneFiles: { ...this.#state.goneFiles, [path]: true } });
     }
 
     /**
@@ -726,7 +828,9 @@ export class Store {
     #notes = new WeakMap<File, { kind: 'voice' | 'video_note'; duration: number }>();
 
     #startUpload(acc: string, chat: string, file: File): void {
-        this.#upload(this.#pendingRow(chat, file), acc, chat, file);
+        const id = this.#pendingRow(chat, file);
+        if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
+        else this.#upload(id, acc, chat, file);
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
@@ -934,6 +1038,11 @@ export class Store {
         this.#backend.on('file', 'Update', (args) => {
             if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
+            // The backend's own upload could not open its file (`file
+            // upload`'s words): it is gone, and a retry would fail the same.
+            if (str(args.state) === 'failed' && str(args.error) === 'file not readable' && str(args.localpath)) {
+                this.#fileGone(str(args.localpath));
+            }
         });
         // A direct transfer that could not be made: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
@@ -1035,4 +1144,11 @@ function str(v: JsonValue | undefined): string {
 
 function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
+}
+
+/** A failed fetch's state, kept over a chat switch: the row still says it failed, with Retry. */
+function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfer> {
+    const out: Record<string, Transfer> = {};
+    for (const [url, t] of Object.entries(transfers)) if (t.state === 'failed') out[url] = t;
+    return out;
 }

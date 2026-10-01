@@ -237,6 +237,13 @@ export class Attachments {
             trace('media', 'want: already in hand', { url: loggable(url), state: seen.state });
             return;
         }
+        // A fetch that failed waits for the reader's Retry: a row drawn
+        // again (the chat opened again) neither fetches it once more by
+        // itself nor forgets that it failed.
+        if (seen?.state === 'failed' && opts.auto) {
+            trace('media', 'want: failed, waiting for a retry', { url: loggable(url) });
+            return;
+        }
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct && !(this.#autofetchAllowed(opts.from ?? '') && this.#hostAllowed(url))) {
@@ -335,7 +342,7 @@ export class Attachments {
     }
 
     /**
-     * Drop every object URL. Called when the open chat changes: the bytes stay
+     * Drop every object URL (and every state but a failure). Called when the open chat changes: the bytes stay
      * in the browser's cache, so coming back re-derives them without a
      * request, and a long session does not accumulate blobs for every picture
      * it has ever scrolled past.
@@ -343,11 +350,14 @@ export class Attachments {
     release(): void {
         for (const c of this.#aborts.values()) c.abort();
         this.#aborts.clear();
-        for (const t of this.#state.values()) {
+        for (const [url, t] of this.#state) {
             if (t.src) URL.revokeObjectURL(t.src);
+            // A fetch that failed stays failed, so the row still says so
+            // and offers to try again when the chat is opened again; it
+            // holds no bytes. Everything else is re-derived on the way back.
+            if (t.state !== 'failed') this.#state.delete(url);
         }
         for (const src of this.#opened.splice(0)) URL.revokeObjectURL(src);
-        this.#state.clear();
     }
 
     // -- the fetch -----------------------------------------------------

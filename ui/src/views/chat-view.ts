@@ -24,6 +24,7 @@ import {
     canEdit,
     canResendPlain,
     canRetry,
+    uploadGone,
     confirmDelete,
     newestOwnEditable,
     react,
@@ -520,6 +521,8 @@ export class AimChatView extends LitElement {
 
     /** Files going up in this chat, drawn after the history they will join. */
     @property({ attribute: false }) uploads: PendingUpload[] = [];
+    /** Files of ours whose failed upload cannot be retried (`AppState.goneFiles`). */
+    @property({ attribute: false }) goneFiles: Record<string, true> = {};
 
     /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
@@ -1043,7 +1046,7 @@ export class AimChatView extends LitElement {
             ${lone && canDelete(lone, chat)
                 ? button(t('Delete'), 'trash', act((m) => void confirmDelete(store, this.acc, chat.jid, m)))
                 : nothing}
-            ${lone && canRetry(lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
+            ${lone && canRetry(lone) && !uploadGone(this.goneFiles, lone) ? button(t('Retry'), 'refresh', act((m) => retry(store, this.acc, chat.jid, m))) : nothing}
             ${lone && canResendPlain(lone)
                 ? button(
                       t('Send without encryption'),
@@ -1113,6 +1116,7 @@ export class AimChatView extends LitElement {
                     .message=${m}
                     .transfers=${this.transfers}
                     .direct=${this.direct[String(m.timestamp)] ?? null}
+                    ?fileGone=${uploadGone(this.goneFiles, m)}
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}

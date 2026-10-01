@@ -39,6 +39,7 @@ export class TauriTransport implements Transport {
      */
     readonly files: TransportFiles = {
         put: (name, bytes) => this.#call<string>('file_put', bytes, { 'x-name': name }),
+        keep: (name, bytes) => this.#call<string>('file_keep', bytes, { 'x-name': name }),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
         drop: async (path) => {
@@ -53,6 +54,9 @@ export class TauriTransport implements Transport {
             await this.#call<null>('file_open', { path });
         },
     };
+
+    /** libtacky runs with `-transfer builtin` here (`args.rs`): it uploads from a path itself. */
+    readonly hostUploads = true;
 
     /** True when the page is running inside a Tauri window. */
     static available(): boolean {

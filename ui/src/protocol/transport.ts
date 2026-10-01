@@ -33,6 +33,16 @@ export interface Transport {
      * reach; the views then say the feature is not in this build.
      */
     readonly files?: TransportFiles;
+
+    /**
+     * The backend makes HTTP uploads itself from a path (`-transfer builtin`,
+     * the Tauri shells): a file sent goes to `message send_file -path`, so
+     * the backend writes the row first and keeps it -- `uploading`, then
+     * `failed` with `message retry_upload` -- across restarts. Absent where
+     * the page carries the bytes (the browser tab, whose worker has no
+     * sockets): there the row exists only once the page's upload is up.
+     */
+    readonly hostUploads?: boolean;
 }
 
 /**
@@ -49,6 +59,13 @@ export interface TransportFiles {
     put(name: string, bytes: Uint8Array): Promise<string>;
     /** A path the backend may write a file called `name` to, for `take` later. */
     scratch(name: string): Promise<string>;
+    /**
+     * Write `bytes` somewhere the backend can open them for as long as a
+     * message names them: a file sent from here, which a failed upload is
+     * retried from after a restart. Not scratch -- the shell keeps it in the
+     * app's data, not its cache. Absent: `put` is all there is.
+     */
+    keep?(name: string, bytes: Uint8Array): Promise<string>;
     /** The bytes the backend left at `path`, which is removed. */
     take(path: string): Promise<Uint8Array>;
     /**

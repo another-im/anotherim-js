@@ -61,6 +61,12 @@ export function newestOwnEditable(messages: readonly Message[], atTail: boolean)
     return null;
 }
 
+/** Our own failed upload whose file is no longer where the backend was handed it. */
+export function uploadGone(gone: Record<string, true>, m: Message): boolean {
+    const a = messageAttachments(m)[0];
+    return !!a?.path && !a.url && gone[a.path] === true;
+}
+
 /**
  * Which of the two retries a row wants. An upload that never landed has no
  * message for `resend` to send: Qt reads that off the failed transfer's
@@ -69,6 +75,10 @@ export function newestOwnEditable(messages: readonly Message[], atTail: boolean)
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
     const first = messageAttachments(m)[0];
+    if (uploadGone(store.state.goneFiles, m)) {
+        store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
+        return;
+    }
     if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, m.timestamp);
     else store.api.messageResend(acc, chat, m.timestamp, false);
 }
@@ -142,7 +152,8 @@ contribute('message', 200, ({ acc, chat, message: m }, store) => [
 ]);
 
 contribute('message', 300, ({ acc, chat, message: m }, store) => [
-    canRetry(m) && { label: t('Retry'), icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
+    canRetry(m) &&
+        !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
     canResendPlain(m) && {
         label: t('Send without encryption'),
         icon: 'lockOpen',

@@ -62,6 +62,11 @@ export class Backend {
         this.#timeoutMs = options.timeoutMs ?? Backend.DEFAULT_TIMEOUT_MS;
     }
 
+    /** Whether the backend uploads a file from a path itself (`Transport.hostUploads`). */
+    get hostUploads(): boolean {
+        return this.#transport.hostUploads === true;
+    }
+
     /** The transport's file bridge, when it has one (see `TransportFiles`). */
     get files(): TransportFiles | undefined {
         return this.#transport.files;

@@ -69,6 +69,29 @@ pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> 
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Where a file sent from this device is kept for the backend: the app's
+/// own data, not its cache. `message send_file -path` stores the path on
+/// the row, and a failed upload is retried from it (`message retry_upload`)
+/// whenever the reader asks -- after a restart too, and on Android a cache
+/// is the system's to clear. So the bytes go where only the app removes
+/// them, beside the store that names them.
+const OUTBOX: &str = "outbox";
+
+fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(OUTBOX);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Keep the request's bytes for the backend to send and retry from; the path.
+#[tauri::command]
+pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    let name = header(&request, "x-name")?.to_owned();
+    let path = fresh(&outbox_dir(&app)?, &name);
+    std::fs::write(&path, body(&request)).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// A path the backend may write `name` to, for `file_take` later.
 #[tauri::command]
 pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {
