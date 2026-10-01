@@ -21,6 +21,7 @@ in-page   libtacky.a   Tacky under Emscripten
 | Tauri desktop shell | **runs.** Links `libtacky.a`, boots a real interpreter, connects to a real server; 6 tests against it |
 | Push, notifications, PWA | **built.** Web Push through another-push-server, sealed summaries, installable; desktop notices over D-Bus and UnifiedPush for the closed app. [docs/push.md](docs/push.md) |
 | One client | **since 0.14.** The Estonian edition is gone: the organisation sign-in is one of every build's buttons, the profile screen and the contacts-first preference are everyone's, and a build for one deployment is `AUTH_SOURCES=sso SSO_BROKER_URL=…`. [docs/one-client.md](docs/one-client.md)
+| Calls on Android | **built, untested on a phone.** A ringing call in the background or over the lock screen is a `CallStyle` notification with the call ringtone and a full-screen activity; a `voip` push rings before the backend has connected and is reconciled with the propose; a call that is up is a `phoneCall` foreground service with its own notification, audio focus and a speaker switch; Answer, Decline and Hang up reach the backend past a sleeping page. Telecom is a described follow-up. The web and desktop call UI is unchanged. [docs/android-calls.md](docs/android-calls.md) |
 | Browser backend (wasm) | **runs.** Tacky itself — Tcl 9.0.3, its extensions, the sqlite3 Tcl package (plain SQLite, no codec) and the Rust core with the session's browser driver and the keyring — in a Web Worker; `make web` builds it, `make test-worker` runs its five exit tests under node, `make web-smoke` boots it in a browser |
 
 ## Build-time knobs: `AUTH_SOURCES` and `MODULES`
@@ -549,6 +550,11 @@ src-tauri/              the desktop shell
   src/files.rs          bytes to and from the backend's disk (backups, uploads,
                         downloads)
   src/unifiedpush.rs, src/push_crypto.rs  the UnifiedPush connector
+  src/shell_frames.rs, src/call_events.rs, src/native_calls.rs  the Android
+                        call surface's Rust half: the shell's own requests to
+                        the backend, and the call events handed to Kotlin
+                        (docs/android-calls.md; the Kotlin half is under
+                        gen/android/app/src/main/java/im/another/desktop/)
   dbus/                 the D-Bus activation service the .deb installs
   tests/embed.rs        boots a real interpreter out of libtacky.a
 tacky/                  the backend (libtacky), a nested submodule

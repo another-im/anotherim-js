@@ -1,0 +1,239 @@
+# Calls on Android: the native surface
+
+The web and desktop clients draw a call inside the page: the incoming-call
+dialog (`ui/src/views/incoming-call.ts`), the card and the call view. On a
+phone that is not enough -- the page is asleep in the background, nothing
+rings over a locked screen, and a call is dropped with the app the moment
+it leaves the foreground. So the Android app has a native surface around
+the same page, and the page's own call UI stays exactly as it is
+everywhere, the Android app in front included.
+
+## What runs where
+
+```
+ push (UnifiedPush, kind voip)         backend (libtacky, in-process)
+   PushServiceImpl.onMessage              calls <Incoming|Outgoing|Active|Ended|Failed>
+          |                                     |  app.rs: the emit callback
+          v                                     v  native_calls.rs: call_events.rs picks the five
+   CallsShell.coordinator.pushRinging      NativeCalls.onCallEvent  --post-->  main thread
+          \_______________________________________/
+                              |
+                     CallCoordinator  (pure Kotlin; src/test runs it on the JVM)
+                    /        |         \
+          CallNotifier   CallBackend    Scheduler
+         (CallUi impl)   (NativeCalls.request → native_calls.rs → app.rs shell_request → tacky_send)
+          |     |    \
+   ringing   ongoing  missed                page (WebView)
+   notification  CallService (FGS)          state/native-calls.ts  <-- bridge --> MainActivity.ShellBridge
+   + IncomingCallActivity   + CallAudio       views/call-view.ts (speaker button)
+   (full-screen intent)                       views/notifications-sheet.ts (lock-screen row)
+```
+
+| piece | file | what it is |
+|---|---|---|
+| `call_events.rs` | `src-tauri/src/` | which backend frames are a call's life: `["event","calls",<Incoming\|Outgoing\|Active\|Ended\|Failed>,{...}]`, as name and argument text; plain `std`, `make test-shell` |
+| `shell_frames.rs` | `src-tauri/src/` | the shell's own requests to the backend: `shell-N` tokens, replies taken off the stream before the page sees them; plain `std`, `make test-shell` |
+| `native_calls.rs` | `src-tauri/src/` | Android only: the JNI entries `NativeCalls.attach` and `.request`, and `on_frame`, which hands a call event to `NativeCalls.onCallEvent` on the backend thread |
+| `app.rs` | `src-tauri/src/` | `shell_request` (a frame of the shell's, 30 s wait), the emit callback delivering shell replies and calling `on_frame`; `tacky_send` refuses a page frame with a `shell-` token |
+| `NativeCalls.kt` | `gen/android/.../desktop/` | the JNI class; `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend |
+| `CallCoordinator.kt` | | the decisions: calls by sid, pushed calls by account+caller, Answer/Decline/Hang up, the page's own answer, in front or not, the 30 s push deadline; behind `CallUi`, `CallBackend`, `Scheduler` |
+| `CallsShell.kt` | | one coordinator per process over `CallNotifier`, the JNI backend (requests on their own thread) and the main looper; made by whichever entry runs first |
+| `CallNotifier.kt` | | the notifications: `CallStyle.forIncomingCall` with the ringtone channel, `FLAG_INSISTENT` and the full-screen intent; `CallStyle.forOngoingCall` with Hang up and the chronometer; a missed call; and the Android 14 full-screen permission query/setting |
+| `CallService.kt` | | the ongoing call's foreground service, `phoneCall` (+ `microphone`, + `camera` for video, where granted); holds `CallAudio` for its life |
+| `CallAudio.kt` | | audio focus for voice communication, `MODE_IN_COMMUNICATION`, the speaker switch, the route (`earpiece`, `speaker`, `wired`, `bluetooth`) reported to the page |
+| `IncomingCallActivity.kt` | | the full-screen incoming call over a locked or dark screen: caller, Answer, Decline; needs no backend and no page |
+| `CallActionReceiver.kt` | | Decline and Hang up from the notifications' buttons |
+| `MainActivity.kt` | | `NativeCalls.attach()` before the backend starts; `inFront` to the coordinator; `ACTION_ANSWER` (permissions, then answer, shown over the lock screen) and `ACTION_OPEN_CALL`; the bridge's call half |
+| `PushServiceImpl.kt` | | a `voip` push with a caller rings through the coordinator instead of a plain notice |
+| `state/native-calls.ts` | `ui/src/` | the page's end: `callAccepted`, the microphone request, `__anotherCallOpen`, the audio route; a null object outside the Android app |
+| `state/android-shell.ts` | `ui/src/` | the bridge's call methods and callbacks; `callShell()` answers null unless every one is there |
+| `views/call-view.ts` | `ui/src/` | the speaker button, drawn only where `nativeCalls(store).available` |
+| `views/notifications-sheet.ts` | `ui/src/` | the "Allow calls over the lock screen" row, only where Android 14 withholds the permission |
+
+The backend is the one source of a call's life for Kotlin. The page is
+not asked, because in the background the WebView is paused
+(`WryActivity.onPause` → `WebView.onPause`) and runs no script until the
+activity resumes; a `calls <Incoming>` relayed by the page would arrive
+when the person opened the app, which is too late to ring. So Rust reads
+the five events off the emit callback and Kotlin's Answer, Decline and
+Hang up go to the backend as frames of the shell's own (`shell_request`),
+whose replies never reach the page. What the page tells the shell is only
+what the backend does not say: that the page answered a call itself (its
+dialog), the speaker switch, and a microphone request ahead of answering.
+
+## What the person sees
+
+**App in front.** As before: the page's incoming-call dialog, its card,
+its call view. The coordinator knows the call too (`inFront` is true) but
+shows no ringing notification. When the call is up -- answered in the
+page, or placed from it -- the ongoing notification and `CallService` come
+up, so leaving the app mid-call keeps the call and the microphone alive;
+its Hang up ends the call, tapping it returns to the call view. The call
+view has a speaker button on Android (the earpiece is the default, as for
+the phone app; a wired or Bluetooth headset the system routes to shows as
+the button's label). Before a call is answered the system's microphone
+dialog shows if the permission was never granted (and the camera's for a
+video call), while the call is still ringing.
+
+**App in the background, screen on and unlocked.** The backend is alive in
+the process (the activity exists, paused). `calls <Incoming>` reaches the
+coordinator through Rust; a heads-up `CallStyle` notification rings with
+the system's call ringtone and vibration, looping until it is taken down,
+with Answer and Decline. Answer opens the app on the call (the page's
+`call` sheet, through `__anotherCallOpen`); Decline sends `calls reject`
+without opening anything. A call that rang out shows "Missed call"
+(`<Ended>` with outcome `missed`); one answered on another device shows
+nothing. If a ringing call is on the page when the app goes to the
+background, the notification comes up then, and goes again when the app
+comes back.
+
+**Screen locked or off.** The same notification's full-screen intent
+starts `IncomingCallActivity` over the lock screen (`showWhenLocked`,
+`turnScreenOn`): the caller, Answer, Decline. Answer starts `MainActivity`
+over the lock screen too (it sets `showWhenLocked` for the call and clears
+it when no call is left), asks for the microphone if needed, and answers
+through the backend; the page shows the call view when it is up. The
+activity finishes by itself when the ringing ends however it ends.
+
+**Push-woken (the app was not running).** The distributor starts the
+process for the `voip` push; there is no activity, so no Tauri app and no
+backend yet (`run()` is the activity's entry point, there is no headless
+start). `PushServiceImpl` opens the push's sealed summary and the
+coordinator rings at once from it -- the caller's bare JID under the key
+`ring:<acc>\u001f<caller>`, no sid -- and arms a 30 s deadline
+(`PUSH_RING_MS`). From here:
+
+- the screen is locked or off: the full-screen intent shows
+  `IncomingCallActivity`; Answer starts `MainActivity`, which starts the
+  Tauri app and the backend, which connects and receives the XEP-0353
+  propose the server held. The propose's `<Incoming>` carries the same key,
+  so it replaces the push's entry in place; since Answer was pressed, the
+  coordinator sends `calls accept` the moment it arrives and tells the page
+  the sid to show;
+- the screen is on and unlocked: the heads-up notification rings; Answer
+  does the same as above; Decline marks the expected call declined, takes
+  the notification down, and when the backend later connects and the
+  propose arrives it is rejected -- if the app is not opened the caller
+  simply rings out, since nothing is running to say no;
+- nothing is pressed: the notification rings for 30 s, then goes, and
+  "Missed call" is shown for the caller.
+
+When the app's process *is* running in the background and a push arrives
+anyway (the stream hibernated), the coordinator also pokes the backend
+with `conn network_changed`, so it re-dials and the propose comes through
+the live session; the push's ring and the propose's are one notification.
+
+## The push → call flow, as a table
+
+| moment | key | what shows | what the backend is told |
+|---|---|---|---|
+| push arrives | `ring:acc␟caller` | ringing notification, sid "" | `conn network_changed` |
+| Answer pressed before the propose | same | notification down, "Connecting…" ongoing | nothing yet |
+| propose arrives | same | (answered) `calls accept`, call view; (not answered) ringing notification with the sid | as noted |
+| Decline pressed before the propose | same | nothing | `calls reject` when the propose arrives |
+| 30 s with no propose | same | "Missed call" (nothing if declined) | nothing |
+| `<Ended>` outcome `missed` | | "Missed call" | |
+| `<Ended>` any other outcome, `<Failed>` | | everything down | |
+
+## Permissions
+
+| permission | why | when asked |
+|---|---|---|
+| `RECORD_AUDIO` | the call's microphone: libwebrtc's Java audio device needs it granted to the app (the manifest had neither it nor `CAMERA` before this) | at run time, before a call is answered or placed (`requestCallPermissions` from the page while it rings; `MainActivity.answerCall` on the native Answer); a refusal does not stop the answer -- the backend then reports what it could not open |
+| `CAMERA` | a video call | the same, for a video call |
+| `MODIFY_AUDIO_SETTINGS` | the communication mode and the speaker switch | install |
+| `VIBRATE` | the ringing channel's vibration | install |
+| `POST_NOTIFICATIONS` | every notification here; without it nothing rings and the full-screen intent does not fire (the app asks for it already, the Notifications sheet) | run time, as before |
+| `USE_FULL_SCREEN_INTENT` | `IncomingCallActivity` over the lock screen | install; Android 14 may withhold it (`NotificationManager.canUseFullScreenIntent`), and the Notifications sheet then offers "Allow calls over the lock screen", which opens the system's setting (`ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`); without it the call rings as a notification with the same buttons |
+| `FOREGROUND_SERVICE`, `_PHONE_CALL`, `_MICROPHONE`, `_CAMERA` | `CallService`'s types | install |
+| `MANAGE_OWN_CALLS` | what lets a `phoneCall` foreground service start without the app being the dialer | install (a normal permission) |
+
+The ringing channel (`calls`) carries the system's call ringtone with
+`USAGE_NOTIFICATION_RINGTONE` and a vibration pattern; whether it sounds
+is the system's decision -- silent mode, vibrate, Do Not Disturb and the
+ring volume all apply as to any notification -- and the person can change
+the sound in the app's notification settings. The ongoing channel (`call`)
+is silent and low; missed calls (`calls_missed`) default.
+
+## Telecom: deferred, by design
+
+A self-managed `ConnectionService` (`PhoneAccount` with
+`CAPABILITY_SELF_MANAGED`, `TelecomManager.addNewIncomingCall` /
+`placeCall`, `CallAudioState` for the routes, interruption by a cellular
+call, car and watch surfaces) is **not** in this pass. Two reasons: the
+`phoneCall` foreground-service type and the audio focus and mode that
+matter most are had without it, and Telecom's failure modes -- a
+`PhoneAccount` the system refuses, `addNewIncomingCall` that never calls
+back, a Connection the system ends on its own -- cannot be tried without a
+phone, and a call that silently never rings is worse than one routed by
+`AudioManager`.
+
+The design when it is done: a `CallConnectionService` whose
+`onCreateIncomingConnection` and `onCreateOutgoingConnection` hand back a
+`Connection` tied to the coordinator's call (by the extras' sid or ring
+key); the coordinator's `CallUi` gains `telecomIncoming`/`telecomOutgoing`
+hooks that register the call with Telecom before the notification is
+shown (Telecom then draws nothing itself for a self-managed account, our
+notification stays); `Connection.onAnswer`/`onReject`/`onDisconnect` call
+`answer`/`decline`/`hangup`; `onCallAudioStateChanged` replaces
+`CallAudio.route()` and `setSpeaker` becomes `Connection.setAudioRoute`;
+`Connection.setActive` on `<Active>` and `setDisconnected` on `<Ended>`.
+`MANAGE_OWN_CALLS` is already declared. Until then `CallAudio` does the
+routing: `setCommunicationDevice` on Android 12+ for the speaker,
+`isSpeakerphoneOn` before, and Bluetooth is reported, not chosen.
+
+## Tests
+
+- `make test-shell`: `shell_frames.rs` (tokens, delivery, a late reply
+  kept from the page) and `call_events.rs` (the five events picked out,
+  everything else left alone).
+- `./gradlew :app:testUniversalReleaseUnitTest` in the android image:
+  `CallCoordinatorTest` -- the backend's calls (ringing, answer, active,
+  ended; in front and out; the page's own answer; decline without a missed
+  call; rang out vs taken elsewhere; outgoing; two calls), a push then the
+  propose (replaced in place; Answer and Decline before the propose carried
+  out when it comes; the 30 s deadline with and without Answer/Decline;
+  ignored for a call already known; kept quiet in front), listeners.
+- `make test-ui`: `ui/test/native-calls.test.ts` -- the null object
+  without a shell, the bridge needing the whole call half, `callAccepted`
+  on the page's own answer and not on the backend's, the microphone asked
+  for as a call appears, `__anotherCallOpen` now and when the call arrives,
+  `takeCallOpen` at boot, the speaker and the route, the lock-screen
+  setting only where withheld.
+
+## Untested: no phone was available
+
+Everything that needs a device is untested in this pass and should be
+tried on one before this ships:
+
+- that the `CallStyle` notification renders with Answer/Decline, rings the
+  call ringtone, loops (`FLAG_INSISTENT`) and vibrates; that a replace-in-
+  place (push entry → propose) does not re-alert or stop the loop;
+- that the full-screen intent starts `IncomingCallActivity` over the lock
+  screen on Android 12–16, and the Android 14 permission flow;
+- that `MainActivity` started by Answer shows over the lock screen and the
+  page's `call` sheet opens (and after a fresh start, once `calls list`
+  seeds the call);
+- that `CallService` starts with `phoneCall|microphone` under Android 14's
+  rules in each situation (in front; from the notification's Answer; a call
+  that went active while in the background), and that the fallback to a
+  plain notification holds when it is refused;
+- that `MODE_IN_COMMUNICATION` and audio focus behave with libwebrtc's
+  audio device, and the speaker switch routes on Android 12+ and 11;
+- that `conn network_changed` from the push makes a hibernated stream
+  re-dial in time, and that the propose is delivered to a freshly started
+  backend (the server's offline storage of the XEP-0353 message);
+- the whole push-woken path end to end, including a Decline before the
+  backend ever connects.
+
+## libtacky
+
+No change was needed. `calls accept`, `reject` and `hangup`, `conn
+network_changed`, and the events `<Incoming>` (`from`, `video`),
+`<Outgoing>` (`to`), `<Active>`, `<Ended>` (`outcome`) and `<Failed>` carry
+what the surface needs. One thing would make it tidier: `<Ended>`'s
+`outcome` (`missed`, `declined`, `other_device`, `unanswered`, `failed`,
+…) is sent but not in the schema's event arguments (`api/tacky.schema.json`
+lists `acc`, `duration_ms`, `video`, and the `sid` is likewise sent and
+unlisted); the Kotlin side reads both and treats a missing `outcome` as
+"not missed".
