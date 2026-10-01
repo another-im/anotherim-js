@@ -18,6 +18,8 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
+import { sizeText } from './format.js';
+import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
 import { choosePalette, currentPalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
@@ -52,6 +54,9 @@ import './sheets/log-view.js';
 // Stored rather than announced, so asked for each time the store opens; the
 // log switches are pushed to the backend from there too.
 onStoreOpen((store) => void preferences(store).refresh());
+// The bound on the kept copies of sent files (`state/outbox.ts`), applied
+// at start and after each upload that succeeds; a no-op in a browser tab.
+onStoreOpen((store) => outbox(store).start());
 
 contribute('app', 100, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
@@ -85,6 +90,14 @@ const MAX_OPTIONS = [
     { label: t('5 MB'), value: '5242880' },
     { label: t('25 MB'), value: '26214400' },
     { label: t('Unlimited'), value: '0' },
+];
+
+/** The bound on the kept copies of sent files, in bytes (`SENT_FILES_CAP`). */
+const SENT_FILES_CAP_OPTIONS = [
+    { label: t('128 MB'), value: String(128 * 1024 * 1024) },
+    { label: t('512 MB'), value: String(512 * 1024 * 1024) },
+    { label: t('2 GB'), value: String(2 * 1024 * 1024 * 1024) },
+    { label: t('8 GB'), value: String(8 * 1024 * 1024 * 1024) },
 ];
 
 const TIMEOUT_OPTIONS = [
@@ -178,6 +191,7 @@ export class AimPreferences extends LitElement {
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
+    #outbox: Outbox | null = null;
     #lock: AppLock | null = null;
     #off: Array<() => void> = [];
 
@@ -186,6 +200,7 @@ export class AimPreferences extends LitElement {
         const bump = () => this.rev++;
         this.#prefs = preferences(this.store);
         this.#storage = storageControl(this.store);
+        this.#outbox = outbox(this.store);
         this.#lock = appLock(this.store);
         // Of the store's state the page draws two fields; the store notifies
         // on every patch (a message, a presence), so the seven cards were
@@ -195,6 +210,7 @@ export class AimPreferences extends LitElement {
         this.#off.push(
             this.#prefs.subscribe(bump),
             this.#storage.subscribe(bump),
+            this.#outbox.subscribe(bump),
             this.#lock.subscribe(bump),
             this.store.subscribe(() => {
                 const now = this.#drawnState();
@@ -208,6 +224,7 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
         );
+        if (this.#outbox.available) void this.#outbox.refreshUsage();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
@@ -241,7 +258,8 @@ export class AimPreferences extends LitElement {
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
                 ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)}
-                ${this.#lockAndEncryption()} ${this.#backup()} ${this.#certificatesCard()} ${this.#diagnostics(p)}
+                ${this.#lockAndEncryption()} ${this.#sentFiles()} ${this.#backup()} ${this.#certificatesCard()}
+                ${this.#diagnostics(p)}
                 ${this.#about()}
             </div>
         </aim-sheet>`;
@@ -687,6 +705,68 @@ export class AimPreferences extends LitElement {
             // TPM or StrongBox device key) goes here, after the passphrase
             // it stands in for.
         ];
+    }
+
+    /*
+     * The copies of sent files the shell keeps (`state/outbox.ts`): where the
+     * backend uploads from a path -- the desktop and Android apps -- every
+     * file sent is copied into the app's data first, so a failed upload can
+     * be retried after a restart. The user (2026-10-01): keep them as the
+     * local copy of what was sent, bounded by a size; the oldest go first,
+     * and one whose upload has not succeeded never does. A browser tab keeps
+     * no copies, and shows no card.
+     */
+    #sentFiles() {
+        const o = this.#outbox!;
+        if (!o.available) return nothing;
+        const usage = o.usage;
+        return card(
+            {
+                title: t('Sent files'),
+                cls: 'sent-files',
+                desc: t(
+                    'A copy of every file you send is kept on this device, so a failed upload can be retried and what you sent can be seen again. The oldest copies are removed when they take more than the space below; a file still being sent, or waiting for Retry, is always kept.',
+                ),
+            },
+            [
+                choiceRow({
+                    title: t('Keep copies of sent files up to'),
+                    name: 'sent-files-cap',
+                    options: SENT_FILES_CAP_OPTIONS,
+                    value: String(o.cap),
+                    control: 'select',
+                    onPick: (v) => o.setCap(Number(v)),
+                }),
+                infoRow({
+                    label: t('Copies on this device'),
+                    value: html`<span class="sent-files-usage">${usage === null ? t('Checking…') : sizeText(usage)}</span>`,
+                }),
+                actionRow({
+                    title: t('Clear sent-file copies now…'),
+                    subtitle: t('Files already sent stay on the server and in your chats; only the local copies go.'),
+                    cls: 'clear-sent-files',
+                    onClick: () => void this.#clearSentFiles(),
+                }),
+            ],
+        );
+    }
+
+    async #clearSentFiles() {
+        const ok = await this.store.ui.confirm({
+            title: t('Clear sent-file copies?'),
+            text: t(
+                'Every local copy of a file you sent is removed, except those still being sent or waiting for Retry. The files themselves stay on the server and in your chats.',
+            ),
+            confirm: t('Clear'),
+            danger: true,
+        });
+        if (!ok) return;
+        try {
+            const r = await this.#outbox!.clear();
+            if (r) this.store.ui.toast(t('Removed {size} of sent-file copies', { size: sizeText(r.freed) }), 4000);
+        } catch (err) {
+            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+        }
     }
 
     /** The backup on its own; what it seals is the whole store, encrypted or not. */

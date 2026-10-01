@@ -92,7 +92,34 @@ export class MockTransport implements Transport {
             this.#xfer.set(path, bytes.slice());
             return path;
         },
+        // The shell's bound on that folder (`outbox.rs`): the oldest copies
+        // -- here the earliest kept, the map keeping insertion order -- go
+        // until the folder is under the cap, never one the page names.
+        outboxTrim: async (cap, keep) => {
+            const kept = new Set(keep);
+            const copies = [...this.#xfer].filter(([path]) => path.startsWith('/outbox/'));
+            let left = copies.reduce((n, [, b]) => n + b.length, 0);
+            const pending = copies.filter(([path]) => kept.has(path)).reduce((n, [, b]) => n + b.length, 0);
+            let removed = 0;
+            let freed = 0;
+            for (const [path, bytes] of copies) {
+                if (left <= cap) break;
+                if (kept.has(path)) continue;
+                this.#xfer.delete(path);
+                removed++;
+                freed += bytes.length;
+                left -= bytes.length;
+            }
+            return { removed, freed, left, pending };
+        },
+        outboxUsage: async () =>
+            [...this.#xfer].filter(([path]) => path.startsWith('/outbox/')).reduce((n, [, b]) => n + b.length, 0),
     };
+
+    /** The outbox's paths, oldest first, for a test that watches the bound. */
+    get outboxPaths(): string[] {
+        return [...this.#xfer.keys()].filter((p) => p.startsWith('/outbox/'));
+    }
 
     /**
      * Whether this backend uploads a file from a path itself, as the Tauri
@@ -602,6 +629,20 @@ export class MockTransport implements Transport {
                 this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'uploading' });
                 this.#hostUpload(jid, row);
                 return null;
+            }
+            case 'message.pending_uploads': {
+                // Our rows still only on this device, with their paths.
+                const out: Array<Record<string, JsonValue>> = [];
+                for (const [chat, rows] of Object.entries(this.#history)) {
+                    for (const row of rows) {
+                        const path = row.content?.attachments?.[0]?.path ?? '';
+                        if (!row.is_outgoing || !path) continue;
+                        if (row.server_status !== 'uploading' && row.server_status !== 'failed') continue;
+                        out.push({ chat, timestamp: row.timestamp, path, server_status: row.server_status });
+                    }
+                }
+                out.sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+                return out;
             }
             case 'file.describe': {
                 // Only what a path asks: whether the file is still there.

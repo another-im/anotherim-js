@@ -140,3 +140,11 @@ export function callLength(ms: number): string {
     if (m) return t('{m} min {s} s', { m, s: pad(s) });
     return t('{s} s', { s });
 }
+
+/** Bytes for a human: the unit that keeps the number short. */
+export function sizeText(bytes: number): string {
+    if (bytes < 1024) return t('{n} B', { n: bytes });
+    if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
+    if (bytes < 1024 * 1024 * 1024) return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1) });
+    return t('{n} GB', { n: (bytes / (1024 * 1024 * 1024)).toFixed(1) });
+}

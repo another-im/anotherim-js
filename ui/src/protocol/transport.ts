@@ -45,6 +45,18 @@ export interface Transport {
     readonly hostUploads?: boolean;
 }
 
+/** What one `TransportFiles.outboxTrim` did and left, in bytes and files. */
+export interface OutboxTrim {
+    /** Files removed. */
+    removed: number;
+    /** Their bytes. */
+    freed: number;
+    /** The bytes still kept afterwards, the pending ones included. */
+    left: number;
+    /** The bytes of the files named to keep, whatever the cap. */
+    pending: number;
+}
+
 /**
  * The backend's filesystem is not the page's: under Emscripten it is the
  * worker's own tree, in the desktop shell it is the real disk behind a
@@ -66,6 +78,16 @@ export interface TransportFiles {
      * app's data, not its cache. Absent: `put` is all there is.
      */
     keep?(name: string, bytes: Uint8Array): Promise<string>;
+    /**
+     * Bring what `keep` has written under `cap` bytes, oldest files first,
+     * never one of `keep` -- the paths of the rows whose upload has not
+     * succeeded (`message pending_uploads`), which a Retry is sent from. A
+     * cap of 0 clears every copy that is not pending. Present only where
+     * `keep` is a folder of the shell's own; the browser has neither.
+     */
+    outboxTrim?(cap: number, keep: readonly string[]): Promise<OutboxTrim>;
+    /** The bytes `keep` has written and not yet removed. */
+    outboxUsage?(): Promise<number>;
     /** The bytes the backend left at `path`, which is removed. */
     take(path: string): Promise<Uint8Array>;
     /**

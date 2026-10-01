@@ -61,6 +61,9 @@ pub mod loopback;
 // The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
 // under `make test-shell` like the loopback.
 pub mod open;
+// The bound on the outbox (`src/files.rs`'s `file_keep`): plain `std`,
+// tested alone under `make test-shell` like the two above.
+pub mod outbox;
 #[cfg(feature = "desktop")]
 mod sso;
 

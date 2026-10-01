@@ -7,6 +7,7 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { t } from '../i18n/index.js';
+import { sizeText } from './format.js';
 import './sheet.js';
 
 /**
@@ -210,12 +211,9 @@ export class AimBackupSheet extends LitElement {
     };
 }
 
-/** Bytes for a human: the unit that keeps the number short. */
-export function sizeText(bytes: number): string {
-    if (bytes < 1024) return t('{n} B', { n: bytes });
-    if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
-    return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1) });
-}
+// `sizeText` moved to format.ts (Preferences' sent-files card shows a size
+// too, and must not pull this sheet into a build without the backup module).
+export { sizeText };
 
 registerSheet('backup', (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);
 

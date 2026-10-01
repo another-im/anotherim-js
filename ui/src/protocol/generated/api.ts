@@ -802,6 +802,18 @@ export type OmemoWipeRow = {
     this: boolean;
 };
 
+/** A row of ours whose file has not reached the server (message pending_uploads): the local file it is, or will be, uploaded from. */
+export type PendingUpload = {
+    /** The chat's JID. */
+    chat: Jid;
+    /** The file on the host running Tacky, as send_file was handed it; retry_upload sends from it. */
+    path: string;
+    /** `uploading` (the upload is in flight) or `failed` (waiting for retry_upload). */
+    server_status: string;
+    /** The row's stamp, its key within the chat. */
+    timestamp: TimestampUs;
+};
+
 /** A resource's presence. Other fields may arrive, as strings. */
 export type Presence = {
     client?: PresenceClient;
@@ -2305,6 +2317,11 @@ export type MessageP2pTargetArgs = {
     chat: Jid;
     /** The file's size in bytes. */
     size?: number;
+};
+
+export type MessagePendingUploadsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type MessagePullArgs = {
@@ -5790,6 +5807,11 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'p2p_target', args);
     }
 
+    /** Every row of ours whose file is still only on this device -- `uploading`, or `failed` and waiting for retry_upload -- with the local path it is sent from, oldest first. For a host that keeps a copy of each file it sends and bounds those copies by a size: these are the ones it must keep, since without the file there is nothing to retry from. A row whose attachment names no path (a url the host uploaded itself, a direct transfer's) is left out. */
+    pending_uploads<T = PendingUpload[]>(args: MessagePendingUploadsArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'pending_uploads', args);
+    }
+
     /** Re-emit a chat's <Tail> for a listener that attaches late. */
     pull<T = string>(args: MessagePullArgs): Promise<T> {
         return this.#backend.request<T>('message', 'pull', args);
@@ -7589,6 +7611,10 @@ export class MessageTell {
         this.#backend.notify('message', 'p2p_target', args);
     }
 
+    pending_uploads(args: MessagePendingUploadsArgs): void {
+        this.#backend.notify('message', 'pending_uploads', args);
+    }
+
     pull(args: MessagePullArgs): void {
         this.#backend.notify('message', 'pull', args);
     }
@@ -8712,6 +8738,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.moderate': 'request',
     'message.own_read': 'request',
     'message.p2p_target': 'request',
+    'message.pending_uploads': 'request',
     'message.pull': 'request',
     'message.rawxml': 'request',
     'message.react': 'request',
