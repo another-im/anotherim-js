@@ -397,6 +397,40 @@ export class AimComposer extends LitElement {
     }
 
     /**
+     * A tap on one of the buttons round the field must not take the focus
+     * from it. A phone's keyboard follows the focus, so Send, a plain
+     * `<button>`, closed it with every message (the user, on Android:
+     * "keyboard is closed when message sent"): the tap focused the button,
+     * the field blurred and the keyboard went with it -- and with nothing
+     * left to send the mic then took Send's place, so the focus fell off
+     * the page altogether. The focus moves in `pointerdown`'s default
+     * action (`mousedown`'s in an engine that still derives one), and
+     * cancelling it leaves the caret where it is; the click comes all the
+     * same. The same for the paperclip, the padlock, the mic and the
+     * crosses on the banner and the tray, each a tap mid-sentence.
+     */
+    #keepCaret = (e: Event) => {
+        e.preventDefault();
+    };
+
+    /**
+     * What in the composer holds the focus -- the field, a button reached
+     * by Tab, or nothing -- from `focusin` and `focusout` on the form, so a
+     * submit knows where it came from without reading the shadow root's
+     * `activeElement` (a walk from the document's that a test engine trips
+     * on once a focused menu entry has been removed).
+     */
+    #focused: Element | null = null;
+
+    #onFocusIn = (e: FocusEvent) => {
+        this.#focused = e.target as Element;
+    };
+
+    #onFocusOut = () => {
+        this.#focused = null;
+    };
+
+    /**
      * Words in the box and the caret in it: an answer is being written, so
      * the chat view keeps the feed on the newest row (its "following").
      */
@@ -420,6 +454,8 @@ export class AimComposer extends LitElement {
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             <form
             @submit=${this.#onSubmit}
+            @focusin=${this.#onFocusIn}
+            @focusout=${this.#onFocusOut}
             @dragover=${this.#onDragOver}
             @dragleave=${this.#onDragLeave}
             @drop=${this.#onDrop}
@@ -427,7 +463,15 @@ export class AimComposer extends LitElement {
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
             ${this.lock ? this.#lock(this.lock) : nothing}
-            <button class="attach" type="button" ?disabled=${this.disabled} title=${t('Attach a file')} @click=${this.#pick}>
+            <button
+                class="attach"
+                type="button"
+                ?disabled=${this.disabled}
+                title=${t('Attach a file')}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${this.#pick}
+            >
                 ${icon('attachFile')}<span class="sr-only">${t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
@@ -442,9 +486,18 @@ export class AimComposer extends LitElement {
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
-            ${mic || this.rec ? this.#micButton() : html`<button class="send" type="submit" ?disabled=${this.disabled || !canSend} title=${t('Send')}>
-                ${icon('send')}<span class="sr-only">${t('Send')}</span>
-            </button>`}
+            ${mic || this.rec
+                ? this.#micButton()
+                : html`<button
+                      class="send"
+                      type="submit"
+                      ?disabled=${this.disabled || !canSend}
+                      title=${t('Send')}
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                  >
+                      ${icon('send')}<span class="sr-only">${t('Send')}</span>
+                  </button>`}
         </form>`;
     }
 
@@ -480,6 +533,7 @@ export class AimComposer extends LitElement {
             type="button"
             title=${on ? (this.rec?.locked ? t('Send the voice note') : t('Recording')) : t('Hold to record a voice note')}
             @pointerdown=${this.#micDown}
+            @mousedown=${this.#keepCaret}
             @pointerup=${this.#micUp}
             @keydown=${(e: KeyboardEvent) => {
                 if (e.key === 'Escape' && this.rec) {
@@ -500,6 +554,8 @@ export class AimComposer extends LitElement {
     }
 
     #micDown = (e: PointerEvent) => {
+        // The press records; the caret stays in the field it was in.
+        this.#keepCaret(e);
         if (e.button !== 0) return;
         if (this.rec?.locked) return;
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -575,7 +631,14 @@ export class AimComposer extends LitElement {
                 <strong>${b.title}</strong>
                 ${b.body ? html`<span>${b.body}</span>` : nothing}
             </span>
-            <button class="x" type="button" title=${b.cancel} @click=${() => this.#fire('cancel-banner', {})}>
+            <button
+                class="x"
+                type="button"
+                title=${b.cancel}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('cancel-banner', {})}
+            >
                 ${icon('close', 16)}<span class="sr-only">${b.cancel}</span>
             </button>
         </div>`;
@@ -593,6 +656,8 @@ export class AimComposer extends LitElement {
                         class="x"
                         type="button"
                         title=${t('Remove {name}', { name: f.name })}
+                        @pointerdown=${this.#keepCaret}
+                        @mousedown=${this.#keepCaret}
                         @click=${() => this.#fire('unattach', { id: f.id })}
                     >
                         ${icon('close', 14)}<span class="sr-only">${t('Remove {name}', { name: f.name })}</span>
@@ -615,7 +680,9 @@ export class AimComposer extends LitElement {
                 e.preventDefault();
                 this.#fire('lock-menu', { x: e.clientX, y: e.clientY });
             }}
+            @mousedown=${this.#keepCaret}
             @pointerdown=${(e: PointerEvent) => {
+                this.#keepCaret(e);
                 if (e.pointerType !== 'touch') return;
                 const { clientX: x, clientY: y } = e;
                 clearTimeout(this.#pressTimer);
@@ -708,6 +775,12 @@ export class AimComposer extends LitElement {
     #onSubmit(e: Event) {
         e.preventDefault();
         this.#send();
+        // Submitted from the button itself -- reached by Tab, or in an
+        // engine that focused it despite the cancelled press -- the caret
+        // goes back to the field, the way Enter leaves it there. Only from
+        // within: a focus that was never here is not pulled in, since on a
+        // phone that pops the keyboard up uninvited.
+        if (this.#focused && this.#focused !== this.area) this.area?.focus();
     }
 
     #send() {

@@ -192,6 +192,9 @@ MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2)
 DRAFTS = "anotherim.store.feature('drafts')"
 REQUESTS = f"{LIST}.querySelector('aim-requests-card').shadowRoot"
 HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
+COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+# The focused element through the shadow roots on the way to it (sheet.ts's deepActiveElement).
+DEEP_ACTIVE = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; })()"
 
 
 def sheet(tag):
@@ -234,6 +237,23 @@ SCREENS = [
         "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
+    ]),
+    # The keyboard stays up after a send (composer.ts `#keepCaret`; the user,
+    # on Android: "keyboard is closed when message sent"): the caret is in the
+    # very same <textarea> after Enter and after Send, and a press on Send is
+    # cancelled, so the engine never moves the focus to the button. The
+    # textarea is kept on `window` to compare the node, not just the selector.
+    ('composer send', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'smoke'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        ('the caret is in the field, with words in it', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === 'smoke'"),
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
+        ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
+        "(() => { const a = window.__smokeArea; a.value = 'by the button'; a.dispatchEvent(new Event('input')); })()",
+        ('a press on Send is cancelled, so the focus never moves to the button', f"!{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }}))"),
+        f"{COMPOSER}.querySelector('.send').click()",
+        ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
     ('room paging', 1100, 720, [
         OPEN_ROOM,
