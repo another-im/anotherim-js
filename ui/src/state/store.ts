@@ -15,6 +15,7 @@ import { TackyApi } from '../protocol/api.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
 import { saveToDevice } from './backup.js';
+import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
@@ -719,12 +720,40 @@ export class Store {
      * files -- the desktop shell's `file_save`, which is its downloads
      * folder, since that webview handles no download link of its own -- or
      * offered as the page's own download. Never capped: the reader asked.
-     * Resolves to where the host put it, or '' when a browser took it.
+     * In the Android app the shell puts it in the public Downloads folder
+     * (state/android-files.ts), never capped by more than its bridge's
+     * bound (FileTooLarge). Resolves to where the host put it, or '' when a
+     * browser took it.
      */
-    async saveAttachment(url: string, name: string): Promise<string> {
+    async saveAttachment(url: string, name: string, mime = ''): Promise<string> {
+        const android = androidFiles();
         const bytes = await this.#attachments.bytes(url);
+        if (android) return saveToDownloads(android, name, mime, bytes, t('Saved to Downloads'));
         const files = this.backend.files;
         return files?.save ? files.save(name, bytes) : saveToDevice(name, bytes);
+    }
+
+    /** Whether the host can hand a file to another app (Share): the Android app. */
+    get canShareFiles(): boolean {
+        return androidFiles() !== null;
+    }
+
+    /** Share: an attachment's plain bytes through the Android share sheet. */
+    async shareAttachment(url: string, name: string, mime = ''): Promise<void> {
+        const android = androidFiles();
+        if (!android) throw new Error('no share sheet here');
+        await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'));
+    }
+
+    /**
+     * Open in the Android app: an attachment's plain bytes to whatever views
+     * its type, the share sheet where nothing does. The desktop opens a
+     * saved copy (`files.open`), a browser a tab (views/chat-actions.ts).
+     */
+    async openAttachmentOnDevice(url: string, name: string, mime = ''): Promise<void> {
+        const android = androidFiles();
+        if (!android) throw new Error('no viewer here');
+        await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'));
     }
 
     /**

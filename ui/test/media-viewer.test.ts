@@ -13,6 +13,8 @@ import {
     viewable,
     viewerItemsOf,
 } from '../src/views/media-viewer.js';
+import { FileTooLarge } from '../src/state/android-files.js';
+import { fakeFileShell } from './android-file-shell.js';
 import '../src/views/message-row.js';
 import '../src/views/media-viewer.js';
 
@@ -379,7 +381,7 @@ describe('the media viewer: what it will not show', () => {
         expect(revoke).toHaveBeenCalledTimes(1);
     });
 
-    it('has no Save in the Android app, where nothing would reach the reader', async () => {
+    it('has no Save in an Android shell without the file bridge, where nothing would reach the reader', async () => {
         (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
         const { store } = fakeStore();
         const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
@@ -387,5 +389,90 @@ describe('the media viewer: what it will not show', () => {
         expect(root.querySelector('.save')).toBeNull();
         expect(root.querySelector('.fs')).toBeNull();
         expect(root.querySelector('video')!.getAttribute('controlslist')).toBe('nofullscreen');
+    });
+});
+
+describe('the media viewer in the Android app: Save and Share', () => {
+    /** The fake store with the Android app's two doors, each recorded. */
+    function androidStore(messages: Message[] = []) {
+        const base = fakeStore(messages);
+        const shared: Array<[string, string, string]> = [];
+        const savedWith: Array<[string, string, string]> = [];
+        const toasts: string[] = [];
+        const store = Object.assign(base.store, {
+            canShareFiles: true,
+            saveAttachment: vi.fn(async (url: string, name: string, mime: string) => {
+                savedWith.push([url, name, mime]);
+                return name;
+            }),
+            shareAttachment: vi.fn(async (url: string, name: string, mime: string) => {
+                shared.push([url, name, mime]);
+            }),
+        });
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        return { store, shared, savedWith, toasts };
+    }
+
+    it('offers Save and Share beside each other, and Save puts the file in Downloads', async () => {
+        fakeFileShell();
+        const { store, savedWith, toasts } = androidStore();
+        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.tool.save')).not.toBeNull();
+        expect(root.querySelector('.tool.share')).not.toBeNull();
+        // Full screen stays off in the Android app.
+        expect(root.querySelector('.fs')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.tool.save')!.click();
+        await settle();
+        expect(savedWith).toEqual([['https://x/b.mp4', 'b.mp4', 'video/mp4']]);
+        expect(toasts).toEqual(['Saved to Downloads']);
+    });
+
+    it('Share hands the item to the share sheet and says nothing when it went', async () => {
+        fakeFileShell();
+        const { store, shared, toasts } = androidStore();
+        const el = await mountViewer(store, viewerItemsOf([PHOTO, CLIP], CHAT), 1);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
+        await settle();
+        expect(shared).toEqual([['https://x/b.mp4', 'b.mp4', 'video/mp4']]);
+        expect(toasts).toEqual([]);
+    });
+
+    it('says a file is too large rather than that it failed, for Save and for Share', async () => {
+        fakeFileShell();
+        const { store, toasts } = androidStore();
+        store.saveAttachment.mockRejectedValueOnce(new FileTooLarge());
+        store.shareAttachment.mockRejectedValueOnce(new FileTooLarge());
+        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.save')!.click();
+        await settle();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
+        await settle();
+        expect(toasts).toEqual(['This file is too large to save from here.', 'This file is too large to share from here.']);
+    });
+
+    it('says when the shell could not save or share', async () => {
+        fakeFileShell();
+        const { store, toasts } = androidStore();
+        store.saveAttachment.mockRejectedValueOnce(new Error('Downloads refused the file'));
+        store.shareAttachment.mockRejectedValueOnce(new Error('the window did not answer'));
+        const el = await mountViewer(store, viewerItemsOf([PHOTO], CHAT), 0);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.save')!.click();
+        await settle();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.share')!.click();
+        await settle();
+        expect(toasts).toEqual(['Could not save the file.', 'Could not share the file.']);
+    });
+
+    it('offers Save and Share on a file it cannot show, too', async () => {
+        fakeFileShell();
+        const { store, shared } = androidStore();
+        const odd = withAttachment(5_000_000, { url: 'https://x/e.svg', type: 'image', name: 'e.svg', mime: 'image/svg+xml' });
+        const el = await mountViewer(store, viewerItemsOf([odd], CHAT), 0);
+        const notice = el.shadowRoot!.querySelector('.notice.unsupported')!;
+        expect(notice.querySelector('.btn.save')).not.toBeNull();
+        notice.querySelector<HTMLButtonElement>('.btn.share')!.click();
+        await settle();
+        expect(shared).toEqual([['https://x/e.svg', 'e.svg', 'image/svg+xml']]);
     });
 });

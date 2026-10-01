@@ -1,10 +1,11 @@
-import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
+import type { ChatEntry, Message } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
+import { saveAttachment, shareAttachment } from './file-actions.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
@@ -184,8 +185,23 @@ const NOT_OPENED = 'not opened';
  * `OPENABLE`; review 2026-09-29, H3): a program a sender named is left in
  * the downloads folder, and the toast says it was saved rather than that
  * it failed.
+ *
+ * In the Android app the plain bytes go to whatever views their type, by a
+ * content:// URI of the shell's own (state/android-files.ts), or to the
+ * share sheet where nothing does; a package is never handed to the
+ * installer.
  */
 export function openAttachment(store: Store, url: string, mime = '', name = ''): void {
+    if (store.canShareFiles) {
+        // The Android app: to whatever views the type (FileHandout.kt), the
+        // share sheet where nothing does. Its `files.open` would hand a path
+        // to a desktop opener the phone does not have.
+        store.openAttachmentOnDevice(url, name || t('file'), mime).catch((err: unknown) => {
+            store.ui.toast(t('Could not open the file.'), 5000);
+            console.error('anotherim: could not open the attachment', err);
+        });
+        return;
+    }
     const files = store.backend.files;
     if (files?.open && files.save) {
         const open = files.open;
@@ -220,18 +236,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
         });
 }
 
-/**
- * "Save…": the attachment's bytes, through the host's file save (the desktop
- * shell) or as the page's own download, and a word either way.
- */
-export async function saveAttachment(store: Store, a: Pick<Attachment, 'url' | 'name'>): Promise<void> {
-    try {
-        await store.saveAttachment(a.url, a.name || t('file'));
-        store.ui.toast(t('Saved'));
-    } catch {
-        store.ui.toast(t('Could not save the file.'), 5000);
-    }
-}
+export { saveAttachment, shareAttachment };
 
 /** Only a plain web address is worth putting on the clipboard (`ChatBubble.qml`'s Copy URL rule). */
 export function copyableUrl(url: string): boolean {
@@ -266,6 +271,12 @@ contribute('message', 400, ({ message: m }, store) => {
                 icon: 'save',
                 run: () => void saveAttachment(store, a),
             },
+            here &&
+                store.canShareFiles && {
+                    label: what ? t('Share ({what})', { what }) : t('Share'),
+                    icon: 'share',
+                    run: () => void shareAttachment(store, a),
+                },
             !here &&
                 !fetching && {
                     label: what ? t('Download ({what})', { what }) : t('Download'),

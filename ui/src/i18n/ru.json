@@ -216,6 +216,7 @@
     "Could not remove the picture": "Не удалось удалить изображение",
     "Could not save": "Не удалось сохранить",
     "Could not save the file.": "Не удалось сохранить файл.",
+    "Could not share the file.": "Не удалось поделиться файлом.",
     "Could not sign in with the code: {reason}": "Не удалось войти по коду: {reason}",
     "Could not start a secret chat: {error}": "Не удалось начать секретный чат: {error}",
     "Couldn't list rooms.": "Не удалось получить список комнат.",
@@ -575,6 +576,7 @@
     "Open chat": "Открыть чат",
     "Open the sign-in page again": "Открыть страницу входа ещё раз",
     "Open thread": "Открыть ветку",
+    "Open with": "Открыть с помощью",
     "Opening your message store…": "Открытие хранилища сообщений…",
     "Optional, for a browser: the account keeps it.": "Необязательно, для браузера: учётная запись его сохраняет.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Необязательно. Оставьте пустым, чтобы найти сервер по имени; URL WebSocket важнее хоста.",
@@ -715,6 +717,7 @@
     "Save": "Сохранить",
     "Saved": "Сохранено",
     "Saved messages": "Сохранённые сообщения",
+    "Saved to Downloads": "Сохранено в «Загрузки»",
     "Saved to your downloads.": "Сохранено в загрузки.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Сохранено в загрузки. Файлы такого типа не открываются из приложения.",
     "Saved to {path}.": "Сохранено в {path}.",
@@ -774,6 +777,8 @@
     "Setting up your account…": "Настройка учётной записи…",
     "Setting up…": "Настройка…",
     "Settings": "Настройки",
+    "Share": "Поделиться",
+    "Share ({what})": "Поделиться ({what})",
     "Share log": "Поделиться журналом",
     "Shared secret": "Общий секрет",
     "Show": "Показать",
@@ -1181,5 +1186,7 @@
     "Audio": "Аудио",
     "Exit full screen": "Выйти из полноэкранного режима",
     "Full screen": "Во весь экран",
-    "This file cannot be shown here.": "Этот файл нельзя показать здесь."
+    "This file cannot be shown here.": "Этот файл нельзя показать здесь.",
+    "This file is too large to save from here.": "Этот файл слишком велик, чтобы сохранить его отсюда.",
+    "This file is too large to share from here.": "Этот файл слишком велик, чтобы поделиться им отсюда."
 }

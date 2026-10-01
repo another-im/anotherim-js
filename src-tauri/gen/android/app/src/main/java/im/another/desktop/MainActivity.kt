@@ -49,6 +49,8 @@ class MainActivity : TauriActivity() {
   }
   /** The native call surface (docs/android-calls.md): the coordinator, the notifications, the call's audio. */
   private val calls by lazy { CallsShell.get(this) }
+  /** The files Save and Share are handing out (FileHandout), staged under the cache. */
+  private val handout by lazy { FileHandout(cacheDir) }
   /** A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen). */
   private var pendingCallOpen: String = ""
   /** What to do once the microphone (and camera) permission dialog has been answered. */
@@ -480,6 +482,72 @@ class MainActivity : TauriActivity() {
       return answer.get()
     }
 
+    // -- Save and Share (state/android-files.ts) -------------------------------
+
+    // A file the page hands out: begun, its base64 appended in pieces under
+    // 1 MiB of text (FileHandout says why), then saved to Downloads or
+    // shared. Each answers "" or a value, or `error:<why>` (`error:too-large`
+    // past FileHandout.MAX_BYTES); nothing is thrown into the page. The file
+    // work runs on this, the bridge's, thread; the share's start on the UI
+    // thread, as openLog's.
+
+    /** A new hand-out of `name` typed `mime`: its id, or `error:<why>`. */
+    @JavascriptInterface
+    fun fileBegin(name: String, mime: String): String =
+      try {
+        handout.begin(name, mime)
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+
+    @JavascriptInterface
+    fun fileAppend(id: String, base64: String): String =
+      try {
+        handout.append(id, base64)
+        ""
+      } catch (e: FileHandout.TooLarge) {
+        "error:too-large"
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+
+    @JavascriptInterface
+    fun fileAbort(id: String) = handout.abort(id)
+
+    /**
+     * Into the public Downloads folder (SavedFiles), announced by a notice
+     * titled `notice` that opens it: `saved:<the name Downloads gave it>`.
+     */
+    @JavascriptInterface
+    fun saveFile(id: String, notice: String): String {
+      val s = try {
+        handout.take(id)
+      } catch (e: Exception) {
+        return "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+      return try {
+        val (uri, name) = SavedFiles.toDownloads(this@MainActivity, s.file, s.name, s.mime)
+        SavedFiles.announce(this@MainActivity, uri, name, s.mime, notice)
+        "saved:$name"
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      } finally {
+        s.file.delete()
+      }
+    }
+
+    /** ACTION_SEND with the file's content:// URI, through a chooser titled `title`: `share`. */
+    @JavascriptInterface
+    fun shareFile(id: String, title: String): String = handOver(id, title, view = false)
+
+    /**
+     * Open (the bubble menu's): ACTION_VIEW with the file's content:// URI,
+     * for whatever views its type; where nothing does, the share sheet
+     * titled `title`, as the log's "Open as text file". `view` or `share`.
+     */
+    @JavascriptInterface
+    fun openFile(id: String, title: String): String = handOver(id, title, view = true)
+
     // -- the bars (state/theme.ts) --------------------------------------------
 
     @JavascriptInterface
@@ -495,6 +563,70 @@ class MainActivity : TauriActivity() {
         controller.isAppearanceLightNavigationBars = ColorUtils.calculateLuminance(b) > 0.5
       }
     }
+  }
+
+  /**
+   * A staged file (FileHandout) into cache/shared, the earlier share's file
+   * removed, and out through SharedFileProvider: viewed by whatever views
+   * its type (`view`; the share sheet where nothing does) or sent through
+   * the chooser titled `title` (`share`). Called on the bridge's thread;
+   * the start happens on the UI thread and this waits for it, as openLog.
+   */
+  private fun handOver(id: String, title: String, view: Boolean): String {
+    val uri: Uri
+    val s: FileHandout.Staged
+    try {
+      s = handout.take(id)
+      val file = try {
+        handout.toShared(s)
+      } catch (e: Exception) {
+        s.file.delete()
+        throw e
+      }
+      uri = FileProvider.getUriForFile(this, "$packageName.shared", file)
+    } catch (e: Exception) {
+      return "error:" + (e.message ?: e.javaClass.simpleName)
+    }
+    val answer = AtomicReference("error:the window did not answer")
+    val done = CountDownLatch(1)
+    runOnUiThread {
+      answer.set(
+        try {
+          startHandOver(uri, s, title, view)
+        } catch (e: Exception) {
+          "error:" + (e.message ?: e.javaClass.simpleName)
+        },
+      )
+      done.countDown()
+    }
+    done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
+    return answer.get()
+  }
+
+  /** handOver's start, on the UI thread: `view` or `share`. */
+  private fun startHandOver(uri: Uri, s: FileHandout.Staged, title: String, view: Boolean): String {
+    // A package a sender named is never handed to the installer from here,
+    // as the desktop's Open leaves a program saved and not run (open.rs).
+    if (view && !FileHandout.isPackage(s.name, s.mime)) {
+      try {
+        startActivity(
+          Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, s.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+        return "view"
+      } catch (_: ActivityNotFoundException) {
+        // Nothing views the type: offer it instead.
+      }
+    }
+    val send = Intent(Intent.ACTION_SEND)
+      .setType(s.mime)
+      .putExtra(Intent.EXTRA_STREAM, uri)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser passes the grant on only for a URI in the clip.
+    send.clipData = ClipData.newRawUri(s.name, uri)
+    startActivity(Intent.createChooser(send, title))
+    return "share"
   }
 
   /** ACTION_VIEW on a text file's URI, else ACTION_SEND through a chooser: `view` or `share`. On the UI thread. */

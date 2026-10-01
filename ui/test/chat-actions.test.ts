@@ -11,6 +11,8 @@ import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { dropFileShell, fakeFileShell } from './android-file-shell.js';
+import { Attachments } from '../src/state/attachments.js';
 
 const ACC = 'ann@another.im';
 
@@ -541,7 +543,7 @@ describe('the row indicators', () => {
 describe('the attachment menu', () => {
     const PAVEL = 'pavel@another.im';
     const ATT = new Set([
-        'Open', 'Save…', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
+        'Open', 'Save…', 'Share', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
     ]);
     const done: Transfer = { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' };
     const active: Transfer = { ...done, state: 'active', src: '' };
@@ -613,7 +615,7 @@ describe('the attachment menu', () => {
         vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
         items.find((i) => i.label === 'Save…')!.run();
         await flush();
-        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf');
+        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf', 'application/pdf');
         expect(toasts).toEqual(['Saved']);
 
         const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
@@ -629,6 +631,67 @@ describe('the attachment menu', () => {
     // `window.open` with null (no `create` handler in app.rs), so there Open
     // goes through the host: the file is saved where Save… puts it and the
     // path handed to `files.open` (`file_open`, downloads folder only).
+    describe('in the Android app', () => {
+        afterEach(() => {
+            dropFileShell();
+            vi.restoreAllMocks();
+        });
+
+        it('adds Share after Save…, and Save… puts the plain bytes in Downloads through the shell', async () => {
+            const { files } = fakeFileShell();
+            const { store, items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+            expect(labels).toEqual(['Open', 'Save…', 'Share', 'Copy URL', 'Delete from cache']);
+            vi.spyOn(Attachments.prototype, 'bytes').mockResolvedValue(new Uint8Array([1, 2, 3]));
+            const toasts: string[] = [];
+            vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+            items.find((i) => i.label === 'Save…')!.run();
+            await flush();
+            expect(files.map((f) => [f.name, f.mime, f.bytes, f.end, f.title])).toEqual([
+                ['notes.pdf', 'application/pdf', [1, 2, 3], 'saved', 'Saved to Downloads'],
+            ]);
+            expect(toasts).toEqual(['Saved to Downloads']);
+        });
+
+        it('Share goes to the share sheet, and Open to whatever views the type, never the desktop opener', async () => {
+            const { files } = fakeFileShell();
+            const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+            vi.spyOn(Attachments.prototype, 'bytes').mockResolvedValue(new Uint8Array([9]));
+            const host = { put: async () => '', scratch: async () => '', take: async () => new Uint8Array(), save: vi.fn(), open: vi.fn() };
+            vi.spyOn(store.backend, 'files', 'get').mockReturnValue(host);
+            items.find((i) => i.label === 'Share')!.run();
+            await flush();
+            items.find((i) => i.label === 'Open')!.run();
+            await flush();
+            expect(files.map((f) => [f.end, f.title])).toEqual([
+                ['shared', 'Share'],
+                ['opened', 'Open with'],
+            ]);
+            expect(host.save).not.toHaveBeenCalled();
+            expect(host.open).not.toHaveBeenCalled();
+        });
+
+        it('says when the shell could not', async () => {
+            fakeFileShell({ saveFile: 'error:Downloads refused the file', shareFile: 'error:no', openFile: 'error:no' });
+            const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+            vi.spyOn(Attachments.prototype, 'bytes').mockResolvedValue(new Uint8Array([9]));
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            const toasts: string[] = [];
+            vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+            for (const label of ['Save…', 'Share', 'Open']) {
+                items.find((i) => i.label === label)!.run();
+                await flush();
+            }
+            expect(toasts).toEqual(['Could not save the file.', 'Could not share the file.', 'Could not open the file.']);
+        });
+
+        it('has no Share in a shell without the file bridge, nor in a browser', async () => {
+            (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
+            expect((await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done })).labels).not.toContain('Share');
+            dropFileShell();
+            expect((await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done })).labels).not.toContain('Share');
+        });
+    });
+
     it('Open in the desktop shell saves the file and hands the path to the host opener, and says so when it cannot', async () => {
         const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
         const opened: string[] = [];

@@ -129,5 +129,16 @@
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/log_paths" />
         </provider>
+
+        <!-- A shared attachment, cache/shared only (SharedFileProvider, res/xml/shared_paths.xml). -->
+        <provider
+          android:name=".SharedFileProvider"
+          android:authorities="${applicationId}.shared"
+          android:exported="false"
+          android:grantUriPermissions="true">
+          <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/shared_paths" />
+        </provider>
     </application>
 </manifest>
