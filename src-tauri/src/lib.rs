@@ -67,6 +67,9 @@ pub mod open;
 // The bound on the outbox (`src/files.rs`'s `file_keep`): plain `std`,
 // tested alone under `make test-shell` like the two above.
 pub mod outbox;
+// The bytes of a file the page hands `src/files.rs`, raw or Android's JSON
+// array: plain `std`, tested alone under `make test-shell` like the above.
+pub mod ipc_body;
 #[cfg(feature = "desktop")]
 mod sso;
 
