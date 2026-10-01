@@ -468,7 +468,7 @@ describe('<aim-message-row>', () => {
         const opened: Array<{ url: string }> = [];
         el.addEventListener('open-attachment', (e) => opened.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector('img')!.click();
-        expect(opened).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+        expect(opened).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg', kind: 'image' }]);
     });
 
     /*

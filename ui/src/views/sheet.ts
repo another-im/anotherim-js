@@ -87,6 +87,47 @@ export class AimSheet extends LitElement {
                 display: none;
             }
 
+            /*
+             * A stage (the media viewer): the same header and close, on a
+             * dark card that takes the whole window at every width, and a
+             * body with no padding or scroll of its own -- what is shown
+             * fits itself to it.
+             */
+            :host([stage]) {
+                padding: 0;
+                background: #000;
+            }
+
+            :host([stage]) .card {
+                max-width: none;
+                height: 100%;
+                border-radius: 0;
+                box-shadow: none;
+                background: #0d0d0d;
+                color: #f2f2f2;
+            }
+
+            :host([stage]) header {
+                border-bottom-color: rgb(255 255 255 / 12%);
+            }
+
+            :host([stage]) .x {
+                color: rgb(255 255 255 / 80%);
+            }
+
+            :host([stage]) .x:hover,
+            :host([stage]) .x:focus-visible {
+                background: rgb(255 255 255 / 14%);
+                color: #fff;
+            }
+
+            :host([stage]) .body {
+                display: flex;
+                flex-direction: column;
+                padding: 0;
+                overflow: hidden;
+            }
+
             @media (max-width: 720px) {
                 :host {
                     padding: 0;
@@ -116,6 +157,9 @@ export class AimSheet extends LitElement {
      * in its strip at the top of the window).
      */
     @property({ type: Boolean }) minimize = false;
+
+    /** The full-window dark card the media viewer is drawn on. */
+    @property({ type: Boolean, reflect: true }) stage = false;
 
     #hasActions = false;
     /** What had the focus when the sheet opened, to give it back when the sheet goes. */

@@ -141,7 +141,7 @@ describe('<aim-media-browser>', () => {
         await backend.stop();
     });
 
-    it('opens the viewer on a cell, steps with the arrow keys and closes on Escape', async () => {
+    it('opens the media viewer on a cell, among the pictures and videos it has loaded', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('media-browser', { acc: ACC, jid: '', name: '' });
         const el = await browser(overlays);
@@ -152,16 +152,14 @@ describe('<aim-media-browser>', () => {
         const cells = [...root.querySelectorAll<HTMLButtonElement>('.cell')];
         expect(cells.length).toBeGreaterThan(0);
         cells[0]!.click();
-        await el.updateComplete;
-        const viewer = root.querySelector<HTMLElement>('.viewer')!;
-        expect(viewer).not.toBeNull();
-        expect(viewer.querySelector('.prev')!.hasAttribute('disabled')).toBe(true);
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
-        await el.updateComplete;
-        if (cells.length > 1) expect(root.querySelector('.viewer .prev')!.hasAttribute('disabled')).toBe(false);
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-        await el.updateComplete;
-        expect(root.querySelector('.viewer')).toBeNull();
+        const top = store.ui.state.sheets.at(-1)!;
+        expect(top.kind).toBe('media-viewer');
+        const items = top.props.items as Array<{ key: string; kind: string }>;
+        // Oldest first, as a chat reads; the newest cell is the last of them.
+        expect(items.length).toBe(cells.length);
+        expect(top.props.index).toBe(items.length - 1);
+        expect(items[items.length - 1]!.key).toBe(cells[0]!.dataset.key);
+        expect(items.every((i) => i.kind === 'image' || i.kind === 'video')).toBe(true);
         await backend.stop();
     });
 });

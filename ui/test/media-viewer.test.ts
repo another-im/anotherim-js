@@ -1,0 +1,391 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Attachment, Message, Transfer } from '../src/protocol/model.js';
+import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
+import { Attachments } from '../src/state/attachments.js';
+import type { TackyApi } from '../src/protocol/api.js';
+import type { Store } from '../src/state/store.js';
+import { Ui } from '../src/state/ui.js';
+import {
+    type AimMediaViewer,
+    type ViewerItem,
+    viewAttachment,
+    viewable,
+    viewerItemsOf,
+} from '../src/views/media-viewer.js';
+import '../src/views/message-row.js';
+import '../src/views/media-viewer.js';
+
+const CHAT = 'pavel@another.im';
+const base: Message = HISTORY[CHAT]![0]!;
+
+function withAttachment(ts: number, over: Partial<Attachment> & Pick<Attachment, 'url'>): Message {
+    return {
+        ...base,
+        timestamp: ts,
+        is_outgoing: false,
+        nick: 'Pavel',
+        content: { type: 'media', caption: '', attachments: [attachment(over)] },
+    } as Message;
+}
+
+const PHOTO = withAttachment(1_000_000, { url: 'https://x/a.jpg', type: 'image', name: 'a.jpg', mime: 'image/jpeg', size: 2048 });
+const CLIP = withAttachment(2_000_000, { url: 'https://x/b.mp4', type: 'video', name: 'b.mp4', mime: 'video/mp4', thumb: 'data:image/webp;base64,UklGRg==' });
+const SONG = withAttachment(3_000_000, { url: 'https://x/c.ogg', type: 'audio', name: 'c.ogg', mime: 'audio/ogg', duration: 65_000 });
+const NOTES = withAttachment(4_000_000, { url: 'https://x/d.pdf', type: 'file', name: 'd.pdf', mime: 'application/pdf' });
+
+const done = (src: string): Transfer => ({ state: 'done', loaded: 9, total: 9, src, width: 640, height: 480, error: '' });
+
+/** What the viewer asks of a store, counted. */
+function fakeStore(messages: Message[] = []) {
+    let n = 0;
+    const opened: string[] = [];
+    const closed: string[] = [];
+    const saved: string[] = [];
+    const store = {
+        state: { messages, openChat: CHAT },
+        ui: new Ui(),
+        openAttachment: vi.fn(async (url: string) => {
+            const src = `blob:${++n}:${url}`;
+            opened.push(src);
+            return src;
+        }),
+        closeAttachment: vi.fn((src: string) => closed.push(src)),
+        saveAttachment: vi.fn(async (url: string) => {
+            saved.push(url);
+            return '';
+        }),
+    };
+    return { store: store as unknown as Store & typeof store, opened, closed, saved };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+async function mountViewer(store: Store, items: ViewerItem[], index = 0): Promise<AimMediaViewer> {
+    const el = document.createElement('aim-media-viewer');
+    el.store = store;
+    el.items = items;
+    el.index = index;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await settle();
+    await el.updateComplete;
+    return el;
+}
+
+function photos(n: number): ViewerItem[] {
+    return Array.from({ length: n }, (_, i) => ({
+        key: `k${i}`,
+        url: `https://x/${i}.png`,
+        mime: 'image/png',
+        name: `${i}.png`,
+        kind: 'image' as const,
+        author: 'Pavel',
+        ts: (i + 1) * 1_000_000,
+        poster: '',
+        duration: 0,
+        size: 0,
+    }));
+}
+
+const key = (el: HTMLElement, k: string, init: KeyboardEventInit = {}) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true, ...init }));
+
+afterEach(() => {
+    document.body.replaceChildren();
+    delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+    vi.restoreAllMocks();
+});
+
+describe('the media viewer: what it shows', () => {
+    it('takes the pictures, videos and sounds of a chat, oldest first, and no other file', () => {
+        const items = viewerItemsOf([PHOTO, NOTES, CLIP, SONG], CHAT);
+        expect(items.map((i) => [i.kind, i.name])).toEqual([
+            ['image', 'a.jpg'],
+            ['video', 'b.mp4'],
+            ['audio', 'c.ogg'],
+        ]);
+        expect(items[1]!.poster).toBe('data:image/webp;base64,UklGRg==');
+        expect(items[2]!.duration).toBe(65_000);
+        expect(items[0]!.author).toBe('Pavel');
+    });
+
+    it('opens from a row for each kind: a tap on a picture, the button over a video and a sound', async () => {
+        const { store } = fakeStore([PHOTO, CLIP, SONG]);
+        const asked: Array<{ url: string; mime: string; kind: string }> = [];
+        const rows = await Promise.all(
+            [
+                [PHOTO, 'https://x/a.jpg'],
+                [CLIP, 'https://x/b.mp4'],
+                [SONG, 'https://x/c.ogg'],
+            ].map(async ([m, url]) => {
+                const row = document.createElement('aim-message-row');
+                row.message = m as Message;
+                row.transfers = { [url as string]: done(`blob:row:${url}`) };
+                row.addEventListener('open-attachment', (e) => asked.push((e as CustomEvent).detail));
+                document.body.appendChild(row);
+                await row.updateComplete;
+                return row;
+            }),
+        );
+        rows[0]!.shadowRoot!.querySelector<HTMLImageElement>('img.shot')!.click();
+        rows[1]!.shadowRoot!.querySelector<HTMLButtonElement>('.player .expand')!.click();
+        rows[2]!.shadowRoot!.querySelector<HTMLButtonElement>('.sound .expand')!.click();
+        // The inline players stay what they were.
+        expect(rows[1]!.shadowRoot!.querySelector('video.clip')).not.toBeNull();
+        expect(rows[2]!.shadowRoot!.querySelector('aim-voice-note')).not.toBeNull();
+        expect(asked).toEqual([
+            { url: 'https://x/a.jpg', mime: 'image/jpeg', kind: 'image' },
+            { url: 'https://x/b.mp4', mime: 'video/mp4', kind: 'video' },
+            { url: 'https://x/c.ogg', mime: 'audio/ogg', kind: 'audio' },
+        ]);
+        for (const [i, a] of asked.entries()) {
+            expect(viewAttachment(store, a.url, a.mime, a.kind)).toBe(true);
+            const sheets = store.ui.state.sheets;
+            // One viewer at a time: a second open replaces the first.
+            expect(sheets.map((s) => s.kind)).toEqual(['media-viewer']);
+            expect(sheets[0]!.props.index).toBe(i);
+            expect((sheets[0]!.props.items as ViewerItem[]).map((v) => v.kind)).toEqual(['image', 'video', 'audio']);
+        }
+    });
+
+    it('shows an attachment that is not among the chat rows alone, and declines a plain file', () => {
+        const { store } = fakeStore([PHOTO]);
+        expect(viewAttachment(store, 'https://y/elsewhere.webm', 'video/webm', 'video')).toBe(true);
+        const items = store.ui.state.sheets[0]!.props.items as ViewerItem[];
+        expect(items.map((i) => [i.url, i.kind])).toEqual([['https://y/elsewhere.webm', 'video']]);
+        expect(viewAttachment(store, 'https://y/x.pdf', 'application/pdf', 'file')).toBe(false);
+    });
+
+    it('draws a picture as an <img>, a video with its poster and controls, a sound with its name and length', async () => {
+        const { store } = fakeStore();
+        const items = viewerItemsOf([PHOTO, CLIP, SONG], CHAT);
+        const el = await mountViewer(store, items, 0);
+        const root = el.shadowRoot!;
+        const img = root.querySelector<HTMLImageElement>('img.photo')!;
+        expect(img.getAttribute('src')).toMatch(/^blob:/);
+        expect(root.querySelector('aim-sheet')!.hasAttribute('stage')).toBe(true);
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('a.jpg');
+        expect(root.querySelector('.caption')!.textContent).toContain('Pavel');
+        el.go(1);
+        await settle();
+        await el.updateComplete;
+        const video = root.querySelector<HTMLVideoElement>('video.movie')!;
+        expect(video.hasAttribute('controls')).toBe(true);
+        expect(video.hasAttribute('playsinline')).toBe(true);
+        expect(video.getAttribute('poster')).toBe('data:image/webp;base64,UklGRg==');
+        el.go(2);
+        await settle();
+        await el.updateComplete;
+        expect(root.querySelector('audio')!.hasAttribute('controls')).toBe(true);
+        expect(root.querySelector('.sound .name')!.textContent).toBe('c.ogg');
+        expect(root.querySelector('.sound .length')!.textContent).toBe('1:05');
+        // Never a frame or an object, for any kind.
+        expect(root.querySelector('iframe, object, embed')).toBeNull();
+    });
+});
+
+describe('the media viewer: moving through a chat', () => {
+    it('says where it is, steps with the buttons and the arrow keys, and stops at the ends', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(17), 2);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.pos')!.textContent).toBe('3 / 17');
+        root.querySelector<HTMLButtonElement>('.next')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.pos')!.textContent).toBe('4 / 17');
+        root.querySelector<HTMLButtonElement>('.prev')!.click();
+        root.querySelector<HTMLButtonElement>('.prev')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.pos')!.textContent).toBe('2 / 17');
+        key(el, 'ArrowRight');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k2');
+        key(el, 'ArrowLeft');
+        key(el, 'ArrowLeft');
+        key(el, 'ArrowLeft');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k0');
+        expect(root.querySelector<HTMLButtonElement>('.prev')!.disabled).toBe(true);
+        key(el, 'End');
+        await el.updateComplete;
+        expect(root.querySelector('.pos')!.textContent).toBe('17 / 17');
+        expect(root.querySelector<HTMLButtonElement>('.next')!.disabled).toBe(true);
+        key(el, 'Home');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k0');
+    });
+
+    it('steps on a swipe across the stage and closes on a swipe down', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(3), 1);
+        const stage = el.shadowRoot!.querySelector<HTMLElement>('.stage')!;
+        const swipe = (dx: number, dy: number) => {
+            const at = { pointerId: 1, pointerType: 'touch', bubbles: true, composed: true };
+            stage.dispatchEvent(new PointerEvent('pointerdown', { ...at, clientX: 200, clientY: 200 }));
+            stage.dispatchEvent(new PointerEvent('pointermove', { ...at, clientX: 200 + dx, clientY: 200 + dy }));
+            stage.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: 200 + dx, clientY: 200 + dy }));
+        };
+        swipe(-120, 5);
+        expect(el.current!.key).toBe('k2');
+        swipe(120, -5);
+        expect(el.current!.key).toBe('k1');
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        swipe(4, 160);
+        expect(closed).toBe(1);
+    });
+
+    it('zooms a picture with the keys and the wheel, and a double click goes back to fit', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(1));
+        const root = el.shadowRoot!;
+        const transform = () => root.querySelector<HTMLImageElement>('img.photo')!.style.transform;
+        expect(transform()).toContain('scale(1)');
+        key(el, '+');
+        await el.updateComplete;
+        expect(transform()).toContain('scale(1.5)');
+        key(el, '0');
+        await el.updateComplete;
+        expect(transform()).toContain('scale(1)');
+        root.querySelector('.stage')!.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true }));
+        await el.updateComplete;
+        expect(transform()).not.toContain('scale(1)');
+        root.querySelector('.stage')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await el.updateComplete;
+        expect(transform()).toContain('scale(1)');
+        // Never below fit.
+        key(el, '-');
+        await el.updateComplete;
+        expect(transform()).toContain('scale(1)');
+    });
+});
+
+describe('the media viewer: memory', () => {
+    it('holds the item shown and its picture neighbours, and gives back what it walks away from', async () => {
+        const { store, opened, closed } = fakeStore();
+        const el = await mountViewer(store, photos(6), 0);
+        expect(Object.keys(el.held).sort()).toEqual(['k0', 'k1']);
+        el.go(3);
+        await settle();
+        await el.updateComplete;
+        expect(Object.keys(el.held).sort()).toEqual(['k2', 'k3', 'k4']);
+        // k0 and k1 went back the moment they were two away.
+        expect(closed).toEqual(opened.slice(0, 2));
+        expect(Object.values(el.held).every((src) => !closed.includes(src))).toBe(true);
+    });
+
+    it('fetches a video only once it is shown, not as a neighbour', async () => {
+        const { store } = fakeStore();
+        const items = viewerItemsOf([PHOTO, CLIP], CHAT);
+        await mountViewer(store, items, 0);
+        expect(store.openAttachment.mock.calls.map((c) => c[0])).toEqual(['https://x/a.jpg']);
+    });
+
+    it('closes on Escape, and every url it held is revoked as it goes', async () => {
+        const { store, opened, closed } = fakeStore();
+        const el = await mountViewer(store, photos(3), 1);
+        let closes = 0;
+        el.addEventListener('close', () => closes++);
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        expect(closes).toBe(1);
+        el.remove();
+        expect(opened.length).toBe(3);
+        expect([...closed].sort()).toEqual([...opened].sort());
+    });
+
+    it('gives back a url that arrives after the reader has moved on', async () => {
+        const { store, closed } = fakeStore();
+        let resolve: (src: string) => void = () => {};
+        store.openAttachment.mockImplementationOnce(() => new Promise<string>((r) => (resolve = r)));
+        const el = await mountViewer(store, photos(5), 0);
+        el.go(4);
+        resolve('blob:late');
+        await settle();
+        expect(closed).toContain('blob:late');
+        expect(Object.values(el.held)).not.toContain('blob:late');
+    });
+});
+
+describe('the media viewer: what it will not show', () => {
+    it('says an SVG or an HTML page called a picture cannot be shown, without fetching it, and offers Save', async () => {
+        const { store, saved } = fakeStore();
+        const items: ViewerItem[] = [
+            { ...photos(1)[0]!, key: 's', mime: 'image/svg+xml', name: 'x.svg' },
+            { ...photos(1)[0]!, key: 'h', mime: 'text/html', name: 'x.html' },
+        ];
+        expect(items.map(viewable)).toEqual([false, false]);
+        const el = await mountViewer(store, items, 0);
+        const root = el.shadowRoot!;
+        expect(store.openAttachment).not.toHaveBeenCalled();
+        expect(root.querySelector('.unsupported')!.textContent).toContain('This file cannot be shown here.');
+        expect(root.querySelector('img.photo')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.unsupported .save')!.click();
+        await settle();
+        expect(saved).toEqual(['https://x/0.png']);
+        el.go(1);
+        await el.updateComplete;
+        expect(root.querySelector('.unsupported')).not.toBeNull();
+    });
+
+    it('turns a video the engine cannot decode into the same notice, with no broken player left', async () => {
+        const { store, closed } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        const root = el.shadowRoot!;
+        const video = root.querySelector('video.movie')!;
+        const src = video.getAttribute('src')!;
+        video.dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(root.querySelector('video')).toBeNull();
+        expect(root.querySelector('.unsupported')).not.toBeNull();
+        expect(closed).toContain(src);
+    });
+
+    it('offers Try again when the bytes could not be fetched', async () => {
+        const { store } = fakeStore();
+        store.openAttachment.mockRejectedValueOnce(new Error('404'));
+        const el = await mountViewer(store, photos(1), 0);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.failed')!.textContent).toContain('Could not fetch it');
+        root.querySelector<HTMLButtonElement>('.retry')!.click();
+        await settle();
+        await el.updateComplete;
+        expect(root.querySelector('img.photo')).not.toBeNull();
+    });
+
+    it('types every blob with safeBlobType: a script-bearing type is never the blob a viewer gets', async () => {
+        const blobs: Blob[] = [];
+        vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+            blobs.push(b as Blob);
+            return `blob:${blobs.length}`;
+        });
+        const api = { fileRead: async () => new Uint8Array([60, 115, 118, 103, 62]) } as unknown as TackyApi;
+        const att = new Attachments(api, () => {});
+        for (const mime of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'image/png', 'video/webm; codecs=vp9']) {
+            await att.full('p2p:abc/x', mime);
+        }
+        expect(blobs.map((b) => b.type)).toEqual([
+            'application/octet-stream',
+            'application/octet-stream',
+            'application/octet-stream',
+            'image/png',
+            'video/webm',
+        ]);
+        // And `revoke` gives one back before the chat's release.
+        const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        att.revoke('blob:4');
+        att.revoke('blob:4');
+        expect(revoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no Save in the Android app, where nothing would reach the reader', async () => {
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
+        const { store } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.save')).toBeNull();
+        expect(root.querySelector('.fs')).toBeNull();
+        expect(root.querySelector('video')!.getAttribute('controlslist')).toBe('nofullscreen');
+    });
+});

@@ -689,6 +689,11 @@ export class Store {
         return this.#attachments.full(url, mime);
     }
 
+    /** Let go of a url `openAttachment` gave, once nothing shows it. */
+    closeAttachment(src: string): void {
+        this.#attachments.revoke(src);
+    }
+
     /**
      * "Save…": the plain bytes of an attachment, put where the host puts
      * files -- the desktop shell's `file_save`, which is its downloads
