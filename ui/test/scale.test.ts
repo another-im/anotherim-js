@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    ANDROID_DEFAULT_SCALE,
     DEFAULT_SCALE,
     SCALES,
     SCALE_KEY,
@@ -8,6 +9,7 @@ import {
     chooseScale,
     cssPerWindowPx,
     currentScale,
+    defaultScale,
     onScaleChange,
     placeInside,
     scaleNamed,
@@ -16,18 +18,19 @@ import {
 const zoom = () => (document.documentElement.style as CSSStyleDeclaration & { zoom?: string }).zoom ?? '';
 
 describe('the interface scale', () => {
-    afterEach(() => chooseScale(DEFAULT_SCALE));
+    afterEach(() => chooseScale(defaultScale()));
 
-    it('is four steps of a quarter from three quarters to one and a half, 100% by default', () => {
+    it('is four steps of a quarter from three quarters to one and a half, 100% by default off Android, with nothing stored', () => {
         expect([...SCALES]).toEqual([75, 100, 125, 150]);
         expect(DEFAULT_SCALE).toBe(100);
+        expect(defaultScale()).toBe(100);
         expect(currentScale()).toBe(100);
         expect(localStorage.getItem(SCALE_KEY)).toBeNull();
         applyScale();
         expect(zoom()).toBe('');
     });
 
-    it('zooms the page, keeps a pick in this browser, and the default clears the key', () => {
+    it('zooms the page, keeps a pick in this browser -- 125 among them -- and the default, 100, clears the key', () => {
         const heard = vi.fn();
         const off = onScaleChange(heard);
         chooseScale(125);
@@ -62,6 +65,52 @@ describe('the interface scale', () => {
         // A value that is no step is refused at the setter too.
         chooseScale(90 as never);
         expect(currentScale()).toBe(100);
+    });
+});
+
+describe('the interface scale in the Android app', () => {
+    // The shell's bridge object, as MainActivity puts it in the window
+    // before the page loads (state/android-shell.ts knows it by pushStatus).
+    const g = globalThis as { AndroidShell?: unknown };
+    beforeEach(() => {
+        g.AndroidShell = { pushStatus: () => '' };
+    });
+    afterEach(() => {
+        chooseScale(defaultScale());
+        delete g.AndroidShell;
+    });
+
+    it('is 125% by default, drawn as a zoom of 1.25 with nothing stored', () => {
+        expect(ANDROID_DEFAULT_SCALE).toBe(125);
+        expect(defaultScale()).toBe(125);
+        expect(localStorage.getItem(SCALE_KEY)).toBeNull();
+        expect(currentScale()).toBe(125);
+        // What main.ts does before the first paint.
+        applyScale();
+        expect(zoom()).toBe('1.25');
+    });
+
+    it('writes 100, a pick there like 75 or 150, and 125 clears the key', () => {
+        const heard = vi.fn();
+        const off = onScaleChange(heard);
+        // The default chosen again is nothing.
+        chooseScale(125);
+        expect(heard).toHaveBeenCalledTimes(0);
+
+        chooseScale(100);
+        expect(currentScale()).toBe(100);
+        expect(zoom()).toBe('');
+        expect(localStorage.getItem(SCALE_KEY)).toBe('100');
+
+        chooseScale(150);
+        expect(zoom()).toBe('1.5');
+        expect(localStorage.getItem(SCALE_KEY)).toBe('150');
+
+        chooseScale(125);
+        expect(zoom()).toBe('1.25');
+        expect(localStorage.getItem(SCALE_KEY)).toBeNull();
+        expect(heard).toHaveBeenCalledTimes(3);
+        off();
     });
 });
 

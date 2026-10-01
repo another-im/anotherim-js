@@ -621,14 +621,41 @@ SCREENS.append(('call strip ringing', 1100, 720, [
 # selecting 125% interface ui, the input bar is not visible" -- the shell was
 # 100dvh tall, which Chromium zooms with the page. Everything is measured in
 # window pixels (rects, innerHeight), which is what the zoom draws to.
+# The default is 100% here (the user, the same day: "125% only in android!
+# desktop = 100%"; the Android app's 125 is in test/scale.test.ts), so the
+# first pair of screens stores nothing and expects no zoom: what a fresh
+# desktop page shows.
 COMPOSER = f"{CHAT}.querySelector('aim-composer')"
 CORNER_MENU = (f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', "
                "{bubbles: true, composed: true, clientX: innerWidth - 20, clientY: innerHeight - 10}))")
-for _scale in (75, 100, 125, 150):
+
+
+def inside(parent, sel):
+    """JS: every box `sel` finds under the element `parent` (a JS expression)
+    sits inside it, a pixel of antialiasing allowed -- how a row that no
+    longer fits its text, or a bar whose tools were pushed out, shows up."""
+    return (f"(() => {{ const p = {parent}; const pr = p.getBoundingClientRect(); if (!(pr.height > 0)) return false; "
+            f"const kids = [...p.querySelectorAll('{sel}')]; return kids.length > 0 && kids.every((el) => {{ const r = el.getBoundingClientRect(); "
+            "return r.left >= pr.left - 1 && r.right <= pr.right + 1 && r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1; }); })()")
+
+
+ROWS_FIT = f"[...{LIST}.querySelectorAll('li')].every((li) => {inside('li', '.name, .when, .preview')})"
+LIST_HEADER_FIT = inside(f"{LIST}.querySelector('header .title')", '.me, .tool')
+# The bar's height is its 40px avatar, 6px of padding above and below and
+# the hairline: 53 of its own pixels (offsetHeight is in those, whatever the
+# zoom). The name over the presence line must stay under the avatar, or the
+# text, not the picture, sets the bar's height.
+TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h.getBoundingClientRect(); "
+               f"return h.offsetHeight <= 53 && h.querySelector('.who').offsetHeight <= 40 && r.top >= 0 && r.right <= innerWidth + 0.5 && {inside('h', '.who, .tools')}; }})()")
+for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150)):
     for _layout, _w in (('wide', 1100), ('phone', 380)):
-        SCREENS.append((f'scale {_scale} {_layout}', _w, 720, [
+        SCREENS.append((f"scale {_stored or 'default'} {_layout}", _w, 720, [
+            *([('nothing is stored: a fresh page', "localStorage.getItem('anotherim.scale') === null")] if _stored is None else []),
             ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
             ('the shell is the window, no taller and no wider', f"(() => {{ const r = document.querySelector('aim-app-shell').getBoundingClientRect(); return Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.bottom - innerHeight) < 1 && Math.abs(r.right - innerWidth) < 1; }})()"),
+            # The list is on screen before a chat opens, at both widths.
+            ('every chat list row keeps its name, stamp and preview inside it', ROWS_FIT),
+            ("and the list's header its name and tools", LIST_HEADER_FIT),
             # The menu is only reachable from the list, which a phone hides
             # once a chat is open: so the menu first, then the chat.
             *([] if _layout == 'phone' else [
@@ -637,10 +664,11 @@ for _scale in (75, 100, 125, 150):
                 "anotherim.store.ui.closeMenu()",
             ]),
             OPEN_PAVEL,
+            ('the top bar keeps its height, the name and the tools inside it and in the window', TOP_BAR_FIT),
             ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
             ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),
-        ], '', _scale))
+        ], '', _stored))
 
 # A connected call minimized to the strip (call-dock.ts), at a desktop and
 # a phone width and at 100 and 125%: the sheet is put aside by its header

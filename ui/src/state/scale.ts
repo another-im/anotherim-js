@@ -9,13 +9,33 @@
  * Kept in this browser's localStorage beside the palette pick, for the same
  * reason: how big things are drawn is this screen's, and two browsers on
  * one profile are two screens.
+ *
+ * The default depends on the platform (the user, 2026-10-01: "125% only in
+ * android! desktop = 100%"): the Android app opens at 125%, a phone held at
+ * arm's length wanting the page larger than the px the views were made in;
+ * the desktop app and a browser at 100%, the browser's own size. Only the
+ * default leaves nothing in storage, so on Android 125 clears the key and
+ * 100 is written, elsewhere the other way round. The Android app is told by
+ * its bridge object (`androidShell()`), which the shell puts in the window
+ * before the page loads (MainActivity's onWebViewCreate), so it is there
+ * when main.ts applies the scale before the first paint.
  */
+
+import { androidShell } from './android-shell.js';
 
 /** The steps, in per cent. */
 export const SCALES = [75, 100, 125, 150] as const;
 export type Scale = (typeof SCALES)[number];
 
+/** The default on the Android app; everywhere else it is `DEFAULT_SCALE`. */
+export const ANDROID_DEFAULT_SCALE: Scale = 125;
+/** The default on the desktop app and in a browser. */
 export const DEFAULT_SCALE: Scale = 100;
+
+/** This platform's default: 125 in the Android app, 100 elsewhere. */
+export function defaultScale(): Scale {
+    return androidShell() ? ANDROID_DEFAULT_SCALE : DEFAULT_SCALE;
+}
 
 export const SCALE_KEY = 'anotherim.scale';
 
@@ -54,23 +74,24 @@ function store(v: Scale | null): void {
 /** The scale in force, in per cent. */
 export function currentScale(): Scale {
     load();
-    return chosen ?? DEFAULT_SCALE;
+    return chosen ?? defaultScale();
 }
 
-/** Put the scale in force on <html>; the default leaves no style behind. */
+/** Put the scale in force on <html>; 100% leaves no style behind, Android's default 125 is a zoom of 1.25. */
 export function applyScale(): void {
     const s = currentScale();
     const root = document.documentElement.style as CSSStyleDeclaration & { zoom?: string };
-    root.zoom = s === DEFAULT_SCALE ? '' : String(s / 100);
+    root.zoom = s === 100 ? '' : String(s / 100);
     for (const fn of [...listeners]) fn();
 }
 
-/** A step out of `SCALES`; the default clears the key rather than writing it. */
+/** A step out of `SCALES`; this platform's default clears the key rather than writing it, any other step is written. */
 export function chooseScale(s: Scale): void {
     load();
     if (!SCALES.includes(s)) return;
-    if (s === chosen || (chosen === null && s === DEFAULT_SCALE)) return;
-    chosen = s === DEFAULT_SCALE ? null : s;
+    const def = defaultScale();
+    if (s === chosen || (chosen === null && s === def)) return;
+    chosen = s === def ? null : s;
     store(chosen);
     applyScale();
 }
