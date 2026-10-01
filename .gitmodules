@@ -7,4 +7,4 @@
 [submodule "tacky"]
 	path = tacky
 	url = ssh://git@dev.another.im:3022/another-im/libtacky.git
-	branch = master
+	branch = develop
