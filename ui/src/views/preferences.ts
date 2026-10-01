@@ -6,7 +6,6 @@ import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
     AUTOFETCH_MAX,
-    DECRYPT_ON_THE_FLY,
     FILE_TRANSFER_P2P,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
@@ -448,13 +447,6 @@ export class AimPreferences extends LitElement {
                 checked: p.get(FILE_TRANSFER_P2P) !== '0',
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
-            }),
-            toggleRow({
-                title: t('Decrypt files only while shown'),
-                subtitle: t('On: encrypted files stay encrypted on disk and are decrypted in memory while shown. Off: they are decrypted when downloaded.'),
-                checked: p.get(DECRYPT_ON_THE_FLY) !== '0',
-                cls: 'decrypt-on-the-fly',
-                onChange: (on) => p.set(DECRYPT_ON_THE_FLY, on ? '1' : '0'),
             }),
             actionRow({
                 title: t('Notifications…'),
