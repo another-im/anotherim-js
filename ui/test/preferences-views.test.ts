@@ -123,9 +123,10 @@ describe('the preferences sheet', () => {
             'Appearance',
             'Chats',
             'Calls',
-            'Privacy and security',
+            'Privacy',
+            'Lock and encryption',
+            'Backup',
             'Certificates',
-            'Storage and backup',
             'Diagnostics',
             'About',
         ]);
@@ -276,6 +277,31 @@ describe('the preferences sheet', () => {
             clearWallpaperImage();
             setWallpaperKind('pattern');
         }
+        await backend.stop();
+    });
+
+    it('draws the PIN and the passphrase in one card, the lock first, the privacy rules and the backup apart', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const pin = root.querySelector<HTMLElement>('.set-pin')!;
+        const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
+        expect(pin.textContent).toContain('Set a PIN');
+        expect(passphrase.textContent).toContain('Encrypt local storage');
+        const both = pin.closest('.card')!;
+        expect(passphrase.closest('.card')).toBe(both);
+        expect(both.getAttribute('aria-label')).toBe('Lock and encryption');
+        // The old classes still name it, for whatever selects by them.
+        expect(both.matches('.lock.storage')).toBe(true);
+        expect(both.querySelector('header .desc')?.textContent).toContain('A PIN guards the screen; a passphrase encrypts the data on disk.');
+        const rows = [...both.querySelectorAll('.row')];
+        expect(rows.indexOf(pin.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
+        expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
         await backend.stop();
     });
 

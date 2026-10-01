@@ -119,8 +119,9 @@ const LEVEL_OPTIONS = [
 /**
  * The preferences that belong to the app rather than to an account:
  * `AppSettingsPage.qml`, as the `preferences` sheet. One column of cards
- * (`settings-rows.ts`): Appearance, Chats, Calls, Privacy and security,
- * Certificates, Storage and backup, Diagnostics, About. Certificates is the
+ * (`settings-rows.ts`): Appearance, Chats, Calls, Privacy, Lock and
+ * encryption (the app lock's PIN beside the storage passphrase), Backup,
+ * Certificates, Diagnostics, About. Certificates is the
  * app's own list (CERTPIN, `setting certificates`): what the user accepted
  * for the requests that belong to no account -- the sign-in broker, the
  * directory lookup -- beside each account's own in its settings. Each control writes as it is
@@ -235,9 +236,9 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
-                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)} ${this.#certificatesCard()}
-                ${this.#storageCard()}
-                ${this.#diagnostics(p)} ${this.#about()}
+                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)}
+                ${this.#lockAndEncryption()} ${this.#backup()} ${this.#certificatesCard()} ${this.#diagnostics(p)}
+                ${this.#about()}
             </div>
         </aim-sheet>`;
     }
@@ -499,63 +500,77 @@ export class AimPreferences extends LitElement {
     }
 
     #privacy(p: Preferences) {
-        // Without the lock module the card still carries the stranger rule.
-        if (!modules.lock) {
-            return card({ title: t('Privacy and security'), cls: 'lock' }, [this.#strangers(p), this.#blocked()]);
-        }
+        return card({ title: t('Privacy'), cls: 'privacy' }, [this.#strangers(p), this.#blocked()]);
+    }
+
+    /*
+     * The two protections side by side (the user, 2026-10-01: "a pin is
+     * implemented separately from passphrase? they should be near each
+     * other"), though they share nothing underneath: the app lock is a gate
+     * over the page, its PIN hashed into a setting (`state/app-lock.ts`);
+     * the passphrase is the store's keyring slot (`state/storage.ts`). The
+     * lock first, then local storage. The card keeps both old classes,
+     * `lock` and `storage`, for the selectors that know them.
+     */
+    #lockAndEncryption() {
+        const lock = modules.lock;
+        return card(
+            {
+                title: lock ? t('Lock and encryption') : t('Encryption'),
+                cls: 'lock storage',
+                desc: lock
+                    ? t('A PIN guards the screen; a passphrase encrypts the data on disk.')
+                    : t('A passphrase encrypts the data on disk.'),
+            },
+            [...(lock ? this.#lockRows() : []), ...this.#encryptionRows()],
+        );
+    }
+
+    #lockRows(): unknown[] {
         const lock = this.#lock!;
         if (!pinSupported()) {
-            return card({ title: t('Privacy and security'), cls: 'lock' }, [
-                this.#strangers(p),
-                this.#blocked(),
+            return [
                 infoRow({ label: t('App lock'), value: t('Not available') }),
                 noteRow(
                     t(
                         'A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.',
                     ),
                 ),
-            ]);
+            ];
         }
         const set = lock.pinSet;
-        return card(
-            {
-                title: t('Privacy and security'),
-                cls: 'lock',
-                desc: html`<span class="lock-status"
-                    >${set
-                        ? t('A PIN is asked for when another.im starts and after it has been out of sight for a while.')
-                        : t('No PIN. Anyone at this browser can open your chats.')}</span
-                >`,
-            },
-            [
-                this.#strangers(p),
-                this.#blocked(),
-                actionRow({
-                    title: set ? t('Change PIN…') : t('Set a PIN…'),
-                    subtitle: set ? undefined : t('Asked for before your chats are shown.'),
-                    cls: 'set-pin',
-                    onClick: () => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' }),
-                }),
+        return [
+            noteRow(
                 set
-                    ? choiceRow({
-                          title: t('Lock again after'),
-                          name: 'lock-timeout',
-                          options: TIMEOUT_OPTIONS,
-                          value: lock.timeoutSeconds,
-                          control: 'select',
-                          onPick: (v) => lock.setTimeoutSeconds(v),
-                      })
-                    : nothing,
-                set
-                    ? actionRow({
-                          title: t('Remove PIN…'),
-                          cls: 'remove-pin',
-                          danger: true,
-                          onClick: () => this.store.ui.open('pin-setup', { mode: 'remove' }),
-                      })
-                    : nothing,
-            ],
-        );
+                    ? t('A PIN is asked for when another.im starts and after it has been out of sight for a while.')
+                    : t('No PIN. Anyone at this browser can open your chats.'),
+                { cls: 'lock-status' },
+            ),
+            actionRow({
+                title: set ? t('Change PIN…') : t('Set a PIN…'),
+                subtitle: set ? undefined : t('Asked for before your chats are shown.'),
+                cls: 'set-pin',
+                onClick: () => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' }),
+            }),
+            set
+                ? choiceRow({
+                      title: t('Lock again after'),
+                      name: 'lock-timeout',
+                      options: TIMEOUT_OPTIONS,
+                      value: lock.timeoutSeconds,
+                      control: 'select',
+                      onPick: (v) => lock.setTimeoutSeconds(v),
+                  })
+                : nothing,
+            set
+                ? actionRow({
+                      title: t('Remove PIN…'),
+                      cls: 'remove-pin',
+                      danger: true,
+                      onClick: () => this.store.ui.open('pin-setup', { mode: 'remove' }),
+                  })
+                : nothing,
+        ];
     }
 
     /**
@@ -613,7 +628,7 @@ export class AimPreferences extends LitElement {
      * which tacky runs at the next start before any account connects, and
      * the storage gate collects the passphrase there.
      */
-    #storageCard() {
+    #encryptionRows(): unknown[] {
         const c = this.#storage!;
         const status = this.store.state.storageStatus;
         const pending = status.startsWith('pending-');
@@ -639,7 +654,7 @@ export class AimPreferences extends LitElement {
             'pending-encrypt': t('Cancel pending encryption'),
             'pending-decrypt': t('Cancel pending removal'),
         };
-        return card({ title: t('Storage and backup'), cls: 'storage' }, [
+        return [
             infoRow({
                 label: t('Messages and accounts on this device'),
                 value: html`<span class="storage-status">${value}</span>`,
@@ -655,14 +670,22 @@ export class AimPreferences extends LitElement {
                       onClick: () => void this.#storageAction(status, pending),
                   })
                 : nothing,
-            modules.backup
-                ? actionRow({
-                      title: t('Back up…'),
-                      subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
-                      cls: 'backup',
-                      onClick: () => this.store.ui.open('backup'),
-                  })
-                : nothing,
+            // A way to open the store without typing the passphrase (the
+            // TPM or StrongBox device key) goes here, after the passphrase
+            // it stands in for.
+        ];
+    }
+
+    /** The backup on its own; what it seals is the whole store, encrypted or not. */
+    #backup() {
+        if (!modules.backup) return nothing;
+        return card({ title: t('Backup'), cls: 'backups' }, [
+            actionRow({
+                title: t('Back up…'),
+                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                cls: 'backup',
+                onClick: () => this.store.ui.open('backup'),
+            }),
         ]);
     }
 
