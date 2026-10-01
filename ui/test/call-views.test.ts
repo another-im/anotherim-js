@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { html } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
@@ -6,21 +7,28 @@ import type { MediaEngine } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
-import { AimCallCard, usePlayback } from '../src/views/call-card.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
 import { callWindowStatus, type AimCallView } from '../src/views/call-view.js';
-import type { AimCallHost } from '../src/views/incoming-call.js';
+import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
+import { callSinks, sinkSids } from '../src/views/call-media.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { deepActiveElement, type AimSheet } from '../src/views/sheet.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
-import '../src/views/incoming-call.js';
+import { registerSheet } from '../src/views/sheets/registry.js';
+import '../src/views/calls.js';
+import '../src/views/call-dock.js';
 import '../src/views/overlays.js';
 import { FakeTransport, flush } from './fake-transport.js';
 
+/** Some other sheet, for the call to be put under and restored over. */
+registerSheet('other', () => html`<aim-sheet heading="Other"></aim-sheet>`);
+
 /*
- * The call views mounted under happy-dom: the device row, the card's new
- * buttons, the incoming-call dialog, the call view as a sheet, and the chat
- * notice -- driven through a store over a fake transport, so what is asserted
- * is the frames a press sends.
+ * The call views mounted under happy-dom: the device row, the call as a
+ * sheet in the shared chrome, the dock's strip a minimized call collapses
+ * into (and the media that keeps playing under it), and the chat notice --
+ * driven through a store over a fake transport, so what is asserted is the
+ * frames a press sends.
  */
 
 const ACC = 'ann@example.test';
@@ -35,6 +43,8 @@ const text = (el: Element) => el.shadowRoot?.textContent?.replace(/\s+/g, ' ').t
 
 /** Answers what `Store.begin` and the device reads ask. */
 class BootTransport extends FakeTransport {
+    /** What `account.list` answers; a test adds one and emits `Added`. */
+    accounts = [ACC];
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -45,7 +55,7 @@ class BootTransport extends FakeTransport {
         const answers: Record<string, JsonValue> = {
             'storage.status': 'plaintext',
             'audio.engine': this.engine,
-            'account.list': [ACC],
+            'account.list': this.accounts,
             'audio.enumerate_devices': {
                 capture: [{ id: 'hw:1', name: 'USB headset', default: false }],
                 playback: [{ id: 'hw:2', name: 'Speakers', default: true }],
@@ -75,7 +85,7 @@ async function booted(engine: MediaEngine = 'native') {
 
 afterEach(() => {
     document.body.replaceChildren();
-    usePlayback(null);
+    vi.useRealTimers();
 });
 
 describe('<aim-audio-level-row>', () => {
@@ -134,149 +144,38 @@ describe('<aim-audio-level-row>', () => {
     });
 });
 
-describe('<aim-call-card>, the parts calls added', () => {
-    it('draws the lock as an icon, not an emoji', async () => {
-        const el = await mount(new AimCallCard());
-        el.callState = 'active';
-        el.encryption = 'omemo';
-        el.trust = 'trusted';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.lock svg')?.getAttribute('data-icon')).toBe('lock');
-        expect(el.shadowRoot!.querySelector('.lock')!.textContent!.trim()).toBe('');
-    });
+/**
+ * The window as the shell mounts it for a call: the dock above the panes
+ * and the overlays the sheets are drawn in, over one booted store.
+ */
+async function window_(engine: MediaEngine = 'native') {
+    const b = await booted(engine);
+    const dock = document.createElement('aim-call-dock') as AimCallDock;
+    dock.store = b.store;
+    await mount(dock);
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = b.store;
+    await mount(overlays);
+    // Under fake timers `flush` (a setTimeout) would wait for ever: the clock is moved instead.
+    const settle = async () => {
+        await dock.updateComplete;
+        await overlays.updateComplete;
+        if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1);
+        else await flush();
+        await dock.updateComplete;
+        await overlays.updateComplete;
+    };
+    const sheet = () => overlays.shadowRoot!.querySelector<AimSheet>('[data-kind=call] aim-sheet');
+    const view = () => sheet()?.querySelector('aim-call-view') as AimCallView | null;
+    const strips = () => [...dock.shadowRoot!.querySelectorAll<HTMLElement>('.strip')];
+    const strip = (sid: string) => dock.shadowRoot!.querySelector<HTMLElement>(`.strip[data-sid="${sid}"]`);
+    const esc = (target: Element) =>
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    return { ...b, dock, overlays, settle, sheet, view, strips, strip, esc };
+}
 
-    it('draws the SAS emoji while the call is up, with the names to read aloud in the title', async () => {
-        const el = await mount(new AimCallCard());
-        el.peer = 'pavel@another.im';
-        el.callState = 'active';
-        el.sas = [
-            { emoji: '\u{1F436}', name: 'Dog' },
-            { emoji: '\u{1F4CC}', name: 'Pin' },
-        ];
-        await el.updateComplete;
-        const sas = el.shadowRoot!.querySelector('.sas')!;
-        expect(sas.textContent!.replace(/\s+/g, '')).toBe('\u{1F436}\u{1F4CC}');
-        expect(sas.getAttribute('title')).toBe('Compare with pavel: Dog, Pin');
-        el.callState = 'ended';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.sas')).toBeNull();
-    });
-
-    it('offers "Call again" once the call is over, to a peer who can take one', async () => {
-        for (const state of ['ended', 'failed'] as const) {
-            const el = await mount(new AimCallCard());
-            el.callState = state;
-            await el.updateComplete;
-            // Until the view says the peer is callable, there is nothing to press.
-            expect(el.shadowRoot!.querySelector('.action--again')).toBeNull();
-            el.callable = true;
-            await el.updateComplete;
-            let action = '';
-            el.addEventListener('call-action', (e) => (action = (e as CustomEvent).detail.action));
-            el.shadowRoot!.querySelector<HTMLButtonElement>('.action--again')!.click();
-            expect(action).toBe('again');
-            el.remove();
-        }
-    });
-
-    it('opens the call view from a call that is up, not from one ringing at us', async () => {
-        const el = await mount(new AimCallCard());
-        el.callState = 'active';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.action--expand')).not.toBeNull();
-        el.callState = 'ringing';
-        el.direction = 'incoming';
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.action--expand')).toBeNull();
-    });
-
-    it("plays the peer at the speaker's volume, and follows it", async () => {
-        let volume = 0.4;
-        const fns = new Set<() => void>();
-        usePlayback({ playback: () => ({ volume, sinkId: '' }), subscribe: (fn) => (fns.add(fn), () => fns.delete(fn)) });
-        const el = await mount(new AimCallCard());
-        el.callState = 'active';
-        await el.updateComplete;
-        const audio = el.shadowRoot!.querySelector('audio')!;
-        expect(audio.volume).toBe(0.4);
-        volume = 0;
-        for (const fn of fns) fn();
-        expect(audio.volume).toBe(0);
-    });
-});
-
-describe('the incoming-call dialog', () => {
-    async function host(engine: MediaEngine = 'native') {
-        const b = await booted(engine);
-        const el = document.createElement('aim-call-host') as AimCallHost;
-        el.store = b.store;
-        await mount(el);
-        return { ...b, el };
-    }
-
-    it('shows one dialog per ringing call, video named, on top of everything', async () => {
-        const { transport, el } = await host();
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'pavel@example.test', video: '1' });
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'b', from: 'mari@example.test', video: false });
-        await el.updateComplete;
-        const dialogs = [...el.shadowRoot!.querySelectorAll('.dialog')];
-        expect(dialogs.map((d) => d.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-            expect.stringContaining('Incoming video call from pavel@example.test'),
-            expect.stringContaining('Incoming call from mari@example.test'),
-        ]);
-        expect(el.shadowRoot!.activeElement).toBe(dialogs[1]);
-    });
-
-    it('answers, and hands over to the call view', async () => {
-        const { transport, store, el } = await host();
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
-        await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.answer')!.click();
-        await el.updateComplete;
-        expect(transport.calls('calls', 'accept').map(([a]) => a)).toEqual([{ acc: ACC, sid: 'a' }]);
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['call', { sid: 'a' }]]);
-        expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
-    });
-
-    it('declines on the button and on Esc, and goes by itself', async () => {
-        const { transport, el } = await host();
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'b', from: 'q@x', video: false });
-        await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.dialog[data-sid=a] .decline')!.click();
-        await el.updateComplete;
-        const b = el.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
-        b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
-        await el.updateComplete;
-        expect(transport.calls('calls', 'reject').map(([a]) => a)).toEqual([
-            { acc: ACC, sid: 'a', reason: 'decline' },
-            { acc: ACC, sid: 'b', reason: 'decline' },
-        ]);
-        expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
-    });
-
-    it('declines the newest on a window-wide Esc, and lets Esc through when nothing rings', async () => {
-        const { transport, store, el } = await host();
-        const esc = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-        expect(dispatchShortcut(esc(), store)).toBe(false);
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'b', from: 'q@x', video: false });
-        await el.updateComplete;
-        expect(dispatchShortcut(esc(), store)).toBe(true);
-        expect(transport.calls('calls', 'reject').map(([a]) => a.sid)).toEqual(['b']);
-    });
-
-    it('does nothing on a click that missed the card', async () => {
-        const { transport, el } = await host();
-        transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
-        await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLElement>('.scrim')!.click();
-        expect(transport.calls('calls', 'reject')).toEqual([]);
-    });
-});
-
-describe('the call view', () => {
-    it("names the states as CallWindow.qml does", () => {
+describe('the call sheet', () => {
+    it('names the states as CallWindow.qml does', () => {
         const at = (state: Parameters<typeof callWindowStatus>[0]['state'], direction: 'incoming' | 'outgoing' = 'outgoing') =>
             callWindowStatus({ state, direction, startedAt: 0 });
         expect(at('calling')).toBe('Calling…');
@@ -289,42 +188,47 @@ describe('the call view', () => {
         expect(callWindowStatus({ state: 'active', direction: 'outgoing', startedAt: 1000 }, 66_000)).toBe('Connected · 1:05');
     });
 
-    async function view(engine: MediaEngine = 'native') {
-        const b = await booted(engine);
-        const overlays = document.createElement('aim-overlays') as AimOverlays;
-        overlays.store = b.store;
-        await mount(overlays);
-        b.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
-        b.store.callAction('s', 'expand');
-        await overlays.updateComplete;
-        const sheet = overlays.shadowRoot!.querySelector('[data-kind=call] aim-sheet')!;
-        const el = sheet.querySelector('aim-call-view') as AimCallView;
-        await el.updateComplete;
-        await flush();
-        await el.updateComplete;
-        return { ...b, overlays, sheet, el };
-    }
-
-    it('opens as a sheet named after the peer, with the devices the backend has', async () => {
-        const { sheet, el } = await view();
+    it('opens by itself for a call we place, in the shared sheet chrome, named after the peer', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const sheet = w.sheet()!;
+        expect(sheet).not.toBeNull();
+        expect(w.store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['call', { sid: 's' }]]);
         expect(sheet.getAttribute('heading')).toBe('Call — pavel@example.test');
-        expect(text(el)).toContain('Calling…');
+        // The frame every other dialog has: the card over the scrim, with its header.
+        const card = sheet.shadowRoot!.querySelector('.card')!;
+        expect(card.getAttribute('role')).toBe('dialog');
+        expect(card.getAttribute('aria-modal')).toBe('true');
+        expect(sheet.shadowRoot!.querySelector('header h2')!.textContent).toBe('Call — pavel@example.test');
+        // Its one button puts the call aside rather than closing anything.
+        const x = sheet.shadowRoot!.querySelector<HTMLButtonElement>('header button.x')!;
+        expect(x.title).toBe('Minimize');
+        expect(x.querySelector('svg')?.getAttribute('data-icon')).toBe('keyboardArrowDown');
+        expect(text(w.view()!)).toContain('Calling…');
+        // No strip while the sheet shows the call.
+        expect(w.strips()).toEqual([]);
+        expect(w.dock.hasAttribute('quiet')).toBe(true);
+    });
+
+    it('has the devices the backend has, and sends what the rows pick, as AudioDevices does', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const el = w.view()!;
+        await el.updateComplete;
         const rows = [...el.shadowRoot!.querySelectorAll('aim-audio-level-row')];
         expect(rows.map((r) => r.label)).toEqual(['Microphone', 'Speaker', 'Camera']);
         expect(rows[0]!.devices).toEqual([{ id: 'hw:1', name: 'USB headset' }]);
         expect(rows[1]!.volume).toBe(0.8);
-    });
-
-    it('sends what the rows pick, as AudioDevices does', async () => {
-        const { transport, el } = await view();
-        const [mic, speaker, camera] = [...el.shadowRoot!.querySelectorAll('aim-audio-level-row')];
-        transport.sent = [];
+        const [mic, speaker, camera] = rows;
+        w.transport.sent = [];
         mic!.dispatchEvent(new CustomEvent('device-picked', { detail: { id: 'hw:1' } }));
         speaker!.dispatchEvent(new CustomEvent('volume-picked', { detail: { volume: 0.5 } }));
         speaker!.dispatchEvent(new CustomEvent('mute-toggled', { detail: { muted: true } }));
         mic!.dispatchEvent(new CustomEvent('mute-toggled', { detail: { muted: true } }));
         camera!.dispatchEvent(new CustomEvent('device-picked', { detail: { id: '' } }));
-        expect(transport.sent).toEqual([
+        expect(w.transport.sent).toEqual([
             ['audio', 'set_preferred_device', { kind: 'capture', id: 'hw:1' }],
             ['audio', 'set_volume', { kind: 'playback', volume: 0.5 }],
             ['audio', 'set_volume', { kind: 'playback', volume: 0 }],
@@ -335,88 +239,375 @@ describe('the call view', () => {
         expect(el.shadowRoot!.querySelector('aim-audio-level-row')!.muted).toBe(true);
     });
 
-    /**
-     * The view on its own, for pressing its buttons: under happy-dom a click
-     * in slotted content reaches `<aim-sheet>`'s scrim handler, which a real
-     * engine stops at the card.
-     */
-    async function bare() {
-        const b = await booted('native');
-        b.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
-        const el = document.createElement('aim-call-view') as AimCallView;
-        el.store = b.store;
-        el.sid = 's';
-        await mount(el);
-        await flush();
-        await el.updateComplete;
-        return { ...b, el };
-    }
+    it('Esc minimizes and never hangs up; the strip takes the call', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(w.sheet()).toBeNull();
+        expect(w.transport.calls('calls', 'hangup')).toEqual([]);
+        expect(w.transport.calls('calls', 'reject')).toEqual([]);
+        expect(w.store.state.calls['s']?.state).toBe('calling');
+        const strip = w.strip('s')!;
+        expect(strip).not.toBeNull();
+        expect(w.dock.hasAttribute('quiet')).toBe(false);
+        expect(strip.querySelector('.name')!.textContent).toBe('pavel');
+        expect(strip.querySelector('.state')!.textContent).toBe('Calling…');
+        expect(strip.querySelector('.state')!.getAttribute('role')).toBe('status');
+    });
 
-    it('hangs up from its button, and offers "Call again" and Close once over', async () => {
-        const { transport, store, el } = await bare();
+    it('a window-wide Esc minimizes the call sheet on top too, and lets Esc through otherwise', async () => {
+        const w = await window_();
+        const esc = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        expect(dispatchShortcut(esc(), w.store)).toBe(false);
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
+        await w.settle();
+        expect(dispatchShortcut(esc(), w.store)).toBe(true);
+        await w.settle();
+        expect(w.sheet()).toBeNull();
+        expect(w.transport.calls('calls', 'reject')).toEqual([]);
+        expect(w.transport.calls('calls', 'hangup')).toEqual([]);
+        expect(w.strip('a')).not.toBeNull();
+    });
+
+    it('the header button and a click on the scrim minimize as well', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.sheet()!.shadowRoot!.querySelector<HTMLButtonElement>('header button.x')!.click();
+        await w.settle();
+        expect(w.sheet()).toBeNull();
+        expect(w.strip('s')).not.toBeNull();
+        w.store.callAction('s', 'expand');
+        await w.settle();
+        expect(w.sheet()).not.toBeNull();
+        w.sheet()!.click();
+        await w.settle();
+        expect(w.sheet()).toBeNull();
+        expect(w.transport.calls('calls', 'hangup')).toEqual([]);
+        expect(w.store.state.calls['s']?.state).toBe('calling');
+    });
+
+    it('hangs up from its button alone, and offers "Call again" and Close once over', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const el = w.view()!;
+        const actions = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
+        expect(actions()).toEqual(['mute', 'hangup']);
         el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
-        expect(transport.calls('calls', 'hangup').map(([a]) => a)).toEqual([{ acc: ACC, sid: 's', reason: 'success' }]);
-        await el.updateComplete;
+        expect(w.transport.calls('calls', 'hangup').map(([a]) => a)).toEqual([{ acc: ACC, sid: 's', reason: 'success' }]);
+        await w.settle();
         expect(text(el)).toContain('Call ended');
         expect(el.shadowRoot!.querySelector('aim-audio-level-row')).toBeNull();
-        const actions = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
-        expect(actions).toEqual(['again', 'dismiss']);
-        void store;
+        expect(actions()).toEqual(['again', 'dismiss']);
     });
 
     // The peer's entry moving to not callable (they went offline, which is
     // often why the call is over) takes "Call again" away; the list saying
     // so again brings it back.
     it('offers "Call again" only while the list says the peer can take one', async () => {
-        const { transport, el } = await bare();
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const el = w.view()!;
         el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
-        await el.updateComplete;
+        await w.settle();
         const actions = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
         expect(actions()).toEqual(['again', 'dismiss']);
         const pavel = { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 };
-        transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: false } });
-        await flush();
-        await el.updateComplete;
+        w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: false } });
+        await w.settle();
         expect(actions()).toEqual(['dismiss']);
-        transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: true } });
-        await flush();
-        await el.updateComplete;
+        w.transport.event('chatlist', 'Item', { acc: ACC, item: { ...pavel, callable: true } });
+        await w.settle();
         expect(actions()).toEqual(['again', 'dismiss']);
     });
 
-    it('closes when its call goes, and dismisses a finished call on Esc', async () => {
-        const { store, overlays, sheet } = await view();
-        store.callAction('s', 'hangup');
-        await flush();
-        sheet.shadowRoot!.querySelector<HTMLElement>('.card')!.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }),
-        );
-        await overlays.updateComplete;
-        await flush();
-        expect(store.state.calls['s']).toBeUndefined();
-        expect(store.ui.state.sheets).toEqual([]);
+    it('mutes from its button: the microphone gain where the backend holds the microphone', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.transport.sent = [];
+        w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=mute]')!.click();
+        expect(w.transport.sent).toEqual([['audio', 'set_volume', { kind: 'capture', volume: 0 }]]);
+    });
+
+    it('closes when its call goes, and dismisses a finished call on Esc, strip and all', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.store.callAction('s', 'hangup');
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(w.store.state.calls['s']).toBeUndefined();
+        expect(w.store.ui.state.sheets).toEqual([]);
+        expect(w.strips()).toEqual([]);
+        expect(sinkSids()).toEqual([]);
     });
 
     it('shows the failure reason in red and keeps the peer in the heading', async () => {
-        const { transport, el } = await view();
-        transport.event('calls', 'Failed', { acc: ACC, sid: 's', reason: 'Microphone access is off for another.im.' });
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.why--failed')?.textContent).toBe('Microphone access is off for another.im.');
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.transport.event('calls', 'Failed', { acc: ACC, sid: 's', reason: 'Microphone access is off for another.im.' });
+        await w.settle();
+        expect(w.view()!.shadowRoot!.querySelector('.why--failed')?.textContent).toBe('Microphone access is off for another.im.');
+        expect(w.sheet()!.getAttribute('heading')).toBe('Call — pavel@example.test');
     });
 
     it('mirrors the self-view', async () => {
-        const { el } = await view();
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const el = w.view()!;
         const styles = [(el.constructor as typeof AimCallView).styles].flat(3) as Array<{ cssText: string }>;
         expect(styles.map((s) => s.cssText).join('')).toMatch(/\.self \{[\s\S]*?transform: scaleX\(-1\);/);
     });
 
     it('where the browser owns the media, has no microphone gain and asks the backend nothing', async () => {
         vi.stubGlobal('navigator', { ...navigator, mediaDevices: undefined });
-        const { transport, el } = await view('remote');
-        expect(transport.calls('audio', 'enumerate_devices')).toEqual([]);
-        const mic = el.shadowRoot!.querySelector('aim-audio-level-row')!;
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        expect(w.transport.calls('audio', 'enumerate_devices')).toEqual([]);
+        const mic = w.view()!.shadowRoot!.querySelector('aim-audio-level-row')!;
         expect(mic.adjustable).toBe(false);
         vi.unstubAllGlobals();
+    });
+
+    it('moves the focus into the sheet on open and back where it was on minimize', async () => {
+        const w = await window_();
+        const before = document.createElement('button');
+        document.body.append(before);
+        before.focus();
+        expect(deepActiveElement()).toBe(before);
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        expect(deepActiveElement()).toBe(w.sheet()!.shadowRoot!.querySelector('.card'));
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(deepActiveElement()).toBe(before);
+    });
+});
+
+describe('a call ringing at us', () => {
+    it('opens as the same sheet, says who and whether video, and the account when there are several', async () => {
+        const w = await window_();
+        w.transport.accounts = [ACC, 'other@example.test'];
+        w.transport.event('account', 'Added', { acc: 'other@example.test' });
+        await w.settle();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'pavel@example.test', video: '1' });
+        await w.settle();
+        const el = w.view()!;
+        expect(w.sheet()!.getAttribute('heading')).toBe('Call — pavel@example.test');
+        expect(text(el)).toContain('Incoming video call from pavel@example.test');
+        expect(text(el)).toContain(`to ${ACC}`);
+        // Nothing to set up before answering: Answer and Decline alone, no device rows.
+        expect([...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['accept', 'reject']);
+        expect(el.shadowRoot!.querySelector('aim-audio-level-row')).toBeNull();
+    });
+
+    it('answers from the sheet, which stays up as the call connects', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
+        await w.settle();
+        w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=accept]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'accept').map(([a]) => a)).toEqual([{ acc: ACC, sid: 'a' }]);
+        expect(w.store.state.calls['a']?.state).toBe('connecting');
+        expect(w.sheet()).not.toBeNull();
+        expect(text(w.view()!)).toContain('Connecting…');
+    });
+
+    it('declines from the sheet, and the sheet goes with the call', async () => {
+        const w = await window_();
+        vi.useFakeTimers();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
+        await w.settle();
+        w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=reject]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'reject').map(([a]) => a)).toEqual([{ acc: ACC, sid: 'a', reason: 'decline' }]);
+        expect(text(w.view()!)).toContain('Call ended');
+        await vi.advanceTimersByTimeAsync(AimCallDock.DISMISS_DELAY);
+        await w.settle();
+        expect(w.store.state.calls['a']).toBeUndefined();
+        expect(w.sheet()).toBeNull();
+        expect(w.strips()).toEqual([]);
+    });
+
+    it('minimized, shows Answer and Decline on the strip, which act', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'pavel@example.test', video: false });
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'b', from: 'q@x', video: false });
+        await w.settle();
+        // Two sheets, one per call; Esc on the top one puts it aside, then the next.
+        expect(w.store.ui.state.sheets.map((s) => s.props.sid)).toEqual(['a', 'b']);
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(w.strips().map((s) => s.dataset.sid)).toEqual(['a', 'b']);
+        const a = w.strip('a')!;
+        expect(a.querySelector('.state')!.textContent).toBe('Incoming call');
+        expect([...a.querySelectorAll<HTMLElement>('.quick button')].map((b) => [b.dataset.action, b.title])).toEqual([
+            ['accept', 'Answer'],
+            ['reject', 'Decline'],
+        ]);
+        a.querySelector<HTMLButtonElement>('[data-action=accept]')!.click();
+        w.strip('b')!.querySelector<HTMLButtonElement>('[data-action=reject]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'accept').map(([x]) => x)).toEqual([{ acc: ACC, sid: 'a' }]);
+        expect(w.transport.calls('calls', 'reject').map(([x]) => x)).toEqual([{ acc: ACC, sid: 'b', reason: 'decline' }]);
+        // Answered in place: the strip goes on with the call, the sheet stays put aside.
+        expect(w.sheet()).toBeNull();
+        expect(w.strip('a')!.querySelector('.state')!.textContent).toBe('Connecting…');
+        expect([...w.strip('a')!.querySelectorAll<HTMLElement>('.quick button')].map((b) => b.dataset.action)).toEqual(['mute', 'hangup']);
+        expect(w.strip('b')!.querySelector('.state')!.textContent).toBe('Call ended');
+        expect(w.strip('b')!.classList.contains('strip--over')).toBe(true);
+    });
+});
+
+describe('the strip', () => {
+    it('names the states, the failure by its reason', () => {
+        const at = (state: Parameters<typeof stripStatus>[0]['state'], over: Partial<Parameters<typeof stripStatus>[0]> = {}) =>
+            stripStatus({ state, direction: 'outgoing', endedReason: '', ...over });
+        expect(at('calling')).toBe('Calling…');
+        expect(at('ringing')).toBe('Ringing…');
+        expect(at('ringing', { direction: 'incoming' })).toBe('Incoming call');
+        expect(at('connecting')).toBe('Connecting…');
+        expect(at('active')).toBe('Connected');
+        expect(at('ended')).toBe('Call ended');
+        expect(at('failed')).toBe('Call failed');
+        expect(at('failed', { endedReason: 'busy' })).toBe('busy');
+    });
+
+    it('keeps the same media elements through minimize and restore, parked in the dock meanwhile', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const sinks = callSinks('s');
+        const home = w.dock.shadowRoot!.querySelector('.media')!;
+        // The sheet is up: the videos are in its stage, the audio stays in the dock.
+        const stage = w.view()!.shadowRoot!.querySelector('.sinks')!;
+        expect(sinks.remote.parentNode).toBe(stage);
+        expect(sinks.self.parentNode).toBe(stage);
+        expect(sinks.audio.parentNode).toBe(home);
+        expect(sinks.audio.autoplay).toBe(true);
+        expect(sinks.remote.muted).toBe(true);
+        expect(sinks.self.muted).toBe(true);
+        // Minimized: parked in the dock, the same elements, still in the document.
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(sinks.remote.parentNode).toBe(home);
+        expect(sinks.self.parentNode).toBe(home);
+        expect(sinks.audio.parentNode).toBe(home);
+        expect(sinks.audio.isConnected).toBe(true);
+        // Restored: adopted again, and `callSinks` still answers the very same instances.
+        w.strip('s')!.querySelector<HTMLButtonElement>('.restore')!.click();
+        await w.settle();
+        const again = callSinks('s');
+        expect(again.audio).toBe(sinks.audio);
+        expect(again.remote).toBe(sinks.remote);
+        expect(again.self).toBe(sinks.self);
+        expect(sinks.remote.parentNode).toBe(w.view()!.shadowRoot!.querySelector('.sinks'));
+        expect(sinks.audio.parentNode).toBe(home);
+    });
+
+    // With the native engine the page plays nothing and the gain is the
+    // backend's; where the browser owns the media, the speaker's level is
+    // the audio element's.
+    it("plays the peer at the speaker's volume where the browser owns the media, and follows it", async () => {
+        vi.stubGlobal('navigator', { ...navigator, mediaDevices: undefined });
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const audio = callSinks('s').audio;
+        expect(audio.volume).toBe(1);
+        callDevices(w.store).setVolume('playback', 0.4);
+        expect(audio.volume).toBe(0.4);
+        callDevices(w.store).setMuted('playback', true);
+        expect(audio.volume).toBe(0);
+        vi.unstubAllGlobals();
+    });
+
+    it('ticks the duration once connected, and its buttons mute and hang up', async () => {
+        const w = await window_();
+        vi.useFakeTimers();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const strip = w.strip('s')!;
+        expect(strip.classList.contains('strip--over')).toBe(false);
+        expect(strip.querySelector('.state')!.textContent).toBe('Connected');
+        expect(strip.querySelector('.time')!.textContent).toBe('0:00');
+        await vi.advanceTimersByTimeAsync(2000);
+        await w.settle();
+        expect(w.strip('s')!.querySelector('.time')!.textContent).toBe('0:02');
+        const buttons = () => [...w.strip('s')!.querySelectorAll<HTMLElement>('.quick button')].map((b) => [b.dataset.action, b.title]);
+        expect(buttons()).toEqual([
+            ['mute', 'Mute'],
+            ['hangup', 'Hang up'],
+        ]);
+        w.transport.sent = [];
+        w.strip('s')!.querySelector<HTMLButtonElement>('[data-action=mute]')!.click();
+        expect(w.transport.sent).toEqual([['audio', 'set_volume', { kind: 'capture', volume: 0 }]]);
+        w.transport.event('audio', 'Volume', { kind: 'capture', volume: 0 });
+        await w.settle();
+        expect(buttons()[0]).toEqual(['mute', 'Unmute']);
+        w.strip('s')!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
+        expect(w.transport.calls('calls', 'hangup').map(([a]) => a)).toEqual([{ acc: ACC, sid: 's', reason: 'success' }]);
+        await w.settle();
+        // Over: red, "Call ended", a Close button, and gone by itself after the delay.
+        expect(w.strip('s')!.classList.contains('strip--over')).toBe(true);
+        expect(w.strip('s')!.querySelector('.state')!.textContent).toBe('Call ended');
+        expect(buttons()).toEqual([['dismiss', 'Close']]);
+        await vi.advanceTimersByTimeAsync(AimCallDock.DISMISS_DELAY);
+        await w.settle();
+        expect(w.store.state.calls['s']).toBeUndefined();
+        expect(w.strips()).toEqual([]);
+        expect(w.dock.hasAttribute('quiet')).toBe(true);
+        expect(sinkSids()).toEqual([]);
+    });
+
+    it('stays up across the screens: another chat, no chat, a sheet over the panes', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        expect(w.strip('s')).not.toBeNull();
+        void w.store.openChat('p@x');
+        await w.settle();
+        expect(w.strip('s')).not.toBeNull();
+        w.store.closeChat();
+        await w.settle();
+        expect(w.strip('s')).not.toBeNull();
+        w.store.ui.open('other');
+        await w.settle();
+        expect(w.store.ui.state.sheets.map((s) => s.kind)).toEqual(['other']);
+        expect(w.strip('s')).not.toBeNull();
+        // Restoring from under another sheet puts the call on top of it.
+        w.strip('s')!.querySelector<HTMLButtonElement>('.restore')!.click();
+        await w.settle();
+        expect(w.store.ui.state.sheets.map((s) => s.kind)).toEqual(['other', 'call']);
+        expect(w.strip('s')).toBeNull();
+    });
+
+    it('labels its buttons for a reader', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        await w.settle();
+        const strip = w.strip('s')!;
+        expect(strip.querySelector('.restore')!.getAttribute('aria-label')).toBe('Show the call with pavel');
+        expect(strip.querySelector('.state')!.getAttribute('aria-live')).toBe('polite');
+        for (const b of strip.querySelectorAll('.quick button')) expect(b.querySelector('.sr-only')!.textContent).toBe(b.getAttribute('title'));
     });
 });
 
@@ -450,6 +641,5 @@ describe('<aim-call-notice>', () => {
         expect(store.state.callNotices).toEqual({ [`${ACC}\np@x`]: 'not connected' });
         store.dismissCallNotice(ACC, 'p@x');
         expect(store.state.callNotices).toEqual({});
-        void callDevices;
     });
 });

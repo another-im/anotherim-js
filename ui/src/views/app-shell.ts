@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
-import { noticeFor, type Call } from '../state/calls.js';
+import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
@@ -20,11 +20,10 @@ import './certificate-prompt.js';
 import './connection-notice.js';
 import './pane-divider.js';
 import './storage-gate.js';
-import './call-card.js';
+import './call-dock.js';
 import './chat-list.js';
 import './chat-view.js';
 import './overlays.js';
-import './incoming-call.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
 import { openAttachment } from './chat-actions.js';
@@ -55,16 +54,20 @@ export class AimAppShell extends LitElement {
              */
             :host {
                 display: flex;
+                flex-direction: column;
                 position: fixed;
                 inset: 0;
                 overflow: hidden;
                 background: var(--background);
             }
 
+            /* Under the call dock, which takes its row of the column while a
+               call is minimized and none otherwise (call-dock.ts). */
             .panes {
                 display: flex;
                 flex: 1;
                 min-width: 0;
+                min-height: 0;
             }
 
             .banner {
@@ -78,22 +81,6 @@ export class AimAppShell extends LitElement {
                 font-size: var(--font-size-small);
                 text-align: center;
                 z-index: 5;
-            }
-
-            /*
-             * A call with someone whose chat is not open, so it is still seen
-             * -- an incoming one above all, since ringing is the one state a
-             * reader cannot wait out. Over the panes, under the error banner.
-             */
-            .elsewhere {
-                position: absolute;
-                top: 0;
-                left: 0;
-                right: 0;
-                z-index: 4;
-                display: grid;
-                gap: 1px;
-                box-shadow: var(--shadow-sheet);
             }
 
             .gate {
@@ -209,14 +196,12 @@ export class AimAppShell extends LitElement {
         // made yet (state/self-chat.ts).
         const chats = withSelfRow(s.chats, s.activeAccount, s.openChat);
         const chat = chats.find((c) => c.jid === s.openChat) ?? null;
-        const calls = Object.values(s.calls).filter((c) => c.acc === s.activeAccount);
-        const here = calls.find((c) => c.peer === s.openChat) ?? null;
-        const elsewhere = calls.filter((c) => c !== here);
+        // The call with the open chat's contact, for the header's buttons:
+        // the call itself is drawn by its sheet, or by the dock's strip.
+        const here = Object.values(s.calls).find((c) => c.acc === s.activeAccount && c.peer === s.openChat) ?? null;
         return html`
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
-            ${elsewhere.length
-                ? html`<div class="elsewhere">${elsewhere.map((c) => this.#elsewhereCard(c))}</div>`
-                : nothing}
+            <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
                 <aim-chat-list
                     .store=${this.store}
@@ -246,8 +231,6 @@ export class AimAppShell extends LitElement {
                         chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
                     @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
                         this.store.startCall(e.detail.jid, e.detail.video)}
-                    @call-action=${(e: CustomEvent<{ sid: string; action: string }>) =>
-                        this.store.callAction(e.detail.sid, e.detail.action)}
                     @send-message=${(e: CustomEvent<{ body: string }>) => this.store.send(e.detail.body)}
                     @send-file=${(e: CustomEvent<{ files: File[] }>) => this.store.sendFile(e.detail.files)}
                     @load-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
@@ -267,7 +250,6 @@ export class AimAppShell extends LitElement {
                 : nothing}
             ${this.#layers(s)}
             <aim-overlays .store=${this.store}></aim-overlays>
-            <aim-call-host .store=${this.store}></aim-call-host>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
@@ -285,30 +267,6 @@ export class AimAppShell extends LitElement {
         const chat = s.chats.find((c) => c.jid === jid);
         if (!chat) return;
         openMenu(this.store, 'chat-row', { acc: s.activeAccount, chat }, { x, y }, { title: chat.name || jid });
-    }
-
-    /** A call's card outside its chat; the same card, routed the same way. */
-    #elsewhereCard(c: Call) {
-        return html`<aim-call-card
-            .acc=${c.acc}
-            .peer=${c.peer}
-            ?callable=${this.store.peerCallable(c.acc, c.peer)}
-            .callState=${c.state}
-            .direction=${c.direction}
-            ?muted=${c.muted}
-            ?video=${c.video}
-            ?cameraOff=${c.cameraOff}
-            .remoteStream=${c.remoteStream}
-            .localStream=${c.localStream}
-            .startedAt=${c.startedAt}
-            .endedReason=${c.endedReason}
-            .warning=${c.warning}
-            .encryption=${c.encryption}
-            .trust=${c.trust}
-            .sas=${c.sas}
-            @call-action=${(e: CustomEvent<{ action: string }>) => this.store.callAction(c.sid, e.detail.action)}
-            @dismiss-call=${() => this.store.callAction(c.sid, 'dismiss')}
-        ></aim-call-card>`;
     }
 
     /**

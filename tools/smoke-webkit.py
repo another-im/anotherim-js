@@ -199,8 +199,21 @@ def sheet(tag):
     return f"{OVERLAYS}.querySelector('{tag}').shadowRoot"
 
 
-CALLHOST = f"{SHELL}.querySelector('aim-call-host').shadowRoot"
+# The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
+# is minimized into (call-dock.ts), above the panes.
+DOCK = f"{SHELL}.querySelector('aim-call-dock')"
+DOCKROOT = f"{DOCK}.shadowRoot"
+STRIP = f"{DOCKROOT}.querySelector('.strip')"
+CALLSHEET = f"{OVERLAYS}.querySelector('[data-kind=call] aim-sheet')"
 CALLVIEW = f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').shadowRoot"
+SID = "Object.keys(anotherim.store.state.calls)[0]"
+# Ring us (the mock's call that stays ringing until answered), answer in the
+# sheet and have the mock put the call through: a connected call with no
+# microphone in the runtime.
+RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })"
+ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
+CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
+MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -450,22 +463,23 @@ SCREENS = [
     ]),
     ('incoming call', 1100, 720, [
         "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 1 })",
-        ('the dialog is up, over everything', f"{CALLHOST}.querySelectorAll('.dialog').length === 1"),
-        ('it names a video call', f"{CALLHOST}.querySelector('.dialog .lead').textContent.includes('video call')"),
-        ('and has the focus, so Esc declines', f"{CALLHOST}.activeElement === {CALLHOST}.querySelector('.dialog')"),
-        ('Answer and Decline are round and sized', f"[...{CALLHOST}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52)"),
+        ('the call opens by itself as a sheet, in the shared chrome', f"!!{CALLSHEET} && {CALLSHEET}.shadowRoot.querySelector('.card[role=dialog]') !== null"),
+        ('headed after the peer, with Minimize where Close would be', f"{CALLSHEET}.getAttribute('heading') === 'Call — pavel@another.im' && {CALLSHEET}.shadowRoot.querySelector('header button.x').title === 'Minimize'"),
+        ('it names a video call', f"{CALLVIEW}.querySelector('.lead').textContent.includes('video call')"),
+        ('and has the focus, so Esc minimizes', f"{CALLSHEET}.shadowRoot.activeElement === {CALLSHEET}.shadowRoot.querySelector('.card')"),
+        ('Answer and Decline are round and sized', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52) && {CALLVIEW}.querySelectorAll('.cbtn').length === 2"),
+        ('no strip while the sheet shows the call', f"{DOCKROOT}.querySelectorAll('.strip').length === 0 && getComputedStyle({DOCK}).display === 'none'"),
     ]),
     ('call view', 1100, 720, [
         "anotherim.store.startCall('pavel@another.im')",
-        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
-        ('the call opens as a sheet', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
+        ('the call opens as a sheet by itself', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
         ('with its device rows', f"{CALLVIEW}.querySelectorAll('aim-audio-level-row').length >= 2"),
         ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
         ('no row spills out of the sheet', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => r.getBoundingClientRect().right <= {OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5)"),
+        ('Mute and Hang up along the bottom', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,hangup'"),
     ]),
     ('call view phone', 380, 720, [
         "anotherim.store.startCall('pavel@another.im')",
-        "anotherim.store.callAction(Object.keys(anotherim.store.state.calls)[0], 'expand')",
         ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
@@ -591,6 +605,16 @@ SCREENS += [
     ]),
 ]
 
+# A call ringing at us, minimized: Answer and Decline on the strip.
+SCREENS.append(('call strip ringing', 1100, 720, [
+    RING,
+    MINIMIZE,
+    ('the strip offers Answer and Decline', f"[...{STRIP}.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'accept,reject' && {STRIP}.querySelector('.state').textContent === 'Incoming call'"),
+    ('the state is a live region', f"{STRIP}.querySelector('.state').getAttribute('role') === 'status'"),
+    f"{STRIP}.querySelector('[data-action=reject]').click()",
+    ('declined from the strip: red, "Call ended"', f"{STRIP}.classList.contains('strip--over') && {STRIP}.querySelector('.state').textContent === 'Call ended'"),
+]))
+
 # The interface scale (state/scale.ts: `zoom` on <html>), each step at a
 # desktop and a phone width, set the way the Appearance row keeps it: in
 # localStorage before the page's scripts run. The user, 2026-10-01: "when
@@ -675,6 +699,34 @@ for _scale in (75, 100, 125, 150):
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
             ('one 40px line, the line whole inside it', COMPOSER_LINE),
             ('the page itself does not scroll', "document.scrollingElement.scrollTop === 0 && document.scrollingElement.scrollHeight <= innerHeight + 1"),
+        ], '', _scale))
+
+# A connected call minimized to the strip (call-dock.ts), at a desktop and
+# a phone width and at 100 and 125%: the sheet is put aside by its header
+# button, the strip sits along the top of the window above the panes, the
+# clock runs on it, and the composer of a chat opened under it is still
+# whole along the bottom. Then the sheet is brought back from the strip.
+for _scale in (100, 125):
+    for _layout, _w in (('wide', 1100), ('phone', 380)):
+        SCREENS.append((f'call strip {_scale} {_layout}', _w, 720, [
+            RING,
+            ANSWER,
+            CONNECT,
+            ('the call is connected, in its sheet', f"anotherim.store.state.calls[{SID}].state === 'active' && !!{CALLSHEET}"),
+            MINIMIZE,
+            ('the sheet is gone and the call lives on', f"!{CALLSHEET} && anotherim.store.state.calls[{SID}].state === 'active'"),
+            ('a strip along the top of the window, inside it', f"(() => {{ const r = {STRIP}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.top < 8 && r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > innerWidth - 8; }})()"),
+            ('the peer, the state and the clock on it, the clock running', f"(() => {{ const s = {STRIP}; return s.querySelector('.name').textContent === 'pavel' && s.querySelector('.state').textContent === 'Connected' && /^\\d+:\\d\\d$/.test(s.querySelector('.time').textContent) && s.querySelector('.time').textContent !== '0:00'; }})()"),
+            ('tinted green, with Mute and Hang up', f"(() => {{ const s = {STRIP}; return !s.classList.contains('strip--over') && [...s.querySelectorAll('.quick button')].map((b) => b.dataset.action).join() === 'mute,hangup' && [...s.querySelectorAll('.quick button')].every((b) => Math.abs(b.getBoundingClientRect().width - 32 * (parseFloat(getComputedStyle(document.documentElement).zoom) || 1)) < 1); }})()"),
+            ('nothing on the strip spills out of it', f"(() => {{ const s = {STRIP}; const r = s.getBoundingClientRect(); return [...s.querySelectorAll('button, aim-avatar')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+            OPEN_PAVEL,
+            ('the strip stays over the open chat, and the chat starts under it', f"(() => {{ const s = {STRIP}.getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return s.height > 0 && c.top >= s.bottom - 0.5; }})()"),
+            ('the composer is whole along the bottom of the window', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
+            f"{STRIP}.querySelector('.restore').click()",
+            ('a tap on the strip brings the sheet back, and the strip goes', f"!!{CALLSHEET} && {DOCKROOT}.querySelectorAll('.strip').length === 0"),
+            ('the sheet shows the connected call with its clock', f"/Connected · \\d+:\\d\\d/.test({CALLVIEW}.querySelector('.status').textContent)"),
+            MINIMIZE,
+            ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
 
 failures = 0

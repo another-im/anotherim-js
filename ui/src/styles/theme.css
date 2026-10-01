@@ -340,9 +340,9 @@
     --tool-icon: 18px;
     --header-height: 52px;
 
-    /* One frame for everything that floats: the sheet, the confirm dialog,
-       the sign-in card and the incoming call share the radius, the scrim
-       and the card's own radius, and stack in this order. */
+    /* One frame for everything that floats: the sheet (the call's too, so
+       --z-call is spare), the confirm dialog and the sign-in card share the
+       radius, the scrim and the card's own radius, and stack in this order. */
     --radius-sheet: 6px;
     --radius-card: 6px;
     --scrim: rgb(0 0 0 / 36%);

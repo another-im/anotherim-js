@@ -109,16 +109,38 @@ export class AimSheet extends LitElement {
     /** Draw the close button before the title, as a full-height picker does. */
     @property({ type: Boolean, attribute: 'close-first' }) closeFirst = false;
 
+    /**
+     * The sheet is put aside, not finished: the button wears a chevron and
+     * is named "Minimize", and the scrim and Esc do the same. `close` is
+     * fired just the same; the owner knows the thing shown lives on (a call
+     * in its strip at the top of the window).
+     */
+    @property({ type: Boolean }) minimize = false;
+
     #hasActions = false;
+    /** What had the focus when the sheet opened, to give it back when the sheet goes. */
+    #returnTo: Element | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
         this.addEventListener('keydown', this.#onKey);
+        this.#returnTo = deepActiveElement();
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.removeEventListener('keydown', this.#onKey);
+        // The focus was in the sheet, which is gone, so it has fallen to the
+        // body; it goes back where it was, if that is still on the page --
+        // and not when something else has it (a sheet opened over this one).
+        const back = this.#returnTo;
+        this.#returnTo = null;
+        const now = deepActiveElement();
+        if (!(back instanceof HTMLElement) || !back.isConnected || (now && now !== document.body)) return;
+        // Not into a field on a phone, where focusing one pops the keyboard
+        // uninvited (chat-view.ts's `phoneLayout`, the same 600px).
+        if (back.matches('input, textarea, [contenteditable]') && innerWidth < 600) return;
+        back.focus();
     }
 
     override firstUpdated() {
@@ -154,8 +176,9 @@ export class AimSheet extends LitElement {
 
     #x() {
         if (this.sticky) return nothing;
-        return html`<button class="x tool" title=${t('Close')} @click=${this.#close}>
-            ${icon('close', 18)}<span class="sr-only">${t('Close')}</span>
+        const label = this.minimize ? t('Minimize') : t('Close');
+        return html`<button class="x tool" title=${label} @click=${this.#close}>
+            ${icon(this.minimize ? 'keyboardArrowDown' : 'close', 18)}<span class="sr-only">${label}</span>
         </button>`;
     }
 
@@ -185,6 +208,13 @@ export class AimSheet extends LitElement {
     #close() {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
+}
+
+/** The focused element, through the shadow roots on the way to it. */
+export function deepActiveElement(): Element | null {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
 }
 
 declare global {
