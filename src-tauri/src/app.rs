@@ -24,6 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
+use crate::shell_frames::{Pending, TOKEN_PREFIX};
 use crate::{clipboard, files, notify, sso, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -72,6 +73,9 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 /// belong in the UI's console rather than in a crash.
 #[tauri::command]
 fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> {
+    if claims_a_shell_token(&frame) {
+        return Err("tokens beginning \"shell-\" are the shell's own".to_owned());
+    }
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
     if tracing() {
@@ -81,6 +85,69 @@ fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> 
         Ok(())
     } else {
         Err("frame holds a NUL byte".to_owned())
+    }
+}
+
+/// The shell's requests in flight (`shell_frames.rs`): their replies are
+/// taken out of the stream before it reaches the page.
+static SHELL_REQUESTS: Pending = Pending::new();
+
+/// How long the shell waits for the backend's answer to a request of its
+/// own. A call control (`calls accept`) is answered as soon as the backend
+/// has queued the stanza; the wait is for a backend that is busy booting.
+const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A page frame whose token is a string the shell would use. Refused, so the
+/// page cannot have a reply to it taken for the shell's (or one of the
+/// shell's taken for its own).
+fn claims_a_shell_token(frame: &str) -> bool {
+    if !frame.contains(TOKEN_PREFIX) {
+        return false;
+    }
+    match serde_json::from_str::<serde_json::Value>(frame) {
+        Ok(v) => v.get(3).and_then(|t| t.as_str()).is_some_and(|t| t.starts_with(TOKEN_PREFIX)),
+        Err(_) => false,
+    }
+}
+
+/// Send the backend a request of the shell's own and wait for its reply:
+/// the result's data, or the backend's error text. `args` is the argument
+/// object's JSON. On Android this is how the native call surface answers,
+/// declines and hangs up while the page is asleep (`native_calls.rs`); it
+/// is unused where nothing but the page talks to the backend.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<serde_json::Value, String> {
+    let app = APP.get().ok_or_else(|| "the app is not up".to_owned())?;
+    let backend = app.try_state::<Backend>().ok_or_else(|| "backend is not running".to_owned())?;
+    let (token, rx) = SHELL_REQUESTS.begin();
+    let frame = format!(
+        "[{},{},{args},{}]",
+        serde_json::Value::from(module),
+        serde_json::Value::from(method),
+        serde_json::Value::from(token.as_str())
+    );
+    {
+        let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+        let Some(tacky) = guard.as_ref() else {
+            SHELL_REQUESTS.cancel(&token);
+            return Err("backend is not running".to_owned());
+        };
+        if tracing() {
+            eprintln!("-> {frame} (the shell's own request)");
+        }
+        if !tacky.send(&frame) {
+            SHELL_REQUESTS.cancel(&token);
+            return Err("frame holds a NUL byte".to_owned());
+        }
+    }
+    let reply = rx.recv_timeout(SHELL_TIMEOUT).map_err(|_| {
+        SHELL_REQUESTS.cancel(&token);
+        format!("the backend did not answer {module} {method}")
+    })?;
+    let v: serde_json::Value = serde_json::from_str(&reply).map_err(|e| format!("the backend's reply was not JSON: {e}"))?;
+    match v.get(0).and_then(|k| k.as_str()) {
+        Some("result") => Ok(v.get(2).cloned().unwrap_or(serde_json::Value::Null)),
+        _ => Err(v.get(2).and_then(|m| m.as_str()).unwrap_or("the backend refused").to_owned()),
     }
 }
 
@@ -309,9 +376,21 @@ pub fn run() {
             android_dirs(app.handle(), &mut args)?;
             let argv: Vec<&str> = args.iter().map(String::as_str).collect();
             let tacky = Tacky::new(&argv, |frame| {
+                // A reply to the shell's own request goes to it, never to
+                // the page.
+                if SHELL_REQUESTS.deliver(frame) {
+                    if tracing() {
+                        eprintln!("<- {frame} (a reply to the shell's own request)");
+                    }
+                    return;
+                }
                 if tracing() {
                     eprintln!("<- {frame}");
                 }
+                // On Android the native call surface hears a call's life
+                // from here, since the page may be asleep (native_calls.rs).
+                #[cfg(target_os = "android")]
+                crate::native_calls::on_frame(frame);
                 // On the backend thread. `Emitter::emit` is Send and queues,
                 // so it honours the header's "do not block, do not re-enter".
                 if let Some(app) = APP.get() {

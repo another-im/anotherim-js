@@ -42,6 +42,17 @@ mod push_crypto;
 mod unifiedpush;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
+// The Android app's native call surface: Kotlin's Answer, Decline and Hang up
+// to the backend past a sleeping page, and the backend's call events to
+// Kotlin (docs/android-calls.md).
+#[cfg(all(feature = "desktop", target_os = "android"))]
+mod native_calls;
+// Which frames are a call's life events, for the Android surface: plain
+// `std`, tested under `make test-shell`.
+pub mod call_events;
+// The shell's own requests to the backend (the Android call controls, whose
+// page may be asleep): plain `std`, tested under `make test-shell`.
+pub mod shell_frames;
 // The loopback redirect of a state sign-in: plain `std`, here rather than
 // behind the feature so its tests need no webview (`src/sso.rs` is its front).
 pub mod loopback;

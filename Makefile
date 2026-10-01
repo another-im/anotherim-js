@@ -305,6 +305,10 @@ test-shell:
 	$(TAURI)/target/args-test
 	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
 	$(TAURI)/target/open-test
+	rustc --edition 2024 --test $(TAURI)/src/shell_frames.rs -o $(TAURI)/target/shell-frames-test
+	$(TAURI)/target/shell-frames-test
+	rustc --edition 2024 --test $(TAURI)/src/call_events.rs -o $(TAURI)/target/call-events-test
+	$(TAURI)/target/call-events-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)

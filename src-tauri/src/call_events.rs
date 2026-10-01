@@ -1,0 +1,80 @@
+//! Which backend frames are about a call's life, for the Android shell.
+//!
+//! The Android app's native call surface (docs/android-calls.md) hears about
+//! calls from the backend's own events, not from the page: in the background
+//! the WebView is paused and runs no script, so a `calls <Incoming>` the
+//! page would relay never arrives in time to ring. `native_calls.rs` reads
+//! every frame on its way to the page and hands the ones this module picks
+//! out to Kotlin, name and argument object, as text; Kotlin parses the
+//! object itself (org.json) so no JSON library is needed here.
+//!
+//! Plain `std`, tested under `make test-shell` without a webview.
+
+/// The events Kotlin wants: a call ringing here, ours going out, connected,
+/// and over either way. `Ringing` (the peer's device alerting) and the media
+/// events are the page's alone.
+pub const WANTED: [&str; 5] = ["Incoming", "Outgoing", "Active", "Ended", "Failed"];
+
+/// `["event","calls","<Name>",{...}]` as (name, the argument object's JSON),
+/// None for every other frame. Whitespace between the parts is allowed; the
+/// backend writes none. A name is a plain identifier, so one with an escape
+/// in it is not a name.
+pub fn call_event(frame: &str) -> Option<(&str, &str)> {
+    let rest = frame.trim_start().strip_prefix('[')?.trim_start();
+    let rest = rest.strip_prefix("\"event\"")?.trim_start().strip_prefix(',')?.trim_start();
+    let rest = rest.strip_prefix("\"calls\"")?.trim_start().strip_prefix(',')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let name = &rest[..end];
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    let rest = rest[end + 1..].trim_start().strip_prefix(',')?.trim_start();
+    let object = rest.trim_end().strip_suffix(']')?.trim_end();
+    if !object.starts_with('{') || !object.ends_with('}') {
+        return None;
+    }
+    Some((name, object))
+}
+
+/// The frames `call_event` reads that Kotlin is told about.
+pub fn wanted_call_event(frame: &str) -> Option<(&str, &str)> {
+    call_event(frame).filter(|(name, _)| WANTED.contains(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_calls_event_is_its_name_and_its_object() {
+        assert_eq!(
+            call_event(r#"["event","calls","Incoming",{"acc":"a@x","sid":"s1","from":"b@x","video":false}]"#),
+            Some(("Incoming", r#"{"acc":"a@x","sid":"s1","from":"b@x","video":false}"#))
+        );
+        assert_eq!(call_event(r#" [ "event" , "calls" , "Ended" , {"sid":"s1"} ] "#), Some(("Ended", r#"{"sid":"s1"}"#)));
+        assert_eq!(call_event(r#"["event","calls","Active",{}]"#), Some(("Active", "{}")));
+    }
+
+    #[test]
+    fn anything_else_is_not_one() {
+        assert_eq!(call_event(r#"["event","message","Incoming",{"sid":"s1"}]"#), None);
+        assert_eq!(call_event(r#"["result",3,{"sid":"s1"}]"#), None);
+        assert_eq!(call_event(r#"["error","shell-1","no such call"]"#), None);
+        assert_eq!(call_event(r#"["event","calls","In\"coming",{}]"#), None);
+        assert_eq!(call_event(r#"["event","calls","",{}]"#), None);
+        assert_eq!(call_event(r#"["event","calls","Incoming","not an object"]"#), None);
+        assert_eq!(call_event(r#"["event","calls","Incoming",{}"#), None);
+        assert_eq!(call_event("not a frame"), None);
+    }
+
+    #[test]
+    fn only_the_life_of_a_call_is_wanted() {
+        for name in WANTED {
+            assert!(wanted_call_event(&format!(r#"["event","calls","{name}",{{}}]"#)).is_some(), "{name}");
+        }
+        assert_eq!(wanted_call_event(r#"["event","calls","Ringing",{}]"#), None);
+        assert_eq!(wanted_call_event(r#"["event","calls","MediaOpen",{}]"#), None);
+        assert_eq!(wanted_call_event(r#"["event","calls","Security",{}]"#), None);
+    }
+}

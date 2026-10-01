@@ -1,0 +1,112 @@
+//! Requests the shell sends the backend itself, past the page.
+//!
+//! Every other frame the backend sees comes from the page, and every reply
+//! goes back to it (`app.rs`). The Android call controls are the exception
+//! (docs/android-calls.md): Answer and Decline on the incoming-call
+//! notification, Hang up on the ongoing one, must reach `calls accept`,
+//! `reject` and `hangup` while the page may be asleep -- the WebView is
+//! paused in the background and runs no script until the activity resumes
+//! -- so the shell writes those frames and takes their replies before the
+//! emit callback would hand them on.
+//!
+//! The backend answers a token the way it came (tackywire's `token_json`): a
+//! string token comes back quoted. The page's tokens are numbers, so a reply
+//! whose token is a string beginning [`TOKEN_PREFIX`] is the shell's, and
+//! [`Pending::deliver`] keeps it from the page whether or not anyone is still
+//! waiting for it.
+//!
+//! Plain `std`, so `make test-shell` runs its tests without a webview.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// The start of every token the shell sends.
+pub const TOKEN_PREFIX: &str = "shell-";
+
+/// The token of a `["result"|"error", "shell-N", ...]` frame, or None for
+/// anything else: an event, a reply to the page (a number token), a frame
+/// that is not one. Whitespace between the parts is allowed; the backend
+/// writes none.
+pub fn reply_token(frame: &str) -> Option<&str> {
+    let rest = frame.trim_start().strip_prefix('[')?.trim_start();
+    let rest = rest.strip_prefix("\"result\"").or_else(|| rest.strip_prefix("\"error\""))?;
+    let rest = rest.trim_start().strip_prefix(',')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let token = &rest[..end];
+    token.starts_with(TOKEN_PREFIX).then_some(token)
+}
+
+/// The shell's requests in flight: a token for each, and the channel its
+/// reply frame goes to.
+#[derive(Default)]
+pub struct Pending {
+    next: AtomicU64,
+    waiting: Mutex<BTreeMap<String, Sender<String>>>,
+}
+
+impl Pending {
+    pub const fn new() -> Self {
+        Self { next: AtomicU64::new(1), waiting: Mutex::new(BTreeMap::new()) }
+    }
+
+    /// A fresh token and the channel its reply will arrive on.
+    pub fn begin(&self) -> (String, Receiver<String>) {
+        let token = format!("{TOKEN_PREFIX}{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = channel();
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner()).insert(token.clone(), tx);
+        (token, rx)
+    }
+
+    /// Give up on a token (a timeout, a send that failed).
+    pub fn cancel(&self, token: &str) {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(token);
+    }
+
+    /// Take a frame if it is a reply to the shell: true means it is, and
+    /// must not go to the page.
+    pub fn deliver(&self, frame: &str) -> bool {
+        let Some(token) = reply_token(frame) else { return false };
+        let tx = self.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(token);
+        if let Some(tx) = tx {
+            let _ = tx.send(frame.to_owned());
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_string_token_of_ours_is_the_shells() {
+        assert_eq!(reply_token(r#"["result","shell-7",null]"#), Some("shell-7"));
+        assert_eq!(reply_token(r#"[ "error" , "shell-12" , "no such call"]"#), Some("shell-12"));
+        assert_eq!(reply_token(r#"["result",7,null]"#), None);
+        assert_eq!(reply_token(r#"["result","t1",null]"#), None);
+        assert_eq!(reply_token(r#"["event","calls","Incoming",{}]"#), None);
+        assert_eq!(reply_token(r#"["event","shell-1","x",{}]"#), None);
+        assert_eq!(reply_token("not a frame"), None);
+        assert_eq!(reply_token(r#"["result","shell-"#), None);
+    }
+
+    #[test]
+    fn a_reply_reaches_its_waiter_and_never_the_page() {
+        let p = Pending::new();
+        let (a, ra) = p.begin();
+        let (b, rb) = p.begin();
+        assert_ne!(a, b);
+        assert!(!p.deliver(r#"["result",3,"for the page"]"#));
+        assert!(p.deliver(&format!(r#"["error","{b}","no such call"]"#)));
+        assert!(p.deliver(&format!(r#"["result","{a}",null]"#)));
+        assert_eq!(ra.recv().unwrap(), format!(r#"["result","{a}",null]"#));
+        assert_eq!(rb.recv().unwrap(), format!(r#"["error","{b}","no such call"]"#));
+        // A late reply to a request given up on is still kept from the page.
+        let (c, _rc) = p.begin();
+        p.cancel(&c);
+        assert!(p.deliver(&format!(r#"["result","{c}",null]"#)));
+    }
+}
