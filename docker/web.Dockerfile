@@ -172,4 +172,73 @@ ENV ANOTHER_IM_TCL9_INCLUDE=/usr/include/tcl9.0
 ENV ANOTHER_IM_TCL9_STUB=/usr/lib/x86_64-linux-gnu/libtclstub9.0.a
 ENV PATH=/usr/lib/ccache:$PATH
 
+# The decoders for the video and sound most phones send: H.264 and AAC in
+# MP4, and HEVC in an iPhone's .mov. WebKitGTK plays
+# media through GStreamer, and the base and good plugins demux an MP4 or a
+# .mov (qtdemux) and parse AAC (aacparse) but decode neither, so the media
+# viewer said "This file cannot be shown here." for nearly every clip from
+# a phone (the user: "h264 - why not?").
+#
+# gst-libav is FFmpeg's libavcodec as GStreamer elements (avdec_h264,
+# avdec_h265, avdec_aac), built here over an FFmpeg of
+# decoders only rather than taken from Debian's gstreamer1.0-libav: that
+# one is the whole of Debian's FFmpeg, whose libavcodec, libavformat and
+# libavfilter link some sixty libraries -- every encoder (x264 and x265,
+# which are GPL), DVD and Blu-ray readers, network protocols, speech
+# recognition, LAPACK and Fortran's runtime -- and among them libva,
+# libvdpau, libvulkan and libOpenCL, driver glue of the kind
+# docker/appimage.sh keeps out of the bundle. It added 109 MB to the
+# AppDir and 43 MB to the AppImage; this adds about 2.5 MB. No h264parse
+# (it is in plugins-bad): qtdemux hands avdec_h264 the access units it
+# takes, and WebKit's own player does not ask for one outside MSE. No AV1:
+# gst-libav leaves FFmpeg's dav1d wrapper out in favour of plugins-bad's
+# own dav1d element, and phones do not send it yet. The build's packages
+# are purged once it is done, so their typelibs and helpers do not ride
+# along into the AppImage; gstreamer1.0-tools stays.
+#
+# linuxdeploy-plugin-gstreamer copies every plugin of the system's plugin
+# directory, so installing libgstlibav.so there is what puts it in the
+# AppImage, with the FFmpeg libraries it links (docker/appimage.sh checks
+# that it did); the WebKit smoke (tools/smoke-webkit.py) gets it the same
+# way. gstreamer1.0-tools is the check's gst-inspect-1.0 and gst-launch-1.0.
+#
+# FFmpeg is LGPL-2.1+ in this configuration (no --enable-gpl, no
+# --enable-nonfree); H.264, HEVC and AAC decoding are subject to patents in
+# some jurisdictions. Pinned by version and checksum, gst-libav at the
+# version of Debian's GStreamer it loads into.
+ARG FFMPEG_VERSION=7.1.2
+ARG FFMPEG_SHA256=089bc60fb59d6aecc5d994ff530fd0dcb3ee39aa55867849a2bbc4e555f9c304
+ARG GST_LIBAV_VERSION=1.26.2
+ARG GST_LIBAV_SHA256=2eceba9cae4c495bb4ea134c27f010356036f1fa1972db5f54833f5f6c9f8db0
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        meson libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && cd /tmp \
+    && curl -sSLf -o ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz \
+    && curl -sSLf -o gst-libav.tar.xz \
+        https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-${GST_LIBAV_VERSION}.tar.xz \
+    && printf '%s  %s\n' "${FFMPEG_SHA256}" ffmpeg.tar.xz "${GST_LIBAV_SHA256}" gst-libav.tar.xz \
+        | sha256sum -c - \
+    && tar xf ffmpeg.tar.xz && tar xf gst-libav.tar.xz \
+    && cd /tmp/ffmpeg-${FFMPEG_VERSION} \
+    && ./configure --prefix=/usr/local --enable-shared --disable-static --enable-pic \
+        --disable-programs --disable-doc --disable-debug --disable-autodetect \
+        --disable-everything --disable-network \
+        --disable-avdevice --disable-swscale --disable-postproc \
+        --enable-decoder=h264,hevc,aac,aac_latm \
+        --enable-parser=h264,hevc,aac,aac_latm \
+    && make -j"$(nproc)" && make install && ldconfig \
+    && cd /tmp/gst-libav-${GST_LIBAV_VERSION} \
+    && PKG_CONFIG_PATH=/usr/local/lib/pkgconfig meson setup build \
+        --prefix=/usr --libdir=lib/x86_64-linux-gnu --buildtype=release \
+        -Ddoc=disabled -Dtests=disabled \
+        -Dpackage-origin=https://gstreamer.freedesktop.org \
+    && ninja -C build install \
+    && cd / && rm -rf /tmp/ffmpeg* /tmp/gst-libav* \
+    && apt-get purge -y --auto-remove meson libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+    && rm -rf /usr/local/include/lib* /usr/local/lib/pkgconfig \
+    && gst-inspect-1.0 avdec_h264 >/dev/null && gst-inspect-1.0 avdec_aac >/dev/null \
+    && gst-inspect-1.0 avdec_h265 >/dev/null
+
 WORKDIR /src
