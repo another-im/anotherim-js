@@ -48,9 +48,11 @@ class PushServiceImpl : PushService() {
       Log.w(TAG, "push: " + out.optString("error"))
       return
     }
-    val acc = out.optString("acc")
-    val jid = out.optString("jid")
-    if (out.optString("kind") == "voip") {
+    // Who and how many, never what was said (PushNotices, push_notice.rs).
+    val push = PushNotices.fromOpen(out)
+    val acc = push.acc
+    val jid = push.jid
+    if (push.call) {
       // A call: the native surface rings now, from the summary's caller,
       // and reconciles with the propose once the backend has it
       // (CallCoordinator.pushRinging, docs/android-calls.md). With no
@@ -62,7 +64,7 @@ class PushServiceImpl : PushService() {
         return
       }
     }
-    ShellNotifications.show(this, "$acc\u001f$jid", out.optString("title"), out.optString("body"), acc, jid)
+    ShellNotifications.show(this, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count)
   }
 
   override fun onRegistrationFailed(reason: FailedReason, instance: String) {

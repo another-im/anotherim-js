@@ -1,9 +1,9 @@
 /**
- * Opening mod_fpush's sealed summary, in the service worker.
+ * Opening mod_another_fpush's sealed summary, in the service worker.
  *
- * mod_fpush encrypts a push's summary to the key the device registered as
- * `fpushEncryptionPublicKey` (another-xmpp-server/ejabberd_modules/mod_fpush,
- * `mod_fpush_crypto.erl`), and fpush forwards the envelope untouched as the
+ * mod_another_fpush (another-fpush, formerly mod_fpush) encrypts a push's
+ * summary to the key the device registered as `fpushEncryptionPublicKey`
+ * (`mod_another_fpush_crypto.erl`), and fpush forwards the envelope untouched as the
  * Web Push body's `enc`. Envelope v1 is
  *
  *     version(1) || ephemeral X25519 public(32) || nonce(12) || tag(16) || ciphertext
@@ -19,10 +19,18 @@
 
 const INFO = new TextEncoder().encode('anotherim-fpush-encrypted-v1');
 
+/**
+ * What a sealed summary says (mod_another_fpush): who, how many, what. Never
+ * the text -- the server stopped sending it, and a `last-message-body` an
+ * older server still sends is not read, so it cannot reach a notice.
+ */
 export interface Summary {
+    /** `last-message-sender`: the sender's bare JID (a room's for a groupchat), or empty. */
     sender: string;
-    body: string;
+    /** `message-count`: messages from that sender pushed since the device was last online; 1 when absent (an older server). */
     count: number;
+    /** `kind`: `call` for a XEP-0353 propose, otherwise `message`. */
+    kind: 'message' | 'call';
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -65,10 +73,11 @@ export function summaryFields(xml: string): Record<string, string> {
 
 export function summaryOf(xml: string): Summary {
     const f = summaryFields(xml);
+    const count = Math.floor(Number(f['message-count'] ?? 1));
     return {
         sender: f['last-message-sender'] ?? '',
-        body: f['last-message-body'] ?? '',
-        count: Number(f['message-count'] ?? 0) || 0,
+        count: Number.isFinite(count) && count >= 1 ? count : 1,
+        kind: f['kind'] === 'call' ? 'call' : 'message',
     };
 }
 

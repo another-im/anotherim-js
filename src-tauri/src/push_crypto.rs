@@ -1,5 +1,6 @@
 //! The part of the UnifiedPush connector that is only bytes: the keys, the
-//! RFC 8291 layer, mod_fpush's envelope and the notice's words. No Tauri in
+//! RFC 8291 layer, mod_fpush's envelope (and, from push_notice.rs, the
+//! notice's words). No Tauri in
 //! here, so its tests run without the app (and without libtacky.a).
 
 // Android has no D-Bus connector and shows no notices itself, so the code
@@ -107,19 +108,7 @@ pub struct PushBody {
     pub enc: Option<String>,
 }
 
-/// The notice a push becomes: (title, body), as `push/notice.ts` words it.
-pub fn notice(body: &PushBody, acc: &str, summary: Option<(String, String)>) -> (String, String) {
-    let (sender, text) = summary.unwrap_or_default();
-    let who = sender.split('@').next().filter(|s| !s.is_empty()).unwrap_or(&sender).to_owned();
-    if body.kind == "voip" {
-        let title = if who.is_empty() { "Incoming call".to_owned() } else { format!("Call from {who}") };
-        return (title, "Open another.im to answer.".to_owned());
-    }
-    let title = if who.is_empty() { "another.im".to_owned() } else { who };
-    let text = if text.is_empty() { "New message".to_owned() } else { text };
-    let text = if sender.is_empty() && !acc.is_empty() { format!("{text} ({acc})") } else { text };
-    (title, text)
-}
+pub use crate::push_notice::{notice, summary_fields};
 
 /// Take the RFC 8291 layer off.
 pub fn decrypt_push(bytes: &[u8], keys: &Keys) -> Result<PushBody, String> {
@@ -157,30 +146,6 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
     String::from_utf8(plain).map_err(|_| "the summary is not text".into())
 }
 
-/// `last-message-sender` and `last-message-body` from the summary XML.
-pub fn summary_fields(xml: &str) -> (String, String) {
-    let field = |var: &str| -> String {
-        for quote in ['\'', '"'] {
-            let needle = format!("var={quote}{var}{quote}");
-            if let Some(at) = xml.find(&needle) {
-                let rest = &xml[at..];
-                if let (Some(a), Some(b)) = (rest.find("<value>"), rest.find("</value>")) {
-                    if a < b {
-                        return unescape(&rest[a + 7..b]);
-                    }
-                }
-            }
-        }
-        String::new()
-    };
-    (field("last-message-sender"), field("last-message-body"))
-}
-
-fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
-}
-
-
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -204,7 +169,9 @@ mod tests {
     #[test]
     fn opens_mod_fpush_envelope() {
         let xml = open_envelope(ENVELOPE, &recipient()).unwrap();
-        assert_eq!(summary_fields(&xml), ("pavel@another.im".to_owned(), "Tea & cake at 5?".to_owned()));
+        // an older server's summary: the body is in it, and is not read
+        assert!(xml.contains("Tea &amp; cake at 5?"));
+        assert_eq!(summary_fields(&xml), crate::push_notice::Summary { sender: "pavel@another.im".into(), count: 1, call: false });
     }
 
     #[test]
@@ -236,17 +203,5 @@ mod tests {
         assert_eq!(URL_SAFE_NO_PAD.decode(&p.p256dh).unwrap().len(), 65);
         assert_eq!(URL_SAFE_NO_PAD.decode(&p.auth).unwrap().len(), 16);
         assert_eq!(STANDARD.decode(&p.envelope_key).unwrap().len(), 32);
-    }
-
-    #[test]
-    fn words_the_notice_as_the_service_worker_does() {
-        let alert = PushBody { kind: "alert".into(), ..Default::default() };
-        assert_eq!(
-            notice(&alert, "ann@another.im", Some(("pavel@another.im".into(), "Tea?".into()))),
-            ("pavel".into(), "Tea?".into())
-        );
-        assert_eq!(notice(&alert, "ann@another.im", None), ("another.im".into(), "New message (ann@another.im)".into()));
-        let call = PushBody { kind: "voip".into(), ..Default::default() };
-        assert_eq!(notice(&call, "", Some(("mira@example.org".into(), String::new()))).0, "Call from mira");
     }
 }

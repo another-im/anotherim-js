@@ -17,14 +17,25 @@ export interface NoticeContext {
     muted?: boolean;
 }
 
+/** "1 new message", "3 new messages": what a push says came, never what it said. */
+export function newMessages(count: number): string {
+    const n = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
+    return n === 1 ? '1 new message' : `${n} new messages`;
+}
+
 /**
- * What a push's notification says. With a sealed summary it names the
- * sender -- by the roster name the page mirrored, else the address's local
- * part -- and quotes the body; without one (a browser with no X25519, or a
+ * What a push's notification says. A push never carries a message's text
+ * (mod_another_fpush sends none, and a body an older server still sends is
+ * dropped by `summaryOf`), only who, how many and what. With a sealed summary
+ * it names the sender -- by the roster name the page mirrored, else the
+ * address's local part -- and counts: "3 new messages"; a call is "Call from
+ * ...". Without one (a browser with no X25519, a keyless registration, a
  * server that sealed nothing) it can only say that something came, and for
- * which account. A muted chat's push is shown silent: the browser promised
- * a notice for every push (`userVisibleOnly`), so none at all would become
- * its own generic one.
+ * which account. The words are English: the worker has no session and the
+ * page mirrors it no language, as the desktop and Android shells' push
+ * notices are English too. A muted chat's push is shown silent: the browser
+ * promised a notice for every push (`userVisibleOnly`), so none at all would
+ * become its own generic one.
  */
 export function notice(
     body: PushBody,
@@ -34,10 +45,10 @@ export function notice(
 ): { title: string; options: NotificationOptions & { renotify?: boolean; silent?: boolean } } {
     const acc = rec?.acc ?? '';
     const sender = summary?.sender ?? '';
-    const call = body.kind === 'voip';
+    const call = body.kind === 'voip' || summary?.kind === 'call';
     const who = sender ? ctx.name || sender.split('@')[0] || sender : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
-    const text = call ? 'Open another.im to answer.' : summary?.body || 'New message';
+    const text = call ? 'Open another.im to answer.' : sender ? newMessages(summary?.count ?? 1) : 'New message';
     return {
         title,
         options: {

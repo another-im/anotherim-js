@@ -46,6 +46,18 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   vendor's push service carry only that envelope, and `push/envelope.ts`
   opens it in the service worker. A browser without X25519 in WebCrypto
   registers no key and gets a notice that says only "New message".
+- **A push never carries a message's text.** The sealed summary says who
+  (`last-message-sender`), how many (`message-count`, from that sender since
+  the device was last online) and what (`kind`: `message` or `call`), and the
+  notice is the sender's name and "3 new messages", or "Call from ...". A
+  `last-message-body` an older server still sends is not read
+  (`push/envelope.ts summaryOf`, `src-tauri/src/push_notice.rs`), and a
+  missing count is one message. The page's own notice, with the decrypted
+  text, replaces the push's under the same `acc\u001fjid` tag; on Android
+  two or more chats' notices are gathered under an InboxStyle summary ("3
+  new messages from alice", `PushNotices.kt`). The words are English on
+  every shell: the worker and the native code have no session and the page
+  mirrors them no language.
 - **tacky keeps the registration.** `push set_target` persists the target and
   re-sends it on every fresh session; the page re-declares it on each connect
   so a rotated subscription replaces the old one (`remove_target`).
@@ -56,7 +68,7 @@ Code: `ui/src/state/push.ts` (controller), `ui/src/push/` (service worker,
 envelope, IndexedDB store, notice text), `ui/src/state/notifications.ts`
 (live notices, web and Tauri notifiers), `ui/src/views/notifications-sheet.ts`,
 `src-tauri/src/notify.rs`. Tests: `ui/test/push.test.ts`,
-`ui/test/envelope.test.ts` (against a vector sealed outside WebCrypto, the way
+`ui/test/sw-push.test.ts`, `ui/test/envelope.test.ts` (against a vector sealed outside WebCrypto, the way
 `mod_fpush_crypto.erl` seals), another-push-server's `fpush-webpush` tests.
 
 ## The desktop, through UnifiedPush

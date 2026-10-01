@@ -17,9 +17,13 @@ async function recipient(): Promise<CryptoKey> {
 }
 
 describe('openEnvelope', () => {
-    it("opens mod_fpush's v1 envelope into the summary form", async () => {
+    it("opens mod_fpush's v1 envelope into the summary form, and leaves its body out", async () => {
         const xml = await openEnvelope(ENVELOPE, await recipient());
-        expect(summaryOf(xml)).toEqual({ sender: 'pavel@another.im', body: 'Tea & cake at 5?', count: 0 });
+        // An older server's summary: a body and no count. The text is in the
+        // form, and is not read; the missing count is one message.
+        expect(xml).toContain('Tea &amp; cake at 5?');
+        expect(summaryOf(xml)).toEqual({ sender: 'pavel@another.im', count: 1, kind: 'message' });
+        expect(JSON.stringify(summaryOf(xml))).not.toContain('Tea');
     });
 
     it('refuses a tampered envelope', async () => {
@@ -48,7 +52,29 @@ describe('summaryFields', () => {
             "<x xmlns='jabber:x:data'><field var=\"message-count\"><value>3</value></field>" +
             "<field var='last-message-body'><value>&lt;b&gt; &#233;t&#xE9;</value></field><field var='empty'/></x>";
         expect(summaryFields(xml)).toEqual({ 'message-count': '3', 'last-message-body': '<b> été', empty: '' });
-        expect(summaryOf(xml).count).toBe(3);
+        expect(summaryOf(xml)).toEqual({ sender: '', count: 3, kind: 'message' });
+    });
+
+    it("reads mod_another_fpush's who, how many and what", () => {
+        const form = (fields: string) =>
+            "<x xmlns='jabber:x:data' type='submit'><field var='FORM_TYPE' type='hidden'><value>urn:xmpp:push:summary</value></field>" +
+            fields +
+            '</x>';
+        expect(
+            summaryOf(
+                form(
+                    "<field var='message-count'><value>4</value></field><field var='last-message-sender'><value>alice@example.org</value></field><field var='kind'><value>message</value></field>",
+                ),
+            ),
+        ).toEqual({ sender: 'alice@example.org', count: 4, kind: 'message' });
+        expect(summaryOf(form("<field var='last-message-sender'><value>bob@example.org</value></field><field var='kind'><value>call</value></field>"))).toEqual({
+            sender: 'bob@example.org',
+            count: 1,
+            kind: 'call',
+        });
+        // a count that is no count reads as one message
+        expect(summaryOf(form("<field var='message-count'><value>x</value></field>")).count).toBe(1);
+        expect(summaryOf(form("<field var='message-count'><value>0</value></field>")).count).toBe(1);
     });
 });
 

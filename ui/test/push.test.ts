@@ -4,7 +4,8 @@ import { Store } from '../src/state/store.js';
 import { KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import { fromBase64 } from '../src/push/envelope.js';
-import { notice } from '../src/push/notice.js';
+import { newMessages, notice } from '../src/push/notice.js';
+import type { Summary } from '../src/push/envelope.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -219,15 +220,28 @@ describe('Push', () => {
 });
 
 describe('notice (the service worker)', () => {
-    it('names the sender and quotes the body from a sealed summary', () => {
-        const n = notice({ kind: 'alert', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', body: 'Tea?', count: 1 });
+    it('names the sender and counts, from a sealed summary, never quoting', () => {
+        const n = notice({ kind: 'alert', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 1, kind: 'message' });
         expect(n.title).toBe('pavel');
-        expect(n.options.body).toBe('Tea?');
+        expect(n.options.body).toBe('1 new message');
         expect(n.options.tag).toBe('ann@another.im\u001fpavel@another.im');
         // The page's notice for the same chat carries the same tag, so it replaces
         // this summary once the session has the message itself.
         expect(n.options.tag).toBe(keyFor('ann@another.im', 'pavel@another.im'));
         expect(n.options.data).toEqual({ acc: 'ann@another.im', jid: 'pavel@another.im' });
+        const three = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 3, kind: 'message' }, { name: 'Pavel' });
+        expect([three.title, three.options.body]).toEqual(['Pavel', '3 new messages']);
+    });
+
+    it('shows no text even when an older summary object carries one', () => {
+        const old = { sender: 'pavel@another.im', count: 2, kind: 'message', body: 'Tea?' } as Summary;
+        const n = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, old);
+        expect(n.options.body).toBe('2 new messages');
+        expect(JSON.stringify(n)).not.toContain('Tea');
+    });
+
+    it('words the count', () => {
+        expect([0, 1, 2, 21, NaN].map(newMessages)).toEqual(['1 new message', '1 new message', '2 new messages', '21 new messages', '1 new message']);
     });
 
     it('says only that something came, and for whom, without one', () => {
@@ -237,9 +251,13 @@ describe('notice (the service worker)', () => {
     });
 
     it('rings for a call until it is answered or dismissed', () => {
-        const n = notice({ kind: 'voip' }, undefined, { sender: 'mira@example.org', body: '', count: 0 });
+        const n = notice({ kind: 'voip' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
         expect(n.title).toBe('Call from mira');
         expect(n.options.requireInteraction).toBe(true);
+        // the summary's kind alone is a call too
+        const k = notice({ kind: 'alert' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
+        expect([k.title, k.options.body]).toEqual(['Call from mira', 'Open another.im to answer.']);
+        expect(notice({ kind: 'voip' }, undefined, null).title).toBe('Incoming call');
     });
 });
 

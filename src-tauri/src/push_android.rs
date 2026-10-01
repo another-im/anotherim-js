@@ -68,7 +68,8 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_map(mut env: JNIEnv, _
 }
 
 /// A push the connector decrypted (fpush-webpush's JSON body): the notice it
-/// becomes, as JSON `{"acc","jid","kind","title","body"}`, or `{"error"}`.
+/// becomes, as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
+/// `body` is push_notice.rs's "3 new messages", never a message's text.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_desktop_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
@@ -83,9 +84,14 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_open(mut env: JNIEnv, 
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
                 .map(|xml| summary_fields(&xml));
-            let (title, text) = notice(&body, &acc, summary.clone());
-            let jid = summary.map(|(s, _)| s).unwrap_or_default();
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": body.kind, "title": title, "body": text })
+            // Who and how many, never what was said (push_notice.rs); a
+            // summary's kind=call rings as fpushKind=voip does.
+            let (title, text) = notice(&body.kind, &acc, summary.as_ref());
+            let call = body.kind == "voip" || summary.as_ref().is_some_and(|s| s.call);
+            let count = summary.as_ref().map(|s| s.count).unwrap_or(1);
+            let jid = summary.map(|s| s.sender).unwrap_or_default();
+            let kind = if call { "voip" } else { body.kind.as_str() };
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count })
         }
     };
     ret(&env, out.to_string())
