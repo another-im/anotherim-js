@@ -6119,7 +6119,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'device_id', args);
     }
 
-    /** The verified label of one device. */
+    /** The label of one device: a peer device's verified against the identity key pinned for it ("" when it has none, the signature fails or no key is known yet); this device's own, the one set_device_label keeps (the client's name when none was set), whether or not OMEMO 2 is on. */
     device_label<T = string>(args: OmemoDeviceLabelArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'device_label', args);
     }
