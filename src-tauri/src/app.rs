@@ -24,7 +24,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
-use crate::{clipboard, files, notify, sso, unifiedpush};
+use crate::{background, clipboard, files, notify, sso, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -144,7 +144,7 @@ const CLIENT_FORM: &str = "pc";
 
 fn backend_args() -> Vec<String> {
     let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
-    let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG).collect();
+    let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG).collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
         if named(flag) {
@@ -278,7 +278,7 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -287,6 +287,15 @@ pub fn run() {
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
             unifiedpush::serve(app.handle().clone());
+            app.manage(background::Background::load(app.handle()));
+            if background::started_in_background() && !started_for_a_push() {
+                // Autostarted with the session (background.rs): connected,
+                // announcing, no window until a notice is clicked or the app
+                // is launched again.
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
             if started_for_a_push() {
                 // Started by the UnifiedPush distributor, for a push: no
                 // window unless a notice is clicked, and gone again if none is.
@@ -325,6 +334,17 @@ pub fn run() {
             let mut guard = state.0.lock().expect("backend lock");
             *guard = Some(tacky);
             Ok(())
+        })
+        // "Keep running in the background" (background.rs): the window's
+        // close hides it instead, and the app goes on connected.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+                    if background::on_close_requested(window.app_handle(), &w) {
+                        api.prevent_close();
+                    }
+                }
+            }
         })
         .build(tauri::generate_context!())
         .expect("anotherim: the Tauri app failed to start")

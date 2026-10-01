@@ -32,6 +32,8 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
+import { deliveryOf } from '../state/delivery.js';
+import { deliveryLine } from './delivery-sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -201,6 +203,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
+            deliveryOf(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -440,6 +443,15 @@ export class AimPreferences extends LitElement {
                 subtitle: t('What this browser may show, and push while the page is closed.'),
                 cls: 'notifications',
                 onClick: () => this.store.ui.open('notifications'),
+            }),
+            // Whether a message reaches this device while the app is closed
+            // (state/delivery.ts), and the same Fix the banner offers.
+            actionRow({
+                title: t('Delivery'),
+                subtitle: deliveryLine(deliveryOf(this.store).assessment),
+                cls: `delivery ${deliveryOf(this.store).assessment.warn ? 'delivery--warn' : ''}`,
+                trailing: { button: t('Fix…') },
+                onClick: () => this.store.ui.open('delivery'),
             }),
             // The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
             // what `presence-gate.ts` reads; unset, the deployment's default.

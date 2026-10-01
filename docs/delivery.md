@@ -1,0 +1,184 @@
+# Delivery: will a message reach this device while the app is closed?
+
+The user, 2026-10-01: "on the first run, we should check push notifications
+support or ask to run in background, otherwise messages may not come." An
+XMPP client only hears about a message while it is connected, and a
+connection needs a process. On a phone that process is gone minutes after
+the app leaves the screen; on a desktop it is gone when the window is
+closed; in a browser it is gone with the tab. Push ([docs/push.md](push.md))
+is the way around that -- the server wakes the device -- but it needs a
+push service on the account's server and, outside a browser, a UnifiedPush
+distributor on the device, and neither is a given. So the client now says
+what is the case, once, and offers the fix this platform has.
+
+## The assessment
+
+`ui/src/state/delivery.ts`, `assess()`: pure, from the push controller's
+state (`push.ts`), the account list and the shell's word, to one of four
+paths.
+
+| path | meaning |
+|---|---|
+| `push` | every account's registration with its push service is on: the server wakes this device for each message |
+| `background` | nothing wakes the app, but it keeps running out of sight and so stays connected |
+| `none` | messages arrive only while the app is open |
+| `pending` | a registration is still being made (or there is no account yet); nothing warns about a state a second from changing |
+
+Per platform:
+
+- **Android** (`androidDeliveryEnv`): `push` when a UnifiedPush distributor
+  is installed (`pushStatus().available`, PushServiceImpl.kt) and every
+  account is `on`. Else `background` when the foreground "connected"
+  service is wanted (`backgroundStatus().service`); the answer is *shaky*
+  -- it warns -- while the app is not exempt from battery optimisation
+  (`exempt`), since Doze then still cuts the socket. Else `none`.
+  POST_NOTIFICATIONS is read from the bridge, not from the push state
+  (which says `unsupported` with no distributor, whatever the permission):
+  without it neither a push nor the running app can show anything, and the
+  assessment warns whatever the path.
+- **Desktop** (`desktopDeliveryEnv`): `push` when a distributor is on the
+  session bus (`unifiedpush_status().available`) and every account is on;
+  else `background` when the shell's `hide_on_close` is set; else `none`.
+  The shell shows its own notices, so no permission enters.
+- **Browser** (`browserDeliveryEnv`): `push` when the page has a
+  PushManager in a secure context, the Notification permission is granted,
+  push is on and every account is on; `none` otherwise, with the reason
+  (`unsupported`, `denied`, `off`, `no-service`, `error`).
+
+`pushProblem` names why push is not the path (`no-distributor`,
+`unsupported`, `denied`, `off`, `no-service`, `error`), `failing` the
+accounts it is not on for, `detail` the first failure's words. `warn` is
+what the banner and the Preferences row read: `none`, a shaky
+`background`, or notices not allowed.
+
+## The first run
+
+`Delivery.watchFirstRun()` (wired in `boot.ts`): after the first account
+connects -- never before, so nothing stands in the way of a sign-in --
+and once the registration that connect started has settled (at most ten
+seconds), the step opens once per device (`anotherim.delivery.seen` in
+localStorage) as the sheet `delivery` with `firstRun`.
+
+`ui/src/views/delivery-sheet.ts`, "Will messages reach you?": a card with
+the verdict in one line, then this platform's cards.
+
+| platform, case | what it shows |
+|---|---|
+| Android, no distributor | the explanation; a link to [unifiedpush.org's distributors](https://unifiedpush.org/users/distributors/) (ntfy, Sunup, Conversations' built-in) as the better path; **Allow running in background** -- asks POST_NOTIFICATIONS where missing, turns the "connected" service on, and opens the system's own battery dialog (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; nothing is faked, the answer is read back on resume). With the service on: a switch to turn it off, and "Ask the system again" while not exempt |
+| Android, distributor, server has no push service / registration failed | says which account and why, Retry, and the background offer |
+| Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
+| Android, push on, notifications refused | the permission card alone |
+| Android, shell older than the page | "update it, or install a UnifiedPush app" |
+| Desktop, no distributor | the explanation and the link; **Keep running in the background** (close hides the window) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
+| Desktop, distributor with a problem | as Android's second row, with the two switches |
+| Browser, no PushManager / not https | messages arrive only while the tab is open; the desktop or Android app can do better |
+| Browser, blocked | allow them in the site settings |
+| Browser, not turned on | **Turn on notifications**: the prompt inside the click, then the registration |
+| Browser, server has no push service / failed | says so, Retry |
+
+The one button is **Later** on a first run with something to fix, **Done**
+otherwise; neither changes anything.
+
+## The banner and Preferences
+
+`ui/src/views/delivery-banner.ts`, at the top of the chat list while
+`warn`: "Messages may not arrive while another.im is closed." with
+**Fix…** (the same sheet) and a cross that closes it for the page's life.
+The assessment is recomputed on every start and on every change of the
+push state, the store (accounts), and the shell's background status
+(`__anotherBackgroundChanged` on Android after the exemption dialog), and
+listeners hear only when the answer changed.
+
+Preferences, under Chats: a **Delivery** row with the verdict as its
+subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
+
+## The Android background path
+
+`ConnectedService.kt`, the rules in `Background.kt` (plain JVM, tested in
+`BackgroundTest.kt`), the bridge in MainActivity.kt
+(`backgroundStatus`, `requestBatteryExemption`, `setConnectedService`).
+
+- **Why a foreground service.** The Tauri activity starts the Rust backend
+  in its own process; the page and the XMPP stream live there. Once the
+  activity is out of sight the system reclaims the process within minutes
+  unless something keeps it: a foreground service does, at the price of an
+  ongoing notice ("another.im is connected", channel `connection`,
+  IMPORTANCE_LOW, silent). The live session's notices keep coming through
+  the bridge as before, since the page is still running.
+- **Type `specialUse`** (`FOREGROUND_SERVICE_SPECIAL_USE`, the manifest's
+  `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`: "Keeps the XMPP connection open so
+  messages arrive without a push distributor"). The two types the rules for
+  API 34+ offer first do not fit: `dataSync` is for a bounded transfer and
+  Android 15 stops it after six hours in a day, which a connection held
+  open would hit every day; `remoteMessaging` is for carrying messages
+  between the user's own devices (a phone relaying to a watch), not for
+  receiving them. A persistent stream is neither, which is what
+  `specialUse` is for, and what Conversations declares for the same
+  service. An app store may ask for the justification; the subtype is it.
+- **The exemption.** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the
+  system's dialog. Without it Doze suspends the app's network in
+  maintenance windows and the stream dies between them; with it the socket
+  is left alone. Stores restrict the permission to apps whose core function
+  needs it; a messenger without push is the textbook case.
+- **Starting.** Only from the activity -- the user's tap, and each
+  `onResume` while the choice is on and the service is not up
+  (`Background.startOnResume`) -- which is where Android allows a
+  foreground service to start. `START_STICKY`, but a restart with no intent
+  after the process was killed finds no activity and no backend, so the
+  service stops rather than announce a connection that is not there
+  (`Background.keepAfterRestart`); the next opening of the app starts it
+  again. Nothing starts at boot for the same reason: without the activity
+  there is no backend to keep alive. After a reboot, messages wait until
+  the app is opened once.
+- **Battery.** More than push, less than polling; the sheet says so and
+  puts the distributor first.
+
+## The desktop background path
+
+`src-tauri/src/background.rs`: `background.json` beside `unifiedpush.json`
+in the app's config directory, two settings behind `background_status` and
+`background_set`.
+
+- `hide_on_close`: `WindowEvent::CloseRequested` is taken over and the
+  window hidden; the app goes on connected and announcing through
+  `notify.rs`. The window comes back from a notice's click (`notify::listen`
+  shows it) or from launching the app again, which the single-instance
+  plugin turns into a show of the one window. No tray icon: none was in the
+  shell, and the two ways back cover what a tray's "show" would.
+- `autostart`: an XDG autostart entry, `~/.config/autostart/
+  im.another.desktop.desktop`, `Exec=<this executable> --background`; read
+  back from the file system, so an entry removed by hand reads as off.
+  Linux only -- Windows and macOS report `autostart_available: false` and
+  the sheet says to add it by hand -- and not in a Flatpak, whose home is
+  the sandbox's (the portal's background permission is the way there, not
+  done). An AppImage moved after the entry was written leaves a dead
+  entry; turning the switch off and on rewrites it.
+- `--background`: the window hidden at start, nothing else; unlike
+  `--unifiedpush`, which also leaves after 90 s when no notice is clicked.
+
+## What is tested, and what is not
+
+- `ui/test/delivery.test.ts`: the rule per platform as a table; the
+  controller's first-run gate (shown once after the first connect, waits
+  for the registration, ten-second cap, never on a device that has seen
+  it); the Android flow (notifications, then the service, then the dialog;
+  the status change after it); the desktop settings; the banner (shows,
+  Fix opens the sheet with Done, dismiss hides); the sheet in each
+  platform's main case; the Preferences row.
+- `BackgroundTest.kt`: the status JSON, the resume rule, the exemption
+  rule, the restart rule, the service type's value.
+- `background.rs` tests: the autostart entry (quoting a path with
+  spaces), the settings' JSON.
+- **Not tested on a device.** No phone was at hand: whether the WebView
+  keeps running the page while the activity is backgrounded under the
+  service (wry does not pause it; the live notices depend on that),
+  whether `startForeground` with `specialUse` is accepted on API 34/35
+  hardware, the exemption dialog's round trip, and the system's behaviour
+  over hours. Likewise no desktop session with a distributor met the
+  D-Bus connector, and the autostart entry was not tried through a login.
+
+## Strings
+
+Everything the sheet, the banner and the row say is in the six catalogues
+(`make i18n-check STRICT=1` passes). The Android service's notice is
+English only, as the shell's other notices are (ShellNotifications.kt).
