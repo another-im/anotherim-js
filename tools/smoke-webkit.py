@@ -224,6 +224,29 @@ SCREENS = [
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
+    # The bundled faces (styles/fonts.css; the user, 2026-10-01: "PT Sans
+    # Narrow in header bar, and PT Sans in roster/chat"): each area's
+    # computed family names its face first, and that face is a loaded
+    # FontFace from public/fonts -- not a system font of the same name, and
+    # not the fallback drawn while a file is missing.
+    ('fonts', 1100, 720, [
+        OPEN_PAVEL,
+        ('a chat list row is in PT Sans', f"/^\\W*PT Sans\\W*,/.test(getComputedStyle({LIST}.querySelector('li button.row .name')).fontFamily)"),
+        ("the list header's account name is in PT Sans Narrow", f"/^\\W*PT Sans Narrow\\W*,/.test(getComputedStyle({LIST}.querySelector('header .heading strong')).fontFamily)"),
+        ("the top bar's name is in PT Sans Narrow", f"/^\\W*PT Sans Narrow\\W*,/.test(getComputedStyle({CHAT}.querySelector('header .who .name')).fontFamily)"),
+        ('a message bubble is in PT Sans', f"/^\\W*PT Sans\\W*,/.test(getComputedStyle({ROWS}.at(-1).shadowRoot.querySelector('.bubble')).fontFamily)"),
+        ('the composer is in PT Sans', f"/^\\W*PT Sans\\W*,/.test(getComputedStyle({COMPOSER}.querySelector('textarea')).fontFamily)"),
+        ('both faces are loaded from the bundle', "['PT Sans', 'PT Sans Narrow'].every((fam) => [...document.fonts].some((f) => f.family.replace(/[\"']/g, '') === fam && f.weight === '400' && f.status === 'loaded'))"),
+        # The other subsets load when text in their range is drawn (none is,
+        # in English), so ask for them as a page in lv or uk would.
+        "document.fonts.load('14px \"PT Sans\"', 'õ ā ļ ų Ії Ґґ Єє ы'); document.fonts.load('16px \"PT Sans Narrow\"', 'õ ā ļ ų Ії Ґґ')",
+        ('and ready for Latin, the Baltic letters and Cyrillic', "document.fonts.check('14px \"PT Sans\"', 'Aa õ ā ē ī ķ ļ ņ ą ę ė į ų č š ž Ії Ґґ Єє ы') && document.fonts.check('16px \"PT Sans Narrow\"', 'Aa õ ā ļ ų š Ії Ґґ')"),
+    ]),
+    # The list alone at a phone's width, in the same faces (a screenshot of
+    # it in uk and lt shows every letter of those packs' list drawn).
+    ('fonts phone', 380, 720, [
+        ('the list is in PT Sans, its header in PT Sans Narrow', f"/^\\W*PT Sans\\W*,/.test(getComputedStyle({LIST}.querySelector('li button.row .preview')).fontFamily) && /^\\W*PT Sans Narrow\\W*,/.test(getComputedStyle({LIST}.querySelector('header .heading strong')).fontFamily)"),
+    ]),
     ('room', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),

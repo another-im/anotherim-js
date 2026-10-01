@@ -52,10 +52,12 @@ export class AimSheet extends LitElement {
                 flex: 0 0 auto;
             }
 
+            /* A sheet's title in the bars' narrow face (theme.css --font-narrow). */
             h2 {
                 flex: 1;
                 min-width: 0;
                 margin: 0;
+                font-family: var(--font-narrow);
                 font-size: var(--font-size-large);
                 font-weight: 600;
                 white-space: nowrap;

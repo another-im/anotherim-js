@@ -35,6 +35,16 @@
         <link rel="manifest" href="./manifest.webmanifest" />
         <link rel="icon" href="./favicon.ico" sizes="32x32" />
         <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+        <!--
+            The two faces the first screen draws most (styles/fonts.css):
+            PT Sans for the chat list and the messages, PT Sans Narrow for the
+            bars' names, both regular, Latin. Fetched with the page rather
+            than when the first style asks, so `font-display: block` holds
+            the text for no longer than a frame. The URLs are the ones the
+            @font-face rules name, or the preload is fetched twice.
+        -->
+        <link rel="preload" href="/fonts/pt-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+        <link rel="preload" href="/fonts/pt-sans-narrow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     </head>
     <body>
         <script type="module" src="/src/main.ts"></script>

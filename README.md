@@ -782,3 +782,8 @@ anotherim-web is MPL-2.0 (`LICENSE`). The backend it embeds, libtacky (the
 nested `tacky/`), is GPL-3.0, so a build that links it (the wasm worker, the
 Tauri shells) is distributed under the GPL-3.0 terms as a whole; MPL-2.0 is
 compatible with that.
+
+The bundled typefaces, PT Sans and PT Sans Narrow (`ui/public/fonts/`, Google
+Fonts' subsets as published, unmodified), are © 2010 ParaType Ltd. under the
+SIL Open Font License 1.1 with the Reserved Font Names "PT Sans" and
+"ParaType" (`ui/public/fonts/OFL.txt`).
