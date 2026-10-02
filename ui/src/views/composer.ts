@@ -1160,23 +1160,22 @@ export class AimComposer extends LitElement {
  * The files on a paste. `clipboardData.files` is what a copied file gives;
  * a copied *picture* -- a screenshot, an image from a browser or an editor
  * -- arrives as an item of kind `file` with no entry in `files` on WebKit
- * (the desktop shell's WebKitGTK and Safari), so the items are walked too,
- * and each one that is a file is taken. An unnamed image gets a name from
+ * (the desktop shell's WebKitGTK and Safari), so the items are walked
+ * when `files` has nothing, and each one that is a file is taken. An unnamed image gets a name from
  * its type, so the tray and the upload have one.
  */
 export function pastedFiles(data: DataTransfer): File[] {
-    const out: File[] = [];
-    const seen = new Set<File>();
-    for (const f of data.files ?? []) {
-        out.push(f);
-        seen.add(f);
-    }
-    for (const item of data.items ?? []) {
-        if (item.kind !== 'file') continue;
-        const f = item.getAsFile();
-        if (!f || seen.has(f)) continue;
-        seen.add(f);
-        out.push(f);
+    const out: File[] = [...(data.files ?? [])];
+    // The items only when `files` is empty: Chrome lists a pasted picture in
+    // both, and its getAsFile() hands out a new File each time, so no
+    // identity check can tell the two apart and the picture was attached
+    // twice (the user, 2026-10-02: "on Ctrl+V chrome inserts 2 pictures").
+    if (!out.length) {
+        for (const item of data.items ?? []) {
+            if (item.kind !== 'file') continue;
+            const f = item.getAsFile();
+            if (f) out.push(f);
+        }
     }
     return out.map((f, i) => (f.name ? f : named(f, i)));
 }

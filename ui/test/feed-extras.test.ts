@@ -149,6 +149,11 @@ describe('pastedFiles', () => {
         expect(out[0]!.name).toBe('shot.png');
     });
 
+    it('takes a picture Chrome lists in both once, though getAsFile gives a new File each time', () => {
+        const data = { files: [png('image.png')], items: [{ kind: 'file', getAsFile: () => png('image.png') }] } as unknown as DataTransfer;
+        expect(pastedFiles(data)).toHaveLength(1);
+    });
+
     it('is nothing for text alone', () => {
         const data = { files: [], items: [{ kind: 'string', getAsFile: () => null }] } as unknown as DataTransfer;
         expect(pastedFiles(data)).toHaveLength(0);
