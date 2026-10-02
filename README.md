@@ -33,18 +33,18 @@ Version 0.3.0, alpha: breaking changes may still be made. Licence MPL-2.0
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: `views/` (lit components, 19,851), `state/` (one controller per feature, 10,833), `protocol/` (frames, the transports, the in-page mock backend, 5,313), `push/` (the service worker, 353), boot and i18n (1,019) | 37,369 | 21,570 | not measured |
-| `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the Android call surface's Rust half | 2,045 | 631 | not measured |
-| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files | 1,970 | 587 | not measured |
-| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 988 | 465 | not measured |
-| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles | 3,265 | -- | -- |
-| **total** | | | **45,637** | **23,253** | not measured |
+| `ui/` | TypeScript | the client: `views/` (lit components, 21,189), `state/` (one controller per feature, 11,333), `protocol/` (frames, the transports, the in-page mock backend, 5,415), `push/` (the service worker, 353), boot and i18n (868) | 39,308 | 23,998 | not measured |
+| `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the Android call surface's Rust half | 2,367 | 780 | not measured |
+| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files | 2,049 | 641 | not measured |
+| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 984 | 465 | not measured |
+| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles | 3,657 | -- | -- |
+| **total** | | | **48,365** | **25,884** | not measured |
 
 *code*: lines of code, without blank lines, comments and generated files (the
 wire API generated from libtacky's schema, `ui/src/protocol/generated/api.ts`,
-7,578 lines, is not counted). *tests*: the lines of test code (`ui/test/`,
+7,561 lines, is not counted). *tests*: the lines of test code (`ui/test/`,
 `src-tauri/tests/`, the Rust `#[cfg(test)]` modules, the Kotlin `src/test/`,
-`worker/test/`). Counted on 2026-10-01 at commit `36b7367` by the rules of
+`worker/test/`). Counted on 2026-10-02 at commit `23ac2e8` (0.3.0) by the rules of
 libtacky's `tools/stats.py` (its `file_counts`: the files git tracks; Markdown,
 JSON, CSS, HTML, images and lockfiles are not code, so the seven language
 catalogues are not counted). *coverage*: this repository has no coverage
@@ -111,7 +111,8 @@ README, *Supported features*).
 | Links | **`xmpp:` URIs.** Opening a room or an invitation asks first; one opened before any account exists waits for the first sign-in. | 🔵 MOSTLY |
 | Diagnostics | **Logs.** The log level, a log file in the apps, the log view. | 🔵 MOSTLY |
 | Connection info and XML console | **From the account menu.** Connection info: the transport, endpoint and how it was found, TLS, SASL, SASL2, FAST, Bind 2, stream management and CSI, the server's software and identities, libtacky's checklist of XEPs and RFCs the server supports, HTTP upload and its limit, push, the contact addresses, our caps and the server's features, all copyable. XML console: the account's traffic one tag a line, filter, direction, pause, with bytes and stanzas counted each way. | 🟡 WIP |
-| WebXDC, channels, group calls, stickers | On the `experimental` branch, or (stickers) not started; not in this release. | 🔴 TODO |
+| WebXDC, channels, group calls | On the `experimental` branch; not in this release. | 🔴 TODO |
+| Stickers | **XEP-0449.** Sticker packs and sending stickers: not started (libtacky's XEP-0449 row is TODO too); a received sticker shows as the picture it shares. | 🔴 TODO |
 
 ## Status and tests
 
@@ -121,18 +122,18 @@ plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
 why no row above is DONE.
 
-45,637 lines of code and 23,253 lines of tests (the table under
+48,365 lines of code and 25,884 lines of tests (the table under
 Architecture). Coverage: not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 98 | 1,228 | 2026-10-02, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 100 | 1,255 | 2026-10-02, all passed |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-02, passed |
 | Tauri shell, plain-std modules | `make test-shell` | 10 | 48 | 2026-10-02, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 14 | 60 | not run for this count |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 7 | 56 | 2026-10-02, all passed |
 | wasm worker, under node | `make test-worker` | 5 | 5 suites | not run for this count |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 827 checks | 2026-10-02: 812 passed, 15 failed (the same 15 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button) |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 852 checks | 2026-10-02: 837 passed, 15 failed (the same 15 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it
