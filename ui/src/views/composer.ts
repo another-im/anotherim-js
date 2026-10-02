@@ -531,6 +531,21 @@ export class AimComposer extends LitElement {
         el.setSelectionRange(el.value.length, el.value.length);
     }
 
+    /** Where the caret stands in the box, to put it back later (the chat view, across Alt+Tab). */
+    caretRange(): [number, number] | null {
+        const el = this.area;
+        return el ? [el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length] : null;
+    }
+
+    /** The caret back in the box at `range`, clamped to the text there now. */
+    focusAt(range: [number, number]): void {
+        const el = this.area;
+        if (!el) return;
+        el.focus();
+        const n = el.value.length;
+        el.setSelectionRange(Math.min(range[0], n), Math.min(range[1], n));
+    }
+
     /**
      * The caret is in the box: on a phone, its keyboard is up. Walked down
      * from the document rather than asked of this shadow root, whose

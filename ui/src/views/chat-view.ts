@@ -661,6 +661,39 @@ export class AimChatView extends LitElement {
     /** Whether the composer had the caret at the last press on this page. */
     #caretAtPress = false;
 
+    /**
+     * Where the caret was in the composer when the window last lost the
+     * focus (Alt+Tab, another app's window), or null when it was elsewhere.
+     * WebKitGTK gives the focus back to the page but not into the shadow
+     * tree it came from, so the next key typed after switching back went
+     * nowhere (the user: "after alt tab focus lost from input bar").
+     */
+    #caretAtBlur: [number, number] | null = null;
+
+    #onWindowBlur = () => {
+        this.#caretAtBlur = this.composer?.hasCaret ? this.composer.caretRange() : null;
+    };
+
+    #onWindowFocus = () => {
+        const range = this.#caretAtBlur;
+        this.#caretAtBlur = null;
+        if (!range) return;
+        // After the browser's own focus return, which may already have done it.
+        setTimeout(() => {
+            const composer = this.composer;
+            const ui = this.store?.ui.state;
+            if (!this.isConnected || !composer || composer.disabled || composer.hasCaret) return;
+            if (ui && (ui.sheets.length || ui.menu || ui.dialog)) return;
+            let el = document.activeElement;
+            while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+            // Another field or control took the focus on purpose meanwhile:
+            // leave it. A shadow host with nothing focused inside it (what
+            // WebKitGTK leaves after the window comes back) does not count.
+            if (el instanceof HTMLElement && el.matches('input, textarea, select, button, [contenteditable]:not([contenteditable="false"])')) return;
+            composer.focusAt(range);
+        });
+    };
+
     #onPress = () => {
         this.#caretAtPress = this.composer?.hasCaret ?? false;
     };
@@ -699,6 +732,8 @@ export class AimChatView extends LitElement {
         this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
         window.addEventListener('focus', this.#reading);
         document.addEventListener('visibilitychange', this.#reading);
+        window.addEventListener('blur', this.#onWindowBlur);
+        window.addEventListener('focus', this.#onWindowFocus);
         this.addEventListener('pointerdown', this.#onPress, true);
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
@@ -717,6 +752,8 @@ export class AimChatView extends LitElement {
         this.#offWallpaper = null;
         window.removeEventListener('focus', this.#reading);
         document.removeEventListener('visibilitychange', this.#reading);
+        window.removeEventListener('blur', this.#onWindowBlur);
+        window.removeEventListener('focus', this.#onWindowFocus);
         this.removeEventListener('pointerdown', this.#onPress, true);
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
