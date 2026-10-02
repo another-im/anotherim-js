@@ -150,8 +150,11 @@ class MainActivity : TauriActivity() {
     // In front, the page draws a ringing call itself; away, the native
     // surface does (CallCoordinator.inFront).
     calls.coordinator.inFront = true
-    val online = if (NetworkWatch.watching) "" else hasNetwork().toString()
-    page("window.__anotherResumed && window.__anotherResumed(" + online + ")")
+    // The backend hears it from Kotlin (NetworkWatch.foreground); the page's
+    // hook is the fallback for a process whose network callback could not
+    // be registered, and then carries the network flag too.
+    if (NetworkWatch.watching) NetworkWatch.foreground(true)
+    else page("window.__anotherResumed && window.__anotherResumed(" + hasNetwork() + ")")
     // The background path (ConnectedService.kt): the service the user asked
     // for, if the system took it down, and the page's word on the status --
     // this is also how the exemption dialog's answer reaches it, since the
@@ -164,7 +167,8 @@ class MainActivity : TauriActivity() {
     super.onPause()
     inFront = false
     calls.coordinator.inFront = false
-    page("window.__anotherPaused && window.__anotherPaused()")
+    if (NetworkWatch.watching) NetworkWatch.foreground(false)
+    else page("window.__anotherPaused && window.__anotherPaused()")
   }
 
   /**

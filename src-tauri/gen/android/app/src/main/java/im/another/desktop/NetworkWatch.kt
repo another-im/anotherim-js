@@ -126,4 +126,33 @@ object NetworkWatch {
     }
     sender.schedule(again, RETRY_MS, TimeUnit.MILLISECONDS)
   }
+
+  /**
+   * The activity came to the front or went away, told to the backend the
+   * same way and in the same order as the network: in front, `conn
+   * set_active 1` (XEP-0352: the user is looking) and `conn network_changed`
+   * (a waiting reconnect dials now, a live stream is probed); away, `conn
+   * set_active 0`. Through the page these waited for the next resume --
+   * a paused WebView holds its scripts -- so the server heard "inactive"
+   * only together with "active" again, and kept sending a backgrounded app
+   * every presence and chat state at full rate. Not retried: a backend not
+   * up yet starts active and has no stream to probe.
+   */
+  fun foreground(inFront: Boolean) {
+    val frames = if (inFront) {
+      listOf("set_active" to JSONObject().put("active", 1), "network_changed" to JSONObject())
+    } else {
+      listOf("set_active" to JSONObject().put("active", 0))
+    }
+    sender.execute {
+      for ((method, args) in frames) {
+        val reply = try {
+          NativeCalls.request("conn", method, args.toString())
+        } catch (e: Throwable) {
+          "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
+        }
+        if (reply.contains("\"error\"")) Log.w(TAG, "conn $method $args: $reply")
+      }
+    }
+  }
 }

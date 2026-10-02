@@ -87,8 +87,10 @@ export function dismissTopLayer(store: Store): boolean {
  * whether there is a network (when the shell knows), that the network may
  * have changed -- a reconnect waiting out its backoff dials now, a live
  * stream is probed and replaced if the sleep closed it -- and that the user
- * is looking (XEP-0352); away, that they are not. Whether there is a
- * network the shell now tells the backend itself (NetworkWatch.kt, the
+ * is looking (XEP-0352); away, that they are not. All of this the shell
+ * now tells the backend itself (NetworkWatch.kt), and these hooks run only
+ * where its network callback could not be registered. Whether there is a
+ * network the shell tells the backend itself too (NetworkWatch.kt, the
  * background included, where the page cannot be relied on to run); the
  * page's `__anotherNetwork(online)` and a resume's flag are kept for a shell
  * whose network callback could not be registered: a session told there is
