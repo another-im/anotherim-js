@@ -50,6 +50,8 @@ export function inlineThumb(thumb: string | undefined): string {
 export interface Thumb {
     /** An object URL for the image a row should draw. */
     src: string;
+    /** The image `src` points at: the scaled one, or the original itself. */
+    blob: Blob;
     /** The **original's** size, so a row reserves the right box before paint. */
     width: number;
     height: number;
@@ -157,6 +159,7 @@ export async function thumbnail(blob: Blob, max = THUMB_MAX): Promise<Thumb | nu
     if (!scaled) return null;
     return {
         src: URL.createObjectURL(scaled.blob),
+        blob: scaled.blob,
         width: scaled.naturalWidth,
         height: scaled.naturalHeight,
         original: scaled.original,
@@ -294,6 +297,7 @@ export async function videoPoster(blob: Blob, max = THUMB_MAX): Promise<Thumb | 
     if (!frame) return null;
     return {
         src: URL.createObjectURL(frame.blob),
+        blob: frame.blob,
         width: frame.naturalWidth,
         height: frame.naturalHeight,
         original: false,

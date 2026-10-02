@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { HttpError, httpGet } from '../protocol/http.js';
 import { decryptMedia, isAesgcmUrl, parseAesgcmUrl } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
-import { thumbnail, videoPoster } from '../protocol/thumbs.js';
+import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
 import { trace } from '../trace.js';
 
 /** The two settings taco keeps for this, under the names taco keeps them. */
@@ -38,6 +38,20 @@ const CACHE = 'anotherim-attachments';
  * goes the same way when the policy is read with the switch off.
  */
 const PLAIN_CACHE = 'anotherim-attachments-plain';
+
+/** How many bytes of thumbnails `Attachments` holds in memory across chats. */
+const KEPT_BYTES = 32 * 1024 * 1024;
+
+/** How long a row waits for the store's kept thumbnail before going on without it. */
+const KEPT_WAIT_MS = 1500;
+
+/** A thumbnail held in memory: the image, the original's size and its byte count. */
+interface KeptThumb {
+    blob: Blob;
+    width: number;
+    height: number;
+    size: number;
+}
 
 /** Only these are fetched, as `is_remote_attachment_url` has it. */
 function fetchable(url: string): boolean {
@@ -160,6 +174,21 @@ export class Attachments {
      * about where bytes are, so it outlives `release`.
      */
     #paths = new Map<string, string>();
+    /**
+     * The thumbnails drawn for images, as blobs (not object URLs), by the
+     * url the message quotes, least recently drawn first: what lets a chat
+     * opened again draw its pictures without reading, decrypting or
+     * decoding a single original. They outlive `release` -- they are small
+     * and few, at most KEPT_BYTES -- and each is kept in the account's
+     * store too (`file thumbnail_set`), so the next run has them from the
+     * first frame. Not in the browser's cache: a scaled private photograph
+     * is still the photograph, and the store is where the client keeps
+     * what it must keep, encrypted at rest when the store is.
+     */
+    #kept = new Map<string, KeptThumb>();
+    #keptBytes = 0;
+    /** Urls the store had no thumbnail for, asked once per chat visit. */
+    #notKept = new Set<string>();
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
         this.#api = api;
@@ -272,6 +301,13 @@ export class Attachments {
             trace('media', 'want: failed, waiting for a retry', { url: loggable(url) });
             return;
         }
+        // An image drawn before this run is drawn from the thumbnail held
+        // in memory: no read, no decryption, no decode, and no request
+        // whatever the policy would say. Only a row's own ask: a tap is the
+        // reader asking for the picture. (One kept in the store from an
+        // earlier run is asked for where the fetch or the refusal would
+        // otherwise begin, `#fetch` and `#refuse`.)
+        if (opts.auto && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
@@ -286,26 +322,129 @@ export class Attachments {
                         const now = this.#state.get(url);
                         if (now && now.state !== 'idle') return;
                         if (yes) this.#start(url, opts);
-                        else this.#refuse(url, opts.from ?? '');
+                        else this.#refuse(url, opts);
                     });
                 return;
             }
             if (!ok) {
-                this.#refuse(url, opts.from ?? '');
+                this.#refuse(url, opts);
                 return;
             }
         }
         this.#start(url, opts);
     }
 
-    #refuse(url: string, from: string): void {
+    #refuse(url: string, opts: { auto?: boolean; from?: string; mime?: string }): void {
         trace('media', 'want: autofetch refused', {
             url: loggable(url),
-            from,
+            from: opts.from ?? '',
             policy: this.#autofetch,
             foreign: this.#foreign,
         });
         this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+        // The policy is about requests, and bytes already in the cache (the
+        // reader loaded it by hand before, in another visit to this chat)
+        // need none: they are drawn as if the reader had tapped again.
+        void (async () => {
+            if (opts.mime?.startsWith('image/') && (await this.#askKept(url))) return;
+            if (!(await this.#isCached(url)) || this.#state.get(url)?.state !== 'idle') return;
+            trace('media', 'want: refused, but the bytes are in the cache', { url: loggable(url) });
+            this.#start(url, { ...opts, auto: false });
+        })();
+    }
+
+    /** Whether the bytes behind `url` are in the browser's cache, either one. */
+    async #isCached(url: string): Promise<boolean> {
+        if (typeof caches === 'undefined') return false;
+        const httpUrl = parseAesgcmUrl(url)?.url ?? url;
+        try {
+            if (await (await caches.open(CACHE)).match(httpUrl)) return true;
+            return this.#keepDecrypted && !!(await (await caches.open(PLAIN_CACHE)).match(httpUrl));
+        } catch {
+            return false;
+        }
+    }
+
+    // -- kept thumbnails -----------------------------------------------
+
+    /** Draw `url` from a thumbnail held in memory; whether there was one. */
+    #drawKept(url: string): boolean {
+        const k = this.#kept.get(url);
+        if (!k) return false;
+        // Most recently drawn last, so the cap drops the others first.
+        this.#kept.delete(url);
+        this.#kept.set(url, k);
+        trace('media', 'want: drawn from its kept thumbnail', { url: loggable(url) });
+        this.#set(url, {
+            state: 'done',
+            loaded: k.size,
+            total: k.size,
+            src: URL.createObjectURL(k.blob),
+            width: k.width,
+            height: k.height,
+            poster: '',
+            error: '',
+        });
+        return true;
+    }
+
+    /**
+     * Ask the store for a kept thumbnail of `url`, and draw it; whether
+     * there was one. Asked once per url per chat visit (`#notKept`).
+     */
+    async #askKept(url: string): Promise<boolean> {
+        if (this.#notKept.has(url) || !this.#account()) return false;
+        let got: Awaited<ReturnType<TackyApi['fileThumbnail']>> = null;
+        try {
+            // A store that does not answer in time is a store without one:
+            // the row goes on as before rather than waiting on it.
+            got = await Promise.race([
+                this.#api.fileThumbnail(this.#account(), url),
+                new Promise<null>((resolve) => setTimeout(() => resolve(null), KEPT_WAIT_MS)),
+            ]);
+        } catch (err) {
+            trace('media', 'want: no kept thumbnail (the store did not answer)', { url: loggable(url), error: err });
+            return false;
+        }
+        if (!got || !got.mime.startsWith('image/')) {
+            this.#notKept.add(url);
+            return false;
+        }
+        this.#remember(url, new Blob([got.bytes], { type: got.mime }), got.width, got.height, 0);
+        // Drawn unless something else has drawn it meanwhile or failed it.
+        const now = this.#state.get(url)?.state;
+        if (now === 'done' || now === 'failed') return true;
+        return this.#drawKept(url);
+    }
+
+    /** Hold a thumbnail in memory, dropping the least recently drawn past the cap. */
+    #remember(url: string, blob: Blob, width: number, height: number, size: number): void {
+        const old = this.#kept.get(url);
+        if (old) this.#keptBytes -= old.blob.size;
+        this.#kept.delete(url);
+        if (blob.size > KEPT_BYTES) return;
+        this.#kept.set(url, { blob, width, height, size: size || old?.size || 0 });
+        this.#keptBytes += blob.size;
+        for (const [k, v] of this.#kept) {
+            if (this.#keptBytes <= KEPT_BYTES) break;
+            this.#kept.delete(k);
+            this.#keptBytes -= v.blob.size;
+        }
+    }
+
+    /** A thumbnail just drawn from the original: held, and kept in the account's store. */
+    #keepThumb(url: string, thumb: Thumb, size: number): void {
+        if (thumb.original || !(thumb.blob instanceof Blob)) return;
+        this.#remember(url, thumb.blob, thumb.width, thumb.height, size);
+        this.#notKept.delete(url);
+        const acc = this.#account();
+        if (!acc) return;
+        void thumb.blob
+            .arrayBuffer()
+            .then((buf) =>
+                this.#api.fileKeepThumbnail(acc, url, new Uint8Array(buf), thumb.blob.type || 'image/png', thumb.width, thumb.height),
+            )
+            .catch((err: unknown) => trace('media', 'keep thumbnail: failed', { url: loggable(url), error: err }));
     }
 
     #start(url: string, opts: { auto?: boolean; from?: string; mime?: string }): void {
@@ -471,6 +610,14 @@ export class Attachments {
         if (t?.src) URL.revokeObjectURL(t.src);
         this.#state.delete(url);
         this.#local.delete(url);
+        const k = this.#kept.get(url);
+        if (k) {
+            this.#kept.delete(url);
+            this.#keptBytes -= k.blob.size;
+        }
+        this.#notKept.add(url);
+        const acc = this.#account();
+        if (acc) this.#api.fileUncache(acc, url);
         const httpUrl = parseAesgcmUrl(url)?.url ?? url;
         if (typeof caches === 'undefined') return;
         try {
@@ -499,6 +646,8 @@ export class Attachments {
         }
         for (const src of this.#opened.splice(0)) URL.revokeObjectURL(src);
         this.#local.clear();
+        // Asked again on the next visit: a thumbnail may have been kept since.
+        this.#notKept.clear();
     }
 
     // -- the fetch -----------------------------------------------------
@@ -514,6 +663,9 @@ export class Attachments {
                 this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) }),
             );
         }
+        // A picture drawn in an earlier run has its thumbnail in the store:
+        // the row is drawn from it, and the original waits for the viewer.
+        if (auto && mime.startsWith('image/') && (await this.#askKept(url))) return;
         const secret = parseAesgcmUrl(url);
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.
@@ -567,26 +719,7 @@ export class Attachments {
                 trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
                 await this.#keep(httpUrl, plain);
             }
-            const blob = new Blob([plain], { type: safeBlobType(mime) });
-            /*
-             * A row holds the scaled copy, not the picture. CSS scales after
-             * the decode, so `max-width: 320px` on a twelve-megapixel image
-             * costs the full bitmap -- fifty of those is a tab the browser
-             * kills. The original is still one re-derivation away: its bytes
-             * are in the cache, and nothing here needed a second request.
-             */
-            const thumb = mime.startsWith('image/') ? await thumbnail(blob) : null;
-            const poster = mime.startsWith('video/') ? await videoPoster(blob) : null;
-            this.#set(url, {
-                state: 'done',
-                loaded: plain.byteLength,
-                total: plain.byteLength,
-                src: thumb?.src ?? URL.createObjectURL(blob),
-                width: thumb?.width ?? poster?.width ?? 0,
-                height: thumb?.height ?? poster?.height ?? 0,
-                poster: poster?.src ?? '',
-                error: '',
-            });
+            await this.#finish(url, new Blob([plain], { type: safeBlobType(mime) }), mime);
             trace('media', 'fetch: done', { url: httpUrl });
         } catch (err) {
             // A cancel and a cap are the same neutral end as a policy refusal:
@@ -724,11 +857,21 @@ export class Attachments {
         }
     }
 
-    /** Bytes in hand: the row's scaled copy (or poster) made, and the transfer `done`. */
+    /**
+     * Bytes in hand: the row's scaled copy (or poster) made, and the
+     * transfer `done`.
+     *
+     * A row holds the scaled copy, not the picture. CSS scales after the
+     * decode, so `max-width: 320px` on a twelve-megapixel image costs the
+     * full bitmap -- fifty of those is a tab the browser kills. The original
+     * is still one re-derivation away (`full`), and the scaled copy is kept
+     * (`#keepThumb`), so the next visit does not decode it again.
+     */
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
         const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
+        if (thumb) this.#keepThumb(url, thumb, typed.size);
         this.#set(url, {
             state: 'done',
             loaded: typed.size,

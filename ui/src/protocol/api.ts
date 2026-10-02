@@ -670,6 +670,27 @@ export class TackyApi {
     }
 
     /**
+     * The thumbnail this client drew for an attachment and kept in the
+     * account's store (`file thumbnail_get`), or `null` when none is kept.
+     * `width` and `height` are the original's, as they were kept.
+     */
+    async fileThumbnail(acc: string, url: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; width: number; height: number } | null> {
+        const r = await this.wire.file.thumbnail_get<{ data?: string; mime?: string; width?: number; height?: number }>({ acc, url });
+        if (!r?.data) return null;
+        return { bytes: fromBase64(r.data), mime: r.mime ?? '', width: Number(r.width) || 0, height: Number(r.height) || 0 };
+    }
+
+    /** Drop what the backend keeps for an attachment, its kept thumbnail included (`file uncache`). */
+    fileUncache(acc: string, url: string): void {
+        this.wire.file.uncache({ acc, url });
+    }
+
+    /** Keep a thumbnail drawn for an attachment in the account's store (`file thumbnail_set`). */
+    fileKeepThumbnail(acc: string, url: string, bytes: Uint8Array, mime: string, width: number, height: number): void {
+        this.wire.file.thumbnail_set({ acc, url, data: toBase64(bytes), mime, width, height });
+    }
+
+    /**
      * Whether a file the backend was handed by path is still there
      * (`file describe -path`, its `downloaded`): what a failed upload is
      * retried from.

@@ -377,6 +377,18 @@ export type FileDescribeReply = {
     verified?: boolean;
 };
 
+/** A thumbnail kept with `file thumbnail_set`. */
+export type FileThumbnail = {
+    /** The image's bytes; empty when none is kept. */
+    data?: Base64;
+    /** The original's height in pixels, as the host gave it; 0 when not given. */
+    height?: number;
+    /** The image's type; empty when none is kept. */
+    mime?: string;
+    /** The original's width in pixels, as the host gave it; 0 when not given. */
+    width?: number;
+};
+
 /** One field of a data form. Other fields may arrive, as strings. */
 export type FormField = {
     desc?: string;
@@ -603,6 +615,14 @@ export type MessageContent = {
 export type MessageOwnReadReply = {
     timestamp?: TimestampUs;
     unread?: number;
+};
+
+/** What message thread_id answers: the thread a message opens and the thread it sits in. */
+export type MessageThreadAnchor = {
+    /** The XEP-0201 thread the message is itself in, or "". */
+    parent: string;
+    /** The id a reply in a thread opened from this message carries (a room's stanza-id, else the origin-id, else our own id), or "" while the message has none and so cannot anchor a thread. */
+    thread: string;
 };
 
 /** How much of a room's history to ask for on joining (XEP-0045 §7.2.13); every field is optional, and the room applies all that are given. */
@@ -2082,6 +2102,32 @@ export type FileSlotArgs = {
     personal: boolean | 0 | 1;
     /** A size in bytes. */
     size: number;
+};
+
+export type FileThumbnailGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The source's path. */
+    path?: string;
+    /** The source's URL, exactly as the message carries it. */
+    url?: string;
+};
+
+export type FileThumbnailSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The thumbnail's bytes. */
+    data: Base64;
+    /** The original's height in pixels. */
+    height?: number;
+    /** The thumbnail's image type; image/webp when absent. */
+    mime?: string;
+    /** The source's path. */
+    path?: string;
+    /** The source's URL, exactly as the message carries it. */
+    url?: string;
+    /** The original's width in pixels. */
+    width?: number;
 };
 
 export type FileTransferDoneArgs = {
@@ -5627,6 +5673,16 @@ export class FileWire {
         return this.#backend.request<T>('file', 'slot', args);
     }
 
+    /** The thumbnail a host kept for a source with `thumbnail_set`, from the account's store; `data` is empty when none is kept. Reading one marks it used, so the cap drops it last. */
+    thumbnail_get<T = FileThumbnail>(args: FileThumbnailGetArgs): Promise<T> {
+        return this.#backend.request<T>('file', 'thumbnail_get', args);
+    }
+
+    /** Keep a thumbnail the host drew from a source, so that rendering the chat again (this run or the next) needs neither the original's decode nor its download. Kept in the account's store, encrypted at rest with it, at most 256 KiB each and 64 MiB per account, the least recently used dropped first; `uncache` drops it with the file. Replaces one kept before. */
+    thumbnail_set(args: FileThumbnailSetArgs): void {
+        this.#backend.notify('file', 'thumbnail_set', args);
+    }
+
     /** The host finished a `file <Transfer>` (the host transfer backend). Tcl: the transfer object's `done` method (the taco drops the `transfer_`). No -acc: the taco routes it to its transfer object (`_routeToClient`). */
     transfer_done(args: FileTransferDoneArgs = {}): void {
         this.#backend.notify('file', 'transfer_done', args);
@@ -5637,7 +5693,7 @@ export class FileWire {
         this.#backend.notify('file', 'transfer_progress', args);
     }
 
-    /** Drop a downloaded source and everything cached for it. */
+    /** Drop a downloaded source and everything cached for it, its kept thumbnail included. */
     uncache(args: FileUncacheArgs): void {
         this.#backend.notify('file', 'uncache', args);
     }
@@ -5971,8 +6027,8 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send_file', args);
     }
 
-    /** The thread a client opens from a message: {thread parent}. */
-    thread_id<T = string>(args: MessageThreadIdArgs): Promise<T> {
+    /** The thread a client opens from a message: the id that names it and the thread the message is itself in. */
+    thread_id<T = MessageThreadAnchor>(args: MessageThreadIdArgs): Promise<T> {
         return this.#backend.request<T>('message', 'thread_id', args);
     }
 
@@ -7434,6 +7490,14 @@ export class FileTell {
         this.#backend.notify('file', 'slot', args);
     }
 
+    thumbnail_get(args: FileThumbnailGetArgs): void {
+        this.#backend.notify('file', 'thumbnail_get', args);
+    }
+
+    thumbnail_set(args: FileThumbnailSetArgs): void {
+        this.#backend.notify('file', 'thumbnail_set', args);
+    }
+
     transfer_done(args: FileTransferDoneArgs = {}): void {
         this.#backend.notify('file', 'transfer_done', args);
     }
@@ -8704,6 +8768,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.read': 'request',
     'file.request_direct': 'request',
     'file.slot': 'request',
+    'file.thumbnail_get': 'request',
+    'file.thumbnail_set': 'notify',
     'file.transfer_done': 'notify',
     'file.transfer_progress': 'notify',
     'file.uncache': 'notify',
