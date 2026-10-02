@@ -16,11 +16,14 @@ describe('voice notes: what counts as one', () => {
         expect(isVoiceNote({ mime: 'application/pdf', type: 'file', kind: '', duration: 3000 })).toBe(false);
     });
 
-    it('records in the first container the engine supports, Ogg Opus first', () => {
-        expect(pickType(() => true)).toBe('audio/ogg;codecs=opus');
+    it('records in the first container the engine supports, MP4 AAC first, then Ogg Opus', () => {
+        // What Conversations, Dino and Monal all play.
+        expect(pickType(() => true)).toBe('audio/mp4;codecs=mp4a.40.2');
+        // Firefox.
+        expect(pickType((t) => !t.startsWith('audio/mp4'))).toBe('audio/ogg;codecs=opus');
+        // Chromium without an AAC encoder: Opus in MP4 before WebM.
+        expect(pickType((t) => t === 'audio/mp4;codecs=opus' || t.startsWith('audio/webm'))).toBe('audio/mp4;codecs=opus');
         expect(pickType((t) => t.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
-        // WKWebView and Safari record MP4 only.
-        expect(pickType((t) => t.startsWith('audio/mp4'))).toBe('audio/mp4;codecs=mp4a.40.2');
         expect(pickType(() => false)).toBe('');
     });
 

@@ -361,6 +361,9 @@ export interface Attachment {
     kind?: string;
     /** A note's length, in milliseconds. */
     duration?: number;
+    /** The original's size in pixels (XEP-0446), where the sender gave it: a video note's square. */
+    width?: number;
+    height?: number;
     /**
      * What `message media` adds to a row's attachments (MEDIA.md §4, `file
      * describe`): the file's hash, where the backend has a plaintext copy on

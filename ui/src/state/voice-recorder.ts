@@ -1,31 +1,84 @@
 /**
- * Recording a voice note in the page: `VoiceRecorder.cpp`'s job, with the
- * browser's MediaRecorder where the Qt client has the backend's recorder.
+ * Recording a voice note or a video note (a "circle") in the page:
+ * `VoiceRecorder.cpp`'s job, with the browser's MediaRecorder where the Qt
+ * client has the backend's recorder.
  *
- * The container is whatever the engine records best, in this order: Ogg Opus
- * (Firefox), WebM Opus (Chromium, WebKitGTK), MP4 AAC (WKWebView on macOS,
- * Safari). The note goes out as a file with its type, as any client does;
- * which of them a reader can play is their engine's business, and every
- * engine plays at least the one it records.
+ * The microphone and the camera are opened the way a call opens them: the
+ * devices picked for calls (`call-devices.ts`, where the page owns the media)
+ * go into `getUserMedia` as an ideal, so an unplugged one falls back to the
+ * default, and a refusal is worded by `mediaErrorText` as a call's is. On
+ * Android the WebView's permission request is the shell's to answer: wry's
+ * chrome client asks for RECORD_AUDIO (and CAMERA) at run time, and the
+ * manifest declares both.
+ *
+ * The container is chosen at run time from what this engine records, in the
+ * order the other clients play best -- Conversations, Dino, Monal and Siskin
+ * all play an MP4 (m4a) with AAC, and Monal plays no Ogg or WebM at all:
+ *
+ * - a voice note: MP4 AAC, Ogg Opus (Firefox), Opus in MP4, WebM Opus
+ *   (Chromium without an AAC encoder, WebKitGTK);
+ * - a video note: MP4 H.264 + AAC, then WebM VP9/VP8 + Opus.
+ *
+ * A video note is square, 384 pixels a side, whatever shape the camera
+ * gives: the camera's picture is cropped to its middle square on a canvas
+ * and the canvas is what is recorded (where an engine cannot capture a
+ * canvas, the camera's own picture is, and the round player crops it). It
+ * stops at a minute, as Telegram's do.
  *
  * "Offered" is not "records": WebKitGTK says yes to Ogg Opus from
  * isTypeSupported and then throws NotSupportedError from start() (its
  * recorder writes WebM and MP4 only), and says yes to everything when
  * GStreamer lacks the transcodebin it records through. So each offered type
- * is tried in turn until one starts, and when none does the reason is the
- * system's, in words.
+ * is tried in turn, in the order above, until one starts, and when none does
+ * the reason is the system's, in words.
  *
  * The level (0..1) is the RMS of the microphone signal, for the ring around
  * the button -- `media <RecordLevel>`'s role in the Qt client.
  */
 import { t } from '../i18n/index.js';
+import { mediaErrorText } from './media-errors.js';
+
+export type NoteKind = 'voice' | 'video';
 
 export interface Recording {
     blob: Blob;
     durationMs: number;
+    /** A video note's size in pixels when it was squared here; absent otherwise. */
+    width?: number;
+    height?: number;
 }
 
-const TYPES = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm'];
+/** The devices to ask for; `""` for the system's default. */
+export interface NoteDevices {
+    capture: string;
+    camera: string;
+}
+
+export const AUDIO_TYPES = [
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/ogg;codecs=opus',
+    'audio/mp4;codecs=opus',
+    'audio/webm;codecs=opus',
+    'audio/mp4',
+    'audio/webm',
+];
+
+export const VIDEO_TYPES = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+];
+
+/** A video note's side in pixels, and its longest run. */
+export const VIDEO_NOTE_SIZE = 384;
+export const VIDEO_NOTE_MAX_MS = 60_000;
+
+/** Under this a press is a tap on the button, not a note. */
+export const MIN_NOTE_MS = 500;
 
 /** Where recording can happen at all: a secure context with both APIs. */
 export function canRecord(): boolean {
@@ -37,51 +90,156 @@ export function canRecord(): boolean {
     );
 }
 
-export function pickType(isSupported: (t: string) => boolean = (t) => MediaRecorder.isTypeSupported(t)): string {
-    return TYPES.find((t) => isSupported(t)) ?? '';
+/** Whether a video note can be recorded: a recorder that takes some video container. */
+export function canRecordVideo(): boolean {
+    if (!canRecord()) return false;
+    try {
+        return pickVideoType() !== '';
+    } catch {
+        return false;
+    }
 }
 
-/** Every type the engine offers, in the order they are tried. */
-export function offeredTypes(isSupported: (t: string) => boolean = (t) => MediaRecorder.isTypeSupported(t)): string[] {
-    return TYPES.filter((t) => isSupported(t));
+function supported(t: string): boolean {
+    return (
+        typeof MediaRecorder !== 'undefined' &&
+        typeof MediaRecorder.isTypeSupported === 'function' &&
+        MediaRecorder.isTypeSupported(t)
+    );
+}
+
+/** The voice note's container: the first of `AUDIO_TYPES` this engine records. */
+export function pickType(isSupported: (t: string) => boolean = supported): string {
+    return AUDIO_TYPES.find((t) => isSupported(t)) ?? '';
+}
+
+/** The video note's container: the first of `VIDEO_TYPES` this engine records. */
+export function pickVideoType(isSupported: (t: string) => boolean = supported): string {
+    return VIDEO_TYPES.find((t) => isSupported(t)) ?? '';
+}
+
+/** The file name extension for a recorded blob's type. */
+export function noteExtension(type: string): string {
+    const t = type.toLowerCase();
+    if (t.startsWith('video/')) return /mp4|quicktime/.test(t) ? 'mp4' : 'webm';
+    if (/ogg/.test(t)) return 'ogg';
+    if (/mp4|aac|m4a/.test(t)) return 'm4a';
+    return 'webm';
+}
+
+/** What `getUserMedia` is asked for: the call's devices, as ideals. */
+export function noteConstraints(kind: NoteKind, devices: NoteDevices = { capture: '', camera: '' }): MediaStreamConstraints {
+    const audio: MediaTrackConstraints | boolean = devices.capture ? { deviceId: devices.capture } : true;
+    if (kind === 'voice') return { audio, video: false };
+    const video: MediaTrackConstraints = {
+        facingMode: 'user',
+        width: { ideal: 640 },
+        height: { ideal: 640 },
+        aspectRatio: { ideal: 1 },
+        ...(devices.camera ? { deviceId: devices.camera } : {}),
+    };
+    return { audio, video };
+}
+
+/** The middle square of a w x h picture, as `drawImage`'s source rectangle. */
+export function centreSquare(w: number, h: number): { sx: number; sy: number; side: number } {
+    const side = Math.max(0, Math.min(w, h));
+    return { sx: Math.max(0, (w - side) / 2), sy: Math.max(0, (h - side) / 2), side };
+}
+
+/**
+ * Why the recorder itself would not start, the microphone already open.
+ * WebKitGTK says yes to `isTypeSupported` and then refuses to record when
+ * GStreamer has no encoding pipeline for it (gst-plugins-bad's
+ * `transcodebin`): that is this system's limit, not a device's.
+ */
+export function recorderErrorText(err: unknown, video: boolean): string {
+    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+    if (name === 'NotSupportedError') {
+        return video ? t('This system cannot record video messages.') : t('This system cannot record voice messages.');
+    }
+    return mediaErrorText(err, video);
+}
+
+/** Every voice note type the engine offers, in the order they are tried. */
+export function offeredTypes(isSupported: (t: string) => boolean = supported): string[] {
+    return AUDIO_TYPES.filter((t) => isSupported(t));
+}
+
+/** Every video note type the engine offers, in the order they are tried. */
+export function offeredVideoTypes(isSupported: (t: string) => boolean = supported): string[] {
+    return VIDEO_TYPES.filter((t) => isSupported(t));
+}
+
+export interface RecorderOptions {
+    kind?: NoteKind;
+    devices?: NoteDevices;
+    /** Stop by itself after this long; 0 for no limit. A video note's default is a minute. */
+    maxMs?: number;
 }
 
 export class VoiceRecorder {
+    readonly kind: NoteKind;
+    readonly maxMs: number;
+    #devices: NoteDevices;
     #recorder: MediaRecorder | null = null;
     #stream: MediaStream | null = null;
+    #recorded: MediaStream | null = null;
     #chunks: Blob[] = [];
     #started = 0;
     #audio: AudioContext | null = null;
     #levelTimer: ReturnType<typeof setInterval> | undefined;
+    #drawTimer: ReturnType<typeof setInterval> | undefined;
+    #limitTimer: ReturnType<typeof setTimeout> | undefined;
+    #camera: HTMLVideoElement | null = null;
+    #square = false;
     #stopped: ((r: Recording | null) => void) | null = null;
 
     /** Level updates while recording, 0..1, about fifteen a second. */
     onLevel: (level: number) => void = () => {};
 
+    /** The limit was reached; the owner decides what becomes of the note (the composer sends it). */
+    onLimit: () => void = () => {};
+
+    constructor(opts: RecorderOptions = {}) {
+        this.kind = opts.kind ?? 'voice';
+        this.maxMs = opts.maxMs ?? (this.kind === 'video' ? VIDEO_NOTE_MAX_MS : 0);
+        this.#devices = opts.devices ?? { capture: '', camera: '' };
+    }
+
     get recording(): boolean {
         return this.#recorder !== null;
     }
 
-    /** Ask for the microphone and start; rejects with a readable reason. */
+    /** The camera's picture while a video note records, for the round preview. */
+    get preview(): MediaStream | null {
+        return this.kind === 'video' ? this.#stream : null;
+    }
+
+    /** Ask for the microphone (and the camera) and start; rejects with a readable reason. */
     async start(): Promise<void> {
         if (this.#recorder) return;
+        const video = this.kind === 'video';
         try {
-            this.#stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+            if (!md?.getUserMedia) throw Object.assign(new Error('no mediaDevices'), { name: 'NoMediaDevices' });
+            this.#stream = await md.getUserMedia(noteConstraints(this.kind, this.#devices));
         } catch (err) {
-            throw new Error(
-                err instanceof DOMException && err.name === 'NotAllowedError'
-                    ? t('Microphone access is off for another.im.')
-                    : t('No microphone could be opened.'),
-            );
+            throw new Error(mediaErrorText(err, video));
         }
-        const offered = offeredTypes();
+        this.#recorded = video ? this.#squared(this.#stream) : this.#stream;
+        const offered = video ? offeredVideoTypes() : offeredTypes();
         // None offered at all: the engine's own default, as it chooses.
         const tries: Array<string | undefined> = offered.length ? offered : [undefined];
         this.#chunks = [];
+        let refused: unknown = null;
         for (const type of tries) {
-            let rec: MediaRecorder | null = null;
+            const opts: MediaRecorderOptions = { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: video ? 64_000 : 48_000 };
+            // 500 kbit/s of 384x384 and 64 of sound: a full minute is about 4 MB,
+            // under the 5 MiB autofetch cap, so a circle plays where it is seen.
+            if (video) opts.videoBitsPerSecond = 500_000;
             try {
-                rec = new MediaRecorder(this.#stream, type ? { mimeType: type } : undefined);
+                const rec = new MediaRecorder(this.#recorded, opts);
                 rec.addEventListener('dataavailable', (e) => {
                     if (e.data.size) this.#chunks.push(e.data);
                 });
@@ -89,18 +247,20 @@ export class VoiceRecorder {
                 this.#recorder = rec;
                 rec.start(250);
                 break;
-            } catch {
+            } catch (err) {
                 // Offered and refused: the next one.
+                refused = err;
                 this.#recorder = null;
                 this.#chunks = [];
             }
         }
         if (!this.#recorder) {
             this.#teardown();
-            throw new Error(t('This system cannot record voice messages.'));
+            throw new Error(recorderErrorText(refused, video));
         }
         this.#started = performance.now();
         this.#meter(this.#stream);
+        if (this.maxMs > 0) this.#limitTimer = setTimeout(() => this.onLimit(), this.maxMs);
     }
 
     /** Stop and hand back the note; null when it was too short to be one. */
@@ -124,14 +284,61 @@ export class VoiceRecorder {
     }
 
     #finish() {
-        const durationMs = Math.round(performance.now() - this.#started);
-        const type = this.#recorder?.mimeType || this.#chunks[0]?.type || 'audio/webm';
+        const elapsed = Math.round(performance.now() - this.#started);
+        const durationMs = this.maxMs > 0 ? Math.min(elapsed, this.maxMs) : elapsed;
+        const video = this.kind === 'video';
+        const type = this.#recorder?.mimeType || this.#chunks[0]?.type || (video ? 'video/webm' : 'audio/webm');
         const blob = new Blob(this.#chunks, { type: type.split(';')[0] });
+        const square = this.#square;
         this.#teardown();
         const done = this.#stopped;
         this.#stopped = null;
-        // Under half a second is a tap on the button, not a note.
-        done?.(durationMs >= 500 && blob.size ? { blob, durationMs } : null);
+        if (!(durationMs >= MIN_NOTE_MS && blob.size)) {
+            done?.(null);
+            return;
+        }
+        done?.(square ? { blob, durationMs, width: VIDEO_NOTE_SIZE, height: VIDEO_NOTE_SIZE } : { blob, durationMs });
+    }
+
+    /**
+     * The camera's picture cropped to its middle square on a canvas, with
+     * the microphone's track beside it; the camera's own stream where the
+     * engine cannot capture a canvas.
+     */
+    #squared(stream: MediaStream): MediaStream {
+        if (typeof document === 'undefined' || typeof MediaStream === 'undefined') return stream;
+        const canvas = document.createElement('canvas');
+        if (typeof (canvas as { captureStream?: unknown }).captureStream !== 'function') return stream;
+        let ctx: CanvasRenderingContext2D | null = null;
+        try {
+            ctx = canvas.getContext('2d');
+        } catch {
+            return stream;
+        }
+        if (!ctx) return stream;
+        canvas.width = VIDEO_NOTE_SIZE;
+        canvas.height = VIDEO_NOTE_SIZE;
+        const cam = document.createElement('video');
+        cam.muted = true;
+        cam.playsInline = true;
+        try {
+            cam.srcObject = stream;
+        } catch {
+            return stream;
+        }
+        void cam.play()?.catch(() => undefined);
+        this.#camera = cam;
+        const draw = ctx;
+        this.#drawTimer = setInterval(() => {
+            const w = cam.videoWidth;
+            const h = cam.videoHeight;
+            if (!w || !h) return;
+            const { sx, sy, side } = centreSquare(w, h);
+            draw.drawImage(cam, sx, sy, side, side, 0, 0, VIDEO_NOTE_SIZE, VIDEO_NOTE_SIZE);
+        }, 1000 / 30);
+        const drawn = canvas.captureStream(30);
+        this.#square = true;
+        return new MediaStream([...drawn.getVideoTracks(), ...stream.getAudioTracks()]);
     }
 
     #meter(stream: MediaStream) {
@@ -156,11 +363,31 @@ export class VoiceRecorder {
 
     #teardown() {
         clearInterval(this.#levelTimer);
+        clearInterval(this.#drawTimer);
+        clearTimeout(this.#limitTimer);
         void this.#audio?.close().catch(() => {});
         this.#audio = null;
-        for (const t of this.#stream?.getTracks() ?? []) t.stop();
+        if (this.#camera) {
+            this.#camera.pause?.();
+            try {
+                this.#camera.srcObject = null;
+            } catch {
+                // Dropped with the element.
+            }
+            this.#camera = null;
+        }
+        const seen = new Set<MediaStreamTrack>();
+        for (const s of [this.#recorded, this.#stream]) {
+            for (const t of s?.getTracks?.() ?? []) {
+                if (seen.has(t)) continue;
+                seen.add(t);
+                t.stop();
+            }
+        }
         this.#stream = null;
+        this.#recorded = null;
         this.#recorder = null;
         this.#chunks = [];
+        this.#square = false;
     }
 }

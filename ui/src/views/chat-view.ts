@@ -37,7 +37,8 @@ import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import { canRecord } from '../state/voice-recorder.js';
+import { canRecord, canRecordVideo } from '../state/voice-recorder.js';
+import { callDevices } from '../state/call-devices.js';
 import './avatar.js';
 import './call-log-row.js';
 import './call-notice.js';
@@ -1384,8 +1385,12 @@ export class AimChatView extends LitElement {
             .tray=${d.tray}
             .lock=${this.#lock()}
             ?voice=${canRecord()}
+            ?video=${canRecordVideo()}
+            .devices=${() => callDevices(store).inputs()}
             @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
+            @video-note=${(e: CustomEvent<{ blob: Blob; durationMs: number; width?: number }>) =>
+                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
             @compose=${() => drafts(store).send(this.acc, chat.jid)}
             @edit-newest=${this.#onEditNewest}

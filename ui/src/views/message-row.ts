@@ -4,6 +4,7 @@ import type { Attachment, Message, TextRange, Transfer } from '../protocol/model
 import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import './voice-note.js';
+import './video-note.js';
 import type { PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, stamp } from './format.js';
@@ -363,19 +364,6 @@ export class AimMessageRow extends LitElement {
              * Sized so the bubble does not jump when the picture arrives: a
              * placeholder of the same width is drawn while it is on its way.
              */
-            /* A video note is round and fixed-size, as it was recorded. */
-            .round {
-                display: grid;
-                place-items: center;
-                width: 200px;
-                height: 200px;
-                border-radius: 50%;
-                object-fit: cover;
-                overflow: hidden;
-                background: var(--background2);
-                color: var(--text-dim);
-            }
-
             /* A video clip in a picture's box: the poster under a play glyph
                and the length, then the player in the same box. */
             .clip {
@@ -441,8 +429,7 @@ export class AimMessageRow extends LitElement {
                 object-fit: contain;
                 cursor: default;
             }
-            .clip .under,
-            .round .under {
+            .clip .under {
                 position: absolute;
                 inset: 0;
                 width: 100%;
@@ -477,10 +464,6 @@ export class AimMessageRow extends LitElement {
                 bottom: 30px;
                 width: auto;
             }
-            .round--idle {
-                position: relative;
-            }
-
             .shot {
                 display: block;
                 margin-top: 4px;
@@ -1013,7 +996,7 @@ export class AimMessageRow extends LitElement {
                 ${tr?.state === 'done' ? this.#expand(a, 'audio') : nothing}
             </div>`;
         }
-        if (a.kind === 'video_note') return this.#videoNote(a, tr, at);
+        if (a.kind === 'video_note') return this.#videoNote(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
@@ -1045,6 +1028,11 @@ export class AimMessageRow extends LitElement {
      */
     #localFile(a: Attachment) {
         const thumb = inlineThumb(a.thumb);
+        if (a.kind === 'video_note') {
+            return html`<div class="player player--round">
+                <aim-video-note .poster=${thumb || ''} .duration=${a.duration ?? 0} state="local"></aim-video-note>
+            </div>`;
+        }
         if (a.type === 'image' && thumb) {
             return html`<img
                 class="shot"
@@ -1105,28 +1093,26 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A round video note, played in place once fetched, as the Qt client
-     * plays one inside its bubble; a tap fetches it first.
+     * A video note, a circle (`<aim-video-note>`): silent and looping while
+     * it is in view once fetched, with its sound from a tap; the sender's
+     * thumbnail and its length before, how far the fetch is during, and a
+     * retry after a failed one. The viewer's button over its corner opens
+     * it in the media player like any clip.
      */
-    #videoNote(a: Attachment, tr: Transfer | undefined, at: number) {
-        if (tr?.state === 'done') {
-            return html`<div class="player player--round">
-                <video
-                    data-at=${at}
-                    class="round"
-                    src=${tr.src}
-                    poster=${tr.poster || inlineThumb(a.thumb) || nothing}
-                    controls
-                    playsinline
-                    preload="metadata"
-                ></video>
-                ${this.#expand(a, 'video')}
-            </div>`;
-        }
-        return html`<button class="round round--idle" @click=${() => this.#fetchFor(a, 'video', tr)} ?disabled=${tr?.state === 'active'}>
-            ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" />` : nothing}
-            ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
-        </button>`;
+    #videoNote(a: Attachment, tr: Transfer | undefined) {
+        const done = tr?.state === 'done';
+        return html`<div class="player player--round">
+            <aim-video-note
+                .src=${done ? tr!.src : ''}
+                .poster=${tr?.poster || inlineThumb(a.thumb) || ''}
+                .duration=${a.duration ?? 0}
+                .state=${tr?.state ?? ''}
+                .progress=${tr?.state === 'active' && tr.total ? tr.loaded / tr.total : 0}
+                title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : nothing}
+                @want-load=${() => this.#load(a)}
+            ></aim-video-note>
+            ${done ? this.#expand(a, 'video') : nothing}
+        </div>`;
     }
 
     /**

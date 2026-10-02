@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import { VoiceRecorder } from '../state/voice-recorder.js';
+import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 
 /** The strip over the field: what is being answered, or that an edit is up. */
@@ -46,6 +46,64 @@ export interface ComposerLock {
  * Nothing is read here: a `File` is passed along as it is, and the upload
  * happens in `state/uploads.ts` where it can report progress.
  */
+/** A tap shorter than this switches the record button's mode; held longer, it records. */
+const HOLD_MS = 250;
+/** How far up a held press slides to lock the recording, and how far left to throw it away. */
+const LOCK_PX = 56;
+const CANCEL_PX = 96;
+
+/** A recording under way: since when, how loud, whether it is locked, how far towards the lock. */
+interface Rec {
+    since: number;
+    level: number;
+    locked: boolean;
+    /** 0..1 of the way up to the lock, for the hint over the button. */
+    lift: number;
+    kind: NoteKind;
+}
+
+const MODE_KEY = 'anotherim.composer.recordMode';
+
+function storedMode(): NoteKind {
+    try {
+        return globalThis.localStorage?.getItem(MODE_KEY) === 'video' ? 'video' : 'voice';
+    } catch {
+        return 'voice';
+    }
+}
+
+function storeMode(mode: NoteKind): void {
+    try {
+        globalThis.localStorage?.setItem(MODE_KEY, mode);
+    } catch {
+        // Not remembered; the button still switches.
+    }
+}
+
+/** What the composer's round button does now. */
+export interface ComposerButtonInput {
+    draft: string;
+    /** Files queued to go with the next send. */
+    tray: number;
+    editing: boolean;
+    /** A recorder exists here (`canRecord`). */
+    recorder: boolean;
+    disabled: boolean;
+}
+
+/**
+ * Send, or record a note: the record button while there is nothing to send
+ * -- an empty field (spaces count as empty) and no file queued -- and Send as
+ * soon as a character is typed or a file is attached; back to the record
+ * button when the field is emptied again. An edit always has Send (there is
+ * no note to record into a correction), as has a composer that cannot
+ * record or is disabled.
+ */
+export function composerAction(i: ComposerButtonInput): 'send' | 'record' {
+    const canSend = !!i.draft.trim() || (i.tray > 0 && !i.editing);
+    return i.recorder && !i.editing && !canSend && !i.disabled ? 'record' : 'send';
+}
+
 @customElement('aim-composer')
 export class AimComposer extends LitElement {
     static override styles = [
@@ -53,6 +111,7 @@ export class AimComposer extends LitElement {
         css`
             :host {
                 display: block;
+                position: relative;
                 padding: 8px var(--gutter) 12px;
                 background: var(--surface);
                 border-top: var(--hairline-width) solid var(--hairline);
@@ -130,6 +189,69 @@ export class AimComposer extends LitElement {
 
             .mic--on {
                 background: var(--negative);
+            }
+
+            /* Over the held button: slide up to here to lock. */
+            .lock-hint {
+                position: absolute;
+                right: var(--gutter);
+                bottom: calc(60px + var(--lift, 0) * 24px);
+                width: 40px;
+                padding: 6px 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 2px;
+                border-radius: 20px;
+                background: var(--surface);
+                box-shadow: var(--shadow-raised);
+                color: var(--text-dim);
+                pointer-events: none;
+            }
+
+            /* The camera while a video note records, round as it will be sent. */
+            .circle {
+                position: absolute;
+                right: var(--gutter);
+                bottom: calc(100% + 12px);
+                width: min(216px, 60vw);
+                aspect-ratio: 1;
+                pointer-events: none;
+                z-index: 2;
+            }
+
+            .circle video {
+                position: absolute;
+                inset: 8px;
+                width: calc(100% - 16px);
+                height: calc(100% - 16px);
+                border-radius: 50%;
+                object-fit: cover;
+                /* A mirror, as every front camera shows itself; the note is not. */
+                transform: scaleX(-1);
+                background: #000;
+                box-shadow: var(--shadow-raised);
+            }
+
+            .circle-ring {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                transform: rotate(-90deg);
+            }
+
+            .circle-ring circle {
+                fill: none;
+                stroke: var(--negative);
+                stroke-width: 4;
+                stroke-linecap: round;
+            }
+
+            .record-hint {
+                margin: 0 var(--gutter) 6px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
             }
 
             .mic .ring {
@@ -368,13 +490,25 @@ export class AimComposer extends LitElement {
      */
     @property({ attribute: false }) clipboardImage: (() => Promise<Uint8Array | null>) | null = null;
 
-    @state() private rec: { since: number; level: number; locked: boolean } | null = null;
+    /** Offer a video note beside the voice note: a recorder that takes video. */
+    @property({ type: Boolean }) video = false;
+
+    /** The devices to record from, the ones picked for calls; null for the defaults. */
+    @property({ attribute: false }) devices: (() => NoteDevices) | null = null;
+
+    /** Which note the record button makes, switched by a tap and remembered. */
+    @state() private mode: NoteKind = storedMode();
+
+    @state() private rec: Rec | null = null;
+
+    /** A word on how the record button works, after a tap where there is nothing to switch to. */
+    @state() private hint = '';
 
     @state() private voiceError = '';
 
     #recorder: VoiceRecorder | null = null;
     #tick: ReturnType<typeof setInterval> | undefined;
-    #pressedAt = 0;
+    #holdTimer: ReturnType<typeof setTimeout> | undefined;
 
     @state() private draft = '';
 
@@ -442,9 +576,16 @@ export class AimComposer extends LitElement {
 
     override render() {
         const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing);
-        const mic = this.voice && !this.editing && !canSend && !this.disabled;
-        return html`${this.#banner()} ${this.#tray()}
+        const mic = composerAction({
+            draft: this.draft,
+            tray: this.tray.length,
+            editing: this.editing,
+            recorder: this.voice,
+            disabled: this.disabled,
+        }) === 'record';
+        return html`${this.#banner()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
+            ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             <form
             @submit=${this.#onSubmit}
             @focusin=${this.#onFocusIn}
@@ -497,54 +638,165 @@ export class AimComposer extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#recorder?.cancel();
+        this.#recorder = null;
         clearInterval(this.#tick);
+        clearTimeout(this.#holdTimer);
     }
 
-    #recordingBar(r: { since: number; locked: boolean }) {
+    override updated(changed: PropertyValues<this>) {
+        super.updated?.(changed);
+        // The round preview shows the camera as it records.
+        const v = this.shadowRoot?.querySelector<HTMLVideoElement>('.circle video');
+        const stream = this.#recorder?.preview ?? null;
+        if (v && v.srcObject !== stream) {
+            try {
+                v.srcObject = stream;
+                if (stream) void v.play?.()?.catch(() => undefined);
+            } catch {
+                // No preview is no reason to stop recording.
+            }
+        }
+    }
+
+    /** The note the record button makes: a voice note, or a video note where one can be recorded. */
+    get recordMode(): NoteKind {
+        return this.video ? this.mode : 'voice';
+    }
+
+    #recordingBar(r: Rec) {
         const secs = Math.floor((Date.now() - r.since) / 1000);
+        const video = r.kind === 'video';
         return html`<div class="recording" role="status">
             <span class="dot"></span>
             <span class="time">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>
-            <span class="hint">${r.locked ? t('Recording') : t('Release to send, slide away to cancel')}</span>
+            <span class="hint"
+                >${r.locked
+                    ? video
+                        ? t('Recording a video message')
+                        : t('Recording a voice message')
+                    : t('Release to send, slide up to lock, slide away to cancel')}</span
+            >
             ${r.locked
-                ? html`<button class="btn btn--quiet" type="button" @click=${() => this.#stopVoice(false)}>${t('Cancel')}</button>`
+                ? html`<button
+                      class="btn btn--quiet cancel-rec"
+                      type="button"
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${() => this.#stopVoice(false)}
+                  >
+                      ${t('Cancel')}
+                  </button>`
                 : nothing}
         </div>`;
     }
 
+    /** The camera while a video note records: a circle over the composer, with the minute running round it. */
+    #circle(r: Rec) {
+        if (r.kind !== 'video') return nothing;
+        const max = VIDEO_NOTE_MAX_MS;
+        const at = Math.min(1, (Date.now() - r.since) / max);
+        const c = 2 * Math.PI * 104;
+        return html`<div class="circle" aria-hidden="true">
+            <video muted playsinline autoplay></video>
+            <svg viewBox="0 0 216 216" class="circle-ring">
+                <circle cx="108" cy="108" r="104" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - at)}></circle>
+            </svg>
+        </div>`;
+    }
+
     /**
-     * Hold to record, release to send, slide off (or Esc) to cancel -- the
-     * mic of `ChatPage.qml`. A tap too short to be a note locks the
-     * recording instead, for a mouse or a keyboard, and the same button then
-     * sends it.
+     * The record button, in Send's place while there is nothing to send --
+     * Telegram's: a tap switches between a voice note (the mic) and a video
+     * note (the camera); hold to record, release to send, slide up to lock
+     * the recording and let go, slide away (or Esc) to throw it away. Once
+     * locked, the same button sends. From the keyboard, Enter or Space
+     * starts a locked recording in the mode shown and the next press sends
+     * it; Shift with either switches the mode.
      */
     #micButton() {
-        const on = !!this.rec;
-        const level = this.rec ? 1 + this.rec.level * 0.35 : 1;
-        return html`<button
-            class="mic ${on ? 'mic--on' : ''}"
-            type="button"
-            title=${on ? (this.rec?.locked ? t('Send the voice note') : t('Recording')) : t('Hold to record a voice note')}
-            @pointerdown=${this.#micDown}
-            @mousedown=${this.#keepCaret}
-            @pointerup=${this.#micUp}
-            @keydown=${(e: KeyboardEvent) => {
-                if (e.key === 'Escape' && this.rec) {
-                    e.stopPropagation();
-                    void this.#stopVoice(false);
-                }
-            }}
-            @click=${(e: MouseEvent) => {
-                // A keyboard press (detail 0) toggles: start locked, then send.
-                if (e.detail !== 0) return;
-                if (this.rec) void this.#stopVoice(true);
-                else void this.#startVoice(true);
-            }}
-        >
-            ${on ? html`<span class="ring" style="--level:${level}"></span>` : nothing}
-            ${icon(on && this.rec?.locked ? 'send' : 'mic')}<span class="sr-only">${t('Voice note')}</span>
-        </button>`;
+        const r = this.rec;
+        const on = !!r;
+        const video = (r?.kind ?? this.recordMode) === 'video';
+        const level = r ? 1 + r.level * 0.35 : 1;
+        const label = on
+            ? r!.locked
+                ? video
+                    ? t('Send the video message')
+                    : t('Send the voice message')
+                : video
+                  ? t('Recording a video message')
+                  : t('Recording a voice message')
+            : video
+              ? t('Record a video message')
+              : t('Record a voice message');
+        const hint = on
+            ? ''
+            : this.video
+              ? video
+                  ? t('Hold to record a video message, tap to switch to voice')
+                  : t('Hold to record a voice message, tap to switch to video')
+              : t('Hold to record a voice message');
+        return html`${r && !r.locked
+                ? html`<span class="lock-hint" style="--lift:${Math.min(1, r.lift)}" aria-hidden="true"
+                      >${icon('lock', 16)}${icon('keyboardArrowUp', 16)}</span
+                  >`
+                : nothing}<button
+                class="mic ${on ? 'mic--on' : ''} ${video ? 'mic--video' : ''}"
+                type="button"
+                title=${hint || label}
+                aria-label=${label}
+                aria-keyshortcuts=${on ? nothing : 'Enter Space Shift+Enter'}
+                aria-description=${hint || nothing}
+                @pointerdown=${this.#micDown}
+                @pointermove=${this.#micMove}
+                @pointerup=${this.#micUp}
+                @pointercancel=${this.#micCancel}
+                @mousedown=${this.#keepCaret}
+                @contextmenu=${(e: Event) => e.preventDefault()}
+                @keydown=${this.#micKey}
+                @keyup=${(e: KeyboardEvent) => {
+                    // Space activates on its release: the switch was the press.
+                    if (e.key === ' ' && e.shiftKey) e.preventDefault();
+                }}
+                @click=${(e: MouseEvent) => {
+                    // A keyboard press (detail 0) records, locked, and the
+                    // next one sends; a pointer's click is its down and up.
+                    if (e.detail !== 0) return;
+                    if (this.rec) void this.#stopVoice(true);
+                    else void this.#startVoice(true);
+                }}
+            >
+                ${on ? html`<span class="ring" style="--level:${level}"></span>` : nothing}
+                ${icon(on && r!.locked ? 'send' : video ? 'videoCam' : 'mic')}
+            </button>`;
     }
+
+    #micKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape' && this.rec) {
+            e.stopPropagation();
+            void this.#stopVoice(false);
+            return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && e.shiftKey && !this.rec) {
+            // Shift switches the mode, the keyboard's tap.
+            e.preventDefault();
+            this.#toggleMode();
+        }
+    };
+
+    #toggleMode() {
+        if (!this.video) {
+            this.voiceError = '';
+            this.hint = t('Hold to record a voice message');
+            return;
+        }
+        this.mode = this.mode === 'video' ? 'voice' : 'video';
+        this.hint = '';
+        storeMode(this.mode);
+    }
+
+    /** The press on the record button: where it began, and whether it slid up to the lock. */
+    #press: { x: number; y: number; at: number; id: number; locked?: boolean } | null = null;
 
     #micDown = (e: PointerEvent) => {
         // The press records; the caret stays in the field it was in.
@@ -552,45 +804,90 @@ export class AimComposer extends LitElement {
         if (e.button !== 0) return;
         if (this.rec?.locked) return;
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-        this.#pressedAt = Date.now();
-        void this.#startVoice(false);
+        this.#press = { x: e.clientX, y: e.clientY, at: Date.now(), id: e.pointerId };
+        this.hint = '';
+        clearTimeout(this.#holdTimer);
+        // Held past a tap, it records; let go sooner, it was a tap.
+        this.#holdTimer = setTimeout(() => {
+            if (this.#press) void this.#startVoice(false);
+        }, HOLD_MS);
     };
 
-    #micUp = (e: PointerEvent) => {
-        const held = Date.now() - this.#pressedAt;
-        this.#pressedAt = 0;
-        if (!this.rec) return;
-        // Released away from the button: the slide that cancels. The pointer
-        // is captured, so this is where it ended, not where it left.
-        const r = (e.currentTarget as Element).getBoundingClientRect();
-        const off = e.clientX < r.left - 24 || e.clientX > r.right + 24 || e.clientY < r.top - 24 || e.clientY > r.bottom + 24;
-        if (off && !this.rec.locked) {
+    #micMove = (e: PointerEvent) => {
+        const p = this.#press;
+        const r = this.rec;
+        if (!p || p.locked || !r || r.locked) return;
+        const up = p.y - e.clientY;
+        const left = p.x - e.clientX;
+        if (up >= LOCK_PX) {
+            // Slid up: locked, the hands are free, and the button now sends.
+            this.#press = { ...p, locked: true };
+            this.rec = { ...r, locked: true, lift: 0 };
+            return;
+        }
+        if (left >= CANCEL_PX) {
+            this.#press = null;
             void this.#stopVoice(false);
             return;
         }
-        if (this.rec.locked) {
-            void this.#stopVoice(true);
+        const lift = Math.max(0, up) / LOCK_PX;
+        if (Math.abs(lift - r.lift) > 0.05) this.rec = { ...r, lift };
+    };
+
+    #micUp = (e: PointerEvent) => {
+        const p = this.#press;
+        this.#press = null;
+        clearTimeout(this.#holdTimer);
+        const r = this.rec;
+        if (!r) {
+            // Let go before the hold began: a tap, which switches the mode.
+            if (p) this.#toggleMode();
             return;
         }
-        if (held < 400) {
-            this.rec = { ...this.rec, locked: true };
+        if (r.locked) {
+            // Locked: the press on the send arrow sends, and the release of
+            // the press that locked it does nothing.
+            if (!p?.locked) void this.#stopVoice(true);
             return;
         }
-        void this.#stopVoice(true);
+        // Released away from the button: the slide that cancels. The pointer
+        // is captured, so this is where it ended, not where it left.
+        const b = (e.currentTarget as Element).getBoundingClientRect();
+        const off = e.clientX < b.left - 24 || e.clientX > b.right + 24 || e.clientY > b.bottom + 24;
+        void this.#stopVoice(!off);
+    };
+
+    #micCancel = () => {
+        this.#press = null;
+        clearTimeout(this.#holdTimer);
+        if (this.rec && !this.rec.locked) void this.#stopVoice(false);
     };
 
     async #startVoice(locked: boolean) {
+        if (this.#recorder) return;
         this.voiceError = '';
-        const recorder = new VoiceRecorder();
+        this.hint = '';
+        const kind = this.recordMode;
+        const recorder = new VoiceRecorder({ kind, devices: this.devices?.() });
         this.#recorder = recorder;
         recorder.onLevel = (level) => {
             if (this.rec) this.rec = { ...this.rec, level };
         };
-        this.rec = { since: Date.now(), level: 0, locked };
-        this.#tick = setInterval(() => this.requestUpdate(), 500);
+        recorder.onLimit = () => void this.#stopVoice(true);
+        this.rec = { since: Date.now(), level: 0, locked, lift: 0, kind };
+        this.#tick = setInterval(() => this.requestUpdate(), kind === 'video' ? 100 : 500);
         try {
             await recorder.start();
+            // Let go of (or cancelled) while the microphone was being
+            // opened -- a permission prompt takes the pointer away: the
+            // recording that started late belongs to nobody.
+            if (this.#recorder !== recorder) {
+                recorder.cancel();
+                return;
+            }
+            this.requestUpdate();
         } catch (err) {
+            if (this.#recorder !== recorder) return;
             this.voiceError = err instanceof Error ? err.message : String(err);
             this.#reset();
         }
@@ -599,18 +896,20 @@ export class AimComposer extends LitElement {
     async #stopVoice(send: boolean) {
         const recorder = this.#recorder;
         if (!recorder) return;
+        const kind = this.rec?.kind ?? 'voice';
         if (!send) {
             recorder.cancel();
             this.#reset();
             return;
         }
-        const note = await recorder.stop();
         this.#reset();
-        if (note) this.#fire('voice-note', note);
+        const note = await recorder.stop();
+        if (note) this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
     }
 
     #reset() {
         clearInterval(this.#tick);
+        clearTimeout(this.#holdTimer);
         this.#recorder = null;
         this.rec = null;
     }

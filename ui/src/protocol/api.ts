@@ -551,10 +551,13 @@ export class TackyApi {
             thumb?: string;
             thumbWidth?: number;
             thumbHeight?: number;
-            /** `voice` for a recorded note; the backend marks the share with it. */
+            /** `voice` or `video_note` for a recorded note; the backend marks the share with it. */
             kind?: 'voice' | 'video_note';
             /** The note's length in milliseconds. */
             duration?: number;
+            /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
+            width?: number;
+            height?: number;
         },
     ): void {
         this.wire.tell.message.send_file({
@@ -569,6 +572,7 @@ export class TackyApi {
             'thumb-width': share.thumbWidth ?? 0,
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
+            ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
         });
     }
 

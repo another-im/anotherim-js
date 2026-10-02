@@ -66,10 +66,18 @@ describe('a row with a thumbnail that is not a data image', () => {
         el.transfers = {};
         document.body.appendChild(el);
         await el.updateComplete;
-        const srcs = [...el.shadowRoot!.querySelectorAll<HTMLImageElement | HTMLVideoElement>('img, video')].flatMap((n) => [
-            n.getAttribute('src') ?? '',
-            n.getAttribute('poster') ?? '',
-        ]);
+        // A video note draws inside its own element's shadow root.
+        const roots: ParentNode[] = [el.shadowRoot!];
+        for (const inner of el.shadowRoot!.querySelectorAll('aim-video-note')) {
+            await (inner as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+            roots.push(inner.shadowRoot!);
+        }
+        const srcs = roots.flatMap((r) =>
+            [...r.querySelectorAll<HTMLImageElement | HTMLVideoElement>('img, video')].flatMap((n) => [
+                n.getAttribute('src') ?? '',
+                n.getAttribute('poster') ?? '',
+            ]),
+        );
         el.remove();
         return srcs;
     }

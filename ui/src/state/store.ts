@@ -23,7 +23,8 @@ import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
-import { shareExtras, uploadAndSend, uploadForRow, type PendingUpload } from './uploads.js';
+import { shareExtras, uploadAndSend, uploadForRow, type NoteMark, type PendingUpload } from './uploads.js';
+import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
@@ -565,6 +566,8 @@ export class Store {
                         thumbHeight: thumb?.height,
                         kind: note?.kind,
                         duration: note?.duration || durationMs || undefined,
+                        width: note?.width,
+                        height: note?.height,
                     });
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
@@ -871,19 +874,35 @@ export class Store {
      * `-kind voice -duration`, as `ChatModel::sendVoice` sends it).
      */
     sendVoice(blob: Blob, durationMs: number): void {
+        this.#sendNote(blob, { kind: 'voice', duration: durationMs });
+    }
+
+    /**
+     * Send a recorded video note, a circle: the same, marked `video_note`
+     * with its length and its square size (XEP-0446 <width/>, <height/>).
+     * On the wire it is an inline XEP-0447 share of an ordinary video file
+     * (libtacky's `SfsNode`), so a client that knows no circles plays a
+     * short square clip.
+     */
+    sendVideoNote(blob: Blob, durationMs: number, side = 0): void {
+        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) });
+    }
+
+    #sendNote(blob: Blob, note: NoteMark): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !blob.size) return;
-        const ext = /ogg/.test(blob.type) ? 'ogg' : /mp4|aac|m4a/.test(blob.type) ? 'm4a' : 'webm';
-        const file = new File([blob], `voice-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`, {
-            type: blob.type || 'audio/webm',
+        const video = note.kind === 'video_note';
+        const stem = video ? 'video-message' : 'voice-message';
+        const file = new File([blob], `${stem}-${new Date().toISOString().replace(/[:.]/g, '-')}.${noteExtension(blob.type || (video ? 'video/webm' : 'audio/webm'))}`, {
+            type: blob.type || (video ? 'video/webm' : 'audio/webm'),
         });
-        this.#notes.set(file, { kind: 'voice', duration: durationMs });
+        this.#notes.set(file, note);
         this.#startUpload(activeAccount, openChat, file);
         this.#sentHere(activeAccount, openChat);
     }
 
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */
-    #notes = new WeakMap<File, { kind: 'voice' | 'video_note'; duration: number }>();
+    #notes = new WeakMap<File, NoteMark>();
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
@@ -978,17 +997,20 @@ export class Store {
     /**
      * Start the downloads a rendered message implies.
      *
-     * Images only, and `auto` for anything not our own: our own sends quote a
-     * public URL we just put there, so there is nothing to be careful about.
-     * `ChatModel::fetchThumbs` draws the same line. Asked for unconditionally,
+     * Images and video notes, and `auto` for anything not our own: our own
+     * sends quote a public URL we just put there, so there is nothing to be
+     * careful about. `ChatModel::fetchThumbs` draws the same line for
+     * pictures; a video note joins them because it plays in place, muted, as
+     * it scrolls into view (`<aim-video-note>`), as Telegram's circles do --
+     * under the same policy and size cap. Asked for unconditionally,
      * because `Attachments` joins a fetch in flight and answers a finished one
      * from memory -- a second record of what we have already asked for would
      * only be a staler copy of that one.
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            // Pictures, under the policy.
-            if (a.type !== 'image' || !a.url) continue;
+            // Pictures and video notes, under the policy.
+            if ((a.type !== 'image' && a.kind !== 'video_note') || !a.url) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 from: m.from_jid || m.jid || '',
@@ -1000,18 +1022,19 @@ export class Store {
     }
 
     /**
-     * Our own pictures whose url arrived after their row did: a file sent by
-     * path (`Transport.hostUploads`) is a row from the start, `uploading`
-     * with no url, and the url lands in place later -- which `#fetchInline`,
-     * run for new rows only, never sees. Read from the path it was sent
-     * from, so the bubble holds the picture and the first tap opens it.
+     * Our own pictures and video notes whose url arrived after their row
+     * did: a file sent by path (`Transport.hostUploads`) is a row from the
+     * start, `uploading` with no url, and the url lands in place later --
+     * which `#fetchInline`, run for new rows only, never sees. Read from the
+     * path it was sent from, so the bubble holds the picture (or the circle)
+     * and the first tap opens it.
      * Asked once: anything the attachments already know of is left alone.
      */
     #fetchOwnLanded(messages: Message[]): void {
         for (const m of messages) {
             if (!m.is_outgoing) continue;
             for (const a of messageAttachments(m)) {
-                if (a.type !== 'image' || !a.url || !a.path || this.#attachments.get(a.url)) continue;
+                if ((a.type !== 'image' && a.kind !== 'video_note') || !a.url || !a.path || this.#attachments.get(a.url)) continue;
                 this.#attachments.want(a.url, { mime: a.mime, path: a.path });
             }
         }

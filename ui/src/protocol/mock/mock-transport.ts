@@ -1,5 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
+import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
@@ -569,6 +569,7 @@ export class MockTransport implements Transport {
                             thumb: String(args.thumb ?? ''),
                             thumb_width: Number(args['thumb-width'] ?? 0),
                             thumb_height: Number(args['thumb-height'] ?? 0),
+                            ...noteOf(args),
                         }),
                         { server_status: 'uploading' },
                         !this.hostUploads,
@@ -593,6 +594,7 @@ export class MockTransport implements Transport {
                         thumb: String(args.thumb ?? ''),
                         thumb_width: Number(args['thumb-width'] ?? 0),
                         thumb_height: Number(args['thumb-height'] ?? 0),
+                        ...noteOf(args),
                     }),
                 );
                 return null;
@@ -1195,3 +1197,15 @@ function mockColor(text: string): string {
     return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
+/**
+ * A recorded note's marks as the backend stores them on the row: `kind`
+ * with its length, and the size XEP-0446 carries.
+ */
+function noteOf(args: Args): Partial<Attachment> {
+    const out: Partial<Attachment> = {};
+    if (args.kind === 'voice' || args.kind === 'video_note') out.kind = args.kind;
+    if (Number(args.duration) > 0) out.duration = Number(args.duration);
+    if (Number(args.width) > 0) out.width = Number(args.width);
+    if (Number(args.height) > 0) out.height = Number(args.height);
+    return out;
+}

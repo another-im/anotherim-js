@@ -55,6 +55,17 @@ export interface UploadHooks {
      * row from what it already holds rather than download it again.
      */
     onUploaded?: (url: string, sent: Blob | ArrayBuffer) => void;
+    /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
+    width?: number;
+    height?: number;
+}
+
+/** How a recorded note is marked on its way out, and again on a retry. */
+export interface NoteMark {
+    kind: 'voice' | 'video_note';
+    duration: number;
+    width?: number;
+    height?: number;
 }
 
 /**
@@ -95,6 +106,8 @@ export async function uploadAndSend(
         // A clip's length read off its bytes while making its poster, unless
         // the caller measured one (a voice note's recorder did).
         duration: hooks.duration || durationMs || undefined,
+        width: hooks.width,
+        height: hooks.height,
     });
     return url;
 }
