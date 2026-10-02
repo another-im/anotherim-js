@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { chatSearch } from './chat-search.js';
 import { selection } from './selection.js';
+import { certificates } from './certificates.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -11,24 +12,16 @@ import { selection } from './selection.js';
  * shell now calls `window.__anotherBack()` first and only backgrounds the
  * app (`moveTaskToBack`, the backend keeps running) when the page says it
  * had nothing to go back from. What counts as a step back, outermost
- * first, is the order Esc would take: the popup menu, the dialog, the
- * topmost sheet, the chat's search bar or selection, and at phone width the
+ * first, is the order Esc would take: whatever floats on top
+ * (`dismissTopLayer`: the menu, the dialog, the certificate question, the
+ * topmost sheet, the add-account sheet), the chat's search bar or selection, and at phone width the
  * open chat itself (`app-shell.ts` shows one pane below 720px; wider, both
  * panes stand and a chat is not "gone into"). A boolean comes back so the
  * shell can decide synchronously.
  */
 export function installShellBack(store: Store): void {
     const back = (): boolean => {
-        const ui = store.ui;
-        if (ui.state.menu) {
-            ui.closeMenu();
-            return true;
-        }
-        if (ui.cancelDialog()) return true;
-        if (ui.state.sheets.length) {
-            ui.close();
-            return true;
-        }
+        if (dismissTopLayer(store)) return true;
         if (store.state.openChat) {
             if (chatSearch(store).state.open) {
                 chatSearch(store).close();
@@ -46,6 +39,46 @@ export function installShellBack(store: Store): void {
         return false;
     };
     (globalThis as { __anotherBack?: () => boolean }).__anotherBack = back;
+}
+
+/**
+ * Layers drawn outside `Ui`'s sheet stack that a step back closes, below
+ * the stack: the shell's add-account sheet. Each answers whether it was
+ * open (and is now closed). Returns the unregistration.
+ */
+const lowerLayers = new Set<() => boolean>();
+
+export function onDismissLayer(step: () => boolean): () => void {
+    lowerLayers.add(step);
+    return () => lowerLayers.delete(step);
+}
+
+/**
+ * Close whatever floats on top, one layer, the way Esc and the Android back
+ * gesture both do: the popup menu, the confirm or prompt dialog (answered
+ * "cancel"), the certificate question (asked again on the next connect),
+ * the topmost sheet, then a layer registered with `onDismissLayer`. False
+ * when nothing floated. A call's sheet is minimized by its own close, never
+ * hung up.
+ */
+export function dismissTopLayer(store: Store): boolean {
+    const ui = store.ui;
+    if (ui.state.menu) {
+        ui.closeMenu();
+        return true;
+    }
+    if (ui.cancelDialog()) return true;
+    const certs = certificates(store);
+    if (certs.pending) {
+        certs.dismiss();
+        return true;
+    }
+    if (ui.state.sheets.length) {
+        ui.close();
+        return true;
+    }
+    for (const step of [...lowerLayers].reverse()) if (step()) return true;
+    return false;
 }
 
 /**

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
+import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isActive, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, shortJid } from './format.js';
@@ -595,11 +596,12 @@ export class AimChatList extends LitElement {
         const r = (e.currentTarget as Element).getBoundingClientRect();
         const others = store.state.accounts.filter((x) => x !== acc);
         const a = accountsState(store);
-        const items = [
+        const items: MenuItem[] = [
             // Kept for the next bind when the link is down, so no gate on it.
-            ...(acc ? [{ label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) }] : []),
-            ...others.map((x, i) => ({
+            ...(acc ? [{ label: t('Set status…'), icon: 'edit' as const, run: () => store.ui.open('presence', { acc }) }] : []),
+            ...others.map((x, i): MenuItem => ({
                 label: t('Switch to {account}', { account: x }),
+                icon: 'swapHoriz',
                 separator: i === 0 && acc !== '',
                 run: () => store.selectAccount(x),
             })),

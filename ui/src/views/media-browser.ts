@@ -481,8 +481,8 @@ export class AimMediaBrowser extends LitElement {
             x: e.clientX,
             y: e.clientY,
             items: [
-                item.attachment ? { label: t('Save'), run: () => void this.#save(item) } : null,
-                { label: t('Show in chat'), run: () => void this.#showInChat(item) },
+                item.attachment ? { label: t('Save'), icon: 'save', run: () => void this.#save(item) } : null,
+                { label: t('Show in chat'), icon: 'openInNew', run: () => void this.#showInChat(item) },
             ],
         });
     }

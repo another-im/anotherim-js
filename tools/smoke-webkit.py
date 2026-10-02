@@ -276,6 +276,20 @@ SCREENS = [
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
         ('and its field has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog input')"),
     ]),
+    # A destructive confirm (the account's Remove) always has a way out that
+    # does nothing: Cancel, which has the focus, the ✕ in its head, and Esc;
+    # the Android back gesture closes a sheet before it leaves the page.
+    ('confirm', 1100, 720, [
+        "window.__smokeAnswer = 'pending'; anotherim.store.ui.confirm({ title: 'Remove account', text: 'Remove it?', confirm: 'Remove', danger: true }).then((ok) => { window.__smokeAnswer = ok; })",
+        ('the destructive confirm has Cancel and a close button', f"!!{OVERLAYS}.querySelector('.dialog .cancel') && !!{OVERLAYS}.querySelector('.dialog .head .x')"),
+        ('and Cancel, not Remove, has the focus', f"{OVERLAYS}.activeElement === {OVERLAYS}.querySelector('.dialog .cancel')"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true }}))",
+        ('Esc answered no and closed it', f"window.__smokeAnswer === false && !{OVERLAYS}.querySelector('.dialog')"),
+        "anotherim.store.ui.open('preferences')",
+        ('a sheet is open', f"!!{OVERLAYS}.querySelector('.sheet-slot[data-kind=preferences]')"),
+        "window.__smokeBack = window.__anotherBack()",
+        ('the back gesture closed it and said so', f"window.__smokeBack === true && !{OVERLAYS}.querySelector('.sheet-slot')"),
+    ]),
     # The keyboard stays up after a send (composer.ts `#keepCaret`; the user,
     # on Android: "keyboard is closed when message sent"): the caret is in the
     # very same <textarea> after Enter and after Send, and a press on Send is

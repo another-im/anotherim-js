@@ -30,6 +30,7 @@ import { openAttachment } from './chat-actions.js';
 import { viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
+import { onDismissLayer } from '../state/shell.js';
 import { shellLayers } from './shell-layers.js';
 
 /**
@@ -151,9 +152,16 @@ export class AimAppShell extends LitElement {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
 
+    #offLayer: (() => void) | undefined;
+
     override connectedCallback() {
         super.connectedCallback();
         window.addEventListener('keydown', this.#onKey);
+        this.#offLayer = onDismissLayer(() => {
+            if (this.sheet === 'none') return false;
+            this.#closeSheet();
+            return true;
+        });
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
@@ -173,6 +181,7 @@ export class AimAppShell extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
+        this.#offLayer?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();

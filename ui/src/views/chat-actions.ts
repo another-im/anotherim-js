@@ -146,6 +146,7 @@ contribute('message', 200, ({ acc, chat, message: m }, store) => [
     canEdit(m) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
     canDelete(m, chat) && {
         label: t('Delete'),
+        icon: 'trash',
         danger: true,
         run: () => void confirmDelete(store, acc, chat.jid, m),
     },
@@ -292,6 +293,7 @@ contribute('message', 400, ({ message: m }, store) => {
             },
             here && {
                 label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
+                icon: 'trash',
                 separator: true,
                 run: () => void store.uncacheAttachment(a.url),
             },

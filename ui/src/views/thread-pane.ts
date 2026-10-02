@@ -338,18 +338,18 @@ export class AimThreadPane extends LitElement {
             x: e.detail.x,
             y: e.detail.y,
             items: [
-                ...(live ? [{ label: t('Reply'), icon: 'reply', run: () => th.replyTo(m) }] : []),
+                ...(live ? [{ label: t('Reply'), icon: 'reply' as const, run: () => th.replyTo(m) }] : []),
                 ...(live
                     ? [
                           {
                               label: t('Forward…'),
-                              icon: 'send',
+                              icon: 'send' as const,
                               run: () => store.ui.open('forward', { acc: pane.acc, chat: pane.jid, timestamp: m.timestamp }),
                           },
-                          { label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(label(m)) },
+                          { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(label(m)) },
                       ]
                     : []),
-                { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
+                { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
             ],
             quick: live
                 ? {

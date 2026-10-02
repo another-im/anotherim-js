@@ -1,0 +1,404 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import { accountsState } from '../src/state/accounts.js';
+import { dismissTopLayer, installShellBack, onDismissLayer } from '../src/state/shell.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { menuItems } from '../src/views/menus.js';
+import { registeredSheets } from '../src/views/sheets/registry.js';
+import type { AimSheet } from '../src/views/sheet.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import type { ViewerItem } from '../src/views/media-viewer.js';
+import { openMediaViewer } from '../src/views/media-viewer.js';
+import '../src/views/overlays.js';
+import '../src/views/chat-list.js';
+import '../src/views/features.js';
+import '../src/views/muc-details.js';
+import '../src/views/contact-details.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import { flush } from './fake-transport.js';
+
+/*
+ * Every dialog has a way out that does nothing (the user, 2026-10-02:
+ * "there is no way to close a dialog without destructive actions"): a
+ * confirm's Cancel, which has the focus when the confirm is destructive,
+ * the ✕ in its head, Esc, the scrim and the Android back gesture; every
+ * sheet's ✕ and Esc; and every menu item has a glyph ("'Remove' is without
+ * icon"), Remove the bin.
+ */
+
+/** No network: a fetch the viewer or the browser asks for fails at once. */
+class NoXhr extends EventTarget {
+    static readonly DONE = 4;
+    status = 0;
+    response = null;
+    responseType = '';
+    timeout = 0;
+    upload = new EventTarget();
+    open() {}
+    setRequestHeader() {}
+    send() {
+        setTimeout(() => this.dispatchEvent(new Event('error')), 0);
+    }
+    abort() {}
+}
+
+let savedXhr: typeof globalThis.XMLHttpRequest;
+beforeEach(() => {
+    savedXhr = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = NoXhr as unknown as typeof globalThis.XMLHttpRequest;
+});
+afterEach(() => {
+    globalThis.XMLHttpRequest = savedXhr;
+    document.body.replaceChildren();
+    delete (globalThis as { __anotherBack?: unknown }).__anotherBack;
+});
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A store over the mock, opened, with the overlays drawn -- the sheets and the dialog live there. */
+async function opened() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.replaceChildren(overlays);
+    await overlays.updateComplete;
+    return { backend, store, overlays };
+}
+
+/** The first element matching `sel` under `root`, through every shadow root on the way. */
+function deep<T extends Element>(root: ParentNode, sel: string): T | null {
+    const hit = root.querySelector<T>(sel);
+    if (hit) return hit;
+    for (const el of root.querySelectorAll('*')) {
+        if (el.shadowRoot) {
+            const inner = deep<T>(el.shadowRoot, sel);
+            if (inner) return inner;
+        }
+    }
+    return null;
+}
+
+/** Let the overlays, and what a sheet kind draws inside them, finish drawing. */
+async function drawn(overlays: AimOverlays) {
+    for (let i = 0; i < 3; i++) {
+        await overlays.updateComplete;
+        await flush();
+    }
+}
+
+const escape = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+
+describe('the confirm dialog', () => {
+    it('asks before the account is removed with Cancel focused, a ✕ and Esc, and none of them removes it', async () => {
+        const { backend, store, overlays } = await opened();
+        accountsState(store);
+        await wait(50);
+        const removed: string[] = [];
+        backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
+        const remove = () =>
+            menuItems('account', { acc: ACCOUNT }, store)
+                .find((i) => i.label === 'Remove…')!
+                .run();
+        const root = overlays.shadowRoot!;
+
+        remove();
+        await drawn(overlays);
+        const ok = root.querySelector<HTMLButtonElement>('.dialog button[type=submit]')!;
+        const cancel = root.querySelector<HTMLButtonElement>('.dialog .cancel')!;
+        expect(ok.textContent!.trim()).toBe('Remove');
+        expect(ok.classList.contains('btn--danger')).toBe(true);
+        expect(cancel.textContent!.trim()).toBe('Cancel');
+        // A stray Enter or Space lands on Cancel, not on Remove.
+        expect(root.activeElement).toBe(cancel);
+        expect(root.querySelector('.dialog .head .x')).not.toBeNull();
+
+        // Each way out: Cancel, the ✕, Esc, a tap on the scrim.
+        cancel.click();
+        await drawn(overlays);
+        expect(store.ui.state.dialog).toBeNull();
+
+        remove();
+        await drawn(overlays);
+        root.querySelector<HTMLButtonElement>('.dialog .head .x')!.click();
+        await drawn(overlays);
+        expect(store.ui.state.dialog).toBeNull();
+
+        remove();
+        await drawn(overlays);
+        root.querySelector('.dialog')!.dispatchEvent(escape());
+        await drawn(overlays);
+        expect(store.ui.state.dialog).toBeNull();
+
+        remove();
+        await drawn(overlays);
+        root.querySelector<HTMLElement>('.dialog-scrim')!.click();
+        await drawn(overlays);
+        expect(store.ui.state.dialog).toBeNull();
+
+        await wait(30);
+        expect(removed).toEqual([]);
+        await backend.stop();
+    });
+
+    it('focuses the confirm button of a question that destroys nothing', async () => {
+        const { backend, store, overlays } = await opened();
+        void store.ui.confirm({ title: 'Join?', confirm: 'Join room' });
+        await drawn(overlays);
+        const root = overlays.shadowRoot!;
+        expect(root.activeElement).toBe(root.querySelector('.dialog button[type=submit]'));
+        await backend.stop();
+    });
+
+    it('keeps a prompt whose text was changed open on a tap on the scrim, and lets Esc drop it', async () => {
+        const { backend, store, overlays } = await opened();
+        const answer = store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' });
+        await drawn(overlays);
+        const root = overlays.shadowRoot!;
+        const input = root.querySelector<HTMLInputElement>('.dialog input')!;
+        input.value = 'Pavel Durov';
+        root.querySelector<HTMLElement>('.dialog-scrim')!.click();
+        await drawn(overlays);
+        expect(store.ui.state.dialog).not.toBeNull();
+        root.querySelector('.dialog')!.dispatchEvent(escape());
+        expect(await answer).toBeNull();
+        await backend.stop();
+    });
+
+    it('draws a ban, a destructive prompt, in red', async () => {
+        const { backend, store, overlays } = await opened();
+        void store.ui.prompt({ title: 'Ban', label: 'Reason', confirm: 'Ban', danger: true });
+        await drawn(overlays);
+        expect(overlays.shadowRoot!.querySelector('.dialog button[type=submit]')!.classList.contains('btn--danger')).toBe(true);
+        await backend.stop();
+    });
+});
+
+describe('every sheet', () => {
+    /** Props enough for any kind to draw something. */
+    const PHOTO: ViewerItem = {
+        key: 'k1',
+        url: 'https://x/a.jpg',
+        mime: 'image/jpeg',
+        name: 'a.jpg',
+        kind: 'image',
+        author: 'Pavel',
+        ts: 1_000_000,
+        poster: '',
+        duration: 0,
+        size: 2048,
+    };
+    const props = {
+        acc: ACCOUNT,
+        jid: 'pavel@another.im',
+        name: 'Pavel',
+        chat: 'pavel@another.im',
+        items: [PHOTO],
+        index: 0,
+        resources: ['pavel@another.im/phone', 'pavel@another.im/desktop'],
+        mode: 'start',
+        timestamp: 0,
+        sid: '',
+    };
+
+    it('has a ✕ in its head and closes on Esc, whatever its kind', async () => {
+        const { backend, store, overlays } = await opened();
+        const checked: string[] = [];
+        for (const kind of registeredSheets()) {
+            store.ui.closeAll();
+            await drawn(overlays);
+            store.ui.open(kind, props);
+            await drawn(overlays);
+            const slot = overlays.shadowRoot!.querySelector(`.sheet-slot[data-kind="${kind}"]`);
+            const sheet = slot && deep<AimSheet>(slot, 'aim-sheet');
+            // A kind that draws nothing for made-up props (no such call) is
+            // not a dialog anyone can be stuck in.
+            if (!sheet) continue;
+            await sheet.updateComplete;
+            expect(sheet.sticky, kind).toBe(false);
+            expect(sheet.shadowRoot!.querySelector('header .x'), kind).not.toBeNull();
+            sheet.dispatchEvent(escape());
+            await drawn(overlays);
+            expect(
+                store.ui.state.sheets.map((s) => s.kind),
+                kind,
+            ).not.toContain(kind);
+            checked.push(kind);
+        }
+        // The ones the user meets from the account menu and the chat details, at least.
+        for (const kind of ['account-settings', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'contact-details', 'join-room', 'notifications']) {
+            expect(checked).toContain(kind);
+        }
+        expect(checked.length).toBeGreaterThanOrEqual(20);
+        await backend.stop();
+    });
+
+    it('stays open on a tap on the scrim once text was typed into it, and its ✕ still closes it', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('join-room', { acc: ACCOUNT });
+        await drawn(overlays);
+        const sheet = deep<AimSheet>(overlays.shadowRoot!, 'aim-sheet')!;
+        // Untouched, a tap beside the card closes it.
+        sheet.click();
+        await drawn(overlays);
+        expect(store.ui.state.sheets).toEqual([]);
+
+        store.ui.open('join-room', { acc: ACCOUNT });
+        await drawn(overlays);
+        const again = deep<AimSheet>(overlays.shadowRoot!, 'aim-sheet')!;
+        const field = deep<HTMLInputElement>(overlays.shadowRoot!, 'input[type=text], input:not([type])')!;
+        field.value = 'pond@conference.another.im';
+        field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        expect(again.typed).toBe(true);
+        again.click();
+        await drawn(overlays);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['join-room']);
+        again.shadowRoot!.querySelector<HTMLButtonElement>('header .x')!.click();
+        await drawn(overlays);
+        expect(store.ui.state.sheets).toEqual([]);
+        await backend.stop();
+    });
+});
+
+describe('Esc and the back gesture', () => {
+    it('close the topmost layer first: the dialog, then the sheets top down, then the add-account sheet', async () => {
+        const { backend, store, overlays } = await opened();
+        installShellBack(store);
+        const back = (globalThis as unknown as { __anotherBack: () => boolean }).__anotherBack;
+        let addAccount = true;
+        const off = onDismissLayer(() => {
+            if (!addAccount) return false;
+            addAccount = false;
+            return true;
+        });
+        store.ui.open('preferences');
+        store.ui.open('server-info', { acc: ACCOUNT });
+        const answer = store.ui.confirm({ title: 'Remove account', confirm: 'Remove', danger: true });
+        await drawn(overlays);
+
+        expect(back()).toBe(true);
+        expect(await answer).toBe(false);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'server-info']);
+        expect(back()).toBe(true);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+        // Esc with the focus fallen to the body does the same, one layer a press.
+        document.body.dispatchEvent(escape());
+        expect(store.ui.state.sheets).toEqual([]);
+        expect(addAccount).toBe(true);
+        expect(dismissTopLayer(store)).toBe(true);
+        expect(addAccount).toBe(false);
+        // Nothing left floating: the gesture is the launcher's.
+        expect(dismissTopLayer(store)).toBe(false);
+        expect(back()).toBe(false);
+        off();
+        await backend.stop();
+    });
+
+    it('closes the media viewer over the media browser, then the browser, also from a playing video', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('media-browser', { acc: ACCOUNT, jid: 'pavel@another.im', name: 'Pavel' });
+        await drawn(overlays);
+        const clip: ViewerItem = {
+            key: 'v1',
+            url: 'https://x/b.mp4',
+            mime: 'video/mp4',
+            name: 'b.mp4',
+            kind: 'video',
+            author: 'Pavel',
+            ts: 2_000_000,
+            poster: '',
+            duration: 0,
+            size: 0,
+        };
+        openMediaViewer(store, [clip], 0);
+        await drawn(overlays);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['media-browser', 'media-viewer']);
+
+        // The player's controls have the focus: the key is the viewer's all the same.
+        const viewer = overlays.shadowRoot!.querySelector('aim-media-viewer')!;
+        const video = document.createElement('video');
+        viewer.shadowRoot!.querySelector('.stage')!.appendChild(video);
+        const key = escape();
+        video.dispatchEvent(key);
+        expect(key.defaultPrevented).toBe(true);
+        await drawn(overlays);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['media-browser']);
+
+        // A second Esc closes the browser, from its own sheet...
+        const browserSheet = deep<AimSheet>(overlays.shadowRoot!.querySelector('aim-media-browser')!.shadowRoot!, 'aim-sheet')!;
+        browserSheet.dispatchEvent(escape());
+        await drawn(overlays);
+        expect(store.ui.state.sheets).toEqual([]);
+
+        // ...and from the body, where a click on the stage leaves the focus.
+        store.ui.open('media-browser', { acc: ACCOUNT, jid: 'pavel@another.im', name: 'Pavel' });
+        openMediaViewer(store, [clip], 0);
+        await drawn(overlays);
+        document.body.dispatchEvent(escape());
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['media-browser']);
+        document.body.dispatchEvent(escape());
+        expect(store.ui.state.sheets).toEqual([]);
+        await backend.stop();
+    });
+});
+
+describe('the menus', () => {
+    it("draw a glyph beside every item of the account menu, the bin beside Remove, in red", async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACCOUNT, 'work@example.org'] }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        accountsState(store);
+        await wait(30);
+        // Disabled, it is offered Enable, which needs a glyph too.
+        accountsState(store).disable(ACCOUNT);
+        await wait(30);
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        el.store = store;
+        el.acc = ACCOUNT;
+        document.body.replaceChildren(el, overlays);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toContain('Switch to work@example.org');
+        expect(items.map((i) => i.label)).toContain('Enable');
+        for (const i of items) expect(i.icon, i.label).toBeTruthy();
+        const remove = items.find((i) => i.label === 'Remove…')!;
+        expect(remove.icon).toBe('trash');
+        expect(remove.danger).toBe(true);
+
+        await overlays.updateComplete;
+        const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
+        expect(rows).toHaveLength(items.length);
+        for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        const drawnRemove = rows.find((r) => r.textContent!.includes('Remove…'))!;
+        expect(drawnRemove.classList.contains('danger')).toBe(true);
+        expect(drawnRemove.querySelector('svg')!.getAttribute('data-icon')).toBe('trash');
+        await backend.stop();
+    });
+
+    it("give every item of a contact's and a room's row and header menus a glyph", async () => {
+        const { backend, store } = await opened();
+        const contact = { jid: 'pavel@another.im', name: 'Pavel', groupchat: false, source: 'roster', callable: true } as unknown as ChatEntry;
+        const room = { jid: 'pond@conference.another.im', name: 'Pond', groupchat: true, source: 'bookmark', autojoin: true } as unknown as ChatEntry;
+        for (const chat of [contact, room]) {
+            for (const menu of ['chat-row', 'chat-header'] as const) {
+                const items = menuItems(menu, { acc: ACCOUNT, chat }, store);
+                expect(items.length).toBeGreaterThan(0);
+                for (const i of items) expect(i.icon, `${menu} ${chat.jid}: ${i.label}`).toBeTruthy();
+            }
+        }
+        const removes = menuItems('chat-row', { acc: ACCOUNT, chat: contact }, store).filter((i) => i.danger);
+        expect(removes.map((i) => i.label)).toContain('Remove…');
+        expect(removes.find((i) => i.label === 'Remove…')!.icon).toBe('trash');
+        await backend.stop();
+    });
+});

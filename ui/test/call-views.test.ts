@@ -13,7 +13,6 @@ import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { deepActiveElement, type AimSheet } from '../src/views/sheet.js';
-import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
 import '../src/views/calls.js';
 import '../src/views/call-dock.js';
@@ -257,13 +256,17 @@ describe('the call sheet', () => {
         expect(strip.querySelector('.state')!.getAttribute('role')).toBe('status');
     });
 
-    it('a window-wide Esc minimizes the call sheet on top too, and lets Esc through otherwise', async () => {
+    it('an Esc the sheet did not get (the focus on the body) minimizes the call sheet on top too, and lets Esc through otherwise', async () => {
         const w = await window_();
-        const esc = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-        expect(dispatchShortcut(esc(), w.store)).toBe(false);
+        const esc = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        let key = esc();
+        document.body.dispatchEvent(key);
+        expect(key.defaultPrevented).toBe(false);
         w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'p@x', video: false });
         await w.settle();
-        expect(dispatchShortcut(esc(), w.store)).toBe(true);
+        key = esc();
+        document.body.dispatchEvent(key);
+        expect(key.defaultPrevented).toBe(true);
         await w.settle();
         expect(w.sheet()).toBeNull();
         expect(w.transport.calls('calls', 'reject')).toEqual([]);

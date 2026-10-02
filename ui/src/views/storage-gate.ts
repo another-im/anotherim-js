@@ -231,7 +231,7 @@ export class AimStorageGate extends LitElement {
                       >
                           ${t('Cancel')}
                       </button>`}
-                <button type="submit" class="btn go" ?disabled=${c.busy || (wantsPassphrase && !this.entry)}>
+                <button type="submit" class="btn go ${unlocking || encrypting ? '' : 'btn--danger'}" ?disabled=${c.busy || (wantsPassphrase && !this.entry)}>
                     ${go}
                 </button>
             </div>

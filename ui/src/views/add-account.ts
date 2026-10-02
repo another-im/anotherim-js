@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
+import { icon } from './icon.js';
 import type { SignInStage } from './signin-card.js';
 import './signin-card.js';
 
@@ -10,7 +11,10 @@ import './signin-card.js';
  * Adding an account after the first: the same sign-in flow the welcome
  * screen has (`<aim-signin-card>`, README.md "Build-time knobs"), as a sheet over the
  * shell. The card's menu gets a Back arrow that closes the sheet; every
- * process screen's Back returns to the menu. The sheet closes by itself
+ * process screen's Back returns to the menu; the ✕ in the corner, Esc and
+ * the Android back gesture close it from any screen (`state/shell.ts`
+ * `onDismissLayer`). A tap on the scrim does not: a half-typed password
+ * would go with it. The sheet closes by itself
  * when the account connected (`signed-in`) or a broker sign-in left for
  * the browser (`sso-started`: the broker hands back a JID and a password
  * and the sign-in wiring adds the account). `cancel-form` is what the shell
@@ -42,6 +46,16 @@ export class AimAddAccount extends LitElement {
                 border-radius: var(--radius-sheet);
                 background: var(--surface);
                 box-shadow: var(--shadow-sheet);
+                position: relative;
+            }
+
+            /* The way out from every screen of the flow, as a sheet's ✕: in
+               the empty third column of the card's head (signin-card.ts). */
+            .x {
+                position: absolute;
+                top: calc(var(--gutter) + 4px);
+                right: calc(var(--gutter) + 4px);
+                z-index: 1;
             }
         `,
     ];
@@ -53,6 +67,9 @@ export class AimAddAccount extends LitElement {
 
     override render() {
         return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
+            <button type="button" class="x tool" title=${t('Close')} @click=${this.#close}>
+                ${icon('close', 18)}<span class="sr-only">${t('Close')}</span>
+            </button>
             <aim-signin-card
                 closable
                 .store=${this.store}

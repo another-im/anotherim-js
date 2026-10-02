@@ -11,7 +11,9 @@ import { t } from '../i18n/index.js';
  *
  * Content goes in the default slot, buttons in `slot="actions"`. `close` is
  * fired by the close button, a click on the scrim and Esc; the owner decides
- * what closing means (`<aim-overlays>` pops the sheet).
+ * what closing means (`<aim-overlays>` pops the sheet). Once something was
+ * typed into one of its text fields the scrim no longer closes it -- a tap
+ * beside the card would throw the words away -- and the ✕ and Esc remain.
  */
 @customElement('aim-sheet')
 export class AimSheet extends LitElement {
@@ -164,18 +166,22 @@ export class AimSheet extends LitElement {
     @property({ type: Boolean, reflect: true }) stage = false;
 
     #hasActions = false;
+    /** Text was typed into a field of the sheet: the scrim leaves it open. */
+    #typed = false;
     /** What had the focus when the sheet opened, to give it back when the sheet goes. */
     #returnTo: Element | null = null;
 
     override connectedCallback() {
         super.connectedCallback();
         this.addEventListener('keydown', this.#onKey);
+        this.addEventListener('input', this.#onInput);
         this.#returnTo = deepActiveElement();
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.removeEventListener('keydown', this.#onKey);
+        this.removeEventListener('input', this.#onInput);
         // The focus was in the sheet, which is gone, so it has fallen to the
         // body; it goes back where it was, if that is still on the page --
         // and not when something else has it (a sheet opened over this one).
@@ -233,7 +239,7 @@ export class AimSheet extends LitElement {
         // the card. Asked of the path rather than left to the card's
         // stopPropagation: a click on slotted content reaches the host by
         // the light tree too, where the card is not on the way.
-        this.onclick = this.sticky ? null : (e) => e.composedPath()[0] === this && this.#close();
+        this.onclick = this.sticky ? null : (e) => e.composedPath()[0] === this && !this.#typed && this.#close();
     }
 
     #slotChange(e: Event) {
@@ -243,6 +249,22 @@ export class AimSheet extends LitElement {
             this.requestUpdate();
         }
     }
+
+    /** Whether the sheet holds typed text a tap on the scrim would lose. */
+    get typed(): boolean {
+        return this.#typed;
+    }
+
+    /*
+     * Words in a text field or a text area, not a search box's filter or a
+     * switch, a slider or a choice: those apply as they change.
+     */
+    #onInput = (e: Event) => {
+        const el = e.composedPath()[0];
+        if (el instanceof HTMLTextAreaElement) this.#typed = true;
+        else if (el instanceof HTMLElement && el.isContentEditable) this.#typed = true;
+        else if (el instanceof HTMLInputElement && TEXT_INPUTS.has(el.type)) this.#typed = true;
+    };
 
     #onKey = (e: KeyboardEvent) => {
         if (e.key === 'Escape' && !this.sticky) {
@@ -255,6 +277,8 @@ export class AimSheet extends LitElement {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
 }
+
+const TEXT_INPUTS = new Set(['text', 'password', 'email', 'url', 'tel', 'number']);
 
 /** The focused element, through the shadow roots on the way to it. */
 export function deepActiveElement(): Element | null {

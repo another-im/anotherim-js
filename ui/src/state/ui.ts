@@ -11,6 +11,7 @@
  * here.
  */
 import { t } from '../i18n/index.js';
+import type { IconName } from '../views/icon.js';
 
 export interface SheetSpec {
     kind: string;
@@ -22,8 +23,8 @@ export interface SheetSpec {
 
 export interface MenuItem {
     label: string;
-    /** An icon name from views/icons.ts. */
-    icon?: string;
+    /** An icon name from views/icons.ts or icons-extra.ts; every item has one. */
+    icon?: IconName;
     danger?: boolean;
     disabled?: boolean;
     /** A line above this item. */
@@ -60,6 +61,8 @@ export type DialogSpec =
           value: string;
           confirm: string;
           placeholder?: string;
+          /** The confirm button is destructive (a ban): drawn red. */
+          danger?: boolean;
           resolve: (value: string | null) => void;
       };
 
@@ -156,6 +159,7 @@ export class Ui {
         value?: string;
         confirm?: string;
         placeholder?: string;
+        danger?: boolean;
     }): Promise<string | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
@@ -169,6 +173,7 @@ export class Ui {
                     value: opts.value ?? '',
                     confirm: opts.confirm ?? 'OK',
                     placeholder: opts.placeholder,
+                    danger: opts.danger,
                     resolve: (value) => {
                         this.#patch({ dialog: null });
                         resolve(value);

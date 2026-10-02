@@ -833,7 +833,7 @@ contribute('account', 100, ({ acc }, store) => {
             icon: 'edit',
             run: () => store.ui.open('account-settings', { acc }),
         },
-        disabled && { label: t('Enable'), run: () => accounts.enable(acc) },
+        disabled && { label: t('Enable'), icon: 'power', run: () => accounts.enable(acc) },
         {
             label: t('Connection info'),
             icon: 'globe',
@@ -846,7 +846,7 @@ contribute('account', 100, ({ acc }, store) => {
         },
         {
             label: t('Remove…'),
-            icon: 'close',
+            icon: 'trash',
             danger: true,
             separator: true,
             run: () => void confirmRemove(store, acc).then((ok) => ok && accounts.remove(acc)),

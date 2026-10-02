@@ -60,7 +60,7 @@ contribute('chat-row', 200, ({ acc, chat }, store) => {
             separator: true,
             run: () => (chat.autojoin ? actions.leaveRoom(acc, chat.jid) : actions.joinRoom(acc, chat.jid)),
         },
-        { label: t('Force join request'), run: () => actions.forceJoin(acc, chat.jid) },
+        { label: t('Force join request'), icon: 'login', run: () => actions.forceJoin(acc, chat.jid) },
     ];
 });
 
@@ -81,6 +81,7 @@ contribute('chat-row', 300, ({ acc, chat }, store) => {
         });
         items.push({
             label: chat.groupchat ? t('Remove bookmark…') : t('Remove…'),
+            icon: 'trash',
             danger: true,
             run: () => void remove(store, acc, chat),
         });

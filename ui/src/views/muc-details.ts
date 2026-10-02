@@ -691,6 +691,7 @@ export class AimMucDetails extends LitElement {
                 },
                 {
                     label: t('Change my nickname…'),
+                    icon: 'edit',
                     run: () =>
                         void this.#ask({
                             title: t('Your nickname'),
@@ -699,14 +700,15 @@ export class AimMucDetails extends LitElement {
                             value: this.room.myNick,
                         }).then((v) => v && muc.changeNick(v)),
                 },
-                me?.role === 'visitor' && { label: t('Request voice'), run: () => muc.requestVoice() },
+                me?.role === 'visitor' && { label: t('Request voice'), icon: 'mic', run: () => muc.requestVoice() },
                 // The bookmark's verbs, as on the chat list's row (contacts.ts):
                 // leaving keeps the bookmark, removing forgets the room too.
                 this.room.joined
-                    ? { label: t('Leave room'), separator: true, run: () => chatActions(this.store).leaveRoom(this.acc, this.jid) }
-                    : { label: t('Join room'), separator: true, run: () => chatActions(this.store).joinRoom(this.acc, this.jid) },
+                    ? { label: t('Leave room'), icon: 'logout', separator: true, run: () => chatActions(this.store).leaveRoom(this.acc, this.jid) }
+                    : { label: t('Join room'), icon: 'login', separator: true, run: () => chatActions(this.store).joinRoom(this.acc, this.jid) },
                 {
                     label: t('Remove bookmark…'),
+                    icon: 'trash',
                     danger: true,
                     run: () =>
                         void this.store.ui
@@ -720,6 +722,7 @@ export class AimMucDetails extends LitElement {
                 },
                 me?.affiliation === 'owner' && {
                     label: t('Destroy room…'),
+                    icon: 'deleteForever',
                     danger: true,
                     separator: true,
                     run: () =>
@@ -744,6 +747,7 @@ export class AimMucDetails extends LitElement {
         const items: Array<MenuItem | false> = [
             can('kick') && {
                 label: t('Kick…'),
+                icon: 'personRemove',
                 run: () =>
                     void this.#ask({
                         title: t('Kick {nick}', { nick: o.nick }),
@@ -755,6 +759,7 @@ export class AimMucDetails extends LitElement {
             },
             can('ban') && {
                 label: t('Ban…'),
+                icon: 'block',
                 danger: true,
                 run: () =>
                     void this.#ask({
@@ -763,13 +768,14 @@ export class AimMucDetails extends LitElement {
                         label: t('Reason'),
                         confirm: t('Ban'),
                         empty: true,
+                        danger: true,
                     }).then((v) => v !== null && muc.setAffiliation(real, 'outcast', v)),
             },
-            can('make_moderator') && { label: t('Make moderator'), run: () => muc.setRole(o.nick, 'moderator') },
-            can('grant_voice') && { label: t('Grant voice'), run: () => muc.setRole(o.nick, 'participant') },
-            can('revoke_voice') && { label: t('Revoke voice'), run: () => muc.setRole(o.nick, 'visitor') },
-            can('grant_membership') && { label: t('Grant membership'), run: () => muc.setAffiliation(real, 'member') },
-            can('revoke_membership') && { label: t('Revoke membership'), run: () => muc.setAffiliation(real, 'none') },
+            can('make_moderator') && { label: t('Make moderator'), icon: 'shield', run: () => muc.setRole(o.nick, 'moderator') },
+            can('grant_voice') && { label: t('Grant voice'), icon: 'mic', run: () => muc.setRole(o.nick, 'participant') },
+            can('revoke_voice') && { label: t('Revoke voice'), icon: 'micOff', run: () => muc.setRole(o.nick, 'visitor') },
+            can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd', run: () => muc.setAffiliation(real, 'member') },
+            can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove', run: () => muc.setAffiliation(real, 'none') },
             !!real && {
                 label: t('Copy address'),
                 icon: 'contentCopy',
@@ -792,6 +798,7 @@ export class AimMucDetails extends LitElement {
         value?: string;
         confirm?: string;
         empty?: boolean;
+        danger?: boolean;
     }): Promise<string | null> {
         const answer = await this.store.ui.prompt({
             title: opts.title,
@@ -799,6 +806,7 @@ export class AimMucDetails extends LitElement {
             label: opts.label,
             value: opts.value ?? '',
             confirm: opts.confirm ?? t('OK'),
+            danger: opts.danger,
         });
         if (answer === null) return null;
         const v = answer.trim();

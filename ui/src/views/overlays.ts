@@ -5,10 +5,10 @@ import type { Store } from '../state/store.js';
 import type { DialogSpec, MenuSpec, UiState } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import type { IconName } from './icons.js';
 import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
+import { dismissTopLayer } from '../state/shell.js';
 import './sheet.js';
 import './features.js';
 
@@ -88,7 +88,8 @@ export class AimOverlays extends LitElement {
                 cursor: default;
             }
 
-            .menu .danger {
+            .menu .danger,
+            .menu .danger .icon-slot {
                 color: var(--negative);
             }
 
@@ -152,7 +153,16 @@ export class AimOverlays extends LitElement {
                 gap: 12px;
             }
 
+            .dialog .head {
+                display: flex;
+                align-items: flex-start;
+                gap: 8px;
+                margin-right: -8px;
+            }
+
             .dialog h2 {
+                flex: 1;
+                min-width: 0;
                 margin: 0;
                 font-size: var(--font-size-large);
             }
@@ -176,6 +186,11 @@ export class AimOverlays extends LitElement {
                 display: flex;
                 justify-content: flex-end;
                 gap: 8px;
+            }
+
+            /* Cancel reads as a button, not as a word beside the real one. */
+            .dialog .cancel {
+                border: var(--hairline-width) solid var(--hairline);
             }
 
             /* -- toast ------------------------------------------------ */
@@ -207,12 +222,47 @@ export class AimOverlays extends LitElement {
         super.connectedCallback();
         this.ui = this.store.ui.state;
         this.#unsubscribe = this.store.ui.subscribe((s) => (this.ui = s));
+        window.addEventListener('keydown', this.#onMediaEscape, true);
+        document.addEventListener('keydown', this.#onEscape);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#unsubscribe?.();
+        window.removeEventListener('keydown', this.#onMediaEscape, true);
+        document.removeEventListener('keydown', this.#onEscape);
     }
+
+    /*
+     * Esc pressed on a <video> or <audio> (its own controls have the focus,
+     * in the media viewer or a bubble) is taken before the element sees it
+     * and closes the topmost layer: an engine's media controls may keep the
+     * key, and the reader means the viewer, not the player. Not in full
+     * screen, which the engine leaves on Esc by itself. Esc anywhere else is
+     * the sheet's or the dialog's own, or `#onEscape`'s.
+     */
+    #onMediaEscape = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || document.fullscreenElement) return;
+        if (!e.composedPath().some((n) => n instanceof HTMLMediaElement)) return;
+        if (!dismissTopLayer(this.store)) return;
+        e.preventDefault();
+        e.stopPropagation();
+    };
+
+    /*
+     * Esc that no sheet, dialog or menu took itself -- the focus fell to the
+     * body after a click on something that cannot hold it (WebKit gives a
+     * click inside a shadow root's slotted content to no one), or sits in
+     * the shell's add-account sheet -- closes the topmost layer, as the
+     * Android back gesture does (`dismissTopLayer`). On the document, so it
+     * comes before the shell's window-wide shortcuts, which then leave a
+     * handled key alone (`defaultPrevented`): a sheet over a chat in
+     * selection mode closes first, the selection after.
+     */
+    #onEscape = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (dismissTopLayer(this.store)) e.preventDefault();
+    };
 
     override render() {
         const { sheets, menu, dialog, toast } = this.ui;
@@ -239,10 +289,13 @@ export class AimOverlays extends LitElement {
 
     override updated() {
         this.#placeMenu();
-        // Focus the dialog's field, else its confirm button, once it is drawn.
+        // Focus the dialog's field, else its default button, once it is
+        // drawn: Cancel when the confirm is destructive, so a stray Enter
+        // or Space removes nothing, the confirm button otherwise.
         const dlg = this.renderRoot.querySelector<HTMLElement>('.dialog');
         if (dlg && !dlg.contains(this.renderRoot.querySelector(':focus'))) {
-            (dlg.querySelector<HTMLElement>('input') ?? dlg.querySelector<HTMLElement>('button[type=submit]'))?.focus();
+            const first = this.ui.dialog?.type === 'confirm' && this.ui.dialog.danger ? '.cancel' : 'button[type=submit]';
+            (dlg.querySelector<HTMLElement>('input') ?? dlg.querySelector<HTMLElement>(first))?.focus();
         }
     }
 
@@ -314,7 +367,7 @@ export class AimOverlays extends LitElement {
                                 i.run();
                             }}
                         >
-                            <span class="icon-slot">${i.icon ? icon(i.icon as IconName, 18) : nothing}</span>
+                            <span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>
                             <span>${i.label}</span>
                         </button>`,
                 )}
@@ -336,8 +389,19 @@ export class AimOverlays extends LitElement {
         next?.focus();
     }
 
+    /*
+     * Every dialog has a way out that does nothing: Cancel beside the
+     * confirm button, the ✕ in its head, Esc, the Android back gesture
+     * (state/shell.ts), and a tap on the scrim -- except on a prompt whose
+     * text was changed, which only Cancel, ✕ and Esc drop.
+     */
     #dialog(d: DialogSpec) {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
+        const scrim = () => {
+            const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog input');
+            if (d.type === 'prompt' && typed && typed.value !== d.value) return;
+            cancel();
+        };
         const submit = (e: Event) => {
             e.preventDefault();
             if (d.type === 'confirm') d.resolve(true);
@@ -345,7 +409,7 @@ export class AimOverlays extends LitElement {
         };
         return html`<div
             class="dialog-scrim"
-            @click=${cancel}
+            @click=${scrim}
             @keydown=${(e: KeyboardEvent) => {
                 if (e.key === 'Escape') {
                     e.stopPropagation();
@@ -354,15 +418,20 @@ export class AimOverlays extends LitElement {
             }}
         >
             <form class="dialog" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>
-                <h2>${d.title}</h2>
+                <div class="head">
+                    <h2>${d.title}</h2>
+                    <button type="button" class="x tool" title=${t('Close')} @click=${cancel}>
+                        ${icon('close', 18)}<span class="sr-only">${t('Close')}</span>
+                    </button>
+                </div>
                 ${d.text ? html`<p>${d.text}</p>` : nothing}
                 ${d.type === 'prompt'
                     ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
                           <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
                     : nothing}
                 <div class="buttons">
-                    <button type="button" class="btn btn--quiet" @click=${cancel}>${t('Cancel')}</button>
-                    <button type="submit" class="btn ${d.type === 'confirm' && d.danger ? 'btn--danger' : ''}">
+                    <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>
+                    <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}">
                         ${d.confirm}
                     </button>
                 </div>
