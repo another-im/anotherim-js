@@ -618,20 +618,29 @@ export class AimChatView extends LitElement {
     #updates = 0;
 
     /**
-     * Held to the bottom: every scroll to the newest row sets this, and any
-     * scroll that leaves the bottom clears it -- the reader's wheel, touch
-     * or key (`#unpinListener`), but also a scrollbar dragged, which sends
-     * no pointer event to the page, and a viewport put back on an anchor
-     * row (`#onScroll` sees the feed off the bottom). While it holds,
-     * whatever grows the content after the scroll -- a picture decoding, a
-     * font swapping in, a nested element drawing after its row, the
-     * composer taking another line -- puts the viewport back on the bottom.
-     * Without it the scroll ends a sliver short of where the wheel reaches,
-     * and stays there. It once cleared on input events alone: a feed
-     * scrolled up by the scrollbar, or by anything but a wheel, was pulled
-     * back down by the next row that landed.
+     * Held to the bottom: every scroll to the newest row sets this -- opening
+     * a chat above all, the reader's own scroll down to it too -- and only
+     * the reader moving the feed up clears it:
+     * their wheel, finger or key (`#unpinListener`), a scrollbar dragged,
+     * which sends no input event to the page (`#onScroll` sees the feed
+     * moved up), or a jump to a message. While it holds, whatever grows the
+     * content after the scroll -- a picture decoding, a body decrypted, a
+     * preview or a font swapping in, a nested element drawing after its
+     * row, a page landing, the composer taking another line -- puts the
+     * viewport back on the bottom (the observer, `#onScroll`, `#settle`).
+     *
+     * Being off the bottom is not the reader leaving. It was once taken for
+     * that, and a chat opened "sometimes not to the end" (the user,
+     * 2026-10-02): a row that grew between the open's own scroll and the
+     * frame its handler ran in read as a scroll away, and so did a redraw
+     * measured before the observer had put the viewport back; the hold let
+     * go, and the rows still settling left the feed short of the newest.
+     * Nor is a click or a copy in the feed: those once let go too.
      */
     #pinned = false;
+
+    /** `scrollTop` when `#onScroll` last looked: a smaller one is the feed moved up. */
+    #lastTop = 0;
 
     /**
      * Until when a glide to the bottom is under way: its own scroll events
@@ -730,8 +739,8 @@ export class AimChatView extends LitElement {
         this.#observedEl = null;
         this.#subscribe();
         this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
-        window.addEventListener('focus', this.#reading);
-        document.addEventListener('visibilitychange', this.#reading);
+        window.addEventListener('focus', this.#resume);
+        document.addEventListener('visibilitychange', this.#resume);
         window.addEventListener('blur', this.#onWindowBlur);
         window.addEventListener('focus', this.#onWindowFocus);
         this.addEventListener('pointerdown', this.#onPress, true);
@@ -750,8 +759,8 @@ export class AimChatView extends LitElement {
         this.#scrollFrame = 0;
         this.#offWallpaper?.();
         this.#offWallpaper = null;
-        window.removeEventListener('focus', this.#reading);
-        document.removeEventListener('visibilitychange', this.#reading);
+        window.removeEventListener('focus', this.#resume);
+        document.removeEventListener('visibilitychange', this.#resume);
         window.removeEventListener('blur', this.#onWindowBlur);
         window.removeEventListener('focus', this.#onWindowFocus);
         this.removeEventListener('pointerdown', this.#onPress, true);
@@ -846,7 +855,10 @@ export class AimChatView extends LitElement {
         // and the last measurement, which the placement will end at, stands.
         const el = this.scroller;
         if (!this.#place) {
-            this.#wasFollowing = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
+            // Held to the bottom is following, even when the content grew
+            // since and the observer has not yet put the viewport back.
+            this.#wasFollowing =
+                !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
             this.#anchor = el ? topRow(el) : null;
         }
         // The count is the open chat's; a switch starts it over.
@@ -901,6 +913,7 @@ export class AimChatView extends LitElement {
             // before is a detached node once lit has redrawn the pane.
             this.#resize.disconnect();
             this.#observedEl = el;
+            this.#lastTop = el.scrollTop;
             this.#resize.observe(el);
             const rows = el.querySelector('.rows');
             if (rows) this.#resize.observe(rows);
@@ -966,12 +979,19 @@ export class AimChatView extends LitElement {
         } while (seen !== this.#updates || this.isUpdatePending);
         this.#place = null;
         const atTail = this.hist?.atTail ?? true;
-        if (p.jump) {
+        // A jump to a message is the reader's own instruction, and newer than
+        // the chat's opening: a jump made straight after a switch lands with
+        // the first rows, and is not taken to the bottom on the way.
+        const target = this.#jumpTo ? el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`) : null;
+        this.#jumpTo = 0;
+        if (target) {
+            this.#pinned = false;
+            this.#glideUntil = 0;
+            target.scrollIntoView({ block: 'center' });
+        } else if (p.jump) {
+            // Opening a chat: the newest row, always, and held there while
+            // the rows settle.
             this.#pin(el);
-        } else if (this.#jumpTo) {
-            const row = el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`);
-            this.#jumpTo = 0;
-            row?.scrollIntoView({ block: 'center' });
         } else if (this.#toBottom && this.messages.length && atTail) {
             // Held while our own message is still on its way back.
             if ((this.messages.at(-1)?.timestamp ?? 0) > this.#sentAfter) {
@@ -994,6 +1014,10 @@ export class AimChatView extends LitElement {
                 el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
             } else el.scrollTop = el.scrollHeight;
             this.#pinned = true;
+        } else if (this.#pinned && atTail) {
+            // Held: a page landing above, a redraw for a receipt -- back to
+            // the bottom, not to the row that was at the top.
+            el.scrollTop = el.scrollHeight;
         } else if (this.#anchor) {
             const row = el.querySelector<HTMLElement>(`[data-ts="${this.#anchor.ts}"]`);
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
@@ -1056,8 +1080,7 @@ export class AimChatView extends LitElement {
                     @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
                     @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
                     @wheel=${this.#unpinListener}
-                    @touchstart=${this.#unpinListener}
-                    @pointerdown=${this.#unpinListener}
+                    @touchmove=${this.#unpinListener}
                     @keydown=${this.#unpinListener}
                 >
                     <div class="rows">${this.#body()}</div>
@@ -1378,11 +1401,24 @@ export class AimChatView extends LitElement {
     #onScroll = () => {
         const el = this.scroller;
         if (!el) return;
-        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+        const rose = el.scrollTop < this.#lastTop - 1;
+        let atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+        // At the newest row, by hand or by us: held there from now on.
+        if (atBottom) {
+            this.#glideUntil = 0;
+            if (this.hist?.atTail ?? true) this.#pinned = true;
+        } else if (this.#pinned && performance.now() >= this.#glideUntil) {
+            // Off the bottom while held, and not in a glide's own passage:
+            // moved up is the reader leaving (the scrollbar); otherwise the
+            // content grew under the viewport, which goes back down.
+            if (rose) this.#pinned = false;
+            else {
+                el.scrollTop = el.scrollHeight;
+                atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+            }
+        }
+        this.#lastTop = el.scrollTop;
         if (atBottom !== this.atBottom) this.atBottom = atBottom;
-        // Off the bottom by any means but a glide's own passage: let go.
-        if (atBottom) this.#glideUntil = 0;
-        else if (this.#pinned && performance.now() >= this.#glideUntil) this.#pinned = false;
         // Scrolled away by hand while our own message was on its way: let go.
         if (!atBottom && this.#sentAfter && !this.#place) {
             this.#toBottom = false;
@@ -1423,9 +1459,19 @@ export class AimChatView extends LitElement {
         this.#pinned = true;
     }
 
-    /** The reader's own hand on the feed lets go of the bottom. */
+    /**
+     * The reader's own hand moving the feed up lets go of the bottom: a
+     * wheel turned up, a finger dragging, a key that scrolls up. Not a
+     * click, a tap or a copy, and not a wheel turned down at the bottom,
+     * which move nothing: a chat opened and clicked into while its pictures
+     * load still ends at the newest row. A scrollbar sends none of these;
+     * `#onScroll` sees it move the feed up.
+     */
     #unpinListener = {
-        handleEvent: () => {
+        handleEvent: (e: Event) => {
+            if (e instanceof WheelEvent && e.deltaY >= 0) return;
+            if (e.type === 'keydown' && !UP_KEYS.has((e as KeyboardEvent).key)) return;
+            if (e.type === 'keydown' && (e as KeyboardEvent).key === ' ' && !(e as KeyboardEvent).shiftKey) return;
             this.#pinned = false;
             this.#glideUntil = 0;
         },
@@ -1465,6 +1511,17 @@ export class AimChatView extends LitElement {
         if (!h.atTail && el.scrollHeight - el.scrollTop - el.clientHeight < threshold) store.history.loadNewer();
         this.#reading();
     }
+
+    /**
+     * Back in the app: a feed held to the bottom is put back there first --
+     * what landed or grew while the page was hidden was laid out with no
+     * frame to correct it in -- then the read point follows.
+     */
+    #resume = () => {
+        const el = this.scroller;
+        if (el && this.#pinned && document.visibilityState !== 'hidden') el.scrollTop = el.scrollHeight;
+        this.#reading();
+    };
 
     /**
      * Reading is "this chat is on screen, the window is in front, and the
@@ -1774,6 +1831,9 @@ export class AimChatView extends LitElement {
 export function phoneLayout(): boolean {
     return typeof window !== 'undefined' && window.innerWidth < 600;
 }
+
+/** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
+const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 /** The first row whose bottom is below the viewport's top, and its distance from it. */
 function topRow(el: HTMLElement): { ts: string; offset: number } | null {

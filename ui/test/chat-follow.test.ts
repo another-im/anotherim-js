@@ -124,7 +124,8 @@ async function page(jid = PAVEL) {
 
     const el = view.shadowRoot!.querySelector<HTMLElement>('.scroll')!;
     const height = () => el.querySelectorAll('[data-ts]').length * ROW;
-    let top = 0;
+    // Where opening the chat left it: at the newest row.
+    let top = Math.max(0, height() - VIEW);
     Object.defineProperty(el, 'scrollHeight', { get: height, configurable: true });
     Object.defineProperty(el, 'clientHeight', { get: () => VIEW, configurable: true });
     Object.defineProperty(el, 'scrollTop', {
@@ -141,6 +142,8 @@ async function page(jid = PAVEL) {
         el.dispatchEvent(new Event('scroll'));
         await settle();
     };
+    // The open's own scroll, as a browser reports it once laid out.
+    await scrolled();
     const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 10;
     const toBottom = async () => {
         el.scrollTop = el.scrollHeight;
@@ -420,6 +423,191 @@ describe('the chat feed follows, holds and counts', () => {
         expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 100 new');
         expect(p.el.scrollTop).toBe(500);
         await p.done();
+    });
+});
+
+/*
+ * Opening a chat ends at its newest row, whatever the reader did in the chat
+ * before, and stays there while the rows settle -- a picture decoding, a
+ * body decrypted, a preview drawn -- until the reader scrolls the feed
+ * themselves (the user: "when we opening chat, we need forcely scroll to the
+ * end. now it sometimes not to the end"). A jump to a message is not opening
+ * a chat: it lands on its message.
+ */
+describe('opening a chat', () => {
+    /** The scroller's content made taller by `by`, as a row growing after its first draw makes it. */
+    function grow(el: HTMLElement) {
+        const base = Object.getOwnPropertyDescriptor(el, 'scrollHeight')!.get as () => number;
+        let extra = 0;
+        Object.defineProperty(el, 'scrollHeight', { get: () => base() + extra, configurable: true });
+        return (by: number) => {
+            extra += by;
+        };
+    }
+
+    /**
+     * happy-dom's `scrollIntoView` does nothing: a stand-in that records the
+     * row and puts it at the top of the viewport, as a browser would, and
+     * sends no scroll event -- that comes a frame later in a browser.
+     */
+    function landing(el: HTMLElement) {
+        const landed: string[] = [];
+        // Where the viewport was put before the jump landed: a stop at the
+        // bottom on the way is a flash of the wrong rows, and a jump that
+        // waited on some later redraw to land at all.
+        const before: number[] = [];
+        const top = Object.getOwnPropertyDescriptor(el, 'scrollTop')!;
+        Object.defineProperty(el, 'scrollTop', {
+            get: top.get,
+            set: (v: number) => {
+                top.set!.call(el, v);
+                if (!landed.length) before.push(el.scrollTop);
+            },
+            configurable: true,
+        });
+        const was = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+            landed.push(this.dataset.ts ?? '');
+            el.scrollTop = 0;
+        };
+        return { landed, before, restore: () => (HTMLElement.prototype.scrollIntoView = was) };
+    }
+
+    it('ends at the newest row, even when a row grew before the scroll handler ran', async () => {
+        const p = await page();
+        try {
+            // Up in the chat being left.
+            p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+            await p.up();
+            await p.store.openChat(ROOM);
+            await settle();
+            expect(p.view.chat?.jid).toBe(ROOM);
+            expect(p.atBottom()).toBe(true);
+            // A picture decodes in the frame between the open's own scroll
+            // and the handler that reads it; the observer runs after that.
+            const more = grow(p.el);
+            more(120);
+            await p.scrolled();
+            FakeResizeObserver.last!.fire();
+            await p.scrolled();
+            expect(p.atBottom()).toBe(true);
+            // The chat already open, opened again (a notification for it).
+            p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+            await p.up();
+            await p.store.openChat(ROOM);
+            await settle();
+            more(120);
+            await p.scrolled();
+            FakeResizeObserver.last!.fire();
+            await p.scrolled();
+            expect(p.atBottom()).toBe(true);
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('stays at the bottom while the content grows after the chat opened', async () => {
+        const p = await page();
+        try {
+            await p.store.openChat(ROOM);
+            await settle();
+            expect(p.atBottom()).toBe(true);
+            const ro = FakeResizeObserver.last!;
+            const more = grow(p.el);
+            // A body decrypted, then a redraw (a receipt, a presence) before
+            // the observer has had its turn: the redraw measures the feed off
+            // the bottom, and must not take that for the reader leaving.
+            more(240);
+            p.view.requestUpdate();
+            await settle();
+            ro.fire();
+            await p.scrolled();
+            expect(p.atBottom()).toBe(true);
+            // And again, the next picture, and the next.
+            for (let i = 0; i < 3; i++) {
+                more(150);
+                ro.fire();
+                await p.scrolled();
+                expect(p.atBottom()).toBe(true);
+            }
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('lets go when the reader scrolls up themselves, not on a click or a copy', async () => {
+        const p = await page();
+        try {
+            await p.store.openChat(ROOM);
+            await settle();
+            const ro = FakeResizeObserver.last!;
+            const more = grow(p.el);
+            // A click on a row, a copy, a wheel turned down at the bottom: no
+            // scroll up, so nothing lets go.
+            p.el.querySelector('[data-ts]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            p.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true }));
+            p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+            more(200);
+            ro.fire();
+            await p.scrolled();
+            expect(p.atBottom()).toBe(true);
+            // The wheel turned up: let go, and growth leaves the reader be.
+            p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+            await p.up();
+            more(300);
+            ro.fire();
+            p.view.requestUpdate();
+            await settle();
+            expect(p.el.scrollTop).toBe(500);
+            // The scrollbar alone: a scroll up and nothing else.
+            await p.toBottom();
+            more(100);
+            ro.fire();
+            await p.scrolled();
+            expect(p.atBottom()).toBe(true);
+            await p.up();
+            more(300);
+            ro.fire();
+            await p.scrolled();
+            expect(p.el.scrollTop).toBe(500);
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('lands a jump made straight after the switch on its message, and leaves it there', async () => {
+        const p = await page();
+        const l = landing(p.el);
+        try {
+            const target = HISTORY[ROOM]![1]!.timestamp;
+            void p.store.openChat(ROOM);
+            p.store.history.gotoTimestamp(target, 'local');
+            await settle();
+            expect(l.landed).toEqual([String(target)]);
+            // Straight there: never by the bottom of the rows it landed among.
+            expect(Math.max(0, ...l.before)).toBe(0);
+            expect(p.el.scrollTop).toBe(0);
+            // The rows settle before the scroll handler has run: the jump
+            // let go of the bottom itself.
+            const more = grow(p.el);
+            more(200);
+            FakeResizeObserver.last!.fire();
+            await p.scrolled();
+            expect(p.el.scrollTop).toBe(0);
+            // A jump inside the chat already open, from its bottom, likewise.
+            await p.toBottom();
+            const older = p.view.messages[0]!.timestamp;
+            p.store.history.gotoTimestamp(older, 'local');
+            await settle();
+            expect(l.landed.at(-1)).toBe(String(older));
+            more(200);
+            FakeResizeObserver.last!.fire();
+            await p.scrolled();
+            expect(p.el.scrollTop).toBe(0);
+        } finally {
+            l.restore();
+            await p.done();
+        }
     });
 });
 

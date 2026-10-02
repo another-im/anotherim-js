@@ -127,6 +127,13 @@ async function page() {
         },
         configurable: true,
     });
+    // Where an opened chat is: at its newest row, as the view put it before
+    // the stand-in geometry above existed (jsdom lays nothing out). The
+    // view lets go of the bottom on the feed moving up from there, not on
+    // merely being off it, so `up` has to start from the bottom.
+    top = Math.max(0, el.scrollHeight - VIEW);
+    el.dispatchEvent(new Event('scroll'));
+    await wait(30);
     const area = () => view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!;
     const drawn = async () => {
         for (let i = 0; i < 3; i++) {
