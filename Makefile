@@ -298,7 +298,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the link opener's check, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -310,6 +310,8 @@ test-shell:
 	$(TAURI)/target/args-test
 	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
 	$(TAURI)/target/open-test
+	rustc --edition 2024 --test $(TAURI)/src/links.rs -o $(TAURI)/target/links-test
+	$(TAURI)/target/links-test
 	rustc --edition 2024 --test $(TAURI)/src/shell_frames.rs -o $(TAURI)/target/shell-frames-test
 	$(TAURI)/target/shell-frames-test
 	rustc --edition 2024 --test $(TAURI)/src/call_events.rs -o $(TAURI)/target/call-events-test

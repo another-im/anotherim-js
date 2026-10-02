@@ -90,6 +90,9 @@ pub mod push_mutes;
 // The bytes of a file the page hands `src/files.rs`, raw or Android's JSON
 // array: plain `std`, tested alone under `make test-shell` like the above.
 pub mod ipc_body;
+// The check and the opener behind `link_open` (a link in a message, sent to
+// the system browser): plain `std`, tested alone under `make test-shell`.
+pub mod links;
 #[cfg(feature = "desktop")]
 mod sso;
 // The system tray (desktop only), over `tray_logic` below.

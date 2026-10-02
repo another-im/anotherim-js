@@ -49,6 +49,13 @@ export interface AndroidShell {
     saveFile?(id: string, notice: string): string;
     shareFile?(id: string, title: string): string;
     openFile?(id: string, title: string): string;
+    // -- links (state/links.ts) --
+    /**
+     * An http, https or mailto address to the app the user opens it with
+     * (ACTION_VIEW): `view`, or `error:<why>` (no app for it, another
+     * scheme). Optional, as openLog.
+     */
+    openLink?(url: string): string;
     // -- calls (state/native-calls.ts, docs/android-calls.md) --
     // The call's life reaches the shell from the backend itself, so the page
     // says only what the backend does not. Optional: a shell older than the

@@ -8,7 +8,7 @@ import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
 import { withSelfRow } from '../state/self-chat.js';
-import { takeDeepLink, type DeepLink } from '../state/deep-link.js';
+import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
@@ -331,6 +331,18 @@ export class AimAppShell extends LitElement {
         // The account it will be accepted with does not exist yet.
         this.#openSheet('jabber');
         this.store.ui.toast(t('Sign in first; the invitation is accepted once you are connected.'), 4000);
+    }
+
+    /**
+     * An `xmpp:` link clicked in the app (a message's, `state/links.ts`):
+     * the deep link's path, on the account in front -- a chat opens, a room
+     * or an invitation is asked about first, and one that needs a session
+     * waits for that account to connect.
+     */
+    followUri(uri: string) {
+        this.#deepLink = classify(uri);
+        const s = this.store.state;
+        this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
     }
 
     /**

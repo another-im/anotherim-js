@@ -12,6 +12,7 @@ import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
 import { styled, styledStyles } from './styled.js';
+import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
@@ -94,6 +95,7 @@ export class AimMessageRow extends LitElement {
         sharedStyles,
         markupStyles,
         styledStyles,
+        linkStyles,
         css`
             /*
              * Paint (chat-view.ts has the whole note): a row is laid out and

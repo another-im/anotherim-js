@@ -1,0 +1,331 @@
+// @vitest-environment happy-dom
+import { render } from 'lit';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Message, StyledBlock, StyledRun } from '../src/protocol/model.js';
+import { bodyLinks, linkify, linkRanges } from '../src/views/linkify.js';
+import { markup } from '../src/views/markup.js';
+import { styled } from '../src/views/styled.js';
+import { decide, installLinkGuard, platformOpener, type LinkHost } from '../src/state/links.js';
+import '../src/views/features.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+
+/*
+ * Links in a message body (`views/linkify.ts`, laid over by `markup.ts` and
+ * `styled.ts`) and the click path that takes them out of the app
+ * (`state/links.ts`): the user's "links in chat does not appear as links
+ * and can't click to it and open in browser".
+ */
+
+/** The text of each address found, in order. */
+const found = (text: string) => linkRanges(text).map((r) => text.slice(r.start, r.end));
+
+function draw(t: ReturnType<typeof linkify> | ReturnType<typeof styled>): HTMLElement {
+    const host = document.createElement('div');
+    render(t, host);
+    return host;
+}
+
+const run = (text: string, styles: StyledRun['styles'] = [], marker = false): StyledRun => ({ text, styles, marker });
+
+describe('linkRanges', () => {
+    it('finds http and https addresses and gives trailing punctuation back to the sentence', () => {
+        expect(found('see https://example.com/a.')).toEqual(['https://example.com/a']);
+        expect(found('http://example.com/x?y=1&z=2, then')).toEqual(['http://example.com/x?y=1&z=2']);
+        expect(found('Is it https://example.com/? Yes!')).toEqual(['https://example.com/']);
+        expect(found('"https://example.com/q" and «https://example.org»')).toEqual(['https://example.com/q', 'https://example.org']);
+        expect(found('wait… https://example.com/a…')).toEqual(['https://example.com/a']);
+        expect(found('one https://a.example two https://b.example:8080/p#frag three')).toEqual([
+            'https://a.example',
+            'https://b.example:8080/p#frag',
+        ]);
+    });
+
+    it('keeps a closing bracket only when the address opened one', () => {
+        expect(found('(see https://example.com/a)')).toEqual(['https://example.com/a']);
+        expect(found('(https://en.wikipedia.org/wiki/Tcl_(language))')).toEqual(['https://en.wikipedia.org/wiki/Tcl_(language)']);
+        expect(found('[https://example.com/x]')).toEqual(['https://example.com/x']);
+        expect(found('{https://example.com/x}.')).toEqual(['https://example.com/x']);
+        expect(found('<https://example.com/x>')).toEqual(['https://example.com/x']);
+    });
+
+    it('takes a Unicode host as written and links its punycode', () => {
+        const text = 'на https://пример.рф/путь.';
+        const [r] = linkRanges(text);
+        expect(text.slice(r!.start, r!.end)).toBe('https://пример.рф/путь');
+        expect(r!.href.startsWith('https://xn--e1afmkfd.xn--p1ai/')).toBe(true);
+        expect(found('www.bücher.de ok')).toEqual(['www.bücher.de']);
+    });
+
+    it('links a bare www. host as https', () => {
+        const [r] = linkRanges('try www.example.com/path.');
+        expect(r).toMatchObject({ href: 'https://www.example.com/path', kind: 'web' });
+    });
+
+    it('finds mailto: and xmpp: addresses, and only well-formed ones', () => {
+        expect(linkRanges('mailto:ann@example.com.')[0]).toMatchObject({ href: 'mailto:ann@example.com', kind: 'mailto' });
+        expect(linkRanges('join xmpp:room@conference.example.org?join')[0]).toMatchObject({
+            href: 'xmpp:room@conference.example.org?join',
+            kind: 'xmpp',
+        });
+        expect(found('mailto:nobody and xmpp:nothing')).toEqual([]);
+    });
+
+    it('is not fooled by a word, a bare scheme or a host with no dot', () => {
+        expect(found('foohttps://example.com')).toEqual([]);
+        expect(found('a.www.example.com')).toEqual([]);
+        expect(found('http://localhost:8080/x')).toEqual(['http://localhost:8080/x']);
+        expect(found('http://intranet and https:// and www. alone')).toEqual([]);
+    });
+
+    it('never links a javascript:, data:, file: or geo: URI', () => {
+        for (const text of [
+            'javascript:alert(1)',
+            'JavaScript:alert(document.cookie)',
+            'data:text/html,<script>alert(1)</script>',
+            'file:///etc/passwd',
+            'geo:59.437,24.745',
+            'vbscript:msgbox',
+        ]) {
+            expect(linkRanges(text)).toEqual([]);
+        }
+        const host = draw(linkify('javascript:alert(1) and https://example.com'));
+        const hrefs = [...host.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+        expect(hrefs).toEqual(['https://example.com/']);
+    });
+
+    it('leaves an aesgcm:// attachment alone: it is a file, not a link', () => {
+        expect(linkRanges('aesgcm://upload.example.com/f/abc.jpg#0011aabb')).toEqual([]);
+    });
+});
+
+describe('linkify', () => {
+    it('draws each address as a link with its full target as the title, the rest as text', () => {
+        const host = draw(linkify('read https://example.com/a/very/long/path?x=1 now'));
+        const a = host.querySelector('a.link')!;
+        expect(a.getAttribute('href')).toBe('https://example.com/a/very/long/path?x=1');
+        expect(a.getAttribute('title')).toBe('https://example.com/a/very/long/path?x=1');
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(host.textContent).toBe('read https://example.com/a/very/long/path?x=1 now');
+    });
+
+    it('builds no markup from the text: tags around an address stay text', () => {
+        const host = draw(linkify('<img src=x onerror=alert(1)> https://example.com/"><script>x</script>'));
+        expect(host.querySelector('img')).toBeNull();
+        expect(host.querySelector('script')).toBeNull();
+        expect(host.querySelectorAll('a')).toHaveLength(1);
+        expect(host.querySelector('a')!.getAttribute('href')).toBe('https://example.com/');
+    });
+
+    it('gives back the plain string when there is nothing to link', () => {
+        expect(linkify('no links here')).toBe('no links here');
+    });
+
+    it('leaves code spans and fenced blocks of a plain body alone', () => {
+        const text = 'run `curl https://a.example/x` then\n```\nwget https://b.example/y\n```\nsee https://c.example';
+        expect(bodyLinks(text).map((r) => text.slice(r.start, r.end))).toEqual(['https://c.example']);
+    });
+
+    it('draws an xmpp: link with no target: it stays in the app', () => {
+        const a = draw(linkify('xmpp:ann@example.com')).querySelector('a')!;
+        expect(a.getAttribute('href')).toBe('xmpp:ann@example.com');
+        expect(a.hasAttribute('target')).toBe(false);
+    });
+});
+
+describe('links over the markup and the styled tree', () => {
+    it('keeps a search mark inside a link as a wash inside it', () => {
+        const body = 'at https://example.com/abc ok';
+        const host = draw(markup(body, [{ offset: 11, length: 7 }]));
+        const links = [...host.querySelectorAll('a.link')];
+        expect(links.every((a) => a.getAttribute('href') === 'https://example.com/abc')).toBe(true);
+        expect(links.map((a) => a.textContent).join('')).toBe('https://example.com/abc');
+        expect(host.querySelector('a .m-match')!.textContent).toBe('example');
+        expect(host.textContent).toBe(body);
+    });
+
+    it('links an address inside a bold span, and leaves the closing directive out of it', () => {
+        const host = draw(
+            styled([{ kind: 'plain', runs: [run('see '), run('*', ['bold'], true), run('https://example.com/x', ['bold']), run('*', ['bold'], true)] }]),
+        );
+        const links = host.querySelectorAll('a.link');
+        expect(links).toHaveLength(1);
+        const a = links[0]!;
+        expect(a.getAttribute('href')).toBe('https://example.com/x');
+        expect(a.textContent).toBe('https://example.com/x');
+        expect(a.querySelector('.s-bold:not(.marker)')).not.toBeNull();
+        expect(a.querySelector('.marker')).toBeNull();
+        expect(host.textContent).toBe('see *https://example.com/x*');
+    });
+
+    it('never links inside a code span or a preformatted block', () => {
+        const blocks: StyledBlock[] = [
+            { kind: 'plain', runs: [run('`', ['mono'], true), run('https://example.com/code', ['mono']), run('`', ['mono'], true)] },
+            { kind: 'pre', text: 'curl https://example.com/pre', fence: true },
+            { kind: 'quote', depth: 1, blocks: [{ kind: 'plain', runs: [run('quoted https://example.com/q')] }] },
+        ];
+        const host = draw(styled(blocks));
+        expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com/q']);
+    });
+});
+
+describe('<aim-message-row> links', () => {
+    afterEach(() => document.body.replaceChildren());
+
+    function row(over: Partial<Message>): Message {
+        return {
+            timestamp: 1,
+            is_outgoing: false,
+            edited: false,
+            edited_ts: 0,
+            retracted: false,
+            reply_to_ts: 0,
+            reactions: {},
+            content: { type: 'text', body: 'hello' },
+            ...over,
+        };
+    }
+
+    it('draws an address in a plain body as a link', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.appendChild(el);
+        el.message = row({ content: { type: 'text', body: 'look: https://another.im/app.' } });
+        await el.updateComplete;
+        const a = el.shadowRoot!.querySelector('.body a.link')!;
+        expect(a.getAttribute('href')).toBe('https://another.im/app');
+        expect(a.getAttribute('title')).toBe('https://another.im/app');
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('look: https://another.im/app.');
+    });
+});
+
+describe('the link guard', () => {
+    let remove: (() => void) | null = null;
+    afterEach(() => {
+        remove?.();
+        remove = null;
+        document.body.replaceChildren();
+    });
+
+    function host(shell: boolean): LinkHost & { open: ReturnType<typeof vi.fn>; onXmpp: ReturnType<typeof vi.fn> } {
+        const h = { shell, open: vi.fn(async () => true), onXmpp: vi.fn() };
+        remove = installLinkGuard(window, h);
+        return h;
+    }
+
+    /** An anchor inside a shadow root, as a message row's are. */
+    function anchor(href: string, attrs: Record<string, string> = {}): HTMLAnchorElement {
+        const outer = document.createElement('div');
+        document.body.appendChild(outer);
+        const root = outer.attachShadow({ mode: 'open' });
+        const a = document.createElement('a');
+        a.setAttribute('href', href);
+        for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
+        a.textContent = href;
+        root.appendChild(a);
+        return a;
+    }
+
+    function click(a: HTMLElement): MouseEvent {
+        const e = new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, button: 0 });
+        a.dispatchEvent(e);
+        return e;
+    }
+
+    it('in a shell, sends a web link to the opener and never lets the window navigate', () => {
+        const h = host(true);
+        const e = click(anchor('https://example.com/a', { target: '_blank', rel: 'noopener noreferrer' }));
+        expect(e.defaultPrevented).toBe(true);
+        expect(h.open).toHaveBeenCalledWith('https://example.com/a');
+        const e2 = click(anchor('mailto:ann@example.com'));
+        expect(e2.defaultPrevented).toBe(true);
+        expect(h.open).toHaveBeenLastCalledWith('mailto:ann@example.com');
+    });
+
+    it('hands an xmpp: link to the app, not to the opener', () => {
+        const h = host(true);
+        const e = click(anchor('xmpp:room@conference.example.org?join'));
+        expect(e.defaultPrevented).toBe(true);
+        expect(h.onXmpp).toHaveBeenCalledWith('xmpp:room@conference.example.org?join');
+        expect(h.open).not.toHaveBeenCalled();
+    });
+
+    it('refuses a javascript: or file: link anywhere: nothing opens, nothing navigates', () => {
+        for (const shell of [true, false]) {
+            const h = host(shell);
+            for (const href of ['javascript:alert(1)', 'file:///etc/passwd']) {
+                const e = click(anchor(href));
+                expect(e.defaultPrevented).toBe(true);
+            }
+            expect(h.open).not.toHaveBeenCalled();
+            remove!();
+            remove = null;
+        }
+    });
+
+    it('does not follow a link tapped to select a message (the row stops the tap)', () => {
+        const h = host(true);
+        const a = anchor('https://example.com/');
+        a.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+        });
+        const e = click(a);
+        expect(e.defaultPrevented).toBe(true);
+        expect(h.open).not.toHaveBeenCalled();
+    });
+
+    it('in a shell, sends window.open of an address to the opener and answers null', () => {
+        const h = host(true);
+        expect(window.open('https://example.com/w', '_blank')).toBeNull();
+        expect(h.open).toHaveBeenCalledWith('https://example.com/w');
+        expect(window.open('javascript:alert(1)')).toBeNull();
+        expect(h.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('in a browser tab, leaves a _blank web link and a mailto link to the browser, and opens the rest in a new tab', () => {
+        const blank = anchor('https://example.com/', { target: '_blank' });
+        expect(decide(blank, false).what).toBe('native');
+        expect(decide(anchor('mailto:ann@example.com'), false).what).toBe('native');
+        expect(decide(anchor('https://example.com/'), false).what).toBe('open');
+        expect(decide(blank, true).what).toBe('open');
+    });
+
+    it('leaves the page’s own downloads and in-page anchors alone', () => {
+        expect(decide(anchor('blob:http://localhost/x', { download: 'backup.json' }), true).what).toBe('native');
+        expect(decide(anchor('#top'), true).what).toBe('native');
+    });
+});
+
+describe('platformOpener', () => {
+    it('opens through the Android shell when it has openLink', async () => {
+        const openLink = vi.fn(() => 'view');
+        const open = platformOpener({ tauri: true, android: { openLink } as never, win: { open: vi.fn() } });
+        expect(await open('https://example.com/')).toBe(true);
+        expect(openLink).toHaveBeenCalledWith('https://example.com/');
+    });
+
+    it('opens through the desktop shell’s link_open in Tauri', async () => {
+        const invoke = vi.fn(async () => null);
+        const open = platformOpener({ tauri: true, android: null, win: { open: vi.fn() } }, async () => invoke);
+        expect(await open('https://example.com/a')).toBe(true);
+        expect(invoke).toHaveBeenCalledWith('link_open', { url: 'https://example.com/a' });
+    });
+
+    it('opens a new tab with no opener in a browser', async () => {
+        const win = { open: vi.fn(() => null) };
+        const open = platformOpener({ tauri: false, android: null, win });
+        expect(await open('https://example.com/')).toBe(true);
+        expect(win.open).toHaveBeenCalledWith('https://example.com/', '_blank', 'noopener,noreferrer');
+    });
+
+    it('opens nothing for any other scheme', async () => {
+        const win = { open: vi.fn() };
+        const invoke = vi.fn();
+        const open = platformOpener({ tauri: true, android: null, win }, async () => invoke);
+        expect(await open('javascript:alert(1)')).toBe(false);
+        expect(await open('file:///etc/passwd')).toBe(false);
+        expect(invoke).not.toHaveBeenCalled();
+        expect(win.open).not.toHaveBeenCalled();
+    });
+});

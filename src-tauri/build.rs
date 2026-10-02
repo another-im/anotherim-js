@@ -46,6 +46,7 @@ const COMMANDS: &[&str] = &[
     "tray_labels",
     "app_quit",
     "unread_badge",
+    "link_open",
 ];
 
 fn main() {

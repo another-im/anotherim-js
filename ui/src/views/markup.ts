@@ -1,5 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import type { TextRange } from '../protocol/model.js';
+import { bodyLinks, cut, link, linkify } from './linkify.js';
 
 /**
  * The search's marks washed over a message body: the Qt client's
@@ -11,7 +12,8 @@ import type { TextRange } from '../protocol/model.js';
  * UTF-16 units, so one emoji ahead of a mark would shift every one after it.
  * The body is split into code points first and every offset read against that.
  * Marks that touch or overlap become one wash rather than a span inside a
- * span. No link detection, as in Qt.
+ * span. Addresses become links (`linkify.ts`, code left alone), and a mark
+ * inside one is a wash inside the link: the address is still one target.
  */
 
 /** The body as pieces of text, each saying whether a mark covers it. */
@@ -35,12 +37,23 @@ export function runs(body: string, matches: TextRange[]): Array<{ text: string; 
     return out;
 }
 
-/** The body with its marks, or the plain string when it has none. */
+/** The body with its marks and links, or the plain string when it has neither. */
 export function markup(body: string, matches: TextRange[] = []): TemplateResult | string {
-    if (!matches.length) return body;
+    if (!matches.length) return linkify(body);
     const pieces = runs(body, matches);
-    if (!pieces.some((r) => r.marked)) return body;
-    return html`${pieces.map((r) => (r.marked ? html`<span class="m-match">${r.text}</span>` : r.text))}`;
+    if (!pieces.some((r) => r.marked)) return linkify(body);
+    // The links' offsets are UTF-16 units into the body; each piece's is
+    // the sum of the pieces before it.
+    const links = bodyLinks(body);
+    let at = 0;
+    return html`${pieces.map((r) => {
+        const from = at;
+        at += r.text.length;
+        return cut(r.text, from, links).map((p) => {
+            const text = r.marked ? html`<span class="m-match">${p.text}</span>` : p.text;
+            return p.link ? link(text, p.link) : text;
+        });
+    })}`;
 }
 
 /** The class `markup` puts out, for the element that draws a body. */

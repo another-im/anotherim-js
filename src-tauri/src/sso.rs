@@ -101,6 +101,15 @@ pub fn sso_open(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Open a link the page was asked to follow (an address in a message, one
+/// of the page's own) in the system browser or mail app. The check --
+/// http, https or mailto, no whitespace, a host -- is `links.rs`'s, tested
+/// alone; the webview itself never navigates (ui/src/state/links.ts).
+#[tauri::command]
+pub fn link_open(url: String) -> Result<(), String> {
+    crate::links::open_link(&url)
+}
+
 #[cfg(target_os = "macos")]
 fn opener(url: &str) -> std::process::Command {
     let mut c = std::process::Command::new("open");

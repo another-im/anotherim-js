@@ -567,6 +567,40 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun openFile(id: String, title: String): String = handOver(id, title, view = true)
 
+    // -- links (state/links.ts) -------------------------------------------------
+
+    /**
+     * A link in the page (a message's address, one of its own), to the
+     * browser or mail app the user chose: ACTION_VIEW, BROWSABLE, in a task
+     * of its own, so the WebView never loads it. Only what Links.openable
+     * takes. Answers `view`, or `error:<why>` (`error:no-app` when nothing
+     * opens it); the start is tried on the UI thread, as openLog's.
+     */
+    @JavascriptInterface
+    fun openLink(url: String): String {
+      if (!Links.openable(url)) return "error:not a link"
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      val answer = AtomicReference("error:the window did not answer")
+      val done = CountDownLatch(1)
+      runOnUiThread {
+        answer.set(
+          try {
+            startActivity(intent)
+            "view"
+          } catch (_: ActivityNotFoundException) {
+            "error:no-app"
+          } catch (e: Exception) {
+            "error:" + (e.message ?: e.javaClass.simpleName)
+          },
+        )
+        done.countDown()
+      }
+      done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
+      return answer.get()
+    }
+
     // -- the bars (state/theme.ts) --------------------------------------------
 
     @JavascriptInterface

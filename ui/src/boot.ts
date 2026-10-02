@@ -20,6 +20,7 @@ import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
+import { installLinkGuard, platformOpener } from './state/links.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -142,6 +143,10 @@ export async function main(): Promise<void> {
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);
+    // A link goes out of the app, never into its window: the shell's
+    // opener, the Android app's intent, or a new tab (state/links.ts); an
+    // xmpp: one is the deep link's.
+    installLinkGuard(window, { shell: inTauri, open: platformOpener(), onXmpp: (uri) => shell.followUri(uri) });
 
     await backend.start();
     // `(N) another.im`: the tab's title, the desktop window's, and the

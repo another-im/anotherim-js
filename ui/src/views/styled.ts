@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { StyledBlock, StyledRun } from '../protocol/model.js';
+import { cut, link, linkRanges } from './linkify.js';
 
 /**
  * XEP-0393 message styling, drawn from the tree tacky sends as a row's
@@ -19,8 +20,8 @@ import type { StyledBlock, StyledRun } from '../protocol/model.js';
  * quotation is a `<blockquote>` with a left rule, and its blocks are drawn
  * by the same function, so quotes nest as deep as the sender wrote them.
  *
- * No link detection, as `markup.ts` has none: what the bubble did with a
- * URL before it does with one inside a run.
+ * Addresses become links line by line (`styledLine`, over `linkify.ts`),
+ * never inside a code span or a preformatted block: a URL in code is code.
  */
 
 const STYLE_CLASS: Record<string, string> = {
@@ -46,8 +47,33 @@ export function styledBlock(b: StyledBlock): TemplateResult {
         case 'quote':
             return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map(styledBlock)}</blockquote>`;
         default:
-            return html`<div class="line">${(b.runs ?? []).map(styledRun)}</div>`;
+            return html`<div class="line">${styledLine(b.runs ?? [])}</div>`;
     }
+}
+
+/**
+ * A line's runs with the addresses in it as links (`linkify.ts`). They are
+ * looked for over the line's whole text, so an address that runs through a
+ * styled span is still one address; a `mono` run (a code span) and a
+ * directive character are blanked first, so an address never reaches into
+ * code or swallows the `*` that closes a span. A run an address crosses is
+ * drawn in pieces, the link's inside the run's span.
+ */
+export function styledLine(runs: StyledRun[]): Array<TemplateResult | string> {
+    const plain = runs.map((r) => (r.marker || r.styles?.includes('mono') ? ' '.repeat(r.text.length) : r.text)).join('');
+    const links = linkRanges(plain);
+    if (!links.length) return runs.map(styledRun);
+    let at = 0;
+    return runs.map((r) => {
+        const from = at;
+        at += r.text.length;
+        const pieces = cut(r.text, from, links);
+        if (pieces.length === 1 && !pieces[0]!.link) return styledRun(r);
+        return pieces.map((p) => {
+            const drawn = styledRun({ ...r, text: p.text });
+            return p.link ? link(drawn, p.link) : drawn;
+        });
+    }).flat();
 }
 
 /** The whole body, block by block. */

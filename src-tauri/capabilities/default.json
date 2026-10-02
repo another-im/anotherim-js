@@ -42,6 +42,7 @@
         "allow-tray-unread",
         "allow-tray-labels",
         "allow-app-quit",
-        "allow-unread-badge"
+        "allow-unread-badge",
+        "allow-link-open"
     ]
 }
