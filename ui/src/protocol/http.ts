@@ -69,6 +69,21 @@ export interface HttpOptions {
      * under the default `contacts`.
      */
     from?: string;
+    /**
+     * Told what answered a GET that succeeded, before its bytes are handed
+     * back: for a caller whose next step can fail on bytes that are not
+     * what it expected (a decryption), and has to say in the log what came.
+     */
+    onResponse?: (r: ResponseInfo) => void;
+}
+
+/** What answered a GET: the status, the type as served ('' when the transport does not say), the bytes. */
+export interface ResponseInfo {
+    status: number;
+    type: string;
+    bytes: number;
+    /** `backend` (the shell's, through Tacky) or `xhr` (the page's own). */
+    via: 'backend' | 'xhr';
 }
 
 /**
@@ -141,7 +156,7 @@ async function viaBackend(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from, onResponse }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
     const id = `h${Date.now().toString(36)}-${++transferSeq}`;
@@ -166,7 +181,15 @@ async function viaBackend(
             if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
             return null;
         }
-        const path = await files.scratch('download');
+        /*
+         * A scratch path of this transfer's own. The shell's `file_scratch`
+         * once answered every `download` with one path until a file was
+         * there, so two downloads started together wrote into one file and
+         * each took back a mix of both -- an encrypted one then failed its
+         * tag check. The shell now never repeats a path (`open.rs`'s
+         * `scratch_path`); the id in the name keeps the two apart as well.
+         */
+        const path = await files.scratch(`download-${id}`);
         if (signal?.aborted) throw abortError();
         trace('http', 'GET: start (backend)', { url, maxBytes });
         const r = await api.httpDownload({
@@ -177,6 +200,13 @@ async function viaBackend(
         });
         if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
         const got = await files.take(r.path);
+        trace('http', 'GET: answered (backend)', { url, status: r.status, size: r.size, bytes: got.byteLength });
+        // What the backend wrote is what it says it wrote, or the file was
+        // touched by something else between its answer and this read.
+        if (typeof r.size === 'number' && r.size !== got.byteLength) {
+            throw new HttpError(r.status, `the download came back as ${got.byteLength} bytes, not the ${r.size} received`);
+        }
+        onResponse?.({ status: r.status, type: '', bytes: got.byteLength, via: 'backend' });
         return got.buffer.slice(got.byteOffset, got.byteOffset + got.byteLength) as ArrayBuffer;
     } catch (err) {
         if (err instanceof HttpError) throw err;
@@ -205,7 +235,7 @@ function viaXhr(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs = DEFAULT_TIMEOUT_MS, onResponse }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) {
@@ -248,6 +278,16 @@ function viaXhr(
                 ms: Date.now() - started,
             });
             if (xhr.status >= 200 && xhr.status < 300) {
+                if (method === 'GET' && onResponse) {
+                    let type = '';
+                    try {
+                        type = xhr.getResponseHeader?.('content-type') ?? '';
+                    } catch {
+                        // A header CORS does not expose is no header.
+                    }
+                    const bytes = (xhr.response as ArrayBuffer | null)?.byteLength ?? 0;
+                    onResponse({ status: xhr.status, type, bytes, via: 'xhr' });
+                }
                 resolve(method === 'GET' ? ((xhr.response as ArrayBuffer | null) ?? null) : null);
                 return;
             }

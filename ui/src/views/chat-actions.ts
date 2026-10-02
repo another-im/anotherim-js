@@ -5,7 +5,7 @@ import { drafts, label } from '../state/drafts.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
-import { saveAttachment, shareAttachment } from './file-actions.js';
+import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
@@ -197,7 +197,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
         // share sheet where nothing does. Its `files.open` would hand a path
         // to a desktop opener the phone does not have.
         store.openAttachmentOnDevice(url, name || t('file'), mime).catch((err: unknown) => {
-            store.ui.toast(t('Could not open the file.'), 5000);
+            store.ui.toast(failure(err, t('Could not open the file.')), 5000);
             console.error('anotherim: could not open the attachment', err);
         });
         return;
@@ -213,7 +213,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
                     store.ui.toast(t('Saved to your downloads. Files of this kind are not opened from the app.'), 5000);
                     return;
                 }
-                store.ui.toast(t('Could not open the file.'), 5000);
+                store.ui.toast(failure(err, t('Could not open the file.')), 5000);
                 console.error('anotherim: could not open the attachment', err);
             });
         return;
@@ -282,7 +282,7 @@ contribute('message', 400, ({ message: m }, store) => {
                     label: what ? t('Download ({what})', { what }) : t('Download'),
                     icon: 'download',
                     separator: i === 0,
-                    run: () => store.loadAttachment(a.url, a.mime),
+                    run: () => store.loadAttachment(a.url, a.mime, a.size),
                 },
             {
                 label: what ? t('Copy URL ({what})', { what }) : t('Copy URL'),

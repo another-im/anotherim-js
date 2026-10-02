@@ -7,7 +7,7 @@ import type { Transfer, UploadSlot } from '../src/protocol/model.js';
 import { aesgcmUrl, encryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { Attachments, isOwnHost, safeBlobType } from '../src/state/attachments.js';
+import { Attachments, isOwnHost, safeBlobType, UndecryptableAttachment } from '../src/state/attachments.js';
 import { traceSink, traceTopics } from '../src/trace.js';
 import { uploadAndSend } from '../src/state/uploads.js';
 
@@ -410,7 +410,7 @@ describe('fetching an attachment', () => {
     async function fetched(
         build: (a: Attachments) => void,
         url: string,
-        opts: { auto?: boolean; from?: string; mime?: string } = {},
+        opts: { auto?: boolean; from?: string; mime?: string; size?: number } = {},
     ): Promise<Transfer> {
         let last: Transfer = { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' };
         const attachments = new Attachments(await apiOn(new StubTransport()), (_u, t) => {
@@ -686,6 +686,97 @@ describe('fetching an attachment', () => {
             expect(store.get('anotherim-attachments')?.map.has('https://dl.example/GET/pic.png')).toBe(true);
             expect(await text('anotherim-attachments', 'https://dl.example/GET/pic.png')).not.toBe('a secret picture');
             expect(store.has('anotherim-attachments-plain')).toBe(false);
+        });
+
+        /*
+         * "I can't download some messages, 'The operation failed for an
+         * operation-specific reason' while nothing in log." Bytes that are
+         * not the file (the desktop shell once handed two downloads one
+         * scratch file) failed the tag, were cached all the same, and every
+         * Retry, Open and Save read the same bad copy back without a request.
+         */
+        describe('a share whose bytes do not decrypt', () => {
+            const PIC = 'https://dl.example/GET/pic.png';
+            let lines: Array<[string, string, string]> = [];
+            let warn: typeof console.warn;
+            beforeEach(() => {
+                lines = [];
+                warn = console.warn;
+                console.warn = () => {};
+                traceSink((level, line, obj) => lines.push([level, line, obj]));
+            });
+            afterEach(() => {
+                traceSink(null);
+                console.warn = warn;
+            });
+
+            it('drops a cached copy that does not decrypt and fetches the file once more', async () => {
+                const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+                const bad = new Uint8Array(enc.bytes).map((b, i) => (i === 0 ? b ^ 0xff : b));
+                (await open('anotherim-attachments')).map.set(PIC, bad.buffer);
+                answer = (x) => x.finish(200, enc.bytes);
+                const t = await fetched(() => {}, aesgcmUrl(PIC, enc), { mime: 'image/png' });
+                expect(t.state).toBe('done');
+                expect(await blobs.get(t.src)!.text()).toBe('a secret picture');
+                expect(calls.map((c) => c.url)).toEqual([PIC]);
+                expect(new Uint8Array(store.get('anotherim-attachments')!.map.get(PIC)!)).toEqual(new Uint8Array(enc.bytes));
+                // The bad copy was logged on its way out, as from the cache.
+                expect(lines.some(([level, line]) => level === 'warning' && /decrypt failed .*from=cache/.test(line))).toBe(true);
+            });
+
+            it('keeps nothing of them, says why in words, and logs what came without the key', async () => {
+                const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+                const url = aesgcmUrl(PIC, enc);
+                const spoiled = new Uint8Array(enc.bytes);
+                spoiled[spoiled.length - 1]! ^= 1;
+                answer = (x) => x.finish(200, spoiled.buffer);
+                const t = await fetched(() => {}, url, { mime: 'image/png', size: 16 });
+                expect(t.state).toBe('failed');
+                expect(t.error).toBe('The file could not be decrypted: what the server sent does not match the key in the message.');
+                expect(t.error).not.toMatch(/operation-specific/);
+                expect(store.get('anotherim-attachments')?.map.has(PIC) ?? false).toBe(false);
+
+                const logged = lines.filter(([level]) => level === 'warning');
+                expect(logged).toHaveLength(1);
+                const [, line, obj] = logged[0]!;
+                expect(obj).toBe('frontend.media');
+                for (const field of ['host=dl.example', 'from=xhr', 'status=200', `bytes=${spoiled.byteLength}`, 'expected=32', 'iv=12', 'reason=tag', 'error=OperationError']) {
+                    expect(line).toContain(field);
+                }
+                const fragment = url.slice(url.indexOf('#') + 1);
+                expect(line).not.toContain(fragment.slice(0, 24));
+                expect(line).not.toContain(fragment.slice(24));
+                expect(line).not.toContain('/GET/pic.png');
+            });
+
+            it('says how many bytes came against how many the message promised, and a Retry fetches again', async () => {
+                const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+                const url = aesgcmUrl(PIC, enc);
+                answer = (x) => x.finish(200, enc.bytes.slice(0, 20));
+                let last: Transfer | undefined;
+                const attachments = new Attachments(await apiOn(new StubTransport()), (_u, tr) => (last = tr));
+                attachments.want(url, { mime: 'image/png', size: 16 });
+                for (let i = 0; i < 200 && last?.state !== 'failed'; i++) await new Promise((r) => setTimeout(r, 1));
+                expect(last?.error).toBe('The file could not be decrypted: 20 bytes arrived instead of 32. Try again.');
+                // The reader's Retry asks the server, not the cache.
+                answer = (x) => x.finish(200, enc.bytes);
+                attachments.want(url, { mime: 'image/png' });
+                for (let i = 0; i < 200 && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
+                expect(last?.state).toBe('done');
+                expect(calls).toHaveLength(2);
+            });
+
+            it('fails Save and Open with the same words, not the engine error', async () => {
+                const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
+                const spoiled = new Uint8Array(enc.bytes);
+                spoiled[0]! ^= 1;
+                answer = (x) => x.finish(200, spoiled.buffer);
+                const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+                const err = await attachments.bytes(aesgcmUrl(PIC, enc)).catch((e: unknown) => e);
+                expect(err).toBeInstanceOf(UndecryptableAttachment);
+                expect((err as Error).message).toBe('The file could not be decrypted: what the server sent does not match the key in the message.');
+                expect(lines.filter(([level]) => level === 'warning')).toHaveLength(1);
+            });
         });
 
         it('keeps the plaintext too once keep_attachments_decrypted is on, reads it first, and drops it all when it goes off', async () => {

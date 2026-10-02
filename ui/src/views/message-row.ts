@@ -1463,7 +1463,7 @@ export class AimMessageRow extends LitElement {
     #load(a: Attachment) {
         this.dispatchEvent(
             new CustomEvent('load-attachment', {
-                detail: { url: a.url, mime: a.mime },
+                detail: { url: a.url, mime: a.mime, size: a.size },
                 bubbles: true,
                 composed: true,
             }),

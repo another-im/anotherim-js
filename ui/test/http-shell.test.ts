@@ -109,13 +109,67 @@ describe('http through the backend (the Tauri shell)', () => {
         const call = calls.find((c) => c.verb === 'download')!;
         expect(call.args).toMatchObject({
             url: 'https://files.example/a.png',
-            path: '/xfer/download-scratch',
+            path: expect.stringMatching(/^\/xfer\/download-h.+-scratch$/),
             acc: 'me@example.com',
             auto: true,
             from: 'friend@files.example',
             max_bytes: 5_242_880,
         });
         expect(disk.size).toBe(0);
+    });
+
+    /*
+     * The bug behind "The operation failed for an operation-specific reason":
+     * the shell answered every `download` scratch with one path until a file
+     * was there, so the downloads of a chat's pictures, started together,
+     * wrote into one file. Here the bridge is the old shell's -- a name it
+     * was asked for is the path -- and the two transfers still land apart,
+     * because the page names each scratch after its own transfer.
+     */
+    it('gives two downloads in flight two scratch paths, whatever the shell does with the name', async () => {
+        const naive: HttpRoute = { ...route, files: { ...route.files, scratch: async (name) => `/xfer/${name}` } };
+        routeHttpThroughBackend(naive);
+        const bodies: Record<string, Uint8Array> = {
+            'https://files.example/one.png': new Uint8Array([1, 1, 1]),
+            'https://files.example/two.png': new Uint8Array([2, 2]),
+        };
+        let release!: () => void;
+        const both = new Promise<void>((r) => (release = r));
+        let started = 0;
+        download = async (args) => {
+            // Neither writes until both have been told where.
+            if (++started === 2) release();
+            await both;
+            const body = bodies[String(args.url)]!;
+            disk.set(String(args.path), body);
+            return { status: 200, size: body.length, url: String(args.url), path: String(args.path), data: '' };
+        };
+        const [one, two] = await Promise.all([
+            httpGet('https://files.example/one.png'),
+            httpGet('https://files.example/two.png'),
+        ]);
+        expect([...new Uint8Array(one)]).toEqual([1, 1, 1]);
+        expect([...new Uint8Array(two)]).toEqual([2, 2]);
+        const paths = calls.filter((c) => c.verb === 'download').map((c) => c.args.path);
+        expect(new Set(paths).size).toBe(2);
+    });
+
+    it('refuses bytes that are not as many as the backend says it received, and reports what answered', async () => {
+        download = async (args) => {
+            disk.set(String(args.path), new Uint8Array([9, 8, 7]));
+            return { status: 200, size: 5, url: String(args.url), path: String(args.path), data: '' };
+        };
+        const err = await httpGet('https://files.example/a.png').catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(HttpError);
+        expect((err as Error).message).toBe('the download came back as 3 bytes, not the 5 received');
+
+        const seen: unknown[] = [];
+        download = async (args) => {
+            disk.set(String(args.path), new Uint8Array([9, 8]));
+            return { status: 200, size: 2, url: String(args.url), path: String(args.path), data: '' };
+        };
+        await httpGet('https://files.example/a.png', { onResponse: (r) => seen.push(r) });
+        expect(seen).toEqual([{ status: 200, type: '', bytes: 2, via: 'backend' }]);
     });
 
     it('asks for no automatic-fetch rule without an account, and no cap or deadline the page did not name', async () => {

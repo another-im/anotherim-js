@@ -244,8 +244,8 @@ export class AimAppShell extends LitElement {
                         this.store.startCall(e.detail.jid, e.detail.video)}
                     @send-message=${(e: CustomEvent<{ body: string }>) => this.store.send(e.detail.body)}
                     @send-file=${(e: CustomEvent<{ files: File[] }>) => this.store.sendFile(e.detail.files)}
-                    @load-attachment=${(e: CustomEvent<{ url: string; mime: string }>) =>
-                        this.store.loadAttachment(e.detail.url, e.detail.mime)}
+                    @load-attachment=${(e: CustomEvent<{ url: string; mime: string; size?: number }>) =>
+                        this.store.loadAttachment(e.detail.url, e.detail.mime, e.detail.size)}
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
                     @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string }>) =>
                         this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind)}

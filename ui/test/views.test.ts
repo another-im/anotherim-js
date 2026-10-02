@@ -403,7 +403,7 @@ describe('<aim-message-row>', () => {
         const asked: Array<{ url: string; mime: string }> = [];
         el.addEventListener('load-attachment', (e) => asked.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.shot--waiting')!.click();
-        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg', size: 2048 }]);
     });
 
     /* What is bound is the object URL the page made, never the wire url. */
@@ -448,7 +448,7 @@ describe('<aim-message-row>', () => {
         const asked: Array<{ url: string }> = [];
         el.addEventListener('load-attachment', (e) => asked.push((e as CustomEvent).detail));
         el.shadowRoot!.querySelector('img')!.click();
-        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg' }]);
+        expect(asked).toEqual([{ url: 'https://x/y.jpg', mime: 'image/jpeg', size: 2048 }]);
     });
 
     /*

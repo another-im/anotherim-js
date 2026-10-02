@@ -729,8 +729,8 @@ export class Store {
      * Fetch an attachment the reader asked for. Never gated: the policy and
      * the size cap exist for the ones we decided to fetch on their behalf.
      */
-    loadAttachment(url: string, mime = ''): void {
-        this.#attachments.want(url, { mime });
+    loadAttachment(url: string, mime = '', size?: number): void {
+        this.#attachments.want(url, { mime, size });
     }
 
     /**
@@ -742,7 +742,7 @@ export class Store {
      */
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
-        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime });
+        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
     }
 
     /** The full-size image behind an attachment, for opening or saving. */
@@ -1121,6 +1121,7 @@ export class Store {
                 auto: !m.is_outgoing,
                 from: m.from_jid || m.jid || '',
                 mime: a.mime,
+                size: a.size,
                 // Our own file sent by path is read there, not downloaded.
                 path: m.is_outgoing ? a.path || undefined : undefined,
             });

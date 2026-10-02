@@ -1,9 +1,38 @@
+import { t } from '../i18n/index.js';
 import type { TackyApi } from '../protocol/api.js';
-import { HttpError, httpGet } from '../protocol/http.js';
-import { decryptMedia, isAesgcmUrl, parseAesgcmUrl } from '../protocol/media.js';
+import { HttpError, httpGet, type HttpOptions, type ResponseInfo } from '../protocol/http.js';
+import {
+    decryptMedia,
+    isAesgcmUrl,
+    MediaDecryptError,
+    parseAesgcmUrl,
+    TAG_BYTES,
+    type MediaSecret,
+} from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
 import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
-import { trace } from '../trace.js';
+import { report, trace } from '../trace.js';
+
+/**
+ * An encrypted share that did not decrypt, from Open, Save or Share: its
+ * message is the one a reader is shown (the row's Transfer.error says the
+ * same), never the engine's bare "operation failed".
+ */
+export class UndecryptableAttachment extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'UndecryptableAttachment';
+    }
+}
+
+/** Bytes as `Attachments` got them: from the browser's cache, or from the network and how it answered. */
+interface Got {
+    bytes: ArrayBuffer;
+    /** How the network answered: null for a copy out of the cache, or a transport that did not say. */
+    response: ResponseInfo | null;
+    /** Out of the browser's cache, not the network. */
+    cached: boolean;
+}
 
 /** The two settings taco keeps for this, under the names taco keeps them. */
 const AUTOFETCH = 'attachment_autofetch';
@@ -148,6 +177,8 @@ export class Attachments {
     #onChange: (url: string, t: Transfer) => void;
     #state = new Map<string, Transfer>();
     #aborts = new Map<string, AbortController>();
+    /** What the message said each file's size is (`noteSize`). */
+    #sizes = new Map<string, number>();
     /** Full-size urls handed out by `full`, held only so they can be revoked. */
     #opened: string[] = [];
     #autofetch = AUTOFETCH_DEFAULT;
@@ -269,6 +300,17 @@ export class Attachments {
     }
 
     /**
+     * The size the message gave for a file (SIMS `<size>`, the row's
+     * `size`), when it gave one: only to say, when an encrypted share does
+     * not decrypt, whether what arrived was the length it should have been
+     * (that plus the tag). Nothing is refused on it -- a sender may count
+     * differently, and the tag is the check that decides.
+     */
+    noteSize(url: string, size: number | undefined): void {
+        if (typeof size === 'number' && Number.isFinite(size) && size > 0) this.#sizes.set(url, size);
+    }
+
+    /**
      * Make sure we have this attachment, or start getting it.
      *
      * `auto` is a fetch the client decided to make -- rendering an inline
@@ -276,7 +318,8 @@ export class Attachments {
      * asked for never is. Calling this repeatedly is free: a finished
      * attachment answers from memory and an in-flight one is joined.
      */
-    want(url: string, opts: { auto?: boolean; from?: string; mime?: string; path?: string } = {}): void {
+    want(url: string, opts: { auto?: boolean; from?: string; mime?: string; path?: string; size?: number } = {}): void {
+        this.noteSize(url, opts.size);
         /*
          * Every exit below says so. Three of the four are silent by design --
          * a URL we do not follow, work already in hand, and a policy refusal
@@ -583,14 +626,102 @@ export class Attachments {
             const kept = await this.#cachedPlain(httpUrl);
             if (kept) return kept;
         }
-        let bytes = await this.#cached(httpUrl);
-        if (!bytes) {
-            bytes = await httpGet(httpUrl, { acc: this.#account() || undefined });
-            await this.#store(httpUrl, bytes);
+        const options: HttpOptions = { acc: this.#account() || undefined };
+        const cached = await this.#cached(httpUrl);
+        const got = cached ? { bytes: cached, response: null, cached: true } : await this.#download(httpUrl, options);
+        try {
+            return await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
+        } catch (err) {
+            throw err instanceof MediaDecryptError ? new UndecryptableAttachment(this.#decryptFailure(url, err)) : err;
         }
-        const plain = secret ? await decryptMedia(bytes, secret) : bytes;
-        if (secret) await this.#keep(httpUrl, plain);
-        return plain;
+    }
+
+    /** One GET of `httpUrl`, with what answered it. */
+    async #download(httpUrl: string, options: HttpOptions): Promise<Got> {
+        let response: ResponseInfo | null = null;
+        const bytes = await httpGet(httpUrl, { ...options, onResponse: (r) => (response = r) });
+        return { bytes, response, cached: false };
+    }
+
+    /**
+     * The plain bytes behind `got`, and the cache filled from it.
+     *
+     * A plain file is itself, cached as served. An encrypted share is
+     * decrypted, and its ciphertext is cached **only once it has
+     * decrypted**: bytes that fail the tag are not the file, and a copy of
+     * them kept would fail every later Retry, Open and Save from the cache
+     * without one request -- which is how one bad download stayed bad for
+     * good. A cached copy that fails is dropped and the file fetched once
+     * more before giving up; whatever fails is logged
+     * (`#reportDecryptFailure`) and thrown as the `MediaDecryptError`.
+     */
+    async #reveal(
+        url: string,
+        httpUrl: string,
+        secret: MediaSecret | null,
+        got: Got,
+        refetch: () => Promise<Got>,
+    ): Promise<ArrayBuffer> {
+        if (!secret) {
+            if (!got.cached) await this.#store(httpUrl, got.bytes);
+            return got.bytes;
+        }
+        try {
+            const plain = await decryptMedia(got.bytes, secret);
+            if (!got.cached) await this.#store(httpUrl, got.bytes);
+            await this.#keep(httpUrl, plain);
+            return plain;
+        } catch (err) {
+            if (!(err instanceof MediaDecryptError)) throw err;
+            this.#reportDecryptFailure(url, httpUrl, secret, got, err);
+            if (!got.cached) throw err;
+            await this.#uncache(httpUrl);
+        }
+        const again = await refetch();
+        try {
+            const plain = await decryptMedia(again.bytes, secret);
+            await this.#store(httpUrl, again.bytes);
+            await this.#keep(httpUrl, plain);
+            return plain;
+        } catch (err) {
+            if (err instanceof MediaDecryptError) this.#reportDecryptFailure(url, httpUrl, secret, again, err);
+            throw err;
+        }
+    }
+
+    /**
+     * The log line for a share that did not decrypt, always written
+     * (`report`): where it came from and what came, never the key, the IV
+     * or the path's secret fragment -- the host, the HTTP status and type,
+     * the bytes against what the message promised, the IV's length and the
+     * engine's error name.
+     */
+    #reportDecryptFailure(url: string, httpUrl: string, secret: MediaSecret, got: Got, err: MediaDecryptError): void {
+        const size = this.#sizes.get(url);
+        report('media', 'decrypt failed', {
+            host: hostOf(httpUrl),
+            from: got.cached ? 'cache' : (got.response?.via ?? 'network'),
+            status: got.response?.status,
+            type: got.response ? got.response.type || '(not reported)' : undefined,
+            bytes: got.bytes.byteLength,
+            expected: size !== undefined ? size + TAG_BYTES : undefined,
+            iv: secret.iv.byteLength,
+            reason: err.reason,
+            error: err.causeName || err.name,
+        });
+    }
+
+    /** What a reader is told when an encrypted share did not decrypt: what happened, in their words. */
+    #decryptFailure(url: string, err: MediaDecryptError): string {
+        if (err.reason === 'secret') return t('The message does not carry a usable key for this file.');
+        const size = this.#sizes.get(url);
+        if (size !== undefined && err.received !== undefined && err.received !== size + TAG_BYTES) {
+            return t('The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.', {
+                got: String(err.received),
+                want: String(size + TAG_BYTES),
+            });
+        }
+        return t('The file could not be decrypted: what the server sent does not match the key in the message.');
     }
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
@@ -672,8 +803,35 @@ export class Attachments {
         const httpUrl = secret?.url ?? url;
         const abort = new AbortController();
         this.#aborts.set(url, abort);
+        const options: HttpOptions = {
+            signal: abort.signal,
+            // Whose fetch this is: the account's certificate answers,
+            // and for an automatic one its domain rule on every
+            // redirect too, where the backend makes the request.
+            acc: this.#account() || undefined,
+            auto,
+            // The sender, which the backend's own policy check
+            // judges for a host other than the account's.
+            ...(auto && from ? { from } : {}),
+            // The same cap, told to a transport that can act on it
+            // before the first byte (the desktop shell does).
+            maxBytes: auto ? this.#maxBytes : 0,
+            onProgress: ({ loaded, total }) => {
+                /*
+                 * The cap is checked against `total` (Content-Length)
+                 * and against `loaded` -- the second catches a server
+                 * that understated the first, which is the only way a
+                 * cap that trusted the header could be walked past.
+                 */
+                if (auto && this.#maxBytes > 0 && (total > this.#maxBytes || loaded > this.#maxBytes)) {
+                    abort.abort();
+                    return;
+                }
+                this.#set(url, { state: 'active', loaded, total, src: '', width: 0, height: 0, error: '' });
+            },
+        };
         try {
-            let bytes = await this.#cached(httpUrl);
+            const bytes = await this.#cached(httpUrl);
             // The plaintext kept by the reader's choice stands in for both
             // the ciphertext and the decryption.
             const kept = secret && !bytes ? await this.#cachedPlain(httpUrl) : null;
@@ -683,41 +841,14 @@ export class Attachments {
                 bytes: (bytes ?? kept)?.byteLength,
                 plain: kept !== null,
             });
-            if (!bytes && !kept) {
-                bytes = await httpGet(httpUrl, {
-                    signal: abort.signal,
-                    // Whose fetch this is: the account's certificate answers,
-                    // and for an automatic one its domain rule on every
-                    // redirect too, where the backend makes the request.
-                    acc: this.#account() || undefined,
-                    auto,
-                    // The sender, which the backend's own policy check
-                    // judges for a host other than the account's.
-                    ...(auto && from ? { from } : {}),
-                    // The same cap, told to a transport that can act on it
-                    // before the first byte (the desktop shell does).
-                    maxBytes: auto ? this.#maxBytes : 0,
-                    onProgress: ({ loaded, total }) => {
-                        /*
-                         * The cap is checked against `total` (Content-Length)
-                         * and against `loaded` -- the second catches a server
-                         * that understated the first, which is the only way a
-                         * cap that trusted the header could be walked past.
-                         */
-                        if (auto && this.#maxBytes > 0 && (total > this.#maxBytes || loaded > this.#maxBytes)) {
-                            abort.abort();
-                            return;
-                        }
-                        this.#set(url, { state: 'active', loaded, total, src: '', width: 0, height: 0, error: '' });
-                    },
-                });
-                trace('media', 'fetch: got bytes', { url: httpUrl, bytes: bytes.byteLength });
-                await this.#store(httpUrl, bytes);
-            }
-            const plain = kept ?? (secret ? await decryptMedia(bytes!, secret) : bytes!);
-            if (secret && !kept) {
-                trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
-                await this.#keep(httpUrl, plain);
+            let plain: ArrayBuffer;
+            if (kept) {
+                plain = kept;
+            } else {
+                const got = bytes ? { bytes, response: null, cached: true } : await this.#download(httpUrl, options);
+                if (!got.cached) trace('media', 'fetch: got bytes', { url: httpUrl, bytes: got.bytes.byteLength });
+                plain = await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
+                if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
             }
             await this.#finish(url, new Blob([plain], { type: safeBlobType(mime) }), mime);
             trace('media', 'fetch: done', { url: httpUrl });
@@ -733,10 +864,17 @@ export class Attachments {
                 (auto &&
                     err instanceof HttpError &&
                     /^(too large|redirect refused|autofetch refused)/.test(err.message));
-            trace('media', aborted ? 'fetch: aborted' : 'fetch: failed', {
-                url: httpUrl,
-                error: aborted ? undefined : err,
-            });
+            if (aborted) {
+                trace('media', 'fetch: aborted', { url: httpUrl });
+            } else if (!(err instanceof MediaDecryptError)) {
+                // A decryption failure was logged where it happened, with
+                // what came; anything else is logged here, always.
+                report('media', 'fetch failed', {
+                    host: hostOf(httpUrl),
+                    status: err instanceof HttpError ? err.status : undefined,
+                    error: err,
+                });
+            }
             this.#set(url, {
                 state: aborted ? 'idle' : 'failed',
                 loaded: 0,
@@ -744,7 +882,7 @@ export class Attachments {
                 src: '',
                 width: 0,
                 height: 0,
-                error: aborted ? '' : message(err),
+                error: aborted ? '' : err instanceof MediaDecryptError ? this.#decryptFailure(url, err) : message(err),
             });
         } finally {
             this.#aborts.delete(url);
@@ -800,6 +938,16 @@ export class Attachments {
         } catch {
             // Out of quota, or no storage at all. Not worth failing a transfer
             // that has already succeeded.
+        }
+    }
+
+    /** Drop a cached ciphertext that turned out not to be the file. */
+    async #uncache(url: string): Promise<void> {
+        if (typeof caches === 'undefined') return;
+        try {
+            await (await caches.open(CACHE)).delete(url);
+        } catch {
+            // No storage to delete from.
         }
     }
 
@@ -907,6 +1055,15 @@ export function isOwnHost(url: string, domain: string): boolean {
         return false;
     }
     return host === own || host.endsWith(`.${own}`);
+}
+
+/** A URL's host, for a log line that names where a file came from and nothing more. */
+function hostOf(url: string): string {
+    try {
+        return new URL(url).host;
+    } catch {
+        return '?';
+    }
 }
 
 function message(err: unknown): string {

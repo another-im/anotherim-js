@@ -1,5 +1,6 @@
 import type { Attachment } from '../protocol/model.js';
 import { FileTooLarge, androidFiles } from '../state/android-files.js';
+import { UndecryptableAttachment } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
 import { t } from '../i18n/index.js';
 
@@ -20,7 +21,7 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
         await store.saveAttachment(a.url, a.name || t('file'), a.mime ?? '');
         store.ui.toast(androidFiles() ? t('Saved to Downloads') : t('Saved'));
     } catch (err) {
-        store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to save from here.') : t('Could not save the file.'), 5000);
+        store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(err, t('Could not save the file.')), 5000);
     }
 }
 
@@ -29,6 +30,14 @@ export async function shareAttachment(store: Store, a: FileRef): Promise<void> {
     try {
         await store.shareAttachment(a.url, a.name || t('file'), a.mime ?? '');
     } catch (err) {
-        store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to share from here.') : t('Could not share the file.'), 5000);
+        store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to share from here.') : failure(err, t('Could not share the file.')), 5000);
     }
+}
+
+/**
+ * The words for a hand-out that failed: an encrypted share that did not
+ * decrypt says why (`UndecryptableAttachment`), anything else `fallback`.
+ */
+export function failure(err: unknown, fallback: string): string {
+    return err instanceof UndecryptableAttachment ? err.message : fallback;
 }

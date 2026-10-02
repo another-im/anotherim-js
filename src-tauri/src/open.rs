@@ -100,6 +100,40 @@ pub fn clean(name: &str) -> String {
     out
 }
 
+/// Scratch paths handed out so far in this process (`scratch_path`).
+static SCRATCH_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A path under `dir` for a file called `name` (cleaned) that the backend
+/// is to write and `file_take` to collect: `name-N.ext`, N this process's
+/// count of scratch paths, so **no two calls are ever answered with the
+/// same path**, and past any file a crashed run left behind.
+///
+/// The file is not created -- a backup export (`storage export`) refuses a
+/// path that exists -- which is why the count is needed. `file_scratch`
+/// used to answer with the plain name whenever no file had it yet, and
+/// every attachment download asks for one called `download`: a chat opened
+/// with several pictures in it asked several times before the backend had
+/// written any of them, got one path each time, and two downloads then
+/// wrote into one file (each opens it truncating, at its own offset). What
+/// came back was neither file, and an encrypted one failed its GCM tag
+/// check -- WebKit's "The operation failed for an operation-specific
+/// reason".
+pub fn scratch_path(dir: &Path, name: &str) -> PathBuf {
+    use std::sync::atomic::Ordering;
+    let name = clean(name);
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name.as_str(), ""),
+    };
+    loop {
+        let n = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
+        let path = dir.join(format!("{stem}-{n}{ext}"));
+        if !path.exists() {
+            return path;
+        }
+    }
+}
+
 /// Mark `file` as downloaded from elsewhere, where the platform has such a
 /// mark; best effort, since the mark only adds a warning the file would
 /// otherwise lack (a FAT stick has no alternate streams, for one).
@@ -249,6 +283,45 @@ mod tests {
             std::fs::write(&file, b"x").unwrap();
             assert!(saved_file(file.to_str().unwrap(), &dir).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn no_two_scratch_paths_are_the_same() {
+        let dir = std::env::temp_dir().join(format!("anotherim-scratch-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Three downloads asking before any of them has written a byte: three
+        // paths, not one path three times (the shared scratch file).
+        let a = scratch_path(&dir, "download");
+        let b = scratch_path(&dir, "download");
+        let c = scratch_path(&dir, "download");
+        assert!(a != b && b != c && a != c, "{a:?} {b:?} {c:?}");
+        for p in [&a, &b, &c] {
+            assert_eq!(p.parent(), Some(dir.as_path()));
+            assert!(p.file_name().unwrap().to_str().unwrap().starts_with("download-"));
+            // Not created: `storage export` refuses a path that exists.
+            assert!(!p.exists());
+        }
+        // The extension stays last, and the name is cleaned first.
+        let png = scratch_path(&dir, "../pic.png");
+        let png = png.file_name().unwrap().to_str().unwrap();
+        assert!(png.starts_with("_pic-") && png.ends_with(".png"), "{png}");
+        // A file already there (a crashed run's) is stepped past.
+        let next = dir.join(format!("left-{}", SCRATCH_SEQ.load(std::sync::atomic::Ordering::Relaxed) + 1));
+        std::fs::write(&next, b"x").unwrap();
+        assert_ne!(scratch_path(&dir, "left"), next);
+        // From threads at once, every answer is its own.
+        let handles: Vec<_> = (0..16)
+            .map(|_| {
+                let dir = dir.clone();
+                std::thread::spawn(move || scratch_path(&dir, "race"))
+            })
+            .collect();
+        let mut got: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        got.sort();
+        got.dedup();
+        assert_eq!(got.len(), 16);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

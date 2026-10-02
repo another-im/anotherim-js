@@ -135,10 +135,12 @@ pub fn outbox_usage(app: AppHandle) -> Result<u64, String> {
     crate::outbox::usage(&outbox_dir(&app)?)
 }
 
-/// A path the backend may write `name` to, for `file_take` later.
+/// A path the backend may write `name` to, for `file_take` later: never one
+/// an earlier call was given (`open.rs`'s `scratch_path`), since two
+/// downloads in flight once shared one and each took back a mix of both.
 #[tauri::command]
 pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {
-    Ok(fresh(&xfer_dir(&app)?, &name).to_string_lossy().into_owned())
+    Ok(crate::open::scratch_path(&xfer_dir(&app)?, &name).to_string_lossy().into_owned())
 }
 
 /// The bytes the backend left at `path`, which is removed. Only the transfer

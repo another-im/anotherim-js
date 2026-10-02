@@ -79,18 +79,35 @@ export function tracing(topic: string): boolean {
  */
 export function trace(topic: string, msg: string, detail?: Record<string, unknown>): void {
     if (!tracing(topic)) return;
-    let line = msg;
-    if (detail) {
-        const parts: string[] = [];
-        for (const [k, v] of Object.entries(detail)) {
-            if (v === undefined) continue;
-            parts.push(`${k}=${clip(v)}`);
-        }
-        if (parts.length) line += ` ${parts.join(' ')}`;
-    }
+    const line = format(msg, detail);
     // eslint-disable-next-line no-console
     console.debug(`[${topic}] ${line}`);
     sink?.('debug', line, `frontend.${topic}`);
+}
+
+/**
+ * One line that is always written, whatever topics are on: a failure the
+ * reader will come asking about. It goes to the backend's log at `warning`,
+ * the level a default log keeps, so Preferences → Diagnostics → "View log…"
+ * shows it without anyone having known to switch tracing on first -- the
+ * "nothing in log" a failed decryption used to leave. The same `key=value`
+ * shape as `trace`, and the same rule for the caller: nothing secret in it.
+ */
+export function report(topic: string, msg: string, detail?: Record<string, unknown>): void {
+    const line = format(msg, detail);
+    // eslint-disable-next-line no-console
+    console.warn(`[${topic}] ${line}`);
+    sink?.('warning', line, `frontend.${topic}`);
+}
+
+function format(msg: string, detail?: Record<string, unknown>): string {
+    if (!detail) return msg;
+    const parts: string[] = [];
+    for (const [k, v] of Object.entries(detail)) {
+        if (v === undefined) continue;
+        parts.push(`${k}=${clip(v)}`);
+    }
+    return parts.length ? `${msg} ${parts.join(' ')}` : msg;
 }
 
 /** A value as one short field: no newlines, no unbounded length. */

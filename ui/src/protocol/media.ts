@@ -83,14 +83,59 @@ export async function encryptMedia(plaintext: BufferSource): Promise<EncryptedMe
 }
 
 /**
+ * Why an encrypted share did not decrypt.
+ *
+ * `crypto.subtle` says only `OperationError` -- in WebKit "The operation
+ * failed for an operation-specific reason" -- for every way AES-GCM can
+ * fail, and a reader shown that has nothing to go on. At this layer they
+ * all mean one thing: the bytes are not what the key in the message sealed
+ * (cut short, replaced, a mix of two downloads), or the key is not theirs.
+ * `reason` tells apart the cases this side can; `causeName` is the
+ * engine's own error name, for the log.
+ */
+export class MediaDecryptError extends Error {
+    constructor(
+        readonly reason: 'short' | 'tag' | 'secret',
+        message: string,
+        readonly causeName = '',
+        /** The bytes that were given to decrypt, when there were any. */
+        readonly received?: number,
+    ) {
+        super(message);
+        this.name = 'MediaDecryptError';
+    }
+}
+
+/**
  * The plaintext behind a ciphertext.
  *
- * Throws when the tag does not check out, which is the point of GCM: a file
- * that has been tampered with in transit fails here rather than reaching a
- * decoder. The caller reports it as a failed transfer.
+ * Throws a `MediaDecryptError` when the tag does not check out, which is the
+ * point of GCM: a file that has been tampered with in transit fails here
+ * rather than reaching a decoder. The caller reports it as a failed transfer.
+ *
+ * A 12- and a 16-byte IV both work in every engine this runs in, WebKitGTK
+ * included (checked there against another implementation's vectors, from
+ * an empty file to 20 MB); GCM hashes an IV of any length but 12 into its
+ * first counter block.
  */
 export async function decryptMedia(ciphertext: BufferSource, { iv, key }: MediaSecret): Promise<ArrayBuffer> {
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await aesKey(key, 'decrypt'), ciphertext);
+    if (key.byteLength !== KEY_BYTES || iv.byteLength === 0) {
+        throw new MediaDecryptError('secret', `the key in the message is not usable (iv ${iv.byteLength} bytes)`);
+    }
+    if (ciphertext.byteLength < TAG_BYTES) {
+        throw new MediaDecryptError(
+            'short',
+            `only ${ciphertext.byteLength} bytes, less than the ${TAG_BYTES}-byte tag`,
+            '',
+            ciphertext.byteLength,
+        );
+    }
+    try {
+        return await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await aesKey(key, 'decrypt'), ciphertext);
+    } catch (err) {
+        const name = typeof err === 'object' && err !== null && 'name' in err ? String(err.name) : typeof err;
+        throw new MediaDecryptError('tag', 'the bytes do not match the key in the message', name, ciphertext.byteLength);
+    }
 }
 
 function aesKey(raw: Uint8Array<ArrayBuffer>, use: 'encrypt' | 'decrypt'): Promise<CryptoKey> {

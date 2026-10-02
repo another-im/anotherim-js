@@ -653,7 +653,7 @@ describe('the attachment menu', () => {
         expect(labels).toEqual(['Download', 'Copy URL']);
         const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => {});
         items[0]!.run();
-        expect(load).toHaveBeenCalledWith('https://x/notes.pdf', 'application/pdf');
+        expect(load).toHaveBeenCalledWith('https://x/notes.pdf', 'application/pdf', expect.any(Number));
     });
 
     it('offers only Copy URL and Cancel download while a fetch is under way', async () => {
