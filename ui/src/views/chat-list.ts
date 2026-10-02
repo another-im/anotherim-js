@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { byPin, chatActions, isActive, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
+import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, shortJid } from './format.js';
 import { formatLocale, t } from '../i18n/index.js';
@@ -141,12 +141,13 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * whole as `last_message` and previews under the name; a chat with no history
  * shows its JID there instead.
  *
- * Only the conversations are rows (CHATLIST.md §2, `isActive`): the roster's
- * untouched contacts and the rooms we left are the picker's. Each row wears
- * the old app's indicators (§4): the group glyph after a room's name, the
- * relative time, "Me:" or the nick and the media glyph ahead of the words,
- * the ticks on our own newest message, one state glyph (star, bell, crossed
- * bell), the badge, and a person's presence as a dot on the avatar.
+ * Only the conversations are rows (CHATLIST.md §2, `isListed`): the roster's
+ * untouched contacts, the rooms we left and the chats the user closed are
+ * the picker's. Each row wears the old app's indicators (§4): the group
+ * glyph after a room's name, the relative time, "Me:" or the nick and the
+ * media glyph ahead of the words, the ticks on our own newest message, one
+ * state glyph (star, bell, crossed bell), the badge, and a person's
+ * presence as a dot on the avatar.
  *
  * With a `store` it is the whole of `ConversationsPage.qml`'s list: the row
  * menu opens here (with the room's status line, which only the row knows),
@@ -656,7 +657,7 @@ export class AimChatList extends LitElement {
                           </ul>`
                     : this.store && this.filter
                       ? nothing
-                      : html`<p class="empty">${this.filter && this.chats.some(isActive) ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
+                      : html`<p class="empty">${this.filter && this.chats.some(isListed) ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
@@ -773,7 +774,7 @@ export class AimChatList extends LitElement {
         if (this.store) return chatActions(this.store).visible(this.chats, this.acc || this.store.state.activeAccount);
         const q = this.filter.trim().toLowerCase();
         const self = selfFirst(this.acc);
-        const active = this.chats.filter(isActive).sort((a, b) => self(a, b) || byPin(a, b));
+        const active = this.chats.filter(isListed).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
         return active.filter((c) => matchesFilter(c, q, this.acc));
     }

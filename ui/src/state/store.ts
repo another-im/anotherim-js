@@ -342,7 +342,8 @@ export class Store {
      * does on a switch. Resolves when that page has landed.
      *
      * Opening the chat already open re-reads it from its newest page, which
-     * is also the way back to the tail after a jump.
+     * is also the way back to the tail after a jump. A chat the user closed
+     * (`chatlist close`) is reopened: back in the list.
      */
     async openChat(jid: string): Promise<void> {
         const acc = this.#state.activeAccount;
@@ -353,7 +354,11 @@ export class Store {
             this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }
         this.#patch({ openChat: jid });
-        const groupchat = this.#state.chats.find((c) => c.jid === jid)?.groupchat ?? false;
+        const entry = this.#state.chats.find((c) => c.jid === jid);
+        // Opened again -- from the contacts, the picker, a search hit or a
+        // link -- a closed chat is a conversation again.
+        if (acc && entry?.closed) this.#backend.notify('chatlist', 'reopen', { acc, jid });
+        const groupchat = entry?.groupchat ?? false;
         // The chat's timeline, without its threads' rows: those have a pane
         // of their own (`state/threads.ts`).
         await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', '');

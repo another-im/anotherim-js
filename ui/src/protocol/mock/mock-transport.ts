@@ -1138,6 +1138,8 @@ export class MockTransport implements Transport {
         chat.last_activity = tail.timestamp;
         chat.last_message = tail;
         chat.unread += unread;
+        // A new message, either way, brings a closed chat back (chatlist.tcl).
+        chat.closed = false;
         this.#emit('chatlist', 'Item', { acc: ACCOUNT, item: chat as unknown as JsonValue });
     }
 

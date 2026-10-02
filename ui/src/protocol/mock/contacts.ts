@@ -77,6 +77,31 @@ mockHandler('chatlist.unpin', (args, ctx) => {
     return pins(ctx);
 });
 
+/*
+ * Closed chats, as tacky's chatlist module keeps them: the row stays, with
+ * `closed` set, until it is reopened or a message arrives in it (the
+ * history writers clear the flag).
+ */
+mockHandler('chatlist.close', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat) throw new Error(`no such chat: ${jid}`);
+    if (!chat.closed) {
+        chat.closed = true;
+        publish(ctx, chat);
+    }
+    return '';
+});
+
+mockHandler('chatlist.reopen', (args, ctx) => {
+    const chat = ctx.chats.find((c) => c.jid === String(args.jid ?? ''));
+    if (chat?.closed) {
+        chat.closed = false;
+        publish(ctx, chat);
+    }
+    return '';
+});
+
 mockHandler('roster.add', (args, ctx) => {
     const jid = String(args.jid ?? '');
     let chat = ctx.chats.find((c) => c.jid === jid);
@@ -213,9 +238,45 @@ mockHandler('vcard.fetch', (args) => {
     return { ...EMPTY_CARD, ...VCARDS[String(args.jid ?? '')] } as unknown as JsonValue;
 });
 
-mockHandler('roster.approve', () => null);
+/*
+ * The four subscription verbs, as the server would answer them at once:
+ * approve grants them our presence (from), deny refuses or revokes it,
+ * unsubscribe withdraws our request or stops theirs coming (to), and
+ * preapprove marks the item approved.
+ */
+function subscriptionEdit(ctx: MockContext, jid: string, edit: (chat: ChatEntry, sub: string) => void): void {
+    const chat = ctx.chats.find((c) => c.jid === jid && !c.groupchat);
+    if (!chat || chat.source !== 'roster') return;
+    edit(chat, chat.subscription ?? 'none');
+    publish(ctx, chat);
+}
 
-mockHandler('roster.deny', () => null);
+mockHandler('roster.approve', (args, ctx) =>
+    subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {
+        chat.subscription = sub === 'to' || sub === 'both' ? 'both' : 'from';
+    }),
+);
+
+mockHandler('roster.deny', (args, ctx) =>
+    subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {
+        chat.subscription = sub === 'both' || sub === 'to' ? 'to' : 'none';
+        chat.approved = false;
+    }),
+);
+
+mockHandler('roster.unsubscribe', (args, ctx) =>
+    subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {
+        chat.subscription = sub === 'both' || sub === 'from' ? 'from' : 'none';
+        chat.ask = '';
+    }),
+);
+
+mockHandler('roster.preapprove', (args, ctx) => {
+    subscriptionEdit(ctx, String(args.jid ?? ''), (chat) => {
+        chat.approved = true;
+    });
+    return '';
+});
 
 /*
  * The account-wide message search, over the mock's history: newest first,

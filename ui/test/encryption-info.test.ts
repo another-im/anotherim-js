@@ -139,6 +139,16 @@ describe('<aim-encryption-info>', () => {
         // Theirs cannot be removed from here; ours can.
         expect(theirs.querySelector('.remove')).toBeNull();
         expect(ours.querySelector('.remove')).not.toBeNull();
+        // The bin sits beside the trust picker at the row's end, a glyph
+        // with its name for the reader, not a labelled button on a line of
+        // its own.
+        const bin = ours.querySelector<HTMLButtonElement>('.device .controls > .remove')!;
+        expect(bin).not.toBeNull();
+        expect(bin.parentElement!.querySelector('aim-trust-picker')).not.toBeNull();
+        expect(bin.textContent!.trim()).toBe('');
+        expect(bin.getAttribute('aria-label')).toBe('Remove device');
+        expect(bin.title).toBe('Remove device');
+        expect(bin.classList.contains('tool')).toBe(true);
         done();
     });
 

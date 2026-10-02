@@ -165,13 +165,16 @@ export class AimTrustList extends LitElement {
                 gap: 10px;
             }
 
-            /* A device: its shield, its name and state, the picker at the
-               right, and the key under the three -- Conversations' key list
-               in the settings' row shape. */
+            /* A device: its shield, its name across the row, its state with
+               the controls at the right, and the key under them --
+               Conversations' key list in the settings' row shape. The name
+               has the whole width, so the controls never squeeze it to an
+               ellipsis at phone width. */
             .device {
                 display: grid;
                 grid-template-columns: auto 1fr auto;
                 grid-template-areas:
+                    'shield name name'
                     'shield text picker'
                     'shield key key';
                 column-gap: 10px;
@@ -226,9 +229,6 @@ export class AimTrustList extends LitElement {
                 color: var(--positive);
             }
 
-            .device aim-trust-picker {
-                grid-area: picker;
-            }
 
             .device aim-fingerprint {
                 grid-area: key;
@@ -240,9 +240,24 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The row's controls at its end, on one line: the trust picker
+               and, for one of our other devices, the bin -- a glyph, not a
+               labelled button, so the row never wraps at phone width. */
+            .controls {
+                grid-area: picker;
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex-wrap: nowrap;
+                justify-self: end;
+            }
+
             .device .remove {
-                grid-column: 2 / 4;
-                justify-self: start;
+                color: var(--negative);
+            }
+
+            .device .remove:hover,
+            .device .remove:focus-visible {
                 color: var(--negative);
             }
 
@@ -274,6 +289,7 @@ export class AimTrustList extends LitElement {
             }
 
             .name {
+                grid-area: name;
                 display: flex;
                 gap: 8px;
                 align-items: baseline;
@@ -418,34 +434,42 @@ export class AimTrustList extends LitElement {
                 (row) => row.device,
                 (row) => html`<div class="device trust--${row.trust} ${row.active ? '' : 'inactive'}" data-device=${row.device}>
                     <span class="shield" title=${trustWord(row.trust)}>${icon(shieldFor(row.trust), 22)}</span>
+                    <div class="name">
+                        <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
+                        <span class="id">#${row.device}</span>
+                    </div>
                     <div class="text">
-                        <div class="name">
-                            <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
-                            <span class="id">#${row.device}</span>
-                        </div>
                         <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"
                             >${trustWord(row.trust)}${row.active ? '' : ` · ${t('inactive')}`}</span
                         >
                         <span class="seen">${lastSeen(row.lastActive)}</span>
                     </div>
-                    ${settable(row)
-                        ? html`<aim-trust-picker
-                              .trust=${row.trust}
-                              label=${t('Trust for device {device}', { device: row.device })}
-                              @pick=${(e: CustomEvent<{ trust: TrustChoice }>) =>
-                                  d.setTrust(row.device, e.detail.trust)}
-                          ></aim-trust-picker>`
-                        : nothing}
+                    <div class="controls">
+                        ${settable(row)
+                            ? html`<aim-trust-picker
+                                  .trust=${row.trust}
+                                  label=${t('Trust for device {device}', { device: row.device })}
+                                  @pick=${(e: CustomEvent<{ trust: TrustChoice }>) =>
+                                      d.setTrust(row.device, e.detail.trust)}
+                              ></aim-trust-picker>`
+                            : nothing}
+                        ${this.own && this.removable
+                            ? html`<button
+                                  type="button"
+                                  class="tool remove"
+                                  title=${t('Remove device')}
+                                  aria-label=${t('Remove device')}
+                                  @click=${() => void this.#remove(d, row.device, row.label)}
+                              >
+                                  ${icon('trash', 18)}
+                              </button>`
+                            : nothing}
+                    </div>
                     <aim-fingerprint
                         .value=${row.fingerprint}
                         .note=${row.active ? '' : t('(inactive)')}
                         .ui=${this.store.ui}
                     ></aim-fingerprint>
-                    ${this.own && this.removable
-                        ? html`<button type="button" class="btn btn--quiet remove" @click=${() => void this.#remove(d, row.device, row.label)}>
-                              ${icon('trash', 16)} ${t('Remove device')}
-                          </button>`
-                        : nothing}
                 </div>`,
             )}
             ${d.rows.length === 0

@@ -1,6 +1,7 @@
 import type { Args } from '../protocol/frames.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
 
@@ -123,6 +124,72 @@ export class ChatActions {
     }
 
     /**
+     * Close a chat: it leaves the list, its history, roster item or
+     * bookmark, pin and mute all kept (`chatlist close`), until a new
+     * message arrives in it or it is opened again (`Store.openChat`, which
+     * sends `chatlist reopen`). When it is the open chat the view moves on
+     * to the row under it in the list, or the one above when it was the
+     * last, or to no chat at all. A room is not left here: that is
+     * `leaveAndClose`, which asks first.
+     */
+    close(acc: string, jid: string): void {
+        if (!acc || !jid) return;
+        const store = this.#store;
+        let next: string | null = null;
+        if (store.state.openChat === jid && store.state.activeAccount === acc) {
+            const rows = this.visible(store.state.chats, acc);
+            const at = rows.findIndex((c) => c.jid === jid);
+            next = (at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0])?.jid ?? '';
+            if (next === jid) next = '';
+        }
+        this.#edit('chatlist', 'close', acc, { jid });
+        if (next === null) return;
+        if (next) void store.openChat(next);
+        else store.closeChat();
+    }
+
+    /**
+     * "Leave and close" for a room: leave it (`bookmarks leave`, which
+     * turns its autojoin off and keeps the bookmark) and close its chat,
+     * once the user has said yes. A room we are not in and not set to
+     * join is only closed, without asking: there is nothing to leave.
+     * Resolves whether it was closed.
+     */
+    async leaveAndClose(acc: string, chat: ChatEntry): Promise<boolean> {
+        if (!inRoom(chat)) {
+            this.close(acc, chat.jid);
+            return true;
+        }
+        const room = chat.name || roomOf(chat.jid);
+        const ok = await this.#store.ui.confirm({
+            title: t('Leave and close {room}?', { room }),
+            text: t(
+                'You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms.',
+            ),
+            confirm: t('Leave and close'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return false;
+        this.leaveRoom(acc, chat.jid);
+        this.close(acc, chat.jid);
+        return true;
+    }
+
+    /**
+     * The close verb as the menus and Ctrl+W offer it: "Leave and close…"
+     * for a room we are in, "Close chat" for anything else. Saved messages
+     * is never closed: it is the one row every account keeps.
+     */
+    closeEntry(acc: string, chat: ChatEntry): MenuItem | null {
+        if (isSelfChat(chat, acc)) return null;
+        if (chat.groupchat && inRoom(chat)) {
+            return { label: t('Leave and close\u2026'), icon: 'logout', danger: true, run: () => void this.leaveAndClose(acc, chat) };
+        }
+        return { label: t('Close chat'), icon: 'close', run: () => this.close(acc, chat.jid) };
+    }
+
+    /**
      * The Tk list's Refresh, which is a re-ask rather than a repaint
      * (`ChatListModel::reload`): the roster and the bookmarks from the
      * server, then the list.
@@ -156,7 +223,7 @@ export class ChatActions {
      * views narrow.
      */
     active(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
-        return this.ordered(rows.filter(isActive), acc);
+        return this.ordered(rows.filter(isListed), acc);
     }
 
     /** What the list shows: `active`, narrowed by the search box. */
@@ -188,6 +255,22 @@ export function isActive(c: ChatEntry): boolean {
     }
     if (c.draft) return true;
     return c.self === 1 || c.self === true;
+}
+
+/**
+ * Whether the list of conversations shows the row: an active chat
+ * (`isActive`) the user has not closed (`chatlist close`). A closed chat
+ * is still the picker's and the contacts', like any other.
+ */
+export function isListed(c: ChatEntry): boolean {
+    return isActive(c) && c.closed !== true && (c.closed as unknown) !== 1;
+}
+
+/** A room we are in, on our way in, or set to join: one there is something to leave. */
+export function inRoom(c: ChatEntry): boolean {
+    if (!c.groupchat) return false;
+    if (c.room_state === 'joined' || c.room_state === 'joining') return true;
+    return c.autojoin === true || (c.autojoin as unknown) === 1;
 }
 
 /** The presence dot's tone for a show (CHATLIST.md §4): green about, orange away, red busy, none offline. */

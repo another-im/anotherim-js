@@ -91,6 +91,22 @@ contribute('chat-row', 300, ({ acc, chat }, store) => {
     return items;
 });
 
+/*
+ * Close the chat, last on the row menu and on the chat header's: "Close
+ * chat" takes it off the list with its history kept, and a new message or
+ * opening it again brings it back; a room we are in is "Leave and close…",
+ * which asks first and keeps the bookmark with autojoin off. Saved messages
+ * has neither.
+ */
+function closeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | null {
+    const item = chatActions(store).closeEntry(acc, chat);
+    return item && { ...item, separator: true };
+}
+
+contribute('chat-row', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, store)]);
+
+contribute('chat-header', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, store)]);
+
 /** An empty answer is the Tk dialogs' "cancelled", and an unchanged name is not worth a write. */
 async function rename(store: Store, acc: string, chat: ChatEntry, current: string): Promise<void> {
     const room = chat.groupchat;

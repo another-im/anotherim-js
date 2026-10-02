@@ -628,6 +628,14 @@ export interface ChatEntry {
      */
     pinned?: number;
     /**
+     * The user closed the chat (`chatlist close`): the row stays -- a
+     * contact is still a contact, a room's bookmark still there, the
+     * history kept -- but the list of conversations leaves it out until a
+     * new message, ours or theirs, or `chatlist reopen` (opening it again)
+     * clears it. Kept per device, like the pins.
+     */
+    closed?: boolean;
+    /**
      * Whether the peer can take a call right now: an online resource of a
      * 1:1 contact advertises the Jingle call features (`taco_caps`). `false`
      * for a room and a MUC PM, for a contact with nothing online, and while

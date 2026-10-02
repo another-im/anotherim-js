@@ -10,6 +10,8 @@ import '../src/views/common-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
+import '../src/views/chat-keys.js';
+import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { dropFileShell, fakeFileShell } from './android-file-shell.js';
 import { Attachments } from '../src/state/attachments.js';
@@ -145,6 +147,7 @@ describe('the row menu', () => {
             'Remove…',
             'Refresh avatar',
             'Copy address',
+            'Close chat',
         ]);
         expect(labels(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
             'Open chat',
@@ -154,6 +157,7 @@ describe('the row menu', () => {
             'Add to contacts',
             'Refresh avatar',
             'Copy address',
+            'Close chat',
         ]);
     });
 
@@ -180,6 +184,7 @@ describe('the row menu', () => {
             'Remove bookmark…',
             'Refresh avatar',
             'Copy address',
+            'Leave and close…',
         ]);
         const items = menuItems('chat-row', { acc: ACC, chat: room }, store);
         expect(items.find((i) => i.label === 'Join')?.icon).toBe('check');
@@ -816,5 +821,152 @@ describe('the attachment menu', () => {
             'Open (a.pdf)', 'Save… (a.pdf)', 'Copy URL (a.pdf)', 'Delete from cache (a.pdf)',
             'Download (b.pdf)', 'Copy URL (b.pdf)',
         ]);
+    });
+});
+
+describe('closing a chat', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const three = () => [
+        chat({ jid: 'a@x', name: 'Ann', source: 'roster', last_activity: 3 }),
+        chat({ jid: 'b@x', name: 'Bob', source: 'free', last_activity: 2 }),
+        chat({ jid: 'c@x', name: 'Cy', source: 'roster', last_activity: 1 }),
+    ];
+    const listed = (store: Store) => chatActions(store).visible(store.state.chats).map((c) => c.jid);
+    const item = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry, label: string) =>
+        menuItems(menu, { acc: ACC, chat: c }, store).find((i) => i.label === label);
+
+    it('offers Close chat last on the row menu and the header menu, and never for Saved messages', async () => {
+        const { store } = await seeded(three());
+        for (const menu of ['chat-row', 'chat-header'] as const) {
+            const items = menuItems(menu, { acc: ACC, chat: store.state.chats[0]! }, store);
+            expect(items.at(-1)).toMatchObject({ label: 'Close chat', icon: 'close', separator: true });
+            const saved = menuItems(menu, { acc: ACC, chat: chat({ jid: ACC, self: true }) }, store);
+            expect(saved.map((i) => i.label)).not.toContain('Close chat');
+        }
+    });
+
+    it('sends chatlist close; the closed row leaves the list and a new message brings it back', async () => {
+        const { transport, store } = await seeded(three());
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(names(el)).toEqual(['Ann', 'Bob', 'Cy']);
+        transport.sent = [];
+        item(store, 'chat-row', store.state.chats.find((c) => c.jid === 'b@x')!, 'Close chat')!.run();
+        expect(transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'b@x' }]]);
+        // tacky answers with the row, closed: the history and the row stay, the list leaves it out.
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...three()[1]!, closed: true } as never });
+        expect(store.state.chats.map((c) => c.jid)).toContain('b@x');
+        expect(listed(store)).toEqual(['a@x', 'c@x']);
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        expect(names(el)).toEqual(['Ann', 'Cy']);
+        // A new message clears it (chatlist.tcl), and the row is back on top.
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...three()[1]!, last_activity: 9, closed: false } as never });
+        expect(listed(store)).toEqual(['b@x', 'a@x', 'c@x']);
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        expect(names(el)).toEqual(['Bob', 'Ann', 'Cy']);
+        el.remove();
+    });
+
+    it('moves the open chat on to the next row, the one above at the end, or none', async () => {
+        const { store } = await seeded(three());
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const at = (jid: string) => vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, openChat: jid });
+        at('b@x');
+        chatActions(store).close(ACC, 'b@x');
+        expect(open).toHaveBeenLastCalledWith('c@x');
+        at('c@x');
+        chatActions(store).close(ACC, 'c@x');
+        expect(open).toHaveBeenLastCalledWith('b@x');
+        vi.restoreAllMocks();
+        // The only row: no chat open.
+        const one = await seeded([chat({ jid: 'a@x', source: 'roster', last_activity: 3 })]);
+        const opened = vi.spyOn(one.store, 'openChat');
+        const shut = vi.spyOn(one.store, 'closeChat');
+        vi.spyOn(one.store, 'state', 'get').mockReturnValue({ ...one.store.state, openChat: 'a@x' });
+        chatActions(one.store).close(ACC, 'a@x');
+        expect(opened).not.toHaveBeenCalled();
+        expect(shut).toHaveBeenCalled();
+        // Closing a chat that is not the open one leaves the view alone.
+        const other = await seeded(three());
+        const moved = vi.spyOn(other.store, 'openChat');
+        vi.spyOn(other.store, 'state', 'get').mockReturnValue({ ...other.store.state, openChat: 'a@x' });
+        chatActions(other.store).close(ACC, 'c@x');
+        expect(moved).not.toHaveBeenCalled();
+        expect(other.transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'c@x' }]]);
+    });
+
+    it('reopens a closed chat when it is opened again, and only a closed one', async () => {
+        const { transport, store } = await seeded([...three(), chat({ jid: 'd@x', source: 'roster', closed: true })]);
+        void store.openChat('d@x');
+        expect(transport.calls('chatlist', 'reopen')).toEqual([[{ acc: ACC, jid: 'd@x' }, undefined]]);
+        transport.sent = [];
+        void store.openChat('a@x');
+        expect(transport.calls('chatlist', 'reopen')).toEqual([]);
+    });
+
+    it('asks before leaving and closing a room we are in, says the bookmark stays with autojoin off, and sends both', async () => {
+        const room = chat({ jid: 'r@x?join', name: 'Tacky', groupchat: true, source: 'bookmarks', autojoin: true, room_state: 'joined', last_activity: 5 });
+        const { transport, store } = await seeded([room, ...three()]);
+        expect(item(store, 'chat-row', room, 'Close chat')).toBeUndefined();
+        const leave = item(store, 'chat-header', room, 'Leave and close\u2026')!;
+        expect(leave).toMatchObject({ icon: 'logout', danger: true, separator: true });
+        expect(item(store, 'chat-row', room, 'Leave and close\u2026')).toBeTruthy();
+        leave.run();
+        let d = store.ui.state.dialog;
+        expect(d?.type).toBe('confirm');
+        if (d?.type === 'confirm') {
+            expect(d.title).toBe('Leave and close Tacky?');
+            expect(d.text).toContain('The bookmark stays, with automatic joining turned off');
+            expect(d.danger).toBe(true);
+            expect(d.safeFocus).toBe(true);
+            expect(d.confirm).toBe('Leave and close');
+            d.resolve(false);
+        }
+        await flush();
+        expect(transport.sent).toEqual([]);
+        leave.run();
+        d = store.ui.state.dialog;
+        if (d?.type === 'confirm') d.resolve(true);
+        await flush();
+        expect(transport.sent).toEqual([
+            ['bookmarks', 'leave', { acc: ACC, jid: 'r@x?join' }],
+            ['chatlist', 'close', { acc: ACC, jid: 'r@x?join' }],
+        ]);
+    });
+
+    it('closes a room we already left without asking', async () => {
+        const left = chat({ jid: 'r@x?join', name: 'Tacky', groupchat: true, source: 'bookmarks', autojoin: false, room_state: 'idle', last_activity: 5 });
+        const { transport, store } = await seeded([left]);
+        item(store, 'chat-row', left, 'Close chat')!.run();
+        expect(store.ui.state.dialog).toBeFalsy();
+        expect(transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'r@x?join' }]]);
+    });
+
+    it('closes the open chat on Ctrl+W, asks first for a room, and lets the key through with nothing open', async () => {
+        const room = chat({ jid: 'r@x?join', name: 'Tacky', groupchat: true, source: 'bookmarks', autojoin: true, room_state: 'joined', last_activity: 5 });
+        const { transport, store } = await seeded([room, ...three()]);
+        const ctrlW = () => dispatchShortcut(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', ctrlKey: true, cancelable: true }), store);
+        expect(ctrlW()).toBe(false);
+        expect(transport.sent).toEqual([]);
+        const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const state = vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, openChat: 'b@x' });
+        expect(ctrlW()).toBe(true);
+        expect(transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'b@x' }]]);
+        expect(opened).toHaveBeenLastCalledWith('c@x');
+        transport.sent = [];
+        state.mockReturnValue({ ...store.state, openChat: 'r@x?join' });
+        expect(ctrlW()).toBe(true);
+        expect(store.ui.state.dialog?.type).toBe('confirm');
+        expect(transport.sent).toEqual([]);
+        // Saved messages is never closed: the key goes through.
+        state.mockReturnValue({ ...store.state, openChat: ACC });
+        expect(ctrlW()).toBe(false);
     });
 });

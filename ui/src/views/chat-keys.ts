@@ -1,4 +1,6 @@
 import { chatKeys } from '../state/keys.js';
+import { chatActions } from '../state/chat-actions.js';
+import { withSelfRow } from '../state/self-chat.js';
 import { shortcut } from './shortcuts.js';
 
 /*
@@ -16,3 +18,18 @@ shortcut('Ctrl+Shift+Tab', (_e, store) => chatKeys(store).cycle(-1) || false);
 for (let n = 1; n <= 9; n++) {
     shortcut(`Alt+${n}`, (_e, store) => chatKeys(store).openNth(n - 1) || false);
 }
+
+/*
+ * Ctrl+W closes the open chat, as the menus' "Close chat" does, and asks
+ * first for a room we are in ("Leave and close…"). A browser keeps Ctrl+W
+ * for closing its tab; the desktop shell has none and delivers it. With no
+ * chat open, or Saved messages open, the key is let through.
+ */
+shortcut('Ctrl+W', (_e, store) => {
+    const { activeAccount: acc, openChat } = store.state;
+    if (!acc || !openChat) return false;
+    const chat = withSelfRow(store.state.chats, acc, openChat).find((c) => c.jid === openChat);
+    const item = chat && chatActions(store).closeEntry(acc, chat);
+    if (!item) return false;
+    item.run();
+});

@@ -65,6 +65,18 @@ export class SubscriptionRequests {
         this.#remove(acc, jid);
     }
 
+    /** One way: we let them see us, and ask nothing back (the contact sheet's "Share my status"). */
+    share(acc: string, jid: string): void {
+        if (!jid) return;
+        this.#store.backend.notify('roster', 'approve', { acc, jid });
+        this.#remove(acc, jid);
+    }
+
+    /** Whether `jid` is asking to see `acc`'s status, unanswered. */
+    pending(acc: string, jid: string): boolean {
+        return this.rows(acc).some((r) => r.jid === jid);
+    }
+
     decline(acc: string, jid: string): void {
         if (!jid) return;
         this.#store.backend.notify('roster', 'deny', { acc, jid });

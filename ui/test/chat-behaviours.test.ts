@@ -193,6 +193,7 @@ describe('pinned chats', () => {
             'Details…',
             'Pin chat',
             'Mute…',
+            'Close chat',
         ]);
         header.find((i) => i.label === 'Pin chat')!.run();
         expect(transport.sent).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);

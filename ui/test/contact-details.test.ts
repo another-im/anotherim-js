@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -137,10 +137,9 @@ describe('<aim-contact-details>', () => {
         });
         await flush();
         await el.updateComplete;
-        // Each online resource, with the glyph its client identity type earns:
-        // a phone for phone/tablet, a globe for web, a desktop otherwise.
-        const devices = [...el.shadowRoot!.querySelectorAll('.device')];
-        expect(devices.map((d) => d.textContent?.trim())).toEqual(['phone', 'desk']);
+        // Each online resource on a line of its own, by name when equally available.
+        const devices = [...el.shadowRoot!.querySelectorAll('ul.devices > li.device')];
+        expect(devices.map((d) => d.querySelector('.device-name')!.textContent?.trim())).toEqual(['desk', 'phone']);
         expect(deviceGlyph('phone')).toBe('smartphone');
         expect(deviceGlyph('tablet')).toBe('smartphone');
         expect(deviceGlyph('web')).toBe('globe');
@@ -152,6 +151,53 @@ describe('<aim-contact-details>', () => {
         const headings = [...el.shadowRoot!.querySelectorAll('h3')].map((h) => h.textContent?.trim());
         expect(headings).not.toContain('Commands');
         expect(el.shadowRoot!.textContent).not.toContain('Commands…');
+        el.remove();
+    });
+
+    it('draws "Online on" one device per line: glyph, client name and resource, show and status, the most available first', async () => {
+        const { transport, el } = await mounted(entry({ subscription: 'both' }));
+        transport.answer('presence', 'resources', {
+            'another.im.xac1wFQW-x': {
+                show: 'away',
+                status: 'On the bus',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'phone',
+                client: { name: 'another.im', features: [] },
+            },
+            'Desktop.fbf0e0e2': { show: 'dnd', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { features: [] } },
+            'web.vIRz': { show: 'chat', status: '', priority: 0, idle_since: 0, client_form: 'web', client: { name: 'another.im (Js)', features: [] } },
+            'laptop': { show: '', status: 'Writing tests', priority: 0, idle_since: 0, client_form: '', client: {} },
+            'zz': { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} },
+        });
+        await flush();
+        await el.updateComplete;
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')];
+        // A list of lines, not one wrapping run of names.
+        expect(el.shadowRoot!.querySelector('strong.devices')).toBeNull();
+        const line = (r: HTMLElement) => ({
+            name: r.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim(),
+            show: r.querySelector('.device-show')!.textContent!.trim(),
+            title: r.title,
+        });
+        expect(rows.map(line)).toEqual([
+            { name: 'another.im (Js) web.vIRz', show: 'Free to chat', title: 'web.vIRz' },
+            { name: 'laptop', show: 'Online · Writing tests', title: 'laptop' },
+            { name: 'another.im another.im.xac1wFQW-x', show: 'Away · On the bus', title: 'another.im.xac1wFQW-x' },
+            { name: 'zz', show: 'Away', title: 'zz' },
+            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb', title: 'Desktop.fbf0e0e2' },
+        ]);
+        expect(rows.map((r) => r.querySelector('.device-show')!.classList.contains('away'))).toEqual([false, false, true, true, false]);
+        // The glyph its client identity type earns.
+        expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
+        // A resource going away redraws the list.
+        transport.sent = [];
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'away', status: '' });
+        expect(transport.calls('presence', 'resources')).toHaveLength(1);
+        transport.answer('presence', 'resources', { zz: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} } });
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('li.device')).toHaveLength(1);
         el.remove();
     });
 
@@ -217,6 +263,117 @@ describe('<aim-contact-details>', () => {
         });
         await el.updateComplete;
         expect(q('.encryption-state')!.textContent).toBe('Not encrypted');
+        el.remove();
+    });
+});
+
+describe('subscription management', () => {
+    /** The verbs the sheet offers, by class, and the state lines over them. */
+    const verbs = (_q: unknown, root: ShadowRoot) =>
+        [...root.querySelectorAll<HTMLElement>('.sub-actions button')].map((b) =>
+            ['ask', 'cancel-ask', 'share', 'unsubscribe', 'revoke'].find((c) => b.classList.contains(c)),
+        );
+
+    const cases: Array<[string, Partial<ChatEntry>, string, Array<string | undefined>]> = [
+        ['none', { subscription: 'none' }, "Neither of you can see the other's status.", ['ask', 'share']],
+        ['none, our request out', { subscription: 'none', ask: 'subscribe' }, 'Waiting for them to approve your request.', ['cancel-ask', 'share']],
+        ['to', { subscription: 'to' }, 'You see their status. They cannot see yours.', ['share', 'unsubscribe']],
+        ['from', { subscription: 'from' }, 'They see your status. You cannot see theirs.', ['ask', 'revoke']],
+        ['from, our request out', { subscription: 'from', ask: 'subscribe' }, 'They see your status. You cannot see theirs.', ['cancel-ask', 'revoke']],
+        ['both', { subscription: 'both' }, "You can each see the other's status.", ['unsubscribe', 'revoke']],
+        ['none, approved ahead', { subscription: 'none', approved: true }, "Neither of you can see the other's status.", ['ask', 'revoke']],
+    ];
+
+    for (const [label, over, note, expected] of cases) {
+        it(`${label}: says so and offers ${expected.join(', ')}`, async () => {
+            const { el, q } = await mounted(entry(over));
+            expect(q('.sharing')!.textContent!.trim()).toBe(note);
+            expect(verbs(q, el.shadowRoot!)).toEqual(expected);
+            if (over.ask === 'subscribe') expect(q('.pending .sent')!.textContent).toBe('Request sent');
+            if (over.approved) expect(q('.approved-ahead')!.textContent).toBe('They will see your status as soon as they ask.');
+            el.remove();
+        });
+    }
+
+    it('asks with roster subscribe and cancels the request with roster unsubscribe', async () => {
+        const { transport, el, q } = await mounted(entry({ subscription: 'none' }));
+        transport.sent = [];
+        q('.ask')!.click();
+        expect(transport.sent).toEqual([['roster', 'subscribe', { acc: ACC, jid: 'reed@example.net' }]]);
+        el.remove();
+        const out = await mounted(entry({ subscription: 'none', ask: 'subscribe' }));
+        out.transport.sent = [];
+        out.q('.cancel-ask')!.click();
+        expect(out.transport.sent).toEqual([['roster', 'unsubscribe', { acc: ACC, jid: 'reed@example.net' }]]);
+        out.el.remove();
+    });
+
+    it('stops seeing their status with roster unsubscribe, and stops sharing ours with roster deny, each after a destructive confirm', async () => {
+        for (const [cls, method, title, confirm] of [
+            ['unsubscribe', 'unsubscribe', 'Stop seeing their status?', 'Stop seeing'],
+            ['revoke', 'deny', 'Stop sharing your status?', 'Stop sharing'],
+        ] as const) {
+            const { transport, store, el, q } = await mounted(entry({ subscription: 'both' }));
+            transport.sent = [];
+            q(`.${cls}`)!.click();
+            let d = store.ui.state.dialog;
+            expect(d?.type).toBe('confirm');
+            if (d?.type === 'confirm') {
+                expect(d.title).toBe(title);
+                expect(d.text).toContain('Reed');
+                expect(d.confirm).toBe(confirm);
+                expect(d.danger).toBe(true);
+                expect(d.safeFocus).toBe(true);
+                d.resolve(false);
+            }
+            await flush();
+            expect(transport.sent).toEqual([]);
+            q(`.${cls}`)!.click();
+            d = store.ui.state.dialog;
+            if (d?.type === 'confirm') d.resolve(true);
+            await flush();
+            expect(transport.sent).toEqual([['roster', method, { acc: ACC, jid: 'reed@example.net' }]]);
+            el.remove();
+        }
+    });
+
+    it('shares our status ahead with roster preapprove, and says so when the server cannot', async () => {
+        const { transport, store, el, q } = await mounted(entry({ subscription: 'to' }));
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        q('.share')!.click();
+        expect(transport.calls('roster', 'preapprove')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('roster', 'preapprove', '');
+        await flush();
+        expect(toasts).toEqual([]);
+        q('.share')!.click();
+        transport.fail('roster', 'preapprove', 'the server does not support subscription pre-approval');
+        await flush();
+        expect(toasts).toEqual(['Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.']);
+        el.remove();
+    });
+
+    it('approves their waiting request with roster approve, asking nothing back', async () => {
+        const { transport, el, q } = await mounted(entry({ subscription: 'to' }));
+        transport.event('roster', 'Subscribe', { acc: ACC, jid: 'reed@example.net', type: 'subscribe', nick: '', status: '', preauth: false });
+        await flush();
+        await el.updateComplete;
+        expect(q('.they-ask')!.textContent).toBe('They ask to see your status.');
+        transport.sent = [];
+        q('.share')!.click();
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'reed@example.net' }]]);
+        await el.updateComplete;
+        expect(q('.they-ask')).toBeNull();
+        el.remove();
+    });
+
+    it('offers someone never added a contact request, and Share my status while they ask', async () => {
+        const { transport, el, q } = await mounted(entry({ source: 'free', name: '', subscription: undefined }));
+        expect(verbs(q, el.shadowRoot!)).toEqual(['ask']);
+        transport.event('roster', 'Subscribe', { acc: ACC, jid: 'reed@example.net', type: 'subscribe', nick: '', status: '', preauth: false });
+        await flush();
+        await el.updateComplete;
+        expect(verbs(q, el.shadowRoot!)).toEqual(['ask', 'share']);
         el.remove();
     });
 });

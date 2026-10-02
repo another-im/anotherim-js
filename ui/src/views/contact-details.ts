@@ -7,6 +7,8 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gateways, networkName } from '../state/gateways.js';
+import { showText } from '../state/peer-presence.js';
+import { subscriptionRequests } from '../state/requests.js';
 import { menuItems } from './menus.js';
 
 /**
@@ -26,6 +28,51 @@ export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
             return 'desktop';
     }
 }
+/** One online resource of theirs, as the "Online on" list draws it. */
+export interface OnlineDevice {
+    resource: string;
+    /** The client identity's type (`client_form`): pc, phone, web, ... */
+    form: string;
+    /** The client's name from its caps (`client.name`), "" until resolved. */
+    client: string;
+    /** Its show: chat, available ("" reads the same), away, xa, dnd. */
+    show: string;
+    status: string;
+}
+
+/** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
+function showRank(show: string): number {
+    switch (show) {
+        case 'chat':
+            return 0;
+        case '':
+        case 'available':
+            return 1;
+        case 'away':
+            return 2;
+        case 'xa':
+            return 3;
+        case 'dnd':
+            return 4;
+        default:
+            return 5;
+    }
+}
+
+/** What a device row is called: its client's name when the caps gave one, else the resource. */
+export function deviceName(d: OnlineDevice): string {
+    return d.client || d.resource;
+}
+
+/** The "Online on" order: the most available first, then by name, then by resource; stable. */
+export function byAvailability(a: OnlineDevice, b: OnlineDevice): number {
+    const r = showRank(a.show) - showRank(b.show);
+    if (r) return r;
+    const n = deviceName(a).localeCompare(deviceName(b));
+    if (n) return n;
+    return a.resource < b.resource ? -1 : a.resource > b.resource ? 1 : 0;
+}
+
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -89,22 +136,108 @@ export class AimContactDetails extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            .fact > strong.devices {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 4px 12px;
-                white-space: normal;
-            }
-
-            .device {
-                display: inline-flex;
-                align-items: center;
+            /* "Online on": one device per line -- its glyph, its name (and
+               the resource, when the name is the client's), and what it
+               shows -- never a wrapping run of names. */
+            ul.devices {
+                list-style: none;
+                margin: 2px 0 0;
+                padding: 0;
+                display: grid;
                 gap: 4px;
             }
 
-            .device svg {
+            .device {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .device > svg {
                 flex: none;
                 color: var(--text-dim);
+            }
+
+            /* The name gives way first; the show keeps its word up to
+               half the line, and a long status line is cut after it. */
+            .device-name {
+                flex: 1 1 0;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .device-resource {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .device-show {
+                flex: 0 1 auto;
+                max-width: 50%;
+                min-width: 0;
+                text-align: right;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .device-show::before {
+                content: '';
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                margin-right: 6px;
+                border-radius: 50%;
+                background: var(--positive);
+                vertical-align: middle;
+            }
+
+            .device-show.away::before,
+            .device-show.xa::before {
+                background: var(--warning);
+            }
+
+            .device-show.dnd::before {
+                background: var(--negative);
+            }
+
+            /* What each of you sees of the other, and the verbs that change it. */
+            .sub-actions {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 4px;
+            }
+
+            .sub-actions .btn--quiet {
+                padding: 6px 10px;
+                margin-left: -10px;
+                text-align: left;
+            }
+
+            .sub-actions .stop {
+                color: var(--negative);
+            }
+
+            .pending {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 4px 10px;
+            }
+
+            .pending .sent {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .pending .btn--quiet {
+                margin-left: 0;
             }
 
             .fact > strong {
@@ -177,8 +310,8 @@ export class AimContactDetails extends LitElement {
 
     @state() private encryptionRev = 0;
 
-    /** Their online resources and the device form their caps say (libtacky's `presence resources`, `client_form`). */
-    @state() private devices: { resource: string; form: string }[] = [];
+    /** Their online resources, most available first (libtacky's `presence resources`). */
+    @state() private devices: OnlineDevice[] = [];
 
     /** The name fields of their vCard; null until answered, all empty when they published none. */
     @state() private vcard: VCardName | null = null;
@@ -194,6 +327,12 @@ export class AimContactDetails extends LitElement {
             omemoChats(this.store).subscribe(() => this.encryptionRev++),
             this.store.onConnected((acc) => acc === this.acc && void this.#readDevices()),
             this.store.onConnected((acc) => acc === this.acc && void this.#readVCard()),
+            // A device coming, going or changing its show redraws its line.
+            this.store.backend.on('presence', 'Changed', (args) => {
+                if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readDevices();
+            }),
+            // A request from them arriving or being answered elsewhere.
+            subscriptionRequests(this.store).subscribe(() => this.requestUpdate()),
         ];
         gateways(this.store).ensure(this.acc);
         void this.#readDevices();
@@ -224,10 +363,19 @@ export class AimContactDetails extends LitElement {
                 acc: this.acc,
                 jid: this.jid,
             });
-            this.devices = Object.entries(v ?? {}).map(([resource, p]) => ({
-                resource,
-                form: String((p as { client_form?: JsonValue } | null)?.client_form ?? ''),
-            }));
+            this.devices = Object.entries(v ?? {})
+                .map(([resource, p]) => {
+                    const r = (p ?? {}) as { client_form?: JsonValue; client?: JsonValue; show?: JsonValue; status?: JsonValue };
+                    const client = r.client && typeof r.client === 'object' && !Array.isArray(r.client) ? r.client : {};
+                    return {
+                        resource,
+                        form: String(r.client_form ?? ''),
+                        client: typeof client.name === 'string' ? client.name : '',
+                        show: String(r.show ?? ''),
+                        status: String(r.status ?? ''),
+                    };
+                })
+                .sort(byAvailability);
         } catch {
             // Nothing answered: no "Online on" line.
         }
@@ -242,6 +390,7 @@ export class AimContactDetails extends LitElement {
         const name = entry?.name || item?.name || '';
         const subscription = entry?.subscription ?? item?.subscription ?? '';
         const ask = entry?.ask ?? item?.ask ?? '';
+        const approved = asFlag(entry?.approved ?? item?.approved);
         const rostered = entry ? entry.source === 'roster' : !!item;
         // Their presence is what lets messages through where the server
         // refuses strangers (docs/discovery.md); asking is the one thing to
@@ -249,7 +398,7 @@ export class AimContactDetails extends LitElement {
         // gateway grants no presence, so the ask is not offered.
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const matrix = via?.kind === 'matrix';
-        const canAsk = !matrix && subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
+
         return html`<aim-sheet heading=${t('Contact info')}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
@@ -266,11 +415,9 @@ export class AimContactDetails extends LitElement {
                 ${this.devices.length
                     ? html`<div class="fact devices">
                           <span>${t('Online on')}</span>
-                          <strong class="devices">${this.devices.map(
-                              (d) => html`<span class="device" title=${d.resource}
-                                      >${icon(deviceGlyph(d.form), 14)}${d.resource}</span
-                                  >`,
-                          )}</strong>
+                          <ul class="devices">
+                              ${this.devices.map((d) => this.#deviceLine(d))}
+                          </ul>
                       </div>`
                     : nothing}
                 ${via
@@ -290,14 +437,7 @@ export class AimContactDetails extends LitElement {
                               : t('You have a conversation with them but have never added them.')}
                     </p>
                 </div>
-                ${canAsk
-                    ? html`<button
-                          class="btn request"
-                          @click=${() => chatActions(this.store).addContact(this.acc, this.jid, name)}
-                      >
-                          ${rostered ? t('Ask to see their status') : t('Send contact request')}
-                      </button>`
-                    : nothing}
+                ${matrix ? nothing : this.#subscriptionActions({ rostered, subscription, ask, approved, name })}
                 <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-media-entry>
             </section>
 
@@ -305,6 +445,141 @@ export class AimContactDetails extends LitElement {
 
             <section class="card encryption">${this.#encryptionRow()}</section>
         </aim-sheet>`;
+    }
+
+    /** One line of "Online on": the device glyph, its name, and its show with the status line after it. */
+    #deviceLine(d: OnlineDevice) {
+        const name = deviceName(d);
+        const show = d.show || 'available';
+        const said = d.status ? `${showText(show)} · ${d.status}` : showText(show);
+        return html`<li class="device" title=${d.resource}>
+            ${icon(deviceGlyph(d.form), 16)}
+            <span class="device-name"
+                >${name}${d.client && d.client !== d.resource
+                    ? html` <span class="device-resource">${d.resource}</span>`
+                    : nothing}</span
+            >
+            <span class="device-show ${show}">${said}</span>
+        </li>`;
+    }
+
+    /**
+     * The subscription verbs (RFC 6121), for what each side sees of the
+     * other. Their status: "Ask to see their status" (`roster subscribe`,
+     * or `roster add` for someone not yet a contact); while it waits,
+     * "Request sent" and "Cancel request" (`unsubscribe`); once granted,
+     * "Stop seeing their status" (`unsubscribe`, after a confirm). Ours:
+     * "Share my status" -- approving their waiting request (`approve`), or
+     * approving ahead of one (`preapprove`, where the server allows it) --
+     * and once shared or approved ahead, "Stop sharing my status" (`deny`,
+     * after a confirm).
+     */
+    #subscriptionActions(r: { rostered: boolean; subscription: string; ask: string; approved: boolean; name: string }) {
+        const requests = subscriptionRequests(this.store);
+        const theyAsk = requests.pending(this.acc, this.jid);
+        const seeTheirs = r.subscription === 'to' || r.subscription === 'both';
+        const shareMine = r.subscription === 'from' || r.subscription === 'both';
+        const asking = r.ask === 'subscribe' && !seeTheirs;
+        const who = r.name || this.jid;
+        const out = [];
+        if (theyAsk && !shareMine) out.push(html`<p class="caption they-ask">${t('They ask to see your status.')}</p>`);
+        else if (r.approved && !shareMine)
+            out.push(html`<p class="caption approved-ahead">${t('They will see your status as soon as they ask.')}</p>`);
+        const buttons = [];
+        if (!r.rostered) {
+            if (!asking)
+                buttons.push(
+                    html`<button class="btn request ask" @click=${() => chatActions(this.store).addContact(this.acc, this.jid, r.name)}>
+                        ${t('Send contact request')}
+                    </button>`,
+                );
+            if (theyAsk && !shareMine)
+                buttons.push(
+                    html`<button class="btn btn--quiet share" @click=${() => requests.share(this.acc, this.jid)}>${t('Share my status')}</button>`,
+                );
+            return html`${out}${buttons.length ? html`<div class="sub-actions">${buttons}</div>` : nothing}`;
+        }
+        if (asking) {
+            buttons.push(html`<div class="pending">
+                <span class="sent">${t('Request sent')}</span>
+                <button class="btn btn--quiet cancel-ask" @click=${() => this.#rosterUnsubscribe()}>${t('Cancel request')}</button>
+            </div>`);
+        } else if (!seeTheirs) {
+            buttons.push(
+                html`<button class="btn btn--quiet request ask" @click=${() => this.#rosterSubscribe()}>${t('Ask to see their status')}</button>`,
+            );
+        }
+        if (!shareMine && !r.approved) {
+            buttons.push(
+                html`<button
+                    class="btn btn--quiet share"
+                    @click=${() => (theyAsk ? requests.share(this.acc, this.jid) : void this.#preapprove())}
+                >
+                    ${t('Share my status')}
+                </button>`,
+            );
+        }
+        if (seeTheirs) {
+            buttons.push(
+                html`<button class="btn btn--quiet stop unsubscribe" @click=${() => void this.#stopSeeing(who)}>
+                    ${t('Stop seeing their status')}
+                </button>`,
+            );
+        }
+        if (shareMine || r.approved) {
+            buttons.push(
+                html`<button class="btn btn--quiet stop revoke" @click=${() => void this.#stopSharing(who)}>
+                    ${t('Stop sharing my status')}
+                </button>`,
+            );
+        }
+        return html`${out}<div class="sub-actions">${buttons}</div>`;
+    }
+
+    /** Ask to see their status (RFC 6121 3.1). */
+    #rosterSubscribe() {
+        this.store.backend.notify('roster', 'subscribe', { acc: this.acc, jid: this.jid });
+    }
+
+    /** Withdraw our request, or stop seeing their status (RFC 6121 3.3). */
+    #rosterUnsubscribe() {
+        this.store.backend.notify('roster', 'unsubscribe', { acc: this.acc, jid: this.jid });
+    }
+
+    /** Stop sharing our status, or cancel an approval ahead (RFC 6121 3.2, 3.4). */
+    #rosterDeny() {
+        this.store.backend.notify('roster', 'deny', { acc: this.acc, jid: this.jid });
+    }
+
+    /** Approve ahead of their asking (RFC 6121 3.4); a server without pre-approval says so in a toast. */
+    async #preapprove() {
+        try {
+            await this.store.backend.request('roster', 'preapprove', { acc: this.acc, jid: this.jid });
+        } catch {
+            this.store.ui.toast(t('Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.'));
+        }
+    }
+
+    async #stopSeeing(who: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop seeing their status?'),
+            text: t('You will no longer see when {name} is online or their status message. You can ask again later.', { name: who }),
+            confirm: t('Stop seeing'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) this.#rosterUnsubscribe();
+    }
+
+    async #stopSharing(who: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop sharing your status?'),
+            text: t('{name} will no longer see when you are online or your status message. They can ask again later.', { name: who }),
+            confirm: t('Stop sharing'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) this.#rosterDeny();
     }
 
     /**
@@ -363,6 +638,11 @@ export class AimContactDetails extends LitElement {
             )}
         </section>`;
     }
+}
+
+/** A roster flag as the wire may spell it: true, 1 or "1". */
+function asFlag(v: unknown): boolean {
+    return v === true || v === 1 || v === '1';
 }
 
 registerSheet('contact-details', (props, { store }) => {

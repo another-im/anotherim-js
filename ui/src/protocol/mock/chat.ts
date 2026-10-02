@@ -275,6 +275,7 @@ mockHandler('message.forward', (args, ctx) => {
     if (chat) {
         chat.last_activity = timestamp;
         chat.last_message = copy;
+        chat.closed = false;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
     ctx.emit('message', 'New', { acc: ctx.acc, jid: to, timestamp, message: copy as unknown as JsonValue });

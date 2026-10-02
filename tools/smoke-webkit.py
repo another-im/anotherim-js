@@ -232,6 +232,12 @@ RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.
 ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
 CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
+# Contact info's "Online on": three devices of the mock's Pavel, each a
+# line of its own (one line high, under the one before), the away phone last.
+ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-details')}.querySelectorAll('ul.devices > li.device')]; "
+                   "const r = d.map((x) => x.getBoundingClientRect()); "
+                   "return d.length === 3 && r.every((b, i) => b.height < 30 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
+                   "&& d.at(-1).querySelector('.device-show').classList.contains('away'); })()")
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -538,6 +544,13 @@ SCREENS = [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
         ('no commands section (the header menu has Commands…)', f"!{sheet('aim-contact-details')}.querySelector('.commands, .no-commands') && ![...{sheet('aim-contact-details')}.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Commands')"),
+        ('Online on: one line per device, the away one last', ONLINE_ON_LINES),
+        ('both ways shared: stop seeing and stop sharing, no ask', f"(() => {{ const s = {sheet('aim-contact-details')}; return !!s.querySelector('.sub-actions .unsubscribe') && !!s.querySelector('.sub-actions .revoke') && !s.querySelector('.sub-actions .ask, .sub-actions .share'); }})()"),
+    ]),
+    ('phone contact details', 360, 720, [
+        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('Online on: one line per device at phone width', ONLINE_ON_LINES),
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-contact-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     # A contact's OMEMO keys, in the Encryption information window
     # (encryption-info.ts over trust-list.ts; contact info keeps one row for
@@ -550,6 +563,16 @@ SCREENS = [
         ('our devices listed under them', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device').length > 0"),
         ('the verify tool over their keys', f"!!{sheet('aim-encryption-info')}.querySelector('.keys .verify')"),
         ('the switch is the last card, after both key lists', f"(() => {{ const c = [...{sheet('aim-encryption-info')}.querySelectorAll('aim-sheet > section.card')]; const last = c.at(-1); return c[0].classList.contains('status') && !c[0].querySelector('.switch, .cannot') && !!last.querySelector('.switch, .cannot') && c.findIndex((x) => x.querySelector('aim-trust-list.ours')) < c.length - 1; }})()"),
+    ]),
+    # The rows of our devices at phone width: the trust picker and the
+    # bin side by side at the row's end, never wrapped under it.
+    ('phone encryption info', 360, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
+        ('our devices have a bin', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device .controls .remove').length > 0"),
+        ('each row keeps its controls on one line, the bin beside the picker', f"(() => {{ const rows = ['theirs', 'ours'].flatMap((k) => [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.' + k).shadowRoot.querySelectorAll('.device')]); return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls'); if (!c) return true; const cr = c.getBoundingClientRect(); const mids = [...c.children].map((x) => {{ const b = x.getBoundingClientRect(); return b.top + b.height / 2; }}); const rr = r.getBoundingClientRect(); return cr.height <= 40 && mids.every((m) => Math.abs(m - mids[0]) < 3) && cr.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
+        ('a device name has a line of its own over the controls, not squeezed beside them', f"(() => {{ const rows = ['theirs', 'ours'].flatMap((k) => [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.' + k).shadowRoot.querySelectorAll('.device')]); return rows.length > 0 && rows.every((r) => {{ const n = r.querySelector('.name').getBoundingClientRect(); const c = r.querySelector('.controls').getBoundingClientRect(); return n.bottom <= c.top + 1 && n.right >= c.right - 2; }}); }})()"),
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('contact encryption row', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",

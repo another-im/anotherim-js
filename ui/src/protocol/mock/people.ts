@@ -116,9 +116,26 @@ mockHandler('presence.get', (args, ctx) => {
 
 mockHandler('presence.resources', (args): JsonValue => {
     const jid = String(args.jid ?? '').toLowerCase();
-    // One of the mock's people offers commands from their client.
+    // One of the mock's people offers commands from their client, and is
+    // online on three devices, one of them away with a status line.
     if (jid === `pavel@${DOMAIN}`) {
         return {
+            'another.im.xac1wFQW-x': {
+                show: 'away',
+                status: 'On the bus',
+                priority: 0,
+                idle_since: 0,
+                client_form: 'phone',
+                client: { name: 'another.im', version: '0.6', features: ['urn:xmpp:jingle:1'] },
+            },
+            'another.im (Js).vIRzbUtBlU': {
+                show: '',
+                status: '',
+                priority: 1,
+                idle_since: 0,
+                client_form: 'web',
+                client: { name: 'another.im (Js)', version: '0.6', features: [] },
+            },
             desk: {
                 show: '',
                 status: '',

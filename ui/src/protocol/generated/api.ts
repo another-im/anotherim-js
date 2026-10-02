@@ -247,6 +247,8 @@ export type ChatEntry = {
     autojoin: boolean;
     /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises the Jingle call features (`taco_caps`). */
     callable?: boolean;
+    /** Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it. */
+    closed?: boolean;
     /** NOTIFY.md §3: the draft other devices published, and its stamp. */
     draft?: string;
     draft_ts?: string;
@@ -1805,12 +1807,26 @@ export type CaptchaCancelArgs = {
     id: string;
 };
 
+export type ChatlistCloseArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+};
+
 export type ChatlistGetArgs = {
     /** The account's bare JID. */
     acc: Jid;
 };
 
 export type ChatlistPinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+};
+
+export type ChatlistReopenArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The chat's JID. */
@@ -4033,7 +4049,7 @@ export type ChatlistRemoveEvent = {
     jid?: Jid;
 };
 
-/** A chat's draft arrived from another device. */
+/** A chat's draft arrived from another of our devices, sealed to this one and signed by that one. */
 export type ChatsDraftEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -5373,6 +5389,11 @@ export class ChatlistWire {
         this.#backend = backend;
     }
 
+    /** Close a chat: it leaves the list of conversations while its history, its roster item or bookmark, its pin and its mute are kept, and its row is re-emitted with `closed` set. A new message in it, ours or theirs, or `reopen` brings it back. Kept per account on this device (setting chatlist_closed), not synced. Fails on a chat the list has no row for. */
+    close<T = string>(args: ChatlistCloseArgs): Promise<T> {
+        return this.#backend.request<T>('chatlist', 'close', args);
+    }
+
     /** Every chat row, with its last message and unread counts. */
     get<T = ChatEntry[]>(args: ChatlistGetArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'get', args);
@@ -5381,6 +5402,11 @@ export class ChatlistWire {
     /** Pin a chat to the foot of the pinned run. */
     pin<T = string>(args: ChatlistPinArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'pin', args);
+    }
+
+    /** Bring a closed chat back into the list of conversations, as when the user opens it again; its row is re-emitted. A chat that was not closed is left alone. */
+    reopen<T = string>(args: ChatlistReopenArgs): Promise<T> {
+        return this.#backend.request<T>('chatlist', 'reopen', args);
     }
 
     /** Unpin a chat. */
@@ -5397,7 +5423,7 @@ export class ChatsWire {
         this.#backend = backend;
     }
 
-    /** Save a chat's draft and publish it sealed to our own devices whose OMEMO identity we trust (never in clear); without an OMEMO identity it stays on this device. An empty text retracts it. */
+    /** Save a chat's draft and publish it sealed to our own devices whose OMEMO identity we trust (never in clear) and signed by this device's OMEMO identity; a draft from another device is applied only when its signature verifies under an own device we trust, so the server cannot plant one, and a plaintext item of an older client is ignored. Without an OMEMO identity it stays on this device. An empty text retracts it. */
     draft<T = string>(args: ChatsDraftArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'draft', args);
     }
@@ -6462,7 +6488,7 @@ export class RosterWire {
         this.#backend.notify('roster', 'approve', args);
     }
 
-    /** Deny a contact's subscription request. */
+    /** Deny a contact's subscription request, or revoke the one we granted them so they stop receiving our presence (RFC 6121 3.2); it also cancels a pre-approval. */
     deny(args: RosterDenyArgs): void {
         this.#backend.notify('roster', 'deny', args);
     }
@@ -6517,7 +6543,7 @@ export class RosterWire {
         return this.#backend.request<T>('roster', 'subscription', args);
     }
 
-    /** Stop receiving a contact's presence. */
+    /** Stop receiving a contact's presence, or withdraw our own request for it while it is unanswered (RFC 6121 3.3). */
     unsubscribe(args: RosterUnsubscribeArgs): void {
         this.#backend.notify('roster', 'unsubscribe', args);
     }
@@ -7205,12 +7231,20 @@ export class ChatlistTell {
         this.#backend = backend;
     }
 
+    close(args: ChatlistCloseArgs): void {
+        this.#backend.notify('chatlist', 'close', args);
+    }
+
     get(args: ChatlistGetArgs): void {
         this.#backend.notify('chatlist', 'get', args);
     }
 
     pin(args: ChatlistPinArgs): void {
         this.#backend.notify('chatlist', 'pin', args);
+    }
+
+    reopen(args: ChatlistReopenArgs): void {
+        this.#backend.notify('chatlist', 'reopen', args);
     }
 
     unpin(args: ChatlistUnpinArgs): void {
@@ -8635,8 +8669,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'caps.software_version': 'request',
     'captcha.answer': 'request',
     'captcha.cancel': 'notify',
+    'chatlist.close': 'request',
     'chatlist.get': 'request',
     'chatlist.pin': 'request',
+    'chatlist.reopen': 'request',
     'chatlist.unpin': 'request',
     'chats.draft': 'request',
     'chats.drafts': 'request',
