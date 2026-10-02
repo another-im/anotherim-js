@@ -3,6 +3,7 @@ import './styles/app.css';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { applyScale } from './state/scale.js';
 import { setLanguage, t } from './i18n/index.js';
+import { captureInstallPrompt } from './state/install.js';
 
 /**
  * Boot, the first half. Two things have to be settled before any view module
@@ -17,6 +18,9 @@ import { setLanguage, t } from './i18n/index.js';
  * in English, not blank.
  */
 async function start(): Promise<void> {
+    // The browser's offer to install the page as an app (`state/install.ts`)
+    // can come before the first paint, so it is listened for first of all.
+    captureInstallPrompt();
     // The system's light or dark palette until one is picked (`state/theme.ts`).
     applyTheme();
     watchSystemTheme();

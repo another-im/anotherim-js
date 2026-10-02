@@ -40,6 +40,7 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
+import { installPrompt } from '../state/install.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
@@ -71,6 +72,14 @@ shortcut('Ctrl+Q', (_e, store) => {
 contribute('app', 100, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
 ]);
+
+// "Install app", last on the menu, only while the browser has offered to
+// install the page (`state/install.ts`): never in the Tauri shells, never
+// once installed or when running as the installed app.
+contribute('app', 900, () => {
+    const p = installPrompt();
+    return [p?.available && { label: t('Install app'), icon: 'download', separator: true, run: () => void p.install() }];
+});
 
 // No Ctrl+T here any more (the user, 2026-09-28: the palette "changes by its
 // own, randomly"): in a browser tab that key is the new-tab shortcut, and in
@@ -235,6 +244,8 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
         );
+        const install = installPrompt();
+        if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
@@ -915,6 +926,16 @@ export class AimPreferences extends LitElement {
                 value: androidShell() ? t('The Android app') : TauriTransport.available() ? t('The desktop app') : t('This browser'),
                 cls: 'runs-in',
             }),
+            // Only while the browser offers it (`state/install.ts`).
+            installPrompt()?.available
+                ? actionRow({
+                      title: t('Install app'),
+                      subtitle: t('Open another.im in its own window, with its icon among your apps.'),
+                      cls: 'install-app',
+                      trailing: { button: t('Install') },
+                      onClick: () => void installPrompt()?.install(),
+                  })
+                : nothing,
         ]);
     }
 }
