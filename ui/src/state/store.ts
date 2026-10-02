@@ -220,6 +220,7 @@ export class Store {
             onMessages: (messages) => {
                 this.#patch({ messages });
                 this.#checkLocalFiles(messages);
+                this.#fetchOwnLanded(messages);
             },
             onInserted: (rows) => {
                 for (const m of rows) this.#fetchInline(m);
@@ -625,7 +626,10 @@ export class Store {
         }
         this.#uploadFiles.delete(path);
         detach(
-            uploadForRow(this.api, acc, chat, file, this.#notes.get(file) ?? {}).then((url) =>
+            uploadForRow(this.api, acc, chat, file, {
+                ...this.#notes.get(file),
+                onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
+            }).then((url) =>
                 this.api.messageUploaded(acc, chat, timestamp, url),
             ),
             'message.uploaded',
@@ -918,6 +922,8 @@ export class Store {
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
             signal: abort.signal,
+            // Our own row is drawn from the file we already hold.
+            onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             onProgress: ({ loaded, total }) =>
                 this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
         })
@@ -983,7 +989,31 @@ export class Store {
         for (const a of messageAttachments(m)) {
             // Pictures, under the policy.
             if (a.type !== 'image' || !a.url) continue;
-            this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime });
+            this.#attachments.want(a.url, {
+                auto: !m.is_outgoing,
+                from: m.from_jid || m.jid || '',
+                mime: a.mime,
+                // Our own file sent by path is read there, not downloaded.
+                path: m.is_outgoing ? a.path || undefined : undefined,
+            });
+        }
+    }
+
+    /**
+     * Our own pictures whose url arrived after their row did: a file sent by
+     * path (`Transport.hostUploads`) is a row from the start, `uploading`
+     * with no url, and the url lands in place later -- which `#fetchInline`,
+     * run for new rows only, never sees. Read from the path it was sent
+     * from, so the bubble holds the picture and the first tap opens it.
+     * Asked once: anything the attachments already know of is left alone.
+     */
+    #fetchOwnLanded(messages: Message[]): void {
+        for (const m of messages) {
+            if (!m.is_outgoing) continue;
+            for (const a of messageAttachments(m)) {
+                if (a.type !== 'image' || !a.url || !a.path || this.#attachments.get(a.url)) continue;
+                this.#attachments.want(a.url, { mime: a.mime, path: a.path });
+            }
         }
     }
 

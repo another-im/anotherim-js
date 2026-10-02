@@ -907,6 +907,83 @@ describe('attaching a file to a chat', () => {
     });
 });
 
+/*
+ * Our own picture is ours already: the page uploaded it, so the row that
+ * quotes its url is drawn from the file the reader chose and the first tap
+ * opens it -- nothing downloads our own upload back (2026-10-02, "it takes
+ * two clicks to view outgoing picture").
+ */
+describe('our own pictures, without downloading them again', () => {
+    it('draws a picture the page uploaded from the file it sent, and opens it from there', async () => {
+        const savedCreate = URL.createObjectURL;
+        URL.createObjectURL = () => 'blob:own';
+        const savedRevoke = URL.revokeObjectURL;
+        URL.revokeObjectURL = () => {};
+        try {
+            const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            await store.begin();
+            await store.openChat('pavel@another.im');
+            store.sendFile([file('duck.png', 'image/png', 'quack')]);
+            await settle(() => store.state.uploads.length === 0);
+            const url = store.state.messages.at(-1)!.content!.attachments![0]!.url;
+            await settle(() => store.state.transfers[url]?.state === 'done');
+            const original = await store.openAttachment(url, 'image/png');
+            expect(original).toBe('blob:own');
+            // One PUT, and not a single GET: neither for the bubble nor for the viewer.
+            expect(calls.map((c) => c.method)).toEqual(['PUT']);
+            await backend.stop();
+        } finally {
+            URL.createObjectURL = savedCreate;
+            URL.revokeObjectURL = savedRevoke;
+        }
+    });
+
+    it('hands the page what went up before the message is sent', async () => {
+        const transport = new StubTransport();
+        const api = await apiOn(transport);
+        const seen: Array<{ url: string; sent: number; sentYet: number }> = [];
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png', 'quack'), {
+            onUploaded: (url, sent) =>
+                seen.push({
+                    url,
+                    sent: sent instanceof ArrayBuffer ? sent.byteLength : sent.size,
+                    sentYet: transport.notifies('message', 'send_file').length,
+                }),
+        });
+        expect(seen).toEqual([{ url: 'https://dl.example/GET/pic.png', sent: 5, sentYet: 0 }]);
+    });
+
+    it('reads a picture sent by path from that path, falling back to the url once it is gone', async () => {
+        const reads: Array<[string, string, string]> = [];
+        let there = true;
+        const api = {
+            fileRead: async (acc: string, url: string, path = '') => {
+                reads.push([acc, url, path]);
+                if (!there) throw new Error('file is not on disk');
+                return new TextEncoder().encode('quack');
+            },
+        } as unknown as TackyApi;
+        let last: Transfer | undefined;
+        const attachments = new Attachments(api, (_u, t) => (last = t));
+        attachments.useAccount(() => 'me@h');
+        const url = 'https://dl.example/GET/pic.png';
+        attachments.want(url, { mime: 'image/png', path: '/outbox/pic.png' });
+        await settle(() => last?.state === 'done');
+        expect(reads).toEqual([['me@h', url, '/outbox/pic.png']]);
+        expect(calls).toEqual([]);
+        // The viewer's original comes from the same place.
+        expect(new TextDecoder().decode(await attachments.bytes(url))).toBe('quack');
+        expect(calls).toEqual([]);
+        // Pruned from the outbox: the url is fetched like anyone's.
+        there = false;
+        answer = (x) => x.finish(200, new TextEncoder().encode('quack').buffer as ArrayBuffer);
+        expect(new TextDecoder().decode(await attachments.bytes(url))).toBe('quack');
+        expect(calls.map((c) => [c.method, c.url])).toEqual([['GET', url]]);
+    });
+});
+
 /** Spin until a condition holds, or give up rather than hang the run. */
 async function settle(done: () => boolean, ms = 3000): Promise<void> {
     const deadline = Date.now() + ms;

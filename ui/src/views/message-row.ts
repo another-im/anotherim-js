@@ -29,6 +29,51 @@ const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
 const SLOP_PX = 8;
 
 /**
+ * A tap on a picture or a clip whose bytes are not here yet: the fetch is
+ * started, and what the tap asked for -- the viewer on the picture, the clip
+ * playing -- happens once it is `done`, so one tap is all it takes. One at a
+ * time, page-wide (rows are reused as the list changes, so a row's own field
+ * would follow the wrong message). Given up when the fetch fails or stops
+ * (the row's own error state says why), when another chat is drawn, when
+ * the row that holds it leaves the page, and on any tap elsewhere.
+ */
+interface OpenIntent {
+    url: string;
+    kind: 'image' | 'video';
+    /** The chat the tap was in (the message's `jid`, '' when the row has none). */
+    chat: string;
+    /** The row tapped: when it leaves the page, so does the intent. */
+    owner: AimMessageRow;
+    /** The fetch was seen running; its state vanishing after that is a `release`. */
+    started: boolean;
+}
+
+let intent: OpenIntent | null = null;
+
+/** What a tap is waiting for, if anything, for a test. */
+export function pendingOpen(): { url: string; kind: 'image' | 'video' } | null {
+    return intent && { url: intent.url, kind: intent.kind };
+}
+
+function intend(i: OpenIntent): void {
+    intent = i;
+    document.addEventListener('pointerdown', tapElsewhere, true);
+}
+
+function giveUp(): void {
+    intent = null;
+    document.removeEventListener('pointerdown', tapElsewhere, true);
+}
+
+/** A tap anywhere but on the same attachment drops the intent. */
+function tapElsewhere(e: Event): void {
+    const i = intent;
+    if (!i) return;
+    const here = e.composedPath().some((n) => n instanceof AimMessageRow && n.quotes(i.url));
+    if (!here) giveUp();
+}
+
+/**
  * One message. Bubble layout follows the Qt client's `ChatBubble.qml`: own
  * messages right and in `--bubble-out`, others left and in `--bubble-in`, the
  * stamp and the delivery tick inside the bubble's bottom corner.
@@ -597,6 +642,70 @@ export class AimMessageRow extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         unwatchTints(this);
+        if (intent?.owner === this) giveUp();
+    }
+
+    override updated() {
+        this.#followIntent();
+    }
+
+    /** Whether this row carries the attachment at `url` (a direct one's url included). */
+    quotes(url: string): boolean {
+        return !!this.message && !this.upload && messageAttachments(this.message).some((a) => this.#urlOf(a) === url);
+    }
+
+    /** The url an attachment is fetched under: its own, or the one a finished direct transfer named. */
+    #urlOf(a: Attachment): string {
+        return a.url || this.direct?.url || '';
+    }
+
+    /**
+     * Carry out a tap that was waiting for its bytes (`OpenIntent`), or give
+     * it up. Every row looks at each update: the one quoting the attachment
+     * acts on its transfer, and any row of another chat means the reader has
+     * gone elsewhere.
+     */
+    #followIntent() {
+        const i = intent;
+        const m = this.message;
+        if (!i || !m || this.upload) return;
+        const chat = m.jid ?? '';
+        if (chat && i.chat && chat !== i.chat) {
+            giveUp();
+            return;
+        }
+        const a = messageAttachments(m).find((x) => this.#urlOf(x) === i.url);
+        if (!a) return;
+        const tr = this.transfers[i.url];
+        if (tr?.state === 'active') {
+            i.started = true;
+            return;
+        }
+        if (tr?.state === 'done') {
+            giveUp();
+            if (i.kind === 'image') this.#view({ ...a, url: i.url }, 'image');
+            else this.#play(i.url);
+            return;
+        }
+        // Failed, refused or cancelled -- the row says so, and nothing opens --
+        // or the state is gone after it ran: the chat was left (`release`).
+        if (tr?.state === 'failed' || tr?.state === 'idle' || i.started) giveUp();
+    }
+
+    /** A clip that was tapped before it was here, now in its player: it plays. */
+    #play(url: string) {
+        const at = messageAttachments(this.message!).findIndex((a) => this.#urlOf(a) === url);
+        const video = this.shadowRoot?.querySelector<HTMLVideoElement>(`video[data-at="${at}"]`);
+        void video?.play?.()?.catch(() => {});
+    }
+
+    /**
+     * Fetch an attachment the reader tapped, and remember what the tap was
+     * for, so it happens once the bytes are here.
+     */
+    #fetchFor(a: Attachment, kind: 'image' | 'video', tr: Transfer | undefined) {
+        intend({ url: a.url, kind, chat: this.message?.jid ?? '', owner: this, started: tr?.state === 'active' });
+        if (tr?.state !== 'active') this.#load(a);
     }
 
     /**
@@ -652,7 +761,7 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted
                     ? html`<div class="body retracted">${t('This message was deleted')}</div>`
                     : this.#body(m)}
-                ${messageAttachments(m).map((a) => this.#attachment(a))}
+                ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
                 ${this.#reactions()}
                 ${modules.threads && this.threadReplies > 0 && !m.retracted
                     ? html`<button class="thread" @click=${this.#openThread}>
@@ -863,7 +972,7 @@ export class AimMessageRow extends LitElement {
      * request with nobody deciding to make it. So every byte here comes
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
-    #attachment(a: Attachment) {
+    #attachment(a: Attachment, at = 0) {
         const d = this.direct;
         // The backend's own upload of our file, as it goes: the card with
         // its progress. Failed or not begun, the file as we have it, and
@@ -904,8 +1013,8 @@ export class AimMessageRow extends LitElement {
                 ${tr?.state === 'done' ? this.#expand(a, 'audio') : nothing}
             </div>`;
         }
-        if (a.kind === 'video_note') return this.#videoNote(a, tr);
-        if (isVideo(a)) return this.#video(a, tr);
+        if (a.kind === 'video_note') return this.#videoNote(a, tr, at);
+        if (isVideo(a)) return this.#video(a, tr, at);
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || a.url}</span>
@@ -999,10 +1108,11 @@ export class AimMessageRow extends LitElement {
      * A round video note, played in place once fetched, as the Qt client
      * plays one inside its bubble; a tap fetches it first.
      */
-    #videoNote(a: Attachment, tr: Transfer | undefined) {
+    #videoNote(a: Attachment, tr: Transfer | undefined, at: number) {
         if (tr?.state === 'done') {
             return html`<div class="player player--round">
                 <video
+                    data-at=${at}
                     class="round"
                     src=${tr.src}
                     poster=${tr.poster || inlineThumb(a.thumb) || nothing}
@@ -1013,7 +1123,7 @@ export class AimMessageRow extends LitElement {
                 ${this.#expand(a, 'video')}
             </div>`;
         }
-        return html`<button class="round round--idle" @click=${() => this.#load(a)} ?disabled=${tr?.state === 'active'}>
+        return html`<button class="round round--idle" @click=${() => this.#fetchFor(a, 'video', tr)} ?disabled=${tr?.state === 'active'}>
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" />` : nothing}
             ${icon('playArrow', 32)}<span class="sr-only">${t('Play video note')}</span>
         </button>`;
@@ -1026,12 +1136,13 @@ export class AimMessageRow extends LitElement {
      * fetches it, and then it is a player in the same box, so nothing
      * jumps. A clip nobody thumbnailed is a dark box with the glyph alone.
      */
-    #video(a: Attachment, tr: Transfer | undefined) {
+    #video(a: Attachment, tr: Transfer | undefined, at: number) {
         const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
         const length = a.duration ? duration(a.duration) : '';
         if (tr?.state === 'done') {
             return html`<div class="player">
                 <video
+                    data-at=${at}
                     class="clip"
                     src=${tr.src}
                     poster=${tr.poster || inlineThumb(a.thumb) || nothing}
@@ -1047,7 +1158,7 @@ export class AimMessageRow extends LitElement {
         return html`<button
             class="clip clip--idle"
             style=${ratio}
-            @click=${() => this.#load(a)}
+            @click=${() => this.#fetchFor(a, 'video', tr)}
             ?disabled=${tr?.state === 'active'}
             title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('Video')}
         >
@@ -1093,14 +1204,14 @@ export class AimMessageRow extends LitElement {
                 : nothing}`;
         }
         if (tr?.state === 'active') {
-            return html`<div class="shot--waiting" style=${ratio}>
+            return html`<div class="shot--waiting" style=${ratio} @click=${() => this.#open(a, tr)}>
                 <span>${a.name || t('Image')}</span>
                 <progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
             </div>`;
         }
         // `idle` and `failed` read the same to a reader: nothing is here yet
         // and a tap will get it. Only the words differ.
-        return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#load(a)}>
+        return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#open(a, tr)}>
             ${icon('image', 18)}
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
@@ -1115,12 +1226,16 @@ export class AimMessageRow extends LitElement {
      * opening it would quietly show a 320-pixel version of the photograph
      * someone asked to see. The shell re-derives the original instead, from
      * bytes already in the cache.
+     *
+     * A picture not fetched yet is fetched, and the viewer opens on it when
+     * it is here: one tap, whatever was in hand when it came.
      */
     #open(a: Attachment, tr: Transfer | undefined) {
         if (tr?.state !== 'done') {
-            this.#load(a);
+            this.#fetchFor(a, 'image', tr);
             return;
         }
+        giveUp();
         this.#view(a, 'image');
     }
 
@@ -1140,7 +1255,7 @@ export class AimMessageRow extends LitElement {
      * over its corner: a tap on the player itself is the player's own.
      */
     #expand(a: Attachment, kind: 'video' | 'audio') {
-        return html`<button class="expand" title=${t('Full screen')} @click=${() => this.#view(a, kind)}>
+        return html`<button class="expand" title=${t('Full screen')} @click=${() => (giveUp(), this.#view(a, kind))}>
             ${icon('fullscreen', 18)}<span class="sr-only">${t('Full screen')}</span>
         </button>`;
     }

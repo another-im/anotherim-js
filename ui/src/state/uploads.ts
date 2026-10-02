@@ -49,6 +49,12 @@ export interface UploadHooks {
     /** A recorded note: sent as one, with its length (ms). */
     kind?: 'voice' | 'video_note';
     duration?: number;
+    /**
+     * The bytes are up, before the message is sent: `sent` is what went up
+     * (the ciphertext of an encrypted share), so the page can draw our own
+     * row from what it already holds rather than download it again.
+     */
+    onUploaded?: (url: string, sent: Blob | ArrayBuffer) => void;
 }
 
 /**
@@ -75,7 +81,8 @@ export async function uploadAndSend(
     file: File,
     hooks: UploadHooks = {},
 ): Promise<string> {
-    const { url, thumb, mime, durationMs } = await uploadOnly(api, acc, chat, file, hooks);
+    const { url, thumb, mime, durationMs, sent } = await uploadOnly(api, acc, chat, file, hooks);
+    hooks.onUploaded?.(url, sent);
     api.messageSendFile(acc, chat, {
         url,
         name: file.name,
@@ -107,7 +114,9 @@ export async function uploadForRow(
     file: File,
     hooks: UploadHooks = {},
 ): Promise<string> {
-    return (await uploadOnly(api, acc, chat, file, hooks)).url;
+    const { url, sent } = await uploadOnly(api, acc, chat, file, hooks);
+    hooks.onUploaded?.(url, sent);
+    return url;
 }
 
 /**
@@ -135,7 +144,7 @@ async function uploadOnly(
     chat: string,
     file: File,
     hooks: UploadHooks,
-): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number }> {
+): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer }> {
     const mime = file.type || 'application/octet-stream';
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
 
@@ -159,7 +168,7 @@ async function uploadOnly(
         if (!slot.encrypt && frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height };
     }
 
-    let body: XMLHttpRequestBodyInit = file;
+    let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {
         const encrypted = await encryptMedia(await file.arrayBuffer());
@@ -193,5 +202,5 @@ async function uploadOnly(
      * is, and the 16 bytes of GCM tag are not part of the file.
      */
     const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
-    return { url, mime, thumb, durationMs };
+    return { url, mime, thumb, durationMs, sent: body };
 }

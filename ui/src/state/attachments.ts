@@ -146,6 +146,20 @@ export class Attachments {
     #judging = new Set<string>();
     /** Whose page this is, for `file read`; the store knows. */
     #account: () => string = () => '';
+    /**
+     * Our own files whose plain bytes this page still holds, by the url the
+     * message quotes: what the page itself just uploaded (`adopt`). Memory
+     * only, like the object URLs, and gone with them on `release`.
+     */
+    #local = new Map<string, Blob>();
+    /**
+     * Where the backend has our own file on its disk, by the url the message
+     * quotes: a file sent by path (`Transport.hostUploads`) stays there for
+     * as long as the row names it, and `file read -path` hands its bytes
+     * over without anyone downloading our own upload again. Only a fact
+     * about where bytes are, so it outlives `release`.
+     */
+    #paths = new Map<string, string>();
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
         this.#api = api;
@@ -233,7 +247,7 @@ export class Attachments {
      * asked for never is. Calling this repeatedly is free: a finished
      * attachment answers from memory and an in-flight one is joined.
      */
-    want(url: string, opts: { auto?: boolean; from?: string; mime?: string } = {}): void {
+    want(url: string, opts: { auto?: boolean; from?: string; mime?: string; path?: string } = {}): void {
         /*
          * Every exit below says so. Three of the four are silent by design --
          * a URL we do not follow, work already in hand, and a policy refusal
@@ -241,6 +255,7 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         const direct = isDirectUrl(url);
+        if (opts.path && !direct) this.#paths.set(url, opts.path);
         if (!direct && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
@@ -300,6 +315,40 @@ export class Attachments {
     }
 
     /**
+     * Our own file, just uploaded by the page: `plain` is what the reader
+     * chose, `sent` the bytes that went up (the ciphertext of an encrypted
+     * share). The row that quotes `url` is then drawn from these and never
+     * fetched: `sent` goes into the cache exactly as the server will serve
+     * it, so a later visit derives it again without a request, and `plain`
+     * stays in memory until `release` for the viewer and "Save…".
+     *
+     * Marked `active` at once, so the row's own `want`, which can arrive
+     * while this is still writing, joins this rather than starting a GET.
+     */
+    async adopt(url: string, plain: Blob, sent: Blob | ArrayBuffer, mime = plain.type): Promise<void> {
+        if (!fetchable(url)) return;
+        const seen = this.#state.get(url);
+        if (seen && (seen.state === 'active' || seen.state === 'done')) return;
+        this.#local.set(url, plain);
+        this.#set(url, { state: 'active', loaded: 0, total: plain.size, src: '', width: 0, height: 0, error: '' });
+        try {
+            const secret = parseAesgcmUrl(url);
+            const httpUrl = secret?.url ?? url;
+            const bytes = sent instanceof ArrayBuffer ? sent : await sent.arrayBuffer();
+            await this.#store(httpUrl, bytes);
+            if (secret) await this.#keep(httpUrl, await plain.arrayBuffer());
+            trace('media', 'adopt: our own upload', { url: loggable(url), bytes: plain.size });
+            await this.#finish(url, plain, mime);
+        } catch (err) {
+            // Nothing lost: the row falls back to fetching it like any other.
+            trace('media', 'adopt: failed', { url: loggable(url), error: err });
+            this.#local.delete(url);
+            this.#state.delete(url);
+            this.#onChange(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+        }
+    }
+
+    /**
      * The **full-size** image behind an attachment, as an object URL.
      *
      * What `get(url).src` holds is a scaled copy, because that is what a row
@@ -346,6 +395,10 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
+        const local = this.#local.get(url);
+        if (local) return local.arrayBuffer();
+        const own = await this.#ownBytes(url);
+        if (own) return own.buffer.slice(own.byteOffset, own.byteOffset + own.byteLength) as ArrayBuffer;
         if (isDirectUrl(url)) {
             const bytes = await this.#api.fileRead(this.#account(), url);
             return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -382,6 +435,7 @@ export class Attachments {
         const t = this.#state.get(url);
         if (t?.src) URL.revokeObjectURL(t.src);
         this.#state.delete(url);
+        this.#local.delete(url);
         const httpUrl = parseAesgcmUrl(url)?.url ?? url;
         if (typeof caches === 'undefined') return;
         try {
@@ -409,12 +463,22 @@ export class Attachments {
             if (t.state !== 'failed') this.#state.delete(url);
         }
         for (const src of this.#opened.splice(0)) URL.revokeObjectURL(src);
+        this.#local.clear();
     }
 
     // -- the fetch -----------------------------------------------------
 
     async #fetch(url: string, auto: boolean, mime: string, from = ''): Promise<void> {
         if (isDirectUrl(url)) return this.#read(url, mime);
+        // Our own file, still where the backend was handed it: read there,
+        // and no GET of our own upload.
+        const own = await this.#ownBytes(url);
+        if (own) {
+            trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
+            return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>
+                this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) }),
+            );
+        }
         const secret = parseAesgcmUrl(url);
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.
@@ -601,23 +665,45 @@ export class Attachments {
         try {
             const bytes = await this.#api.fileRead(this.#account(), url);
             trace('media', 'read: got bytes', { url, bytes: bytes.byteLength });
-            const blob = new Blob([bytes as BlobPart], { type: safeBlobType(mime) });
-            const thumb = mime.startsWith('image/') ? await thumbnail(blob) : null;
-            const poster = mime.startsWith('video/') ? await videoPoster(blob) : null;
-            this.#set(url, {
-                state: 'done',
-                loaded: bytes.byteLength,
-                total: bytes.byteLength,
-                src: thumb?.src ?? URL.createObjectURL(blob),
-                width: thumb?.width ?? poster?.width ?? 0,
-                height: thumb?.height ?? poster?.height ?? 0,
-                poster: poster?.src ?? '',
-                error: '',
-            });
+            await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(mime) }), mime);
         } catch (err) {
             trace('media', 'read: failed', { url, error: err });
             this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
         }
+    }
+
+    /**
+     * The bytes of our own file from the backend's disk (`file read -path`),
+     * when the url is one we sent by path; null when it is not, or when the
+     * file is no longer there, and the caller fetches as for anyone's.
+     */
+    async #ownBytes(url: string): Promise<Uint8Array | null> {
+        const path = this.#paths.get(url);
+        if (!path) return null;
+        try {
+            return await this.#api.fileRead(this.#account(), url, path);
+        } catch (err) {
+            trace('media', 'read: our own file is not at its path', { url: loggable(url), error: err });
+            this.#paths.delete(url);
+            return null;
+        }
+    }
+
+    /** Bytes in hand: the row's scaled copy (or poster) made, and the transfer `done`. */
+    async #finish(url: string, blob: Blob, mime: string): Promise<void> {
+        const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
+        const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
+        const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
+        this.#set(url, {
+            state: 'done',
+            loaded: typed.size,
+            total: typed.size,
+            src: thumb?.src ?? URL.createObjectURL(typed),
+            width: thumb?.width ?? poster?.width ?? 0,
+            height: thumb?.height ?? poster?.height ?? 0,
+            poster: poster?.src ?? '',
+            error: '',
+        });
     }
 
     #set(url: string, t: Transfer): void {

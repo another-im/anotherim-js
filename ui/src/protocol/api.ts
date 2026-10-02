@@ -620,9 +620,11 @@ export class TackyApi {
      * url, which no HTTP GET could fetch since the file never touched a
      * server. Decrypted by the backend when it keeps ciphertext, so the page
      * sees what it would have seen from its own cache. Base64 on the wire.
+     * With `path`, our own file the backend was handed by path is read from
+     * there first, and the url is what it falls back to.
      */
-    async fileRead(acc: string, url: string): Promise<Uint8Array> {
-        const r = await this.wire.file.read<{ bytes: string } | string>({ acc, url });
+    async fileRead(acc: string, url: string, path = ''): Promise<Uint8Array> {
+        const r = await this.wire.file.read<{ bytes: string } | string>(path ? { acc, url, path } : { acc, url });
         const b64 = typeof r === 'string' ? r : (r?.bytes ?? '');
         return fromBase64(b64);
     }
