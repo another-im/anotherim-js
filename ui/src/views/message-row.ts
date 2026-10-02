@@ -694,6 +694,9 @@ export class AimMessageRow extends LitElement {
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
+    /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
+    #touching = false;
+
     /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
     #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
 
@@ -880,23 +883,40 @@ export class AimMessageRow extends LitElement {
 
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
+        // The engine's own long-press menu event (Android's WebView sends
+        // one): the long press below is the finger's, and it decides.
+        if (this.#touching) return;
         this.#menu(e.clientX, e.clientY, false);
     }
 
     /**
-     * A touch that rests is a long press: the menu, with the message
-     * selected on the way (`armSelection`). A touch that travels left is
-     * the reply swipe (`ChatBubble.qml`'s DragHandler). Touch only for both:
-     * a mouse has the right button for the menu, and its drag belongs to
-     * the body's text selection.
+     * A touch that rests is a long press. It is offered first as
+     * `message-press`, cancelable: the chat view's sweep (drag-select.ts)
+     * takes it, selects the message and opens the menu once the finger
+     * lets go where it is, or picks a run if it moves across rows. Nobody
+     * taking it (a thread pane, a lone row), the menu opens at once, with
+     * the message selected on the way (`armSelection`). A touch that
+     * travels left is the reply swipe (`ChatBubble.qml`'s DragHandler).
+     * Touch only for both: a mouse has the right button for the menu, and
+     * its drag belongs to the body's text selection or the chat view's sweep.
      */
     #onPointerDown(e: PointerEvent) {
         if (e.pointerType !== 'touch') return;
-        const { clientX: x, clientY: y } = e;
+        const { clientX: x, clientY: y, pointerId } = e;
+        this.#touching = true;
         this.#cancelPress();
         this.#press = setTimeout(() => {
             this.#press = undefined;
-            this.#menu(x, y, true);
+            // A long press is not the start of a swipe.
+            this.#swipe = null;
+            if (!this.message) return;
+            const press = new CustomEvent('message-press', {
+                detail: { ts: this.message.timestamp, x, y, pointerId },
+                bubbles: true,
+                composed: true,
+                cancelable: true,
+            });
+            if (this.dispatchEvent(press)) this.#menu(x, y, true);
         }, LONG_PRESS_MS);
         if (this.message && !this.message.retracted && !this.selecting) {
             this.#swipe = { id: e.pointerId, x, y, pull: 0, decided: false };
@@ -933,6 +953,7 @@ export class AimMessageRow extends LitElement {
     /** Letting go past the commit answers the message; short of it, the row snaps back. */
     #onPointerUp = (e: PointerEvent) => {
         this.#cancelPress();
+        this.#touching = false;
         const sw = this.#swipe;
         if (!sw || e.pointerId !== sw.id) return;
         const commit = sw.decided && sw.pull >= REPLY_COMMIT_PX;
@@ -942,6 +963,7 @@ export class AimMessageRow extends LitElement {
 
     #onPointerCancel = () => {
         this.#cancelPress();
+        this.#touching = false;
         this.#endSwipe();
     };
 

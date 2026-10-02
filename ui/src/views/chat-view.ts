@@ -47,6 +47,7 @@ import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './message-row.js';
+import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
 
@@ -377,6 +378,13 @@ export class AimChatView extends LitElement {
                 flex-direction: column;
             }
 
+            /* Rows being swept (drag-select.ts): no text is selected meanwhile. */
+            :host([sweeping]) .scroll {
+                -webkit-user-select: none;
+                user-select: none;
+                cursor: default;
+            }
+
             .scroll {
                 position: relative;
                 flex: 1;
@@ -645,6 +653,24 @@ export class AimChatView extends LitElement {
     #unsubscribe: Array<() => void> = [];
     #offWallpaper: (() => void) | null = null;
 
+    /** Sweeping over rows to pick them, by mouse or by finger (drag-select.ts). */
+    #sweep = (() => {
+        const view = this;
+        return new DragSelect({
+            get scroller() {
+                return view.scroller;
+            },
+            get messages() {
+                return view.messages;
+            },
+            get selection() {
+                return view.store && view.chat ? selection(view.store) : null;
+            },
+            openMenu: (ts, x, y) => view.#openMenu(ts, x, y, true),
+            sweeping: (on) => view.toggleAttribute('sweeping', on),
+        });
+    })();
+
     override connectedCallback() {
         super.connectedCallback();
         if (typeof ResizeObserver === 'function') {
@@ -665,6 +691,7 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#sweep.cancel();
         this.#resize?.disconnect();
         this.#resize = undefined;
         this.#unsubscribeAll();
@@ -727,7 +754,10 @@ export class AimChatView extends LitElement {
         }
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
-        if (switched) this.unseen = 0;
+        if (switched) {
+            this.unseen = 0;
+            this.#sweep.cancel();
+        }
         // The header follows the open contact's presence; a room and the
         // self chat have none to follow.
         if (this.store && (changed.has('chat') || changed.has('store'))) {
@@ -895,7 +925,15 @@ export class AimChatView extends LitElement {
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
-            <div class="feed">
+            <div
+                class="feed"
+                @pointerdown=${this.#sweep.down}
+                @mousedown=${this.#sweep.mousedown}
+                @message-press=${this.#sweep.press}
+                @touchmove=${this.#sweep.touchmove}
+                @click=${this.#sweep.click}
+                @selectstart=${this.#sweep.selectstart}
+            >
                 <div
                     class="scroll"
                     @scroll=${this.#scrollListener}
@@ -1355,12 +1393,16 @@ export class AimChatView extends LitElement {
      * taking any action from the menu drops that selection again.
      */
     #onMessageMenu(e: CustomEvent<{ ts: number; x: number; y: number; long: boolean }>) {
+        this.#openMenu(e.detail.ts, e.detail.x, e.detail.y, e.detail.long);
+    }
+
+    #openMenu(ts: number, x: number, y: number, long: boolean) {
         const store = this.store;
         const chat = this.chat;
-        const m = this.#find(e.detail.ts);
+        const m = this.#find(ts);
         if (!store || !chat || !m) return;
         const sel = selection(store);
-        if (e.detail.long) sel.arm(m);
+        if (long) sel.arm(m);
         const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
             ...i,
             run: () => {
@@ -1369,8 +1411,8 @@ export class AimChatView extends LitElement {
             },
         }));
         store.ui.menu({
-            x: e.detail.x,
-            y: e.detail.y,
+            x,
+            y,
             items,
             quick: m.retracted
                 ? undefined

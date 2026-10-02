@@ -284,6 +284,33 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
+    # Sweeping rows to select them (drag-select.ts): the left button pressed
+    # on a bubble and dragged two rows on picks the three, as WebKit lays the
+    # rows out; Esc lets go; and held in the band along the feed's top, the
+    # feed scrolls up on its own and the run follows.
+    ('drag select', 1100, 720, [
+        OPEN_ROOM,
+        # Whatever a first start put up over the page (a sheet) goes first.
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"window.__pe = (t, el, y) => el.dispatchEvent(new PointerEvent(t, {{ pointerType: 'mouse', pointerId: 1, button: 0, clientX: 400, clientY: y, bubbles: true, composed: true, cancelable: true }})); "
+        f"window.__seen = () => {ROWS}.filter((r) => r.message && r.message.content?.type !== 'call' && r.getBoundingClientRect().top > 120 && r.getBoundingClientRect().bottom < innerHeight - 160)",
+        f"(() => {{ const rs = window.__seen(); const a = rs.at(-3), b = rs.at(-1); const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); "
+        f"window.__pe('pointerdown', a.shadowRoot.querySelector('.bubble'), ra.top + ra.height / 2); window.__pe('pointermove', window, rb.top + rb.height / 2); "
+        f"window.__sweeping = {SHELL}.querySelector('aim-chat-view').hasAttribute('sweeping'); window.__pe('pointerup', window, rb.top + rb.height / 2); "
+        f"window.__want = {ROWS}.filter((r) => r.message && r.message.timestamp >= a.message.timestamp && r.message.timestamp <= b.message.timestamp).length; }})()",
+        ('a drag across three rows picks those three', "window.__sweeping === true && window.__want >= 3 && anotherim.store.feature('selection').count === window.__want"),
+        ('the header is the selection bar', f"/selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '')"),
+        # Esc closes what floats first (dismissTopLayer), the selection after.
+        "anotherim.store.ui.open('preferences')",
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+        ('Esc closed the sheet over the chat and kept the selection', f"!{OVERLAYS}.querySelector('.sheet-slot') && anotherim.store.feature('selection').count === window.__want"),
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+        ('the next Esc cleared it', "anotherim.store.feature('selection').count === 0"),
+        f"(() => {{ const e = {CHAT}.querySelector('.scroll'); window.__top0 = e.scrollTop; const a = window.__seen().at(-1); "
+        f"window.__pe('pointerdown', a.shadowRoot.querySelector('.bubble'), a.getBoundingClientRect().top + 10); window.__pe('pointermove', window, e.getBoundingClientRect().top + 2); }})()",
+        ('held at the top edge, the feed scrolls up and the run grows', f"{CHAT}.querySelector('.scroll').scrollTop < window.__top0 && anotherim.store.feature('selection').count > 3"),
+        "window.__pe('pointerup', window, 10); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+    ]),
     ('room paging', 1100, 720, [
         OPEN_ROOM,
         ('a room opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
@@ -354,7 +381,12 @@ SCREENS = [
         ('nor a bubble', f"{USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) === 'none'"),
         ('the composer still does', f"{USER_SELECT}({COMPOSER}.querySelector('textarea')) === 'text'"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ("a long press still opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        # The long press selects the message at once; the menu waits for the
+        # finger to let go where it rested (drag-select.ts), since moving it
+        # across rows would pick a run instead.
+        ('a long press selects the message, the menu not yet open', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
+        ("and letting go there still opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
         "document.getElementById('smoke-coarse').remove(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
         ('with a mouse a bubble is selectable as before', f"{COARSE_MEDIA}('not all') && {USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) !== 'none'"),
         ('and a chat list row too', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) !== 'none' && {COARSE_MEDIA}('(pointer: coarse)')"),
