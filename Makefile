@@ -163,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve web-smoke webkit-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve web-smoke webkit-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -354,14 +354,24 @@ web: worker-host $(UI_MODULES)
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
 	@echo
 	@echo "$(WEBDIST) is ready. It is a plain static tree:"
-	@echo "    make web-serve            # or point any static server at it"
+	@echo "    make serve                # or point any static server at it"
 	@echo "It runs the wasm backend; ?backend=mock falls back to the in-page one."
 
-## web-serve: build dist/web and serve it on localhost (WEBPORT=8000;
-##   WEBHOST=0.0.0.0 to listen beyond loopback, as docker/run.sh does in its
-##   container, publishing the port on the host's loopback only)
+## web-serve (or serve): build dist/web and serve it on localhost
+##   (WEBPORT=8000; WEBHOST=0.0.0.0 to listen beyond loopback). On a machine
+##   without the wasm toolchain (no emcc, and not in this clone's image) the
+##   build runs in the image through docker/run.sh and the serving here, so a
+##   plain `make serve` on a server with only git, podman and python3 works.
+WEB_BUILD_HERE := $(or $(ANOTHER_IM_WASM_CARGO),$(shell command -v emcc 2>/dev/null))
+ifneq ($(WEB_BUILD_HERE),)
 web-serve: web
 	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
+else
+web-serve: docker-prep
+	docker/run.sh make web
+	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
+endif
+serve: web-serve
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
