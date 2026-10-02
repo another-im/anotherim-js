@@ -92,6 +92,22 @@ modules:
   # with the three it links, as flathub's shared-modules build them. The
   # bindings, docs and tests are off; the headers and pkg-config files go
   # with the cleanup, nothing links them at build time.
+  # libdbusmenu's configure wants intltool, which the GNOME SDK no longer
+  # has; built for the build only, as flathub's shared-modules do, and
+  # cleaned out of the app.
+  - name: intltool
+    # Its own files by name: a '*' here also took bin/libtacky_webrtc.so,
+    # which flatpak-builder counted as this module's.
+    cleanup:
+      - /bin/intltool*
+      - /share/intltool
+      - /share/man/man8/intltool*
+      - /share/aclocal/intltool.m4
+    sources:
+      - type: archive
+        url: https://launchpad.net/intltool/trunk/0.51.0/+download/intltool-0.51.0.tar.gz
+        sha256: 67c74d94196b153b774ab9f89b2fa6c6ba79352407037c8c14d5aeb334e959cd
+
   - name: libdbusmenu-gtk3
     buildsystem: autotools
     build-options:

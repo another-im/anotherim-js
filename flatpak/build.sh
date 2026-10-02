@@ -77,6 +77,17 @@ if [ "$keep_repo" -eq 0 ]; then
     rm -rf flatpak/repo
 fi
 
+# The repo refuses a write that would leave less than 3 % of the disk free,
+# which on a large disk that is merely full of other builds is tens of
+# gigabytes held back for an export of a few dozen megabytes (the 0.3.1
+# build failed so with 42 GB free). Made here so its threshold can be
+# lowered to what the export needs, a fixed 500 MB.
+if [ ! -d flatpak/repo/objects ]; then
+    ostree init --repo=flatpak/repo --mode=archive-z2
+fi
+ostree config --repo=flatpak/repo set core.min-free-space-percent 0
+ostree config --repo=flatpak/repo set core.min-free-space-size 500MB
+
 # No --disable-updates, whatever libtacky's own Makefile does: it stops
 # flatpak-builder refreshing an already-mirrored git repo, so a stale mirror
 # gets built while the right sources sit unread. --disable-rofiles-fuse: a

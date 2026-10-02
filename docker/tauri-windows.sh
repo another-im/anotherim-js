@@ -91,6 +91,23 @@ res="{${res%,}}"
 
 # The NSIS target alone, over tauri.conf.json's app/dmg (a JSON merge patch
 # replaces the array), and the staged resources.
+# The tray (src-tauri/src/tray.rs) turns on tauri's tray-icon feature, and
+# tauri-cli on a Linux host then asks pkg-config where the Ayatana
+# libappindicator is, whatever the target, and panics when it cannot say
+# ("Can't detect any appindicator library"). The answer only feeds the
+# Linux bundles' settings and a Windows installer carries no such library,
+# so a stub .pc that names a libdir is enough; this image has no package.
+mkdir -p "$W/pkgconfig"
+cat > "$W/pkgconfig/ayatana-appindicator3-0.1.pc" <<'PC'
+libdir=/usr/lib64
+Name: ayatana-appindicator3-0.1
+Description: stub for tauri-cli's tray probe; nothing links it
+Version: 0.5.94
+Libs: -L${libdir} -layatana-appindicator3
+PC
+export TAURI_LINUX_AYATANA_APPINDICATOR=1
+export PKG_CONFIG_PATH="$W/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 echo "==> the shell and the installer (cargo tauri build --target $triple)"
 cd "$app/src-tauri"
 cargo tauri build --ci --target $triple --features desktop \
