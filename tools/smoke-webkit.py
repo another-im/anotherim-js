@@ -537,17 +537,19 @@ SCREENS = [
     ('contact details', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
+        ('no commands section (the header menu has Commands…)', f"!{sheet('aim-contact-details')}.querySelector('.commands, .no-commands') && ![...{sheet('aim-contact-details')}.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Commands')"),
     ]),
     # A contact's OMEMO keys, in the Encryption information window
     # (encryption-info.ts over trust-list.ts; contact info keeps one row for
     # it): scrolled to the keys, a shield per device of theirs and ours, the
-    # QR check over their card.
+    # QR check over their card, and the switch last, after both lists.
     ('encryption info', 1100, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
         ('a shield per device of theirs', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.device .shield').length > 0"),
         ('our devices listed under them', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device').length > 0"),
         ('the verify tool over their keys', f"!!{sheet('aim-encryption-info')}.querySelector('.keys .verify')"),
+        ('the switch is the last card, after both key lists', f"(() => {{ const c = [...{sheet('aim-encryption-info')}.querySelectorAll('aim-sheet > section.card')]; const last = c.at(-1); return c[0].classList.contains('status') && !c[0].querySelector('.switch, .cannot') && !!last.querySelector('.switch, .cannot') && c.findIndex((x) => x.querySelector('aim-trust-list.ours')) < c.length - 1; }})()"),
     ]),
     ('contact encryption row', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",

@@ -214,6 +214,29 @@ describe('<aim-encryption-info>', () => {
         done();
     });
 
+    it('puts the switch (Disable, Enable or the cannot-yet note) last, after both key lists; the state line stays on top', async () => {
+        const after = (el: Element, control: Element) => {
+            const cards = [...el.shadowRoot!.querySelectorAll('aim-sheet > section.card')];
+            const at = (sel: string) => cards.findIndex((c) => c.matches(sel) || !!c.querySelector(sel));
+            const sw = cards.findIndex((c) => c.contains(control));
+            expect(at('.status')).toBe(0);
+            expect(cards[0]!.querySelector('.switch, .cannot')).toBeNull();
+            expect(sw).toBe(cards.length - 1);
+            expect(sw).toBeGreaterThan(at('aim-trust-list.theirs'));
+            expect(sw).toBeGreaterThan(at('aim-trust-list.ours'));
+            expect(at('aim-trust-list.theirs')).toBeLessThan(at('aim-trust-list.ours'));
+        };
+        for (const [st, sel] of [
+            [state({}), '.disable'],
+            [state({ enabled: false, explicit: true, reason: 'off_by_user' }), '.enable'],
+            [state({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' }), '.cannot'],
+        ] as const) {
+            const { el, q, done } = await opened(st);
+            after(el, q(sel)!);
+            done();
+        }
+    });
+
     it('removes one of our other devices after a confirm, with omemo wipe_own_device', async () => {
         const { transport, overlays, lists, done } = await opened();
         const { ours } = await lists();

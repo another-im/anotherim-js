@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
+import { peerPresence } from '../src/state/peer-presence.js';
 import { deviceGlyph, sharingNote } from '../src/views/contact-details.js';
 import '../src/views/contacts.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -127,17 +128,15 @@ describe('<aim-contact-details>', () => {
         both.el.remove();
     });
 
-    it('asks their resources what they offer, and opens their commands when they have any', async () => {
-        const { transport, store, el, q } = await mounted(entry({ subscription: 'both' }));
+    it('lists their online resources, and has no commands section (the header menu has Commands…)', async () => {
+        const { transport, el, q } = await mounted(entry({ subscription: 'both' }));
         expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
-        expect(q('.no-commands')!.textContent).toContain('once they are online');
         transport.answer('presence', 'resources', {
             phone: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: { features: ['urn:xmpp:jingle:1'] } },
             desk: { show: '', status: '', priority: 5, idle_since: 0, client_form: 'pc', client: { features: ['http://jabber.org/protocol/commands'] } },
         });
         await flush();
         await el.updateComplete;
-        expect(q('.no-commands')).toBeNull();
         // Each online resource, with the glyph its client identity type earns:
         // a phone for phone/tablet, a globe for web, a desktop otherwise.
         const devices = [...el.shadowRoot!.querySelectorAll('.device')];
@@ -147,20 +146,13 @@ describe('<aim-contact-details>', () => {
         expect(deviceGlyph('web')).toBe('globe');
         expect(deviceGlyph('pc')).toBe('desktop');
         expect(deviceGlyph('')).toBe('desktop');
-        q('.commands')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({
-            kind: 'adhoc',
-            props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' },
-        });
+        // Commands are offered, yet the page has no section for them.
+        expect(q('.commands')).toBeNull();
+        expect(q('.no-commands')).toBeNull();
+        const headings = [...el.shadowRoot!.querySelectorAll('h3')].map((h) => h.textContent?.trim());
+        expect(headings).not.toContain('Commands');
+        expect(el.shadowRoot!.textContent).not.toContain('Commands…');
         el.remove();
-
-        const none = await mounted(entry({ subscription: 'both' }));
-        none.transport.answer('presence', 'resources', {});
-        await flush();
-        await none.el.updateComplete;
-        expect(none.q('.commands')).toBeNull();
-        expect(none.q('.no-commands')!.textContent).toContain('nothing to do');
-        none.el.remove();
     });
 
     it('offers no contact request to a Matrix peer, and says the gateway shares no status', async () => {
@@ -240,5 +232,39 @@ describe('the chat header', () => {
         const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
         room.find((i) => i.label === 'Room details…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
+    });
+
+    it('offers Commands… for a contact whose online resource advertises commands, and opens the command sheet on them', async () => {
+        const { transport, store, el } = await mounted(entry({}));
+        el.remove();
+        const labels = () => menuItems('chat-header', { acc: ACC, chat: entry({}) }, store).map((i) => i.label);
+        // Not tracked yet, then tracked with nothing online: no entry.
+        expect(labels()).not.toContain('Commands…');
+        transport.sent = [];
+        peerPresence(store).track(ACC, 'reed@example.net');
+        transport.answer('presence', 'get', { show: 'available', status: '' });
+        transport.answer('presence', 'resources', {});
+        await flush();
+        expect(labels()).not.toContain('Commands…');
+        // A resource that offers commands comes online.
+        transport.sent = [];
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'available', status: '' });
+        transport.answer('presence', 'resources', {
+            desk: { show: '', status: '', priority: 5, idle_since: 0, client_form: 'pc', client: { features: ['http://jabber.org/protocol/commands'] } },
+        });
+        await flush();
+        const items = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
+        const cmd = items.find((i) => i.label === 'Commands…')!;
+        expect(cmd.icon).toBe('terminal');
+        // Next to Details…, not in a room's menu.
+        expect(items.indexOf(cmd)).toBe(items.findIndex((i) => i.label === 'Details…') + 1);
+        cmd.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
+        const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
+        expect(room.map((i) => i.label)).not.toContain('Commands…');
+        // A service is not tracked; its entry is always there.
+        const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
+        service.find((i) => i.label === 'Commands…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });
     });
 });

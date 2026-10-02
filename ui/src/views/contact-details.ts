@@ -6,7 +6,7 @@ import type { VCardName } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { COMMANDS_NS, gateways, networkName } from '../state/gateways.js';
+import { gateways, networkName } from '../state/gateways.js';
 import { menuItems } from './menus.js';
 
 /**
@@ -56,9 +56,8 @@ export function sharingNote(subscription = '', ask = ''): string {
  *
  * A peer behind the Matrix gateway is never asked for presence: the gateway
  * grants none (matrix.tcl), so the button would wait for good. What they
- * offer to do (XEP-0050) is read from their resources' caps -- or the
- * service's disco#info for a contact that is a service -- and "Commands…"
- * opens the command sheet on them when it includes commands.
+ * offer to do (XEP-0050) is not here: it is the chat header menu's own
+ * "Commands…" entry (contacts.ts; the user, 2026-10-02).
  */
 @customElement('aim-contact-details')
 export class AimContactDetails extends LitElement {
@@ -127,13 +126,6 @@ export class AimContactDetails extends LitElement {
             .request {
                 justify-self: start;
             }
-
-            .commands {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                justify-self: start;
-            }
         `,
         css`
             /* The Encryption information row: padlock, title and state, chevron. */
@@ -185,8 +177,6 @@ export class AimContactDetails extends LitElement {
 
     @state() private encryptionRev = 0;
 
-    /** What their resources (or the service) advertise; null until answered. */
-    @state() private features: string[] | null = null;
     /** Their online resources and the device form their caps say (libtacky's `presence resources`, `client_form`). */
     @state() private devices: { resource: string; form: string }[] = [];
 
@@ -202,11 +192,11 @@ export class AimContactDetails extends LitElement {
             this.store.subscribe((s) => (this.snapshot = s)),
             gateways(this.store).subscribe(() => this.requestUpdate()),
             omemoChats(this.store).subscribe(() => this.encryptionRev++),
-            this.store.onConnected((acc) => acc === this.acc && void this.#readFeatures()),
+            this.store.onConnected((acc) => acc === this.acc && void this.#readDevices()),
             this.store.onConnected((acc) => acc === this.acc && void this.#readVCard()),
         ];
         gateways(this.store).ensure(this.acc);
-        void this.#readFeatures();
+        void this.#readDevices();
         void this.#readVCard();
     }
 
@@ -226,36 +216,20 @@ export class AimContactDetails extends LitElement {
         this.#unsubscribe = [];
     }
 
-    /**
-     * The features behind the JID: a person's are on their resources (caps),
-     * a service's on its disco#info. Unknown stays unknown, not "none".
-     */
-    async #readFeatures() {
-        if (!this.acc || !this.jid) return;
+    /** Their online resources and each one's device form (`presence resources`); a service has none. */
+    async #readDevices() {
+        if (!this.acc || !this.jid || !this.jid.includes('@')) return;
         try {
-            if (this.jid.includes('@')) {
-                const v = await this.store.backend.request<Record<string, JsonValue>>('presence', 'resources', {
-                    acc: this.acc,
-                    jid: this.jid,
-                });
-                const all = new Set<string>();
-                const devices: { resource: string; form: string }[] = [];
-                for (const [resource, p] of Object.entries(v ?? {})) {
-                    const entry = p as { client?: { features?: JsonValue[] }; client_form?: JsonValue } | null;
-                    for (const f of entry?.client?.features ?? []) all.add(String(f));
-                    devices.push({ resource, form: String(entry?.client_form ?? '') });
-                }
-                this.features = [...all];
-                this.devices = devices;
-            } else {
-                const v = await this.store.backend.request<{ features?: JsonValue[] }>('disco', 'info', {
-                    acc: this.acc,
-                    jid: this.jid,
-                });
-                this.features = (v?.features ?? []).map(String);
-            }
+            const v = await this.store.backend.request<Record<string, JsonValue>>('presence', 'resources', {
+                acc: this.acc,
+                jid: this.jid,
+            });
+            this.devices = Object.entries(v ?? {}).map(([resource, p]) => ({
+                resource,
+                form: String((p as { client_form?: JsonValue } | null)?.client_form ?? ''),
+            }));
         } catch {
-            // Nothing answered: the commands line says so.
+            // Nothing answered: no "Online on" line.
         }
     }
 
@@ -276,7 +250,6 @@ export class AimContactDetails extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const matrix = via?.kind === 'matrix';
         const canAsk = !matrix && subscription !== 'to' && subscription !== 'both' && ask !== 'subscribe';
-        const offersCommands = this.features?.includes(COMMANDS_NS) ?? false;
         return html`<aim-sheet heading=${t('Contact info')}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
@@ -329,22 +302,6 @@ export class AimContactDetails extends LitElement {
             </section>
 
             ${this.#actions()}
-
-            <section class="card">
-                <h3>${t('Commands')}</h3>
-                ${offersCommands
-                    ? html`<button
-                          class="btn btn--quiet commands"
-                          @click=${() => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: name || this.jid })}
-                      >
-                          ${icon('terminal', 18)} ${t('Commands…')}
-                      </button>`
-                    : html`<p class="caption no-commands">
-                          ${this.features === null
-                              ? t('What they offer to do shows once they are online.')
-                              : t('They offer nothing to do from here.')}
-                      </p>`}
-            </section>
 
             <section class="card encryption">${this.#encryptionRow()}</section>
         </aim-sheet>`;

@@ -232,7 +232,7 @@ describe('every sheet', () => {
             checked.push(kind);
         }
         // The ones the user meets from the account menu and the chat details, at least.
-        for (const kind of ['account-settings', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'contact-details', 'join-room', 'notifications']) {
+        for (const kind of ['account-settings', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'contact-details', 'adhoc', 'encryption-info', 'join-room', 'notifications']) {
             expect(checked).toContain(kind);
         }
         expect(checked.length).toBeGreaterThanOrEqual(20);

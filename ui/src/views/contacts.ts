@@ -4,6 +4,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { openSavedMessages } from '../state/self-chat.js';
+import { offersCommands } from '../state/peer-presence.js';
 import { contribute } from './menus.js';
 import './chat-picker.js';
 import './invite-sheet.js';
@@ -180,11 +181,20 @@ contribute('app', 300, (_ctx, store) => {
 /*
  * The chat header's way to the page about the other side, which tapping the
  * header opens in the Qt client: the contact's for a 1:1 chat, the room's
- * for a group chat.
+ * for a group chat. Beside it, for a contact, "Commands…": what they offer
+ * to do (XEP-0050) in the command sheet, its own entry rather than a card
+ * on the contact's page (the user, 2026-10-02), there when one of their
+ * online resources advertises commands (`offersCommands`).
  */
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => store.ui.open('muc-details', { acc, jid: chat.jid }) }
         : { label: t('Details\u2026'), icon: 'fingerprint', run: () => store.ui.open('contact-details', { acc, jid: chat.jid }) },
+    !chat.groupchat &&
+        offersCommands(store, acc, chat.jid) && {
+            label: t('Commands\u2026'),
+            icon: 'terminal',
+            run: () => store.ui.open('adhoc', { acc, jid: chat.jid, name: chat.name || chat.jid }),
+        },
     pinEntry(acc, chat, store),
 ]);

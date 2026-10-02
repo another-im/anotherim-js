@@ -50,13 +50,13 @@ export function canEnable(s: OmemoChatState): boolean {
  * composer's padlock and the chat's "not encrypted" line: everything OMEMO
  * about one conversation in one place, where Contact info used to carry the
  * device list. The state line says how the next message goes out and why
- * (`omemo chat_state`), with the switch: "Disable encryption" asks first
- * (destructive, Cancel focused); "Enable encryption" does not, and is not
- * offered while the contact announces no OMEMO device, since there would be
- * nothing to encrypt to. Under it their devices -- key, trust, when each was
+ * (`omemo chat_state`). Under it their devices -- key, trust, when each was
  * last heard from, trust picker, the key copied on a tap, the QR check --
  * and ours: this device marked, the others with the same, and Remove
- * (`omemo wipe_own_device`).
+ * (`omemo wipe_own_device`). Last, after both lists, the switch:
+ * "Disable encryption" asks first (destructive, Cancel focused); "Enable
+ * encryption" does not, and is not offered while the contact announces no
+ * OMEMO device, since there would be nothing to encrypt to.
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
  * (`<aim-sheet>`'s `close`, which the sheet stack takes). Rooms keep their
@@ -108,13 +108,11 @@ export class AimEncryptionInfo extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            .status .switch {
-                grid-column: 2;
+            .toggle .switch {
                 justify-self: start;
             }
 
-            .status .cannot {
-                grid-column: 2;
+            .toggle .cannot {
                 margin: 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -187,7 +185,6 @@ export class AimEncryptionInfo extends LitElement {
                     <h3 class="title">${encryptionTitle(st)}</h3>
                     <p class="why">${encryptionReason(st, name)}</p>
                 </div>
-                ${this.#switch(st, name)}
             </section>
 
             <section class="card keys">
@@ -217,22 +214,32 @@ export class AimEncryptionInfo extends LitElement {
                     removable
                 ></aim-trust-list>
             </section>
+
+            ${this.#switch(st, name)}
         </aim-sheet>`;
     }
 
+    /**
+     * The switch, last in the window after both key lists (the user,
+     * 2026-10-02): "Disable encryption", "Enable encryption", or the note
+     * that it cannot be turned on yet; its own card, nothing while the
+     * state is unknown or OMEMO is unavailable.
+     */
     #switch(st: OmemoChatState, name: string) {
         if (!st.known || st.reason === 'unavailable') return nothing;
+        let control;
         if (st.enabled) {
-            return html`<button type="button" class="btn btn--danger switch disable" @click=${() => void this.#disable(name)}>
+            control = html`<button type="button" class="btn btn--danger switch disable" @click=${() => void this.#disable(name)}>
                 ${t('Disable encryption')}
             </button>`;
-        }
-        if (!canEnable(st)) {
-            return html`<p class="cannot">
+        } else if (!canEnable(st)) {
+            control = html`<p class="cannot">
                 ${t("Encryption can't be turned on yet: {name} has no device with OMEMO keys. It can be once they set up an app that supports OMEMO.", { name })}
             </p>`;
+        } else {
+            control = html`<button type="button" class="btn switch enable" @click=${() => this.#enable()}>${t('Enable encryption')}</button>`;
         }
-        return html`<button type="button" class="btn switch enable" @click=${() => this.#enable()}>${t('Enable encryption')}</button>`;
+        return html`<section class="card toggle">${control}</section>`;
     }
 
     async #disable(name: string) {

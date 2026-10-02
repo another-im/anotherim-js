@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { COMMANDS_NS } from './gateways.js';
 
 /**
  * A peer's presence for the chat header, as the Qt client's `PeerPresence`
@@ -27,6 +28,8 @@ export interface PeerResource {
     form: string;
     /** The client's name from its caps, '' until resolved. */
     client: string;
+    /** Whether its caps advertise XEP-0050 commands. */
+    commands: boolean;
 }
 
 export interface PeerPresenceState {
@@ -160,6 +163,7 @@ export class PeerPresence {
                 idleSince: Number(r.idle_since ?? 0) || 0,
                 form: String(r.client_form ?? ''),
                 client: String(client.name ?? ''),
+                commands: Array.isArray(client.features) && client.features.some((f) => String(f) === COMMANDS_NS),
             });
         }
         // The best first, as the header reads it: the one with the highest
@@ -173,6 +177,20 @@ export class PeerPresence {
         this.#state = next;
         for (const fn of this.#listeners) fn(next);
     }
+}
+
+/**
+ * Whether "Commands…" is offered for this JID (XEP-0050): a person's online
+ * resources are asked by the header's tracking already, so it is offered
+ * when one of the tracked peer's resources advertises commands; a service
+ * (a JID with no local part) is not tracked, and its disco#info is not
+ * asked just to draw a menu, so it is always offered -- the command sheet's
+ * list says when there is nothing.
+ */
+export function offersCommands(store: Store, acc: string, jid: string): boolean {
+    if (!jid.includes('@')) return true;
+    const p = peerPresence(store).state;
+    return p.acc === acc && p.jid === jid.toLowerCase() && p.resources.some((r) => r.commands);
 }
 
 /** The store's one instance. */
