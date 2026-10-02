@@ -392,7 +392,7 @@ ifneq ($(WEB_BUILD_HERE),)
 else
 	docker/run.sh make web
 endif
-	$(ENGINE) build -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
+	$(ENGINE) build $(if $(findstring podman,$(ENGINE)),--format docker) -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
 
 ## serve-up: (re)start that image detached as $(SERVE_NAME), on
 ##   127.0.0.1:$(SERVE_PORT), restarting unless stopped

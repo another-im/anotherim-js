@@ -60,9 +60,16 @@ try {
     // Port 0: the server picks a free one and says which on its first line, so
     // two runs of this cannot collide. One did, and the loser failed with a
     // bind error that looked nothing like the thing under test.
-    const server = spawn('python3', ['tools/serve.py', root, '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
-    children.push(server);
-    const [, port] = await waitForLine(server.stdout, /serving .* at http:\/\/localhost:(\d+)\//, 10_000);
+    // SMOKE_URL=http://127.0.0.1:8080/ checks a deployment instead (the
+    // nginx container of `make serve-up`, say: its MIME types and headers
+    // are what this is about), and no server is started here.
+    let pageUrl = process.env.SMOKE_URL;
+    if (!pageUrl) {
+        const server = spawn('python3', ['tools/serve.py', root, '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+        children.push(server);
+        const [, port] = await waitForLine(server.stdout, /serving .* at http:\/\/localhost:(\d+)\//, 10_000);
+        pageUrl = `http://localhost:${port}/`;
+    }
 
     /*
      * `--remote-debugging-port=0` makes chromium pick a free one and announce
@@ -154,7 +161,7 @@ try {
     });
     await send('Network.enable', {}, sessionId);
     const loaded = waitFor('Page.loadEventFired', 60_000);
-    await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
+    await send('Page.navigate', { url: pageUrl }, sessionId);
     await loaded;
 
     /*
