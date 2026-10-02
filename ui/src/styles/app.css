@@ -1,5 +1,20 @@
 /* The page around the app. Every other rule lives in a component. */
 
+/*
+ * The one bundled face, a condensed one (SIL Open Font Licence,
+ * public/fonts/OFL.txt): `--font-narrow`, the account name in the list
+ * header (the user, 2026-09-28: narrow, and not Ubuntu's). The body face is
+ * the system's (theme.css `--font`). `swap` so a name paints in the system
+ * face until this has loaded.
+ */
+@font-face {
+    font-family: 'Fira Sans Condensed';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('/fonts/fira-sans-condensed.woff2') format('woff2');
+}
+
 html,
 body {
     margin: 0;

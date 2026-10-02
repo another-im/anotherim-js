@@ -354,16 +354,13 @@
     --z-call: 60;
     --z-lock: 70;
 
-    /* The faces (styles/fonts.css, public/fonts/): PT Sans for everything
-       -- the chat list, the messages, the composer, settings and forms --
-       and PT Sans Narrow for the bars' names and the sheets' titles (the
-       user, 2026-10-01: "PT Sans Narrow in header bar, and PT Sans in
-       roster/chat"). The system's face behind each, as before they came. */
-    --font: "PT Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    --font-narrow: "PT Sans Narrow", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
-    /* The chat list's rows (chat-row-styles.ts). PT Sans, as the user asked;
-       `var(--font-narrow)` here gives the list the condensed look instead. */
-    --font-roster: var(--font);
+    /* The system's own face (the user, 2026-09-28: the Ubuntu family is out
+       again). */
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    /* The condensed face, shipped with the app (styles/app.css,
+       public/fonts/), for a long name in a narrow bar (the account name in
+       the list header); one weight. */
+    --font-narrow: "Fira Sans Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
     --font-size: 14px;
     --font-size-small: 12px;

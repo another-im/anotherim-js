@@ -61,12 +61,10 @@ export class AimThreadPane extends LitElement {
                 flex: 0 0 auto;
             }
 
-            /* The bar's title in the narrow face, as the chat's own bar has it. */
             .who {
                 flex: 1;
                 min-width: 0;
                 display: block;
-                font-family: var(--font-narrow);
             }
 
             /* Blocks, not inline spans: an ellipsis applies only to a box

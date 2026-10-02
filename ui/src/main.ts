@@ -1,5 +1,4 @@
 import './styles/theme.css';
-import './styles/fonts.css';
 import './styles/app.css';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { applyScale } from './state/scale.js';

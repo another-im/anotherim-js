@@ -236,13 +236,10 @@ export class AimChatView extends LitElement {
                 background: var(--menu-hover);
             }
 
-            /* The bar's name and its subject or presence line in the narrow
-               face (theme.css --font-narrow), as every bar's title is. */
             .who {
                 flex: 1;
                 min-width: 0;
                 display: block;
-                font-family: var(--font-narrow);
             }
 
             .title {

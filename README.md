@@ -106,7 +106,7 @@ README, *Supported features*).
 | Encrypted store | **The local store's passphrase.** Encrypt, decrypt and unlock at start, in the desktop and Android apps; the browser's store has no codec. | 🔵 MOSTLY |
 | Certificates | **A certificate that does not verify.** Trust it, ignore failures for 7 days, or give up; a changed pinned certificate announced. In the apps only: in a browser the browser decides. | 🔵 MOSTLY |
 | Backup | **Export and import** of the whole installation (XEP-0227), plain or sealed with a passphrase. | 🔵 MOSTLY |
-| Appearance | **Palettes and layout.** Ten palettes (five light, five dark) or the system's choice, interface scale, chat wallpaper, a resizable list; PT Sans bundled. | 🔵 MOSTLY |
+| Appearance | **Palettes and layout.** Ten palettes (five light, five dark) or the system's choice, interface scale, chat wallpaper, a resizable list; the system's own face, with Fira Sans Condensed bundled for the account name in the list header. | 🔵 MOSTLY |
 | Translations | **Seven languages.** English, Estonian, Finnish, Latvian, Lithuanian, Russian and Ukrainian; all 1,117 strings translated in each (`make i18n-check`). | 🔵 MOSTLY |
 | Links | **`xmpp:` URIs.** Opening a room or an invitation asks first; one opened before any account exists waits for the first sign-in. | 🔵 MOSTLY |
 | Diagnostics | **Logs.** The log level, a log file in the apps, the log view. | 🔵 MOSTLY |
@@ -278,8 +278,8 @@ git submodule sync --recursive && git submodule update --init --recursive
 anotherim-web is MPL-2.0 (`LICENSE`). libtacky, which every build embeds
 (the wasm worker, the Tauri shells), is GPL-3.0, so a build is distributed
 under the GPL-3.0 terms as a whole; MPL-2.0 is compatible with that. The
-bundled typefaces, PT Sans and PT Sans Narrow (`ui/public/fonts/`), are
-© 2010 ParaType Ltd. under the SIL Open Font License 1.1
-(`ui/public/fonts/OFL.txt`). The AppImage carries FFmpeg's decoders
+bundled typeface, Fira Sans Condensed (`ui/public/fonts/`), is © 2012-2015
+the Mozilla Foundation and Telefonica S.A. under the SIL Open Font License
+1.1 (`ui/public/fonts/OFL.txt`). The AppImage carries FFmpeg's decoders
 (LGPL-2.1+) for H.264, HEVC and AAC, which are subject to patents in some
 jurisdictions.

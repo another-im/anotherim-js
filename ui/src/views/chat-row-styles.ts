@@ -31,8 +31,6 @@ export const chatRowStyles = css`
     }
 
     button.row {
-        /* theme.css --font-roster: PT Sans, or the narrow face if it is set so. */
-        font-family: var(--font-roster);
         display: flex;
         gap: var(--list-gutter);
         width: 100%;

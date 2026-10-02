@@ -243,23 +243,19 @@ export class AimChatList extends LitElement {
                 background: var(--negative) !important;
             }
 
-            /* The account's name and presence line, in the bars' narrow face. */
             .heading {
                 flex: 1;
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
-                font-family: var(--font-narrow);
             }
 
             .heading strong {
-                /* The condensed face (.heading): a JID-length name fits beside
-                   the buttons. 1.3, not 1.2: PT Sans Narrow's descenders reach
-                   0.245em under the line, and at 1.2 the box's overflow cut
-                   the tail of a g or the comma of a ļ. */
+                /* The condensed face: a JID-length name fits beside the buttons. */
+                font-family: var(--font-narrow);
                 font-weight: 400;
                 font-size: var(--font-size-large);
-                line-height: 1.3;
+                line-height: 1.2;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
