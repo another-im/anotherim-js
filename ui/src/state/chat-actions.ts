@@ -2,6 +2,7 @@ import type { Args } from '../protocol/frames.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { isSelfChat } from './self-chat.js';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -134,14 +135,18 @@ export class ChatActions {
     }
 
     /**
-     * `rows` in the order the list draws them: the pinned run first, in pin
-     * order, under either sort -- a pin is where the reader put the chat,
-     * not a sort key -- then by activity (the backend's own order, kept by
-     * a stable sort) or by name.
+     * `rows` in the order the list draws them: Saved messages first, always,
+     * above the pins, whatever the sort and however long it has been quiet --
+     * the one chat every account has, where the reader keeps things to find
+     * again; then the pinned run, in pin order, under either sort -- a pin is
+     * where the reader put the chat, not a sort key -- then by activity (the
+     * backend's own order, kept by a stable sort) or by name. `acc` is the
+     * account the rows are of, the active one unless told.
      */
-    ordered(rows: readonly ChatEntry[]): ChatEntry[] {
+    ordered(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const under = this.#sort === 'activity' ? () => 0 : byName;
-        return [...rows].sort((a, b) => byPin(a, b) || under(a, b));
+        const self = selfFirst(acc);
+        return [...rows].sort((a, b) => self(a, b) || byPin(a, b) || under(a, b));
     }
 
     /**
@@ -150,16 +155,16 @@ export class ChatActions {
      * is the picker's, not the list's. The store keeps every row; only the
      * views narrow.
      */
-    active(rows: readonly ChatEntry[]): ChatEntry[] {
-        return this.ordered(rows.filter(isActive));
+    active(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
+        return this.ordered(rows.filter(isActive), acc);
     }
 
     /** What the list shows: `active`, narrowed by the search box. */
-    visible(rows: readonly ChatEntry[]): ChatEntry[] {
+    visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
-        const all = this.active(rows);
+        const all = this.active(rows, acc);
         if (!q) return all;
-        return all.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        return all.filter((c) => matchesFilter(c, q, acc));
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -211,6 +216,26 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
     const bn = (b.name || b.jid).toLowerCase();
     if (an !== bn) return an < bn ? -1 : 1;
     return a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0;
+}
+
+/**
+ * Saved messages before every other row of `acc`'s list, pinned or not; 0
+ * between two rows neither of which is it.
+ */
+export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
+    return (a, b) => {
+        const sa = isSelfChat(a, acc);
+        return sa === isSelfChat(b, acc) ? 0 : sa ? -1 : 1;
+    };
+}
+
+/**
+ * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
+ * or its JID, and for Saved messages also in the name the row shows.
+ */
+export function matchesFilter(c: ChatEntry, q: string, acc: string): boolean {
+    if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
+    return isSelfChat(c, acc) && t('Saved messages').toLowerCase().includes(q);
 }
 
 /** Pinned before unpinned, and within the run by place; 0 for two chats neither pinned. */

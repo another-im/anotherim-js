@@ -8,6 +8,13 @@
  * which of them a reader can play is their engine's business, and every
  * engine plays at least the one it records.
  *
+ * "Offered" is not "records": WebKitGTK says yes to Ogg Opus from
+ * isTypeSupported and then throws NotSupportedError from start() (its
+ * recorder writes WebM and MP4 only), and says yes to everything when
+ * GStreamer lacks the transcodebin it records through. So each offered type
+ * is tried in turn until one starts, and when none does the reason is the
+ * system's, in words.
+ *
  * The level (0..1) is the RMS of the microphone signal, for the ring around
  * the button -- `media <RecordLevel>`'s role in the Qt client.
  */
@@ -32,6 +39,11 @@ export function canRecord(): boolean {
 
 export function pickType(isSupported: (t: string) => boolean = (t) => MediaRecorder.isTypeSupported(t)): string {
     return TYPES.find((t) => isSupported(t)) ?? '';
+}
+
+/** Every type the engine offers, in the order they are tried. */
+export function offeredTypes(isSupported: (t: string) => boolean = (t) => MediaRecorder.isTypeSupported(t)): string[] {
+    return TYPES.filter((t) => isSupported(t));
 }
 
 export class VoiceRecorder {
@@ -62,15 +74,32 @@ export class VoiceRecorder {
                     : t('No microphone could be opened.'),
             );
         }
-        const type = pickType();
-        this.#recorder = new MediaRecorder(this.#stream, type ? { mimeType: type } : undefined);
+        const offered = offeredTypes();
+        // None offered at all: the engine's own default, as it chooses.
+        const tries: Array<string | undefined> = offered.length ? offered : [undefined];
         this.#chunks = [];
-        this.#recorder.addEventListener('dataavailable', (e) => {
-            if (e.data.size) this.#chunks.push(e.data);
-        });
-        this.#recorder.addEventListener('stop', () => this.#finish());
+        for (const type of tries) {
+            let rec: MediaRecorder | null = null;
+            try {
+                rec = new MediaRecorder(this.#stream, type ? { mimeType: type } : undefined);
+                rec.addEventListener('dataavailable', (e) => {
+                    if (e.data.size) this.#chunks.push(e.data);
+                });
+                rec.addEventListener('stop', () => this.#finish());
+                this.#recorder = rec;
+                rec.start(250);
+                break;
+            } catch {
+                // Offered and refused: the next one.
+                this.#recorder = null;
+                this.#chunks = [];
+            }
+        }
+        if (!this.#recorder) {
+            this.#teardown();
+            throw new Error(t('This system cannot record voice messages.'));
+        }
         this.#started = performance.now();
-        this.#recorder.start(250);
         this.#meter(this.#stream);
     }
 

@@ -163,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke webkit-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -298,7 +298,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body, which pages may record), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -322,6 +322,8 @@ test-shell:
 	$(TAURI)/target/push-mutes-test
 	rustc --edition 2024 --test $(TAURI)/src/ipc_body.rs -o $(TAURI)/target/ipc-body-test
 	$(TAURI)/target/ipc-body-test
+	rustc --edition 2024 --test $(TAURI)/src/media_permission.rs -o $(TAURI)/target/media-permission-test
+	$(TAURI)/target/media-permission-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)
@@ -427,6 +429,11 @@ web-smoke: web
 ## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build
 	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(UIDIST)
+
+## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
+##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
+media-smoke:
+	$(PYTHON) tools/smoke-media-webkit.py $(if $(GST_PLUGINS),--plugins $(GST_PLUGINS)) --play tools/media-samples
 
 ## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=...; not in the build image)
 scale-smoke: build

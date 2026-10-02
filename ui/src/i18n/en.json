@@ -896,6 +896,7 @@
   "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "",
   "This service has no directory. Ask for an invitation, or type an address under New chat.": "",
   "This service offers nothing to do.": "",
+  "This system cannot record voice messages.": "",
   "This version of the app cannot stay connected in the background. Update it, or install a UnifiedPush app.": "",
   "Thread": "",
   "Thread {id}": "",

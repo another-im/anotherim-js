@@ -392,6 +392,72 @@ describe('the active rule', () => {
     });
 });
 
+// -- Saved messages always first ---------------------------------------------
+
+describe('Saved messages on top', () => {
+    const rows = () => [
+        chat({ jid: 'new@x', name: 'Newest', last_activity: 900 }),
+        chat({ jid: 'pin2@x', name: 'Second pin', last_activity: 50, pinned: 2 }),
+        chat({ jid: 'mid@x', name: 'Middle', last_activity: 500 }),
+        chat({ jid: ACC, self: 1, last_activity: 10 }),
+        chat({ jid: 'pin1@x', name: 'First pin', last_activity: 40, pinned: 1 }),
+        chat({ jid: 'aa@x', name: 'Aa Anna', last_activity: 20 }),
+    ];
+
+    it('heads the list by activity, above the pins, however long it has been quiet', async () => {
+        const { store } = await seeded(rows());
+        const a = chatActions(store);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'pin2@x', 'new@x', 'mid@x', 'aa@x']);
+    });
+
+    it('heads the list by name too, ahead of the pins and of names that sort before its own', async () => {
+        const { store } = await seeded(rows());
+        const a = chatActions(store);
+        a.setSort('name');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'pin2@x', 'aa@x', 'mid@x', 'new@x']);
+    });
+
+    it('stays first when it is itself pinned last, and when a backend sends no self flag', async () => {
+        const { store } = await seeded([
+            chat({ jid: 'pin1@x', name: 'First pin', last_activity: 40, pinned: 1 }),
+            chat({ jid: ACC, last_activity: 10, pinned: 2 }),
+            chat({ jid: 'new@x', name: 'Newest', last_activity: 900 }),
+        ]);
+        expect(chatActions(store).visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'new@x']);
+    });
+
+    it('keeps its place under a search that finds it, by its JID or by the name it shows, and is gone under one that does not', async () => {
+        const { store } = await seeded(rows());
+        const a = chatActions(store);
+        a.setFilter('saved');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
+        a.setFilter('an');
+        // ann@another.im by its JID, Anna by her name: Saved messages still first.
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'aa@x']);
+        a.setFilter('pin');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x']);
+    });
+
+    it('is first in the drawn list, as it is in the rows the keys step through', async () => {
+        const { el, store } = await list(rows());
+        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        chatActions(store).setSort('name');
+        await el.updateComplete;
+        expect(names(el)[0]).toBe('Saved messages');
+        el.remove();
+    });
+
+    it('is first in a list drawn without a store as well', async () => {
+        const el = document.createElement('aim-chat-list');
+        el.acc = ACC;
+        el.chats = rows();
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        el.remove();
+    });
+});
+
 // -- the indicators (CHATLIST.md §4) -------------------------------------------
 
 describe('the row indicators', () => {

@@ -213,6 +213,18 @@ for f in usr/lib/gstreamer-1.0/libgstlibav.so usr/lib/libavcodec.so.61 usr/lib/l
     [ -f "$appdir/$f" ] || { echo "appimage.sh: $f was not deployed (the H.264/AAC decoders)" >&2; exit 1; }
 done
 
+# The same for what docker/web.Dockerfile takes out of plugins-bad and
+# gstreamer1.0-gl: the recorder's transcodebin (without it no voice message
+# can be recorded, and nothing says so until the button is pressed), the
+# parsers WebKit's player puts before a decoder, WebKit's WebVTT encoder and
+# its GL video sink.
+for f in transcode videoparsersbad subenc opengl; do
+    [ -f "$appdir/usr/lib/gstreamer-1.0/libgst$f.so" ] || {
+        echo "appimage.sh: usr/lib/gstreamer-1.0/libgst$f.so was not deployed" >&2; exit 1; }
+done
+[ -f "$appdir/usr/lib/libgstcodecparsers-1.0.so.0" ] || {
+    echo "appimage.sh: libgstcodecparsers-1.0.so.0 (h264parse's) was not deployed" >&2; exit 1; }
+
 # WebKitGTK, whole. The library and JavaScriptCore came in with the binary's
 # NEEDED entries above; the helpers it spawns -- the network, web and GPU
 # processes and the injected bundle the web process loads -- are copied

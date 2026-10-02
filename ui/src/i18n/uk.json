@@ -892,6 +892,7 @@
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Цей сервер не сягає інших мереж. До будь-кого з адресою XMPP — один «Новий чат».",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Ця служба не має каталогу. Попросіть запрошення або введіть адресу в «Новий чат».",
     "This service offers nothing to do.": "Ця служба не пропонує жодних дій.",
+    "This system cannot record voice messages.": "Ця система не може записувати голосові повідомлення.",
     "This version of the app cannot stay connected in the background. Update it, or install a UnifiedPush app.": "Ця версія застосунку не може залишатися на зв’язку у фоні. Оновіть її або встановіть застосунок UnifiedPush.",
     "Thread": "Гілка",
     "Thread {id}": "Гілка {id}",

@@ -163,6 +163,32 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
     Ok(guard.is_some())
 }
 
+/// Answer WebKitGTK's microphone and camera requests: granted for the app's
+/// own page, refused for any other (src/media_permission.rs). Unanswered,
+/// WebKitGTK refuses them all, and the page could record nothing.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn allow_own_capture(window: &tauri::WebviewWindow) {
+    let done = window.with_webview(|wv| {
+        use gtk::glib::prelude::*;
+        use webkit2gtk::{PermissionRequestExt, UserMediaPermissionRequest, WebViewExt};
+        wv.inner().connect_permission_request(|view, request| {
+            if !request.is::<UserMediaPermissionRequest>() {
+                return false;
+            }
+            let uri = view.uri().map(|u| u.to_string()).unwrap_or_default();
+            if crate::media_permission::may_capture(&uri) {
+                request.allow();
+            } else {
+                request.deny();
+            }
+            true
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: the microphone and camera stay refused, the webview was not reached: {err}");
+    }
+}
+
 /// What taco is constructed with.
 ///
 /// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
@@ -351,6 +377,10 @@ pub fn run() {
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+            if let Some(w) = app.get_webview_window("main") {
+                allow_own_capture(&w);
+            }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
             // Before the connector serves: a push that started the app is

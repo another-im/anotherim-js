@@ -188,9 +188,10 @@ ENV PATH=/usr/lib/ccache:$PATH
 # recognition, LAPACK and Fortran's runtime -- and among them libva,
 # libvdpau, libvulkan and libOpenCL, driver glue of the kind
 # docker/appimage.sh keeps out of the bundle. It added 109 MB to the
-# AppDir and 43 MB to the AppImage; this adds about 2.5 MB. No h264parse
-# (it is in plugins-bad): qtdemux hands avdec_h264 the access units it
-# takes, and WebKit's own player does not ask for one outside MSE. No AV1:
+# AppDir and 43 MB to the AppImage; this adds about 2.5 MB. h264parse and
+# h265parse are plugins-bad's, taken further down with the recorder's
+# transcodebin (qtdemux alone hands avdec_h264 access units it takes, but
+# WebKit's player autoplugs a parser where one exists). No AV1:
 # gst-libav leaves FFmpeg's dav1d wrapper out in favour of plugins-bad's
 # own dav1d element, and phones do not send it yet. The build's packages
 # are purged once it is done, so their typelibs and helpers do not ride
@@ -242,3 +243,75 @@ RUN apt-get update \
     && gst-inspect-1.0 avdec_h265 >/dev/null
 
 WORKDIR /src
+
+# What WebKitGTK's media player and recorder want from beyond plugins-base,
+# -good and gst-libav, without which a voice message could not be recorded
+# and a phone's video would not play in the AppImage:
+#
+#   transcode        (plugins-bad) transcodebin, which WebKitGTK's
+#                    MediaRecorder hands the stream to; without it
+#                    isTypeSupported still says yes and start() throws
+#                    NotSupportedError. The encoders it drives are already
+#                    here: opusenc and oggmux (plugins-base, libopus),
+#                    matroskamux/webmmux and vp8enc (plugins-good, libvpx).
+#   videoparsersbad  (plugins-bad) h264parse, h265parse, vp9parse and the
+#                    rest, which WebKit's player autoplugs between the
+#                    demuxer and the decoder; it links plugins-bad's
+#                    libgstcodecparsers, taken with it.
+#   subenc           (plugins-bad) webvttenc, WebKit's text-track path ("WebKit
+#                    wasn't able to find a WebVTT encoder" at every start).
+#   opengl           (gstreamer1.0-gl, plugins-base's GL elements) glsinkbin
+#                    and its upload/colour-convert, WebKit's zero-copy video
+#                    sink ("WebKit wasn't able to find the GL video sink
+#                    dependencies"). libgstgl itself was already bundled, as
+#                    WebKitGTK links it; the GL, EGL, GBM, DRM and wayland
+#                    libraries it reaches stay the host's (appimage.sh).
+#
+# No AAC, H.264 or HEVC encoder: every one is patent-encumbered and x264 and
+# x265 are GPL. WebKitGTK's recorder writes WebM and MP4 only (it offers Ogg
+# and then refuses it), so the voice recorder, which tries what is offered in
+# turn (ui/src/state/voice-recorder.ts), lands on WebM Opus here.
+#
+# tools/smoke-media-webkit.py (make media-smoke GST_PLUGINS=<an extracted
+# AppImage's usr/lib/gstreamer-1.0>) records with exactly the bundled set and
+# plays tools/media-samples through it. Under an Xvfb with Mesa, before this
+# step: no type recorded, and both warnings above at every <video>; after it,
+# WebM Opus records and decodes, H.264+AAC MP4, HEVC+AAC .mov, VP8 and VP9
+# WebM, Ogg Opus and AAC M4A play through the GL sink, and WebKit warns of
+# nothing. It added 0.66 MiB to the AppImage (2.0 MB to the AppDir; the GL
+# plugin with libgraphene and libgstcontroller 0.18 MiB of it).
+#
+# Only those plugins out of Debian's gstreamer1.0-plugins-bad, of the same
+# GStreamer as the rest: installing the package would put all of plugins-bad
+# in the system's plugin directory, which linuxdeploy-plugin-gstreamer copies
+# whole into the AppImage, with some seventy libraries behind it (fdk-aac
+# among them). The three plugins and libgstcodecparsers are LGPL-2.1+ like the
+# rest of GStreamer; their copyright file goes beside them. Taken with
+# apt-get download, so the archives are the ones apt verified against the
+# release's signed index, and checked to be the GStreamer the others are.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gstreamer1.0-gl \
+    && cd /tmp \
+    && apt-get download gstreamer1.0-plugins-bad libgstreamer-plugins-bad1.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && want=$(dpkg-query -W -f '${Version}' gstreamer1.0-plugins-base | cut -d- -f1) \
+    && for deb in gstreamer1.0-plugins-bad_*.deb libgstreamer-plugins-bad1.0-0_*.deb; do \
+        have=$(dpkg-deb -f "$deb" Version | cut -d- -f1); \
+        [ "$want" = "$have" ] || { echo "$deb is GStreamer $have, plugins-base $want" >&2; exit 1; }; \
+        dpkg-deb -x "$deb" bad || exit 1; \
+    done \
+    && lib=/usr/lib/x86_64-linux-gnu \
+    && for p in transcode videoparsersbad subenc; do \
+        install -m644 bad$lib/gstreamer-1.0/libgst$p.so $lib/gstreamer-1.0/libgst$p.so || exit 1; \
+    done \
+    && cp -a bad$lib/libgstcodecparsers-1.0.so.0* $lib/ \
+    && ldconfig \
+    && install -Dm644 bad/usr/share/doc/gstreamer1.0-plugins-bad/copyright \
+        /usr/share/doc/gstreamer1.0-plugins-bad-subset/copyright \
+    && rm -rf /tmp/bad /tmp/*.deb \
+    && for p in transcode videoparsersbad subenc opengl; do \
+        ! ldd $lib/gstreamer-1.0/libgst$p.so | grep 'not found' || exit 1; \
+    done \
+    && for e in transcodebin h264parse h265parse vp9parse webvttenc glsinkbin opusenc oggmux webmmux; do \
+        gst-inspect-1.0 $e >/dev/null || { echo "no $e" >&2; exit 1; }; \
+    done

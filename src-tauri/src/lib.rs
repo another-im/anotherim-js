@@ -55,6 +55,9 @@ mod native_calls;
 // Which frames are a call's life events, for the Android surface: plain
 // `std`, tested under `make test-shell`.
 pub mod call_events;
+// Which pages may open the microphone and the camera (the voice and video
+// messages the page records): plain `std`, tested under `make test-shell`.
+pub mod media_permission;
 // The shell's own requests to the backend (the Android call controls, whose
 // page may be asleep): plain `std`, tested under `make test-shell`.
 pub mod shell_frames;

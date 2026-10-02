@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isVoiceNote } from '../src/protocol/model.js';
-import { canRecord, pickType, VoiceRecorder } from '../src/state/voice-recorder.js';
+import { canRecord, offeredTypes, pickType, VoiceRecorder } from '../src/state/voice-recorder.js';
 import { AimVoiceNote, clock } from '../src/views/voice-note.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -94,6 +94,44 @@ describe('VoiceRecorder', () => {
         vi.spyOn(performance, 'now').mockReturnValueOnce(t0).mockReturnValue(t0 + 100);
         await r.start();
         expect(await r.stop()).toBeNull();
+    });
+
+    it('tries the next offered type when one is offered and refused, as WebKitGTK refuses Ogg', async () => {
+        const track = stubMedia();
+        const tried: string[] = [];
+        class Picky extends FakeRecorder {
+            static override isTypeSupported = (t: string) => t.startsWith('audio/ogg') || t.startsWith('audio/webm');
+            override start() {
+                tried.push(this.mimeType);
+                if (this.mimeType.startsWith('audio/ogg')) throw new DOMException('unsupported', 'NotSupportedError');
+                super.start();
+            }
+        }
+        vi.stubGlobal('MediaRecorder', Picky);
+        expect(offeredTypes()).toEqual(['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm']);
+        const r = new VoiceRecorder();
+        const t0 = performance.now();
+        vi.spyOn(performance, 'now').mockReturnValueOnce(t0).mockReturnValue(t0 + 2000);
+        await r.start();
+        expect(tried).toEqual(['audio/ogg;codecs=opus', 'audio/webm;codecs=opus']);
+        const note = await r.stop();
+        expect(note?.blob.type).toBe('audio/webm');
+        expect(note?.durationMs).toBe(2000);
+        expect(track.stop).toHaveBeenCalled();
+    });
+
+    it('says the system cannot record when every offered type is refused, and lets the microphone go', async () => {
+        const track = stubMedia();
+        class Refuses extends FakeRecorder {
+            override start() {
+                throw new DOMException('The MediaRecorder is unsupported on this platform', 'NotSupportedError');
+            }
+        }
+        vi.stubGlobal('MediaRecorder', Refuses);
+        const r = new VoiceRecorder();
+        await expect(r.start()).rejects.toThrow('This system cannot record voice messages.');
+        expect(r.recording).toBe(false);
+        expect(track.stop).toHaveBeenCalled();
     });
 
     it('says the microphone is off, in words', async () => {

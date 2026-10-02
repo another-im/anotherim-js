@@ -884,6 +884,7 @@
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "See server ei ulatu ühtegi teise võrku. Igaüks, kellel on XMPP-aadress, on vaid ühe „Uus vestlus“ kaugusel.",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Sellel teenusel pole kataloogi. Küsige kutset või sisestage aadress valiku Uus vestlus all.",
     "This service offers nothing to do.": "See teenus ei paku midagi teha.",
+    "This system cannot record voice messages.": "See süsteem ei saa häälsõnumeid salvestada.",
     "This version of the app cannot stay connected in the background. Update it, or install a UnifiedPush app.": "See rakenduse versioon ei saa taustal ühendatuks jääda. Uuendage seda või paigaldage UnifiedPushi rakendus.",
     "Thread": "Lõim",
     "Thread {id}": "Lõim {id}",

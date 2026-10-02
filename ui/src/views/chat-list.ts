@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { byPin, chatActions, isActive, presenceTone, roomStatusLine } from '../state/chat-actions.js';
+import { byPin, chatActions, isActive, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, shortJid } from './format.js';
 import { formatLocale, t } from '../i18n/index.js';
@@ -771,11 +771,12 @@ export class AimChatList extends LitElement {
      * the list orders and narrows them itself.
      */
     #filtered(): ChatEntry[] {
-        if (this.store) return chatActions(this.store).visible(this.chats);
+        if (this.store) return chatActions(this.store).visible(this.chats, this.acc || this.store.state.activeAccount);
         const q = this.filter.trim().toLowerCase();
-        const active = this.chats.filter(isActive).sort(byPin);
+        const self = selfFirst(this.acc);
+        const active = this.chats.filter(isActive).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
-        return active.filter((c) => (c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
+        return active.filter((c) => matchesFilter(c, q, this.acc));
     }
 
     #setFilter(text: string) {

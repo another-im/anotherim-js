@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni"]
 # The same application on Android ("desktop" means the Tauri app; the name
 # predates the apk). Only what builds there: no single-instance plugin, no
 # notify-rust, no D-Bus.
@@ -70,6 +70,10 @@ zbus = { version = "5", optional = true, default-features = false, features = ["
 # The GTK clipboard, for a pasted screenshot the webview handed over empty
 # (src/clipboard.rs); the gtk tauri itself links on Linux.
 gtk = { version = "0.18", optional = true }
+# The webview's permission requests: the microphone and the camera for the
+# page's own voice and video messages (src/media_permission.rs). The one wry
+# already links.
+webkit2gtk = { version = "2.0", optional = true }
 
 # Desktop only: the plugin and notify-rust do not build for Android, and
 # neither has anything to do there (the activity is one; the system shows

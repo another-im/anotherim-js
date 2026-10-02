@@ -96,6 +96,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "web-push-native",
+ "webkit2gtk",
  "x25519-dalek",
  "zbus",
 ]

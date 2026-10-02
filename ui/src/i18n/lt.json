@@ -892,6 +892,7 @@
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Šis serveris nepasiekia jokio kito tinklo. Kiekvienas, turintis XMPP adresą, yra per vieną naują pokalbį.",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Ši paslauga katalogo neturi. Paprašykite pakvietimo arba įveskite adresą skiltyje „Naujas pokalbis“.",
     "This service offers nothing to do.": "Ši paslauga nesiūlo jokių veiksmų.",
+    "This system cannot record voice messages.": "Ši sistema negali įrašyti balso žinučių.",
     "This version of the app cannot stay connected in the background. Update it, or install a UnifiedPush app.": "Ši programos versija negali likti prisijungusi fone. Atnaujinkite ją arba įdiekite UnifiedPush programą.",
     "Thread": "Gija",
     "Thread {id}": "Gija {id}",
