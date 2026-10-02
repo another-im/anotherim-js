@@ -230,10 +230,20 @@ server {
 It must be https: a browser allows the local store, the service worker and
 the camera and microphone on a secure origin only. To update: `git pull &&
 git submodule update --init --recursive && make serve-up`. `make serve-down`
-stops it. Rootless podman restarts the container after a reboot only with a
-systemd unit for it (`podman generate systemd --new --name anotherim-web`, or
-a Quadlet) and `loginctl enable-linger <user>`; docker's daemon does it by
-itself. The client finds the XMPP WebSocket through the domain's host-meta,
+stops it. That container does not come back after a reboot under rootless
+podman; for production let systemd run it through podman's Quadlet instead:
+
+```sh
+sudo loginctl enable-linger $USER   # once: the user's services start at boot, without a login
+make serve-install                  # the image, docker/anotherim-web.container in
+                                    # ~/.config/containers/systemd/, started now and at boot
+```
+
+Run `make serve-install` again after a `git pull` to rebuild and restart;
+`systemctl --user status anotherim-web` and `journalctl --user -u
+anotherim-web` show it. As root it installs into /etc/containers/systemd/
+instead. With docker rather than podman, `make serve-up` is enough: the
+daemon restarts the container itself. The client finds the XMPP WebSocket through the domain's host-meta,
 else at `wss://<domain>/xmpp-websocket`.
 
 `make serve` is the quick look instead: the same tree from a python server on

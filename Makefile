@@ -163,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down web-smoke webkit-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke webkit-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -403,6 +403,22 @@ serve-up: serve-image
 ## serve-down: stop and remove it
 serve-down:
 	-$(ENGINE) rm -f $(SERVE_NAME)
+
+## serve-install: the same image run by systemd through podman's Quadlet
+##   (docker/anotherim-web.container), started now and at boot: the user's
+##   ~/.config/containers/systemd/ (needs `loginctl enable-linger <user>` once,
+##   as root), or /etc/containers/systemd/ as root. Run it again to update.
+SERVE_ROOT  := $(filter 0,$(shell id -u))
+QUADLET_DIR ?= $(if $(SERVE_ROOT),/etc/containers/systemd,$(HOME)/.config/containers/systemd)
+SYSTEMCTL   ?= systemctl$(if $(SERVE_ROOT),, --user)
+serve-install: serve-image
+	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
+	mkdir -p $(QUADLET_DIR)
+	sed 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' docker/anotherim-web.container \
+	    > $(QUADLET_DIR)/anotherim-web.container
+	$(SYSTEMCTL) daemon-reload
+	$(SYSTEMCTL) restart anotherim-web.service
+	@echo "anotherim-web.service runs the web client on http://127.0.0.1:$(SERVE_PORT)/"
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
