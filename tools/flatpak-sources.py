@@ -5,18 +5,18 @@
 
 flatpak-builder builds with no network, from what its manifest lists. The
 manifest (flatpak/im.another.desktop.yml) names three generated files beside
-it, written here from this clone alone -- the nested backend tacky/ and the
+it, written here from this clone alone -- the nested backend libtacky/ and the
 pins in its makefiles -- so a clone of this repository builds its Flatpak
 without the superproject this script's namesake lived in:
 
-  another-im-sources.json        the backend's module: the nested tacky/ as a
+  another-im-sources.json        the backend's module: the nested libtacky/ as a
                                  directory, every tarball its `make lib`
                                  would download (tcl.mk's and deps.mk's
                                  URLs and checksums, read from the makefiles
                                  so no copy here can drift), and the libwebrtc
                                  media backend `make webrtc` left in
                                  build/backend/root/dist
-  another-im-cargo-sources.json  the backend's crates, from tacky/Cargo.lock
+  another-im-cargo-sources.json  the backend's crates, from libtacky/Cargo.lock
   node-modules.tar.gz            ui/node_modules, for vite (the UI's lockfile
                                  installed: `npm ci` in ui/ first)
 
@@ -82,7 +82,7 @@ def make_vars(tacky, names):
 
 
 def backend_sources(root):
-    tacky = os.path.join(root, "tacky")
+    tacky = os.path.join(root, "libtacky")
     v = make_vars(tacky, [
         "TCL_TAR", "TCL_URL", "TCL_SHA256", "TCLLIB_TAR", "TCLLIB_URL", "TCLLIB_SHA256",
         "LIBRESSL_VER", "LIBRESSL_SHA256", "SQLCIPHER_VER", "SQLCIPHER_URL",
@@ -92,7 +92,7 @@ def backend_sources(root):
     deps_mk = open(os.path.join(tacky, "deps.mk"), encoding="utf-8").read()
     m = re.search(r"call fetch,(https://\S*libressl-)\$\(LIBRESSL_VER\)(\.tar\.gz)", deps_mk)
     if not m:
-        sys.exit("flatpak-sources: no LibreSSL fetch rule in tacky/deps.mk")
+        sys.exit("flatpak-sources: no LibreSSL fetch rule in libtacky/deps.mk")
     libressl_url = m.group(1) + v["LIBRESSL_VER"] + m.group(2)
 
     def tarball(url, sha, dest, name):
@@ -102,7 +102,7 @@ def backend_sources(root):
     # manifest), which are what the Makefile's BACKEND_VARS name under
     # build/backend.
     srcs = [
-        {"type": "dir", "path": "../tacky", "dest": "tacky",
+        {"type": "dir", "path": "../libtacky", "dest": "tacky",
          "skip": [".git", "_build", "dist", "target"]},
         tarball(v["TCL_URL"], v["TCL_SHA256"], "b/deps", v["TCL_TAR"]),
         tarball(v["TCLLIB_URL"], v["TCLLIB_SHA256"], "b/deps", v["TCLLIB_TAR"]),
@@ -154,7 +154,7 @@ def main(argv):
     fp = os.path.join(root, "flatpak")
     want = {
         "another-im-sources.json": dump(backend_sources(root)),
-        "another-im-cargo-sources.json": dump(cargo_sources(os.path.join(root, "tacky", "Cargo.lock"))),
+        "another-im-cargo-sources.json": dump(cargo_sources(os.path.join(root, "libtacky", "Cargo.lock"))),
         "cargo-sources.json": dump(cargo_sources(os.path.join(root, "src-tauri", "Cargo.lock"))),
     }
     stale = []

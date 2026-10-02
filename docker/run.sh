@@ -26,7 +26,7 @@
 # it on every call.
 #
 # THIS CHECKOUT ALONE is bind-mounted at /src. The backend is the nested
-# submodule tacky/, and a clone's submodule git directories live inside its
+# submodule libtacky/, and a clone's submodule git directories live inside its
 # own .git/modules, so nothing outside the checkout is needed. (A checkout
 # that is itself a submodule of a superproject has its git directory outside;
 # git inside the container then cannot see it, which is why the host's commit
@@ -34,7 +34,7 @@
 # initialised on this side, `make tacky-media`, before the container runs.)
 # ANOTHER_IM_TACKY=<dir> names a backend checkout outside this one instead --
 # a sibling ../libtacky, as the Makefile's Windows targets pass it -- which
-# is mounted at /libtacky with TACKY_ROOT=/libtacky, the nested tacky/ then
+# is mounted at /libtacky with TACKY_ROOT=/libtacky, the nested libtacky/ then
 # neither needed nor read.
 #
 # The container runs as the invoking user (podman rootless: keep-id), with
@@ -58,7 +58,7 @@ if [ "$#" -lt 1 ]; then
     exit 2
 fi
 
-tacky=$checkout/tacky
+tacky=$checkout/libtacky
 tacky_args=()
 if [ -n "${ANOTHER_IM_TACKY-}" ]; then
     tacky=$(cd "$ANOTHER_IM_TACKY" && pwd)
@@ -66,7 +66,7 @@ if [ -n "${ANOTHER_IM_TACKY-}" ]; then
 fi
 if [ ! -e "$tacky/embed/tacky.h" ]; then
     [ -n "${ANOTHER_IM_TACKY-}" ] && { echo "docker/run.sh: $tacky is not a backend checkout" >&2; exit 1; }
-    echo "docker/run.sh: the backend is not checked out at $checkout/tacky" >&2
+    echo "docker/run.sh: the backend is not checked out at $checkout/libtacky" >&2
     echo "    git -C $checkout submodule update --init --recursive" >&2
     exit 1
 fi

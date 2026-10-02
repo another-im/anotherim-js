@@ -102,7 +102,7 @@ TACKY ?= ../libtacky
 else ifneq ($(wildcard ../another-tacky/Makefile),)
 TACKY ?= ../another-tacky
 else
-TACKY ?= tacky
+TACKY ?= libtacky
 endif
 
 # Where this clone builds the backend (`make backend`): every build tree of
@@ -125,7 +125,7 @@ WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtacky_webrtc.so
 # The root build.rs links (TACKY_ROOT for cargo: make app, test-embed,
 # bundle): this clone's own for the nested backend, the checkout itself for
 # one beside or named, whose own make left a dist/ (build.mk's libtacky).
-LINK_ROOT ?= $(if $(filter tacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
+LINK_ROOT ?= $(if $(filter libtacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
 LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 
 # What the backend's make is told. On the command line, because tcl.mk
@@ -141,7 +141,7 @@ BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
 # The worker's tarballs and wasm cargo tree follow the nested backend's
 # build trees; under the superproject build.mk names all three on the command
 # line (JS_MAKE_VARS), which wins over these.
-ifeq ($(TACKY),tacky)
+ifeq ($(TACKY),libtacky)
 DEPS            ?= $(BACKEND_ABS)/deps
 LIBRESSL_DIR    ?= $(BACKEND_ABS)/libressl
 SQLCIPHER_DIR   ?= $(BACKEND_ABS)/sqlcipher
@@ -196,9 +196,9 @@ deps: tacky-checkout $(UI_MODULES)
 # backend does not.
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
-	    if [ "$(TACKY)" = tacky ]; then \
-	        echo "==> fetching the nested backend (tacky)"; \
-	        git submodule update --init --recursive tacky; \
+	    if [ "$(TACKY)" = libtacky ]; then \
+	        echo "==> fetching the nested backend (libtacky)"; \
+	        git submodule update --init --recursive libtacky; \
 	    else \
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
@@ -208,6 +208,10 @@ tacky-media: tacky-checkout
 	@if [ ! -f $(TACKY)/tacky-media/third_party/libdatachannel/CMakeLists.txt ]; then \
 	    echo "==> fetching the backend's libdatachannel ($(TACKY)/tacky-media/third_party/libdatachannel)"; \
 	    git -C $(TACKY) submodule update --init --recursive tacky-media/third_party/libdatachannel; \
+	fi
+	@if [ ! -f $(TACKY)/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
+	    echo "==> fetching the backend's libomemo-c ($(TACKY)/tacky-omemo/third_party/libomemo-c)"; \
+	    git -C $(TACKY) submodule update --init --recursive tacky-omemo/third_party/libomemo-c; \
 	fi
 tacky-rtc: tacky-media
 
@@ -416,10 +420,10 @@ bundle: build
 # The submodules first, on this side: fetching them is git over the network
 # (ssh to the forge), which is this machine's to do, not the container's. The
 # container sees this checkout alone, so the backend it builds is always the
-# nested tacky/, whatever TACKY resolves to out here (../another-tacky in the
+# nested libtacky/, whatever TACKY resolves to out here (../another-tacky in the
 # workspace), and that is the one made sure of.
 docker-prep:
-	@$(MAKE) --no-print-directory tacky-media TACKY=tacky
+	@$(MAKE) --no-print-directory tacky-media TACKY=libtacky
 
 ## docker-build: in this clone's image -- the backend, dist/web, the web
 ##   tarball and the Tauri AppImage (docker/in-image.sh)
@@ -449,7 +453,7 @@ bundle-appimage: docker-prep
 # (docker/flatpak.Dockerfile: flatpak and flatpak-builder; docker/flatpak.sh
 # installs the GNOME sdk the manifest names, at the commits
 # flatpak/runtime.pin records, into build/.flatpak and keeps it there).
-# flatpak-builder builds the backend from the nested tacky/ and the shell
+# flatpak-builder builds the backend from the nested libtacky/ and the shell
 # inside the GNOME sdk itself, offline, from the sources
 # tools/flatpak-sources.py lists; two inputs come from the web image first:
 # the libwebrtc media backend (`make webrtc`: Chromium's clang and libc++,
@@ -472,12 +476,12 @@ bundle-flatpak: docker-prep
 # every build tree under build/backend as `make libtacky` drives its native
 # one:
 #
-#   tacky/platforms/android.mk   LibreSSL, tacky-omemo, the tacky-core
+#   libtacky/platforms/android.mk   LibreSSL, tacky-omemo, the tacky-core
 #                                staticlib and a static libdatachannel for
 #                                bionic, then the backend's android-lib (the
 #                                bionic Tcl, the extensions, the a/v
 #                                bindings, the merge) -> libtacky-android.a
-#   tacky/platforms/webrtc.mk    `android`: the wrapper over the prebuilt
+#   libtacky/platforms/webrtc.mk    `android`: the wrapper over the prebuilt
 #                                arm64 libwebrtc, against that bionic Tcl ->
 #                                libtacky_webrtc-android.so, webrtc-android.jar
 #
@@ -590,12 +594,12 @@ bundle-android: docker-prep
 # to bundle NSIS alone (docker/tauri-windows.sh). The backend's own cross
 # builds make its two halves, with every build tree under build/backend/windows:
 #
-#   tacky/platforms/windows.mk   LibreSSL, tacky-omemo, the tacky-core
+#   libtacky/platforms/windows.mk   LibreSSL, tacky-omemo, the tacky-core
 #                                staticlib and a static libdatachannel for
 #                                MinGW, then the backend's win-lib (the MinGW
 #                                Tcl, the extensions, the a/v bindings, the
 #                                merge) -> libtacky-win.a
-#   tacky/platforms/webrtc.mk    `win-dll`: the wrapper over the prebuilt
+#   libtacky/platforms/webrtc.mk    `win-dll`: the wrapper over the prebuilt
 #                                libwebrtc, clang-cl over the MSVC CRT and
 #                                SDK xwin lays down (Microsoft's licence,
 #                                fetched into build/backend/webrtc at build
@@ -639,7 +643,7 @@ libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
 ## libtacky-win: build/backend/root/dist/libtacky-win.a through the backend's
 ##   platforms/windows.mk (in the windows image)
 libtacky-win: tacky-media
-	@test "$(TACKY)" = tacky || { echo "libtacky-win builds the nested tacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
+	@test "$(TACKY)" = libtacky || { echo "libtacky-win builds the nested libtacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
 	mkdir -p $(BACKEND_ROOT)/dist
 	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
 	$(MAKE) -f $(TACKY_ABS)/platforms/windows.mk $(WIN_VARS) libtacky-win
@@ -664,7 +668,7 @@ windows-setup: $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
 windows-smoke: $(WIN_LIBTACKY)
 	TACKY_ROOT=$(LINK_ROOT) docker/smoke-windows.sh
 
-ifeq ($(TACKY),tacky)
+ifeq ($(TACKY),libtacky)
 $(WIN_LIBTACKY): libtacky-win
 $(WIN_WEBRTC_DLL): webrtc-win
 else
@@ -674,7 +678,7 @@ $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL):
 	 exit 1
 endif
 
-# From outside. The backend the container sees is the nested tacky/ unless
+# From outside. The backend the container sees is the nested libtacky/ unless
 # a sibling ../libtacky (or TACKY_ROOT) exists, which is then mounted in
 # (docker/run.sh, ANOTHER_IM_TACKY) and must have built its dist/ already.
 # (../another-tacky, the superproject's name, is not taken here: under the
@@ -732,7 +736,7 @@ bundle-macos:
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
-ifneq ($(filter tacky,$(TACKY)),tacky)
+ifneq ($(filter libtacky,$(TACKY)),libtacky)
 $(LIBTACKY):
 	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
 	 echo "    make -C $(TACKY)        # dist/libtacky.a (a recursive clone of it: libdatachannel is its submodule)"; \

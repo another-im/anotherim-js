@@ -4,7 +4,7 @@
 //! nested backend, whose `make backend` builds there), else `../libtacky`
 //! beside this checkout (the two cloned side by side), else `../another-tacky`
 //! (the superproject's layout, ROBOTS.md §10.20), else
-//! this clone's own `build/backend/root`, else the nested submodule `./tacky`
+//! this clone's own `build/backend/root`, else the nested submodule `./libtacky`
 //! when its own make has left a `dist/` there. Nothing is vendored.
 
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ fn main() {
     let root = tacky_root().unwrap_or_else(|| {
         panic!(
             "the backend was not found (need embed/tacky.h and dist/libtacky.a).\n\
-             Build the nested one (./tacky) into build/backend/root:\n    \
+             Build the nested one (./libtacky) into build/backend/root:\n    \
              make libtacky                    (or make docker-build, in this clone's image)\n\
              A checkout elsewhere is named with $TACKY_ROOT."
         )
@@ -247,9 +247,9 @@ fn tacky_root() -> Option<PathBuf> {
         // src-tauri/ -> anotherim-web/build/backend/root, where `make backend`
         // puts the nested backend's archive beside a link to its embed/.
         Some(manifest.join("..").join("build").join("backend").join("root")),
-        // src-tauri/ -> anotherim-web/tacky, the nested submodule, when its
+        // src-tauri/ -> anotherim-web/libtacky, the nested submodule, when its
         // own `make` built dist/ in place.
-        Some(manifest.join("..").join("tacky")),
+        Some(manifest.join("..").join("libtacky")),
     ];
     candidates.into_iter().flatten().find(|p| complete(p))
 }

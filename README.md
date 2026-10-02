@@ -142,7 +142,7 @@ image a target needs, tags it `anotherim-web-build:<profile>` and runs the
 target with this checkout mounted at `/src`.
 
 ```sh
-git clone --recurse-submodules ssh://git@dev.another.im:3022/another-im/anotherim-web.git
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-web.git
 cd anotherim-web
 make docker-build                            # the backend, dist/web, the web tarball, the AppImage
 docker/run.sh make test-ui check test-shell  # the tests that need no backend
@@ -198,16 +198,26 @@ browser's.
 
 ## The backend
 
-libtacky is the submodule `tacky/`
-(`ssh://git@dev.another.im:3022/another-im/libtacky.git`), pinned by this
+libtacky is the submodule `libtacky/`
+(`https://dev.another.im/another-im/libtacky.git`, given relative in
+`.gitmodules` so it follows however this repository was cloned), pinned by this
 repository and tracking libtacky's `develop` branch; a recursive clone brings
 its third-party submodules too. The backend is looked for in this order:
 `TACKY_ROOT=<dir>` (or `TACKY=<dir>` to make), `../libtacky` beside this
-checkout, `../another-tacky` (its old name), then the nested `tacky/`. To move
+checkout, `../another-tacky` (its old name), then the nested `libtacky/`. To move
 the pin to the tip of `develop`:
 
 ```sh
-git submodule update --remote tacky && git add tacky
+git submodule update --remote libtacky && git add libtacky
+```
+
+A clone made while the submodule was still at `tacky/` (before 2026-10-02)
+moves over with:
+
+```sh
+git pull
+rm -rf tacky .git/modules/tacky
+git submodule sync --recursive && git submodule update --init --recursive
 ```
 
 ## Licence

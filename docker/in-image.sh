@@ -3,7 +3,7 @@
 # docker-build`, which runs it through docker/run.sh with the checkout at
 # /src). In order:
 #
-#   1. the backend from the nested tacky/: libtacky.a and the libwebrtc media
+#   1. the backend from the nested libtacky/: libtacky.a and the libwebrtc media
 #      backend into build/backend/root/dist (`make backend`'s native half);
 #   2. the browser client: the wasm backend and the UI into dist/web, and
 #      dist/anotherim-web-<version>.tar.gz (`make web-tar`);

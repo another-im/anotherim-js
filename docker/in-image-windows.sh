@@ -3,7 +3,7 @@
 # docker-windows`, which runs it through docker/run.sh windows with the
 # checkout at /src). In order:
 #
-#   1. the backend for Windows x64 from the nested tacky/ -- libtacky-win.a
+#   1. the backend for Windows x64 from the nested libtacky/ -- libtacky-win.a
 #      (its platforms/windows.mk, MinGW-w64) and libtacky_webrtc-win.dll (its
 #      platforms/webrtc.mk win-dll) into build/backend/root/dist -- or, with
 #      a sibling libtacky mounted at /libtacky (TACKY_ROOT), that checkout's

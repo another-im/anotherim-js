@@ -1,8 +1,8 @@
 # This client's Android build image: everything `make docker-android` needs
 # to turn a clone of this repository into the apk, with nothing else on
-# disk -- the backend nested at tacky/ cross-built for bionic
-# (tacky/platforms/android.mk, libtacky-android.a), its libwebrtc media
-# backend for arm64 (tacky/platforms/webrtc.mk's `android`,
+# disk -- the backend nested at libtacky/ cross-built for bionic
+# (libtacky/platforms/android.mk, libtacky-android.a), its libwebrtc media
+# backend for arm64 (libtacky/platforms/webrtc.mk's `android`,
 # libtacky_webrtc-android.so and webrtc-android.jar), and the Tauri shell
 # packaged by gradle (`cargo tauri android build`). Driven by docker/run.sh,
 # which builds it as anotherim-web-build:android.

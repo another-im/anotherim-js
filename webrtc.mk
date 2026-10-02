@@ -33,11 +33,11 @@
 #      extension loaded by path.
 #
 # The release, checksums and clang package are the backend's
-# platforms/webrtc.mk's (tacky/platforms/webrtc.mk, which also builds the
+# platforms/webrtc.mk's (libtacky/platforms/webrtc.mk, which also builds the
 # Android library for `make webrtc-android`), where a new pin is taken
 # first, and the wrapper's README names the same release.
 
-TACKY   ?= tacky
+TACKY   ?= libtacky
 BACKEND ?= build/backend
 
 WEBRTC_RELEASE      ?= m154.8037.1.1

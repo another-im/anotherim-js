@@ -3,7 +3,7 @@
 # docker-android`, which runs it through docker/run.sh with the checkout at
 # /src). In order:
 #
-#   1. the backend cross-built for bionic from the nested tacky/:
+#   1. the backend cross-built for bionic from the nested libtacky/:
 #      build/backend/root/dist/libtacky-android.a (`make libtacky-android`,
 #      the backend's platforms/android.mk);
 #   2. its libwebrtc media backend for arm64: libtacky_webrtc-android.so and

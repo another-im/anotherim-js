@@ -1,5 +1,5 @@
 # The Tauri desktop shell as a Flatpak: the backend built from the nested
-# tacky/ and the tarballs its make would download, the UI from a vendored
+# libtacky/ and the tarballs its make would download, the UI from a vendored
 # node_modules, the shell from vendored crates -- everything offline once
 # flatpak-builder has fetched the sources it is told about. The generated
 # source lists are written from this clone by tools/flatpak-sources.py
@@ -48,7 +48,7 @@ cleanup:
   - /lib/tacky
 
 modules:
-  # The backend: its own `make lib` over the nested tacky/, with every build
+  # The backend: its own `make lib` over the nested libtacky/, with every build
   # tree under b/ as the Makefile's `make libtacky` puts them under
   # build/backend, and the tarballs it would download already there
   # (TCL_OFFLINE=1 makes a missing one an error rather than a curl inside a
@@ -125,7 +125,7 @@ modules:
           - .claude
           - .flatpak-builder
           - build
-          - tacky
+          - libtacky
           - dist
           - target
           - flatpak/build-dir

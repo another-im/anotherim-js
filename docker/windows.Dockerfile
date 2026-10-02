@@ -4,7 +4,7 @@
 # docker/run.sh windows, which builds it as anotherim-web-build:windows.
 #
 # FROM the backend's own Windows image, libtacky's docker/windows.Dockerfile
-# (tacky/docker/, or the sibling ../libtacky's), which docker/run.sh builds
+# (libtacky/docker/, or the sibling ../libtacky's), which docker/run.sh builds
 # first as anotherim-web-build:windows-base: Rocky 9 from the vault snapshot,
 # Fedora's mingw64 toolchain, a native Tcl 9, xwin, and one pinned Rust with
 # the windows-gnu std. The shell must be linked by the same Rust that built

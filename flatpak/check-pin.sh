@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Flatpak builds the backend from the nested tacky/ and the tarballs its
+# The Flatpak builds the backend from the nested libtacky/ and the tarballs its
 # make would download, which ../tools/flatpak-sources.py lists in this
 # directory (another-im-sources.json, another-im-cargo-sources.json and
 # node-modules.tar.gz, none committed; it also keeps the committed

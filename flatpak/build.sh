@@ -47,14 +47,14 @@ version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.js
 [ -n "$version" ] || die "no version in src-tauri/tauri.conf.json"
 
 # The backend sources the manifest reads are written here, from the nested
-# tacky/ (check-pin.sh; ../tools/flatpak-sources.py), and so are the shell's vendored crates and the UI's node_modules tarball:
+# libtacky/ (check-pin.sh; ../tools/flatpak-sources.py), and so are the shell's vendored crates and the UI's node_modules tarball:
 # flatpak-builder cannot fetch any of them itself. The GNOME sdk, which the
 # manifest can only name by branch, is checked before the long build rather
 # than after.
 ./flatpak/check-pin.sh --sync
 # And removed again when this script ends, built or not: the set is an input
 # of this one build, made from the checkouts as they are now. Left behind, it
-# is stale the moment anything under tacky/ is committed, and a check
+# is stale the moment anything under libtacky/ is committed, and a check
 # against it (check-pin.sh with no argument, `make check-pins`) then fails on
 # every tree that has ever built a Flatpak -- which is what it did until
 # 2026-09-27, when the Qt client's ctest case for it was dropped. With no set

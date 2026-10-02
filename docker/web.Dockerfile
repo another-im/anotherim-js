@@ -1,6 +1,6 @@
 # This client's build image: everything `make docker-build` needs to turn a
 # clone of this repository -- the UI, the wasm worker, the Tauri shell and the
-# backend nested at tacky/ -- into dist/web, the web tarball and the Tauri
+# backend nested at libtacky/ -- into dist/web, the web tarball and the Tauri
 # AppImage, with nothing else on disk. Driven by docker/run.sh, which builds
 # it as anotherim-web-build:web (this client's own tag: a workspace image of
 # the same name would be rebuilt by every tree that shares it).

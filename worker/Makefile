@@ -24,7 +24,7 @@ PORT     ?= 8099
 # another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository
 # (../libtacky, or ../another-tacky in the superproject's layout), else this
-# repository's nested submodule, ../tacky.
+# repository's nested submodule, ../libtacky.
 # The root Makefile passes its own answer down, so the two agree. The sibling
 # is tried before the nested submodule on purpose: the submodule is a pin,
 # and in the superproject's layout it may lag the checkout beside us.
@@ -35,7 +35,7 @@ TACKY    ?= ../../libtacky
 else ifneq ($(wildcard ../../another-tacky/Makefile),)
 TACKY    ?= ../../another-tacky
 else
-TACKY    ?= ../tacky
+TACKY    ?= ../libtacky
 endif
 # The backend for wasm is the backend's own make since 2026-09-29:
 # another-tacky/platforms/wasm.mk compiles Tcl 9, our packages (the sqlite3
@@ -220,7 +220,7 @@ toolchain:
 	    exit 1; }
 	@test -f $(TACKY)/platforms/wasm.mk || { \
 	    echo "the backend at $(TACKY) has no platforms/wasm.mk (it is older than 2026-09-29, or not checked out)."; \
-	    echo "    make -C .. deps                    # initialises the nested submodule (tacky) when the clone was not recursive"; \
+	    echo "    make -C .. deps                    # initialises the nested submodule (libtacky) when the clone was not recursive"; \
 	    exit 1; }
 
 ## backend: the backend for wasm, BACKEND_WASM (build/backend), through
