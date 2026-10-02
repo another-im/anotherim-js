@@ -196,6 +196,49 @@ where there is no command line. In the apps every HTTP request (uploads,
 downloads, the SSO token) is libtacky's own; in a browser tab it is the
 browser's.
 
+## Serving the browser client (web.another.im)
+
+The browser client is a static tree. On the server (git and podman or docker
+are all it needs):
+
+```sh
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-web.git
+cd anotherim-web
+make serve-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080
+```
+
+`make serve-up` builds the image `anotherim-web-serve` (docker/serve.Dockerfile:
+nginx with dist/web, the Content-Security-Policy and cache headers the client
+needs, `/healthz`) and (re)starts the container `anotherim-web` on
+127.0.0.1:8080 (`SERVE_PORT=` for another), restarting unless stopped. The
+front proxy on the machine terminates TLS and forwards the public name to it,
+for nginx:
+
+```nginx
+server {
+    listen 443 ssl; listen [::]:443 ssl; http2 on;
+    server_name web.another.im;
+    # ssl_certificate ... / ssl_certificate_key ...
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+It must be https: a browser allows the local store, the service worker and
+the camera and microphone on a secure origin only. To update: `git pull &&
+git submodule update --init --recursive && make serve-up`. `make serve-down`
+stops it. Rootless podman restarts the container after a reboot only with a
+systemd unit for it (`podman generate systemd --new --name anotherim-web`, or
+a Quadlet) and `loginctl enable-linger <user>`; docker's daemon does it by
+itself. The client finds the XMPP WebSocket through the domain's host-meta,
+else at `wss://<domain>/xmpp-websocket`.
+
+`make serve` is the quick look instead: the same tree from a python server on
+127.0.0.1:8000, in the foreground.
+
 ## The backend
 
 libtacky is the submodule `libtacky/`

@@ -163,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve web-smoke webkit-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down web-smoke webkit-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -372,6 +372,37 @@ web-serve: docker-prep
 	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
 endif
 serve: web-serve
+
+# ---------------------------------------------------------------------------
+# web.another.im as a container: nginx with dist/web baked in, on port 8080 of
+# the host's loopback; the host's front proxy (TLS, the public name) forwards
+# to it. Needs only git and podman (or docker) on the machine.
+ENGINE      ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+SERVE_IMAGE ?= anotherim-web-serve
+SERVE_NAME  ?= anotherim-web
+SERVE_PORT  ?= 8080
+
+## serve-image: build dist/web (in this clone's image unless the toolchain is
+##   here) and wrap it in nginx as $(SERVE_IMAGE):latest (docker/serve.Dockerfile)
+serve-image: docker-prep
+ifneq ($(WEB_BUILD_HERE),)
+	$(MAKE) web
+else
+	docker/run.sh make web
+endif
+	$(ENGINE) build -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
+
+## serve-up: (re)start that image detached as $(SERVE_NAME), on
+##   127.0.0.1:$(SERVE_PORT), restarting unless stopped
+serve-up: serve-image
+	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
+	$(ENGINE) run -d --name $(SERVE_NAME) --restart=unless-stopped \
+	    -p 127.0.0.1:$(SERVE_PORT):8080 $(SERVE_IMAGE):latest
+	@echo "web client on http://127.0.0.1:$(SERVE_PORT)/ (proxy web.another.im here)"
+
+## serve-down: stop and remove it
+serve-down:
+	-$(ENGINE) rm -f $(SERVE_NAME)
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
