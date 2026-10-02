@@ -37,6 +37,26 @@
   </developer>
 
   <releases>
+    <release version="0.3.1" date="2026-10-02">
+      <description>
+        <p>
+          A system tray icon on the desktop, with the unread count, a
+          status menu and an option to close to the tray. Chats can be
+          closed (Ctrl+W) and come back with their next message. Contact
+          info lists each of a contact's devices on a line of its own, and
+          the subscription can be asked for, withdrawn or revoked in either
+          direction. Pictures are drawn from kept thumbnails, so a chat
+          opened again shows them without decoding or downloading the
+          originals, and a file loaded by hand stays loaded. On Android the
+          app follows the network from the system and tells the server
+          when it is in the background, so it no longer retries a
+          connection it cannot have. Fixes: a picture pasted in Chrome is
+          attached once, threads find the message they answer, the caret
+          comes back to the message field after Alt+Tab and after the
+          media viewer, and the remove-device button sits beside the key.
+        </p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-10-02">
       <description>
         <p>
