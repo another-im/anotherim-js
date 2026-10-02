@@ -167,25 +167,43 @@ describe('AuthorNames', () => {
 });
 
 describe('OmemoChats', () => {
-    it('reads isEnabled, prepares an encrypted chat once, toggles by notify, and follows <Enabled>', async () => {
+    it('reads chat_state, prepares an encrypted chat once, switches by notify, and follows <Enabled> and <ChatState>', async () => {
         const { transport, store } = await begun();
         const omemo = new OmemoChats(store);
-        expect(omemo.get(ACC, PAVEL)).toEqual({ known: false, enabled: false });
-        expect(transport.calls('omemo', 'is_enabled')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
-        transport.answer('omemo', 'is_enabled', true);
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ known: false, enabled: false });
+        expect(transport.calls('omemo', 'chat_state')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
+        transport.answer('omemo', 'chat_state', { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' });
         await flush();
-        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true });
+        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true, explicit: false, peerSupports: 'yes', reason: 'default' });
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
         omemo.setEnabled(ACC, PAVEL, false);
         expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
-        expect(omemo.get(ACC, PAVEL).enabled).toBe(false);
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: false, explicit: true, reason: 'off_by_user' });
         transport.event('omemo', 'Enabled', { acc: ACC, jid: PAVEL, value: true });
-        expect(omemo.get(ACC, PAVEL).enabled).toBe(true);
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: true, reason: 'explicit' });
+        transport.event('omemo', 'ChatState', {
+            acc: ACC,
+            jid: PAVEL,
+            state: { jid: PAVEL, enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' },
+        });
+        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: false, explicit: false, peerSupports: 'no', reason: 'peer_unsupported' });
         // Once per chat per session: no second warm-up.
         expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(omemo.get(ACC, PAVEL).known).toBe(false);
-        expect(transport.calls('omemo', 'is_enabled')).toHaveLength(2);
+        expect(transport.calls('omemo', 'chat_state')).toHaveLength(2);
+    });
+
+    it('switches a chat on by hand even when it is already on by default, making the choice the user\'s', async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        omemo.get(ACC, PAVEL);
+        transport.answer('omemo', 'chat_state', { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' });
+        await flush();
+        omemo.setEnabled(ACC, PAVEL, true);
+        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 1 }, undefined]]);
+        omemo.setEnabled(ACC, PAVEL, true);
+        expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
     });
 });
 

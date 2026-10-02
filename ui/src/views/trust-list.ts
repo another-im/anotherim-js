@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, settable, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
+import { lastSeen } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
@@ -234,6 +235,30 @@ export class AimTrustList extends LitElement {
                 --fingerprint-size: var(--font-size-small);
             }
 
+            .seen {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .device .remove {
+                grid-column: 2 / 4;
+                justify-self: start;
+                color: var(--negative);
+            }
+
+            .this-device-name {
+                display: flex;
+                gap: 8px;
+                align-items: baseline;
+                flex-wrap: wrap;
+            }
+
+            .this-device-name .mark {
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                color: var(--accent-deep);
+            }
+
             .set-all {
                 display: grid;
                 gap: 4px;
@@ -331,6 +356,17 @@ export class AimTrustList extends LitElement {
     /** The subject is the account itself: this device apart, and the blind-trust switch. */
     @property({ type: Boolean }) own = false;
 
+    /**
+     * With `own`: this device's rename field and the account's blind-trust
+     * switch (the account page's). Off, this device is shown by name, id and
+     * key alone, marked as this one -- the Encryption information window's
+     * "Your devices", where the account's settings do not belong.
+     */
+    @property({ type: Boolean, attribute: 'own-controls' }) ownControls = true;
+
+    /** With `own`: each other device of ours gets Remove (`omemo wipe_own_device`, after a confirm). */
+    @property({ type: Boolean }) removable = false;
+
     @state() private rev = 0;
 
     #devices: OmemoDevices | null = null;
@@ -390,6 +426,7 @@ export class AimTrustList extends LitElement {
                         <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"
                             >${trustWord(row.trust)}${row.active ? '' : ` · ${t('inactive')}`}</span
                         >
+                        <span class="seen">${lastSeen(row.lastActive)}</span>
                     </div>
                     ${settable(row)
                         ? html`<aim-trust-picker
@@ -404,6 +441,11 @@ export class AimTrustList extends LitElement {
                         .note=${row.active ? '' : t('(inactive)')}
                         .ui=${this.store.ui}
                     ></aim-fingerprint>
+                    ${this.own && this.removable
+                        ? html`<button type="button" class="btn btn--quiet remove" @click=${() => void this.#remove(d, row.device, row.label)}>
+                              ${icon('trash', 16)} ${t('Remove device')}
+                          </button>`
+                        : nothing}
                 </div>`,
             )}
             ${d.rows.length === 0
@@ -412,7 +454,46 @@ export class AimTrustList extends LitElement {
         `;
     }
 
+    /** Remove one of our other devices, once the user has said so. */
+    async #remove(d: OmemoDevices, device: number, label: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Remove this device?'),
+            text: t(
+                '{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.',
+                { device: label || `#${device}` },
+            ),
+            confirm: t('Remove device'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        try {
+            const done = await d.removeOwnDevice(device);
+            if (!done) this.store.ui.toast(t('The device could not be removed.'));
+        } catch {
+            this.store.ui.toast(t('The device could not be removed.'));
+        }
+    }
+
     #own(d: OmemoDevices) {
+        if (!this.ownControls) {
+            return html`<div class="own">
+                ${d.ownFingerprint
+                    ? html`<div class="this-device-name">
+                              <span class="label">${d.ownLabel}</span>
+                              <span class="id">#${d.ownDevice}</span>
+                              <span class="mark">${t('This device')}</span>
+                          </div>
+                          <aim-fingerprint
+                              class="this-device"
+                              .value=${d.ownFingerprint}
+                              note=${t('this device')}
+                              .ui=${this.store.ui}
+                          ></aim-fingerprint>`
+                    : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
+                <h3>${t('Other devices')}</h3>
+            </div>`;
+        }
         return html`<div class="own">
             ${d.ownFingerprint
                 ? html`<form

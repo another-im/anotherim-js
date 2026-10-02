@@ -727,6 +727,8 @@ export interface OmemoTrust {
     new_fingerprint?: string;
     trust?: string;
     label?: string;
+    /** When its latest message decrypted here, unix seconds (to within an hour); 0 for never. */
+    last_active?: number;
 }
 
 /** `audio_device` */

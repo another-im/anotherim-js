@@ -1,4 +1,4 @@
-import { formatLocale, t } from '../i18n/index.js';
+import { formatLocale, t, tn } from '../i18n/index.js';
 
 /** Small formatting helpers the views share. */
 
@@ -147,4 +147,21 @@ export function sizeText(bytes: number): string {
     if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
     if (bytes < 1024 * 1024 * 1024) return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1) });
     return t('{n} GB', { n: (bytes / (1024 * 1024 * 1024)).toFixed(1) });
+}
+
+/**
+ * When an OMEMO device was last heard from, said relatively: libtacky's
+ * `last_active`, unix seconds kept to within an hour, so nothing finer than
+ * "within the hour" is claimed; a date past a month. 0 is a device no
+ * message of has decrypted here yet. `now` (milliseconds) is for the tests.
+ */
+export function lastSeen(secs: number, now = Date.now()): string {
+    if (!secs || secs <= 0) return t('Not seen yet');
+    const age = Math.max(0, now / 1000 - secs);
+    if (age < 3600) return t('Last seen within the hour');
+    const hours = Math.floor(age / 3600);
+    if (hours < 24) return tn('Last seen {n} hour ago', 'Last seen {n} hours ago', hours);
+    const days = Math.floor(age / 86_400);
+    if (days < 31) return tn('Last seen {n} day ago', 'Last seen {n} days ago', days);
+    return t('Last seen on {date}', { date: fullDate().format(new Date(secs * 1000)) });
 }

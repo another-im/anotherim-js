@@ -5,6 +5,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { VCardName } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { omemoChats } from '../state/omemo-chat.js';
 import { COMMANDS_NS, gateways, networkName } from '../state/gateways.js';
 import { menuItems } from './menus.js';
 
@@ -32,8 +33,7 @@ import { icon } from './icon.js';
 import './avatar.js';
 import './media-browser.js';
 import './sheet.js';
-import './trust-list.js';
-import './verify-keys.js';
+import './encryption-info.js';
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
@@ -48,14 +48,11 @@ export function sharingNote(subscription = '', ask = ''): string {
  * One contact: `ContactDetailsPage.qml`, opened from the name in the chat
  * header or the header menu. Who the roster says they are, what they say
  * of themselves (the vCard's name fields, `vcard fetch`), what the two of
- * you share, where they are online, and what we make of each of their
- * OMEMO devices -- with this device's own fingerprint beside them, since
- * verifying runs both ways and the key they will read back belongs on the
- * same screen.
- *
- * Trust is written the moment it is picked (the trust list's business), and
- * nothing else here is editable, so there is nothing to save. Blind trust is
- * absent on purpose: it is the account's setting, not one conversation's.
+ * you share and where they are online. Everything OMEMO -- their devices,
+ * ours, trust, the switch -- is one row here, "Encryption information" with
+ * the chat's padlock and state, which opens that window
+ * (`encryption-info.ts`); nothing here is editable, so there is nothing to
+ * save.
  *
  * A peer behind the Matrix gateway is never asked for presence: the gateway
  * grants none (matrix.tcl), so the button would wait for good. What they
@@ -139,16 +136,41 @@ export class AimContactDetails extends LitElement {
             }
         `,
         css`
-            /* A card's title with a tool at its right (the keys' verify). */
-            .card-head {
+            /* The Encryption information row: padlock, title and state, chevron. */
+            .row-button {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 12px;
+                width: 100%;
+                padding: 4px 0;
+                text-align: left;
+                border-radius: var(--radius-control);
             }
 
-            .card-head h3 {
+            .row-button .lock {
+                display: grid;
+                place-items: center;
+                color: var(--positive);
+            }
+
+            .row-button.off .lock {
+                color: var(--warning);
+            }
+
+            .row-button .text {
                 flex: 1;
                 min-width: 0;
+                display: grid;
+                gap: 1px;
+            }
+
+            .row-button .encryption-state {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .row-button > svg {
+                color: var(--text-dim);
             }
         `,
     ];
@@ -161,7 +183,7 @@ export class AimContactDetails extends LitElement {
 
     @state() private snapshot!: AppState;
 
-    @state() private ownFingerprint = '';
+    @state() private encryptionRev = 0;
 
     /** What their resources (or the service) advertise; null until answered. */
     @state() private features: string[] | null = null;
@@ -179,14 +201,11 @@ export class AimContactDetails extends LitElement {
         this.#unsubscribe = [
             this.store.subscribe((s) => (this.snapshot = s)),
             gateways(this.store).subscribe(() => this.requestUpdate()),
-            // Our own key arrives only once the account has connected, and a
-            // reconnect may have minted a new one.
-            this.store.onConnected((acc) => acc === this.acc && void this.#readOwn()),
+            omemoChats(this.store).subscribe(() => this.encryptionRev++),
             this.store.onConnected((acc) => acc === this.acc && void this.#readFeatures()),
             this.store.onConnected((acc) => acc === this.acc && void this.#readVCard()),
         ];
         gateways(this.store).ensure(this.acc);
-        void this.#readOwn();
         void this.#readFeatures();
         void this.#readVCard();
     }
@@ -205,14 +224,6 @@ export class AimContactDetails extends LitElement {
         super.disconnectedCallback();
         for (const fn of this.#unsubscribe) fn();
         this.#unsubscribe = [];
-    }
-
-    async #readOwn() {
-        try {
-            this.ownFingerprint = (await this.store.api.omemoOwnFingerprint(this.acc)) ?? '';
-        } catch {
-            // No key yet is what the caption below says; nothing to add.
-        }
     }
 
     /**
@@ -335,27 +346,7 @@ export class AimContactDetails extends LitElement {
                       </p>`}
             </section>
 
-            <section class="card keys">
-                <div class="card-head">
-                    <h3>${t('Their devices')}</h3>
-                    <button
-                        class="tool verify"
-                        title=${t('Verify keys with a QR code')}
-                        @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: this.jid })}
-                    >
-                        ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
-                    </button>
-                </div>
-                <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it.")}</p>
-                <aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
-            </section>
-
-            <section class="card">
-                <h3>${t('This device')}</h3>
-                ${this.ownFingerprint
-                    ? html`<aim-fingerprint .value=${this.ownFingerprint}></aim-fingerprint>`
-                    : html`<p class="caption">${t('This device gets its key once the account has connected.')}</p>`}
-            </section>
+            <section class="card encryption">${this.#encryptionRow()}</section>
         </aim-sheet>`;
     }
 
@@ -380,6 +371,29 @@ export class AimContactDetails extends LitElement {
                 <strong class="vcard-${cls}">${value}</strong>
             </div>`,
         );
+    }
+
+    /**
+     * The one OMEMO row: the padlock and what it says, opening the
+     * Encryption information window where their keys, ours and the switch
+     * are.
+     */
+    #encryptionRow() {
+        void this.encryptionRev;
+        const st = omemoChats(this.store).get(this.acc, this.jid);
+        const word = !st.known ? t('Checking…') : st.enabled ? t('Encrypted with OMEMO') : t('Not encrypted');
+        return html`<button
+            type="button"
+            class="row-button encryption-info ${st.known && !st.enabled ? 'off' : ''}"
+            @click=${() => this.store.ui.open('encryption-info', { acc: this.acc, jid: this.jid })}
+        >
+            <span class="lock">${icon(st.known && !st.enabled ? 'lockOpen' : 'lock', 20)}</span>
+            <span class="text">
+                <strong>${t('Encryption information')}</strong>
+                <span class="encryption-state">${word}</span>
+            </span>
+            ${icon('chevronRight', 18)}
+        </button>`;
     }
 
     /** What features offer to do with this contact (`contribute('contact-details', …)`): "Send money…", say. */

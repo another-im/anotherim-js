@@ -1,22 +1,57 @@
 import type { Store } from './store.js';
 
 /**
- * Whether a 1:1 chat's messages go out encrypted: the Qt client's
- * `OmemoChat`, which the composer's padlock draws.
+ * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
+ * `OmemoChat`, which the composer's padlock, the chat's "not encrypted" line
+ * and the Encryption information window draw.
+ *
+ * Read with `omemo chat_state` (is_enabled with its reason): with no choice
+ * of the user's a chat follows the peer, on when it announces an OMEMO
+ * device and off when it announces none (a contact without OMEMO, a
+ * gateway's transport JID); the user's choice always wins.
  *
  * Nothing is drawn until the state is known: one chat's "off" showing over
  * another's composer would misreport how the next message goes out. A change
- * is applied at once and confirmed by `omemo <Enabled>`, which also outranks
- * a read still in flight. Once a chat is known to be encrypted its keys are
- * fetched ahead (`prepare_chat`), once per chat per session -- a notify,
- * because its reply is two bare words the reply layer cannot take.
+ * is applied at once and confirmed by `omemo <ChatState>` (and `<Enabled>`),
+ * which also outrank a read still in flight. Once a chat is encrypted, or
+ * its peer's lists are still to come, its keys are fetched ahead
+ * (`prepare_chat`), once per chat per session -- a notify, because its reply
+ * is two bare words the reply layer cannot take.
  */
 export interface OmemoChatState {
     known: boolean;
     enabled: boolean;
+    /** The user switched it; their choice outranks the default. */
+    explicit: boolean;
+    /** `yes`, `no` (the peer announces no OMEMO device) or `unknown` (its lists are still to come). */
+    peerSupports: string;
+    /**
+     * Why, as libtacky says it: `explicit`, `default`, `off_by_user`,
+     * `peer_unsupported`, `room_not_eligible` or `unavailable`; "" until known.
+     */
+    reason: string;
 }
 
-const UNKNOWN: OmemoChatState = { known: false, enabled: false };
+const UNKNOWN: OmemoChatState = { known: false, enabled: false, explicit: false, peerSupports: 'unknown', reason: '' };
+
+/** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
+export function chatStateFrom(raw: unknown): OmemoChatState {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const enabled = truthy(r.enabled);
+    const explicit = truthy(r.explicit);
+    const peerSupports = typeof r.peer_supports === 'string' ? r.peer_supports : 'unknown';
+    const reason =
+        typeof r.reason === 'string' && r.reason
+            ? r.reason
+            : enabled
+              ? explicit
+                  ? 'explicit'
+                  : 'default'
+              : explicit
+                ? 'off_by_user'
+                : 'peer_unsupported';
+    return { known: true, enabled, explicit, peerSupports, reason };
+}
 
 export class OmemoChats {
     #store: Store;
@@ -29,13 +64,24 @@ export class OmemoChats {
 
     constructor(store: Store) {
         this.#store = store;
+        store.backend.on('omemo', 'ChatState', (args) => {
+            const acc = String(args.acc ?? '');
+            const jid = String(args.jid ?? '');
+            if (!acc || !jid) return;
+            this.#reading.delete(key(acc, jid));
+            this.#set(acc, jid, chatStateFrom(args.state));
+        });
         store.backend.on('omemo', 'Enabled', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            const on = args.value === true || args.value === 1 || args.value === '1';
+            const on = truthy(args.value);
+            const was = this.#state.get(key(acc, jid)) ?? UNKNOWN;
             this.#reading.delete(key(acc, jid));
-            this.#set(acc, jid, { known: true, enabled: on });
+            // The why follows in <ChatState>; until then it is kept where it still fits.
+            const reason =
+                was.known && was.enabled === on ? was.reason : on ? (was.explicit ? 'explicit' : 'default') : was.explicit ? 'off_by_user' : 'peer_unsupported';
+            this.#set(acc, jid, { ...was, known: true, enabled: on, reason });
         });
         // The per-account store the switch lives in opens with the session, so
         // anything asked before then was answered from nothing; the keys have
@@ -65,11 +111,11 @@ export class OmemoChats {
         if (!this.#reading.has(k)) {
             const gen = ++this.#gen;
             this.#reading.set(k, gen);
-            this.#store.api.omemoIsEnabled(acc, jid).then(
-                (on) => {
+            this.#store.api.omemoChatState(acc, jid).then(
+                (st) => {
                     if (this.#reading.get(k) !== gen) return;
                     this.#reading.delete(k);
-                    this.#set(acc, jid, { known: true, enabled: !!on });
+                    this.#set(acc, jid, chatStateFrom(st));
                 },
                 // Left unknown rather than guessed: the next connected asks again.
                 () => undefined,
@@ -78,19 +124,24 @@ export class OmemoChats {
         return UNKNOWN;
     }
 
-    /** The padlock's tap. Only offered once known, so this settles rather than guesses. */
+    /**
+     * The user's switch (the Encryption information window). Only offered
+     * once known, so this settles rather than guesses; it is sent even when
+     * the chat is already that way by default, since it makes the choice the
+     * user's, which then outranks the default.
+     */
     setEnabled(acc: string, jid: string, on: boolean): void {
         const s = this.get(acc, jid);
-        if (s.known && s.enabled === on) return;
+        if (s.known && s.enabled === on && s.explicit) return;
         this.#reading.delete(key(acc, jid));
-        this.#set(acc, jid, { known: true, enabled: on });
+        this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
         this.#store.api.omemoSetEnabled(acc, jid, on);
     }
 
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = key(acc, jid);
         this.#state.set(k, s);
-        if (s.enabled && !this.#prepared.has(k)) {
+        if ((s.enabled || s.peerSupports === 'unknown') && !this.#prepared.has(k)) {
             this.#prepared.add(k);
             this.#store.api.omemoPrepareChat(acc, jid);
         }
@@ -100,6 +151,10 @@ export class OmemoChats {
     #changed(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+function truthy(v: unknown): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
 }
 
 function key(acc: string, jid: string): string {

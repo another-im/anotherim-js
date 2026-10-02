@@ -10,6 +10,9 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    OmemoChatState,
+    OmemoOwnDevice,
+    OmemoWipe,
     PendingUpload,
     ServerInfo,
     StorageExportArgs,
@@ -854,6 +857,21 @@ export class TackyApi {
 
     omemoIsEnabled(acc: string, jid: string): Promise<boolean> {
         return this.wire.omemo.is_enabled<boolean>({ acc, jid });
+    }
+
+    /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */
+    omemoChatState(acc: string, jid: string): Promise<OmemoChatState> {
+        return this.wire.omemo.chat_state<OmemoChatState>({ acc, jid });
+    }
+
+    /** Our own published identities, read from the server (`omemo own_devices`). */
+    omemoOwnDevices(acc: string): Promise<OmemoOwnDevice[]> {
+        return this.wire.omemo.own_devices<OmemoOwnDevice[]>({ acc });
+    }
+
+    /** Take one of our other devices off our device lists and delete its keys (`omemo wipe_own_device`). */
+    omemoWipeOwnDevice(acc: string, device: number): Promise<OmemoWipe> {
+        return this.wire.omemo.wipe_own_device<OmemoWipe>({ acc, device });
     }
 
     /** This device's published name (OMEMO 2's label); the outcome is the next `<TrustList>`. */

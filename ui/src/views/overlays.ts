@@ -290,11 +290,13 @@ export class AimOverlays extends LitElement {
     override updated() {
         this.#placeMenu();
         // Focus the dialog's field, else its default button, once it is
-        // drawn: Cancel when the confirm is destructive, so a stray Enter
-        // or Space removes nothing, the confirm button otherwise.
+        // drawn: Cancel when the confirm is destructive (or asks for it with
+        // safeFocus), so a stray Enter or Space removes nothing, the confirm
+        // button otherwise.
         const dlg = this.renderRoot.querySelector<HTMLElement>('.dialog');
         if (dlg && !dlg.contains(this.renderRoot.querySelector(':focus'))) {
-            const first = this.ui.dialog?.type === 'confirm' && this.ui.dialog.danger ? '.cancel' : 'button[type=submit]';
+            const d = this.ui.dialog;
+            const first = d?.type === 'confirm' && (d.danger || d.safeFocus) ? '.cancel' : 'button[type=submit]';
             (dlg.querySelector<HTMLElement>('input') ?? dlg.querySelector<HTMLElement>(first))?.focus();
         }
     }

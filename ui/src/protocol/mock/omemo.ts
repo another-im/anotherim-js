@@ -10,6 +10,20 @@ import { mockHandler, type MockContext } from './handlers.js';
  * `device_id` has said which it is.
  */
 
+/**
+ * Whether a mock contact announces an OMEMO device: everyone but Reed, whose
+ * client has none, so `make dev` shows a chat that is not encrypted by
+ * default (and a service JID, which has no device list at all).
+ */
+export function mockPeerHasOmemo(jid: string): boolean {
+    return jid.includes('@') && jid !== 'reed@example.net';
+}
+
+/** Seconds ago, as `last_active` counts. */
+function ago(secs: number): number {
+    return Math.floor(Date.now() / 1000) - secs;
+}
+
 /** This device, in every mock account. */
 const OWN_DEVICE = 4242;
 const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
@@ -17,22 +31,25 @@ const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef01234
 function seed(acc: string, jid: string): OmemoTrust[] {
     if (jid === acc) {
         return [
-            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '' },
+            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '', last_active: 0 },
             {
                 device: 771001,
                 active: true,
                 trust: 'undecided',
                 fingerprint: '05aa11bb22cc33dd44ee55ff66007711882299aa33bb44cc55dd66ee77ff8800',
                 label: 'another.im (Qt)',
+                last_active: ago(3 * 3600),
             },
             {
                 device: 771002,
                 active: false,
                 trust: 'trusted',
                 fingerprint: '0512345678123456781234567812345678123456781234567812345678123456',
+                last_active: ago(40 * 86_400),
             },
         ];
     }
+    if (!mockPeerHasOmemo(jid)) return [];
     return [
         {
             device: 1837462,
@@ -40,18 +57,21 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             trust: 'trusted',
             fingerprint: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f',
             label: 'Conversations on the phone',
+            last_active: ago(1200),
         },
         {
             device: 993311,
             active: true,
             trust: 'undecided',
             fingerprint: '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211',
+            last_active: ago(2 * 86_400),
         },
         {
             device: 550033,
             active: true,
             trust: 'compromised',
             fingerprint: '0500112233445566778899aabbccddeeff00112233445566778899aabbccddee',
+            last_active: 0,
         },
     ];
 }
@@ -110,4 +130,29 @@ mockHandler('omemo.trust', (args, ctx) => {
         jid: ctx.jid,
         trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
     });
+});
+
+/**
+ * Wiping one of our other devices takes it off the account's list; the list
+ * comes back whole, as `<TrustList>`. This device is refused, as tacky's
+ * own call would take it only to renew it.
+ */
+mockHandler('omemo.wipe_own_device', (args, ctx) => {
+    const device = Number(args.device);
+    if (device === OWN_DEVICE) throw new Error('this device is renewed, not wiped, from here');
+    const rows = listFor(ctx, ctx.acc);
+    const at = rows.findIndex((r) => r.device === device);
+    if (at < 0) throw new Error(`no device ${device} on our lists`);
+    rows.splice(at, 1);
+    ctx.emit('omemo', 'TrustList', {
+        acc: ctx.acc,
+        jid: ctx.acc,
+        trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
+    });
+    return {
+        ok: true,
+        renewed: false,
+        device: OWN_DEVICE,
+        results: [{ device, profile: 'legacy', list: 'removed', bundle: 'deleted' }],
+    } as unknown as JsonValue;
 });

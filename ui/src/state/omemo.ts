@@ -12,6 +12,8 @@ export interface OmemoDevice {
     active: boolean;
     /** The device's published name (OMEMO 2's label); "" when it has none. */
     label: string;
+    /** When a message of its last decrypted here, unix seconds (to within an hour); 0 for never. */
+    lastActive: number;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -203,6 +205,21 @@ export class OmemoDevices extends Observable {
         }
     }
 
+    /**
+     * Take one of our other devices off our device lists and delete its keys
+     * (`omemo wipe_own_device`), then read the list again. Own subject only,
+     * and never this device. Resolves whether every change went through.
+     */
+    async removeOwnDevice(device: number): Promise<boolean> {
+        if (!this.isOwn || !device || device === this.#ownDevice) return false;
+        try {
+            const r = await this.#store.api.omemoWipeOwnDevice(this.acc, device);
+            return !!r?.ok;
+        } finally {
+            this.refresh();
+        }
+    }
+
     setBlindTrust(on: boolean): void {
         if (this.#blindTrust === on) return;
         this.#blindTrust = on;
@@ -218,6 +235,7 @@ export class OmemoDevices extends Observable {
             fingerprint: String(m.fingerprint ?? ''),
             active: truthy(m.active as unknown as JsonValue),
             label: String(m.label ?? ''),
+            lastActive: Number(m.last_active) || 0,
         }));
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();

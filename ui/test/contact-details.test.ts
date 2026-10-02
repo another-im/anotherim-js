@@ -74,20 +74,37 @@ describe('sharingNote', () => {
 });
 
 describe('<aim-contact-details>', () => {
-    it('shows the roster name, the sharing note, and our own key once it is read', async () => {
-        const { transport, el, q } = await mounted(entry({ subscription: 'from' }));
+    it('shows the roster name and the sharing note, and no OMEMO details but the Encryption information row', async () => {
+        const { transport, store, el, q } = await mounted(entry({ subscription: 'from' }));
         expect(q('.jid')!.textContent).toBe('reed@example.net');
         expect(q('.name')!.textContent).toBe('Reed');
         expect(q('.standing')!.textContent).toBe('In your contacts');
         expect(q('.sharing')!.textContent!.trim()).toBe('They see your status. You cannot see theirs.');
         expect(q('.request')!.textContent!.trim()).toBe('Ask to see their status');
-        expect(transport.calls('omemo', 'own_fingerprint')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
-        transport.answer('omemo', 'own_fingerprint', '05abcdef');
+        // The keys, ours and theirs, live in the Encryption information window now.
+        expect(q('aim-trust-list')).toBeNull();
+        expect(q('aim-fingerprint')).toBeNull();
+        expect(q('.keys')).toBeNull();
+        expect(transport.calls('omemo', 'own_fingerprint')).toEqual([]);
+        expect(transport.calls('omemo', 'trust_list')).toEqual([]);
+        // The row says the state once chat_state answers, with the padlock.
+        const row = q('.encryption-info')!;
+        expect(row.textContent).toContain('Encryption information');
+        expect(q('.encryption-state')!.textContent).toBe('Checking…');
+        expect(transport.calls('omemo', 'chat_state')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
+        transport.answer('omemo', 'chat_state', {
+            jid: 'reed@example.net',
+            enabled: false,
+            explicit: false,
+            peer_supports: 'no',
+            reason: 'peer_unsupported',
+        });
         await flush();
         await el.updateComplete;
-        expect((q('aim-fingerprint') as HTMLElement & { value: string }).value).toBe('05abcdef');
-        const trust = q('aim-trust-list') as HTMLElement & { acc: string; jid: string };
-        expect([trust.acc, trust.jid]).toEqual([ACC, 'reed@example.net']);
+        expect(q('.encryption-state')!.textContent).toBe('Not encrypted');
+        expect(row.classList.contains('off')).toBe(true);
+        row.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: 'reed@example.net' } });
         el.remove();
     });
 
@@ -195,10 +212,19 @@ describe('<aim-contact-details>', () => {
         none.el.remove();
     });
 
-    it('re-reads our key when the account connects again', async () => {
-        const { transport, el } = await mounted(entry({}));
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('omemo', 'own_fingerprint')).toHaveLength(2);
+    it('says "Encrypted with OMEMO" on the row for an encrypted chat, and follows <ChatState>', async () => {
+        const { transport, el, q } = await mounted(entry({}));
+        transport.answer('omemo', 'chat_state', { jid: 'reed@example.net', enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' });
+        await flush();
+        await el.updateComplete;
+        expect(q('.encryption-state')!.textContent).toBe('Encrypted with OMEMO');
+        transport.event('omemo', 'ChatState', {
+            acc: ACC,
+            jid: 'reed@example.net',
+            state: { jid: 'reed@example.net', enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' },
+        });
+        await el.updateComplete;
+        expect(q('.encryption-state')!.textContent).toBe('Not encrypted');
         el.remove();
     });
 });

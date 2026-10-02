@@ -119,6 +119,31 @@ export class AimChatView extends LitElement {
                 isolation: isolate;
             }
 
+            /* "Messages in this chat are not encrypted", over the composer. */
+            .plain-notice {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 4px 8px;
+                padding: 4px var(--gutter);
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                background: var(--surface);
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .plain-notice svg {
+                flex: none;
+                color: var(--warning);
+            }
+
+            .plain-notice .link {
+                padding: 0;
+                color: var(--accent-deep);
+                text-decoration: underline;
+                font-size: inherit;
+            }
+
             /*
              * The wallpaper (state/wallpaper.ts), under everything and out of
              * the way of the pointer. Plain is the host's own gradient. The
@@ -904,7 +929,7 @@ export class AimChatView extends LitElement {
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
-            ${this.#composer(name)}
+            ${this.#plainNotice()} ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .direct=${this.direct} .chatName=${name}></aim-thread-pane>`
                 : nothing}
@@ -1401,10 +1426,7 @@ export class AimChatView extends LitElement {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-            @toggle-lock=${() => {
-                const s = omemoChats(store).get(this.acc, chat.jid);
-                omemoChats(store).setEnabled(this.acc, chat.jid, !s.enabled);
-            }}
+            @toggle-lock=${() => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid })}
             @lock-menu=${(e: CustomEvent<{ x: number; y: number }>) => this.#lockMenu(e.detail)}
         ></aim-composer>`;
     }
@@ -1444,6 +1466,28 @@ export class AimChatView extends LitElement {
         return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 
+    /**
+     * The line over the composer of a 1:1 chat that is not encrypted --
+     * turned off, or a contact without OMEMO -- with the way to the
+     * Encryption information window. Quiet on purpose: it says how the next
+     * message goes out, it does not ask for anything. None until the state
+     * is known, in a room or Saved messages.
+     */
+    #plainNotice() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc)) return nothing;
+        const s = omemoChats(store).get(this.acc, chat.jid);
+        if (!s.known || s.enabled) return nothing;
+        return html`<div class="plain-notice" role="status">
+            ${icon('lockOpen', 16)}
+            <span>${t('Messages in this chat are not encrypted')}</span>
+            <button type="button" class="link" @click=${() => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid })}>
+                ${t('Encryption information')}
+            </button>
+        </div>`;
+    }
+
     /** The padlock: a 1:1 only, and drawn only once the chat's state is known. */
     #lock(): ComposerLock | null {
         const store = this.store;
@@ -1463,9 +1507,9 @@ export class AimChatView extends LitElement {
             y: at.y,
             items: [
                 {
-                    label: t('OMEMO keys…'),
+                    label: t('Encryption information…'),
                     icon: 'fingerprint',
-                    run: () => store.ui.open('contact-details', { acc: this.acc, jid: chat.jid }),
+                    run: () => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid }),
                 },
             ],
         });

@@ -33,14 +33,23 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
-    it('has OMEMO on for a room by default and off for a 1:1, as tacky now does, until switched', async () => {
+    it('has OMEMO on by default for a room and for a peer with OMEMO, off for one without, until switched, as tacky does', async () => {
         const backend = await boot();
         const api = new TackyApi(backend);
         const ROOM = 'tacky@conference.another.im';
         await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(true);
-        await expect(api.omemoIsEnabled(ACCOUNT, 'pavel@another.im')).resolves.toBe(false);
+        await expect(api.omemoIsEnabled(ACCOUNT, 'pavel@another.im')).resolves.toBe(true);
+        await expect(api.omemoChatState(ACCOUNT, 'reed@example.net')).resolves.toEqual({
+            jid: 'reed@example.net',
+            enabled: false,
+            explicit: false,
+            peer_supports: 'no',
+            reason: 'peer_unsupported',
+        });
         api.omemoSetEnabled(ACCOUNT, ROOM, false);
         await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(false);
+        api.omemoSetEnabled(ACCOUNT, 'pavel@another.im', false);
+        await expect(api.omemoChatState(ACCOUNT, 'pavel@another.im')).resolves.toMatchObject({ enabled: false, explicit: true, reason: 'off_by_user' });
         await backend.stop();
     });
 

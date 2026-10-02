@@ -707,6 +707,20 @@ export type OccupantCaps = {
     revoke_voice: boolean;
 };
 
+/** Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, and what the peer (or the room) allows. */
+export type OmemoChatState = {
+    /** What is_enabled answers: a message to the chat goes out encrypted. */
+    enabled: boolean;
+    /** The user switched it (set_enabled); their choice always wins over the default and persists. */
+    explicit: boolean;
+    /** The chat's bare JID, or the room's. */
+    jid: Jid;
+    /** `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them). For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise. */
+    peer_supports: string;
+    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible`, `unavailable` (this build has no OMEMO). */
+    reason: string;
+};
+
 /** One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove. */
 export type OmemoOwnDevice = {
     /** The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`. */
@@ -717,10 +731,14 @@ export type OmemoOwnDevice = {
     fingerprint: string;
     /** The name the OMEMO 2 list gives it, as published and unverified; empty when it has none. */
     label: string;
+    /** When the device was last heard from on this device: the time of its latest message that decrypted here (trust_list's `last_active`), to within an hour; 0 when none has, and for this device. */
+    last_active: TimestampS;
     /** Our device lists that name it, `legacy` and/or `v2`; empty for a bundle no list names any more. */
     lists: string[];
     /** It is this device. Listed whatever the server holds of it. */
     this: boolean;
+    /** This device's trust in it, as trust_list has it (`undecided`, `trusted`, `untrusted`, `compromised`); empty for this device and for one never met. */
+    trust: string;
 };
 
 /** What OMEMO can do in one room, and what it did last (omemo room_status, <RoomStatus>). A room can use OMEMO when it is members-only and non-anonymous (XEP-0384 §5.7): only then does the room tell us every reader's real JID. A message to it is encrypted to every device of every member and to our own devices, under one profile every member lists a device under, `v2` first; a member none of whose devices can be encrypted to stops the send (it fails closed, as Conversations does) rather than being left out of it. */
@@ -3077,6 +3095,13 @@ export type OmemoBlindTrustArgs = {
     acc: Jid;
 };
 
+export type OmemoChatStateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID, or a room's bare JID. */
+    jid: Jid;
+};
+
 export type OmemoDeviceIdArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4513,6 +4538,16 @@ export type OmemoBlindTrustEvent = {
     value?: boolean;
 };
 
+/** What chat_state answers for a chat changed: the user switched it, or a peer's device list changed the default (it arrived, or was found empty). Pullable. */
+export type OmemoChatStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's bare JID, or the room's. */
+    jid?: Jid;
+    /** The chat's state now. */
+    state?: OmemoChatState;
+};
+
 /** A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. */
 export type OmemoDecryptFailedEvent = {
     /** The account the event is about. */
@@ -4529,7 +4564,7 @@ export type OmemoDecryptFailedEvent = {
     text?: string;
 };
 
-/** OMEMO was switched for a chat; for a room, also when it became eligible or stopped being so (`value` is then what is_enabled answers). */
+/** OMEMO was switched for a chat, or its default changed with the peer's device list (see chat_state); for a room, also when it became eligible or stopped being so (`value` is then what is_enabled answers). */
 export type OmemoEnabledEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -4811,6 +4846,7 @@ export interface TackyEvents {
     'notify.Notify': NotifyNotifyEvent;
     'notify.Settings': NotifySettingsEvent;
     'omemo.BlindTrust': OmemoBlindTrustEvent;
+    'omemo.ChatState': OmemoChatStateEvent;
     'omemo.DecryptFailed': OmemoDecryptFailedEvent;
     'omemo.Enabled': OmemoEnabledEvent;
     'omemo.FingerprintChanged': OmemoFingerprintChangedEvent;
@@ -6200,6 +6236,11 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'blind_trust', args);
     }
 
+    /** Whether a chat (or a room, by its bare JID) is encrypted, whether that is the user's choice, and why: is_enabled with its reason. With no choice of the user's a 1:1 chat follows the peer: on when it announces an OMEMO device (or has had one on record here) and while its lists are still to come, off when it announces none. */
+    chat_state<T = OmemoChatState>(args: OmemoChatStateArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'chat_state', args);
+    }
+
     /** Our own OMEMO device id, or 0 while the account has no OMEMO identity yet (0 is never a device id: XEP-0384's are 1 to 2^31-1). An identity kept in the account's store answers from the start. A new account (or a backup import, which makes a new device) makes its identity only once both of our own device lists have answered, so that its device id is on neither; that can be after message <CatchupDone>, and omemo <IdentityReady> says when it is there. */
     device_id<T = number>(args: OmemoDeviceIdArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'device_id', args);
@@ -6215,7 +6256,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'devicelist', args);
     }
 
-    /** Whether OMEMO is on for a chat. For a room's bare JID: whether the room is eligible (members-only and non-anonymous, see OmemoRoomStatus) and not switched off; on by default, as a 1:1 chat is. */
+    /** Whether OMEMO is on for a chat: the user's choice when they made one (set_enabled), else on when the peer announces an OMEMO device (or has had one on record here) or its lists are still to come, and off when every list is known and empty (a contact without OMEMO, a gateway's transport JID), so a message to it goes out in the clear instead of failing. For a room's bare JID: whether the room is eligible (members-only and non-anonymous, see OmemoRoomStatus) and not switched off. chat_state says why. */
     is_enabled<T = boolean>(args: OmemoIsEnabledArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'is_enabled', args);
     }
@@ -6235,7 +6276,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <BlindTrust>, <RoomStatus>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
@@ -6260,7 +6301,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_device_label', args);
     }
 
-    /** Turn OMEMO on or off for a chat, or for a room by its bare JID. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. */
+    /** Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. */
     set_enabled<T = boolean>(args: OmemoSetEnabledArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
@@ -7885,6 +7926,10 @@ export class OmemoTell {
         this.#backend.notify('omemo', 'blind_trust', args);
     }
 
+    chat_state(args: OmemoChatStateArgs): void {
+        this.#backend.notify('omemo', 'chat_state', args);
+    }
+
     device_id(args: OmemoDeviceIdArgs): void {
         this.#backend.notify('omemo', 'device_id', args);
     }
@@ -8732,6 +8777,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.accept_identity': 'request',
     'omemo.account_jid': 'request',
     'omemo.blind_trust': 'request',
+    'omemo.chat_state': 'request',
     'omemo.device_id': 'request',
     'omemo.device_label': 'request',
     'omemo.devicelist': 'request',

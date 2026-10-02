@@ -420,7 +420,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws the padlock once the chat\'s state is known; its menu leads to the contact\'s keys', async () => {
+    it('draws the padlock once the chat\'s state is known; a tap and its menu open Encryption information, switching nothing', async () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
@@ -428,13 +428,49 @@ describe('<aim-chat-view> with the store', () => {
         await composer.updateComplete;
         const lock = composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
         expect(lock).not.toBeNull();
+        // Pavel announces OMEMO devices in the mock: encrypted by default.
+        expect(lock.classList.contains('lock--off')).toBe(false);
         lock.click();
-        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        store.ui.closeAll();
         lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
         const item = store.ui.state.menu!.items[0]!;
-        expect(item.label).toBe('OMEMO keys…');
+        expect(item.label).toBe('Encryption information…');
         item.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: PAVEL } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it('says "Messages in this chat are not encrypted" over the composer only while the chat is not encrypted, with the way to Encryption information', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        await view.updateComplete;
+        // Pavel announces OMEMO devices in the mock: encrypted, no line.
+        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
+        store.api.omemoSetEnabled(ACC, PAVEL, false);
+        await settle();
+        await view.updateComplete;
+        const line = view.shadowRoot!.querySelector<HTMLElement>('.plain-notice')!;
+        expect(line).not.toBeNull();
+        expect(line.textContent).toContain('Messages in this chat are not encrypted');
+        line.querySelector<HTMLButtonElement>('button.link')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.lock')!.classList.contains('lock--off')).toBe(true);
+        store.api.omemoSetEnabled(ACC, PAVEL, true);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
+        await done();
+    });
+
+    it('draws no "not encrypted" line in a room', async () => {
+        const { view, done } = await page(ROOM);
+        await settle();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
         await done();
     });
 

@@ -5,6 +5,7 @@ import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
+import { mockPeerHasOmemo } from './omemo.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -43,14 +44,27 @@ export class MockTransport implements Transport {
 
     /**
      * Whether a chat's messages go out encrypted: what `omemo set_enabled`
-     * last said, else tacky's default -- off for a 1:1 here, and on for a
-     * room since 1.0.0-beta2 (a room tacky finds eligible, members-only and
-     * non-anonymous, which every room of the mock's is taken to be).
+     * last said, else tacky's default -- for a 1:1, on when the peer
+     * announces an OMEMO device (every mock contact but Reed, whose client
+     * has none: `mockPeerHasOmemo`), and on for a room since 1.0.0-beta2 (a
+     * room tacky finds eligible, members-only and non-anonymous, which every
+     * room of the mock's is taken to be).
      */
     #omemoOn(jid: string): boolean {
         const set = this.#omemo.get(jid);
         if (set !== undefined) return set;
-        return this.#chats.some((c) => c.jid === jid && c.groupchat);
+        if (this.#chats.some((c) => c.jid === jid && c.groupchat)) return true;
+        return mockPeerHasOmemo(jid);
+    }
+
+    /** `omemo chat_state`, as tacky answers it. */
+    #omemoState(jid: string): Record<string, JsonValue> {
+        const room = this.#chats.some((c) => c.jid === jid && c.groupchat);
+        const explicit = this.#omemo.has(jid);
+        const enabled = this.#omemoOn(jid);
+        const supports = room || mockPeerHasOmemo(jid) ? 'yes' : 'no';
+        const reason = enabled ? (explicit ? 'explicit' : 'default') : explicit ? 'off_by_user' : 'peer_unsupported';
+        return { jid, enabled, explicit, peer_supports: supports, reason };
     }
     #calls = new Map<string, MockCall>();
     #callSeq = 0;
@@ -742,10 +756,13 @@ export class MockTransport implements Transport {
                 const on = args.value === true || args.value === 1 || args.value === '1';
                 this.#omemo.set(jid, on);
                 this.#emit('omemo', 'Enabled', { acc, jid, value: on });
+                this.#emit('omemo', 'ChatState', { acc, jid, state: this.#omemoState(jid) });
                 return on;
             }
             case 'omemo.is_enabled':
                 return this.#omemoOn(jid);
+            case 'omemo.chat_state':
+                return this.#omemoState(jid);
             case 'omemo.prepare_chat':
                 return null;
 

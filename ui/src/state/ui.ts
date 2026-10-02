@@ -51,6 +51,8 @@ export type DialogSpec =
           text?: string;
           confirm: string;
           danger?: boolean;
+          /** Cancel has the focus, so Enter does not do what cannot be undone. */
+          safeFocus?: boolean;
           resolve: (ok: boolean) => void;
       }
     | {
@@ -131,7 +133,7 @@ export class Ui {
     }
 
     /** Ask a yes/no question; resolves false on cancel or Esc. */
-    confirm(opts: { title: string; text?: string; confirm?: string; danger?: boolean }): Promise<boolean> {
+    confirm(opts: { title: string; text?: string; confirm?: string; danger?: boolean; safeFocus?: boolean }): Promise<boolean> {
         return new Promise((resolve) => {
             this.#cancelDialog();
             this.#patch({
@@ -142,6 +144,7 @@ export class Ui {
                     text: opts.text,
                     confirm: opts.confirm ?? 'OK',
                     danger: opts.danger,
+                    safeFocus: opts.safeFocus,
                     resolve: (ok) => {
                         this.#patch({ dialog: null });
                         resolve(ok);

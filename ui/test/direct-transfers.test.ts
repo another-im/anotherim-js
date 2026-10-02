@@ -553,7 +553,8 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         expect(OkXhr.puts).toEqual(['/mock-upload/hello.txt']);
         await wait(40);
         expect(rows()).toHaveLength(1);
-        expect(rows()[0]?.content?.attachments?.[0]?.url).toMatch(/\/mock-upload\/hello\.txt$/);
+        // An OMEMO chat's share (Pavel announces devices): the url with its key.
+        expect(rows()[0]?.content?.attachments?.[0]?.url).toMatch(/\/mock-upload\/hello\.txt(#[0-9a-f]+)?$/);
     });
 
     it('with nobody to send to, uploads as before, with the page\'s own row while it does', async () => {

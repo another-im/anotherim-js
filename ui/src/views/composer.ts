@@ -33,8 +33,8 @@ export interface ComposerLock {
  * the field and `draft-input` reports every change back -- seeded rather than
  * bound, as `ChatPage.qml` does it, so typing never fights a binding. Over the
  * field sit the reply-or-edit banner and the tray of queued files; beside it,
- * for a 1:1, the OMEMO padlock (tap toggles, right-click or long press asks
- * for its menu).
+ * for a 1:1, the OMEMO padlock (a tap opens the Encryption information
+ * window, where the switch is; right-click or long press asks for its menu).
  *
  * Files arrive three ways, and all three end in the same `attach` event:
  *
@@ -961,7 +961,7 @@ export class AimComposer extends LitElement {
 
     /** Beside the box, because it says how what is typed will go out. */
     #lock(lock: ComposerLock) {
-        const title = lock.on ? t('Encrypted with OMEMO; tap to send in the clear') : t('Not encrypted; tap to encrypt');
+        const title = lock.on ? t('Encrypted with OMEMO; tap for encryption information') : t('Not encrypted; tap for encryption information');
         return html`<button
             class="lock ${lock.on ? '' : 'lock--off'}"
             type="button"
