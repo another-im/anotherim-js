@@ -4,7 +4,8 @@
 # tacky-media's libdatachannel); a recursive clone brings them, and
 # `make tacky-media` (which `make docker-build` runs) fetches the second when
 # a clone was not recursive.
-[submodule "tacky"]
-	path = tacky
-	url = ssh://git@dev.another.im:3022/another-im/libtacky.git
-	branch = develop
+[submodule "libtacky"]
+    path = libtacky
+    url = ../libtacky.git
+    branch = develop
+
