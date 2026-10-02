@@ -341,11 +341,46 @@ export class Attachments {
             await this.#finish(url, plain, mime);
         } catch (err) {
             // Nothing lost: the row falls back to fetching it like any other.
+            // Fetched now, not left `idle`: the row's own `want` came while
+            // this was under way and was told it was in hand, so nobody
+            // else will ask, and an idle own picture is a "Tap to load".
             trace('media', 'adopt: failed', { url: loggable(url), error: err });
             this.#local.delete(url);
             this.#state.delete(url);
-            this.#onChange(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+            this.#start(url, { mime });
         }
+    }
+
+    /**
+     * Our own picture, already drawn by the page while it went up (the
+     * scaled copy the store made of the file, `LocalShot`): the row that
+     * quotes `url` takes that very image, so the bubble neither changes
+     * size nor flickers, and nothing is read or fetched for it. `plain` is
+     * the file itself, for the viewer and "Save…", and `path` where the
+     * backend keeps it once this page has let the file go (`release`).
+     *
+     * False when the url is already in hand or not ours to keep; the
+     * caller then still owns `shot.src`.
+     */
+    settle(url: string, shot: { src: string; width: number; height: number }, own: { plain?: Blob; path?: string } = {}): boolean {
+        if (!fetchable(url)) return false;
+        const seen = this.#state.get(url);
+        if (seen && (seen.state === 'active' || seen.state === 'done')) return false;
+        if (own.plain) this.#local.set(url, own.plain);
+        if (own.path) this.#paths.set(url, own.path);
+        const size = own.plain?.size ?? 0;
+        trace('media', 'settle: our own picture, as drawn while it went up', { url: loggable(url) });
+        this.#set(url, {
+            state: 'done',
+            loaded: size,
+            total: size,
+            src: shot.src,
+            width: shot.width,
+            height: shot.height,
+            poster: '',
+            error: '',
+        });
+        return true;
     }
 
     /**

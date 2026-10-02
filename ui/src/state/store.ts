@@ -23,7 +23,8 @@ import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
-import { shareExtras, uploadAndSend, uploadForRow, type NoteMark, type PendingUpload } from './uploads.js';
+import { shareExtras, uploadAndSend, uploadForRow, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 
@@ -71,6 +72,13 @@ export interface AppState {
      * one cannot be retried, and its row says so instead of offering to.
      */
     goneFiles: Record<string, true>;
+    /**
+     * Our own pictures sent by path (`Transport.hostUploads`), as the page
+     * drew them while they went up, by that path: the backend's row draws
+     * this until its url lands, and then the attachment takes it over
+     * (`Attachments.settle`), so the picture is never fetched or re-read.
+     */
+    localShots: Record<string, LocalShot>;
     /** Every call the backend has told us about, keyed by sid, across accounts. */
     calls: Record<string, Call>;
     /**
@@ -177,6 +185,12 @@ export class Store {
     /** The file behind each upload row, so a failed one can go again. */
     #uploadFiles = new Map<string, File>();
     #uploadSeq = 0;
+    /** Each pending picture's scaled copy, by its row's id, as it is made. */
+    #previews = new Map<string, Promise<LocalShot | null>>();
+    /** A pending row whose preview went on to the backend's row: not revoked when it goes. */
+    #lent = new Set<string>();
+    /** The file behind each picture sent by path, until its url lands and the attachment holds it. */
+    #pathFiles = new Map<string, File>();
     #state: AppState = {
         accounts: [],
         accountsKnown: false,
@@ -191,6 +205,7 @@ export class Store {
         uploads: [],
         direct: {},
         goneFiles: {},
+        localShots: {},
         calls: {},
         callNotices: {},
         mediaEngine: '',
@@ -206,9 +221,14 @@ export class Store {
         this.colors = new Colors(this.api);
         this.settings = new Settings(backend, this.api);
         this.backend = backend;
-        this.#attachments = new Attachments(this.api, (url, t) =>
-            this.#patch({ transfers: { ...this.#state.transfers, [url]: t } }),
-        );
+        this.#attachments = new Attachments(this.api, (url, t) => {
+            this.#patch({ transfers: { ...this.#state.transfers, [url]: t } });
+            // The page's row for an upload whose message has landed goes once
+            // that message can draw the picture itself.
+            if (t.state !== 'active') {
+                for (const u of this.#state.uploads) if (u.landed && u.url === url) this.#dropUpload(u.id);
+            }
+        });
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
@@ -507,9 +527,11 @@ export class Store {
                     return;
                 }
                 const path = await this.backend.files.put(file.name || 'file', new Uint8Array(await file.arrayBuffer()));
+                const shot = (await this.#previews.get(id)) ?? null;
                 if (!this.#state.uploads.some((u) => u.id === id)) return;
                 const note = this.#notes.get(file);
                 this.#uploadFiles.set(path, file);
+                if (shot) this.#lendPreview(id, path, shot, file);
                 this.api.messageSendFile(acc, chat, {
                     url: '',
                     path,
@@ -549,12 +571,18 @@ export class Store {
                     const name = file.name || 'file';
                     const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
                     const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                    // Made by now: it was started with the row.
+                    const shot = (await this.#previews.get(id)) ?? null;
                     if (!still()) {
                         await files.drop?.(path).catch(() => undefined);
                         return;
                     }
                     const note = this.#notes.get(file);
                     this.#patchUpload(id, (u) => ({ ...u, path }));
+                    // The picture the page's row shows goes on to the
+                    // backend's, which names this path, and from there to
+                    // the attachment once the url lands (`#fetchOwnLanded`).
+                    if (shot) this.#lendPreview(id, path, shot, file);
                     this.api.messageSendFile(acc, chat, {
                         url: '',
                         path,
@@ -920,9 +948,8 @@ export class Store {
             name: file.name,
             size: file.size,
             mime: file.type,
-            // An image shows itself while it uploads; the object URL is the
-            // page's own copy and costs no request.
-            preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+            // An image shows itself while it uploads (`#preview`).
+            preview: '',
             url: '',
             path: '',
             loaded: 0,
@@ -930,7 +957,53 @@ export class Store {
             error: '',
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
+        if (file.type.startsWith('image/')) this.#preview(id, file);
         return id;
+    }
+
+    /**
+     * The picture a pending row draws: the page's own copy, so it costs no
+     * request, and scaled exactly as the sent row's will be (`thumbnail`,
+     * which `Attachments` makes of the same bytes), so the bubble is the
+     * size of the picture and keeps that size when the message takes over.
+     * The file as it is where it cannot be scaled.
+     */
+    #preview(id: string, file: File): void {
+        const made = thumbnail(file)
+            .catch(() => null)
+            .then((th): LocalShot => (th ? { src: th.src, width: th.width, height: th.height } : { src: URL.createObjectURL(file), width: 0, height: 0 }));
+        this.#previews.set(id, made);
+        void made.then((shot) => {
+            if (!this.#state.uploads.some((u) => u.id === id)) {
+                if (!this.#lent.has(id)) URL.revokeObjectURL(shot.src);
+                return;
+            }
+            this.#patchUpload(id, (u) => ({ ...u, preview: shot.src, width: shot.width, height: shot.height }));
+        });
+    }
+
+    /**
+     * The pending row's picture, handed on to the backend's row for the
+     * file sent from `path` (`localShots`), with the file itself for when
+     * the url lands. The pending row no longer owns it.
+     */
+    #lendPreview(id: string, path: string, shot: LocalShot, file: File): void {
+        this.#lent.add(id);
+        this.#pathFiles.set(path, file);
+        this.#patch({ localShots: { ...this.#state.localShots, [path]: shot } });
+    }
+
+    /** A picture sent by path whose url has landed: the attachment takes it over. */
+    #settleOwn(url: string, path: string): boolean {
+        const shot = this.#state.localShots[path];
+        if (!shot) return false;
+        const plain = this.#pathFiles.get(path);
+        const { [path]: _gone, ...localShots } = this.#state.localShots;
+        this.#pathFiles.delete(path);
+        this.#patch({ localShots });
+        if (this.#attachments.settle(url, shot, { plain, path })) return true;
+        URL.revokeObjectURL(shot.src);
+        return false;
     }
 
     /** The upload itself, onto a pending row of `#pendingRow`. */
@@ -941,8 +1014,13 @@ export class Store {
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
             signal: abort.signal,
-            // Our own row is drawn from the file we already hold.
-            onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
+            // Our own row is drawn from the file we already hold. The url
+            // goes on the page's row before `send_file` is called, so the
+            // backend's answer is recognised however soon it comes.
+            onUploaded: (url, sent) => {
+                this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
+                detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt');
+            },
             onProgress: ({ loaded, total }) =>
                 this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
         })
@@ -950,9 +1028,10 @@ export class Store {
                 /*
                  * Held, not dropped. `send_file` is a notify, so the real row
                  * comes back a round trip later; dropping here leaves a gap
-                 * with nothing in the chat where the file was. The `<New>`
-                 * quoting this url is what ends it, and the timer is only
-                 * there so a lost event cannot strand the row for ever.
+                 * with nothing in the chat where the file was. The row that
+                 * quotes this url is what ends it (`#uploadLanded`), and the
+                 * timer is only there so a lost event cannot strand the row
+                 * for ever.
                  */
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
                 setTimeout(() => this.#dropUpload(id), 10_000);
@@ -970,14 +1049,34 @@ export class Store {
             .finally(() => this.#uploadAborts.delete(id));
     }
 
-    /** Retire the page's own row for a file, now that the real one is here. */
+    /**
+     * Retire the page's own row for a file, now that the real one is here.
+     *
+     * A file handed to the backend as a path (JINGLE-FT.md §3.2) comes back
+     * as a `<New>` whose attachment names that path, and the backend's row
+     * draws the same picture (`localShots`), so the page's row goes at once.
+     *
+     * A file the page uploaded itself comes back in two steps, as libtacky
+     * stores every share: `<New>` with the row `uploading` and its url still
+     * empty, then at once `<Edited>` with the url on its attachment (taco's
+     * `OnUploaded`). Matching the url on `<New>` alone, as this once did,
+     * never matched, and the page's row stayed "Uploading 100%" beside the
+     * sent message until its timer ran out. The `<Edited>` quoting the url
+     * lands it; it goes once the attachment can draw the picture (adopted,
+     * not `active`), and the chat view hides the backend's twin until then.
+     */
     #uploadLanded(m: Message): void {
-        const urls = new Set(messageAttachments(m).map((a) => a.url));
-        // A file handed to the backend as a path (JINGLE-FT.md §3.2) comes
-        // back as a row whose attachment names that path.
-        const paths = new Set(messageAttachments(m).map((a) => a.path));
+        if (!m.is_outgoing) return;
+        const atts = messageAttachments(m);
+        const urls = new Set(atts.map((a) => a.url).filter(Boolean));
+        const paths = new Set(atts.map((a) => a.path).filter(Boolean));
         for (const u of this.#state.uploads) {
-            if ((u.url && urls.has(u.url)) || (u.path && paths.has(u.path))) this.#dropUpload(u.id);
+            if (u.path && paths.has(u.path)) {
+                this.#dropUpload(u.id);
+            } else if (u.url && urls.has(u.url)) {
+                if (this.#attachments.get(u.url)?.state === 'active') this.#patchUpload(u.id, (x) => ({ ...x, landed: true }));
+                else this.#dropUpload(u.id);
+            }
         }
     }
 
@@ -990,7 +1089,9 @@ export class Store {
         const going = this.#state.uploads.find((u) => u.id === id);
         if (!going) return;
         this.#uploadFiles.delete(id);
-        if (going.preview) URL.revokeObjectURL(going.preview);
+        this.#previews.delete(id);
+        if (going.preview && !this.#lent.has(id)) URL.revokeObjectURL(going.preview);
+        this.#lent.delete(id);
         this.#patch({ uploads: this.#state.uploads.filter((u) => u.id !== id) });
     }
 
@@ -1035,6 +1136,9 @@ export class Store {
             if (!m.is_outgoing) continue;
             for (const a of messageAttachments(m)) {
                 if ((a.type !== 'image' && a.kind !== 'video_note') || !a.url || !a.path || this.#attachments.get(a.url)) continue;
+                // The picture the page drew while it went up, when it did;
+                // else read from the path.
+                if (this.#settleOwn(a.url, a.path)) continue;
                 this.#attachments.want(a.url, { mime: a.mime, path: a.path });
             }
         }
@@ -1044,7 +1148,10 @@ export class Store {
         if (acc === this.#state.activeAccount) return;
         this.#attachments.release();
         this.#direct.clear();
+        for (const shot of Object.values(this.#state.localShots)) URL.revokeObjectURL(shot.src);
+        this.#pathFiles.clear();
         this.#patch({
+            localShots: {},
             activeAccount: acc,
             chats: [],
             roster: [],
@@ -1134,11 +1241,13 @@ export class Store {
         // The window's own rows are `history.ts`'s; this is only the page's
         // upload row giving way to the message that replaces it, which must
         // happen whether or not the window is at the tail to show that row.
-        this.#backend.on('message', 'New', (args) => {
-            if (str(args.jid) !== this.#state.openChat) return;
-            const m = args.message as unknown as Message | undefined;
-            if (m) this.#uploadLanded(m);
-        });
+        for (const name of ['New', 'Edited']) {
+            this.#backend.on('message', name, (args) => {
+                if (str(args.jid) !== this.#state.openChat) return;
+                const m = args.message as unknown as Message | undefined;
+                if (m) this.#uploadLanded(m);
+            });
+        }
 
         // A direct transfer's every step (JINGLE-FT.md §3.9). The page's own
         // HTTP fetches never come through here.

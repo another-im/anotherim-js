@@ -598,19 +598,36 @@ export class MockTransport implements Transport {
                 // The thumbnail comes back on the row exactly as the backend
                 // returns it: `attachment_dict` builds a `data:` URI and a
                 // client renders that, never the `cid:` it arrived as.
-                this.#outgoing(
-                    jid,
-                    share({
-                        url: String(args.url ?? ''),
-                        name: String(args.name ?? 'file'),
-                        size: Number(args.size ?? 0),
-                        mime: String(args.mime ?? ''),
-                        thumb: String(args.thumb ?? ''),
-                        thumb_width: Number(args['thumb-width'] ?? 0),
-                        thumb_height: Number(args['thumb-height'] ?? 0),
-                        ...noteOf(args),
-                    }),
-                );
+                //
+                // In taco's two steps, as `send_file -url` makes them: the
+                // row stored `uploading` with its url still empty and
+                // `<New>`, then at once `OnUploaded` puts the url on it
+                // (`<Edited>`, the whole row) and marks it `pending`.
+                {
+                    const url = String(args.url ?? '');
+                    this.#outgoing(
+                        jid,
+                        share({
+                            url: '',
+                            name: String(args.name ?? 'file'),
+                            size: Number(args.size ?? 0),
+                            mime: String(args.mime ?? ''),
+                            thumb: String(args.thumb ?? ''),
+                            thumb_width: Number(args['thumb-width'] ?? 0),
+                            thumb_height: Number(args['thumb-height'] ?? 0),
+                            ...noteOf(args),
+                        }),
+                        { server_status: 'uploading' },
+                        false,
+                    );
+                    const row = (this.#history[jid] ?? []).at(-1)!;
+                    const att = row.content?.attachments?.[0];
+                    if (att) att.url = url;
+                    row.server_status = 'pending';
+                    this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
+                    this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'pending' });
+                    this.#confirmLater(jid, row);
+                }
                 return null;
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
@@ -957,6 +974,12 @@ export class MockTransport implements Transport {
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
         // A row whose file is still going up is sent on by its upload.
         if (!confirm) return;
+        this.#confirmLater(jid, row);
+    }
+
+    /** A sent row's `<Confirmed>`, then the peer's `delivered`. */
+    #confirmLater(jid: string, row: Message): void {
+        const timestamp = row.timestamp;
         // The real progression, in the real vocabulary: the server confirming
         // it is a `<Confirmed>` carrying an *empty* `server_status` -- there is
         // no value meaning "sent" -- and what happens after that is the peer's

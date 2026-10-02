@@ -5,7 +5,7 @@ import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/m
 import { inlineThumb } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
-import type { PendingUpload } from '../state/uploads.js';
+import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, stamp } from './format.js';
 import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
@@ -469,6 +469,11 @@ export class AimMessageRow extends LitElement {
                 margin-top: 4px;
                 border-radius: var(--radius-control);
                 width: min(320px, 100%);
+                /* The bound in pixels too: a percentage width counts for
+                   nothing when the bubble sizes itself to its content, and a
+                   picture larger than the row's scaled copy (an animation,
+                   the file itself) would widen the bubble to its limit. */
+                max-width: 320px;
                 max-height: 320px;
                 /* contain, not cover: a XEP-0264 thumbnail stands for the
                    whole picture, and cropping it would show a different image
@@ -494,8 +499,75 @@ export class AimMessageRow extends LitElement {
                 padding: 8px;
             }
 
-            .shot--sending {
-                opacity: 0.55;
+            /*
+             * Our own picture on its way up: the same box the sent picture
+             * is drawn in (the frame adds nothing to it), and the progress
+             * over it -- a ring with the cancel in its middle, as the
+             * messengers draw it -- rather than a bar and a footer under it.
+             */
+            .shot-frame {
+                position: relative;
+                width: fit-content;
+                max-width: 100%;
+                margin-top: 4px;
+            }
+            .shot-frame > .shot {
+                margin-top: 0;
+                cursor: default;
+            }
+            .shot-frame .veil {
+                position: absolute;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                border-radius: var(--radius-control);
+                background: rgb(0 0 0 / 22%);
+            }
+            .ring {
+                position: relative;
+                display: grid;
+                place-items: center;
+                width: 44px;
+                height: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+                cursor: pointer;
+            }
+            .ring > svg {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                transform: rotate(-90deg);
+                fill: none;
+                stroke-width: 2.5;
+            }
+            .ring .track {
+                stroke: rgb(255 255 255 / 28%);
+            }
+            .ring .arc {
+                stroke: #fff;
+                stroke-linecap: round;
+                transition: stroke-dasharray 160ms linear;
+            }
+            .ring--failed {
+                background: var(--negative);
+            }
+            .ring-cancel {
+                position: relative;
+                display: grid;
+                place-items: center;
+                width: 100%;
+                height: 100%;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: transparent;
+                color: inherit;
+                cursor: pointer;
             }
 
             progress {
@@ -598,6 +670,14 @@ export class AimMessageRow extends LitElement {
      * bubble so that the message replacing it does not move anything.
      */
     @property({ attribute: false }) upload: PendingUpload | null = null;
+
+    /**
+     * Our own picture as the page drew it while it went up, for a row whose
+     * file was sent by path and whose url has not landed (`localShots`):
+     * drawn in place of the small thumbnail the message carries, so the
+     * picture is the one the page's own row showed, at the same size.
+     */
+    @property({ attribute: false }) local: LocalShot | null = null;
 
     /**
      * This row's direct transfer (JINGLE-FT.md): a file on its way straight
@@ -961,7 +1041,13 @@ export class AimMessageRow extends LitElement {
         // its progress. Failed or not begun, the file as we have it, and
         // the failed line under the bubble says why.
         if (d && d.direction === 'upload' && d.transport === 'http') {
-            if (d.state === 'active') return this.#directCard(a, d);
+            if (d.state === 'active') {
+                // A picture goes up as a picture, with its progress over it.
+                const shot = a.type === 'image' ? this.#ownShot(a) : null;
+                if (!shot) return this.#directCard(a, d);
+                const ts = this.message?.timestamp ?? 0;
+                return this.#sendingShot(shot, a.name || t('Attached image'), d, () => this.#fire('cancel-transfer', { ts }));
+            }
             if (d.state !== 'done') return this.#localFile(a);
         }
         // A direct transfer in progress, or one that ended without a file:
@@ -981,8 +1067,10 @@ export class AimMessageRow extends LitElement {
                 <span class="dim">${endedText(ended)}</span>
             </div>`;
         }
-        // Our own file not uploaded (yet): nothing to fetch, it is here.
-        if (!a.url && a.path && this.message?.is_outgoing) return this.#localFile(a);
+        // Our own file not uploaded (yet): nothing to fetch, it is here. A
+        // url still empty with no path is a share the page uploaded itself,
+        // between the backend storing its row and the url landing on it.
+        if (!a.url && this.message?.is_outgoing) return this.#localFile(a);
         const tr = this.transfers[a.url];
         if (a.type === 'image') return this.#picture(a, tr);
         if (isAudio(a)) {
@@ -1028,6 +1116,16 @@ export class AimMessageRow extends LitElement {
      */
     #localFile(a: Attachment) {
         const thumb = inlineThumb(a.thumb);
+        const shot = a.type === 'image' ? this.#ownShot(a) : null;
+        if (shot) {
+            return html`<img
+                class="shot"
+                src=${shot.src}
+                alt=${a.name || t('Attached image')}
+                style=${aspect(shot.width, shot.height)}
+                decoding="async"
+            />`;
+        }
         if (a.kind === 'video_note') {
             return html`<div class="player player--round">
                 <aim-video-note .poster=${thumb || ''} .duration=${a.duration ?? 0} state="local"></aim-video-note>
@@ -1246,32 +1344,97 @@ export class AimMessageRow extends LitElement {
         </button>`;
     }
 
-    /** A pending upload, in the bubble the real message will take over. */
+    /**
+     * The picture our own row draws before its url is in: the page's own
+     * copy (`local`), else the thumbnail the message carries, else none.
+     */
+    #ownShot(a: Attachment): LocalShot | null {
+        if (this.local?.src) return this.local;
+        const thumb = inlineThumb(a.thumb);
+        return thumb ? { src: thumb, width: a.thumb_width ?? 0, height: a.thumb_height ?? 0 } : null;
+    }
+
+    /**
+     * Our own picture going up, in the box the sent picture will have: the
+     * image itself, a veil, and the progress as a ring over it whose middle
+     * is the cancel -- or, failed, a retry in its place.
+     */
+    #sendingShot(
+        shot: LocalShot,
+        name: string,
+        progress: { loaded: number; total: number },
+        cancel: () => void,
+        retry?: () => void,
+    ) {
+        const done = progress.total ? Math.min(100, Math.round((progress.loaded / progress.total) * 100)) : 0;
+        return html`<div class="shot-frame">
+            <img class="shot shot--sending" src=${shot.src} alt=${name} style=${aspect(shot.width, shot.height)} decoding="async" />
+            <div class="veil">
+                ${retry
+                    ? html`<button class="ring ring--failed" title=${t('Retry')} @click=${retry}>
+                          ${icon('refresh', 22)}<span class="sr-only">${t('Retry')}</span>
+                      </button>`
+                    : html`<span class="ring" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
+                          <svg viewBox="0 0 44 44" aria-hidden="true">
+                              <circle class="track" cx="22" cy="22" r="20"></circle>
+                              <circle class="arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray=${`${done} 100`}></circle>
+                          </svg>
+                          <button class="ring-cancel" title=${t('Cancel')} @click=${cancel}>
+                              ${icon('close', 20)}<span class="sr-only">${t('Cancel')}</span>
+                          </button>
+                      </span>`}
+            </div>
+        </div>`;
+    }
+
+    /**
+     * A pending upload, in the bubble the real message will take over: a
+     * picture in the box the sent one will have (`#sendingShot`), with the
+     * sender's gutter beside it as the sent row has, so nothing moves when
+     * the message replaces it; any other file as its card with a bar.
+     */
     #uploading(u: PendingUpload) {
+        const picture = u.mime.startsWith('image/');
+        const shot = picture && u.preview ? { src: u.preview, width: u.width ?? 0, height: u.height ?? 0 } : null;
+        const retry = () => this.#fire('retry-upload', { id: u.id });
+        const gutter = this.avatarJid
+            ? html`<span class="gutter"
+                  >${this.showAvatar
+                      ? html`<aim-avatar .acc=${this.avatarAcc} .jid=${this.avatarJid} .name=${''}></aim-avatar>`
+                      : nothing}</span
+              >`
+            : nothing;
         return html`<div class="row row--own">
             <div class="bubble">
-                ${u.preview
-                    ? html`<img class="shot shot--sending" src=${u.preview} alt=${u.name} />`
-                    : html`<div class="attachment">
-                          ${icon('attachFile', 18)}
-                          <span class="grow">${u.name}</span>
-                          <span class="dim">${size(u.size)}</span>
-                      </div>`}
+                ${shot
+                    ? this.#sendingShot(shot, u.name, u, () => this.#cancelUpload(u), u.error ? retry : undefined)
+                    : picture
+                      ? nothing
+                      : html`<div class="attachment">
+                            ${icon('attachFile', 18)}
+                            <span class="grow">${u.name}</span>
+                            <span class="dim">${size(u.size)}</span>
+                        </div>`}
                 ${u.error
                     ? html`<div class="body failed">${u.error}</div>`
-                    : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                    : shot || picture
+                      ? nothing
+                      : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
                 <div class="meta">
                     <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error
-                        ? html`<button class="link" @click=${() => this.#fire('retry-upload', { id: u.id })}>
+                        ? html`<button class="link" @click=${retry}>
                               ${t('Retry')}
                           </button>`
                         : nothing}
-                    <button class="link" @click=${() => this.#cancelUpload(u)}>
-                        ${u.error ? t('Dismiss') : t('Cancel')}
-                    </button>
+                    ${u.error || !shot
+                        ? html`<button class="link" @click=${() => this.#cancelUpload(u)}>
+                              ${u.error ? t('Dismiss') : t('Cancel')}
+                          </button>`
+                        : nothing}
                 </div>
             </div>
+            ${gutter}
         </div>`;
     }
 

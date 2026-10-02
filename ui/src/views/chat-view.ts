@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
+import { messageAttachments } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -15,7 +16,7 @@ import pattern from '../styles/wallpaper-pattern.png';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { isSelfChat } from '../state/self-chat.js';
-import type { PendingUpload } from '../state/uploads.js';
+import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import {
     QUICK_REACTIONS,
@@ -531,6 +532,8 @@ export class AimChatView extends LitElement {
     @property({ attribute: false }) uploads: PendingUpload[] = [];
     /** Files of ours whose failed upload cannot be retried (`AppState.goneFiles`). */
     @property({ attribute: false }) goneFiles: Record<string, true> = {};
+    /** Our own pictures sent by path, as drawn while they went up (`AppState.localShots`). */
+    @property({ attribute: false }) localShots: Record<string, LocalShot> = {};
 
     /** Direct transfers (JINGLE-FT.md), keyed by the row's timestamp. */
     @property({ attribute: false }) direct: Record<string, DirectTransfer> = {};
@@ -1071,7 +1074,14 @@ export class AimChatView extends LitElement {
         const th = store ? threads(store) : null;
         const out = [];
         let lastDay = '';
-        const list = this.messages;
+        // The backend's row for a file the page uploaded, while the page's
+        // own row still stands for it (`Store.#uploadLanded`): one bubble
+        // for the one file, not two.
+        const list = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
+        // Who our own rows are from, for the pending rows' gutter: as the
+        // last of them has it, so the gutter is the one the sent row will have.
+        const lastOwn = list.findLast((m) => m.is_outgoing);
+        const ownFrom = lastOwn ? (lastOwn.from_jid ?? '') : this.acc;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -1097,7 +1107,10 @@ export class AimChatView extends LitElement {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The foot of a run of one sender's messages carries the picture.
-            const runEnd = !next || next.content?.type === 'call' || (next.from_jid ?? '') !== from;
+            // A pending upload of ours comes after the last row and continues its run.
+            const runEnd = next
+                ? next.content?.type === 'call' || (next.from_jid ?? '') !== from
+                : !(uploading.length && m.is_outgoing && from === ownFrom);
             out.push(
                 html`<aim-message-row
                     data-ts=${m.timestamp}
@@ -1105,6 +1118,7 @@ export class AimChatView extends LitElement {
                     .transfers=${this.transfers}
                     .direct=${this.direct[String(m.timestamp)] ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
+                    .local=${localShotOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}
@@ -1123,9 +1137,16 @@ export class AimChatView extends LitElement {
         }
         // Last, and always: an upload has no timestamp to sort by yet, and it
         // is by definition the newest thing in the chat.
-        for (const u of uploading) {
-            out.push(html`<aim-message-row .upload=${u}></aim-message-row>`);
-        }
+        uploading.forEach((u, i) => {
+            out.push(
+                html`<aim-message-row
+                    .upload=${u}
+                    .avatarAcc=${this.acc}
+                    .avatarJid=${avatars ? ownFrom : ''}
+                    ?showAvatar=${i === uploading.length - 1}
+                ></aim-message-row>`,
+            );
+        });
         return out;
     }
 
@@ -1625,4 +1646,24 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-chat-view': AimChatView;
     }
+}
+
+/** Our own row's picture as the page drew it, by the path its file was sent from. */
+function localShotOf(shots: Record<string, LocalShot>, m: Message): LocalShot | null {
+    if (!m.is_outgoing) return null;
+    const path = messageAttachments(m)[0]?.path;
+    return (path && shots[path]) || null;
+}
+
+/**
+ * Whether a pending upload of the page's stands for this row: the row the
+ * backend stored for it, quoting its url, or -- the moment between taco
+ * storing the share and the url landing on it -- with no url yet, the same
+ * name and size, and no path (a page upload names none).
+ */
+function standsFor(uploading: PendingUpload[], m: Message): boolean {
+    if (!m.is_outgoing) return false;
+    const a = messageAttachments(m)[0];
+    if (!a) return false;
+    return uploading.some((u) => u.url && (a.url ? a.url === u.url : !a.path && a.name === u.name && Number(a.size) === u.size));
 }

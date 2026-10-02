@@ -35,12 +35,37 @@ export interface PendingUpload {
     name: string;
     size: number;
     mime: string;
-    /** An object URL for an image, so the bubble shows the picture at once. */
+    /**
+     * An object URL for an image, so the bubble shows the picture at once:
+     * the same scaled copy (`thumbnail`) the sent row will draw, so the two
+     * bubbles are one size and the hand-over does not move anything. ''
+     * until it is made, and for anything that is not a picture.
+     */
     preview: string;
+    /** The picture's own size, for the box the preview is drawn in; 0 while unknown. */
+    width?: number;
+    height?: number;
+    /**
+     * The backend's row for it has arrived (its attachment quotes `url`):
+     * the page's row goes as soon as that row can draw the picture too.
+     */
+    landed?: boolean;
     loaded: number;
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */
     error: string;
+}
+
+/**
+ * Our own picture as the page drew it while it was going up: the scaled copy
+ * of `thumbnail` and the original's size. Handed from the page's row to the
+ * backend's (by the path it was sent from) and then to the attachment once
+ * its url lands, so the one picture is drawn throughout and never fetched.
+ */
+export interface LocalShot {
+    src: string;
+    width: number;
+    height: number;
 }
 
 export interface UploadHooks {

@@ -870,6 +870,39 @@ SCREENS.append(('media viewer h264', 1100, 720, [
     ('it plays: the clock moves, nothing went wrong', f"{H264_VIDEO}.currentTime > 0 && !{H264_VIDEO}.error"),
 ]))
 
+# A picture of ours going up (message-row.ts `#uploading`; the user,
+# 2026-10-02: "the canvas is strange" -- a bubble far wider than its
+# picture, the picture dimmed in a grey frame with a bar under it): the
+# page's row and the sent row side by side, each from a 1600x1000 picture at
+# its full size, the worst case (the rows normally hold the 320-pixel scaled
+# copy). The two bubbles and the two pictures are one size, the bubble no
+# wider than its picture, and the progress lies over the picture.
+UPLOAD_ROWS = (
+    "const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
+    "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 1600, 1000); const src = c.toDataURL('image/png'); "
+    "const box = document.createElement('div'); box.id = 'smoke-up'; "
+    "box.style.cssText = 'position: fixed; left: 0; top: 0; width: 900px; z-index: 99; background: var(--surface, #fff)'; "
+    "const up = document.createElement('aim-message-row'); "
+    "up.upload = { id: 'up-1', chat: 'pavel@another.im', name: 'shot.png', size: 4, mime: 'image/png', preview: src, width: 1600, height: 1000, url: '', path: '', loaded: 1, total: 4, error: '' }; "
+    "const url = 'https://example.org/upload/shot.png'; "
+    "const sent = document.createElement('aim-message-row'); "
+    "sent.message = { timestamp: 1, is_outgoing: true, from_jid: '', body: '', server_status: '', content: { type: 'media', caption: '', attachments: [{ type: 'image', url, name: 'shot.png', mime: 'image/png', size: 4, path: '' }] } }; "
+    "sent.transfers = { [url]: { state: 'done', loaded: 4, total: 4, src, width: 1600, height: 1000, error: '' } }; "
+    "box.append(up, sent); document.body.append(box)"
+)
+UP_ROW = "document.querySelectorAll('#smoke-up aim-message-row')[0].shadowRoot"
+SENT_ROW = "document.querySelectorAll('#smoke-up aim-message-row')[1].shadowRoot"
+SCREENS.append(('upload bubble', 1100, 720, [
+    UPLOAD_ROWS,
+    ('the picture going up is no wider than the 320-pixel box', f"(() => {{ const r = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return r.width > 300 && r.width <= 320.5 && Math.abs(r.height - r.width * 1000 / 1600) < 1.5; }})()"),
+    ('its bubble is the picture and the padding, not wider', f"(() => {{ const b = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return b.width - i.width <= 24; }})()"),
+    ('the sent bubble is the same size: nothing moves when it takes over', f"(() => {{ const a = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const b = {SENT_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const j = {SENT_ROW}.querySelector('img.shot').getBoundingClientRect(); return Math.abs(a.width - b.width) < 1 && Math.abs(i.width - j.width) < 1 && Math.abs(i.height - j.height) < 1 && Math.abs(i.left - j.left) < 1; }})()"),
+    ('the progress lies over the picture, the cancel in it', f"(() => {{ const v = {UP_ROW}.querySelector('.veil').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const r = {UP_ROW}.querySelector('.ring').getBoundingClientRect(); return Math.abs(v.width - i.width) < 1 && Math.abs(v.height - i.height) < 1 && r.left >= i.left && r.right <= i.right && r.top >= i.top && r.bottom <= i.bottom; }})()"),
+    ('and nothing but the footer line under it', f"(() => {{ const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const m = {UP_ROW}.querySelector('.meta').getBoundingClientRect(); return !{UP_ROW}.querySelector('.bubble > progress') && m.top - i.bottom < 8; }})()"),
+    ('the picture is not dimmed to grey', f"getComputedStyle({UP_ROW}.querySelector('img.shot')).opacity === '1'"),
+    ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).fill !== 'none'; }})()"),
+]))
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
