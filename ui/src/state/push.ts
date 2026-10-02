@@ -407,6 +407,9 @@ export function androidEnv(shell: AndroidShell): PushEnv {
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
     const { permission, request } = androidNotificationPermission(shell);
+    type Sub = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
+    const inflight = new Map<string, Promise<Sub>>();
+    const waiters = new Set<(s: Status) => void>();
     return {
         supported: () => available,
         permission,
@@ -422,17 +425,27 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             },
         },
         shell: {
-            subscribe: (vapid) =>
-                new Promise((resolve, reject) => {
+            subscribe: (vapid) => {
+                // One registration per key at a time: every account that
+                // connects asks (Push.register on each `connected`), and the
+                // shell answers through the one `__anotherPushEndpoint`, so a
+                // second subscribe used to take the callback from the first,
+                // which then waited out its 30 s, and each one registered with
+                // the distributor again.
+                const running = inflight.get(vapid);
+                if (running) return running;
+                const p = new Promise<Sub>((resolve, reject) => {
                     const done = () => {
                         clearTimeout(timer);
-                        delete androidCallbacks().__anotherPushEndpoint;
+                        waiters.delete(hear);
+                        inflight.delete(vapid);
+                        if (!waiters.size) delete androidCallbacks().__anotherPushEndpoint;
                     };
                     const timer = setTimeout(() => {
                         done();
                         reject(new Error('the UnifiedPush distributor gave no endpoint'));
                     }, 30_000);
-                    androidCallbacks().__anotherPushEndpoint = (s) => {
+                    const hear = (s: Status) => {
                         if (s.error) {
                             done();
                             reject(new Error(s.error));
@@ -442,8 +455,15 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                         done();
                         resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
                     };
-                    shell.pushRegister(vapid);
-                }),
+                    waiters.add(hear);
+                    androidCallbacks().__anotherPushEndpoint = (s) => {
+                        for (const w of [...waiters]) w(s);
+                    };
+                });
+                inflight.set(vapid, p);
+                shell.pushRegister(vapid);
+                return p;
+            },
             map: async (tag, acc) => shell.pushMap(tag, acc),
             unsubscribe: async () => shell.pushUnregister(),
         },

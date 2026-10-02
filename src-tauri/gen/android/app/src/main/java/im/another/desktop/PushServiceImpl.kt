@@ -32,6 +32,7 @@ class PushServiceImpl : PushService() {
       .putString("p256dh", keys.pubKey)
       .putString("auth", keys.auth)
       .apply()
+    forgetDistributors()
     MainActivity.page?.pushEndpoint(status(this))
   }
 
@@ -77,11 +78,15 @@ class PushServiceImpl : PushService() {
 
   override fun onRegistrationFailed(reason: FailedReason, instance: String) {
     Log.w(TAG, "registration failed: $reason")
+    forgetDistributors()
+    registeredHere = null
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", reason.toString()))
   }
 
   override fun onUnregistered(instance: String) {
     prefs(this).edit().clear().apply()
+    forgetDistributors()
+    registeredHere = null
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", ""))
   }
 
@@ -90,12 +95,36 @@ class PushServiceImpl : PushService() {
 
     fun prefs(context: Context) = context.getSharedPreferences("push", Context.MODE_PRIVATE)
 
+    /** The connector's distributors, listed once (PushRegistration says why). */
+    @Volatile
+    private var cache: PushRegistration.Cache? = null
+
+    private fun distributors(context: Context): PushRegistration.Distributors {
+      val c = cache ?: synchronized(this) {
+        cache ?: PushRegistration.Cache {
+          val app = context.applicationContext
+          PushRegistration.Distributors(UnifiedPush.getDistributors(app), UnifiedPush.getSavedDistributor(app))
+        }.also { cache = it }
+      }
+      return c.get()
+    }
+
+    /** Something may have changed the distributors (the activity is back): list them again when next asked. */
+    fun forgetDistributors() {
+      cache?.forget()
+    }
+
+    /** The key this process registered with the distributor, if any. */
+    @Volatile
+    private var registeredHere: String? = null
+
     /** What the page asks about the registration (the bridge's pushStatus). */
     fun status(context: Context): JSONObject {
       val p = prefs(context)
+      val d = distributors(context)
       return JSONObject()
-        .put("available", UnifiedPush.getDistributors(context).isNotEmpty())
-        .put("distributor", UnifiedPush.getSavedDistributor(context) ?: "")
+        .put("available", d.installed.isNotEmpty())
+        .put("distributor", d.saved ?: "")
         .put("endpoint", p.getString("endpoint", "") ?: "")
         .put("p256dh", p.getString("p256dh", "") ?: "")
         .put("auth", p.getString("auth", "") ?: "")
@@ -105,15 +134,27 @@ class PushServiceImpl : PushService() {
     /**
      * Register with a distributor for this VAPID key: the one saved before if
      * it is still installed, else the first installed one (a picker among
-     * several is not offered yet). The endpoint arrives at the service.
+     * several is not offered yet). The endpoint arrives at the service. Not
+     * again for a key this process registered already (PushRegistration.needed):
+     * the caller then answers with the endpoint kept. Off the main thread:
+     * the connector asks the package manager and its database.
      */
     fun register(context: Context, vapid: String): String? {
-      val installed = UnifiedPush.getDistributors(context)
-      if (installed.isEmpty()) return "no UnifiedPush distributor is installed"
-      val saved = UnifiedPush.getSavedDistributor(context)
-      if (saved == null || saved !in installed) UnifiedPush.saveDistributor(context, installed[0])
+      val d = distributors(context)
+      if (d.installed.isEmpty()) return "no UnifiedPush distributor is installed"
+      val endpoint = prefs(context).getString("endpoint", "") ?: ""
+      if (!PushRegistration.needed(registeredHere, vapid, endpoint, d)) return null
+      if (d.saved == null || d.saved !in d.installed) UnifiedPush.saveDistributor(context, d.installed[0])
       UnifiedPush.register(context, vapid = vapid)
+      registeredHere = vapid
+      forgetDistributors()
       return null
+    }
+
+    fun unregister(context: Context) {
+      UnifiedPush.unregister(context)
+      registeredHere = null
+      forgetDistributors()
     }
   }
 }

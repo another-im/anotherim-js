@@ -19,15 +19,16 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
-import org.unifiedpush.android.connector.UnifiedPush
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import androidx.core.content.ContextCompat
@@ -160,6 +161,9 @@ class MainActivity : TauriActivity() {
     // this is also how the exemption dialog's answer reaches it, since the
     // dialog is another activity and the answer is only readable afterwards.
     ConnectedService.onResume(this)
+    // A distributor may have been installed or removed while the app was
+    // away: listed again when the page next asks, which the line below makes it do.
+    PushServiceImpl.forgetDistributors()
     page("window.__anotherBackgroundChanged && window.__anotherBackgroundChanged(" + ConnectedService.status(this) + ")")
   }
 
@@ -271,6 +275,25 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
     webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
+    RendererGuard.wrap(webView, ::rendererGone)
+  }
+
+  /**
+   * The page's renderer is gone (RendererGuard): the dead WebView out of the
+   * window and destroyed, as Chromium asks, and the activity recreated --
+   * wry builds a new WebView and loads the page again, the backend and its
+   * sessions untouched. A renderer that keeps dying is given up on
+   * (RendererGuard.Policy): the activity finishes, the process stays.
+   */
+  private fun rendererGone(view: WebView, crashed: Boolean) {
+    Log.w(TAG, "the page's renderer is gone (" + (if (crashed) "crashed" else "killed, most likely for memory") + "); recreating the window")
+    if (webView === view) webView = null
+    (view.parent as? ViewGroup)?.removeView(view)
+    view.destroy()
+    if (renderers.recover()) recreate() else {
+      Log.w(TAG, "the renderer died ${RendererGuard.Policy.MAX + 1} times in a minute; closing the window, the app stays running")
+      finish()
+    }
   }
 
   /** What the page may ask of the shell; kept through R8 by proguard-rules.pro. */
@@ -314,10 +337,15 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun pushStatus(): String = PushServiceImpl.status(this@MainActivity).toString()
 
-    /** Register with the distributor; the endpoint comes as `__anotherPushEndpoint(status)`, an error the same way. */
+    /**
+     * Register with the distributor; the endpoint comes as
+     * `__anotherPushEndpoint(status)`, an error the same way. On the push
+     * thread, never the main one: the connector asks the package manager
+     * and its database (PushRegistration).
+     */
     @JavascriptInterface
     fun pushRegister(vapid: String) {
-      runOnUiThread {
+      pushWork.execute {
         val err = PushServiceImpl.register(this@MainActivity, vapid)
         if (err != null) {
           pushEndpoint(JSONObject().put("endpoint", "").put("error", err))
@@ -348,7 +376,7 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun pushUnregister() {
-      runOnUiThread { UnifiedPush.unregister(this@MainActivity) }
+      pushWork.execute { PushServiceImpl.unregister(this@MainActivity) }
     }
 
     // -- calls (state/native-calls.ts, docs/android-calls.md) -----------------
@@ -666,6 +694,14 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    const val TAG = "anotherim-shell"
+
+    /** Renderer deaths recovered from, across the activity's recreations. */
+    private val renderers = RendererGuard.Policy()
+
+    /** The UnifiedPush connector's calls from the bridge, in order, off the main thread. */
+    private val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }
+
     /** How long openLog waits for the UI thread to try the start before answering the page. */
     private const val OPEN_LOG_WAIT_MS = 5000L
 

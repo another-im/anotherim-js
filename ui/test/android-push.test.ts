@@ -75,6 +75,32 @@ describe('the Android push environment', () => {
         ]);
     });
 
+    it('registers a key once for every account connecting at the same time, and none waits out the timeout', async () => {
+        // Each account's `connected` registers; the shell answers through one
+        // callback, which a second subscribe used to take from the first.
+        const { shell, calls } = fakeShell();
+        const env = androidEnv(shell);
+        vi.useFakeTimers();
+        const a = env.shell!.subscribe('BVapid');
+        const b = env.shell!.subscribe('BVapid');
+        const other = env.shell!.subscribe('BOther');
+        expect(calls).toEqual([
+            ['pushRegister', 'BVapid'],
+            ['pushRegister', 'BOther'],
+        ]);
+        const full = { endpoint: 'https://push.example/x', p256dh: 'P', auth: 'A', envelope_key: 'E' };
+        androidCallbacks().__anotherPushEndpoint!(full);
+        await expect(a).resolves.toEqual(full);
+        await expect(b).resolves.toEqual(full);
+        await expect(other).resolves.toEqual(full);
+        expect(androidCallbacks().__anotherPushEndpoint).toBeUndefined();
+        // Settled: the next connect asks again (the shell answers it from what it kept).
+        const again = env.shell!.subscribe('BVapid');
+        expect(calls).toHaveLength(3);
+        androidCallbacks().__anotherPushEndpoint!(full);
+        await expect(again).resolves.toEqual(full);
+    });
+
     it('rejects on the connector\'s failure, and after 30 s of silence', async () => {
         const { shell } = fakeShell();
         const env = androidEnv(shell);
