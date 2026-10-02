@@ -45,6 +45,7 @@ const COMMANDS: &[&str] = &[
     "tray_unread",
     "tray_labels",
     "app_quit",
+    "unread_badge",
 ];
 
 fn main() {

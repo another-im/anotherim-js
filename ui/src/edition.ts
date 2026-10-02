@@ -94,6 +94,12 @@ const env = import.meta.env;
 /** The example rig's broker, as `SsoLogin::kDefaultBroker` compiles it in. */
 export const DEFAULT_BROKER = 'https://sso.gosplan.ee';
 
+/**
+ * The product's name, as the window's title and the notices carry it. A
+ * brand, not words: never translated, the same in every build.
+ */
+export const APP_NAME = 'another.im';
+
 /** The server a sign-in or a sign-up names unless another is chosen. */
 export const DEFAULT_SERVER = 'another.im';
 

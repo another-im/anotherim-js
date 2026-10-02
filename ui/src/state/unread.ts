@@ -1,0 +1,254 @@
+import type { Backend } from '../protocol/backend.js';
+import type { TackyApi } from '../protocol/api.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { APP_NAME } from '../edition.js';
+import { isMuted } from './mute.js';
+import { Observable } from './observable.js';
+import type { AppState, Store } from './store.js';
+
+/**
+ * The unread messages across every enabled account, for the window's title
+ * (`(N) another.im`) and the desktop shell's launcher badge.
+ *
+ * **The rule for N**: the sum of the chat rows' `unread` over every enabled
+ * account, leaving out a chat while it is muted (`isMuted`, the expiry
+ * applied) -- mentions in it included, since a muted chat is quiet whatever
+ * it holds: `Notifications` raises no notice for it, mention or not, and the
+ * chat list draws its count grey even over the mention colour
+ * (`.badge--muted` after `.badge--mention`). A disabled account's chats do
+ * not count; neither does a removed one's.
+ *
+ * `store.state.chats` is the active account's list only, so the counts are
+ * kept here, apart: every account's list read once (`chatlist get`), then
+ * followed by `chatlist <Item>` / `<Remove>` / `<Changed>`, which the backend
+ * emits for whichever account they concern. A chat read here or on another
+ * device comes back as an `<Item>` with `unread` 0.
+ */
+export interface UnreadSource {
+    readonly backend: Pick<Backend, 'on'>;
+    readonly api: Pick<TackyApi, 'chatList' | 'accountListEnabled'>;
+    subscribe?(fn: (state: AppState) => void): () => void;
+    readonly state?: Pick<AppState, 'accounts' | 'activeAccount' | 'chats'>;
+}
+
+type Row = Pick<ChatEntry, 'jid' | 'unread' | 'muted' | 'muted_until'>;
+
+export class UnreadTotal extends Observable {
+    #src: UnreadSource;
+    #enabled = new Set<string>();
+    /** acc -> jid -> the row's count and mute. */
+    #rows = new Map<string, Map<string, Row>>();
+    #total = 0;
+    #accounts: readonly string[] | null = null;
+    #chats: readonly ChatEntry[] | null = null;
+    #expiry: ReturnType<typeof setTimeout> | null = null;
+
+    constructor(src: UnreadSource) {
+        super();
+        this.#src = src;
+        const { backend } = src;
+        backend.on('chatlist', 'Item', (a) => {
+            const acc = str(a.acc);
+            const item = a.item as unknown as ChatEntry | undefined;
+            if (!acc || !item || typeof item.jid !== 'string') return;
+            this.#put(acc, item);
+            this.#recount();
+        });
+        backend.on('chatlist', 'Remove', (a) => {
+            if (this.#rows.get(str(a.acc))?.delete(str(a.jid))) this.#recount();
+        });
+        backend.on('chatlist', 'Changed', (a) => {
+            const acc = str(a.acc);
+            if (this.#enabled.has(acc)) void this.#load(acc);
+        });
+        backend.on('account', 'Enabled', (a) => {
+            const acc = str(a.acc);
+            if (!acc) return;
+            this.#enabled.add(acc);
+            void this.#load(acc);
+        });
+        backend.on('account', 'Disabled', (a) => {
+            this.#enabled.delete(str(a.acc));
+            this.#recount();
+        });
+        backend.on('account', 'Removed', (a) => {
+            const acc = str(a.acc);
+            this.#enabled.delete(acc);
+            this.#rows.delete(acc);
+            this.#recount();
+        });
+        // The store's list of accounts changing -- the first answer, a
+        // storage unlocked, an account added or a backup restored -- is when
+        // the enabled set and every list are read again; the active
+        // account's rows as the store has them are taken in as they change.
+        const seen = (state: Pick<AppState, 'accounts' | 'activeAccount' | 'chats'>) => {
+            if (state.accounts !== this.#accounts) {
+                this.#accounts = state.accounts;
+                // None yet (before the first answer, or a store still
+                // locked) is nothing to ask about.
+                if (state.accounts.length) this.refresh();
+            }
+            const acc = state.activeAccount;
+            if (state.chats === this.#chats) return;
+            this.#chats = state.chats;
+            if (acc && state.chats.length) {
+                for (const c of state.chats) this.#put(acc, c);
+                this.#recount();
+            }
+        };
+        if (src.subscribe) src.subscribe(seen);
+        if (src.state) seen(src.state);
+        else this.refresh();
+    }
+
+    /** N: the unread messages the title and the badge show. */
+    get total(): number {
+        return this.#total;
+    }
+
+    /** Ask which accounts are enabled, and read each one's list. */
+    refresh(): void {
+        this.#src.api.accountListEnabled().then(
+            (jids) => {
+                this.#enabled = new Set(jids);
+                for (const acc of [...this.#rows.keys()]) if (!this.#enabled.has(acc)) this.#rows.delete(acc);
+                this.#recount();
+                for (const acc of jids) void this.#load(acc);
+            },
+            () => undefined,
+        );
+    }
+
+    async #load(acc: string): Promise<void> {
+        let chats: ChatEntry[];
+        try {
+            chats = await this.#src.api.chatList(acc);
+        } catch {
+            return;
+        }
+        const rows = new Map<string, Row>();
+        for (const c of chats ?? []) if (c && typeof c.jid === 'string') rows.set(c.jid, row(c));
+        this.#rows.set(acc, rows);
+        this.#recount();
+    }
+
+    #put(acc: string, c: ChatEntry): void {
+        let rows = this.#rows.get(acc);
+        if (!rows) this.#rows.set(acc, (rows = new Map()));
+        rows.set(c.jid, row(c));
+    }
+
+    #recount(): void {
+        const now = Date.now();
+        let total = 0;
+        let nextExpiry = Infinity;
+        for (const [acc, rows] of this.#rows) {
+            if (!this.#enabled.has(acc)) continue;
+            for (const c of rows.values()) {
+                const unread = Number(c.unread) || 0;
+                if (unread <= 0) continue;
+                if (isMuted(c, now)) {
+                    // A timed mute running out puts its count back.
+                    const at = c.muted_until && c.muted_until !== 'never' ? Date.parse(c.muted_until) : NaN;
+                    if (!Number.isNaN(at)) nextExpiry = Math.min(nextExpiry, at);
+                    continue;
+                }
+                total += unread;
+            }
+        }
+        if (this.#expiry) clearTimeout(this.#expiry);
+        this.#expiry = null;
+        if (nextExpiry !== Infinity) {
+            // setTimeout's own ceiling is ~24.8 days; a later mute is looked at again then.
+            const wait = Math.min(Math.max(0, nextExpiry - now) + 50, 0x7fffffff);
+            this.#expiry = setTimeout(() => this.#recount(), wait);
+        }
+        if (total === this.#total) return;
+        this.#total = total;
+        this.changed();
+    }
+}
+
+function row(c: ChatEntry): Row {
+    return { jid: c.jid, unread: c.unread, muted: c.muted, muted_until: c.muted_until };
+}
+
+function str(v: unknown): string {
+    return typeof v === 'string' ? v : '';
+}
+
+/** The one count per store. */
+export function unreadTotal(store: Store): UnreadTotal {
+    return store.feature('unread', (s) => new UnreadTotal(s));
+}
+
+/** The window's title for N unread: `(N) another.im`, or the name alone at 0. */
+export function titleFor(unread: number): string {
+    return unread > 0 ? `(${unread}) ${APP_NAME}` : APP_NAME;
+}
+
+/**
+ * Where the count is shown. `document.title` everywhere -- a browser tab's
+ * title, and the page's own in a shell. The Tauri desktop shell does not
+ * carry `document.title` to its window on Linux or Windows, so there the
+ * window is told too (`setTitle`), and the shell puts N on the app's
+ * launcher entry (`unread_badge`, src-tauri/src/badge.rs: the Unity
+ * LauncherEntry signal on Linux, the Dock's label on macOS). The Android
+ * app has neither a title bar nor a window title to set: nothing past the
+ * document there.
+ */
+export interface TitleSink {
+    document(title: string): void;
+    window?(title: string): Promise<unknown>;
+    badge?(count: number): Promise<unknown>;
+}
+
+export function defaultTitleSink(g: typeof globalThis = globalThis): TitleSink {
+    const sink: TitleSink = {
+        document: (title) => {
+            if (typeof document !== 'undefined') document.title = title;
+        },
+    };
+    // The Android app is a Tauri app too, and has the `AndroidShell` object.
+    if (!('__TAURI_INTERNALS__' in g) || 'AndroidShell' in g) return sink;
+    sink.window = async (title) => {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().setTitle(title);
+    };
+    sink.badge = async (count) => {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('unread_badge', { count });
+    };
+    return sink;
+}
+
+/** How long the title waits for the counts to settle (a catch-up moves many rows at once). */
+export const TITLE_DEBOUNCE_MS = 250;
+
+/**
+ * Keep the title (and on the desktop the window's title and the launcher
+ * badge) at the unread count, set at most once per `TITLE_DEBOUNCE_MS` and
+ * only when it changed. Returns the way to stop.
+ */
+export function installWindowTitle(total: UnreadTotal, sink: TitleSink = defaultTitleSink()): () => void {
+    let shown: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const apply = () => {
+        timer = null;
+        const n = total.total;
+        if (n === shown) return;
+        shown = n;
+        const title = titleFor(n);
+        sink.document(title);
+        sink.window?.(title).catch((err: unknown) => console.warn('anotherim: window title', err));
+        sink.badge?.(n).catch((err: unknown) => console.warn('anotherim: unread badge', err));
+    };
+    const off = total.subscribe(() => {
+        if (timer === null) timer = setTimeout(apply, TITLE_DEBOUNCE_MS);
+    });
+    apply();
+    return () => {
+        off();
+        if (timer !== null) clearTimeout(timer);
+    };
+}

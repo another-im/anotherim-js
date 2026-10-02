@@ -158,6 +158,49 @@ the pushes:
   desktop without one on the bus. A picker among several distributors is
   not offered yet; the first installed one is taken.
 
+## The unread count
+
+`ui/src/state/unread.ts` keeps N, the unread messages of every enabled
+account: the sum of the chat rows' `unread`, a chat left out while it is
+muted, mentions in it included (a muted chat raises no notice, mention or
+not, and the chat list greys its count). It is read from every account's
+`chatlist get` and followed through `chatlist <Item>`, `<Remove>` and
+`<Changed>`, so a chat read here or on another device takes its count off.
+
+- **The title**, everywhere: `(N) another.im`, or `another.im` at 0
+  (`APP_NAME` in `ui/src/edition.ts`; a brand, never translated), set at
+  most every 250 ms. The desktop shell does not carry `document.title` to
+  its window on Linux or Windows, so the page also calls the window's
+  `setTitle` (`core:window:allow-set-title` in
+  `src-tauri/capabilities/default.json`). The Android app has no title bar
+  and sets nothing past the document.
+- **The launcher badge**, desktop shell only (`unread_badge`,
+  `src-tauri/src/badge.rs`). On Linux the shell broadcasts
+  `com.canonical.Unity.LauncherEntry.Update` (`count`, `count-visible`,
+  hidden at 0) on the session bus, as Telegram does; Ubuntu Dock, Dash to
+  Dock, Dash to Panel, Plank and KDE's task manager show it. Plain GNOME
+  Shell's dash shows nothing: it needs one of those extensions. Tauri's own
+  `setBadgeCount` is not used: it goes through libunity, which the docks and
+  the Flatpak runtime do not have, and only names `<productName>.desktop`.
+  A dock lights the launcher whose desktop file ID the signal names
+  (`src-tauri/src/launcher.rs`):
+  - Flatpak: `im.another.desktop.desktop` (`$FLATPAK_ID`). A broadcast
+    signal needs no `--talk-name`: the proxy filters calls and the
+    broadcasts an app receives, not the ones it sends.
+  - .deb: `another.im.desktop` (tauri-bundler's `<productName>.desktop`).
+  - AppImage: `im.another.desktop.desktop` as it ships, plus whatever an
+    integrator installed for this file (AppImageLauncher and appimaged:
+    `appimagekit_<md5>-…desktop`; Gear Lever: `gearlever_…desktop`), found
+    once per run in the XDG `applications/` directories by an `Exec=` that
+    names `$APPIMAGE`. An AppImage run from a download with no desktop file
+    anywhere has no launcher of its own to badge; one integrated by a tool
+    that writes something other than its path in `Exec=` is missed.
+
+  Outside a Flatpak every candidate is sent; a dock ignores the IDs it has
+  no launcher for. macOS puts N on the Dock icon (Tauri's badge label).
+  Windows shows no count (the taskbar has only an overlay icon); Android's
+  launcher counts the app's notices by itself.
+
 ## The installable app
 
 `ui/public/manifest.webmanifest` and the icons (`tools/icons.sh`, from

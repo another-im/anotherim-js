@@ -1,7 +1,7 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "What the main window is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults. The XML console windows have their own, smaller capability (xml-console.json).",
+    "description": "What the main window is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults, and setting the window's title (core:window:allow-set-title, for the unread count; the launcher badge is the app's own unread_badge). The XML console windows have their own, smaller capability (xml-console.json).",
     "windows": [
         "main"
     ],
@@ -10,6 +10,7 @@
         "core:window:default",
         "core:app:default",
         "core:webview:default",
+        "core:window:allow-set-title",
         "allow-tacky-send",
         "allow-tacky-ready",
         "allow-file-put",
@@ -40,6 +41,7 @@
         "allow-tray-set",
         "allow-tray-unread",
         "allow-tray-labels",
-        "allow-app-quit"
+        "allow-app-quit",
+        "allow-unread-badge"
     ]
 }

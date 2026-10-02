@@ -19,6 +19,7 @@ import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
+import { installWindowTitle, unreadTotal } from './state/unread.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -143,6 +144,9 @@ export async function main(): Promise<void> {
     document.body.replaceChildren(shell);
 
     await backend.start();
+    // `(N) another.im`: the tab's title, the desktop window's, and the
+    // shell's launcher badge (state/unread.ts).
+    installWindowTitle(unreadTotal(store));
 
     /*
      * Verbose output, because "it is doing nothing" and "it is doing something

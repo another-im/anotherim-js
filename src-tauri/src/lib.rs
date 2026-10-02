@@ -52,6 +52,12 @@ mod console_window;
 // Which window a console event goes to, and the console windows' labels and
 // pages: plain `std`, tested under `make test-shell`.
 pub mod console_windows;
+// The unread count on the launcher (`unread_badge`), and the plain-std half
+// that says which desktop IDs it goes to (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod badge;
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod launcher;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The Android app's native call surface: Kotlin's Answer, Decline and Hang up
