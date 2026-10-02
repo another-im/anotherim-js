@@ -37,6 +37,25 @@
   </developer>
 
   <releases>
+    <release version="0.3.0" date="2026-10-02">
+      <description>
+        <p>
+          Voice and video messages: the record button stands in for Send
+          while the message field is empty, a tap switches between voice
+          and a round video message, and holding records. Connection info
+          and an XML console in the account menu. An Encryption
+          information window for each chat, with their devices and yours,
+          fingerprints, trust and when each was last seen; OMEMO is off by
+          default for contacts without OMEMO. Muted chats no longer send
+          push notifications (with mod_another_fpush 0.6.0 on the server).
+          Pictures open with one tap, Saved messages stays on top of the
+          chat list, and every dialog can be closed without doing
+          anything. Voice and video playback fixed on Linux. The bundled
+          PT Sans faces are gone again: the app draws in the system's
+          font. OTR secret chats are removed.
+        </p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-10-01">
       <description>
         <p>

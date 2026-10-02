@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.2.2, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.3.0, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -75,7 +75,7 @@ README, *Supported features*).
 
 | Feature | Description | Status |
 |---|---|---|
-| Sign in | **XMPP accounts.** Username and password on another.im or any other server, several accounts side by side, each enabled, disabled or removed from its menu; the connection's state and errors on the account. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
+| Sign in | **XMPP accounts.** Username and password on another.im or any other server, several accounts side by side, each enabled or removed from its menu and disabled on its page; the connection's state and errors on the account. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
 | WebSocket discovery | **The browser's way in.** The endpoint is read from the domain's host-meta by libtacky (XEP-0156) or typed under Advanced; the browser path is untested and falls back to `wss://<domain>/xmpp-websocket`. | 🟡 WIP |
 | Sign up | **In-band registration.** The server's form, CAPTCHA images and proof-of-work; a server certificate that does not verify is asked about first (in the apps). | 🔵 MOSTLY |
 | SSO sign-in | **Organisation sign-in.** Through the build's broker or another one, PKCE, then the profile set-up sheet; a build can offer it alone (`AUTH_SOURCES=sso`). | 🔵 MOSTLY |
@@ -85,36 +85,37 @@ README, *Supported features*).
 | Message styling | **XEP-0393.** Bold, italic, strike, code and quotes drawn from libtacky's tree, behind a switch. The WebKitGTK smoke does not find the styled spans in the desktop engine. | 🟡 WIP |
 | Search | **In the chat and across the account.** The local store, the server's archive (MAM full text, where offered) or both; hits highlighted and stepped through. | 🔵 MOSTLY |
 | Threads | **XEP-0201.** "Reply in thread", the thread pane, the chat's thread list. Files go to the timeline's composer, not the pane's. | 🔵 MOSTLY |
-| Saved messages | **The chat with yourself**, first in the chat picker. | 🔵 MOSTLY |
+| Saved messages | **The chat with yourself**, always the first row of the chat list, above pinned chats and whatever the sort, and first in the chat picker. | 🔵 MOSTLY |
 | Contacts | **The roster.** Contact requests, add, rename and remove, contact details, presence and status messages, blocking, an optional "contacts first" gate before a stranger can write. | 🔵 MOSTLY |
 | Invitations | **XEP-0379.** An invitation link and its QR code; opening one asks, then adds the contact. | 🔵 MOSTLY |
 | Find people | **Directory search and server commands.** The server's user directory (XEP-0055) and ad-hoc commands (XEP-0050) with data forms. | 🔵 MOSTLY |
 | Gateways | **Transports.** The transports browser, and phone numbers and other foreign addresses resolved to a gateway. Registering with a gateway is only through its ad-hoc commands (libtacky's XEP-0100 row). | 🟡 WIP |
 | Rooms | **Group chats (MUC).** Join with room discovery, bookmarks with autojoin, occupants with roles and presence, subject, invitations, kick, ban, roles and memberships, voice requests, destroy, room avatars. | 🔵 MOSTLY |
-| OMEMO | **End-to-end encryption, OMEMO 0.3.** The composer's padlock per 1:1 chat, the device trust list with fingerprints, blind trust, key verification by QR. Rooms have no padlock of their own; OMEMO 2 is switched off in libtacky in this release. | 🟡 WIP |
+| OMEMO | **End-to-end encryption, OMEMO 0.3.** Per 1:1 chat, on by default and off by default for a contact that announces no OMEMO device (a transport, say). The padlock and Contact info's single row open the Encryption information window: why the chat is or is not encrypted, their devices and ours with fingerprints, trust and when each was last seen, key verification by QR, removing one of our own devices, Disable behind a confirm and Enable without; a line over the composer says when a chat is not encrypted. Blind trust. Rooms keep their own page; OMEMO 2 is switched off in libtacky in this release. | 🟡 WIP |
 | Files | **Attachments.** A tray per chat (pick, paste, drop), HTTP upload (XEP-0363), OMEMO-encrypted files (`aesgcm://`), thumbnails before the download, automatic download by policy, retry of a failed transfer. | 🔵 MOSTLY |
 | Keep attachments decrypted | **A setting, off by default.** Off, an encrypted file is kept as ciphertext and decrypted in memory when shown; on, it is decrypted once when it lands and the plaintext is kept, and turning it either way decrypts or reseals what is already stored. | 🔵 MOSTLY |
 | Direct file transfer | **Jingle (XEP-0234).** Device to device over a data channel or in-band, encrypted with JET where the peer offers it; accept, decline, cancel. In the desktop and Android apps only: the browser's backend has no transfer engine. | 🔵 MOSTLY |
-| Voice notes | **Record and play.** Hold to record, a level ring while recording, played in the bubble. | 🔵 MOSTLY |
-| Media viewer | **Pictures, video, sound.** A full-window viewer (zoom and pan, the engine's player, full screen) and the chat's media browser by month; H.264, HEVC and AAC in the AppImage. Save, Share and Open on Android have not been tried on a phone. | 🟡 WIP |
+| Voice and video messages | **Record and play.** The composer's record button stands in for Send while the field is empty; a tap switches between voice and a round video message, hold records, release sends, slide up locks, slide away cancels. Voice is played in the bubble, a round video loops muted while in view and plays with sound on a tap; recorded in the format other clients play best. Recording and playback on the Linux desktop fixed for WebKitGTK; video messages not yet tried on a phone. | 🟡 WIP |
+| Media viewer | **Pictures, video, sound.** A picture opens with one tap, our own sent one included; a full-window viewer (zoom and pan, the engine's player, full screen) and the chat's media browser by month; H.264, HEVC and AAC in the AppImage. Save, Share and Open on Android have not been tried on a phone. | 🟡 WIP |
 | Calls in a browser | **Audio and video, 1:1.** The page's own WebRTC under libtacky's Jingle signalling, the DTLS fingerprint sealed with OMEMO and its verdict shown, device pickers, the call minimised to a strip, call history. | 🔵 MOSTLY |
 | Calls in the apps | **Audio only.** The desktop and Android apps use libtacky's native media engine and place audio calls; Android rings over the lock screen with a call notification, not yet tried on a phone. No video here, no group calls anywhere. | 🟡 WIP |
 | Notifications | **While the app runs.** One notice per chat, withdrawn when read anywhere, a click opens the chat: the service worker in a browser, D-Bus on Linux, Android's own; per-chat mute and notification settings. | 🔵 MOSTLY |
-| Push | **While the app is closed.** Web Push in a browser and an installed PWA, UnifiedPush on Linux and Android; a push names who wrote and how many, never what. Needs another-push-server on the account's server and, outside a browser, a UnifiedPush distributor. | 🟡 WIP |
+| Push | **While the app is closed.** Web Push in a browser and an installed PWA, UnifiedPush on Linux and Android; a push names who wrote and how many, never what. A muted chat no longer pushes with mod_another_fpush 0.6.0 on the server, and the Android and Linux apps drop a muted chat's push themselves too. Needs another-push-server on the account's server and, outside a browser, a UnifiedPush distributor. | 🟡 WIP |
 | Delivery check | **Will messages arrive while closed?** On the first run and in Preferences: push, a background mode (Android's foreground service, the desktop's hide-on-close and autostart) or only while open, with the fix for the platform. | 🔵 MOSTLY |
 | App lock | **A PIN over the app.** Set, change and remove in Preferences, a back-off after wrong PINs, relock after time away. No biometrics. | 🔵 MOSTLY |
 | Encrypted store | **The local store's passphrase.** Encrypt, decrypt and unlock at start, in the desktop and Android apps; the browser's store has no codec. | 🔵 MOSTLY |
 | Certificates | **A certificate that does not verify.** Trust it, ignore failures for 7 days, or give up; a changed pinned certificate announced. In the apps only: in a browser the browser decides. | 🔵 MOSTLY |
 | Backup | **Export and import** of the whole installation (XEP-0227), plain or sealed with a passphrase. | 🔵 MOSTLY |
 | Appearance | **Palettes and layout.** Ten palettes (five light, five dark) or the system's choice, interface scale, chat wallpaper, a resizable list; the system's own face, with Fira Sans Condensed bundled for the account name in the list header. | 🔵 MOSTLY |
-| Translations | **Seven languages.** English, Estonian, Finnish, Latvian, Lithuanian, Russian and Ukrainian; all 1,117 strings translated in each (`make i18n-check`). | 🔵 MOSTLY |
+| Translations | **Seven languages.** English, Estonian, Finnish, Latvian, Lithuanian, Russian and Ukrainian; all 1,149 strings translated in each (`make i18n-check`). | 🔵 MOSTLY |
 | Links | **`xmpp:` URIs.** Opening a room or an invitation asks first; one opened before any account exists waits for the first sign-in. | 🔵 MOSTLY |
 | Diagnostics | **Logs.** The log level, a log file in the apps, the log view. | 🔵 MOSTLY |
+| Connection info and XML console | **From the account menu.** Connection info: the transport, endpoint and how it was found, TLS, SASL, SASL2, FAST, Bind 2, stream management and CSI, the server's software and identities, libtacky's checklist of XEPs and RFCs the server supports, HTTP upload and its limit, push, the contact addresses, our caps and the server's features, all copyable. XML console: the account's traffic one tag a line, filter, direction, pause, with bytes and stanzas counted each way. | 🟡 WIP |
 | WebXDC, channels, group calls, stickers | On the `experimental` branch, or (stickers) not started; not in this release. | 🔴 TODO |
 
 ## Status and tests
 
-Alpha (0.2.2): breaking changes may still be made. Every feature above has
+Alpha (0.3.0): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -125,13 +126,13 @@ Architecture). Coverage: not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 95 | 1,169 | 2026-10-02, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 98 | 1,228 | 2026-10-02, all passed |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-02, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 9 | 46 | 2026-10-02, all passed |
+| Tauri shell, plain-std modules | `make test-shell` | 10 | 48 | 2026-10-02, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 14 | 60 | not run for this count |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 7 | 56 | 2026-10-02, all passed |
 | wasm worker, under node | `make test-worker` | 5 | 5 suites | not run for this count |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 828 checks | 2026-10-02: 813 passed, 15 failed (the same 15 as before this count: the unseen badge, styled spans, gateway icons, transports cards, a swatch, the organisation button) |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 827 checks | 2026-10-02: 812 passed, 15 failed (the same 15 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it
