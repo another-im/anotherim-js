@@ -1,5 +1,9 @@
 # anotherim-web
 
+![A chat in the desktop app](docs/screenshots/chat.png)
+
+![A call in the desktop app](docs/screenshots/call.png)
+
 Another IM: an XMPP messenger with one UI, written in TypeScript and
 [lit](https://lit.dev), and three ways to run it. Each of them is a *host*
 of libtacky's JSON wire API, and none of them speaks XMPP itself: the
