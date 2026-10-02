@@ -908,7 +908,9 @@ SCREENS.append(('media viewer h264', 1100, 720, [
 # page's row and the sent row side by side, each from a 1600x1000 picture at
 # its full size, the worst case (the rows normally hold the 320-pixel scaled
 # copy). The two bubbles and the two pictures are one size, the bubble no
-# wider than its picture, and the progress lies over the picture.
+# wider than its picture, and the progress lies over the picture. Sizes are
+# read in CSS pixels (window pixels over the zoom an earlier scale screen
+# may have stored), as the call strip's are.
 UPLOAD_ROWS = (
     "const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
     "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 1600, 1000); const src = c.toDataURL('image/png'); "
@@ -926,8 +928,8 @@ UP_ROW = "document.querySelectorAll('#smoke-up aim-message-row')[0].shadowRoot"
 SENT_ROW = "document.querySelectorAll('#smoke-up aim-message-row')[1].shadowRoot"
 SCREENS.append(('upload bubble', 1100, 720, [
     UPLOAD_ROWS,
-    ('the picture going up is no wider than the 320-pixel box', f"(() => {{ const r = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return r.width > 300 && r.width <= 320.5 && Math.abs(r.height - r.width * 1000 / 1600) < 1.5; }})()"),
-    ('its bubble is the picture and the padding, not wider', f"(() => {{ const b = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return b.width - i.width <= 24; }})()"),
+    ('the picture going up is no wider than the 320-pixel box', f"(() => {{ const z = (parseFloat(getComputedStyle(document.documentElement).zoom) || 1); const r = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const w = r.width / z; return w > 300 && w <= 320.5 && Math.abs(r.height - r.width * 1000 / 1600) < 1.5 * z; }})()"),
+    ('its bubble is the picture and the padding, not wider', f"(() => {{ const b = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); return (b.width - i.width) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1) <= 24; }})()"),
     ('the sent bubble is the same size: nothing moves when it takes over', f"(() => {{ const a = {UP_ROW}.querySelector('.bubble').getBoundingClientRect(); const b = {SENT_ROW}.querySelector('.bubble').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const j = {SENT_ROW}.querySelector('img.shot').getBoundingClientRect(); return Math.abs(a.width - b.width) < 1 && Math.abs(i.width - j.width) < 1 && Math.abs(i.height - j.height) < 1 && Math.abs(i.left - j.left) < 1; }})()"),
     ('the progress lies over the picture, the cancel in it', f"(() => {{ const v = {UP_ROW}.querySelector('.veil').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const r = {UP_ROW}.querySelector('.ring').getBoundingClientRect(); return Math.abs(v.width - i.width) < 1 && Math.abs(v.height - i.height) < 1 && r.left >= i.left && r.right <= i.right && r.top >= i.top && r.bottom <= i.bottom; }})()"),
     ('and nothing but the footer line under it', f"(() => {{ const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const m = {UP_ROW}.querySelector('.meta').getBoundingClientRect(); return !{UP_ROW}.querySelector('.bubble > progress') && m.top - i.bottom < 8; }})()"),

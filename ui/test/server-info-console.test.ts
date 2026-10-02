@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -54,6 +54,10 @@ describe('the connection info page', () => {
     });
 
     it('draws the connection, the XEP checklist, upload, push, the contact addresses and our caps', async () => {
+        // The page and this test each build the mock's info; one clock for
+        // both, or a second ticking between them changes "connected since".
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 2, 1, 0, 0));
+        onTestFinished(() => now.mockRestore());
         const { backend, store, overlays } = await overMock();
         store.ui.open('server-info', { acc: ACCOUNT });
         await wait(30);
