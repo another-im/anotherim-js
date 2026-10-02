@@ -383,6 +383,43 @@ describe('the Android environment', () => {
         env.android!.setService(true);
     });
 
+    it('asks the bridge once, not on every store change, and again when the activity resumes', async () => {
+        // pushStatus lists the UnifiedPush distributors, which the connector
+        // logs each time: the controller assesses on every backend event, so
+        // asking each time filled logcat with "Found distributor" lines.
+        let pushReads = 0;
+        let statusReads = 0;
+        let push = { available: false };
+        const sh = shell({
+            pushStatus: () => (pushReads++, JSON.stringify(push)),
+            backgroundStatus: () => (statusReads++, JSON.stringify({ exempt: false, service: false })),
+        });
+        const env = androidDeliveryEnv(sh, memorySeen(true));
+        const { transport, store } = await storeWith();
+        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), env);
+        const [p0, s0] = [pushReads, statusReads];
+        for (let i = 0; i < 50; i++) transport.event('conn', 'State', { acc: ACC, state: i % 2 ? 'connecting' : 'waiting' });
+        await flush();
+        expect([pushReads, statusReads]).toEqual([p0, s0]);
+        expect(d.assessment.pushProblem).toBe('no-distributor');
+
+        // The page's own switch: the status follows without asking.
+        d.stopBackground();
+        env.android!.setService(true);
+        expect(env.android!.status()).toEqual({ exempt: false, service: true });
+        expect(statusReads).toBe(s0);
+
+        // Back from the system's settings, a distributor installed and the
+        // exemption granted: the resume's callback carries the status, and
+        // the distributors are listed once more.
+        push = { available: true };
+        androidCallbacks().__anotherBackgroundChanged!({ exempt: true, service: true });
+        expect(env.pushSupported()).toBe(true);
+        expect(env.android!.status()).toEqual({ exempt: true, service: true });
+        expect([pushReads, statusReads]).toEqual([p0 + 1, s0]);
+        expect(d.assessment.pushProblem).toBe('off');
+    });
+
     it('keeps the seen flag in storage, and in memory where storage refuses', () => {
         const kept = new Map<string, string>();
         const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };

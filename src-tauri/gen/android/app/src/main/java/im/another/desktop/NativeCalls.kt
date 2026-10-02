@@ -8,7 +8,8 @@ import android.util.Log
  * The Rust side of the native call surface (src-tauri/src/native_calls.rs):
  * the backend's call events arrive at [onCallEvent], and [request] sends the
  * backend a frame of the shell's own -- `calls accept`, `reject`, `hangup`,
- * `conn network_changed` -- past the page, which may be asleep.
+ * `conn network_changed`, and NetworkWatch's `conn set_online` -- past the
+ * page, which may be asleep.
  *
  * [attach] is called once the activity has loaded the library, so Rust holds
  * the VM, this class and onCallEvent's method id; before that the events go

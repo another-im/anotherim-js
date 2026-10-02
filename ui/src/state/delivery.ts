@@ -420,9 +420,19 @@ export function browserDeliveryEnv(push: () => PushLike, seen = seenFlag()): Del
  * The Android app: the shell's bridge (`android-shell.ts`). A shell older
  * than the page has no `backgroundStatus`, and then there is no background
  * path to offer -- only the distributor.
+ *
+ * What the shell says is read once and then kept: the controller assesses
+ * on every change of the store, which is every event the backend sends,
+ * and `pushStatus` asks the UnifiedPush connector, which lists the
+ * distributors and logs "Found distributor with package name ..." each
+ * time -- dozens of lines a second in logcat, in the background too, while
+ * a session was reconnecting. Both answers change only through the system's
+ * settings, another activity, so they are read again when the activity
+ * resumes (`__anotherBackgroundChanged`, which carries the status itself),
+ * and the service flag follows the page's own setService at once.
  */
 export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): DeliveryEnv {
-    const status = (): AndroidBackground | null => {
+    const readStatus = (): AndroidBackground | null => {
         if (typeof shell.backgroundStatus !== 'function') return null;
         try {
             const s = JSON.parse(shell.backgroundStatus()) as Partial<AndroidBackground>;
@@ -431,20 +441,29 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
             return null;
         }
     };
+    let background = readStatus();
+    let pushAvailable = androidPushAvailable(shell);
     const permission = androidNotificationPermission(shell);
     return {
         platform: 'android',
-        pushSupported: () => androidPushAvailable(shell),
+        pushSupported: () => pushAvailable,
         android: {
-            status,
+            status: () => background,
             requestExemption: () => shell.requestBatteryExemption?.(),
-            setService: (on) => shell.setConnectedService?.(on),
+            setService: (on) => {
+                shell.setConnectedService?.(on);
+                if (background && typeof shell.setConnectedService === 'function') background = { ...background, service: on };
+            },
             notificationsAllowed: () => permission.permission() === 'granted',
             requestNotifications: async () => (await permission.request()) === 'granted',
         },
         seen,
         onChange: (cb) => {
-            androidCallbacks().__anotherBackgroundChanged = () => cb();
+            androidCallbacks().__anotherBackgroundChanged = (s) => {
+                background = s && typeof s === 'object' && background ? { exempt: !!s.exempt, service: !!s.service } : readStatus();
+                pushAvailable = androidPushAvailable(shell);
+                cb();
+            };
         },
         secure: true,
     };

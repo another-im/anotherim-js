@@ -14,7 +14,9 @@
 //! - **Kotlin → backend.** `request` sends the backend a frame of the shell's
 //!   own (`app::shell_request`, `shell_frames.rs`) and waits for its reply:
 //!   `calls accept`, `reject` and `hangup` for the notification's buttons,
-//!   `conn network_changed` to wake a hibernated stream when a push rings.
+//!   `conn network_changed` to wake a hibernated stream when a push rings,
+//!   and `conn set_online` / `network_changed` from `NetworkWatch.kt` as
+//!   the app's network comes, goes or is blocked in the background.
 //!   It blocks, so Kotlin calls it off the main thread.
 //!
 //! # What is kept, and what must not be

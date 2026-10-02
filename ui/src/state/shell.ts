@@ -87,12 +87,14 @@ export function dismissTopLayer(store: Store): boolean {
  * whether there is a network (when the shell knows), that the network may
  * have changed -- a reconnect waiting out its backoff dials now, a live
  * stream is probed and replaced if the sleep closed it -- and that the user
- * is looking (XEP-0352); away, that they are not. A network coming or going
- * while the app is up says which (`__anotherNetwork(online)`): a session
- * told there is none holds as `offline` instead of counting failures, and
- * one told it is back dials at once. The frames carry no account, so the
- * backend fans them out to every session and remembers the word for the
- * ones built later.
+ * is looking (XEP-0352); away, that they are not. Whether there is a
+ * network the shell now tells the backend itself (NetworkWatch.kt, the
+ * background included, where the page cannot be relied on to run); the
+ * page's `__anotherNetwork(online)` and a resume's flag are kept for a shell
+ * whose network callback could not be registered: a session told there is
+ * none holds as `offline` instead of counting failures, and one told it is
+ * back dials at once. The frames carry no account, so the backend fans them
+ * out to every session and remembers the word for the ones built later.
  */
 export function installShellLiveness(store: Store): void {
     const g = globalThis as {
@@ -117,8 +119,8 @@ export function installShellLiveness(store: Store): void {
 
 /**
  * What the page's own engine knows about the network, for every host --
- * a browser, the desktop shell, the Android WebView (whose shell says the
- * same through `__anotherNetwork`, with the same effect twice): the
+ * a browser, the desktop shell, the Android WebView (whose shell says it
+ * to the backend itself, set_online being the same word twice): the
  * `online`/`offline` events as they come, and `navigator.onLine` once at
  * boot when it says offline (the default the sessions start from is
  * online, so saying so again would be noise). A browser's "online" can be
