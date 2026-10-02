@@ -9,6 +9,7 @@ import { installNetworkWatch, installShellBack, installShellLiveness } from './s
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
+import { installEmptySpace } from './views/empty-space.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -103,6 +104,9 @@ export async function main(): Promise<void> {
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();
+    // A press on empty space keeps the caret in the field, and in the shells
+    // a right-click nothing claims shows no webview menu (views/empty-space.ts).
+    installEmptySpace(document, { shell: inTauri, dev: import.meta.env.DEV });
     const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come

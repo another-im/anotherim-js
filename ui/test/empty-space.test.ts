@@ -1,0 +1,236 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/message-row.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimComposer } from '../src/views/composer.js';
+import { installEmptySpace, pressIsEmpty } from '../src/views/empty-space.js';
+import { deepActiveElement } from '../src/views/sheet.js';
+
+/*
+ * A press on empty space keeps the caret in the field, and in the shells a
+ * right-click nothing claims shows no webview menu (the user: "click to any
+ * empty space leads to focus loss in input bar. right click to any empty
+ * unclaimed space leads to displaying tauri context menu").
+ */
+
+let off: (() => void) | undefined;
+
+afterEach(() => {
+    off?.();
+    off = undefined;
+    document.body.innerHTML = '';
+});
+
+/**
+ * A mouse press as an engine delivers it: `pointerdown`, then `mousedown`,
+ * whose default action moves the focus to the nearest focusable thing on
+ * the way up, or off every field to the document. happy-dom moves no focus
+ * of its own, so that default is played here unless the press was cancelled.
+ */
+function press(target: Element, init: { pointerType?: string; button?: number } = {}) {
+    const button = init.button ?? 0;
+    target.dispatchEvent(
+        new PointerEvent('pointerdown', {
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+            pointerType: init.pointerType ?? 'mouse',
+            button,
+            isPrimary: true,
+        }),
+    );
+    const md = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button });
+    target.dispatchEvent(md);
+    if (!md.defaultPrevented) {
+        const focusable = md
+            .composedPath()
+            .find(
+                (n): n is HTMLElement =>
+                    n instanceof HTMLElement && (n.matches('a[href], button, input, textarea, select') || n.hasAttribute('tabindex')),
+            );
+        if (focusable) focusable.focus();
+        else (deepActiveElement() as HTMLElement | null)?.blur();
+    }
+    return md;
+}
+
+function rightClick(target: Element, init: { shiftKey?: boolean } = {}) {
+    const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, button: 2, ...init });
+    target.dispatchEvent(e);
+    return e;
+}
+
+/** A page with a field focused and a bit of everything around it. */
+function scene() {
+    document.body.innerHTML = `
+        <div class="pane"><header><span class="gap"></span></header>
+            <p class="words">Some words to select</p>
+            <button class="btn">Go</button>
+            <a class="link" href="#x">a link</a>
+            <div class="claimed"></div>
+        </div>
+        <textarea class="field"></textarea>
+        <input class="check" type="checkbox">`;
+    const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+    const field = q<HTMLTextAreaElement>('.field');
+    field.focus();
+    return { q, field };
+}
+
+describe('a press on empty space', () => {
+    it('keeps the caret in the field', () => {
+        off = installEmptySpace(document, { shell: false });
+        const { q, field } = scene();
+        expect(press(q('.pane')).defaultPrevented).toBe(true);
+        expect(press(q('.gap')).defaultPrevented).toBe(true);
+        expect(press(q('.pane'), { button: 2 }).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('is the engine’s own without the guard: the field blurs', () => {
+        const { q, field } = scene();
+        press(q('.pane'));
+        expect(document.activeElement).not.toBe(field);
+    });
+
+    it('leaves a button, a link, text and another field their press', () => {
+        off = installEmptySpace(document, { shell: false });
+        const { q, field } = scene();
+        expect(press(q('.btn')).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(q('.btn'));
+        field.focus();
+        expect(press(q('.link')).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(q('.link'));
+        field.focus();
+        // Words: the press begins a selection, which the engine needs the default for.
+        expect(press(q('.words')).defaultPrevented).toBe(false);
+        field.focus();
+        expect(press(q('.check')).defaultPrevented).toBe(false);
+    });
+
+    it('is the engine’s own for a finger, the middle button, and with no field focused', () => {
+        off = installEmptySpace(document, { shell: false });
+        const { q, field } = scene();
+        expect(press(q('.pane'), { pointerType: 'touch' }).defaultPrevented).toBe(false);
+        field.focus();
+        expect(press(q('.pane'), { button: 1 }).defaultPrevented).toBe(false);
+        field.blur();
+        expect(press(q('.pane')).defaultPrevented).toBe(false);
+    });
+
+    it('counts a message bubble as text, padding included, and the gap beside it as empty', () => {
+        const row = document.createElement('aim-message-row');
+        const root = row.attachShadow({ mode: 'open' });
+        root.innerHTML = `<div class="row"><div class="bubble"><div class="body">hi</div><div class="meta"></div></div></div>`;
+        document.body.append(row);
+        const path = (el: Element) => {
+            const out: EventTarget[] = [];
+            for (let n: Node | null = el; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) out.push(n);
+            return out;
+        };
+        expect(pressIsEmpty(path(root.querySelector('.meta')!))).toBe(false);
+        expect(pressIsEmpty(path(root.querySelector('.bubble')!))).toBe(false);
+        expect(pressIsEmpty(path(root.querySelector('.row')!))).toBe(true);
+    });
+});
+
+describe('a right-click nothing claims', () => {
+    it('shows no native menu in the shell', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(true);
+        expect(rightClick(q('.btn')).defaultPrevented).toBe(true);
+    });
+
+    it('keeps the native menu in a field, so Cut, Copy and Paste are there', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { field } = scene();
+        expect(rightClick(field).defaultPrevented).toBe(false);
+    });
+
+    it('keeps it while text is selected, for Copy', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        const range = document.createRange();
+        range.selectNodeContents(q('.words'));
+        document.getSelection()!.removeAllRanges();
+        document.getSelection()!.addRange(range);
+        expect(rightClick(q('.words')).defaultPrevented).toBe(false);
+        document.getSelection()!.removeAllRanges();
+    });
+
+    it('leaves a menu of the app’s to the app', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        let opened = 0;
+        q('.claimed').addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            opened++;
+        });
+        expect(rightClick(q('.claimed')).defaultPrevented).toBe(true);
+        expect(opened).toBe(1);
+    });
+
+    it('is the browser’s own in a tab, and Shift keeps it in a dev build', () => {
+        off = installEmptySpace(document, { shell: false });
+        const { q } = scene();
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(false);
+        off();
+        off = installEmptySpace(document, { shell: true, dev: true });
+        expect(rightClick(q('.pane'), { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(true);
+    });
+});
+
+describe('on the chat page', () => {
+    it('a press on the feed’s background or the header keeps the caret in the composer; a bubble’s does not', async () => {
+        off = installEmptySpace(document, { shell: true });
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        const draw = () => {
+            const s = store.state;
+            view.acc = s.activeAccount;
+            view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+            view.messages = s.messages;
+            view.transfers = s.transfers;
+            view.uploads = s.uploads;
+        };
+        view.store = store;
+        draw();
+        store.subscribe(draw);
+        document.body.appendChild(view);
+        await view.updateComplete;
+        await new Promise((r) => setTimeout(r, 20));
+        const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.focus();
+        expect(deepActiveElement()).toBe(area);
+
+        const scroll = view.shadowRoot!.querySelector('.scroll')!;
+        expect(press(scroll).defaultPrevented).toBe(true);
+        expect(press(view.shadowRoot!.querySelector('header')!).defaultPrevented).toBe(true);
+        expect(deepActiveElement()).toBe(area);
+        // A right-click on the background: no webview menu.
+        expect(rightClick(scroll).defaultPrevented).toBe(true);
+
+        const row = view.shadowRoot!.querySelector('aim-message-row')!;
+        await (row as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        const bubble = row.shadowRoot!.querySelector('.bubble')!;
+        expect(press(bubble).defaultPrevented).toBe(false);
+        // The bubble's own menu claims its right-click.
+        expect(rightClick(bubble).defaultPrevented).toBe(true);
+        await backend.stop();
+        view.remove();
+    });
+});
