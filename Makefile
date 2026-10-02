@@ -24,6 +24,7 @@ WORKER := worker
 # backend it never loads.
 WEBDIST  := dist/web
 WEBPORT  ?= 8000
+WEBHOST  ?=
 
 # One product out of one tree since 0.14 (docs/one-client.md, the
 # superproject's ONE-CLIENT.md): the Estonian edition -- `make build-eesti`
@@ -89,7 +90,7 @@ UIDIST := $(UI)/$(UIDIST_NAME)
 #                      layout, whose build.mk builds that checkout and drives
 #                      this Makefile from its root (README.md, "From the
 #                      superproject")
-#   tacky              the nested submodule (.gitmodules): the backend pinned
+#   libtacky           the nested submodule (.gitmodules): the backend pinned
 #                      by this repository, and what a clone of it alone builds
 #                      (README.md, "Building from a clone")
 #
@@ -356,9 +357,11 @@ web: worker-host $(UI_MODULES)
 	@echo "    make web-serve            # or point any static server at it"
 	@echo "It runs the wasm backend; ?backend=mock falls back to the in-page one."
 
-## web-serve: build dist/web and serve it on localhost (WEBPORT=8000)
+## web-serve: build dist/web and serve it on localhost (WEBPORT=8000;
+##   WEBHOST=0.0.0.0 to listen beyond loopback, as docker/run.sh does in its
+##   container, publishing the port on the host's loopback only)
 web-serve: web
-	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT)
+	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web

@@ -133,6 +133,22 @@ for m in ${ANOTHER_IM_RUN_MOUNTS-}; do mount_args+=(-v "$m"); done
 run_args=()
 for a in ${ANOTHER_IM_RUN_ARGS-}; do run_args+=("$a"); done
 
+# `make web-serve` in here listens inside the container, where the host
+# cannot reach it: publish its port on the host's loopback only (reach it
+# from elsewhere through an ssh tunnel; a browser treats only localhost and
+# https as a secure context anyway) and have the server bind every interface
+# in here. WEBPORT=<n> on the make line or in the environment picks the port.
+serve_port=
+for a in "$@"; do
+    case $a in
+        web-serve) serve_port=${serve_port:-${WEBPORT:-8000}} ;;
+        WEBPORT=*) serve_port=${a#WEBPORT=} ;;
+    esac
+done
+if [ -n "$serve_port" ] && printf '%s\n' "$@" | grep -qx web-serve; then
+    run_args+=(-p "127.0.0.1:$serve_port:$serve_port" -e WEBHOST=0.0.0.0)
+fi
+
 tty_flags=()
 if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-t -i); fi
 
