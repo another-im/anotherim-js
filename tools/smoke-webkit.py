@@ -578,6 +578,44 @@ SCREENS = [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('contact info has one Encryption information row and no key list', f"!!{sheet('aim-contact-details')}.querySelector('.row-button.encryption-info') && !{sheet('aim-contact-details')}.querySelector('aim-trust-list')"),
     ]),
+    # OMEMO in a room (state/omemo-room.ts, libtacky's room_status): the
+    # mock's tacky is members-only and non-anonymous, so encrypted by
+    # default; a room joined here is open to anyone and cannot be.
+    ('room padlock', 1100, 720, [
+        OPEN_ROOM,
+        ('the composer draws the padlock, closed', f"!!{COMPOSER}.querySelector('.lock') && !{COMPOSER}.querySelector('.lock--off')"),
+        ('no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice')"),
+    ]),
+    ('room encryption info', 1100, 720, [
+        OPEN_ROOM,
+        f"{COMPOSER}.querySelector('.lock').click()",
+        ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
+        ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
+        ('Disable is offered', f"!!{sheet('aim-encryption-info')}.querySelector('.toggle .disable')"),
+    ]),
+    ('phone room encryption info', 360, 720, [
+        OPEN_ROOM,
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', room: true })",
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('open room padlock', 1100, 720, [
+        "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
+        "anotherim.store.openChat('lobby@conference.another.im?join')",
+        "void 0",
+        ('the padlock is open', f"!!{COMPOSER}.querySelector('.lock--off')"),
+        ('the "not encrypted" line is over the composer', f"!!{CHAT}.querySelector('.plain-notice')"),
+    ]),
+    ('open room encryption info', 1100, 720, [
+        "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
+        "anotherim.store.openChat('lobby@conference.another.im?join')",
+        f"{CHAT}.querySelector('.plain-notice .link').click()",
+        ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
+        ('the switch is disabled', f"{sheet('aim-encryption-info')}.querySelector('.toggle .enable').disabled"),
+    ]),
+    ('room encryption row', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('room details has an Encryption information row', f"!!{sheet('aim-muc-details')}.querySelector('.row-button.encryption-info')"),
+    ]),
     ('phone room details', 380, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),

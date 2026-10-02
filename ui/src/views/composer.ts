@@ -476,7 +476,7 @@ export class AimComposer extends LitElement {
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
 
-    /** The OMEMO padlock, or null where there is none to draw (a room, or not known yet). */
+    /** The OMEMO padlock, or null where there is none to draw (not known yet). */
     @property({ attribute: false }) lock: ComposerLock | null = null;
 
     /** Offer the mic when there is nothing to send and a recorder exists. */

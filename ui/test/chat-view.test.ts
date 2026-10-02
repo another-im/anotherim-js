@@ -466,21 +466,15 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws no "not encrypted" line in a room', async () => {
-        const { view, done } = await page(ROOM);
-        await settle();
-        await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
-        await done();
-    });
-
-    it('draws no padlock in a room', async () => {
+    it('draws the room\'s padlock from its OMEMO status (muc-omemo.test.ts has the rest)', async () => {
         const { view, done } = await page(ROOM);
         await settle();
         await view.updateComplete;
         const composer = view.shadowRoot!.querySelector('aim-composer')!;
         await composer.updateComplete;
-        expect(composer.shadowRoot!.querySelector('.lock')).toBeNull();
+        // The mock's room is members-only and non-anonymous: encrypted by default.
+        expect(composer.shadowRoot!.querySelector('.lock')!.classList.contains('lock--off')).toBe(false);
+        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
         await done();
     });
 

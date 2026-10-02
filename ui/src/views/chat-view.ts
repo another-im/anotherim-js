@@ -9,13 +9,14 @@ import { chatSearch } from '../state/chat-search.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
-import { presenceTone } from '../state/chat-actions.js';
+import { presenceTone, roomOf } from '../state/chat-actions.js';
 import { isSelfChat } from '../state/self-chat.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
@@ -145,6 +146,20 @@ export class AimChatView extends LitElement {
                 color: var(--accent-deep);
                 text-decoration: underline;
                 font-size: inherit;
+            }
+
+            /* A room send that failed closed: who it could not be encrypted to. */
+            .plain-notice.unreachable {
+                color: var(--text-primary);
+            }
+
+            .plain-notice.unreachable svg {
+                color: var(--negative);
+            }
+
+            .plain-notice.unreachable span {
+                min-width: 0;
+                overflow-wrap: anywhere;
             }
 
             /*
@@ -790,6 +805,7 @@ export class AimChatView extends LitElement {
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
+            omemoRooms(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             store.settings.subscribe((key) => {
@@ -1643,7 +1659,7 @@ export class AimChatView extends LitElement {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-            @toggle-lock=${() => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid })}
+            @toggle-lock=${() => this.#openEncryption()}
             @lock-menu=${(e: CustomEvent<{ x: number; y: number }>) => this.#lockMenu(e.detail)}
         ></aim-composer>`;
     }
@@ -1683,33 +1699,78 @@ export class AimChatView extends LitElement {
         return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 
+    /** The Encryption information window on this chat: a contact's, or a room's. */
+    #openEncryption() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        if (chat.groupchat) store.ui.open('encryption-info', { acc: this.acc, jid: roomOf(chat.jid), room: true });
+        else store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid });
+    }
+
     /**
-     * The line over the composer of a 1:1 chat that is not encrypted --
-     * turned off, or a contact without OMEMO -- with the way to the
-     * Encryption information window. Quiet on purpose: it says how the next
-     * message goes out, it does not ask for anything. None until the state
-     * is known, in a room or Saved messages.
+     * The line over the composer of a chat that is not encrypted -- turned
+     * off, a contact without OMEMO, or a room that cannot use it (open to
+     * anyone, or anonymous) -- with the way to the Encryption information
+     * window. Quiet on purpose: it says how the next message goes out, it
+     * does not ask for anything. None until the state is known, or in
+     * Saved messages. In a room whose last send failed closed, the line
+     * names the members it could not be encrypted to instead, so the
+     * failure is not left to the row alone.
      */
     #plainNotice() {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc)) return nothing;
-        const s = omemoChats(store).get(this.acc, chat.jid);
-        if (!s.known || s.enabled) return nothing;
+        if (!store || !chat || isSelfChat(chat, this.acc)) return nothing;
+        const link = html`<button type="button" class="link" @click=${() => this.#openEncryption()}>
+            ${t('Encryption information')}
+        </button>`;
+        if (chat.groupchat) {
+            const r = omemoRooms(store).get(this.acc, chat.jid);
+            if (!r.known) return nothing;
+            if (r.enabled && r.unreachable.length) {
+                const who = r.unreachable
+                    .map((m) => `${this.#memberName(m.jid)} (${unreachableReason(m.reason)})`)
+                    .join(', ');
+                return html`<div class="plain-notice unreachable" role="alert">
+                    ${icon('lock', 16)}
+                    <span>${t('Not sent: it could not be encrypted for {members}', { members: who })}</span>
+                    ${link}
+                </div>`;
+            }
+            if (r.enabled) return nothing;
+        } else {
+            const s = omemoChats(store).get(this.acc, chat.jid);
+            if (!s.known || s.enabled) return nothing;
+        }
         return html`<div class="plain-notice" role="status">
             ${icon('lockOpen', 16)}
             <span>${t('Messages in this chat are not encrypted')}</span>
-            <button type="button" class="link" @click=${() => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid })}>
-                ${t('Encryption information')}
-            </button>
+            ${link}
         </div>`;
     }
 
-    /** The padlock: a 1:1 only, and drawn only once the chat's state is known. */
+    /** A room member by the roster's name, else the bare JID. */
+    #memberName(jid: string): string {
+        const item = this.store?.state.roster.find((r) => r.jid === jid);
+        return item?.name || jid;
+    }
+
+    /**
+     * The padlock, drawn only once the chat's state is known: a 1:1's from
+     * `chat_state`, a room's from `room_status` -- closed while its
+     * messages are encrypted, open when switched off or when the room
+     * cannot use OMEMO; either way a tap opens the Encryption information
+     * window, which says why and holds the switch.
+     */
     #lock(): ComposerLock | null {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat) return null;
+        if (!store || !chat) return null;
+        if (chat.groupchat) {
+            const r = omemoRooms(store).get(this.acc, chat.jid);
+            return r.known ? { on: r.enabled } : null;
+        }
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known ? { on: s.enabled } : null;
     }
@@ -1726,7 +1787,7 @@ export class AimChatView extends LitElement {
                 {
                     label: t('Encryption information…'),
                     icon: 'fingerprint',
-                    run: () => store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid }),
+                    run: () => this.#openEncryption(),
                 },
             ],
         });

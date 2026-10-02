@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
+import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
+import { roomOf } from '../state/chat-actions.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
@@ -40,6 +42,45 @@ export function encryptionReason(s: OmemoChatState, name: string): string {
     }
 }
 
+export { unreachableReason };
+
+/** The room's state line heading: what the next message to it will be. */
+export function roomEncryptionTitle(s: OmemoRoomState): string {
+    if (!s.known) return t('Checking encryption…');
+    return s.enabled ? t('Encrypted with OMEMO') : t('Not encrypted');
+}
+
+/**
+ * Why a room is not encrypted, or how it is, in words. A room can use OMEMO
+ * only when it is members-only and non-anonymous (XEP-0384 §5.7), so the
+ * reasons tacky gives (`OmemoRoomStatus.reasons`) are said as what is
+ * missing.
+ */
+export function roomEncryptionReason(s: OmemoRoomState): string {
+    if (!s.known) return '';
+    if (s.eligible) {
+        return s.enabled
+            ? t("Messages in this room are end-to-end encrypted to every member's devices.")
+            : t('Turned off by you. Messages in this room are sent without end-to-end encryption.');
+    }
+    const open = s.reasons.includes('not_members_only');
+    const anonymous = s.reasons.includes('anonymous');
+    if (open && anonymous) {
+        return t(
+            "Anyone may join this room and it does not show its members' addresses, so its messages cannot be end-to-end encrypted. OMEMO needs a members-only, non-anonymous room.",
+        );
+    }
+    if (open) {
+        return t('Anyone may join this room, so who reads it is not known and its messages cannot be end-to-end encrypted. OMEMO needs a members-only room.');
+    }
+    if (anonymous) {
+        return t(
+            "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.",
+        );
+    }
+    return t("It isn't known yet whether this room can use encryption: OMEMO needs a members-only, non-anonymous room, and the room says what it is once you join it.");
+}
+
 /** Whether "Enable encryption" can do anything: a peer that announces no device has nothing to encrypt to. */
 export function canEnable(s: OmemoChatState): boolean {
     return s.known && !s.enabled && s.reason !== 'unavailable' && s.peerSupports !== 'no';
@@ -59,8 +100,15 @@ export function canEnable(s: OmemoChatState): boolean {
  * OMEMO device, since there would be nothing to encrypt to.
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
- * (`<aim-sheet>`'s `close`, which the sheet stack takes). Rooms keep their
- * own page (the room's OMEMO status there); this window is for 1:1 chats.
+ * (`<aim-sheet>`'s `close`, which the sheet stack takes).
+ *
+ * For a room (`room`, its bare JID in `jid`) the same window, the way
+ * Conversations and Dino have it: the state line from `omemo room_status`
+ * -- encrypted, switched off, or why the room cannot be (it needs to be
+ * members-only and non-anonymous), who stopped the last send that failed
+ * closed -- then every member's devices, each member's own trust list, as
+ * a 1:1 chat's; ours; and the switch, which a room that is not eligible
+ * shows disabled with the reason.
  */
 @customElement('aim-encryption-info')
 export class AimEncryptionInfo extends LitElement {
@@ -132,6 +180,40 @@ export class AimEncryptionInfo extends LitElement {
             .caption {
                 margin: 0;
             }
+
+            .member {
+                display: grid;
+                gap: 8px;
+                padding-top: 8px;
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .member h4 {
+                margin: 0;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0 8px;
+                align-items: baseline;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .member-jid {
+                font-weight: 400;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .unreachable h3 {
+                margin: 0;
+                color: var(--negative);
+            }
+
+            .unreachable .who {
+                margin: 0;
+                padding-left: 18px;
+                overflow-wrap: anywhere;
+            }
         `,
     ];
 
@@ -140,6 +222,9 @@ export class AimEncryptionInfo extends LitElement {
     @property({ type: String }) acc = '';
 
     @property({ type: String }) jid = '';
+
+    /** `jid` is a room's: the room's window rather than a contact's. */
+    @property({ type: Boolean }) room = false;
 
     @state() private rev = 0;
 
@@ -150,8 +235,14 @@ export class AimEncryptionInfo extends LitElement {
         const bump = () => this.rev++;
         this.#off = [
             omemoChats(this.store).subscribe(bump),
+            omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
         ];
+        if (this.jid.endsWith('?join')) this.room = true;
+        if (this.room) {
+            this.jid = roomOf(this.jid);
+            return;
+        }
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
@@ -176,6 +267,7 @@ export class AimEncryptionInfo extends LitElement {
 
     override render() {
         void this.rev;
+        if (this.room) return this.#renderRoom();
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const name = this.#name();
         return html`<aim-sheet heading=${t('Encryption information')}>
@@ -217,6 +309,141 @@ export class AimEncryptionInfo extends LitElement {
 
             ${this.#switch(st, name)}
         </aim-sheet>`;
+    }
+
+    /** The room's name as the chat list has it. */
+    #roomName(): string {
+        const entry = this.store.state.chats.find((c) => roomOf(c.jid) === this.jid && c.groupchat);
+        return entry?.name || this.jid;
+    }
+
+    #memberName(jid: string): string {
+        const item = this.store.state.roster.find((r) => r.jid === jid);
+        return item?.name || jid;
+    }
+
+    #renderRoom() {
+        const st = omemoRooms(this.store).get(this.acc, this.jid);
+        const name = this.#roomName();
+        const partial = st.memberList === 'partial' || st.memberList === 'presence';
+        return html`<aim-sheet heading=${t('Encryption information')}>
+            <section
+                class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
+                data-eligible=${st.known ? String(st.eligible) : ''}
+            >
+                <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
+                <div>
+                    <h3 class="title">${roomEncryptionTitle(st)}</h3>
+                    <p class="why">${roomEncryptionReason(st)}</p>
+                    ${st.enabled && partial
+                        ? html`<p class="why partial">
+                              ${t("Not all of this room's member lists could be read: only the members seen in it are encrypted to.")}
+                          </p>`
+                        : nothing}
+                </div>
+            </section>
+
+            ${st.unreachable.length
+                ? html`<section class="card unreachable" role="status">
+                      <h3>${t('The last message was not sent')}</h3>
+                      <p class="caption">
+                          ${t("It could not be encrypted to every member, so it was not sent at all. Send it again once they can be reached, or turn encryption off for this room.")}
+                      </p>
+                      <ul class="who">
+                          ${st.unreachable.map(
+                              (m) => html`<li data-jid=${m.jid}>
+                                  <strong>${this.#memberName(m.jid)}</strong>: ${unreachableReason(m.reason)}
+                              </li>`,
+                          )}
+                      </ul>
+                  </section>`
+                : nothing}
+            ${st.known && st.eligible
+                ? html`<section class="card keys members">
+                      <h3>${t("Members' devices")}</h3>
+                      <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
+                      ${st.members.length
+                          ? st.members.map(
+                                (m) => html`<div class="member" data-jid=${m}>
+                                    <div class="card-head">
+                                        <h4 class="member-name">
+                                            ${this.#memberName(m)}
+                                            ${this.#memberName(m) !== m ? html`<span class="member-jid">${m}</span>` : nothing}
+                                        </h4>
+                                        <button
+                                            class="tool verify"
+                                            title=${t('Verify keys with a QR code')}
+                                            @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: m })}
+                                        >
+                                            ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
+                                        </button>
+                                    </div>
+                                    <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${m}></aim-trust-list>
+                                </div>`,
+                            )
+                          : html`<p class="caption no-members">${t('No other members are known yet.')}</p>`}
+                  </section>`
+                : nothing}
+
+            <section class="card ours">
+                <h3>${t('Your devices')}</h3>
+                <aim-trust-list
+                    class="ours"
+                    .store=${this.store}
+                    .acc=${this.acc}
+                    .jid=${this.acc}
+                    own
+                    .ownControls=${false}
+                    removable
+                ></aim-trust-list>
+            </section>
+
+            ${this.#roomSwitch(st, name)}
+        </aim-sheet>`;
+    }
+
+    /**
+     * The room's switch, last as in a 1:1: "Disable encryption" asks first,
+     * "Enable encryption" does not, and a room that cannot use OMEMO shows
+     * the switch disabled with what it is missing.
+     */
+    #roomSwitch(st: OmemoRoomState, name: string) {
+        if (!st.known) return nothing;
+        if (st.enabled) {
+            return html`<section class="card toggle">
+                <button type="button" class="btn btn--danger switch disable" @click=${() => void this.#disableRoom(name)}>
+                    ${t('Disable encryption')}
+                </button>
+            </section>`;
+        }
+        return html`<section class="card toggle">
+            <button
+                type="button"
+                class="btn switch enable"
+                ?disabled=${!st.eligible}
+                @click=${() => omemoRooms(this.store).setEnabled(this.acc, this.jid, true)}
+            >
+                ${t('Enable encryption')}
+            </button>
+            ${st.eligible
+                ? nothing
+                : html`<p class="cannot">${t("Encryption can't be turned on in this room: it needs to be members-only and non-anonymous, which only its owner can change.")}</p>`}
+        </section>`;
+    }
+
+    async #disableRoom(name: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Disable encryption?'),
+            text: t(
+                'Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on here at any time.',
+                { name },
+            ),
+            confirm: t('Disable encryption'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        omemoRooms(this.store).setEnabled(this.acc, this.jid, false);
     }
 
     /**
@@ -264,12 +491,22 @@ export class AimEncryptionInfo extends LitElement {
 
 registerSheet('encryption-info', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-encryption-info .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-encryption-info>`;
+    return html`<aim-encryption-info
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        ?room=${props.room === true}
+    ></aim-encryption-info>`;
 });
 
 /** Open the window on a 1:1 chat. */
 export function openEncryptionInfo(store: Store, acc: string, jid: string): void {
     store.ui.open('encryption-info', { acc, jid });
+}
+
+/** Open the window on a room; `jid` may carry the chat list's `?join`. */
+export function openRoomEncryptionInfo(store: Store, acc: string, jid: string): void {
+    store.ui.open('encryption-info', { acc, jid: roomOf(jid), room: true });
 }
 
 declare global {

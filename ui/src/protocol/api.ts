@@ -12,6 +12,7 @@ import type {
     LogTail,
     OmemoChatState,
     OmemoOwnDevice,
+    OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
     ServerInfo,
@@ -883,6 +884,11 @@ export class TackyApi {
     /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */
     omemoChatState(acc: string, jid: string): Promise<OmemoChatState> {
         return this.wire.omemo.chat_state<OmemoChatState>({ acc, jid });
+    }
+
+    /** What OMEMO can do in a room, by its bare JID (`omemo room_status`); `<RoomStatus>` follows each change. */
+    omemoRoomStatus(acc: string, jid: string): Promise<OmemoRoomStatus> {
+        return this.wire.omemo.room_status<OmemoRoomStatus>({ acc, jid });
     }
 
     /** Our own published identities, read from the server (`omemo own_devices`). */

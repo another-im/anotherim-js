@@ -1,0 +1,282 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
+import type { OmemoRoomStatus } from '../src/protocol/generated/api.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { omemoRooms, roomStateFrom } from '../src/state/omemo-room.js';
+import { Store } from '../src/state/store.js';
+import { roomEncryptionReason, roomEncryptionTitle, unreachableReason } from '../src/views/encryption-info.js';
+import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
+import type { AimMucDetails } from '../src/views/muc-details.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/encryption-info.js';
+import '../src/views/muc-details.js';
+import '../src/views/overlays.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+
+/*
+ * OMEMO in a room (XEP-0384 §5.7, libtacky's `omemo room_status`): the
+ * composer's padlock, the "not encrypted" line, the room's Encryption
+ * information window, the room page's row, and the line that names who a
+ * send that failed closed could not be encrypted to. The mock's `tacky`
+ * room is members-only and non-anonymous, so eligible and on by default;
+ * a room that is not is the status stubbed.
+ */
+
+const ACC = 'ann@another.im';
+const ROOM = 'tacky@conference.another.im';
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+type Shadowed = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+
+function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
+    return {
+        jid: ROOM,
+        eligible: true,
+        enabled: true,
+        reasons: [],
+        members: ['mira@example.org', 'pavel@another.im'],
+        member_list: 'complete',
+        profile: '',
+        unreachable: [],
+        ...over,
+    };
+}
+
+/** The mock backend with the room open, every frame the page sent kept, and a way to deliver an event. */
+async function page(stub?: OmemoRoomStatus) {
+    const transport = new MockTransport({ autoScript: false });
+    let inject: (f: InboundFrame) => void = () => undefined;
+    const start = transport.start.bind(transport);
+    transport.start = (fn) => {
+        inject = fn;
+        return start(fn);
+    };
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    if (stub) vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(stub);
+    await store.openChat(ROOM);
+    const sent: Array<[string, string, Args]> = [];
+    const notify = backend.notify.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        notify(m, n, a);
+    });
+    const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.appendChild(view);
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.appendChild(overlays);
+    await settle();
+    await view.updateComplete;
+    const composer = view.shadowRoot!.querySelector('aim-composer') as Shadowed;
+    await composer.updateComplete;
+    const lock = () => composer.shadowRoot.querySelector<HTMLButtonElement>('.lock');
+    const notice = () => view.shadowRoot!.querySelector<HTMLElement>('.plain-notice');
+    const event = (name: string, args: Record<string, JsonValue>) => inject(['event', 'omemo', name, args]);
+    const redraw = async () => {
+        await settle();
+        await view.updateComplete;
+        await composer.updateComplete;
+    };
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+        overlays.remove();
+    };
+    return { store, view, overlays, frames, lock, notice, event, redraw, done };
+}
+
+/** The room's Encryption information window, its reads answered by the mock. */
+async function info(store: Store, room = ROOM) {
+    const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+    el.store = store;
+    el.acc = ACC;
+    el.jid = room;
+    el.room = true;
+    document.body.appendChild(el);
+    await settle();
+    await el.updateComplete;
+    return el;
+}
+
+describe('the room state line', () => {
+    it('reads a room_status reply, and an ineligible room is never enabled', () => {
+        expect(roomStateFrom(status({}))).toMatchObject({ known: true, eligible: true, enabled: true, memberList: 'complete' });
+        expect(roomStateFrom(status({ eligible: false, enabled: true, reasons: ['anonymous'] })).enabled).toBe(false);
+    });
+
+    it('says what a room that cannot use OMEMO is missing', () => {
+        const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
+        expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
+        expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join this room, so/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/needs a non-anonymous room/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
+            /members-only, non-anonymous room\.$/,
+        );
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toMatch(/^It isn't known yet/);
+        expect(roomEncryptionReason(s({ enabled: false }))).toMatch(/^Turned off by you/);
+        expect(unreachableReason('no_devices')).toBe('no device with OMEMO keys');
+    });
+});
+
+describe('the padlock in a room', () => {
+    it('is closed in an eligible room, opens the room\'s Encryption information on a tap, and switches nothing', async () => {
+        const { store, frames, lock, notice, done } = await page();
+        expect(lock()).not.toBeNull();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(notice()).toBeNull();
+        lock()!.click();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
+        await done();
+    });
+
+    it('opens, with the "not encrypted" line, once the room is switched off, and closes again when it is back on', async () => {
+        const { store, lock, notice, redraw, done } = await page();
+        omemoRooms(store).setEnabled(ACC, ROOM, false);
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(notice()!.textContent).toContain('Messages in this chat are not encrypted');
+        notice()!.querySelector<HTMLButtonElement>('button.link')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: ROOM, room: true } });
+        omemoRooms(store).setEnabled(ACC, ROOM, true);
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(notice()).toBeNull();
+        await done();
+    });
+
+    it('is open in a room that cannot use OMEMO, with the line over the composer', async () => {
+        const { lock, notice, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(notice()!.textContent).toContain('Messages in this chat are not encrypted');
+        await done();
+    });
+
+    it('names the members a send that failed closed could not be encrypted to', async () => {
+        const { store, notice, event, redraw, done } = await page();
+        store.state.roster.push({ jid: 'mira@example.org', name: 'Mira' } as never);
+        event('MembersUnreachable', { acc: ACC, jid: ROOM, members: [{ jid: 'mira@example.org', reason: 'no_devices' }] });
+        await redraw();
+        const line = notice()!;
+        expect(line.classList.contains('unreachable')).toBe(true);
+        expect(line.getAttribute('role')).toBe('alert');
+        expect(line.textContent).toContain('Not sent: it could not be encrypted for Mira (no device with OMEMO keys)');
+        // The status that follows a message that went out clears it.
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+        await redraw();
+        expect(notice()).toBeNull();
+        await done();
+    });
+});
+
+describe('the room\'s Encryption information window', () => {
+    it('lists each member\'s devices, ours, and Disable, which asks and then calls set_enabled with the room\'s JID', async () => {
+        const { store, overlays, frames, done } = await page();
+        const el = await info(store);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.status .title')!.textContent).toBe('Encrypted with OMEMO');
+        const members = [...root.querySelectorAll<HTMLElement>('.members .member')].map((m) => m.dataset.jid);
+        // The mock room's admin and member; the owner is us.
+        expect(members).toEqual(['mira@example.org', 'pavel@another.im']);
+        const lists = [...root.querySelectorAll<Shadowed>('.members aim-trust-list')];
+        expect(lists.map((l) => (l as unknown as { jid: string }).jid)).toEqual(members);
+        await lists[0]!.updateComplete;
+        expect(lists[0]!.shadowRoot.querySelectorAll('.device').length).toBeGreaterThan(0);
+        expect(root.querySelector('aim-trust-list.ours')).not.toBeNull();
+        root.querySelector<HTMLButtonElement>('.toggle .disable')!.click();
+        await settle();
+        await overlays.updateComplete;
+        const confirm = [...overlays.shadowRoot!.querySelectorAll<HTMLButtonElement>('.dialog button')].find((b) =>
+            b.textContent!.includes('Disable encryption'),
+        )!;
+        confirm.click();
+        await settle();
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: ROOM, value: 0 }]);
+        await el.updateComplete;
+        expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
+        root.querySelector<HTMLButtonElement>('.toggle .enable')!.click();
+        expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: ROOM, value: 1 });
+        el.remove();
+        await done();
+    });
+
+    it('takes the chat list\'s ?join form of the room', async () => {
+        const { store, done } = await page();
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = `${ROOM}?join`;
+        document.body.appendChild(el);
+        await settle();
+        await el.updateComplete;
+        expect(el.room).toBe(true);
+        expect(el.jid).toBe(ROOM);
+        el.remove();
+        await done();
+    });
+
+    it('explains a room that cannot use OMEMO and shows the switch disabled', async () => {
+        const { store, frames, done } = await page(status({ eligible: false, enabled: false, reasons: ['anonymous'], members: [], member_list: 'none' }));
+        const el = await info(store);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
+        expect(root.querySelector('.status .why')!.textContent).toMatch(/does not show its members' addresses/);
+        expect(root.querySelector('.members')).toBeNull();
+        const enable = root.querySelector<HTMLButtonElement>('.toggle .enable')!;
+        expect(enable.disabled).toBe(true);
+        expect(root.querySelector('.toggle .cannot')!.textContent).toMatch(/members-only and non-anonymous/);
+        enable.click();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        el.remove();
+        await done();
+    });
+
+    it('lists who stopped the last send', async () => {
+        const { store, done } = await page(status({ unreachable: [{ jid: 'pavel@another.im', reason: 'no_usable_device' }] }));
+        const el = await info(store);
+        const who = el.shadowRoot!.querySelector('.unreachable .who li')!;
+        expect(who.textContent).toContain('no device that can be used: trust one of their keys');
+        el.remove();
+        await done();
+    });
+});
+
+describe('room details', () => {
+    it('has an Encryption information row that opens the room\'s window', async () => {
+        const { store, done } = await page();
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = ROOM;
+        document.body.appendChild(el);
+        await settle();
+        await el.updateComplete;
+        const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.row-button.encryption-info')!;
+        expect(row).not.toBeNull();
+        expect(row.querySelector('.encryption-state')!.textContent).toBe('Encrypted with OMEMO');
+        row.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
+        el.remove();
+        await done();
+    });
+});

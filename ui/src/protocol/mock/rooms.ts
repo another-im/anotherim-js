@@ -51,6 +51,21 @@ const PEOPLE: Record<string, { subject: string; occupants: Row[] }> = {
     },
 };
 
+/**
+ * The members of a mock room OMEMO would encrypt to (its owners, admins and
+ * members' real JIDs, sorted), or null for a room it cannot be used in: the
+ * mock's own rooms are taken to be members-only and non-anonymous, any
+ * other room joined in the mock to be open to anyone.
+ */
+export function mockRoomMembers(room: string): string[] | null {
+    const r = PEOPLE[room];
+    if (!r) return null;
+    return r.occupants
+        .filter((o) => !!o.jid && ['owner', 'admin', 'member'].includes(o.affiliation ?? ''))
+        .map((o) => o.jid!)
+        .sort();
+}
+
 function roomsOf(ctx: MockContext): Record<string, { subject: string; occupants: Row[] }> {
     let rooms = ctx.state.get('rooms') as Record<string, { subject: string; occupants: Row[] }> | undefined;
     if (!rooms) {

@@ -6,6 +6,7 @@ import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtur
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockPeerHasOmemo } from './omemo.js';
+import { mockRoomMembers } from './rooms.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -48,25 +49,55 @@ export class MockTransport implements Transport {
      * Whether a chat's messages go out encrypted: what `omemo set_enabled`
      * last said, else tacky's default -- for a 1:1, on when the peer
      * announces an OMEMO device (every mock contact but Reed, whose client
-     * has none: `mockPeerHasOmemo`), and on for a room since 1.0.0-beta2 (a
-     * room tacky finds eligible, members-only and non-anonymous, which every
-     * room of the mock's is taken to be).
+     * has none: `mockPeerHasOmemo`), and for a room on when it is eligible,
+     * since 1.0.0-beta2: the mock's `tacky` is taken to be members-only and
+     * non-anonymous, and a room joined from the sheet open to anyone.
      */
     #omemoOn(jid: string): boolean {
+        if (this.#isRoom(jid)) return this.#roomEligible(jid) && this.#omemo.get(bare(jid)) !== false;
         const set = this.#omemo.get(jid);
         if (set !== undefined) return set;
-        if (this.#chats.some((c) => c.jid === jid && c.groupchat)) return true;
         return mockPeerHasOmemo(jid);
+    }
+
+    #isRoom(jid: string): boolean {
+        return this.#chats.some((c) => c.groupchat && bare(c.jid) === bare(jid));
+    }
+
+    #roomEligible(jid: string): boolean {
+        return mockRoomMembers(bare(jid)) !== null;
     }
 
     /** `omemo chat_state`, as tacky answers it. */
     #omemoState(jid: string): Record<string, JsonValue> {
-        const room = this.#chats.some((c) => c.jid === jid && c.groupchat);
-        const explicit = this.#omemo.has(jid);
+        const room = this.#isRoom(jid);
+        const explicit = this.#omemo.has(bare(jid));
         const enabled = this.#omemoOn(jid);
-        const supports = room || mockPeerHasOmemo(jid) ? 'yes' : 'no';
+        if (room) {
+            const eligible = this.#roomEligible(jid);
+            const reason = !eligible ? 'room_not_eligible' : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
+            return { jid: bare(jid), enabled, explicit, peer_supports: eligible ? 'yes' : 'no', reason };
+        }
+        const supports = mockPeerHasOmemo(jid) ? 'yes' : 'no';
         const reason = enabled ? (explicit ? 'explicit' : 'default') : explicit ? 'off_by_user' : 'peer_unsupported';
         return { jid, enabled, explicit, peer_supports: supports, reason };
+    }
+
+    /** `omemo room_status`, as tacky answers it for the mock's rooms. */
+    #roomStatus(acc: string, jid: string): Record<string, JsonValue> {
+        const room = bare(jid);
+        const members = mockRoomMembers(room);
+        const eligible = members !== null;
+        return {
+            jid: room,
+            eligible,
+            enabled: this.#omemoOn(room),
+            reasons: eligible ? [] : ['not_members_only'],
+            members: (members ?? []).filter((m) => m !== acc),
+            member_list: eligible ? 'complete' : 'none',
+            profile: '',
+            unreachable: [],
+        } as unknown as Record<string, JsonValue>;
     }
     #calls = new Map<string, MockCall>();
     #callSeq = 0;
@@ -788,11 +819,22 @@ export class MockTransport implements Transport {
 
             case 'omemo.set_enabled': {
                 const on = args.value === true || args.value === 1 || args.value === '1';
+                if (this.#isRoom(jid)) {
+                    // tacky's own refusal: a room that cannot use OMEMO is not switched on.
+                    if (on && !this.#roomEligible(jid)) throw new Error('room not eligible: not_members_only');
+                    this.#omemo.set(bare(jid), on);
+                    this.#emit('omemo', 'Enabled', { acc, jid: bare(jid), value: this.#omemoOn(jid) });
+                    this.#emit('omemo', 'RoomStatus', { acc, jid: bare(jid), status: this.#roomStatus(acc, jid) });
+                    return on;
+                }
                 this.#omemo.set(jid, on);
                 this.#emit('omemo', 'Enabled', { acc, jid, value: on });
                 this.#emit('omemo', 'ChatState', { acc, jid, state: this.#omemoState(jid) });
                 return on;
             }
+            case 'omemo.room_status':
+                if (!this.#isRoom(jid)) throw new Error(`not a room: ${jid}`);
+                return this.#roomStatus(acc, jid);
             case 'omemo.is_enabled':
                 return this.#omemoOn(jid);
             case 'omemo.chat_state':
@@ -1267,4 +1309,9 @@ function noteOf(args: Args): Partial<Attachment> {
     if (Number(args.width) > 0) out.width = Number(args.width);
     if (Number(args.height) > 0) out.height = Number(args.height);
     return out;
+}
+
+/** A room's bare JID: the chat list's `?join` is its mark, not part of it. */
+function bare(jid: string): string {
+    return jid.replace(/\?join$/, '');
 }

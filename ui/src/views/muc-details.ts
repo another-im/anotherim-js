@@ -5,6 +5,7 @@ import type { Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions } from '../state/chat-actions.js';
+import { omemoRooms } from '../state/omemo-room.js';
 import {
     MucRoom,
     canModerate,
@@ -22,6 +23,7 @@ import { bareJid } from './jid.js';
 import './avatar.js';
 import './media-browser.js';
 import './sheet.js';
+import { openRoomEncryptionInfo } from './encryption-info.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -83,6 +85,10 @@ export function showLabel(show = ''): string {
  *
  * The filter takes over the top of the page, and the cards about the room
  * stand down while it is up: what is being looked for is a person.
+ *
+ * Everything OMEMO about the room is one row, "Encryption information" with
+ * the padlock and the room's state, as contact info has it; it opens that
+ * window (`encryption-info.ts`), where the switch and the members' keys are.
  */
 @customElement('aim-muc-details')
 export class AimMucDetails extends LitElement {
@@ -353,6 +359,43 @@ export class AimMucDetails extends LitElement {
             .autojoin .caption {
                 margin: 0;
             }
+
+            /* The Encryption information row: padlock, title and state, chevron (contact info's). */
+            .row-button {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                width: 100%;
+                padding: 4px 0;
+                text-align: left;
+                border-radius: var(--radius-control);
+            }
+
+            .row-button .lock {
+                display: grid;
+                place-items: center;
+                color: var(--positive);
+            }
+
+            .row-button.off .lock {
+                color: var(--warning);
+            }
+
+            .row-button .text {
+                flex: 1;
+                min-width: 0;
+                display: grid;
+                gap: 1px;
+            }
+
+            .row-button .encryption-state {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .row-button > svg {
+                color: var(--text-dim);
+            }
         `,
     ];
 
@@ -378,7 +421,13 @@ export class AimMucDetails extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#offStore = this.store.subscribe(() => this.requestUpdate());
+        const update = () => this.requestUpdate();
+        const offStore = this.store.subscribe(update);
+        const offRooms = omemoRooms(this.store).subscribe(update);
+        this.#offStore = () => {
+            offStore();
+            offRooms();
+        };
         this.#muc = new MucRoom(this.store, this.acc, this.jid);
         // Every moderation action can be refused, and saying so is the
         // difference between the room turning it down and a button that did
@@ -433,7 +482,8 @@ export class AimMucDetails extends LitElement {
                       />
                       <span class="count">${t('{n} of {total}', { n: shown.length, total: r.occupants.length })}</span>
                   </div>`
-                : html`${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}`}
+                : html`${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
+                  <section class="card encryption">${this.#encryptionRow()}</section>`}
             ${r.occupants.length
                 ? html`<div class="section">${filter ? t('People matching “{filter}”', { filter }) : t('People')}</div>`
                 : nothing}
@@ -595,6 +645,34 @@ export class AimMucDetails extends LitElement {
                   </button>`
                 : nothing}
         </div>`;
+    }
+
+    /**
+     * The room's one OMEMO row: the padlock and what it says, opening the
+     * Encryption information window on the room.
+     */
+    #encryptionRow() {
+        const st = omemoRooms(this.store).get(this.acc, this.jid);
+        const word = !st.known
+            ? t('Checking…')
+            : st.enabled
+              ? t('Encrypted with OMEMO')
+              : st.eligible
+                ? t('Not encrypted')
+                : t('Not encrypted: this room cannot use OMEMO');
+        const off = st.known && !st.enabled;
+        return html`<button
+            type="button"
+            class="row-button encryption-info ${off ? 'off' : ''}"
+            @click=${() => openRoomEncryptionInfo(this.store, this.acc, this.jid)}
+        >
+            <span class="lock">${icon(off ? 'lockOpen' : 'lock', 20)}</span>
+            <span class="text">
+                <strong>${t('Encryption information')}</strong>
+                <span class="encryption-state">${word}</span>
+            </span>
+            ${icon('chevronRight', 18)}
+        </button>`;
     }
 
     /** An empty list has three different reasons, and says which. */
