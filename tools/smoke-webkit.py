@@ -962,6 +962,51 @@ SCREENS.append(('upload bubble', 1100, 720, [
     ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).fill !== 'none'; }})()"),
 ]))
 
+# The media bubbles keep their size (message-row.ts shotBox, clipBox; the
+# user, 2026-10-02: "when we uploading file - the bubble is small but then it
+# become bigger and it leads to unneccessary scroll up", and "video previews
+# are broken ... just fix the ugliness. also encryption warning should be
+# displayed"). A phone screenshot of ours, 1080x2400, as three rows draw it:
+# the backend's row going up by path with only the 72x160 wire thumbnail and
+# the upload's progress, the row reading it back with the thumbnail and the
+# fetch's bar, and the sent row with the 144x320 copy. The three pictures and
+# bubbles are one size, the bars over the pictures. Beside them two clips in
+# the clear, one with no thumbnail and one upright: a tile in pixels, the play
+# button round and inside it, the time under it, the open padlock beside it.
+MEDIA_ROWS = (
+    "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+    "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, 0, w, h / 8); return c.toDataURL('image/png'); }; "
+    "const thumb = pic(72, 160); const copy = pic(144, 320); "
+    "const box = document.createElement('div'); box.id = 'smoke-media'; "
+    "box.style.cssText = 'position: fixed; left: 0; top: 0; width: 1100px; height: 720px; overflow: auto; z-index: 99; background: var(--background, #222); display: grid; grid-template-columns: repeat(6, 1fr); align-items: end'; "
+    "const url = 'https://upload.another.im/a/shot.png'; "
+    "const att = (over) => ({ type: 'image', url, name: 'shot.png', mime: 'image/png', size: 900000, path: '', thumb, thumb_width: 72, thumb_height: 160, ...over }); "
+    "const m = (over) => ({ timestamp: 1, is_outgoing: true, from_jid: '', body: '', server_status: 'sent', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, ...over }); "
+    "const row = (span = 2) => { const r = document.createElement('aim-message-row'); r.style.gridColumn = `span ${span}`; return r; }; "
+    "const up = row(); up.message = m({ server_status: 'uploading', content: { type: 'media', caption: '', attachments: [att({ url: '', path: '/keep/shot.png' })] } }); "
+    "up.direct = { id: 1, message: 1, acc: 'ann@another.im', direction: 'upload', state: 'active', loaded: 3, total: 9, transport: 'http', peer: '', url: '', error: '' }; "
+    "const back = row(); back.message = m({ content: { type: 'media', caption: '', attachments: [att({})] } }); "
+    "back.transfers = { [url]: { state: 'active', loaded: 3, total: 9, src: '', width: 0, height: 0, error: '' } }; "
+    "const sent = row(); sent.message = m({ content: { type: 'media', caption: '', attachments: [att({})] } }); "
+    "sent.transfers = { [url]: { state: 'done', loaded: 9, total: 9, src: copy, width: 1080, height: 2400, error: '' } }; "
+    "const clip = (over) => { const r = row(3); r.message = m({ is_outgoing: false, from_jid: 'sofia@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: 'https://tg.another.im/f/IMG_4471.mp4', name: 'IMG_4471.mp4', mime: 'video/mp4', size: 3400000, duration: 14000, path: '', thumb: '', thumb_width: 0, thumb_height: 0, ...over }] } }); return r; }; "
+    "box.append(up, back, sent, clip({}), clip({ name: 'a very long name of a clip recorded on a phone.mp4', thumb: pic(90, 160), thumb_width: 90, thumb_height: 160 })); "
+    "document.body.append(box)"
+)
+MEDIA = "document.querySelectorAll('#smoke-media aim-message-row')"
+SCREENS.append(('media bubbles', 1100, 720, [
+    MEDIA_ROWS,
+    ('going up, reading back and sent: one picture size', f"(() => {{ const r = [0, 1, 2].map((i) => {MEDIA}[i].shadowRoot.querySelector('img.shot').getBoundingClientRect()); return r.every((x) => Math.abs(x.width - r[2].width) < 0.5 && Math.abs(x.height - r[2].height) < 0.5) && r[2].height > 300; }})()"),
+    ('and one bubble size', f"(() => {{ const b = [0, 1, 2].map((i) => {MEDIA}[i].shadowRoot.querySelector('.bubble').getBoundingClientRect()); return b.every((x) => Math.abs(x.width - b[2].width) < 0.5 && Math.abs(x.height - b[2].height) < 0.5); }})()"),
+    ('the bars lie over the pictures', f"(() => {{ const i = {MEDIA}[1].shadowRoot.querySelector('img.shot').getBoundingClientRect(); const p = {MEDIA}[1].shadowRoot.querySelector('.shot-frame > progress').getBoundingClientRect(); return p.top >= i.top && p.bottom <= i.bottom && !{MEDIA}[1].shadowRoot.querySelector('.bubble > progress'); }})()"),
+    ('a clip with no thumbnail is a 16:9 tile, not a sliver', f"(() => {{ const t = {MEDIA}[3].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.width >= 300 && Math.abs(t.height - t.width * 9 / 16) < 1.5; }})()"),
+    ('its play button is round and inside it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); const p = s.querySelector('.clip .play').getBoundingClientRect(); if (!(p.left >= t.left && p.right <= t.right && p.top >= t.top && p.bottom <= t.bottom && Math.abs(p.width - p.height) < 0.5 && getComputedStyle(s.querySelector('.clip .play')).borderRadius !== '0px')) return false; }} return true; }})()"),
+    ('the name and the length sit inside the tile', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); for (const q of ['.clip-name', '.clip-meta']) {{ const r = s.querySelector(q).getBoundingClientRect(); if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom) return false; }} }} return true; }})()"),
+    ('the time is under the tile, not over it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; if (s.querySelector('.meta').getBoundingClientRect().top < s.querySelector('.clip').getBoundingClientRect().bottom) return false; }} return true; }})()"),
+    ('an upright clip is upright', f"(() => {{ const t = {MEDIA}[4].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.height > t.width && t.width >= 160; }})()"),
+    ('a clip in the clear wears the open padlock', f"(() => {{ const l = {MEDIA}[3].shadowRoot.querySelector('.meta .plain svg'); return !!l && l.getBoundingClientRect().width >= 10; }})()"),
+]))
+
 # The XML console's own window (`?view=xml-console`, console-window.ts):
 # the console alone, fed over the BroadcastChannel its opener would answer
 # on (state/xml-console-window.ts), which a step here stands in for -- the

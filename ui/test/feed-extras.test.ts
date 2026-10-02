@@ -81,7 +81,10 @@ describe('a video clip in the feed', () => {
         const idle = el.shadowRoot!.querySelector<HTMLButtonElement>('button.clip--idle')!;
         expect(idle).not.toBeNull();
         expect(idle.querySelector<HTMLImageElement>('img.under')!.src).toBe('data:image/webp;base64,AAAA');
-        expect(idle.style.aspectRatio).toBe('160 / 90');
+        // A tile of the clip's shape, 320 pixels wide (a width in pixels, not
+        // a percentage the bubble would shrink to its glyph).
+        expect(idle.style.width).toBe('320px');
+        expect(idle.style.aspectRatio).toBe('1.778 / 1');
         expect(text(el)).toContain('0:04');
         expect(text(el)).toContain('2.0 kB');
         expect(el.shadowRoot!.querySelector('video')).toBeNull();
@@ -104,7 +107,9 @@ describe('a video clip in the feed', () => {
         expect(video).not.toBeNull();
         expect(video.getAttribute('src')).toBe('blob:clip');
         expect(video.getAttribute('poster')).toBe('blob:poster');
-        expect(video.style.aspectRatio).toBe('640 / 360');
+        // The box the idle tile had: the player takes its place unmoved.
+        expect(video.style.width).toBe('320px');
+        expect(video.style.aspectRatio).toBe('1.778 / 1');
         expect(el.shadowRoot!.querySelector('button.clip--idle')).toBeNull();
     });
 

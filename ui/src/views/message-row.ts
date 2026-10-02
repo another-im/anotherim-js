@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
-import { inlineThumb } from '../protocol/thumbs.js';
+import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
@@ -253,6 +253,13 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A file that travelled in the clear wears the open padlock of
+               the composer and the chat's notice, in the warning colour. */
+            .meta .plain {
+                display: inline-flex;
+                color: var(--warning);
+            }
+
             /* The ticks (the user's rule, 2026-09-28): one for sent, a pale
                pair for delivered, the pair in the full text colour once
                read -- contrast, not the accent, which an outgoing bubble is
@@ -367,14 +374,18 @@ export class AimMessageRow extends LitElement {
              * placeholder of the same width is drawn while it is on its way.
              */
             /* A video clip in a picture's box: the poster under a play glyph
-               and the length, then the player in the same box. */
+               and the length, then the player in the same box. The width is
+               the row's own (clipBox), in pixels: a percentage counts for
+               nothing in a bubble that sizes itself to its content, and the
+               box shrank to its play glyph, the glyph hanging out of it. */
             .clip {
                 position: relative;
                 display: grid;
                 place-items: center;
                 margin-top: 4px;
-                width: min(320px, 100%);
-                max-height: 320px;
+                width: 320px;
+                max-width: 100%;
+                min-width: 160px;
                 aspect-ratio: 16 / 9;
                 border-radius: var(--radius-control);
                 overflow: hidden;
@@ -387,7 +398,8 @@ export class AimMessageRow extends LitElement {
             /* A fetched video or sound, with the viewer's button over its corner. */
             .player {
                 position: relative;
-                width: min(320px, 100%);
+                width: fit-content;
+                max-width: 100%;
             }
             .player--round {
                 width: fit-content;
@@ -443,21 +455,34 @@ export class AimMessageRow extends LitElement {
                 position: relative;
                 display: grid;
                 place-items: center;
-                width: 48px;
-                height: 48px;
+                width: 52px;
+                height: 52px;
                 border-radius: 50%;
                 background: rgb(0 0 0 / 55%);
+                box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%);
             }
+            .clip-name,
             .clip-meta {
                 position: absolute;
                 left: 8px;
-                bottom: 8px;
                 display: flex;
                 gap: 6px;
+                max-width: calc(100% - 16px);
                 padding: 2px 6px;
                 border-radius: var(--radius-control);
                 background: rgb(0 0 0 / 55%);
                 font-size: var(--font-size-tiny);
+                line-height: 1.4;
+                white-space: nowrap;
+            }
+            .clip-name {
+                top: 8px;
+                display: block;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .clip-meta {
+                bottom: 8px;
             }
             .clip progress {
                 position: absolute;
@@ -466,16 +491,22 @@ export class AimMessageRow extends LitElement {
                 bottom: 30px;
                 width: auto;
             }
+            /*
+             * A picture's box is the row's own (shotBox), in pixels, from the
+             * one size every form of the picture shares: a percentage width
+             * counts for nothing when the bubble sizes itself to its content,
+             * so with an aspect-ratio alone each form drew at its own natural
+             * width -- the 160-pixel wire thumbnail at half the box of the
+             * 320-pixel copy that replaced it, and the feed jumped by the
+             * difference. The width and max-width here are only the fallback
+             * for a picture whose size nobody knows.
+             */
             .shot {
                 display: block;
                 margin-top: 4px;
                 border-radius: var(--radius-control);
                 width: min(320px, 100%);
-                /* The bound in pixels too: a percentage width counts for
-                   nothing when the bubble sizes itself to its content, and a
-                   picture larger than the row's scaled copy (an animation,
-                   the file itself) would widen the bubble to its limit. */
-                max-width: 320px;
+                max-width: min(320px, 100%);
                 max-height: 320px;
                 /* contain, not cover: a XEP-0264 thumbnail stands for the
                    whole picture, and cropping it would show a different image
@@ -486,9 +517,26 @@ export class AimMessageRow extends LitElement {
                 cursor: zoom-in;
             }
 
+            /* A picture being fetched: the progress lies over it, so the bar
+               adds nothing to the bubble's height. */
+            .shot-frame--fetch > .shot {
+                cursor: zoom-in;
+            }
+            .shot-frame > progress {
+                position: absolute;
+                left: 8px;
+                right: 8px;
+                bottom: 8px;
+                width: auto;
+                margin: 0;
+            }
+
             .shot--waiting {
                 width: 220px;
                 height: 140px;
+                max-width: 100%;
+                min-height: 0;
+                overflow: hidden;
                 background: var(--field);
                 border-radius: var(--radius-control);
                 margin-top: 4px;
@@ -839,7 +887,9 @@ export class AimMessageRow extends LitElement {
                 <div class="meta">
                     ${m.encryption === 'omemo'
                         ? html`<span title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`
-                        : nothing}
+                        : plainFile(m)
+                          ? html`<span class="plain" title=${t('Not encrypted')}>${icon('lockOpen', 12)}</span>`
+                          : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
@@ -1070,7 +1120,9 @@ export class AimMessageRow extends LitElement {
                 const shot = a.type === 'image' ? this.#ownShot(a) : null;
                 if (!shot) return this.#directCard(a, d);
                 const ts = this.message?.timestamp ?? 0;
-                return this.#sendingShot(shot, a.name || t('Attached image'), d, () => this.#fire('cancel-transfer', { ts }));
+                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, () =>
+                    this.#fire('cancel-transfer', { ts }),
+                );
             }
             if (d.state !== 'done') return this.#localFile(a);
         }
@@ -1146,7 +1198,7 @@ export class AimMessageRow extends LitElement {
                 class="shot"
                 src=${shot.src}
                 alt=${a.name || t('Attached image')}
-                style=${aspect(shot.width, shot.height)}
+                style=${shotBox(...ownSize(a, shot))}
                 decoding="async"
             />`;
         }
@@ -1160,7 +1212,7 @@ export class AimMessageRow extends LitElement {
                 class="shot"
                 src=${thumb}
                 alt=${a.name || t('Attached image')}
-                style=${aspect(a.thumb_width, a.thumb_height)}
+                style=${shotBox(a.thumb_width, a.thumb_height)}
                 decoding="async"
             />`;
         }
@@ -1245,7 +1297,7 @@ export class AimMessageRow extends LitElement {
      * jumps. A clip nobody thumbnailed is a dark box with the glyph alone.
      */
     #video(a: Attachment, tr: Transfer | undefined, at: number) {
-        const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
+        const ratio = clipBox(a.thumb_width || tr?.width || 0, a.thumb_height || tr?.height || 0);
         const length = a.duration ? duration(a.duration) : '';
         if (tr?.state === 'done') {
             return html`<div class="player">
@@ -1271,7 +1323,8 @@ export class AimMessageRow extends LitElement {
             title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('Video')}
         >
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
-            <span class="play">${icon('playArrow', 28)}</span>
+            <span class="play">${icon('playArrow', 32)}</span>
+            ${a.name ? html`<span class="clip-name">${a.name}</span>` : nothing}
             <span class="clip-meta">
                 ${length ? html`<span>${length}</span>` : nothing}
                 <span>${tr?.state === 'active' ? percent(tr) : size(a.size)}</span>
@@ -1294,10 +1347,10 @@ export class AimMessageRow extends LitElement {
      * jump when a later, larger copy lands in it.
      */
     #picture(a: Attachment, tr: Transfer | undefined) {
-        const ratio = aspect(tr?.width || a.thumb_width, tr?.height || a.thumb_height);
+        const ratio = shotBox(...pictureSize(a, tr));
         const shown = tr?.state === 'done' ? tr.src : inlineThumb(a.thumb);
         if (shown) {
-            return html`<img
+            const img = html`<img
                 class="shot"
                 src=${shown}
                 alt=${a.name || t('Attached image')}
@@ -1306,10 +1359,13 @@ export class AimMessageRow extends LitElement {
                 loading="lazy"
                 title=${tr?.state === 'done' ? t('Open') : a.name || t('Attached image')}
                 @click=${() => this.#open(a, tr)}
-            />
-            ${tr?.state === 'active'
-                ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>`
-                : nothing}`;
+            />`;
+            // While it is fetched the bar lies over the thumbnail, so the
+            // bubble is the same height before, during and after.
+            if (tr?.state !== 'active') return img;
+            return html`<div class="shot-frame shot-frame--fetch">
+                ${img}<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
+            </div>`;
         }
         if (tr?.state === 'active') {
             return html`<div class="shot--waiting" style=${ratio} @click=${() => this.#open(a, tr)}>
@@ -1392,7 +1448,7 @@ export class AimMessageRow extends LitElement {
     ) {
         const done = progress.total ? Math.min(100, Math.round((progress.loaded / progress.total) * 100)) : 0;
         return html`<div class="shot-frame">
-            <img class="shot shot--sending" src=${shot.src} alt=${name} style=${aspect(shot.width, shot.height)} decoding="async" />
+            <img class="shot shot--sending" src=${shot.src} alt=${name} style=${shotBox(shot.width, shot.height)} decoding="async" />
             <div class="veil">
                 ${retry
                     ? html`<button class="ring ring--failed" title=${t('Retry')} @click=${retry}>
@@ -1556,13 +1612,71 @@ export function tick(count: 1 | 2) {
 }
 
 /**
- * An `aspect-ratio` for the box a picture will fill, or nothing when no size
- * is known. It is what stops the bubble jumping: a row that reserves the
- * right shape before the image arrives never reflows around it.
+ * A picture's box, in pixels, from any size of it the row knows: the
+ * original's, the 320-pixel copy's or the XEP-0264 thumbnail's. All of them
+ * are first brought to the thumbnail's own size (`fitWithin` 160, the very
+ * arithmetic `wireThumbnail` makes ours with), so each gives the same two
+ * whole numbers for the same picture; a picture shorter than that on its
+ * long side is drawn at its own size, anything else at twice that, the
+ * 320-pixel box a row's copy is made for (`THUMB_MAX`). That is the point:
+ * the page's row going up, the backend's row with only the thumbnail, the
+ * row reading it back and the row with the fetched copy are one box, and
+ * the bubble keeps its size from first paint to the last copy. A width in
+ * pixels, because a percentage counts for nothing in a bubble that sizes
+ * itself to its content (each form drew at its natural width); max-width
+ * still narrows it on a phone, the aspect-ratio keeping the shape. ''
+ * when nothing is known.
  */
-function aspect(width: number, height: number): string {
+export function shotBox(width: number, height: number): string {
     if (!width || !height) return '';
-    return `aspect-ratio: ${width} / ${height}`;
+    const [w, h] = fitWithin(width, height, WIRE_MAX);
+    const scale = Math.max(w, h) < WIRE_MAX ? 1 : THUMB_MAX / WIRE_MAX;
+    return `width: ${w * scale}px; height: auto; aspect-ratio: ${w} / ${h}`;
+}
+
+/**
+ * Which size a picture's box is reserved from. The thumbnail's, when it is
+ * one at the wire size (ours always is): the size the row had from the
+ * start. A thumbnail smaller than that may be the picture itself or a
+ * sender's postage stamp of a large one, so once the picture is in, its own
+ * size decides; before that the thumbnail is all there is.
+ */
+function pictureSize(a: Attachment, tr: Transfer | undefined): [number, number] {
+    const thumb: [number, number] = [a.thumb_width || 0, a.thumb_height || 0];
+    if (thumb[0] && thumb[1] && Math.max(...thumb) >= WIRE_MAX) return thumb;
+    if (tr?.width && tr.height) return [tr.width, tr.height];
+    return thumb;
+}
+
+/** Our own picture's size: the thumbnail the row carries, else the page's copy's. */
+function ownSize(a: Attachment, shot: LocalShot): [number, number] {
+    return a.thumb_width && a.thumb_height ? [a.thumb_width, a.thumb_height] : [shot.width, shot.height];
+}
+
+function sizeOf([width, height]: [number, number]): { width: number; height: number } {
+    return { width, height };
+}
+
+/**
+ * A video clip's box: its shape when known (the sender's thumbnail, else the
+ * fetched poster), else 16:9, kept between 1:2 and 2:1 so a clip of any
+ * shape is a tile its glyph and labels fit in, 320 pixels on the long side.
+ * The player letterboxes whatever the shape really is.
+ */
+export function clipBox(width: number, height: number): string {
+    const r = width && height ? Math.min(2, Math.max(0.5, width / height)) : 16 / 9;
+    const w = r >= 1 ? THUMB_MAX : Math.round(THUMB_MAX * r);
+    return `width: ${w}px; aspect-ratio: ${Math.round(r * 1000) / 1000}`;
+}
+
+/**
+ * A message whose file travelled in the clear: not OMEMO, and an attachment
+ * at an address anyone who learns it can fetch (not `aesgcm://`, not a
+ * direct one). The meta line marks it, whatever kind of file it is.
+ */
+export function plainFile(m: Message): boolean {
+    if (m.encryption === 'omemo' || m.retracted) return false;
+    return messageAttachments(m).some((a) => /^https?:/i.test(a.url) && !(a.p2p === true || a.p2p === 1));
 }
 
 /** How far along, for a bar that has no total yet to sit beside. */

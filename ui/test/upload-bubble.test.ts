@@ -295,7 +295,7 @@ describe('the bubble of a picture going up', () => {
         // The scaled copy, at the picture's own shape: the same box the sent
         // row reserves from the same numbers.
         expect(img.getAttribute('src')).toBe('blob:shot-1');
-        expect(img.getAttribute('style')).toContain('aspect-ratio: 640 / 480');
+        expect(img.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
         // The progress is over the picture, the cancel in its middle.
         const ring = pending.shadowRoot!.querySelector('.shot-frame .veil [role=progressbar]')!;
         expect(ring.getAttribute('aria-valuenow')).toBe('25');
@@ -333,7 +333,7 @@ describe('the bubble of a picture going up', () => {
         const row = page.rows().find((r) => r.message?.timestamp === m.timestamp)!;
         const img = row.shadowRoot!.querySelector<HTMLImageElement>('.shot-frame > img.shot')!;
         expect(img.getAttribute('src')).toBe('blob:shot-1');
-        expect(img.getAttribute('style')).toContain('aspect-ratio: 640 / 480');
+        expect(img.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
         expect(row.shadowRoot!.querySelector('.shot-frame [role=progressbar] button[title=Cancel]')).toBeTruthy();
         // Not the file card it used to turn into while it went up.
         expect(row.shadowRoot!.querySelector('.attachment--direct')).toBeNull();
@@ -435,7 +435,7 @@ describe('a picture the page uploads itself, at 100%', () => {
         const footer = [...pending.shadowRoot!.querySelectorAll('.meta button')].map((b) => b.textContent?.trim());
         expect(footer).toEqual(['Retry', 'Dismiss']);
         // The picture is still the same box.
-        expect(pending.shadowRoot!.querySelector('img.shot')!.getAttribute('style')).toContain('aspect-ratio: 640 / 480');
+        expect(pending.shadowRoot!.querySelector('img.shot')!.getAttribute('style')).toContain('width: 320px; height: auto; aspect-ratio: 160 / 120');
 
         answer = (x) => x.finish(201);
         retryOver.click();
