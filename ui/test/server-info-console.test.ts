@@ -1,0 +1,287 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { mockServerInfo } from '../src/protocol/mock/server-info.js';
+import { Store } from '../src/state/store.js';
+import { XmlConsole, toMs } from '../src/state/xml-console.js';
+import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
+import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
+import '../src/views/overlays.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * The account menu's Connection info (`account server_info`) and XML console
+ * (`account xml_console`, `account <XmlConsole>`): the page drawn from the
+ * mock's server, and the console's state -- on while open, off when closed,
+ * the buffer capped, the filter, the traffic counted from the events.
+ */
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Shadowed = HTMLElement & { updateComplete: Promise<unknown> };
+
+afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+});
+
+async function overMock() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.replaceChildren(overlays);
+    await overlays.updateComplete;
+    return { backend, store, overlays };
+}
+
+describe('the connection info page', () => {
+    it('names the XEP numbers and an upload limit in words', () => {
+        expect(xepLabel('0198')).toBe('XEP-0198');
+        expect(xepLabel(45)).toBe('XEP-0045');
+        expect(xepLabel('xep-0363')).toBe('XEP-0363');
+        expect(xepLabel('RFC 6121')).toBe('RFC 6121');
+        expect(maxSizeText(104857600)).toBe('100.0 MB');
+        expect(maxSizeText(512 * 1024)).toBe('512 KB');
+        expect(maxSizeText(null)).toBe('No limit given');
+        expect(toMs(1_700_000_000)).toBe(1_700_000_000_000);
+        expect(toMs(1_700_000_000_000)).toBe(1_700_000_000_000);
+        expect(toMs(1_700_000_000_000_000)).toBe(1_700_000_000_000);
+    });
+
+    it('draws the connection, the XEP checklist, upload, push, the contact addresses and our caps', async () => {
+        const { backend, store, overlays } = await overMock();
+        store.ui.open('server-info', { acc: ACCOUNT });
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const info = mockServerInfo(ACCOUNT);
+
+        const rows = [...root.querySelectorAll('.xep')];
+        expect(rows).toHaveLength(info.xeps.length);
+        const sm = root.querySelector('.xep[data-xep="0198"]')!;
+        expect(sm.classList.contains('yes')).toBe(true);
+        expect(sm.querySelector('.mark')!.textContent!.trim()).toBe('✓');
+        expect(sm.querySelector('.num')!.textContent).toBe('XEP-0198');
+        expect(sm.querySelector('.name')!.textContent).toBe('Stream Management');
+        const fast = root.querySelector('.xep[data-xep="0484"]')!;
+        expect(fast.classList.contains('no')).toBe(true);
+        expect(fast.querySelector('.mark')!.textContent!.trim()).toBe('✗');
+        const yes = info.xeps.filter((x) => x.supported).length;
+        expect(root.querySelector('.xeps .desc')!.textContent).toBe(`${yes} of ${info.xeps.length}`);
+
+        const roster = root.querySelector('.xep[data-xep="RFC 6121"]')!;
+        expect(roster.querySelector('.num')!.textContent).toBe('RFC 6121');
+        expect(roster.querySelector('.detail')).toBeNull();
+        expect(root.querySelector('.xep[data-xep="0045"] .detail')!.textContent).toBe('conference.another.im');
+        expect(root.querySelector('.xep[data-xep="0363"] .detail')!.textContent).toContain('upload.another.im');
+        expect(root.querySelector('.connection .direct-tls .value')!.textContent).toBe('Yes');
+        expect(root.querySelector('.connection .endpoint-source .value')!.textContent).toBe('SRV records');
+
+        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
+        expect(root.querySelector('.connection .sm .value')!.textContent).toBe('Enabled');
+        expect(root.querySelector('.software .value')!.textContent).toBe('Prosody 13.0.2');
+        expect(root.querySelector('.contacts')!.textContent).toContain('mailto:abuse@another.im');
+
+        // The lists fold: our caps' features and the server's own.
+        expect(root.querySelector('#caps-features')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.caps-toggle')!.click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('#caps-features li')).toHaveLength(info.our_caps.features.length);
+        expect(root.querySelector('#server-features')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('#server-features li')).toHaveLength(info.features.length);
+
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
+        root.querySelector<HTMLButtonElement>('.copy')!.click();
+        expect(copy).toHaveBeenCalledWith(serverInfoText(ACCOUNT, info));
+        await backend.stop();
+    });
+
+    it('puts the whole page in the copied text', () => {
+        const info = mockServerInfo(ACCOUNT);
+        const text = serverInfoText(ACCOUNT, info);
+        expect(text).toContain('[x] XEP-0198 Stream Management');
+        expect(text).toContain('[ ] XEP-0484 Fast Authentication Streamlining Tokens');
+        expect(text).toContain('Maximum file size: 100.0 MB');
+        expect(text).toContain('[x] RFC 6121 Roster Versioning');
+        expect(text).toContain('[x] XEP-0045 Multi-User Chat (conference.another.im)');
+        expect(text).toContain('Direct TLS: Yes');
+        expect(text).toContain('Endpoint found by: SRV records');
+        expect(text).toContain('Abuse: mailto:abuse@another.im');
+        expect(text).toContain('urn:xmpp:mam:2');
+        expect(contactAddresses(info.forms).map((a) => a.kind)).toEqual(['abuse-addresses', 'admin-addresses', 'support-addresses']);
+    });
+});
+
+describe('the connection info page, with what the schema leaves out', () => {
+    it('says so when the server names no upload limit and keeps its software to itself', async () => {
+        const info = mockServerInfo(ACCOUNT);
+        delete info.http_upload.max_file_size;
+        delete info.server_software;
+        const text = serverInfoText(ACCOUNT, info);
+        expect(text).toContain('Maximum file size: No limit given');
+        expect(text).not.toContain('Software:');
+
+        const { backend, store, overlays } = await overMock();
+        vi.spyOn(store.api, 'accountServerInfo').mockResolvedValue(info);
+        store.ui.open('server-info', { acc: ACCOUNT });
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('No limit given');
+        expect(root.querySelector('.software .value')!.textContent).toBe('Not told');
+        await backend.stop();
+    });
+});
+
+describe('the XML console', () => {
+    const ACC = 'ann@another.im';
+
+    async function console(cap?: number) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const c = new XmlConsole(store, ACC, cap);
+        return { transport, store, c };
+    }
+
+    it('turns the backend console on when opened and off when closed', async () => {
+        const { transport, c } = await console();
+        const opening = c.open();
+        expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([{ acc: ACC, enabled: 1 }]);
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await opening;
+        expect(c.enabled).toBe(true);
+        c.close();
+        expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([
+            { acc: ACC, enabled: 1 },
+            { acc: ACC, enabled: 0 },
+        ]);
+        // Closed, it takes no more events.
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: 1 });
+        expect(c.entries).toHaveLength(0);
+    });
+
+    it('counts the traffic from the events, each way, and starts again on clear', async () => {
+        const { transport, c } = await console();
+        void c.open();
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<message/>', bytes: 1200, ts: Date.now() * 1000 });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 30, ts: Date.now() * 1000 });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 34, ts: Date.now() * 1000 });
+        // Another account's traffic is not this console's.
+        transport.event('account', 'XmlConsole', { acc: 'other@x', dir: 'in', xml: '<a/>', bytes: 99, ts: 0 });
+        expect(c.counters).toMatchObject({ bytesIn: 1234, bytesOut: 30, stanzasIn: 2, stanzasOut: 1 });
+        // Paused, the list holds still and the counters still count.
+        c.setPaused(true);
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 10, ts: 0 });
+        expect(c.entries).toHaveLength(3);
+        expect(c.counters.bytesOut).toBe(40);
+        c.clear();
+        expect(c.entries).toHaveLength(0);
+        expect(c.counters).toMatchObject({ bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0 });
+    });
+
+    it('keeps only the newest elements and filters by text and direction', async () => {
+        const { transport, c } = await console(5);
+        void c.open();
+        for (let i = 0; i < 8; i++) {
+            transport.event('account', 'XmlConsole', {
+                acc: ACC,
+                dir: i % 2 ? 'out' : 'in',
+                xml: `<iq id='n${i}'/>`,
+                bytes: 12,
+                ts: 0,
+            });
+        }
+        expect(c.entries.map((e) => e.xml)).toEqual([3, 4, 5, 6, 7].map((i) => `<iq id='n${i}'/>`));
+        expect(c.counters.stanzasIn + c.counters.stanzasOut).toBe(8);
+        c.setFilter("ID='N6'");
+        expect(c.visible().map((e) => e.xml)).toEqual(["<iq id='n6'/>"]);
+        c.setFilter('');
+        c.setDir('out');
+        expect(c.visible().map((e) => e.xml)).toEqual(["<iq id='n3'/>", "<iq id='n5'/>", "<iq id='n7'/>"]);
+    });
+
+    it('draws the stanzas and the counters live, and turns off when the sheet goes', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([{ acc: ACC, enabled: 1 }]);
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        transport.event('account', 'XmlConsole', {
+            acc: ACC,
+            dir: 'in',
+            xml: "<message from='mira@another.im'><body>Hi</body></message>",
+            bytes: 2048,
+            ts: Date.now() * 1000,
+        });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 4, ts: Date.now() * 1000 });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const entries = root.querySelectorAll('.entry');
+        expect(entries).toHaveLength(2);
+        expect(entries[0]!.classList.contains('in')).toBe(true);
+        expect(entries[0]!.querySelector('.size')!.textContent).toBe('2 KB');
+        expect(entries[0]!.querySelector('pre')!.textContent).toBe(
+            "<message from='mira@another.im'>\n  <body>Hi</body>\n</message>",
+        );
+        expect(root.querySelector('.in-total')!.textContent).toContain('2 KB');
+        expect(root.querySelector('.in-total')!.textContent).toContain('1 stanza');
+        expect(root.querySelector('.out-total')!.textContent).toContain('4 B');
+
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
+        entries[1]!.querySelector<HTMLButtonElement>('.copy-one')!.click();
+        expect(copy).toHaveBeenCalledWith('<r/>');
+
+        const filter = root.querySelector<HTMLInputElement>('.filter')!;
+        filter.value = 'mira';
+        filter.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(root.querySelectorAll('.entry')).toHaveLength(1);
+
+        root.querySelector<HTMLButtonElement>('.clear')!.click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('.entry')).toHaveLength(0);
+        expect(root.querySelector('.in-total')!.textContent).toContain('0 B');
+
+        el.remove();
+        expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([
+            { acc: ACC, enabled: 1 },
+            { acc: ACC, enabled: 0 },
+        ]);
+    });
+
+    it('plays traffic from the mock while on, and stops it when off', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        try {
+            const { backend, store } = await overMock();
+            const seen: string[] = [];
+            backend.on('account', 'XmlConsole', (a) => seen.push(String(a.dir)));
+            await store.api.accountXmlConsole(ACCOUNT, true);
+            vi.advanceTimersByTime(1200 * 3);
+            await wait(10);
+            expect(seen.length).toBe(3);
+            await store.api.accountXmlConsole(ACCOUNT, false);
+            vi.advanceTimersByTime(1200 * 3);
+            await wait(10);
+            expect(seen.length).toBe(3);
+            await backend.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});

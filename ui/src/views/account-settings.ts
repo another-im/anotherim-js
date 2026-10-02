@@ -15,6 +15,8 @@ import './avatar.js';
 import './qr-code.js';
 import './sheet.js';
 import './trust-list.js';
+import './sheets/server-info.js';
+import './sheets/xml-console.js';
 import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
@@ -817,21 +819,30 @@ function domainOf(acc: string): string {
 }
 
 /*
- * The rail's per-account menu (`AccountRail.qml`'s `ctx`): details, enable or
- * disable, remove.
+ * The account menu's own items: details, the connection info and the XML
+ * console, remove. No Disable here (the user, 2026-10-02: "'Disable' is
+ * basically just offline"); the account page keeps it. An account disabled
+ * there is offered Enable, so it is not stranded.
  */
 contribute('account', 100, ({ acc }, store) => {
     const accounts = accountsState(store);
-    const enabled = accounts.enabled(acc);
+    const disabled = accounts.known(acc) && !accounts.enabled(acc);
     return [
         {
             label: t('Account details…'),
             icon: 'edit',
             run: () => store.ui.open('account-settings', { acc }),
         },
+        disabled && { label: t('Enable'), run: () => accounts.enable(acc) },
         {
-            label: enabled ? t('Disable') : t('Enable'),
-            run: () => (enabled ? accounts.disable(acc) : accounts.enable(acc)),
+            label: t('Connection info'),
+            icon: 'globe',
+            run: () => store.ui.open('server-info', { acc }),
+        },
+        {
+            label: t('XML console'),
+            icon: 'code',
+            run: () => store.ui.open('xml-console', { acc }),
         },
         {
             label: t('Remove…'),

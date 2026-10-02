@@ -35,13 +35,13 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the account menu', () => {
-    it('offers details, enable or disable, and a confirmed remove', async () => {
+    it('offers details, connection info, the XML console and a confirmed remove, and no Disable', async () => {
         const { backend, store } = await opened();
         // The rail makes this when it draws; the menu reads it.
         accountsState(store);
         await wait(50);
         const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
-        expect(labels).toEqual(expect.arrayContaining(['Account details…', 'Disable', 'Remove…']));
+        expect(labels).toEqual(['Account details…', 'Connection info', 'XML console', 'Remove…']);
 
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
@@ -56,11 +56,16 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('offers Enable for a disabled account', async () => {
+    it('offers Enable for a disabled account, and never Disable', async () => {
         const { backend, store } = await opened();
+        accountsState(store);
+        await wait(30);
+        expect(menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label)).not.toContain('Enable');
         store.api.accountDisable(ACCOUNT);
         await wait(30);
-        expect(menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label)).toContain('Enable');
+        const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
+        expect(labels).toContain('Enable');
+        expect(labels).not.toContain('Disable');
         await backend.stop();
     });
 });

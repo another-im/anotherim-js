@@ -1,0 +1,328 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, query } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import type { Store } from '../../state/store.js';
+import { XmlConsole, type ConsoleEntry, type DirFilter } from '../../state/xml-console.js';
+import { sharedStyles } from '../shared-styles.js';
+import { sizeText } from '../format.js';
+import { icon } from '../icon.js';
+import { formatXml } from './message-xml.js';
+import { registerSheet } from './registry.js';
+import { t, tn } from '../../i18n/index.js';
+import '../sheet.js';
+
+/**
+ * "XML console" (the account menu): the account's stream as it goes, one
+ * top-level element a row -- the direction, the time, the size and the
+ * element laid out one tag a line, each row folding away -- with a filter,
+ * Pause, Clear, an auto-scroll switch and Copy per element. The bar on top
+ * counts the traffic each way since the console was opened, summed from the
+ * same events (state/xml-console.ts). Opening the sheet turns the backend's
+ * console on, closing it turns it off.
+ */
+
+/** HH:MM:SS.mmm, local. */
+export function consoleTime(ms: number): string {
+    const d = new Date(ms);
+    const p = (n: number, w = 2) => String(n).padStart(w, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+
+@customElement('aim-xml-console')
+export class AimXmlConsole extends LitElement {
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: contents;
+            }
+
+            aim-sheet {
+                --sheet-width: 1000px;
+                --sheet-height: 90%;
+                --pad: 0;
+            }
+
+            .wrap {
+                display: flex;
+                flex-direction: column;
+                height: 100%;
+                min-height: 0;
+            }
+
+            .traffic {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px 16px;
+                padding: 8px var(--gutter);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .traffic strong {
+                color: var(--text-primary);
+                font-weight: 600;
+            }
+
+            .controls {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+                padding: 8px var(--gutter);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            .controls input[type='search'] {
+                flex: 1 1 160px;
+                min-width: 0;
+                padding: 6px 10px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: inherit;
+                font: inherit;
+            }
+
+            .controls select {
+                padding: 6px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: inherit;
+                font: inherit;
+            }
+
+            .controls label.auto {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                font-size: var(--font-size-small);
+            }
+
+            .log {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow: auto;
+                padding: 4px 0;
+            }
+
+            .entry {
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            .entry summary {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 4px var(--gutter);
+                cursor: pointer;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                font-variant-numeric: tabular-nums;
+                list-style: none;
+            }
+
+            .entry summary::-webkit-details-marker {
+                display: none;
+            }
+
+            .entry .dir {
+                font-weight: 700;
+                width: 1.2em;
+                text-align: center;
+            }
+
+            .entry.in .dir {
+                color: var(--positive);
+            }
+
+            .entry.out .dir {
+                color: var(--accent);
+            }
+
+            .entry .tag {
+                flex: 1 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-family: var(--font-mono, monospace);
+                color: var(--text-primary);
+            }
+
+            .entry .tool {
+                width: 28px;
+                height: 28px;
+            }
+
+            /* The XML is for reading and copying: selectable on every pointer. */
+            pre {
+                margin: 0 var(--gutter) 6px;
+                padding: 8px 10px;
+                border-radius: var(--radius-control);
+                background: var(--field);
+                font-family: var(--font-mono, monospace);
+                font-size: var(--font-size-small);
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                user-select: text;
+                -webkit-user-select: text;
+                -webkit-touch-callout: default;
+                cursor: text;
+            }
+
+            .empty,
+            .error {
+                padding: 16px var(--gutter);
+                color: var(--text-dim);
+            }
+
+            .error {
+                color: var(--negative);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+
+    @query('.log') private log?: HTMLElement;
+
+    #console: XmlConsole | null = null;
+    #off: (() => void) | null = null;
+    /** The laid-out XML, by entry id: formatting once per element, not per render. */
+    #formatted = new Map<number, string>();
+
+    /** The console behind the sheet, for tests. */
+    get console(): XmlConsole | null {
+        return this.#console;
+    }
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const c = new XmlConsole(this.store, this.acc);
+        this.#console = c;
+        this.#off = c.subscribe(() => this.requestUpdate());
+        void c.open();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+        this.#console?.close();
+        this.#console = null;
+        this.#formatted.clear();
+    }
+
+    override updated() {
+        const c = this.#console;
+        const log = this.log;
+        if (c && log && c.autoScroll && !c.paused) log.scrollTop = log.scrollHeight;
+        // Drop the layouts of elements that fell off the top.
+        if (c && this.#formatted.size > c.cap) {
+            const first = c.entries[0]?.id ?? 0;
+            for (const id of this.#formatted.keys()) if (id < first) this.#formatted.delete(id);
+        }
+    }
+
+    #pretty(e: ConsoleEntry): string {
+        let s = this.#formatted.get(e.id);
+        if (s === undefined) {
+            s = formatXml(e.xml);
+            this.#formatted.set(e.id, s);
+        }
+        return s;
+    }
+
+    #entry(e: ConsoleEntry) {
+        const head = /^<\s*([^\s>/]+)/.exec(e.xml)?.[0]?.slice(1) ?? '';
+        const dirLabel = e.dir === 'in' ? t('Received') : t('Sent');
+        return html`<details class="entry ${e.dir}" open>
+            <summary>
+                <span class="dir" title=${dirLabel} aria-label=${dirLabel}>${e.dir === 'in' ? '←' : '→'}</span>
+                <span class="time">${consoleTime(e.ts)}</span>
+                <span class="size">${sizeText(e.bytes)}</span>
+                <span class="tag">&lt;${head}&gt;</span>
+                <button
+                    class="tool copy-one"
+                    title=${t('Copy')}
+                    @click=${(ev: Event) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        void this.store.ui.copy(e.xml);
+                    }}
+                >
+                    ${icon('contentCopy', 16)}<span class="sr-only">${t('Copy')}</span>
+                </button>
+            </summary>
+            <pre>${this.#pretty(e)}</pre>
+        </details>`;
+    }
+
+    override render() {
+        const c = this.#console;
+        if (!c) return nothing;
+        const k = c.counters;
+        const rows = c.visible();
+        return html`<aim-sheet heading=${t('XML console')}>
+            <div class="wrap">
+                <div class="traffic" role="status">
+                    <span class="in-total">${t('In')} <strong>${sizeText(k.bytesIn)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasIn)}</span>
+                    <span class="out-total"
+                        >${t('Out')} <strong>${sizeText(k.bytesOut)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasOut)}</span
+                    >
+                    <span class="since">${t('since {time}', { time: consoleTime(k.since) })}</span>
+                    <span class="acc">${this.acc}</span>
+                </div>
+                <div class="controls">
+                    <input
+                        type="search"
+                        class="filter"
+                        placeholder=${t('Filter')}
+                        aria-label=${t('Filter')}
+                        .value=${c.filter}
+                        @input=${(e: Event) => c.setFilter((e.target as HTMLInputElement).value)}
+                    />
+                    <select
+                        class="dir-filter"
+                        aria-label=${t('Direction')}
+                        @change=${(e: Event) => c.setDir((e.target as HTMLSelectElement).value as DirFilter)}
+                    >
+                        <option value="all" ?selected=${c.dir === 'all'}>${t('Both ways')}</option>
+                        <option value="in" ?selected=${c.dir === 'in'}>${t('Received')}</option>
+                        <option value="out" ?selected=${c.dir === 'out'}>${t('Sent')}</option>
+                    </select>
+                    <button class="btn btn--quiet pause" @click=${() => c.setPaused(!c.paused)}>
+                        ${icon(c.paused ? 'playArrow' : 'pause', 16)} ${c.paused ? t('Resume') : t('Pause')}
+                    </button>
+                    <button class="btn btn--quiet clear" @click=${() => c.clear()}>${icon('trash', 16)} ${t('Clear')}</button>
+                    <label class="auto">
+                        <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
+                        ${t('Auto-scroll')}
+                    </label>
+                </div>
+                ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
+                <div class="log">
+                    ${rows.length
+                        ? repeat(rows, (e) => e.id, (e) => this.#entry(e))
+                        : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
+                </div>
+            </div>
+        </aim-sheet>`;
+    }
+}
+
+registerSheet(
+    'xml-console',
+    (props, { store }) => html`<aim-xml-console .store=${store} .acc=${String(props.acc ?? '')}></aim-xml-console>`,
+);
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-xml-console': AimXmlConsole;
+    }
+}

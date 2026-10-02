@@ -2,6 +2,7 @@ import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
 import type {
+    AccountXmlConsoleEvent,
     HttpDownloadArgs,
     HttpDownloadReply,
     HttpRequestArgs,
@@ -10,8 +11,10 @@ import type {
     HttpUploadReply,
     LogTail,
     PendingUpload,
+    ServerInfo,
     StorageExportArgs,
     VcardCard,
+    XmlConsoleState,
 } from './generated/api.js';
 import type {
     AccountInfo,
@@ -120,6 +123,36 @@ export class TackyApi {
      */
     accountListEnabled(): Promise<string[]> {
         return this.wire.account.list<string[]>({ enabled: 1 });
+    }
+
+    /**
+     * What the account's server is and does, and what we advertise: the
+     * connection's terms, disco#info, the XEP checklist, upload and push.
+     */
+    accountServerInfo(acc: string): Promise<ServerInfo> {
+        return this.wire.account.server_info<ServerInfo>({ acc });
+    }
+
+    /**
+     * Turn the account's XML console on or off: while on, every top-level
+     * element sent or received comes as `account <XmlConsole>`.
+     */
+    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleState> {
+        return this.wire.account.xml_console<XmlConsoleState>({ acc, enabled: enabled ? 1 : 0 });
+    }
+
+    /** `account <XmlConsole>` for one account. @returns an unsubscribe function. */
+    onXmlConsole(acc: string, fn: (e: AccountXmlConsoleEvent) => void): () => void {
+        return this.#backend.on('account', 'XmlConsole', (args) => {
+            if (args.acc !== acc) return;
+            fn({
+                acc,
+                dir: args.dir === 'out' ? 'out' : 'in',
+                xml: String(args.xml ?? ''),
+                bytes: Number(args.bytes) || 0,
+                ts: Number(args.ts) || Date.now(),
+            });
+        });
     }
 
     accountGet(acc: string): Promise<AccountInfo> {

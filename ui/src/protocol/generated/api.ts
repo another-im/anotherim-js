@@ -801,6 +801,20 @@ export type OmemoWipeRow = {
     this: boolean;
 };
 
+/** The XEP-0115 entity capabilities this client advertises in its presence. */
+export type OwnCaps = {
+    /** Our disco#info features, sorted. */
+    features: string[];
+    /** The hash function, `sha-1`. */
+    hash: string;
+    /** Our disco#info identities. */
+    identities: ServerIdentity[];
+    /** The caps node. */
+    node: string;
+    /** The verification string. */
+    ver: string;
+};
+
 /** A row of ours whose file has not reached the server (message pending_uploads): the local file it is, or will be, uploaded from. */
 export type PendingUpload = {
     /** The chat's JID. */
@@ -888,6 +902,108 @@ export type SearchRow = {
 export type SearchSubmitReply = {
     reported?: string[][];
     rows?: SearchRow[];
+};
+
+/** The account's current connection, as the session negotiated it (tacky-xmpp). A field nobody could know is "", 0 or false, never invented: a browser's WebSocket hides its TLS, so tls_version and cipher are "" there. */
+export type ServerConnection = {
+    /** XEP-0386 Bind 2 was used. */
+    bind2: boolean;
+    /** The channel binding authentication used: `tls-exporter`, `tls-server-end-point`, `tls-unique`, or "" for none. */
+    channel_binding: string;
+    /** The negotiated cipher suite as rustls names it, e.g. `TLS13_AES_256_GCM_SHA384`; "" when unknown. */
+    cipher: string;
+    /** When this stream became ready; 0 while disconnected. */
+    connected_since: TimestampMs;
+    /** The server offered XEP-0352 Client State Indication on this stream. */
+    csi: boolean;
+    /** TLS from the first byte (XEP-0368 direct TLS, or wss://) rather than STARTTLS. */
+    direct_tls: boolean;
+    /** How the endpoint was found: `srv` (looked up: the domain's RFC 6120 / XEP-0368 SRV records, or the domain on 5222 when it has none), `host-meta` (XEP-0156, the WebSocket the domain names), `manual` (named in the account), "" when unknown. */
+    endpoint_source: string;
+    /** XEP-0484 FAST: the server offered it, or a token was used. */
+    fast: boolean;
+    /** The host dialled: the SRV target, the manual host, or the WebSocket URL's host. */
+    host: string;
+    /** The port dialled; 0 when unknown. */
+    port: number;
+    /** XEP-0388 SASL2 was used. */
+    sasl2: boolean;
+    /** The SASL mechanism that authenticated the stream, e.g. `SCRAM-SHA-256-PLUS` or a FAST `HT-SHA-256-EXPR`. */
+    sasl_mechanism: string;
+    /** XEP-0198 on this stream: `resumed` (a held session was resumed), `enabled`, or `off`. */
+    sm: string;
+    /** `TLSv1.3`, `TLSv1.2`, or "". */
+    tls_version: string;
+    /** `tcp` (RFC 6120: STARTTLS or direct TLS) or `websocket` (RFC 7395); "" while disconnected. */
+    transport: string;
+};
+
+/** One XEP-0128 extended-information form of a disco#info. */
+export type ServerForm = {
+    /** Every other field: its var, and its values in order. */
+    fields: Record<string, string[]>;
+    /** Its FORM_TYPE. */
+    form_type: string;
+};
+
+/** A disco#info identity. */
+export type ServerIdentity = {
+    /** The identity's category (server, client, pubsub, ...). */
+    category: string;
+    /** Its name, "" when it has none. */
+    name: string;
+    /** Its type (im, pc, pep, ...). */
+    type: string;
+};
+
+/** What `account server_info` answers: the account's server as this session knows it. */
+export type ServerInfo = {
+    /** The connection as negotiated; all empty while disconnected. */
+    connection: ServerConnection;
+    /** The account's domain. */
+    domain: string;
+    /** The server's disco#info features, sorted. */
+    features: string[];
+    /** The XEP-0128 extended information of the server's disco#info, e.g. the XEP-0157 contact addresses (FORM_TYPE http://jabber.org/network/serverinfo). */
+    forms: ServerForm[];
+    /** XEP-0363 HTTP File Upload. */
+    http_upload: ServerUpload;
+    /** The server's disco#info identities, in its order. */
+    identities: ServerIdentity[];
+    /** What this client advertises (XEP-0115). */
+    our_caps: OwnCaps;
+    /** XEP-0357 Push Notifications. */
+    push: ServerPush;
+    /** The server's XEP-0092 answer; absent when it did not answer within 5 s, refused, or there is no connection. */
+    server_software?: ServerSoftware;
+    /** The checklist, in a fixed order. */
+    xeps: XepSupport[];
+};
+
+/** XEP-0357 on the account. */
+export type ServerPush = {
+    /** The account advertises urn:xmpp:push:0. */
+    supported: boolean;
+    /** How many push targets this device has declared (`push set_target`). */
+    targets: number;
+};
+
+/** An XEP-0092 answer. */
+export type ServerSoftware = {
+    /** The software's name. */
+    name: string;
+    /** The operating system, "" when the server keeps it to itself. */
+    os: string;
+    /** Its version. */
+    version: string;
+};
+
+/** The account's XEP-0363 upload service. */
+export type ServerUpload = {
+    /** Its limit in bytes; null when it states none. */
+    max_file_size?: number;
+    /** Its JID, "" when the domain lists none (or the walk has not finished). */
+    service: string;
 };
 
 /** A service the domain's disco walk found. Other fields may arrive, as strings. */
@@ -1015,6 +1131,24 @@ export type VcardGetReply = {
     url?: string;
 };
 
+/** One line of `server_info`'s checklist. */
+export type XepSupport = {
+    /** A word more when there is one: the service's JID, the upload limit, the mechanism; "" otherwise. */
+    detail?: string;
+    /** What the line is about. */
+    name: string;
+    /** Whether the server (or the account, or this connection, as the line says) has it, from what the session learned; false when unknown. */
+    supported: boolean;
+    /** The XEP's number, four digits (`0198`), or `RFC 6121` for roster versioning. */
+    xep: string;
+};
+
+/** What `account xml_console` answers. */
+export type XmlConsoleState = {
+    /** Whether the console is on now. */
+    enabled: boolean;
+};
+
 // -- arguments ------------------------------------------------------------
 
 export type AccountAddArgs = {
@@ -1120,6 +1254,11 @@ export type AccountRemoveArgs = {
     acc: Jid;
 };
 
+export type AccountServerInfoArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type AccountSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1163,6 +1302,13 @@ export type AccountUntrustCertificateArgs = {
 export type AccountUserAgentIdArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type AccountXmlConsoleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** 1 to turn the console on, 0 to turn it off. */
+    enabled: boolean | 0 | 1;
 };
 
 export type AdhocExecuteArgs = {
@@ -3602,6 +3748,20 @@ export type AccountRemovedEvent = {
     acc?: Jid;
 };
 
+/** One element of the account's stream, while `xml_console` has the console on: SASL, SASL2 and FAST payloads, the XEP-0198 resume id, passwords (XEP-0077, a room's), private data-form fields and an upload slot's Authorization header are `[redacted]`; an element over 64 KiB is cut there with a `[truncated: N of M bytes shown]` marker. Nothing is emitted while the console is off. */
+export type AccountXmlConsoleEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The element's whole size in bytes, before redaction and truncation: what went to the transport for `out` (exact, before TLS or WebSocket framing), the element as parsed and written out again for `in` (the reader keeps no raw bytes, so quoting may differ by a few bytes). Summing these counts the traffic. */
+    bytes: number;
+    /** `in` from the server, `out` to it. */
+    dir: string;
+    /** When the element was written or read. */
+    ts: TimestampMs;
+    /** The element as text, redacted and at most 64 KiB plus the marker. */
+    xml: string;
+};
+
 /** The preferred audio device changed. */
 export type AudioPreferredDeviceEvent = {
     id?: string;
@@ -4568,6 +4728,7 @@ export interface TackyEvents {
     'account.Disabled': AccountDisabledEvent;
     'account.Enabled': AccountEnabledEvent;
     'account.Removed': AccountRemovedEvent;
+    'account.XmlConsole': AccountXmlConsoleEvent;
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
     'author.Changed': AuthorChangedEvent;
@@ -4751,6 +4912,11 @@ export class AccountWire {
         this.#backend.notify('account', 'remove', args);
     }
 
+    /** What the account's server is and does, for a "server info" screen like Conversations': the connection as negotiated (transport, TLS, SASL, SM), the server's software (XEP-0092, asked with a 5 s bound and left out when it does not say), its disco#info with the XEP-0128 forms, a checklist of the XEPs a client cares about, each read from what the session already learned (stream features, the server's and the account's disco#info, the domain's services) and never guessed, HTTP upload, push, and the caps this client advertises. Answers within about 5 s whatever the server does; what is not known yet is false or empty. */
+    server_info<T = ServerInfo>(args: AccountServerInfoArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'server_info', args);
+    }
+
     /** Change stored fields of an existing account without enabling or creating anything. */
     set(args: AccountSetArgs): void {
         this.#backend.notify('account', 'set', args);
@@ -4774,6 +4940,11 @@ export class AccountWire {
     /** This device's XEP-0388 user-agent id for the account, made once and kept. */
     user_agent_id<T = string>(args: AccountUserAgentIdArgs): Promise<T> {
         return this.#backend.request<T>('account', 'user_agent_id', args);
+    }
+
+    /** Turn the account's XML console on or off. While on, every top-level element written to or read from the account's stream (headers, SASL, stream management, every stanza) is an `account <XmlConsole>`, credentials redacted. Per account, in memory only, off at start and after a restart, never persisted and never written to the log. A host counts the traffic by summing the events' bytes. */
+    xml_console<T = XmlConsoleState>(args: AccountXmlConsoleArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'xml_console', args);
     }
 }
 
@@ -5190,7 +5361,7 @@ export class ChatsWire {
         this.#backend = backend;
     }
 
-    /** Publish a chat's draft to our other devices; an empty text retracts it. */
+    /** Save a chat's draft and publish it sealed to our own devices whose OMEMO identity we trust (never in clear); without an OMEMO identity it stays on this device. An empty text retracts it. */
     draft<T = string>(args: ChatsDraftArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'draft', args);
     }
@@ -6635,6 +6806,10 @@ export class AccountTell {
         this.#backend.notify('account', 'remove', args);
     }
 
+    server_info(args: AccountServerInfoArgs): void {
+        this.#backend.notify('account', 'server_info', args);
+    }
+
     set(args: AccountSetArgs): void {
         this.#backend.notify('account', 'set', args);
     }
@@ -6653,6 +6828,10 @@ export class AccountTell {
 
     user_agent_id(args: AccountUserAgentIdArgs): void {
         this.#backend.notify('account', 'user_agent_id', args);
+    }
+
+    xml_console(args: AccountXmlConsoleArgs): void {
+        this.#backend.notify('account', 'xml_console', args);
     }
 }
 
@@ -8344,11 +8523,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.link_device': 'request',
     'account.list': 'request',
     'account.remove': 'notify',
+    'account.server_info': 'request',
     'account.set': 'notify',
     'account.trust_certificate': 'request',
     'account.unregister': 'request',
     'account.untrust_certificate': 'request',
     'account.user_agent_id': 'request',
+    'account.xml_console': 'request',
     'adhoc.execute': 'request',
     'adhoc.list': 'request',
     'audio.engine': 'request',

@@ -15,5 +15,6 @@ import './push.js';
 import './media.js';
 import './profile.js';
 import './rooms.js';
+import './server-info.js';
 
 if (__MODULE_CALLS__) await import('./calls.js');

@@ -541,7 +541,7 @@ export class AimChatList extends LitElement {
      * connection's dot, our nickname or JID over our presence -- the status
      * text while connected, else the show in words, else the connection in
      * words -- as one button that opens the account menu (the other
-     * accounts to switch to, Add an account, then the account's own items);
+     * accounts to switch to, the account's own items, then Add an account);
      * then the burger that was the rail's, and the pencil.
      */
     #title() {
@@ -584,9 +584,9 @@ export class AimChatList extends LitElement {
     /**
      * The account menu from the name: our presence first (what a tap on
      * ChatListHeader.qml's own line opens, the PresencePopover), then a
-     * switch to another account, add one (the shell's sheet, asked for by
-     * event as the rail asked), then the account's own items (details,
-     * enable, remove).
+     * switch to another account, then the account's own items (details,
+     * connection info, XML console, remove), and last add one (the shell's
+     * sheet, asked for by event as the rail asked).
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
@@ -603,13 +603,14 @@ export class AimChatList extends LitElement {
                 separator: i === 0 && acc !== '',
                 run: () => store.selectAccount(x),
             })),
+            ...(acc ? menuItems('account', { acc }, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)) : []),
+            // Last, under the account's own items (the user, 2026-10-02: "Add an account -> move down").
             {
                 label: t('Add an account…'),
                 icon: 'add',
-                separator: others.length > 0,
+                separator: true,
                 run: () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true })),
             },
-            ...(acc ? menuItems('account', { acc }, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)) : []),
         ];
         const line = a.connState(acc) === 'connected' ? ownPresence(store).line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
         store.ui.menu({ x: r.left, y: r.bottom + 4, items, title: acc, subtitle: line });

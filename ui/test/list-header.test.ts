@@ -66,23 +66,32 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account's menu from the name: add an account, then the account's own items", async () => {
+    it("opens the account's menu from the name: the account's own items, then add an account last", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         expect(store.ui.state.menu?.title).toBe('ann@another.im');
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // Our presence comes first (the Qt header's tap), once connected.
-        expect(labels[0]).toBe('Set status…');
-        expect(labels[1]).toBe('Add an account…');
-        expect(labels).toContain('Account details…');
+        // Our presence comes first (the Qt header's tap); Add an account is
+        // last, and Disable is not offered (the account page keeps it).
+        expect(labels).toEqual(['Set status…', 'Account details…', 'Connection info', 'XML console', 'Remove…', 'Add an account…']);
+        expect(labels).not.toContain('Disable');
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         // Running an item closed the menu; open it again for the next.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         let asked = 0;
         el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items[1]!.run();
+        store.ui.state.menu!.items.at(-1)!.run();
         expect(asked).toBe(1);
+        store.ui.closeAll();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Connection info')!.run();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'XML console')!.run();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
+            ['server-info', { acc: 'ann@another.im' }],
+            ['xml-console', { acc: 'ann@another.im' }],
+        ]);
         el.remove();
     });
 
