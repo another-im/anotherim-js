@@ -506,13 +506,20 @@ SCREENS = [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
     ]),
-    # The contact's OMEMO keys (trust-list.ts): the sheet scrolled to them,
-    # a shield per device and the verify tool over the card.
-    ('contact keys', 1100, 720, [
+    # A contact's OMEMO keys, in the Encryption information window
+    # (encryption-info.ts over trust-list.ts; contact info keeps one row for
+    # it): scrolled to the keys, a shield per device of theirs and ours, the
+    # QR check over their card.
+    ('encryption info', 1100, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
+        ('a shield per device of theirs', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.device .shield').length > 0"),
+        ('our devices listed under them', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device').length > 0"),
+        ('the verify tool over their keys', f"!!{sheet('aim-encryption-info')}.querySelector('.keys .verify')"),
+    ]),
+    ('contact encryption row', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        f"{sheet('aim-contact-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
-        ('a shield per device', f"{sheet('aim-contact-details')}.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device .shield').length > 0"),
-        ('the verify tool over the keys', f"!!{sheet('aim-contact-details')}.querySelector('.keys .verify')"),
+        ('contact info has one Encryption information row and no key list', f"!!{sheet('aim-contact-details')}.querySelector('.row-button.encryption-info') && !{sheet('aim-contact-details')}.querySelector('aim-trust-list')"),
     ]),
     ('phone room details', 380, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
