@@ -985,6 +985,74 @@ SCREENS.append(('xml console window', 900, 640, [
 ], '&view=xml-console&acc=ann%40another.im&ch=smoke'))
 
 
+# The system's face, the default on every platform (theme.css `--font`; the
+# user, 2026-10-02: "I wish fonts to be beautiful and "system" in all
+# platforms"). The desktop app's system face is GTK's gtk-font-name -- what
+# the desktop's XSETTINGS or settings portal says, "Ubuntu 10" on Ubuntu --
+# and WebKitGTK hands it to the page as -webkit-system-font, not as
+# system-ui (theme.css says why). Broadway has no desktop to ask, so the
+# screen sets gtk-font-name itself, to a face this machine has that is not
+# fontconfig's default sans, and checks that the text the app draws is drawn
+# in it: as wide as that face named outright, and not as the default sans.
+
+
+def _gtk_face():
+    """An installed face that is not fontconfig's default sans (what system-ui
+    comes to), so a pass means gtk-font-name was followed, not that the
+    fallback happened to be the same face. The build image has DejaVu alone,
+    hence its serif and mono at the end."""
+    def fc(*a):
+        return subprocess.run(['fc-' + a[0], *a[1:]], capture_output=True, text=True).stdout
+    names = {n.strip() for line in fc('list', ':', 'family').splitlines() for n in line.split(',')}
+    default = fc('match', '-f', '%{family[0]}', 'sans-serif').strip()
+    wanted = ('Ubuntu', 'Cantarell', 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', 'DejaVu Serif', 'DejaVu Sans Mono')
+    return next((f for f in wanted if f in names and f != default), None), default
+
+
+GTK_FACE, DEFAULT_SANS = _gtk_face()
+_gtk_font_was = [None]
+
+
+def _set_gtk_font():
+    st = Gtk.Settings.get_default()
+    _gtk_font_was[0] = st.get_property('gtk-font-name')
+    st.set_property('gtk-font-name', f'{GTK_FACE} 11')
+
+
+def _restore_gtk_font():
+    Gtk.Settings.get_default().set_property('gtk-font-name', _gtk_font_was[0])
+
+
+BUBBLE = f"{ROWS}.at(-1).shadowRoot.querySelector('.bubble')"
+TOP_NAME = f"{CHAT}.querySelector('header .who .name')"
+LIST_NAME = f"{LIST}.querySelector('li button.row .name')"
+
+
+def drawn_like(family_js, face):
+    """JS: a line set in the family list `family_js` evaluates to is exactly as
+    wide as the same line in `face` -- the chain reaches that face."""
+    return ("(() => { const w = (ff) => { const s = document.createElement('span'); "
+            "s.style.cssText = 'position:absolute;white-space:nowrap;font-size:20px'; s.style.fontFamily = ff; "
+            "s.textContent = 'Hamburgefonstiv quick brown fox 0123456789'; document.body.append(s); "
+            f"const x = s.getBoundingClientRect().width; s.remove(); return x; }}; return Math.abs(w({family_js}) - w({json.dumps(json.dumps(face))})) < 0.01; }})()")
+
+
+if GTK_FACE:
+    SCREENS.append(('system font', 1100, 720, [
+        _set_gtk_font,
+        OPEN_PAVEL,
+        ('a message, a chat list row and the top bar name -webkit-system-font first, then system-ui',
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"Segoe UI Variable Text\", system-ui,/.test(getComputedStyle(el).fontFamily))"),
+        (f"a message is drawn in GTK's face ({GTK_FACE}), not in the default sans ({DEFAULT_SANS})",
+         f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', DEFAULT_SANS)}"),
+        ("so is a chat list row's name", drawn_like(f"getComputedStyle({LIST_NAME}).fontFamily", GTK_FACE)),
+        ("so is the top bar's name", drawn_like(f"getComputedStyle({TOP_NAME}).fontFamily", GTK_FACE)),
+        _restore_gtk_font,
+    ]))
+else:
+    print(' --   system font: no face installed besides the default sans to tell apart; skipped')
+
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
@@ -1024,6 +1092,11 @@ def run_screen(name, width, height, steps, query='', scale=None):
             evaluate(PROBE, probed)
             return False
         step = queue.pop(0)
+        if callable(step):
+            # A step on this side of the page: the GTK settings a desktop would give.
+            step()
+            GLib.timeout_add(600, next_step)
+            return False
         if lang and not isinstance(step, tuple) and ('textContent' in step or '[title=' in step or '[aria-label=' in step):
             # An action that finds its button by its English caption cannot run
             # in another language; the rest of the screen depends on it.
