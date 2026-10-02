@@ -523,6 +523,26 @@ export class AimComposer extends LitElement {
         this.area?.focus();
     }
 
+    /** The caret in the box after its last character (the chat view, back from the media viewer). */
+    focusAtEnd(): void {
+        const el = this.area;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+    }
+
+    /**
+     * The caret is in the box: on a phone, its keyboard is up. Walked down
+     * from the document rather than asked of this shadow root, whose
+     * `activeElement` happy-dom cannot answer while the focus is in another
+     * shadow tree (a sheet's).
+     */
+    get hasCaret(): boolean {
+        let el = document.activeElement;
+        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+        return !!this.area && el === this.area;
+    }
+
     /**
      * A tap on one of the buttons round the field must not take the focus
      * from it. A phone's keyboard follows the focus, so Send, a plain
@@ -562,8 +582,7 @@ export class AimComposer extends LitElement {
      * the chat view keeps the feed on the newest row (its "following").
      */
     get typing(): boolean {
-        const el = this.area;
-        return !!el && el.value !== '' && this.shadowRoot?.activeElement === el;
+        return this.hasCaret && this.area.value !== '';
     }
 
     override willUpdate(changed: PropertyValues<this>) {

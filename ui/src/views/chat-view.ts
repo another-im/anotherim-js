@@ -4,6 +4,7 @@ import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
+import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
@@ -650,6 +651,20 @@ export class AimChatView extends LitElement {
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
 
+    /**
+     * The media viewer, or the media browser it opens from, is up over this
+     * chat: which chat, and whether the composer had the caret just before
+     * (on a touch screen, whether the keyboard was up). See `#onUi`.
+     */
+    #media: { jid: string; keyboard: boolean } | null = null;
+
+    /** Whether the composer had the caret at the last press on this page. */
+    #caretAtPress = false;
+
+    #onPress = () => {
+        this.#caretAtPress = this.composer?.hasCaret ?? false;
+    };
+
     #unsubscribe: Array<() => void> = [];
     #offWallpaper: (() => void) | null = null;
 
@@ -684,6 +699,7 @@ export class AimChatView extends LitElement {
         this.#offWallpaper = onWallpaperChange(() => this.requestUpdate());
         window.addEventListener('focus', this.#reading);
         document.addEventListener('visibilitychange', this.#reading);
+        this.addEventListener('pointerdown', this.#onPress, true);
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
         this.addEventListener('drop', this.#onDrop);
@@ -701,6 +717,7 @@ export class AimChatView extends LitElement {
         this.#offWallpaper = null;
         window.removeEventListener('focus', this.#reading);
         document.removeEventListener('visibilitychange', this.#reading);
+        this.removeEventListener('pointerdown', this.#onPress, true);
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
@@ -722,6 +739,7 @@ export class AimChatView extends LitElement {
                 this.requestUpdate();
             }),
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
+            store.ui.subscribe(() => this.#onUi()),
             drafts(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
@@ -735,6 +753,48 @@ export class AimChatView extends LitElement {
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
+    }
+
+    /**
+     * Back from the media viewer to the chat, the feed goes to the newest
+     * message and the caret into the composer, at its end: the viewer's
+     * sheet took the focus and gave it back to the picture that opened it,
+     * or to nothing, so the next key typed went nowhere (the user: "after
+     * we close picture with escape, we should 'scroll down and focus'").
+     * Every way out alike -- Esc, the X, the scrim, the back gesture -- as
+     * each lands here through the sheet stack emptying. A viewer opened
+     * from the media browser goes back to the browser, and nothing happens
+     * until the stack is empty again over this same chat; nor while a menu
+     * or a dialog is up. On a touch screen the caret goes back only if the
+     * keyboard was up before the viewer came (the composer had the caret
+     * then, or at the press that opened it): focusing the field pops the
+     * keyboard, which a reader who was only looking at pictures did not ask
+     * for and would have to put away again; the feed still goes down.
+     */
+    #onUi() {
+        const store = this.store;
+        if (!store) return;
+        const ui = store.ui.state;
+        if (ui.sheets.some((s) => s.kind === 'media-viewer' || s.kind === 'media-browser')) {
+            if (!this.#media && this.chat) {
+                this.#media = { jid: this.chat.jid, keyboard: (this.composer?.hasCaret ?? false) || this.#caretAtPress };
+            }
+            return;
+        }
+        const was = this.#media;
+        if (!was || ui.sheets.length) return;
+        this.#media = null;
+        if (ui.menu || ui.dialog || certificates(store).pending) return;
+        // Once the sheet is gone: its own focus return runs as it leaves the page.
+        setTimeout(() => {
+            const now = store.ui.state;
+            if (!this.isConnected || this.chat?.jid !== was.jid || now.sheets.length || now.menu || now.dialog) return;
+            this.#toLatest();
+            const composer = this.composer;
+            if (!composer || composer.disabled) return;
+            if (!was.keyboard && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
+            composer.focusAtEnd();
+        });
     }
 
     #unsubscribeAll() {
