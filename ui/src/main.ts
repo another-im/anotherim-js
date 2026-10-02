@@ -38,8 +38,13 @@ async function start(): Promise<void> {
 
 void start().catch((err: unknown) => {
     // Nothing above has a place to put a boot failure, so say it in the page.
-    document.body.textContent = t('another.im failed to start: {error}', {
-        error: err instanceof Error ? err.message : String(err),
-    });
+    // A store another tab holds is not a failure of this one: the backend
+    // runs in one tab at a time (worker/web/store.js), so say where it is.
+    document.body.textContent =
+        (err as { code?: string } | null)?.code === 'store-busy'
+            ? t('another.im is already open in another tab. Use that tab, or close it and reload this one.')
+            : t('another.im failed to start: {error}', {
+                  error: err instanceof Error ? err.message : String(err),
+              });
     console.error(err);
 });

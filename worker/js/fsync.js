@@ -16,12 +16,18 @@
  * loop runs, so a message from the page could re-enter the interpreter in the
  * middle of a half-finished transaction.
  *
- * MEMFS has nothing to flush, so returning 0 is exactly correct there.
- * Persistence is not lost by this: it is moved to where it belongs. An IDBFS
- * mount is flushed by calling `FS.syncfs` deliberately, at points the host
- * chooses -- after a batch of writes, on a visibility change -- rather than
- * once per commit, which would be one IndexedDB transaction per message and
- * unusable regardless of Asyncify.
+ * So it is synchronous, and it is the stream's own: a filesystem whose
+ * stream_ops have an `fsync` gets it called -- the OPFS store (js/opfsfs.js)
+ * flushes that file's sync access handle there, which is a synchronous call
+ * in a worker, so SQLite's xSync means what it says again. This is the
+ * shape Emscripten's own fd_sync has in a build without Asyncify.
+ *
+ * MEMFS (and IDBFS, which is MEMFS) has no `fsync` and nothing to flush, so
+ * 0 is exactly correct there. Persistence is not lost by this: it is moved
+ * to where it belongs. An IDBFS mount is flushed by calling `FS.syncfs`
+ * deliberately, at points the host chooses, rather than once per commit,
+ * which would be one IndexedDB transaction per message and unusable
+ * regardless of Asyncify.
  *
  * Passed to the link with --js-library, after the system libraries, so this
  * definition is the one that wins.
@@ -32,5 +38,14 @@ addToLibrary({
     // alone leaves the import still flagged async and still unwinding. Both
     // have to be said.
     fd_sync__async: false,
-    fd_sync: (fd) => 0,
+    fd_sync__deps: ['$SYSCALLS', '$FS'],
+    fd_sync: (fd) => {
+        try {
+            var stream = SYSCALLS.getStreamFromFD(fd);
+            return stream.stream_ops.fsync ? stream.stream_ops.fsync(stream) : 0;
+        } catch (e) {
+            if (!(e instanceof FS.ErrnoError)) throw e;
+            return e.errno;
+        }
+    },
 });

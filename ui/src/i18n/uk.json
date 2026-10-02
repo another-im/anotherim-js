@@ -1137,6 +1137,7 @@
     "a required field": "обов’язкове поле",
     "another.im could not verify the certificate of {host}.": "another.im не вдалося перевірити сертифікат {host}.",
     "another.im failed to start: {error}": "another.im не вдалося запустити: {error}",
+    "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im вже відкрито в іншій вкладці. Скористайтеся тією вкладкою або закрийте її та перезавантажте цю.",
     "another.im keeps running when its window is closed, so messages arrive and are announced.": "another.im продовжує працювати при закритому вікні, тому повідомлення надходять і про них сповіщається.",
     "another.im stays connected in the background, so messages arrive while it is out of sight.": "another.im залишається на зв’язку у фоні, тому повідомлення надходять, поки його не видно.",
     "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "another.im намагається залишатися на зв’язку у фоні, але система все одно може зупинити його заради економії батареї.",

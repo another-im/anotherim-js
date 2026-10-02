@@ -66,7 +66,7 @@ function pickTransport(): Transport {
 
 /**
  * The clean stop, when the page goes for good: `Backend.stop` asks the
- * worker for `taco destroy` and one last IndexedDB sync (`STOP_SCRIPT` in
+ * worker for `taco destroy` and one last store sync (`STOP_SCRIPT` in
  * worker/src/tacky.c) before it is killed. Nothing called it, so every
  * close or reload dropped the streams mid-sentence and lost the seconds
  * since the last sync (review 2026-09-29, L12). Best effort: a browser may

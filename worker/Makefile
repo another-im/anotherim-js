@@ -164,9 +164,14 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 its own in a threadless build; Tcl's select notifier names it
 #   websocket.js  the JavaScript half of Emscripten's WebSocket API, which the
 #                 session driver in tacky-xmpp/src/browser binds
-#   idbfs.js      the IndexedDB-backed filesystem, which is what makes an
-#                 account survive a reload; FS and IDBFS are exported for the
-#                 worker to mount it with
+#   js/opfsfs.js  the store's filesystem: files in the Origin Private File
+#                 System, read and written in place through sync access
+#                 handles (that file says how); OPFSFS is exported for the
+#                 worker to mount it with (web/store.js)
+#   idbfs.js      the IndexedDB-backed filesystem, the store's before OPFS
+#                 and still the fallback in a browser without sync access
+#                 handles; FS and IDBFS are exported for the worker to mount
+#                 it with
 #   STACK_SIZE    1 MiB for the one thread's C stack, against Emscripten's
 #                 64 KiB default. The keyring's Argon2id (tacky-keyring; it
 #                 was a debug-profile archive then) overran the default on
@@ -179,13 +184,14 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS \
-           --js-library js/fsync.js --js-library js/pthread_stub.js \
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS \
+           --js-library js/fsync.js --js-library js/pthread_stub.js --js-library js/opfsfs.js \
            -lwebsocket.js -lidbfs.js
 INCLUDES := -I$(BACKEND_WASM)/include -Isrc
+JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
 .PHONY: help all backend spike boot host rust peer peer-manifest deps toolchain test test-spike test-boot \
-        test-omemo test-connect test-host serve clean distclean fs
+        test-omemo test-connect test-host test-store serve clean distclean fs
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -252,7 +258,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-spike test-boot test-omemo test-connect test-host
+	+$(MAKE) test-spike test-boot test-omemo test-connect test-host test-store
 
 ## test-spike: the event-loop spike
 test-spike: $(BUILD)/spike.mjs
@@ -269,6 +275,11 @@ test-omemo: $(BUILD)/tclboot.mjs
 ## test-connect: a real XMPP session against the in-process peer
 test-connect: $(BUILD)/tclboot.mjs $(PEER_BIN)
 	FAKEPEER=$(abspath $(PEER_BIN)) $(NODE) $(NODE_FLAGS) test/connect.mjs
+
+## test-store: the store's OPFS filesystem (js/opfsfs.js) and its mounting,
+##   migration, fallback and one-tab rule (web/store.js), over a stand-in OPFS
+test-store: $(BUILD)/tclboot.mjs
+	$(NODE) $(NODE_FLAGS) test/store.mjs
 
 ## test-host: the JSON protocol over the worker's own pipe
 test-host: $(BUILD)/tacky.mjs
@@ -302,7 +313,7 @@ serve: spike
 	@echo "open http://localhost:$(PORT)/web/"
 	@$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1
 
-$(BUILD)/spike.mjs: src/spike.c js/fsync.js js/pthread_stub.js $(BW_SPIKE_LIBS) $(BW_HDRS) | $(EM_READY)
+$(BUILD)/spike.mjs: src/spike.c $(JS_LIBS) $(BW_SPIKE_LIBS) $(BW_HDRS) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createSpike $(INCLUDES) \
 	    src/spike.c $(BW_SPIKE_LIBS) -o $@
 
@@ -328,12 +339,12 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 # bare interpreter for the tests to poke at, this one boots the backend and
 # runs its event loop. Two binaries rather than one with both, because a test
 # that can `eval` anything is the opposite of what should be shipped to a page.
-$(BUILD)/tacky.mjs: src/tacky.c js/fsync.js js/pthread_stub.js $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
+$(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tacky.c $(BW_LIBS) -o $@
 
-$(BUILD)/tclboot.mjs: src/tclboot.c js/fsync.js js/pthread_stub.js $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
+$(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \
 	    --preload-file $(FS)@/ \
 	    src/tclboot.c $(BW_LIBS) -o $@

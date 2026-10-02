@@ -1123,6 +1123,7 @@
     "a required field": "pakollinen kenttä",
     "another.im could not verify the certificate of {host}.": "another.im ei voinut tarkistaa palvelimen {host} varmennetta.",
     "another.im failed to start: {error}": "another.im ei käynnistynyt: {error}",
+    "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im on jo auki toisessa välilehdessä. Käytä sitä välilehteä tai sulje se ja lataa tämä uudelleen.",
     "another.im keeps running when its window is closed, so messages arrive and are announced.": "another.im jatkaa toimintaansa, kun sen ikkuna on suljettu, joten viestit saapuvat ja niistä ilmoitetaan.",
     "another.im stays connected in the background, so messages arrive while it is out of sight.": "another.im pysyy yhteydessä taustalla, joten viestit saapuvat, kun se on poissa näkyvistä.",
     "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "another.im yrittää pysyä yhteydessä taustalla, mutta järjestelmä voi silti pysäyttää sen akun säästämiseksi.",

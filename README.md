@@ -191,8 +191,10 @@ On the wire the client is `another.im (Js)`, its XEP-0030 identity `web`,
 `pc` or `phone`. The apps keep their profile under
 `~/.config/libtacky/another-im-js` and its XDG siblings (the platform's
 equivalents on Windows and macOS, the app's private storage on Android), the
-browser in IndexedDB. Two apps cannot hold one profile: the second refuses to
-start and names the first. `--config-dir`, `--data-dir`, `--cache-dir`,
+browser in its Origin Private File System, files used in place (IndexedDB in
+a browser without OPFS sync access handles; a store kept there by an earlier
+build is moved into OPFS once). Two apps cannot hold one profile: the second
+refuses to start and names the first, as a second browser tab does. `--config-dir`, `--data-dir`, `--cache-dir`,
 `--debug-level` and `--debug-file` are passed on to the backend, and
 `ANOTHERIM_DEBUG_LEVEL` and `ANOTHERIM_DEBUG_FILE` stand in for the last two
 where there is no command line. In the apps every HTTP request (uploads,

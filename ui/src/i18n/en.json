@@ -1123,6 +1123,7 @@
   "a required field": "",
   "another.im could not verify the certificate of {host}.": "",
   "another.im failed to start: {error}": "",
+  "another.im is already open in another tab. Use that tab, or close it and reload this one.": "",
   "another.im keeps running when its window is closed, so messages arrive and are announced.": "",
   "another.im stays connected in the background, so messages arrive while it is out of sight.": "",
   "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "",

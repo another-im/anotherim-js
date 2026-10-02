@@ -163,7 +163,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -343,7 +343,7 @@ worker:
 worker-host:
 	$(WORKER_MAKE) host
 
-## test-worker: the five worker suites (spike, boot, omemo, connect, host), under node
+## test-worker: the six worker suites (spike, boot, omemo, connect, host, store), under node
 test-worker:
 	$(WORKER_MAKE) test
 
@@ -358,7 +358,7 @@ worker-serve:
 web: worker-host $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_BACKEND=worker $(NPM) run build -- --outDir ../$(WEBDIST) --emptyOutDir
 	mkdir -p $(WEBDIST)/tacky
-	cp $(WORKER)/web/tacky-worker.js $(WORKER)/build/tacky.mjs \
+	cp $(WORKER)/web/tacky-worker.js $(WORKER)/web/store.js $(WORKER)/build/tacky.mjs \
 	   $(WORKER)/build/tacky.wasm $(WORKER)/build/tacky.data $(WEBDIST)/tacky/
 	@echo
 	@echo "$(WEBDIST) is ready. It is a plain static tree:"
@@ -431,6 +431,13 @@ serve-install: serve-image
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
 	CHROME=$(CHROME) $(NODE) tools/smoke-web.mjs $(WEBDIST)
+
+## bench-store: time dist/web's store in Chromium -- start-up to storage.status,
+##   stalls and bytes written under load -- over a 50 MB seeded store
+##   (tools/bench-store.mjs; CHROME=...; the seed is made once, in build/bench-seed)
+bench-store: web
+	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
+	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
 ## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
 webkit-smoke: build

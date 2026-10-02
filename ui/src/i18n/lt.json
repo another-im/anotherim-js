@@ -1137,6 +1137,7 @@
     "a required field": "privalomas laukas",
     "another.im could not verify the certificate of {host}.": "another.im nepavyko patikrinti {host} sertifikato.",
     "another.im failed to start: {error}": "another.im nepasileido: {error}",
+    "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im jau atidarytas kitame skirtuke. Naudokite tą skirtuką arba uždarykite jį ir iš naujo įkelkite šį.",
     "another.im keeps running when its window is closed, so messages arrive and are announced.": "another.im toliau veikia užvėrus jo langą, todėl žinutės ateina ir apie jas pranešama.",
     "another.im stays connected in the background, so messages arrive while it is out of sight.": "another.im lieka prisijungęs fone, todėl žinutės ateina ir tada, kai jo nematyti.",
     "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "another.im bando likti prisijungęs fone, bet sistema vis tiek gali jį sustabdyti taupydama bateriją.",

@@ -1130,6 +1130,7 @@
     "a required field": "obligāts lauks",
     "another.im could not verify the certificate of {host}.": "another.im nevarēja pārbaudīt {host} sertifikātu.",
     "another.im failed to start: {error}": "another.im neizdevās startēt: {error}",
+    "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im jau ir atvērts citā cilnē. Izmantojiet to cilni vai aizveriet to un pārlādējiet šo.",
     "another.im keeps running when its window is closed, so messages arrive and are announced.": "another.im turpina darboties, kad tā logs ir aizvērts, tāpēc ziņas pienāk un par tām tiek paziņots.",
     "another.im stays connected in the background, so messages arrive while it is out of sight.": "another.im paliek savienots fonā, tāpēc ziņas pienāk, kamēr tas nav redzams.",
     "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "another.im cenšas palikt savienots fonā, bet sistēma to tomēr var apturēt, lai taupītu akumulatoru.",

@@ -35,8 +35,14 @@ const check = (name, ok, detail = '') => {
 const children = [];
 const profile = await mkdtemp(join(tmpdir(), 'anotherim-smoke-'));
 async function cleanup() {
-    for (const c of children) c.kill('SIGKILL');
-    await rm(profile, { recursive: true, force: true });
+    // Each child waited for: a browser still dying writes into its profile
+    // while it is removed (ENOTEMPTY), more so with a store in OPFS there.
+    await Promise.all(children.map((c) => new Promise((resolve) => {
+        if (c.exitCode !== null || c.signalCode !== null) return resolve();
+        c.once('exit', resolve);
+        c.kill('SIGKILL');
+    })));
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
 }
 
 /** Wait for a line on a stream, or give up. */
@@ -207,6 +213,41 @@ try {
     check('and it is the wasm one, in a worker',
         worker.some((u) => u.endsWith('/tacky/tacky-worker.js')),
         worker.join(' ') || requested.join(' '));
+
+    /*
+     * The store is one tab's (worker/web/store.js): its OPFS handles and its
+     * Web Lock are held by the backend above. A second tab must say so and
+     * stop -- not open a second backend over the same files, and not hang on
+     * "Opening your message store" either. In the browser rather than in
+     * node, because the lock and the handles' exclusivity are the browser's.
+     */
+    const second = await send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId: s2 } = await send('Target.attachToTarget', { targetId: second.targetId, flatten: true });
+    await send('Page.enable', {}, s2);
+    const loaded2 = waitFor('Page.loadEventFired', 60_000);
+    await send('Page.navigate', { url: `http://localhost:${port}/` }, s2);
+    await loaded2;
+    const { result: tab2 } = await send('Runtime.evaluate', {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `(async () => {
+            const deadline = Date.now() + 60000;
+            for (;;) {
+                const body = document.body.textContent ?? '';
+                if (body.includes('another tab') || body.includes('failed to start')) return body;
+                const root = document.querySelector('aim-app-shell')?.shadowRoot;
+                // Opened is a rendered shell past its gate; an empty one has
+                // not rendered yet (the refusal comes after the lock's wait).
+                const text = (root?.textContent ?? '').trim();
+                if (root && text && !root.querySelector('.gate')) return 'it opened: ' + text.slice(0, 200);
+                if (Date.now() > deadline) return 'timeout';
+                await new Promise((r) => setTimeout(r, 250));
+            }
+        })()`,
+    }, s2);
+    check('a second tab is refused, naming the first',
+        String(tab2.value).includes('already open in another tab'),
+        String(tab2.value).replace(/\s+/g, ' ').trim().slice(0, 200));
 } catch (err) {
     check('the smoke run completed', false, err instanceof Error ? err.message : String(err));
 } finally {

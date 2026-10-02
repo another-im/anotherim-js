@@ -1123,6 +1123,7 @@
     "a required field": "kohustuslik väli",
     "another.im could not verify the certificate of {host}.": "another.im ei saanud kontrollida serveri {host} sertifikaati.",
     "another.im failed to start: {error}": "another.im ei käivitunud: {error}",
+    "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im on juba teisel vahekaardil avatud. Kasuta seda vahekaarti või sulge see ja laadi see leht uuesti.",
     "another.im keeps running when its window is closed, so messages arrive and are announced.": "another.im jätkab tööd, kui selle aken on suletud, seega sõnumid jõuavad kohale ja neist antakse teada.",
     "another.im stays connected in the background, so messages arrive while it is out of sight.": "another.im jääb taustal ühendatuks, seega sõnumid jõuavad kohale ka siis, kui see on silmist.",
     "another.im tries to stay connected in the background, but the system may still stop it to save battery.": "another.im püüab taustal ühendatuks jääda, kuid süsteem võib selle aku säästmiseks siiski peatada.",

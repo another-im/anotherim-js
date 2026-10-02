@@ -134,7 +134,11 @@ EM_JS(void, tacky_post, (const char *text), {
 });
 
 /*
- * Write the filesystem back to IndexedDB, and wait for it.
+ * Make the store durable, and wait for it: `FS.syncfs`, which for the OPFS
+ * store (worker/js/opfsfs.js, the store wherever the browser has sync access
+ * handles) is a flush of the handles written since the last one -- each
+ * commit's fsync has flushed its own already -- and for the IDBFS fallback
+ * writes every changed file back to IndexedDB whole.
  *
  * `EM_ASYNC_JS` rather than a callback, and that is the whole point: Asyncify
  * unwinds the C stack for the duration, so the interpreter is *stopped* while
@@ -550,9 +554,10 @@ tacky_start(const char *args)
      * problem and no other host has it. On Tcl's own timer, so it runs between
      * events with nothing in flight.
      *
-     * Every few seconds rather than after every write: IDBFS copies whole
-     * files, so a sync costs the size of the store and not the size of the
-     * change, and one per message would be absurd. The cost of the interval is
+     * Every few seconds rather than after every write: IDBFS (the fallback
+     * now; OPFS needs no copy) copies whole files, so a sync there costs the
+     * size of the store and not the size of the change, and one per message
+     * would be absurd. The cost of the interval is
      * that a tab closed within it loses those seconds; the alternative -- an
      * `fd_sync` that synced -- is the trap in ROBOTS.md §9, and would be one
      * IndexedDB transaction per SQLite commit.

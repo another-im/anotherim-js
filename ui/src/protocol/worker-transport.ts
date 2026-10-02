@@ -16,6 +16,9 @@ import type { Transport, TransportFiles } from './transport.js';
  * - the worker posts `{type: 'ready'}` once the interpreter is up;
  * - every other message is `{type: 'frame', data: <lenpipe text>}`;
  * - a fatal error is `{type: 'fatal', message}`, after which nothing arrives;
+ *   `code: 'store-busy'` on it says the store is another tab's (OPFS sync
+ *   handles and the store's Web Lock are one tab's at a time), and start()
+ *   then rejects with a {@link StoreBusyError};
  * - `{type: 'stop'}` asks for a clean shutdown, answered with
  *   `{type: 'stopped'}`;
  * - `{type: 'file', id, op, ...}` moves a file across (`TransportFiles`):
@@ -74,7 +77,7 @@ export class WorkerTransport implements Transport {
              * account it already knows about.
              */
             worker.addEventListener('message', (ev: MessageEvent) => {
-                const msg = ev.data as { type?: string; message?: string; data?: string };
+                const msg = ev.data as { type?: string; message?: string; data?: string; code?: string };
                 switch (msg?.type) {
                     case 'ready':
                         this.#ready = true;
@@ -85,6 +88,12 @@ export class WorkerTransport implements Transport {
                         // the caller; after it, to `onClosed` (review
                         // 2026-09-29, M8: it used to be a log line only).
                         console.error('anotherim: backend worker died:', msg.message);
+                        if (msg.code === 'store-busy' && !this.#ready) {
+                            worker.terminate();
+                            this.#worker = null;
+                            this.#bootReject?.(new StoreBusyError(msg.message ?? 'the store is open in another tab'));
+                            break;
+                        }
                         this.#fail(msg.message ?? 'the backend worker failed');
                         break;
                     case 'stopped':
@@ -196,6 +205,20 @@ export class WorkerTransport implements Transport {
             }
             this.#onFrame?.(frame);
         }
+    }
+}
+
+/**
+ * The store is another tab's: this browser runs one backend per store, and
+ * the tab that has it keeps it. Not a failure to retry; the page says where
+ * the client is open instead.
+ */
+export class StoreBusyError extends Error {
+    readonly code = 'store-busy';
+
+    constructor(message: string) {
+        super(message);
+        this.name = 'StoreBusyError';
     }
 }
 

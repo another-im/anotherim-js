@@ -23,7 +23,9 @@
  *
  *   to the page    {type: 'ready'}              once the backend is up
  *                  {type: 'frame', data}        one lenpipe frame
- *                  {type: 'fatal', message}     nothing follows
+ *                  {type: 'fatal', message}     nothing follows; `code:
+ *                                               'store-busy'` when the store
+ *                                               is another tab's
  *                  {type: 'stopped'}            a clean shutdown finished
  *   from the page  {type: 'frame', data}        one lenpipe frame
  *                  {type: 'stop'}               please shut down
@@ -31,6 +33,7 @@
  *   to the page    {type: 'file', id, ...}      its answer
  */
 import createTacky from './tacky.mjs';
+import { openStore, STORE } from './store.js';
 
 /*
  * Anything arriving before the module is up waits here. The page is told
@@ -77,9 +80,9 @@ self.addEventListener('message', (ev) => {
  * result; a backup being made goes the other way, `storage export` writing
  * where `scratch` said and `take` carrying the bytes back out.
  *
- * `/xfer` is memory, deliberately outside the IDBFS mount: what passes
+ * `/xfer` is memory, deliberately outside the store's mount: what passes
  * through is copied in and out again and has no business being persisted --
- * a backup file left in IndexedDB would sit beside the very store it holds.
+ * a backup file left in the store would sit beside the very store it holds.
  */
 const XFER = '/xfer';
 let fs = null;
@@ -131,52 +134,40 @@ function onFile(msg) {
 }
 
 /*
- * Give the backend somewhere durable to keep its store.
+ * Give the backend somewhere durable to keep its store: store.js mounts it
+ * at /store, in OPFS where the browser has sync access handles (files used
+ * in place, worker/js/opfsfs.js), in IndexedDB through IDBFS where it has
+ * not, moving an IndexedDB store into OPFS once when it finds one. Either way
+ * the sqlite3 Tcl package goes on using ordinary file calls, and the timer
+ * the interpreter drives (`tacky_persist_loop` in src/tacky.c) calls
+ * `FS.syncfs`: for OPFS a flush of whatever is unflushed, for IDBFS the copy
+ * back out. A sync that succeeded is also the receipt that lets the backend
+ * acknowledge the server's stanzas as kept (the superproject's
+ * LOCALSTORE.md §4); one that failed releases nothing.
  *
- * Emscripten's default filesystem is memory, so without this an account lasts
- * until the tab is reloaded. IDBFS is the same POSIX filesystem backed by
- * IndexedDB: the sqlite3 Tcl package goes on using ordinary file calls, and
- * what makes it persist is copying the tree in and out at deliberate moments
- * -- in here at boot, and out again on a timer the interpreter drives (see
- * `tacky_persist_loop` in src/tacky.c). A copy that succeeded is also the
- * receipt that lets the backend acknowledge the server's stanzas as kept
- * (the superproject's LOCALSTORE.md §4); one that failed releases nothing.
- *
- * Returns whether the mount is real. It may not be: a private window or a
- * browser with site data blocked refuses IndexedDB, and node -- where the
- * tests run -- has none at all. Both fall back to a session that works for as
- * long as it is open, which is what `-transient` gives us.
+ * It may be neither: a private window or a browser with site data blocked
+ * refuses both, and node -- where the tests run -- has none at all. Both
+ * fall back to a session that works for as long as it is open, which is
+ * what `-transient` gives us. And it may be another tab's, which is the end
+ * of this one: a store has one backend at a time.
  */
-const STORE = '/store';
-async function mountStore(Module) {
-    if (typeof indexedDB === 'undefined' || !Module.IDBFS) {
-        return false;
-    }
-    try {
-        Module.FS.mkdir(STORE);
-        Module.FS.mount(Module.IDBFS, {}, STORE);
-        // `true` is the direction that *reads*: IndexedDB into the filesystem.
-        // It has to finish before the backend opens anything under it.
-        await new Promise((resolve, reject) => {
-            Module.FS.syncfs(true, (err) => (err ? reject(err) : resolve()));
-        });
-        for (const dir of ['config', 'data', 'cache']) {
-            try {
-                Module.FS.mkdir(`${STORE}/${dir}`);
-            } catch {
-                // Already there, from a previous visit. That is the point.
-            }
-        }
-        return true;
-    } catch (err) {
-        console.warn('anotherim: no durable store, this session is memory only:', err);
-        return false;
-    }
-}
-
 async function main() {
     const Module = await createTacky();
-    const persistent = await mountStore(Module);
+    const t0 = performance.now();
+    let store;
+    try {
+        store = await openStore(Module);
+    } catch (err) {
+        const code = err?.code;
+        postMessage({
+            type: 'fatal',
+            code,
+            message: code === 'store-busy' ? err.message : `the message store could not be opened: ${err?.message ?? err}`,
+        });
+        return;
+    }
+    console.debug('[tacky] store:', store.kind, `${Math.round(performance.now() - t0)} ms`, store.migrated ?? '');
+    const persistent = store.kind !== 'memory';
     Module.FS.mkdir(XFER);
     fs = Module.FS;
     // Read by the `tacky_syncfs` in src/tacky.c, so that the timer does no

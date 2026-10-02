@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { InboundFrame } from '../src/protocol/frames.js';
 import { encodeFrame } from '../src/protocol/lenpipe.js';
-import { WorkerTransport } from '../src/protocol/worker-transport.js';
+import { StoreBusyError, WorkerTransport } from '../src/protocol/worker-transport.js';
 
 /**
  * A stand-in for the real worker: it records what the transport posts and lets
@@ -78,6 +78,24 @@ describe('WorkerTransport', () => {
         const started = t.start(() => {});
         FakeWorker.last.emit({ type: 'fatal', message: 'no interpreter' });
         await expect(started).rejects.toThrow('no interpreter');
+    });
+
+    /*
+     * A second tab: the store's OPFS handles and its Web Lock are the first
+     * tab's (worker/web/store.js), and the worker says so with a code rather
+     * than as a failure, so the page can name the other tab instead of
+     * printing an error.
+     */
+    it('rejects start with a StoreBusyError when the store is another tab’s, and ends the worker', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const t = new WorkerTransport(new URL('http://x/tacky-worker.js'));
+        const started = t.start(() => {});
+        const worker = FakeWorker.last;
+        worker.emit({ type: 'fatal', code: 'store-busy', message: 'another.im is already open in another tab of this browser' });
+        const err = await started.catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(StoreBusyError);
+        expect((err as StoreBusyError).code).toBe('store-busy');
+        expect(worker.terminated).toBe(true);
     });
 
     // Review 2026-09-29, M8: after ready a fatal was only logged.
