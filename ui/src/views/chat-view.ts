@@ -987,7 +987,7 @@ export class AimChatView extends LitElement {
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
-            <button class="who-button" title=${info} @click=${this.#openInfo}>
+            <button class="who-button" title=${self || chat.groupchat ? info : nothing} @click=${this.#openInfo}>
                 <aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
                 <span class="who">
                     <span class="title">
@@ -1016,12 +1016,15 @@ export class AimChatView extends LitElement {
      * (Online, Away, ... Offline), as ChatHeader.qml draws it -- not the
      * JID, which the popover carries (the user, 2026-09-28). Until the
      * presence module has answered, the chat list row's show stands in.
+     * No title: a native tooltip rose over the devices popover and hid its
+     * rows (the user, 2026-10-02), and the popover says it all; the header
+     * button keeps its title only where there is no popover (rooms, self).
      */
     #presenceLine(chat: ChatEntry) {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const show = p ? p.show : (chat.presence ?? 'offline');
         const text = p?.status || showText(show);
-        return html`<span class="subject presence presence--${presenceTone(show) || 'off'}" title=${showText(show)}>${text}</span>`;
+        return html`<span class="subject presence presence--${presenceTone(show) || 'off'}">${text}</span>`;
     }
 
     /**

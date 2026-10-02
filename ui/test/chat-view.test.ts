@@ -566,7 +566,10 @@ describe('<aim-chat-view> opening a chat', () => {
     it('opens the contact info from the name in the header, and the room info for a room', async () => {
         const { store, view, done } = await page();
         const who = () => view.shadowRoot!.querySelector<HTMLButtonElement>('.who-button')!;
-        expect(who().title).toBe('Contact info');
+        // A contact's header has the devices popover, so no native tooltip
+        // over it; the name stays for screen readers.
+        expect(who().title).toBe('');
+        expect(who().querySelector('.sr-only')?.textContent).toBe('Contact info');
         who().click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: PAVEL } });
         store.ui.close();
