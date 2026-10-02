@@ -38,6 +38,8 @@ import { deliveryLine } from './delivery-sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
+import { shortcut } from './shortcuts.js';
+import { trayOf } from '../state/tray.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
@@ -56,6 +58,15 @@ onStoreOpen((store) => void preferences(store).refresh());
 // The bound on the kept copies of sent files (`state/outbox.ts`), applied
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());
+
+// Quit, in the desktop shell (the tray's Quit does the same): with "Close to
+// tray" on, closing the window no longer ends the app, so the key is how
+// to. Not ours in a browser or on Android, where there is no tray.
+shortcut('Ctrl+Q', (_e, store) => {
+    const tray = trayOf(store);
+    if (!tray) return false;
+    void tray.quit();
+});
 
 contribute('app', 100, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
@@ -219,6 +230,7 @@ export class AimPreferences extends LitElement {
             }),
             this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
             deliveryOf(this.store).subscribe(bump),
+            trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -257,7 +269,7 @@ export class AimPreferences extends LitElement {
         return html`<aim-sheet heading=${t('Preferences')}>
             <div class="settings">
                 ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)}
-                ${this.#lockAndEncryption()} ${this.#sentFiles()} ${this.#backup()} ${this.#certificatesCard()}
+                ${this.#tray()} ${this.#lockAndEncryption()} ${this.#sentFiles()} ${this.#backup()} ${this.#certificatesCard()}
                 ${this.#diagnostics(p)}
                 ${this.#about()}
             </div>
@@ -525,6 +537,28 @@ export class AimPreferences extends LitElement {
             cls: 'keep-attachments-decrypted',
             onChange: (on) => p.set(KEEP_DECRYPTED, on ? '1' : '0'),
         });
+    }
+
+    /*
+     * The desktop shell's tray (`state/tray.ts`): "Close to tray", drawn
+     * only while the shell says a tray host shows the icon -- on a desktop
+     * with none (GNOME without the AppIndicator extension) a window hidden
+     * on close could not be got back. Off by default.
+     */
+    #tray() {
+        const tray = trayOf(this.store);
+        if (!tray?.available) return nothing;
+        return card({ title: t('System tray'), cls: 'tray' }, [
+            toggleRow({
+                title: t('Close to tray'),
+                subtitle: t(
+                    'Closing the window hides it in the tray, and another.im keeps running: connected, announcing messages. Quit from the tray’s menu or with Ctrl+Q.',
+                ),
+                checked: tray.closeToTray,
+                cls: 'close-to-tray',
+                onChange: (on) => void tray.setCloseToTray(on).catch(() => this.rev++),
+            }),
+        ]);
     }
 
     #privacy(p: Preferences) {

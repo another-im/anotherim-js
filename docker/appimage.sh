@@ -191,9 +191,21 @@ for pat in "${host_libs[@]}"; do exclude+=(--exclude-library "$pat"); done
 # Both found by docker/smoke-test-appimage-tauri.sh. --library deploys
 # regardless of the excludelist; neither library has anything that must match
 # the host, which is what the excludelist is for.
+#
+# libayatana-appindicator3 is the tray's (src-tauri/src/tray.rs): tauri's
+# tray-icon loads it with dlopen at start, so no NEEDED entry names it and
+# linuxdeploy would never find it; named here, it comes with what it links
+# (libayatana-indicator3, libayatana-ido3, libdbusmenu-glib and -gtk3).
+# Without it the app runs with no tray, so a missing one fails the build.
+appindicator=/usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1
+[ -f "$appindicator" ] || {
+    echo "appimage.sh: no $appindicator for the tray (libayatana-appindicator3-1)" >&2
+    exit 1
+}
 bundle_libs=(
     /lib/x86_64-linux-gnu/libfribidi.so.0
     /lib/x86_64-linux-gnu/libgpg-error.so.0
+    "$appindicator"
 )
 include=()
 for lib in "${bundle_libs[@]}"; do include+=(--library "$lib"); done
@@ -203,6 +215,13 @@ DEPLOY_GTK_VERSION=3 linuxdeploy --appdir "$appdir" \
     --icon-file "$app/src-tauri/icons/256x256.png" \
     --plugin gtk --plugin gstreamer \
     "${exclude[@]}" "${include[@]}"
+
+# The tray's indicator library and what it links, checked like the decoders
+# below: a bundle without them starts with no tray icon and says nothing.
+for f in libayatana-appindicator3.so.1 libayatana-indicator3.so.7 libayatana-ido3-0.4.so.0 \
+        libdbusmenu-glib.so.4 libdbusmenu-gtk3.so.4; do
+    [ -f "$appdir/usr/lib/$f" ] || { echo "appimage.sh: usr/lib/$f was not deployed (the tray)" >&2; exit 1; }
+done
 
 # The decoders for a phone's video and sound (docker/web.Dockerfile builds
 # gst-libav over a decoders-only FFmpeg into the system's plugin directory,

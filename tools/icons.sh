@@ -19,6 +19,10 @@
 #                             slate full bleed, the glyph in the safe circle);
 #                             badge-96.png from the white glyph (Android draws
 #                             a notification badge from its alpha alone)
+#   src-tauri/icons/tray-template.png  the macOS menu bar's template image
+#                             (drawn from its alpha alone, in the bar's own
+#                             colour) from another-im-symbolic.svg; the tray
+#                             elsewhere is the app icon (src/tray.rs)
 #   ui/src/views/anotherim-logo.svg   the in-app logo, another-im-logo.svg
 #   gen/android/.../res/      the launcher: an adaptive icon whose foreground
 #                             (and monochrome) layer is icons/android-foreground.svg
@@ -50,6 +54,7 @@ for f in 32x32.png 128x128.png 128x128@2x.png icon.png icon.ico icon.icns; do
     cp "$tmp/desktop/$f" "$root/src-tauri/icons/$f"
 done
 render "$design/another-im.svg" 256 "$root/src-tauri/icons/256x256.png"
+render "$design/another-im-symbolic.svg" 64 "$root/src-tauri/icons/tray-template.png"
 
 # The web app.
 cp "$tmp/desktop/icon.ico" "$pub/favicon.ico"

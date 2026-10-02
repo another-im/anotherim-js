@@ -40,6 +40,11 @@ const COMMANDS: &[&str] = &[
     "xml_console_window",
     "xml_console_attach",
     "xml_console_detach",
+    "tray_status",
+    "tray_set",
+    "tray_unread",
+    "tray_labels",
+    "app_quit",
 ];
 
 fn main() {

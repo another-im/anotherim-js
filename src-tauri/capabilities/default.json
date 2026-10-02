@@ -35,6 +35,11 @@
         "allow-sso-wait",
         "allow-sso-cancel",
         "allow-sso-open",
-        "allow-xml-console-window"
+        "allow-xml-console-window",
+        "allow-tray-status",
+        "allow-tray-set",
+        "allow-tray-unread",
+        "allow-tray-labels",
+        "allow-app-quit"
     ]
 }

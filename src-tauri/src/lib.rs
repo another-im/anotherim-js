@@ -86,6 +86,12 @@ pub mod push_mutes;
 pub mod ipc_body;
 #[cfg(feature = "desktop")]
 mod sso;
+// The system tray (desktop only), over `tray_logic` below.
+#[cfg(feature = "desktop")]
+mod tray;
+// The tray's badge, its close-to-tray decision and its menu's words: plain
+// `std`, tested alone under `make test-shell` like the above.
+pub mod tray_logic;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

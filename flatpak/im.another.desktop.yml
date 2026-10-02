@@ -41,6 +41,12 @@ finish-args:
   # The single-instance plugin and the UnifiedPush connector own the app's
   # name on the session bus (src-tauri/dbus/im.another.desktop.service).
   - --own-name=im.another.desktop
+  # The tray (src-tauri/src/tray.rs): the icon is a StatusNotifierItem the
+  # watcher is told about, and the shell asks whether one runs at all (no
+  # watcher, no tray and no "Close to tray"). The icon's picture is a file
+  # under $XDG_RUNTIME_DIR/app/im.another.desktop, which the host sees at the
+  # same path; the menu is exported over the same bus by libdbusmenu.
+  - --talk-name=org.kde.StatusNotifierWatcher
   - --filesystem=xdg-download  # received and sent attachments
 
 # The archive and header are build-time only; the shell links them statically.
@@ -81,6 +87,89 @@ modules:
       - another-im-sources.json
       - another-im-cargo-sources.json
 
+  # The tray's indicator library, which tauri's tray-icon loads with dlopen
+  # (libayatana-appindicator3.so.1): not in the GNOME runtime, so built here
+  # with the three it links, as flathub's shared-modules build them. The
+  # bindings, docs and tests are off; the headers and pkg-config files go
+  # with the cleanup, nothing links them at build time.
+  - name: libdbusmenu-gtk3
+    buildsystem: autotools
+    build-options:
+      cflags: -Wno-error
+      env:
+        HAVE_VALGRIND_TRUE: '#'
+        HAVE_VALGRIND_FALSE: ''
+    config-opts:
+      - --with-gtk=3
+      - --disable-dumper
+      - --disable-static
+      - --disable-tests
+      - --disable-gtk-doc
+      - --enable-introspection=no
+      - --disable-vala
+    cleanup:
+      - /include
+      - /libexec
+      - /lib/pkgconfig
+      - /lib/*.la
+      - /share/doc
+      - /share/libdbusmenu
+      - /share/gtk-doc
+      - /share/gir-1.0
+    sources:
+      - type: archive
+        url: https://launchpad.net/libdbusmenu/16.04/16.04.0/+download/libdbusmenu-16.04.0.tar.gz
+        sha256: b9cc4a2acd74509435892823607d966d424bd9ad5d0b00938f27240a1bfa878a
+
+  - name: ayatana-ido
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DENABLE_TESTS=OFF
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/gir-1.0
+      - /share/vala
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/ayatana-ido.git
+        tag: 0.10.4
+        commit: f968079b09e2310fefc3fc307359025f1c74b3eb
+
+  - name: libayatana-indicator
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DENABLE_TESTS=OFF
+      - -DENABLE_LOADER=OFF
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /libexec
+      - /share
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/libayatana-indicator.git
+        tag: 0.9.4
+        commit: 611bb384b73fa6311777ba4c41381a06f5b99dad
+
+  - name: libayatana-appindicator
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DENABLE_BINDINGS_MONO=NO
+      - -DENABLE_BINDINGS_VALA=NO
+      - -DENABLE_GTKDOC=NO
+      - -DENABLE_TESTS=OFF
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/gir-1.0
+      - /share/vala
+    sources:
+      - type: git
+        url: https://github.com/AyatanaIndicators/libayatana-appindicator.git
+        tag: 0.5.94
+        commit: 31e8bb083b307e1cc96af4874a94707727bd1e79
+
   # The shell: the UI bundled by vite from the vendored node_modules, then the
   # Rust binary against the archive above and its own vendored crates
   # (flatpak/cargo-sources.json, from src-tauri/Cargo.lock, committed;
@@ -101,7 +190,8 @@ modules:
       - cd ui && npm run build
       # CHECK: tauri's build script wants gtk+-3.0, webkit2gtk-4.1,
       # javascriptcoregtk-4.1 and libsoup-3.0 through pkg-config, all of
-      # which the GNOME sdk has; no tray, so no appindicator.
+      # which the GNOME sdk has; the tray's appindicator is loaded at run
+      # time (the modules above), not linked.
       - cd src-tauri && cargo build --release --offline --features desktop
       - install -Dm755 src-tauri/target/release/anotherim /app/bin/anotherim
       - install -Dm644 src-tauri/icons/256x256.png

@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, clipboard, console_window, console_windows, files, notify, sso, unifiedpush};
+use crate::{background, clipboard, console_window, console_windows, files, notify, sso, tray, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -374,7 +374,7 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -415,6 +415,9 @@ pub fn run() {
                     }
                 });
             }
+            // The tray icon and its host watch (tray.rs), after the hidden
+            // starts above, so its Show / Hide item reads the window right.
+            tray::setup(app.handle());
 
             let mut args = backend_args();
             media_args(app.handle(), &mut args);
@@ -471,11 +474,18 @@ pub fn run() {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
                 console_window::close_all(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(window.label()) {
-                    if background::on_close_requested(window.app_handle(), &w) {
+                    // To the tray when "Close to tray" is on and a tray shows
+                    // the icon (tray.rs), else as "Keep running in the
+                    // background" says.
+                    if tray::on_close_requested(window.app_handle(), &w) || background::on_close_requested(window.app_handle(), &w) {
                         api.prevent_close();
                     }
                 }
+                tray::refresh(window.app_handle());
             }
+            // Shown, hidden, minimised or brought back by anyone (a notice's
+            // click, a second launch): the tray's Show / Hide item follows.
+            tauri::WindowEvent::Focused(_) if window.label() == MAIN_WINDOW => tray::refresh(window.app_handle()),
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());
             }

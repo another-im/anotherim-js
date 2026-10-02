@@ -18,6 +18,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
+import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -116,6 +117,12 @@ export async function main(): Promise<void> {
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     shellMuteSync(store, muteShell(android, inTauri));
+    // The desktop shell's tray (state/tray.ts): its unread badge, its status
+    // menu and "Close to tray". Not on Android, whose shell has none.
+    if (inTauri && !android) {
+        useTrayShell(tauriTrayShell);
+        trayOf(store);
+    }
     let push: Push;
     if (inTauri) {
         // Push through the shell's UnifiedPush connector, when a distributor

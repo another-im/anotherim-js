@@ -39,7 +39,10 @@ desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "
 # notify-rust, no D-Bus.
 
 [dependencies]
-tauri = { version = "2", optional = true, features = [] }
+# tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
+# on Linux it loads libayatana-appindicator3 at run time, which the AppImage
+# and the Flatpak bring (docker/appimage.sh, flatpak/im.another.desktop.yml).
+tauri = { version = "2", optional = true, features = ["tray-icon"] }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
 # Desktop notifications (src/notify.rs). The webview grants no Notification
@@ -81,6 +84,11 @@ webkit2gtk = { version = "2.0", optional = true }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", optional = true }
 notify-rust = { version = "4", optional = true }
+
+# macOS's tray icon is a template PNG (icons/tray-template.png) decoded at
+# start; elsewhere it is the app's own icon, already decoded by tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).
