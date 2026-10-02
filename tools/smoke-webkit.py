@@ -939,6 +939,29 @@ SCREENS.append(('upload bubble', 1100, 720, [
     ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).fill !== 'none'; }})()"),
 ]))
 
+# The XML console's own window (`?view=xml-console`, console-window.ts):
+# the console alone, fed over the BroadcastChannel its opener would answer
+# on (state/xml-console-window.ts), which a step here stands in for -- the
+# window is waiting for it to say the console is on.
+CONSOLE = "document.querySelector('aim-xml-console[windowed]')"
+CONSOLE_HOST = (
+    "window.__smokeHost = new BroadcastChannel('anotherim.xml-console.smoke'); "
+    "window.__smokeHost.postMessage({ t: 'state', enabled: true }); "
+    "window.__smokeHost.postMessage({ t: 'event', e: { acc: 'ann@another.im', dir: 'in', xml: \"<message from='mira@another.im' to='ann@another.im'><body>Hi</body></message>\", bytes: 74, ts: Date.now() } }); "
+    "window.__smokeHost.postMessage({ t: 'event', e: { acc: 'ann@another.im', dir: 'out', xml: '<r xmlns=\"urn:xmpp:sm:3\"/>', bytes: 26, ts: Date.now() } })"
+)
+SCREENS.append(('xml console window', 900, 640, [
+    CONSOLE_HOST,
+    ('the console is the page, with no sheet around it', f"!!{CONSOLE} && !{CONSOLE}.shadowRoot.querySelector('aim-sheet') && !document.querySelector('aim-app-shell')"),
+    ('it fills the window', f"(() => {{ const r = {CONSOLE}.getBoundingClientRect(); return r.width >= innerWidth - 1 && r.height >= innerHeight - 1; }})()"),
+    ('the elements its opener passed on are drawn', f"{CONSOLE}.shadowRoot.querySelectorAll('.entry').length === 2"),
+    ('the traffic bar, the filter and the controls are there', f"['.traffic', '.filter', '.dir-filter', '.pause', '.clear', '.autoscroll'].every((s) => {CONSOLE}.shadowRoot.querySelector(s))"),
+    ('no error: the opener answered', f"!{CONSOLE}.shadowRoot.querySelector('.error')"),
+    ('its XML is selectable', f"{USER_SELECT}({CONSOLE}.shadowRoot.querySelector('pre')) === 'text'"),
+    ('the log scrolls inside the window, not the page', f"document.scrollingElement.scrollHeight <= innerHeight + 1"),
+], '&view=xml-console&acc=ann%40another.im&ch=smoke'))
+
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
@@ -1015,7 +1038,9 @@ def run_screen(name, width, height, steps, query='', scale=None):
 
     def poll_shell():
         if alive[0]:
-            evaluate("String(!!document.querySelector('aim-app-shell'))", shell_up)
+            # The app's shell, or the XML console's own window, which is
+            # the console alone (console-window.ts).
+            evaluate("String(!!document.querySelector('aim-app-shell, aim-xml-console[windowed]'))", shell_up)
         return False
 
     waited = [0]

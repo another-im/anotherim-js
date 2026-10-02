@@ -11,6 +11,7 @@
  * here.
  */
 import { t } from '../i18n/index.js';
+import { copyText } from './clipboard.js';
 import type { IconName } from '../views/icon.js';
 
 export interface SheetSpec {
@@ -195,23 +196,7 @@ export class Ui {
 
     /** Copy to the clipboard and say so, as `CopiedNotice.qml` does. */
     async copy(text: string, what = t('Copied')): Promise<void> {
-        try {
-            await navigator.clipboard.writeText(text);
-            this.toast(what);
-        } catch {
-            // WebKitGTK refuses the async clipboard outside a user gesture it
-            // can see, and some embeddings refuse it outright; the textarea
-            // route is the one that works everywhere.
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            const ok = document.execCommand('copy');
-            ta.remove();
-            this.toast(ok ? what : t('Could not copy'));
-        }
+        this.toast((await copyText(text)) ? what : t('Could not copy'));
     }
 
     /** The dialog answered as cancelled and taken down, as its Cancel button would; false when there is none. */

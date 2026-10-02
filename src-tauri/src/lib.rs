@@ -45,6 +45,13 @@ mod push_notice;
 mod unifiedpush;
 #[cfg(feature = "desktop")]
 mod background;
+// The XML console's own windows: the commands and window events, over
+// `console_windows` below.
+#[cfg(feature = "desktop")]
+mod console_window;
+// Which window a console event goes to, and the console windows' labels and
+// pages: plain `std`, tested under `make test-shell`.
+pub mod console_windows;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The Android app's native call surface: Kotlin's Answer, Decline and Hang up

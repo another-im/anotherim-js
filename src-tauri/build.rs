@@ -9,11 +9,52 @@
 
 use std::path::{Path, PathBuf};
 
+/// Every command of src/app.rs's `generate_handler!`.
+#[cfg(feature = "desktop")]
+const COMMANDS: &[&str] = &[
+    "tacky_send",
+    "tacky_ready",
+    "file_put",
+    "file_keep",
+    "outbox_trim",
+    "outbox_usage",
+    "file_scratch",
+    "file_take",
+    "file_drop",
+    "file_save",
+    "file_open",
+    "clipboard_image",
+    "notify_show",
+    "notify_withdraw",
+    "unifiedpush_status",
+    "unifiedpush_register",
+    "unifiedpush_map",
+    "unifiedpush_unregister",
+    "push_mutes",
+    "background_status",
+    "background_set",
+    "sso_listen",
+    "sso_wait",
+    "sso_cancel",
+    "sso_open",
+    "xml_console_window",
+    "xml_console_attach",
+    "xml_console_detach",
+];
+
 fn main() {
     // Only when the app itself is being built; the library and its tests need
     // no webview, no config and no generated context.
+    //
+    // The app's own commands are named, so each is a permission
+    // (`allow-tacky-send`, ...) a capability must grant: the main window's
+    // (capabilities/default.json) grants them all, an XML console window's
+    // (capabilities/xml-console.json) its two and nothing else. Without the
+    // list every window could call every command. A command added to
+    // `generate_handler!` in src/app.rs goes here and into default.json.
     #[cfg(feature = "desktop")]
-    tauri_build::build();
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)))
+        .expect("tauri-build");
 
     println!("cargo:rerun-if-env-changed=TACKY_ROOT");
 

@@ -1,6 +1,17 @@
-import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
+import type { AccountXmlConsoleEvent, XmlConsoleState } from '../protocol/generated/api.js';
+
+/**
+ * Where a console's traffic comes from: the backend's API in the main
+ * window (`store.api`), or, in the console's own window, the bridge to the
+ * window that has the backend (`state/xml-console-window.ts`).
+ */
+export interface ConsoleSource {
+    /** `account <XmlConsole>` for one account. @returns an unsubscribe function. */
+    onXmlConsole(acc: string, fn: (e: AccountXmlConsoleEvent) => void): () => void;
+    /** `account xml_console -enabled`. */
+    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleState>;
+}
 
 /** One element on the console's list. */
 export interface ConsoleEntry {
@@ -38,7 +49,7 @@ export function toMs(ts: number): number {
 }
 
 /**
- * One account's XML console, for as long as its sheet is open: `open` turns
+ * One account's XML console, for as long as its sheet or window is open: `open` turns
  * the backend's console on (`account xml_console -enabled 1`) and takes its
  * `account <XmlConsole>` events, `close` turns it off. The traffic counters
  * are summed here from those same events -- bytes and elements each way
@@ -51,7 +62,7 @@ export function toMs(ts: number): number {
 export class XmlConsole extends Observable {
     readonly acc: string;
     readonly cap: number;
-    #store: Store;
+    #source: ConsoleSource;
     #off: (() => void) | null = null;
     #entries: ConsoleEntry[] = [];
     #nextId = 1;
@@ -65,9 +76,9 @@ export class XmlConsole extends Observable {
     error = '';
     enabled = false;
 
-    constructor(store: Store, acc: string, cap = CONSOLE_CAP) {
+    constructor(source: ConsoleSource, acc: string, cap = CONSOLE_CAP) {
         super();
-        this.#store = store;
+        this.#source = source;
         this.acc = acc;
         this.cap = cap;
     }
@@ -91,9 +102,9 @@ export class XmlConsole extends Observable {
     async open(): Promise<void> {
         if (this.#off) return;
         this.#reset();
-        this.#off = this.#store.api.onXmlConsole(this.acc, (e) => this.#take(e));
+        this.#off = this.#source.onXmlConsole(this.acc, (e) => this.#take(e));
         try {
-            const r = await this.#store.api.accountXmlConsole(this.acc, true);
+            const r = await this.#source.accountXmlConsole(this.acc, true);
             // A Tcl backend's boolean may come as 1 or 0.
             this.enabled = r?.enabled === undefined ? true : !!Number(r.enabled);
             this.error = '';
@@ -110,7 +121,7 @@ export class XmlConsole extends Observable {
         this.#off = null;
         this.enabled = false;
         // Nobody is left to read the answer; the backend is told all the same.
-        this.#store.api.accountXmlConsole(this.acc, false).catch(() => {});
+        this.#source.accountXmlConsole(this.acc, false).catch(() => {});
     }
 
     clear(): void {

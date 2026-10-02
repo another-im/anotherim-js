@@ -1,0 +1,12 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "xml-console",
+    "description": "An account's XML console window (src/console_window.rs): it attaches to its account's console and lets go of it, and that is all. No core permission: it cannot listen for the main window's events, and none of the backend's other commands (tacky_send above all) is granted, so the page in it can neither read nor send anything but its account's console traffic, which the shell sends down the channel it attached.",
+    "windows": [
+        "xml-console-*"
+    ],
+    "permissions": [
+        "allow-xml-console-attach",
+        "allow-xml-console-detach"
+    ]
+}

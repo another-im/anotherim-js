@@ -25,11 +25,14 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, clipboard, files, notify, sso, unifiedpush};
+use crate::{background, clipboard, console_window, console_windows, files, notify, sso, unifiedpush};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
 const FRAME_EVENT: &str = "tacky://frame";
+
+/// The window the page and its backend live in (tauri.conf.json).
+const MAIN_WINDOW: &str = "main";
 
 /// Print every frame in both directions when `$ANOTHERIM_TRACE` is set.
 ///
@@ -113,9 +116,9 @@ fn claims_a_shell_token(frame: &str) -> bool {
 /// Send the backend a request of the shell's own and wait for its reply:
 /// the result's data, or the backend's error text. `args` is the argument
 /// object's JSON. On Android this is how the native call surface answers,
-/// declines and hangs up while the page is asleep (`native_calls.rs`); it
-/// is unused where nothing but the page talks to the backend.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+/// declines and hangs up while the page is asleep (`native_calls.rs`); on
+/// the desktop it is how an XML console window's console is turned on and
+/// off (`console_window.rs`), that window having no backend of its own.
 pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<serde_json::Value, String> {
     let app = APP.get().ok_or_else(|| "the app is not up".to_owned())?;
     let backend = app.try_state::<Backend>().ok_or_else(|| "backend is not running".to_owned())?;
@@ -361,7 +364,7 @@ pub fn run() {
         //               --data-dir ~/.local/share/another-im-js \
         //               --cache-dir ~/.cache/another-im-js
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -371,7 +374,7 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -433,10 +436,23 @@ pub fn run() {
                 // from here, since the page may be asleep (native_calls.rs).
                 #[cfg(target_os = "android")]
                 crate::native_calls::on_frame(frame);
-                // On the backend thread. `Emitter::emit` is Send and queues,
-                // so it honours the header's "do not block, do not re-enter".
+                // An account's XML console events go to its console window
+                // once that window's page has attached (console_window.rs),
+                // and then not to the main window, which has no use for
+                // them. A channel's send queues like `emit`.
+                if let Some(sinks) = console_window::CONSOLES.route(frame) {
+                    for sink in sinks {
+                        let _ = sink.send(frame.to_owned());
+                    }
+                    return;
+                }
+                // On the backend thread. `Emitter::emit_to` is Send and
+                // queues, so it honours the header's "do not block, do not
+                // re-enter". To the main window by name: a console window
+                // has no business with the backend's frames (and no
+                // permission to listen for them).
                 if let Some(app) = APP.get() {
-                    if let Err(err) = app.emit(FRAME_EVENT, frame) {
+                    if let Err(err) = app.emit_to(MAIN_WINDOW, FRAME_EVENT, frame) {
                         eprintln!("anotherim: could not deliver a backend frame: {err}");
                     }
                 }
@@ -447,16 +463,23 @@ pub fn run() {
             *guard = Some(tacky);
             Ok(())
         })
-        // "Keep running in the background" (background.rs): the window's
-        // close hides it instead, and the app goes on connected.
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        // "Keep running in the background" (background.rs): the main
+        // window's close hides it instead, and the app goes on connected.
+        // Either way the XML console windows close with it; one of those
+        // closing turns its console off (console_window.rs).
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
+                console_window::close_all(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(window.label()) {
                     if background::on_close_requested(window.app_handle(), &w) {
                         api.prevent_close();
                     }
                 }
             }
+            tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
+                console_window::gone(window.label());
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("anotherim: the Tauri app failed to start")

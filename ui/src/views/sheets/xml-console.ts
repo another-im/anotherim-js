@@ -2,7 +2,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../../state/store.js';
-import { XmlConsole, type ConsoleEntry, type DirFilter } from '../../state/xml-console.js';
+import { XmlConsole, type ConsoleEntry, type ConsoleSource, type DirFilter } from '../../state/xml-console.js';
+import { copyText } from '../../state/clipboard.js';
 import { sharedStyles } from '../shared-styles.js';
 import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
@@ -19,6 +20,12 @@ import '../sheet.js';
  * counts the traffic each way since the console was opened, summed from the
  * same events (state/xml-console.ts). Opening the sheet turns the backend's
  * console on, closing it turns it off.
+ *
+ * The same element is the whole page of the console's own window
+ * (`windowed`, `console-window.ts`): no sheet around it, and its traffic
+ * from the `source` that window was given rather than from a store, which
+ * that page has none of. The account menu opens the window where there can
+ * be one and this sheet where there cannot (state/xml-console-window.ts).
  */
 
 /** HH:MM:SS.mmm, local. */
@@ -35,6 +42,17 @@ export class AimXmlConsole extends LitElement {
         css`
             :host {
                 display: contents;
+            }
+
+            :host([windowed]) {
+                display: block;
+                height: 100%;
+                background: var(--surface);
+                color: var(--text-primary);
+            }
+
+            .copied {
+                color: var(--positive);
             }
 
             aim-sheet {
@@ -186,8 +204,17 @@ export class AimXmlConsole extends LitElement {
         `,
     ];
 
-    @property({ attribute: false }) store!: Store;
+    /** The main window's store: the sheet's traffic is its API's, Copy its clipboard's. */
+    @property({ attribute: false }) store?: Store;
+    /** The console window's traffic, which has no store (`console-window.ts`). */
+    @property({ attribute: false }) source?: ConsoleSource;
+    /** Drawn as a window's whole page rather than as a sheet. */
+    @property({ type: Boolean, reflect: true }) windowed = false;
     @property({ type: String }) acc = '';
+
+    /** "Copied" in the traffic bar, in a window with no toast to say it. */
+    #copied = '';
+    #copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
     @query('.log') private log?: HTMLElement;
 
@@ -203,7 +230,9 @@ export class AimXmlConsole extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        const c = new XmlConsole(this.store, this.acc);
+        const source = this.source ?? this.store?.api;
+        if (!source) return;
+        const c = new XmlConsole(source, this.acc);
         this.#console = c;
         this.#off = c.subscribe(() => this.requestUpdate());
         void c.open();
@@ -216,6 +245,21 @@ export class AimXmlConsole extends LitElement {
         this.#console?.close();
         this.#console = null;
         this.#formatted.clear();
+        clearTimeout(this.#copiedTimer);
+    }
+
+    async #copy(text: string): Promise<void> {
+        if (this.store) {
+            await this.store.ui.copy(text);
+            return;
+        }
+        this.#copied = (await copyText(text)) ? t('Copied') : t('Could not copy');
+        this.requestUpdate();
+        clearTimeout(this.#copiedTimer);
+        this.#copiedTimer = setTimeout(() => {
+            this.#copied = '';
+            this.requestUpdate();
+        }, 2200);
     }
 
     override updated() {
@@ -253,7 +297,7 @@ export class AimXmlConsole extends LitElement {
                     @click=${(ev: Event) => {
                         ev.preventDefault();
                         ev.stopPropagation();
-                        void this.store.ui.copy(e.xml);
+                        void this.#copy(e.xml);
                     }}
                 >
                     ${icon('contentCopy', 16)}<span class="sr-only">${t('Copy')}</span>
@@ -268,8 +312,7 @@ export class AimXmlConsole extends LitElement {
         if (!c) return nothing;
         const k = c.counters;
         const rows = c.visible();
-        return html`<aim-sheet heading=${t('XML console')}>
-            <div class="wrap">
+        const body = html`<div class="wrap">
                 <div class="traffic" role="status">
                     <span class="in-total">${t('In')} <strong>${sizeText(k.bytesIn)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasIn)}</span>
                     <span class="out-total"
@@ -277,6 +320,7 @@ export class AimXmlConsole extends LitElement {
                     >
                     <span class="since">${t('since {time}', { time: consoleTime(k.since) })}</span>
                     <span class="acc">${this.acc}</span>
+                    ${this.#copied ? html`<span class="copied" role="status">${this.#copied}</span>` : nothing}
                 </div>
                 <div class="controls">
                     <input
@@ -311,8 +355,8 @@ export class AimXmlConsole extends LitElement {
                         ? repeat(rows, (e) => e.id, (e) => this.#entry(e))
                         : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
                 </div>
-            </div>
-        </aim-sheet>`;
+            </div>`;
+        return this.windowed ? body : html`<aim-sheet heading=${t('XML console')}>${body}</aim-sheet>`;
     }
 }
 

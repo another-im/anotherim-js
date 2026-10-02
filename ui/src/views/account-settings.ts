@@ -17,6 +17,7 @@ import './sheet.js';
 import './trust-list.js';
 import './sheets/server-info.js';
 import './sheets/xml-console.js';
+import { openXmlConsole } from '../state/xml-console-window.js';
 import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
@@ -842,7 +843,9 @@ contribute('account', 100, ({ acc }, store) => {
         {
             label: t('XML console'),
             icon: 'code',
-            run: () => store.ui.open('xml-console', { acc }),
+            // Its own window where there can be one, the sheet on Android
+            // or when the window would not open (state/xml-console-window.ts).
+            run: () => void openXmlConsole(store, acc),
         },
         {
             label: t('Remove…'),

@@ -112,6 +112,17 @@ export function applyTheme(): void {
     for (const fn of [...listeners]) fn();
 }
 
+/**
+ * The pick read again from storage and put in force: another window of this
+ * page (the XML console's, `console-window.ts`) following a change made in
+ * this one. `storage` events say which key changed; this is its key.
+ */
+export const THEME_KEY = KEY;
+export function reloadTheme(): void {
+    loaded = false;
+    applyTheme();
+}
+
 /** Picking one by hand is what turns following the system off. */
 export function choosePalette(p: Palette): void {
     chosen = p;

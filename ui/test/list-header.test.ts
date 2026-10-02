@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -87,7 +87,12 @@ describe('the chat list header', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         store.ui.state.menu!.items.find((i) => i.label === 'Connection info')!.run();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        // The console asks for a window of its own; this browser blocks the
+        // popup, so it is the sheet (state/xml-console-window.ts).
+        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
         store.ui.state.menu!.items.find((i) => i.label === 'XML console')!.run();
+        expect(popup).toHaveBeenCalledOnce();
+        popup.mockRestore();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
             ['server-info', { acc: 'ann@another.im' }],
             ['xml-console', { acc: 'ann@another.im' }],

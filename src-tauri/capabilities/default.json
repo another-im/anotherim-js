@@ -1,7 +1,40 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "What the webview is allowed to ask of the shell. The UI needs exactly two things: to call this app's own commands (tacky_send, tacky_ready), which need no permission because they are the app's and not a plugin's, and to listen for the backend's frames, which is core:event and does.",
-    "windows": ["main"],
-    "permissions": ["core:event:default", "core:window:default", "core:app:default", "core:webview:default"]
+    "description": "What the main window is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults. The XML console windows have their own, smaller capability (xml-console.json).",
+    "windows": [
+        "main"
+    ],
+    "permissions": [
+        "core:event:default",
+        "core:window:default",
+        "core:app:default",
+        "core:webview:default",
+        "allow-tacky-send",
+        "allow-tacky-ready",
+        "allow-file-put",
+        "allow-file-keep",
+        "allow-outbox-trim",
+        "allow-outbox-usage",
+        "allow-file-scratch",
+        "allow-file-take",
+        "allow-file-drop",
+        "allow-file-save",
+        "allow-file-open",
+        "allow-clipboard-image",
+        "allow-notify-show",
+        "allow-notify-withdraw",
+        "allow-unifiedpush-status",
+        "allow-unifiedpush-register",
+        "allow-unifiedpush-map",
+        "allow-unifiedpush-unregister",
+        "allow-push-mutes",
+        "allow-background-status",
+        "allow-background-set",
+        "allow-sso-listen",
+        "allow-sso-wait",
+        "allow-sso-cancel",
+        "allow-sso-open",
+        "allow-xml-console-window"
+    ]
 }

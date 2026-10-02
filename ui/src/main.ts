@@ -25,6 +25,13 @@ async function start(): Promise<void> {
     // The pick kept in this browser, else the first of `navigator.languages`
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
+    // The XML console's own window (state/xml-console-window.ts): the
+    // console alone, with no backend of its own.
+    if (new URLSearchParams(location.search).get('view') === 'xml-console') {
+        const { startConsoleWindow } = await import('./console-window.js');
+        startConsoleWindow();
+        return;
+    }
     const { main } = await import('./boot.js');
     await main();
 }

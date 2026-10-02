@@ -154,7 +154,7 @@ describe('the XML console', () => {
     async function console(cap?: number) {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const c = new XmlConsole(store, ACC, cap);
+        const c = new XmlConsole(store.api, ACC, cap);
         return { transport, store, c };
     }
 
