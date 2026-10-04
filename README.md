@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.3.1, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.3.2, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -86,12 +86,12 @@ README, *Supported features*).
 | Search | **In the chat and across the account.** The local store, the server's archive (MAM full text, where offered) or both; hits highlighted and stepped through. | 🔵 MOSTLY |
 | Threads | **XEP-0201.** "Reply in thread", the thread pane, the chat's thread list. Files go to the timeline's composer, not the pane's. | 🔵 MOSTLY |
 | Saved messages | **The chat with yourself**, always the first row of the chat list, above pinned chats and whatever the sort, and first in the chat picker. | 🔵 MOSTLY |
-| Contacts | **The roster.** Contact requests, add, rename and remove, contact details with each online device on a line of its own, the subscription asked for, withdrawn or revoked in either direction, presence and status messages, blocking, an optional "contacts first" gate before a stranger can write. | 🔵 MOSTLY |
+| Contacts | **The roster.** Contact requests, add, rename and remove, contact details with each online device on a line of its own, the subscription asked for, withdrawn or revoked in either direction, presence and status messages, the last time a contact was active (XEP-0319) colouring their dot and saying "Last seen …" when they set no status, blocking, an optional "contacts first" gate before a stranger can write. | 🔵 MOSTLY |
 | Invitations | **XEP-0379.** An invitation link and its QR code; opening one asks, then adds the contact. | 🔵 MOSTLY |
 | Find people | **Directory search and server commands.** The server's user directory (XEP-0055) and ad-hoc commands (XEP-0050) with data forms. | 🔵 MOSTLY |
 | Gateways | **Transports.** The transports browser, and phone numbers and other foreign addresses resolved to a gateway. Registering with a gateway is only through its ad-hoc commands (libtacky's XEP-0100 row). | 🟡 WIP |
 | Rooms | **Group chats (MUC).** Join with room discovery, bookmarks with autojoin, occupants with roles and presence, subject, invitations, kick, ban, roles and memberships, voice requests, destroy, room avatars. | 🔵 MOSTLY |
-| OMEMO | **End-to-end encryption, OMEMO 0.3.** Per 1:1 chat, on by default and off by default for a contact that announces no OMEMO device (a transport, say). The padlock and Contact info's single row open the Encryption information window: why the chat is or is not encrypted, their devices and ours with fingerprints, trust and when each was last seen, key verification by QR, removing one of our own devices, Disable behind a confirm and Enable without; a line over the composer says when a chat is not encrypted. Blind trust. Rooms keep their own page; OMEMO 2 is switched off in libtacky in this release. | 🟡 WIP |
+| OMEMO | **End-to-end encryption, OMEMO 0.3.** Per 1:1 chat, on by default and off by default for a contact that announces no OMEMO device (a transport, say). The padlock and Contact info's single row open the Encryption information window: why the chat is or is not encrypted, their devices and ours with fingerprints, trust and when each was last seen, key verification by QR, removing one of our own devices, Disable behind a confirm and Enable without; a line over the composer says when a chat is not encrypted. Blind trust. A members-only, non-anonymous room has the same padlock, line and window, with its members' devices and who stopped a send that failed; OMEMO 2 is switched off in libtacky in this release. | 🟡 WIP |
 | Files | **Attachments.** A tray per chat (pick, paste, drop), HTTP upload (XEP-0363), OMEMO-encrypted files (`aesgcm://`), thumbnails before the download, automatic download by policy, the thumbnails drawn kept in the account's store so a chat opened again needs no decode or download, a file loaded by hand drawn from the cache on later visits, retry of a failed transfer. | 🔵 MOSTLY |
 | Keep attachments decrypted | **A setting, off by default.** Off, an encrypted file is kept as ciphertext and decrypted in memory when shown; on, it is decrypted once when it lands and the plaintext is kept, and turning it either way decrypts or reseals what is already stored. | 🔵 MOSTLY |
 | Direct file transfer | **Jingle (XEP-0234).** Device to device over a data channel or in-band, encrypted with JET where the peer offers it; accept, decline, cancel. In the desktop and Android apps only: the browser's backend has no transfer engine. | 🔵 MOSTLY |
@@ -109,7 +109,7 @@ README, *Supported features*).
 | Appearance | **Palettes and layout.** Ten palettes (five light, five dark) or the system's choice, interface scale, chat wallpaper, a resizable list; the system's own face on every platform (the GTK font on Linux, SF on macOS, Segoe UI Variable on Windows, Roboto on Android), with Fira Sans Condensed bundled for the account name in the list header. | 🔵 MOSTLY |
 | Translations | **Seven languages.** English, Estonian, Finnish, Latvian, Lithuanian, Russian and Ukrainian; all 1,174 strings translated in each (`make i18n-check`). | 🔵 MOSTLY |
 | Links | **`xmpp:` URIs.** Opening a room or an invitation asks first; one opened before any account exists waits for the first sign-in. | 🔵 MOSTLY |
-| System tray | **The desktop apps.** The app's icon with the unread count, Show/Hide, a status menu (online, away, do not disturb, offline) and Quit (Ctrl+Q); "Close to tray" in Preferences while something shows the icon (on Linux a StatusNotifierItem host: KDE, or GNOME with the AppIndicator extension). Not yet tried on Windows or macOS. | 🟡 WIP |
+| System tray | **The desktop apps.** The app's monochrome glyph with a red dot while anything is unread, Show/Hide, a status menu (online, away, do not disturb, offline) and Quit (Ctrl+Q); "Close to tray" in Preferences while something shows the icon (on Linux a StatusNotifierItem host: KDE, or GNOME with the AppIndicator extension). Not yet tried on Windows or macOS. | 🟡 WIP |
 | Diagnostics | **Logs.** The log level, a log file in the apps, the log view. | 🔵 MOSTLY |
 | Connection info and XML console | **From the account menu.** Connection info: the transport, endpoint and how it was found, TLS, SASL, SASL2, FAST, Bind 2, stream management and CSI, the server's software and identities, libtacky's checklist of XEPs and RFCs the server supports, HTTP upload and its limit, push, the contact addresses, our caps and the server's features, all copyable. XML console: the account's traffic one tag a line, filter, direction, pause, with bytes and stanzas counted each way, in a window of its own beside the chat (a second native window on the desktop, a popup in a browser, the sheet when the popup is blocked and on Android). | 🟡 WIP |
 | WebXDC, channels, group calls | On the `experimental` branch; not in this release. | 🔴 TODO |
@@ -117,7 +117,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.3.1): breaking changes may still be made. Every feature above has
+Alpha (0.3.2): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is

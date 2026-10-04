@@ -37,6 +37,25 @@
   </developer>
 
   <releases>
+    <release version="0.3.2" date="2026-10-05">
+      <description>
+        <p>
+          Typing notifications both ways, with a setting to stop sending
+          ours. A contact's dot and the line under their name follow when
+          they were last active (XEP-0319): online only while they used
+          their device in the last five minutes, away after that, extended
+          away after a day, and "Last seen" when they set no status.
+          Encrypted rooms have the padlock, the Encryption information
+          window and the switch to turn OMEMO off. Delivered messages show
+          two grey ticks, read ones two coloured ticks. A reply no longer
+          shows the quoted text under it. The tray icon is a plain glyph
+          with a red dot for unread messages. Fixes: Android no longer says
+          "No network" while it has one, a draft no longer hides a newer
+          message in the chat list, and pasting a picture copied from the
+          media viewer pastes the picture.
+        </p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-10-02">
       <description>
         <p>
