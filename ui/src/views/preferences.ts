@@ -44,6 +44,8 @@ import { installPrompt } from '../state/install.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
+import { SEND_CHAT_STATES } from '../state/typing.js';
+import { SEND_IDLE } from '../state/idle.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
@@ -237,7 +239,7 @@ export class AimPreferences extends LitElement {
                 drawn = now;
                 bump();
             }),
-            this.store.settings.subscribe((key) => key === CONTACTS_FIRST && bump()),
+            this.store.settings.subscribe((key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE) && bump()),
             deliveryOf(this.store).subscribe(bump),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             onThemeChange(bump),
@@ -538,6 +540,31 @@ export class AimPreferences extends LitElement {
     }
 
     /** MEDIA.md §0.2: how received encrypted media is kept, in Tacky's store and the browser's cache. */
+    /**
+     * XEP-0085: whether contacts see that we are typing (`state/typing.ts`).
+     * Tacky's \`send_chat_states\`, unset meaning on; theirs is shown either way.
+     */
+    #typingRow() {
+        return toggleRow({
+            title: t('Send typing notifications'),
+            subtitle: t('Contacts see when you are typing. You see theirs either way.'),
+            checked: this.store.settings.get(SEND_CHAT_STATES, '1') !== '0',
+            cls: 'send-chat-states',
+            onChange: (on) => this.store.settings.set(SEND_CHAT_STATES, on ? '1' : '0'),
+        });
+    }
+
+    /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
+    #idleRow() {
+        return toggleRow({
+            title: t('Share when I was last active'),
+            subtitle: t('Contacts see how long ago you last used another.im. You see theirs either way.'),
+            checked: this.store.settings.get(SEND_IDLE, '1') !== '0',
+            cls: 'send-idle',
+            onChange: (on) => this.store.settings.set(SEND_IDLE, on ? '1' : '0'),
+        });
+    }
+
     #keepDecrypted(p: Preferences) {
         return toggleRow({
             title: t('Keep attachments decrypted on disk'),
@@ -575,6 +602,8 @@ export class AimPreferences extends LitElement {
     #privacy(p: Preferences) {
         return card({ title: t('Privacy'), cls: 'privacy' }, [
             this.#strangers(p),
+            this.#typingRow(),
+            this.#idleRow(),
             this.#keepDecrypted(p),
             this.#blocked(),
         ]);

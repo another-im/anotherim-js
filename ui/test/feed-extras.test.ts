@@ -40,17 +40,18 @@ const text = (el: HTMLElement) => el.shadowRoot?.textContent?.replace(/\s+/g, ' 
 describe('the delivery ticks', () => {
     it('is one check once the server has it', async () => {
         const el = await row(msg({ server_status: '' }));
-        expect(el.shadowRoot!.querySelectorAll('svg.tick path')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(1);
         expect(el.shadowRoot!.querySelector('[title="Sent"]')).not.toBeNull();
     });
 
     it("is two checks on the peer's receipt, and coloured once displayed", async () => {
         const delivered = await row(msg({ remote_status: 'delivered' }));
-        expect(delivered.shadowRoot!.querySelectorAll('svg.tick path')).toHaveLength(2);
+        expect(delivered.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(2);
+        expect(delivered.shadowRoot!.querySelector('.tick--delivered')).not.toBeNull();
         expect(delivered.shadowRoot!.querySelector('.tick--read')).toBeNull();
 
         const read = await row(msg({ remote_status: 'read' }));
-        expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick path')).toHaveLength(2);
+        expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(2);
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {

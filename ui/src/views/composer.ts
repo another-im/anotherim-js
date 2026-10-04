@@ -1142,12 +1142,21 @@ export class AimComposer extends LitElement {
         const data = e.clipboardData;
         if (!data) return;
         const files = pastedFiles(data);
+        // A picture copied from the page itself (the media viewer's "Copy
+        // Image") puts its address beside it as the text: a `blob:` URL
+        // that means nothing in a message, and went into it with the
+        // picture (the user: "ctrl+v of image from viewer itself causes
+        // among image to paste blob:tauri://localhost/..."). The picture is
+        // what was copied; the address is never pasted.
+        const address = pageAddress(data.getData('text/plain'));
         if (!files.length) {
-            // Nothing the page can see. With no text either, the default
-            // paste would do nothing, so nothing is lost by asking the host
-            // whether a picture sits on its clipboard (WebKitGTK gives a
-            // copied screenshot to the page as an empty paste).
-            if (this.clipboardImage && !data.types.includes('text/plain')) void this.#pasteFromHost();
+            // Nothing the page can see. With no text either (or only that
+            // address), the default paste would do nothing useful, so
+            // nothing is lost by asking the host whether a picture sits on
+            // its clipboard (WebKitGTK gives a copied screenshot to the page
+            // as an empty paste).
+            if (address) e.preventDefault();
+            if (this.clipboardImage && (address || !data.types.includes('text/plain'))) void this.#pasteFromHost();
             return;
         }
         e.preventDefault();
@@ -1212,6 +1221,15 @@ export function pastedFiles(data: DataTransfer): File[] {
         }
     }
     return out.map((f, i) => (f.name ? f : named(f, i)));
+}
+
+/**
+ * Whether a paste's text is only the address of something the page itself
+ * holds -- a `blob:` URL, which is what copying a picture shown from one
+ * leaves as the text -- and so not words to type.
+ */
+export function pageAddress(text: string): boolean {
+    return /^blob:\S+$/.test(text.trim());
 }
 
 function named(f: File, i: number): File {

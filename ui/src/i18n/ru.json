@@ -83,6 +83,7 @@
     "Available": "В сети",
     "Away": "Отошёл",
     "Away for a while": "Давно отошёл",
+    "Away since {date}": "Отошёл с {date}",
     "Back": "Назад",
     "Back to the chat": "Назад к чату",
     "Back to the list": "Назад к списку",
@@ -194,6 +195,8 @@
     "Contact request sent to {jid}.": "Запрос в контакты отправлен {jid}.",
     "Contact requests": "Запросы в контакты",
     "Contacts": "Контакты",
+    "Contacts see how long ago you last used another.im. You see theirs either way.": "Контакты видят, как давно вы в последний раз пользовались another.im. Их время вы видите в любом случае.",
+    "Contacts see when you are typing. You see theirs either way.": "Контакты видят, когда вы печатаете. Их набор вы видите в любом случае.",
     "Continue": "Продолжить",
     "Conversation details": "О чате",
     "Copied": "Скопировано",
@@ -441,6 +444,12 @@
         "few": "В последний раз в сети {n} часа назад",
         "many": "В последний раз в сети {n} часов назад",
         "other": "В последний раз в сети {n} часа назад"
+    },
+    "Last seen {n} minute ago": {
+        "one": "В последний раз в сети {n} минуту назад",
+        "few": "В последний раз в сети {n} минуты назад",
+        "many": "В последний раз в сети {n} минут назад",
+        "other": "В последний раз в сети {n} минуты назад"
     },
     "Later": "Позже",
     "Leave and close": "Выйти и закрыть",
@@ -824,6 +833,7 @@
         "many": "Отправить в {n} чатов",
         "other": "Отправить в {n} чата"
     },
+    "Send typing notifications": "Отправлять уведомления о наборе текста",
     "Send without encryption": "Отправить без шифрования",
     "Sending": "Отправка",
     "Sent": "Отправлено",
@@ -852,6 +862,7 @@
     "Share ({what})": "Поделиться ({what})",
     "Share log": "Поделиться журналом",
     "Share my status": "Показывать мой статус",
+    "Share when I was last active": "Показывать, когда я был активен в последний раз",
     "Show": "Показать",
     "Show avatars in chats": "Показывать аватары в чатах",
     "Show in chat": "Показать в чате",
@@ -1194,6 +1205,7 @@
     "their OMEMO 2 keys are missing": "нет его ключей OMEMO 2",
     "this device": "это устройство",
     "to {account}": "для {account}",
+    "typing…": "печатает…",
     "via server": "через сервер",
     "wants to be a contact": "хочет добавить вас в контакты",
     "wants to send you a file": "хочет отправить вам файл",
@@ -1205,6 +1217,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} не удалось безопасно подключиться к {host}.",
     "{action} failed: {message}": "{action} — не удалось: {message}",
+    "{a} and {b} are typing…": "{a} и {b} печатают…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} будет удалено из ваших списков устройств, а его ключи стёрты: оно больше не сможет читать новые зашифрованные сообщения. Если оно ещё используется, то добавит себя снова при следующем подключении.",
     "{from} to {until}": "с {from} по {until}",
     "{h} h {m} min": "{h} ч {m} мин",
@@ -1216,6 +1229,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} не поддерживает OMEMO, поэтому сообщения отправляются без сквозного шифрования.",
     "{name} invites you": "{name} приглашает вас",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ещё не в контактах. Сначала спросите; сообщения от незнакомцев здесь не доставляются.",
+    "{name} is typing…": "{name} печатает…",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} больше не будет видеть, когда вы в сети, и ваше статусное сообщение. Позже можно попросить снова.",
     "{network} via {gateway}": "{network} через {gateway}",
     "{network}…": "{network}…",
@@ -1261,6 +1275,12 @@
         "few": "{n} человека",
         "many": "{n} человек",
         "other": "{n} человек"
+    },
+    "{n} person is typing…": {
+        "one": "{n} человек печатает…",
+        "few": "{n} человека печатают…",
+        "many": "{n} человек печатают…",
+        "other": "{n} человека печатают…"
     },
     "{n} reply in thread": {
         "one": "{n} ответ в ветке",

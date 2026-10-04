@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isVideo, messageAttachments, messageBody } from '../protocol/model.js';
+import { isAudio, isReply, isVideo, messageAttachments, messageBody, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -260,11 +260,13 @@ export class AimMessageRow extends LitElement {
                 color: var(--warning);
             }
 
-            /* The ticks (the user's rule, 2026-09-28): one for sent, a pale
-               pair for delivered, the pair in the full text colour once
-               read -- contrast, not the accent, which an outgoing bubble is
-               already tinted with. One glyph, so the pair is narrow rather
-               than two ✓ side by side, and the row's height is the same in
+            /* The ticks, three states (the user, 2026-10-05: "one neutral
+               mark, two neutral marks and two colored marks"): sent and
+               delivered in the meta line's own dim colour, as Saved
+               messages draws them; read in the palette's \`--receipt\`,
+               the accent or white edged in it on a bubble the accent fills
+               (theme.css). One glyph, so the pair is narrow rather than
+               two ✓ side by side, and the row's height is the same in
                every state. */
             .tick {
                 display: inline-block;
@@ -272,10 +274,26 @@ export class AimMessageRow extends LitElement {
                 height: 12px;
                 vertical-align: -2px;
                 fill: currentColor;
+                overflow: visible;
             }
 
             .tick--read {
-                color: var(--text-primary);
+                color: var(--receipt);
+            }
+
+            /* The edge is the pair drawn once more underneath, stroked, so
+               it rings the two checks as one shape and does not cut across
+               where they overlap. */
+            .tick .edge {
+                display: none;
+            }
+
+            .tick--read .edge {
+                display: inline;
+                fill: var(--receipt-edge);
+                stroke: var(--receipt-edge);
+                stroke-width: 1.4px;
+                stroke-linejoin: round;
             }
 
             .failed {
@@ -914,9 +932,25 @@ export class AimMessageRow extends LitElement {
         const text = messageBody(m);
         if (!text) return nothing;
         if (!this.plain && !this.marks.length && m.styled?.length) {
-            return html`<div class="body body--styled">${styled(m.styled)}</div>`;
+            // A reply's quote is its banner's, not its body's (messageBody).
+            const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
+            return html`<div class="body body--styled">${styled(blocks)}</div>`;
         }
-        return html`<div class="body">${markup(text, this.marks)}</div>`;
+        return html`<div class="body">${markup(text, this.#shifted(m, text))}</div>`;
+    }
+
+    /**
+     * The search marks, which count code points into the body as stored, moved
+     * past a reply quote the row no longer shows (messageBody); a mark inside
+     * the quote goes.
+     */
+    #shifted(m: Message, shown: string): TextRange[] {
+        if (!this.marks.length || !isReply(m)) return this.marks;
+        const c = m.content;
+        const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
+        const cut = [...stored].length - [...shown].length;
+        if (!cut) return this.marks;
+        return this.marks.filter((r) => r.offset >= cut).map((r) => ({ ...r, offset: r.offset - cut }));
     }
 
     /**
@@ -1591,7 +1625,7 @@ export class AimMessageRow extends LitElement {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
         if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
-        if (remote === 'delivered') return html`<span title=${t('Delivered')}>${tick(2)}</span>`;
+        if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
         return html`<span title=${t('Sent')}>${tick(1)}</span>`;
     }
 }
@@ -1605,9 +1639,11 @@ export class AimMessageRow extends LitElement {
 export function tick(count: 1 | 2) {
     const one = 'M1.5 6.5l3.2 3.2L11 3.4l-1.3-1.3-5 5-1.9-1.9z';
     const two = 'M5.5 6.5l3.2 3.2L15 3.4l-1.3-1.3-5 5-1.9-1.9z';
+    const paths = svg`<path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
+        ${count === 2 ? svg`<path d=${two} />` : nothing}`;
     return svg`<svg class="tick" viewBox="0 0 16 12" aria-hidden="true">
-        <path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
-        ${count === 2 ? svg`<path d=${two} />` : nothing}
+        <g class="edge">${paths}</g>
+        ${paths}
     </svg>`;
 }
 

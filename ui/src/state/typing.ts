@@ -1,0 +1,155 @@
+import type { Store } from './store.js';
+import { t, tn } from '../i18n/index.js';
+import { Observable } from './observable.js';
+
+/**
+ * Typing notifications, XEP-0085 chat states (the user: "let's add typing
+ * notifications ... receive typing notifications from contacts and also
+ * (optionally, configured in settings) send it while typing").
+ *
+ * Tacky does the protocol both ways. In: `message <ChatState>` for a
+ * contact, a private message's partner or a room occupant (`nick`), never
+ * for our own echoes and carbons. Out: `message chat_state`, which goes
+ * out only once the peer has shown it takes them (§5.1), carries a no-store
+ * hint, and is silent while the `send_chat_states` setting is "0" -- unset
+ * means on, as in tacky. A message we send carries <active/> by itself.
+ *
+ * In: who is composing in each chat, until they pause, go active (a
+ * message with a body says so too), leave, or say nothing for
+ * `STALE_MS` -- a peer whose client went away mid-word is not typing for
+ * ever. Out: `composing` on the first keystroke, `paused` after `PAUSE_MS`
+ * without one, `active` when the field is emptied, and `inactive` for a
+ * chat left while composing or paused. Composing is not repeated while the
+ * words keep coming (§5.6); the receiver's own timeout is the reader's.
+ */
+
+/** The setting: "0" sends no chat states; unset or "1" sends them. */
+export const SEND_CHAT_STATES = 'send_chat_states';
+
+/** No keystroke for this long: `paused`. */
+export const PAUSE_MS = 5_000;
+/** A peer's `composing` with nothing after it for this long is let go. */
+export const STALE_MS = 60_000;
+
+type Sent = 'composing' | 'paused';
+
+export class Typing extends Observable {
+    #store: Store;
+    /** acc \n chat -> nick ('' in a 1:1 or a PM) -> its staleness timer. */
+    #in = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
+    /** The chat we last told something other than active, and what. */
+    #out: { acc: string; jid: string; state: Sent } | null = null;
+    /** The page's open chat when that began: leaving it is leaving the chat. */
+    #where = '';
+    #pause: ReturnType<typeof setTimeout> | undefined;
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        void store.settings.read(SEND_CHAT_STATES).catch(() => '');
+        store.backend.on('message', 'ChatState', (args) => {
+            const acc = String(args.acc ?? '');
+            const jid = String(args.jid ?? '');
+            if (!acc || !jid) return;
+            const nick = String(args.nick ?? '');
+            if (args.state === 'composing') this.#start(acc, jid, nick);
+            else this.#stop(acc, jid, nick);
+        });
+        // A message that arrives ends its sender's typing, whether or not
+        // it carried a state of its own.
+        store.backend.on('message', 'New', (args) => {
+            const m = args.message as { is_outgoing?: boolean; nick?: string } | undefined;
+            const acc = String(args.acc ?? '');
+            const jid = String(args.jid ?? args.chat ?? '');
+            if (!acc || !jid || !m || m.is_outgoing || !this.#in.has(key(acc, jid))) return;
+            if (jid.endsWith('?join')) this.#stop(acc, jid, String(m.nick ?? ''));
+            else this.#stop(acc, jid, '');
+        });
+        // A chat left with words half typed: say so, once.
+        store.subscribe(() => {
+            const out = this.#out;
+            if (out && this.#open() !== this.#where) this.#send(out.acc, out.jid, 'inactive');
+        });
+    }
+
+    /** Who is typing in a chat: [''] in a 1:1 or a PM, the nicks in a room. */
+    who(acc: string, jid: string): string[] {
+        return [...(this.#in.get(key(acc, jid))?.keys() ?? [])];
+    }
+
+    /** The composer's words changed by typing. */
+    typed(acc: string, jid: string, text: string): void {
+        if (!this.#sending()) return;
+        clearTimeout(this.#pause);
+        const here = this.#out && this.#out.acc === acc && this.#out.jid === jid ? this.#out : null;
+        if (!text.trim()) {
+            if (here) this.#send(acc, jid, 'active');
+            return;
+        }
+        if (this.#out && !here) this.#send(this.#out.acc, this.#out.jid, 'inactive');
+        if (here?.state !== 'composing') {
+            this.#where = this.#open();
+            this.#send(acc, jid, 'composing');
+        }
+        this.#pause = setTimeout(() => this.#send(acc, jid, 'paused'), PAUSE_MS);
+    }
+
+    /** A message went: it carries <active/> itself, so only forget. */
+    sent(acc: string, jid: string): void {
+        if (this.#out?.acc !== acc || this.#out.jid !== jid) return;
+        clearTimeout(this.#pause);
+        this.#out = null;
+    }
+
+    #open(): string {
+        const s = this.#store.state;
+        return key(s.activeAccount, s.openChat);
+    }
+
+    #sending(): boolean {
+        return this.#store.settings.get(SEND_CHAT_STATES, '1') !== '0';
+    }
+
+    #send(acc: string, jid: string, state: Sent | 'active' | 'inactive'): void {
+        if (state !== 'paused') clearTimeout(this.#pause);
+        this.#out = state === 'composing' || state === 'paused' ? { acc, jid, state } : null;
+        this.#store.backend.notify('message', 'chat_state', { acc, chat: jid, state });
+    }
+
+    #start(acc: string, jid: string, nick: string): void {
+        const k = key(acc, jid);
+        let chat = this.#in.get(k);
+        if (!chat) this.#in.set(k, (chat = new Map()));
+        const fresh = !chat.has(nick);
+        clearTimeout(chat.get(nick));
+        chat.set(nick, setTimeout(() => this.#stop(acc, jid, nick), STALE_MS));
+        if (fresh) this.changed();
+    }
+
+    #stop(acc: string, jid: string, nick: string): void {
+        const k = key(acc, jid);
+        const chat = this.#in.get(k);
+        if (!chat?.has(nick)) return;
+        clearTimeout(chat.get(nick));
+        chat.delete(nick);
+        if (!chat.size) this.#in.delete(k);
+        this.changed();
+    }
+}
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${jid}`;
+}
+
+/** The words for who is typing: "typing…" in a 1:1, names in a room. */
+export function typingText(who: readonly string[], room: boolean): string {
+    if (!who.length) return '';
+    if (!room) return t('typing…');
+    if (who.length === 1) return t('{name} is typing…', { name: who[0]! });
+    if (who.length === 2) return t('{a} and {b} are typing…', { a: who[0]!, b: who[1]! });
+    return tn('{n} person is typing…', '{n} people are typing…', who.length);
+}
+
+export function typing(store: Store): Typing {
+    return store.feature('typing', (s) => new Typing(s));
+}

@@ -83,6 +83,7 @@
   "Available": "",
   "Away": "",
   "Away for a while": "",
+  "Away since {date}": "",
   "Back": "",
   "Back to the chat": "",
   "Back to the list": "",
@@ -194,6 +195,8 @@
   "Contact request sent to {jid}.": "",
   "Contact requests": "",
   "Contacts": "",
+  "Contacts see how long ago you last used another.im. You see theirs either way.": "",
+  "Contacts see when you are typing. You see theirs either way.": "",
   "Continue": "",
   "Conversation details": "",
   "Copied": "",
@@ -435,6 +438,10 @@
   "Last seen {n} hour ago": {
     "one": "Last seen {n} hour ago",
     "other": "Last seen {n} hours ago"
+  },
+  "Last seen {n} minute ago": {
+    "one": "Last seen {n} minute ago",
+    "other": "Last seen {n} minutes ago"
   },
   "Later": "",
   "Leave and close": "",
@@ -812,6 +819,7 @@
     "one": "Send to {n} chat",
     "other": "Send to {n} chats"
   },
+  "Send typing notifications": "",
   "Send without encryption": "",
   "Sending": "",
   "Sent": "",
@@ -840,6 +848,7 @@
   "Share ({what})": "",
   "Share log": "",
   "Share my status": "",
+  "Share when I was last active": "",
   "Show": "",
   "Show avatars in chats": "",
   "Show in chat": "",
@@ -1180,6 +1189,7 @@
   "their OMEMO 2 keys are missing": "",
   "this device": "",
   "to {account}": "",
+  "typing…": "",
   "via server": "",
   "wants to be a contact": "",
   "wants to send you a file": "",
@@ -1189,6 +1199,7 @@
   },
   "{acc} could not connect securely to {host}.": "",
   "{action} failed: {message}": "",
+  "{a} and {b} are typing…": "",
   "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "",
   "{from} to {until}": "",
   "{h} h {m} min": "",
@@ -1200,6 +1211,7 @@
   "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "",
   "{name} invites you": "",
   "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "",
+  "{name} is typing…": "",
   "{name} will no longer see when you are online or your status message. They can ask again later.": "",
   "{network} via {gateway}": "",
   "{network}…": "",
@@ -1233,6 +1245,10 @@
   "{n} person": {
     "one": "{n} person",
     "other": "{n} people"
+  },
+  "{n} person is typing…": {
+    "one": "{n} person is typing…",
+    "other": "{n} people are typing…"
   },
   "{n} reply in thread": {
     "one": "{n} reply in thread",

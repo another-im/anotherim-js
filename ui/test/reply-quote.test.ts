@@ -1,0 +1,71 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { messageBody, withoutQuote, withoutQuoteBlocks, type Message, type StyledBlock } from '../src/protocol/model.js';
+import { previewParts } from '../src/views/chat-list.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+
+/*
+ * A reply's quote is its banner's (the user: "in message with replies both
+ * reply and fallback displays: needs to hide fallback content, both in chat
+ * and chat list"): the `>` lines a reply's body opens with -- the XEP-0428
+ * fallback for clients with no banner -- are not drawn again under it.
+ */
+const QUOTED = '> если ты не замеитла\nдада';
+
+function msg(over: Partial<Message> = {}): Message {
+    return {
+        timestamp: 1000,
+        from_jid: 'hx26@example.com',
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: QUOTED },
+        ...over,
+    };
+}
+
+describe('a reply without its quote', () => {
+    it('cuts > lines at the start, and the blank line after them', () => {
+        expect(withoutQuote('> a\n> b\nwords')).toBe('words');
+        expect(withoutQuote('> a\n\nwords')).toBe('words');
+        expect(withoutQuote('words\n> later quote')).toBe('words\n> later quote');
+        // Nothing but a quote: left whole rather than shown empty.
+        expect(withoutQuote('> only a quote')).toBe('> only a quote');
+    });
+
+    it('applies to a reply only', () => {
+        expect(messageBody(msg({ reply_to_ts: 5 }))).toBe('дада');
+        expect(messageBody(msg({ reply_id: 'm1' }))).toBe('дада');
+        expect(messageBody(msg())).toBe(QUOTED);
+    });
+
+    it('drops the styled tree\'s leading quote blocks the same way', () => {
+        const plain = (text: string): StyledBlock => ({ kind: 'plain', runs: text ? [{ text, styles: [], marker: false }] : [] });
+        const quote: StyledBlock = { kind: 'quote', depth: 1, blocks: [plain('q')] };
+        expect(withoutQuoteBlocks([quote, plain(''), plain('words')])).toEqual([plain('words')]);
+        expect(withoutQuoteBlocks([plain('words'), quote])).toEqual([plain('words'), quote]);
+        expect(withoutQuoteBlocks([quote])).toEqual([quote]);
+    });
+
+    it('in the bubble, plain or styled, and in the chat list', async () => {
+        const quote: StyledBlock = { kind: 'quote', depth: 1, blocks: [{ kind: 'plain', runs: [{ text: 'если ты не замеитла', styles: [], marker: false }] }] };
+        const styledRow: StyledBlock[] = [quote, { kind: 'plain', runs: [{ text: 'дада', styles: [], marker: false }] }];
+        for (const m of [msg({ reply_to_ts: 5, reply_body: 'если ты не замеитла' }), msg({ reply_to_ts: 5, reply_body: 'если ты не замеитла', styled: styledRow })]) {
+            const el = document.createElement('aim-message-row') as AimMessageRow;
+            el.message = m;
+            document.body.appendChild(el);
+            await el.updateComplete;
+            const body = el.shadowRoot!.querySelector('.body')!;
+            expect(body.textContent?.trim()).toBe('дада');
+            expect(el.shadowRoot!.querySelector('.body blockquote')).toBeNull();
+            // The banner still says what it answers.
+            expect(el.shadowRoot!.querySelector('.quote .what')?.textContent).toBe('если ты не замеитла');
+            el.remove();
+        }
+        expect(previewParts(msg({ reply_to_ts: 5 }), false).words).toBe('дада');
+    });
+});

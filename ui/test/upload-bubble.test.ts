@@ -181,7 +181,7 @@ const urlOf = (m: Message | undefined) => m?.content?.attachments?.[0]?.url ?? '
 async function viaPaste(page: Page, file: File) {
     const area = page.composer().shadowRoot!.querySelector('textarea')!;
     const e = new Event('paste', { bubbles: true, cancelable: true, composed: true });
-    Object.defineProperty(e, 'clipboardData', { value: { files: [file], items: [], types: ['Files'] } });
+    Object.defineProperty(e, 'clipboardData', { value: { files: [file], items: [], types: ['Files'], getData: () => '' } });
     area.dispatchEvent(e);
 }
 
@@ -193,7 +193,7 @@ async function viaHostClipboard(page: Page, file: File) {
     await page.composer().updateComplete;
     const area = page.composer().shadowRoot!.querySelector('textarea')!;
     const e = new Event('paste', { bubbles: true, cancelable: true, composed: true });
-    Object.defineProperty(e, 'clipboardData', { value: { files: [], items: [], types: [] } });
+    Object.defineProperty(e, 'clipboardData', { value: { files: [], items: [], types: [], getData: () => '' } });
     area.dispatchEvent(e);
 }
 

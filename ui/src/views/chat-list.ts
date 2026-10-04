@@ -10,7 +10,8 @@ import { asDate, clock, shortJid } from './format.js';
 import { formatLocale, t } from '../i18n/index.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { blocking } from '../state/blocking.js';
-import { drafts } from '../state/drafts.js';
+import { draftShown, drafts } from '../state/drafts.js';
+import { stampMs } from '../state/draft-sync.js';
 import { isMuted } from '../state/mute.js';
 import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
@@ -27,6 +28,8 @@ import './room-invites-card.js';
 import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
+import { typing, typingText } from '../state/typing.js';
+import { seenShow } from '../state/idle.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -468,10 +471,10 @@ export class AimChatList extends LitElement {
                 display: inline-flex;
             }
 
-            /* The pair in the text colour once read; pale (the corner's dim
-               colour) while only delivered, as the bubble draws it. */
+            /* Sent and delivered in the corner's own colour; the pair in
+               the accent once read, as the bubble draws it. */
             .tick--read {
-                color: var(--text-primary);
+                color: var(--accent);
             }
 
             .tick--failed {
@@ -499,6 +502,14 @@ export class AimChatList extends LitElement {
     #offAccounts: (() => void) | undefined;
     #offMe: (() => void) | undefined;
     #offPrefs: (() => void) | undefined;
+    #offTyping: (() => void) | undefined;
+    /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
+    #minute: ReturnType<typeof setInterval> | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
+    }
 
     override willUpdate(changed: Map<string, unknown>) {
         // The block list is loaded once the list draws for an account (NOTIFY.md §4).
@@ -513,6 +524,8 @@ export class AimChatList extends LitElement {
             this.#offMe = this.store ? ownPresence(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offPrefs?.();
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offTyping?.();
+            this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -526,6 +539,10 @@ export class AimChatList extends LitElement {
         this.#offMe = undefined;
         this.#offPrefs?.();
         this.#offPrefs = undefined;
+        this.#offTyping?.();
+        this.#offTyping = undefined;
+        clearInterval(this.#minute);
+        this.#minute = undefined;
         this.#cancelPress();
     }
 
@@ -682,13 +699,19 @@ export class AimChatList extends LitElement {
         const hasPreview = !!(parts.lead || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
-        const draftText = this.store ? drafts(this.store).get(this.acc, c.jid).text || c.draft || '' : c.draft || '';
-        const draft = draftText && c.jid !== this.selected ? draftText.split('\n')[0] : '';
+        const local = this.store ? drafts(this.store).get(this.acc, c.jid) : null;
+        const draftText = local?.text || c.draft || '';
+        const draftAt = local?.text ? local.at : stampMs(c.draft_ts ?? '');
+        // ...but not over a message that came after it.
+        const draft =
+            c.jid !== this.selected && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0) ? draftText.split('\n')[0] : '';
+        // Someone typing outranks both (XEP-0085, state/typing.ts).
+        const typingNow = this.store ? typingText(typing(this.store).who(this.acc, c.jid), c.groupchat) : '';
         const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(this.acc, c.jid) : false;
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
-        const dot = c.groupchat || self ? '' : presenceTone(c.presence);
+        const dot = c.groupchat || self ? '' : presenceTone(seenShow(c.presence, c.idle_since));
         const media =
             parts.kind === 'image'
                 ? icon('image', 14)
@@ -734,7 +757,9 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="line">
                         <span class="preview">
-                            ${draft
+                            ${typingNow
+                                ? html`<span class="typing">${typingNow}</span>`
+                                : draft
                                 ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                 : hasPreview
                                   ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`

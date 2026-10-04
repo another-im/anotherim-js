@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
  * checked as text.
  *
  * Five light and five dark palettes (six of them from `Theme.qml`, the
- * defaults Signal Desktop's) have to agree on all twenty-four tokens,
- * because every view reads all twenty-four.
+ * defaults Signal Desktop's) have to agree on all twenty-six tokens,
+ * because every view reads all twenty-six.
  */
 
 const root = join(import.meta.dirname, '..', 'src');
@@ -74,12 +74,14 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['day', 'duck', 'ocean', 'sage', 'wechat', 'twilight', 'midnight', 'slate', 'forest', 'plum']);
     });
 
-    it('gives every palette the same twenty-four tokens', () => {
+    it('gives every palette the same twenty-six tokens', () => {
         const all = palettes();
         const reference = [...(all.get('duck') as Set<string>)].sort();
-        expect(reference).toHaveLength(24);
+        expect(reference).toHaveLength(26);
         expect(reference).toContain('--bubble-out-text');
         expect(reference).toContain('--bubble-out-dim');
+        expect(reference).toContain('--receipt');
+        expect(reference).toContain('--receipt-edge');
         expect(reference).toContain('--wallpaper-fill');
         expect(reference).toContain('--wallpaper-ink');
         for (const [name, tokens] of all) {

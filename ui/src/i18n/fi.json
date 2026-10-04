@@ -83,6 +83,7 @@
     "Available": "Paikalla",
     "Away": "Poissa",
     "Away for a while": "Poissa pidempään",
+    "Away since {date}": "Poissa {date} alkaen",
     "Back": "Takaisin",
     "Back to the chat": "Takaisin keskusteluun",
     "Back to the list": "Takaisin luetteloon",
@@ -194,6 +195,8 @@
     "Contact request sent to {jid}.": "Yhteystietopyyntö lähetetty: {jid}.",
     "Contact requests": "Yhteystietopyynnöt",
     "Contacts": "Yhteystiedot",
+    "Contacts see how long ago you last used another.im. You see theirs either way.": "Yhteystiedot näkevät, kuinka kauan sitten käytit another.im:ää viimeksi. Heidän aikansa näet joka tapauksessa.",
+    "Contacts see when you are typing. You see theirs either way.": "Yhteystiedot näkevät, kun kirjoitat. Heidän kirjoittamisensa näet joka tapauksessa.",
     "Continue": "Jatka",
     "Conversation details": "Keskustelun tiedot",
     "Copied": "Kopioitu",
@@ -435,6 +438,10 @@
     "Last seen {n} hour ago": {
         "one": "Nähty viimeksi {n} tunti sitten",
         "other": "Nähty viimeksi {n} tuntia sitten"
+    },
+    "Last seen {n} minute ago": {
+        "one": "Nähty viimeksi {n} minuutti sitten",
+        "other": "Nähty viimeksi {n} minuuttia sitten"
     },
     "Later": "Myöhemmin",
     "Leave and close": "Poistu ja sulje",
@@ -812,6 +819,7 @@
         "one": "Lähetä {n} keskusteluun",
         "other": "Lähetä {n} keskusteluun"
     },
+    "Send typing notifications": "Lähetä kirjoitusilmoituksia",
     "Send without encryption": "Lähetä salaamatta",
     "Sending": "Lähetetään",
     "Sent": "Lähetetty",
@@ -840,6 +848,7 @@
     "Share ({what})": "Jaa ({what})",
     "Share log": "Jaa loki",
     "Share my status": "Jaa tilani",
+    "Share when I was last active": "Näytä, milloin olin viimeksi aktiivinen",
     "Show": "Näytä",
     "Show avatars in chats": "Näytä kuvat keskusteluissa",
     "Show in chat": "Näytä keskustelussa",
@@ -1180,6 +1189,7 @@
     "their OMEMO 2 keys are missing": "hänen OMEMO 2 -avaimensa puuttuvat",
     "this device": "tämä laite",
     "to {account}": "tilille {account}",
+    "typing…": "kirjoittaa…",
     "via server": "palvelimen kautta",
     "wants to be a contact": "haluaa olla yhteystieto",
     "wants to send you a file": "haluaa lähettää sinulle tiedoston",
@@ -1189,6 +1199,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} ei voinut muodostaa suojattua yhteyttä palvelimeen {host}.",
     "{action} failed: {message}": "{action} epäonnistui: {message}",
+    "{a} and {b} are typing…": "{a} ja {b} kirjoittavat…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} poistetaan laiteluetteloistasi ja sen avaimet poistetaan: se ei voi enää lukea uusia salattuja viestejä. Jos se on vielä käytössä, se lisää itsensä takaisin seuraavalla yhdistämiskerralla.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} h {m} min",
@@ -1200,6 +1211,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei tue OMEMOa, joten viestit lähetetään ilman päästä päähän -salausta.",
     "{name} invites you": "{name} kutsuu sinut",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ei ole vielä yhteystieto. Pyydä ensin; tuntemattomien viestejä ei toimiteta tässä.",
+    "{name} is typing…": "{name} kirjoittaa…",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} ei enää näe, milloin olet paikalla, eikä tilaviestiäsi. Hän voi pyytää uudelleen myöhemmin.",
     "{network} via {gateway}": "{network} yhdyskäytävän {gateway} kautta",
     "{network}…": "{network}…",
@@ -1233,6 +1245,10 @@
     "{n} person": {
         "one": "{n} henkilö",
         "other": "{n} henkilöä"
+    },
+    "{n} person is typing…": {
+        "one": "{n} henkilö kirjoittaa…",
+        "other": "{n} henkilöä kirjoittaa…"
     },
     "{n} reply in thread": {
         "one": "{n} vastaus ketjussa",

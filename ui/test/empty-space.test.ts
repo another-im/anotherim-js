@@ -154,6 +154,13 @@ describe('a right-click nothing claims', () => {
         expect(rightClick(field).defaultPrevented).toBe(false);
     });
 
+    it('keeps it over a picture, for Copy Image (the media viewer has no copy of its own)', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        const picture = q('.pane').appendChild(document.createElement('img'));
+        expect(rightClick(picture).defaultPrevented).toBe(false);
+    });
+
     it('keeps it while text is selected, for Copy', () => {
         off = installEmptySpace(document, { shell: true });
         const { q } = scene();

@@ -262,7 +262,41 @@ export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
     if (!c || c.type === 'call') return '';
-    return (c.type === 'media' ? c.caption : c.body) ?? '';
+    const text = (c.type === 'media' ? c.caption : c.body) ?? '';
+    return isReply(m) ? withoutQuote(text) : text;
+}
+
+/** Whether a row answers another (XEP-0461): its banner shows what it quotes. */
+export function isReply(m: Message): boolean {
+    return m.reply_to_ts > 0 || !!m.reply_id;
+}
+
+/**
+ * A reply's text without the quote at its start: the XEP-0428 fallback for
+ * clients that draw no banner, which the banner already shows (the user,
+ * 2026-10-05: "in message with replies both reply and fallback displays:
+ * needs to hide fallback content, both in chat and chat list"). Tacky cuts
+ * it on arrival when the sender marked it; this is for rows stored before
+ * it could (a legacy OMEMO reply's marker rides outside the ciphertext, and
+ * was dropped until 2026-10-05) and for senders that quote unmarked. Only
+ * `>` lines at the very start go, with the blank line after them; a text
+ * that is nothing else is left as it is.
+ */
+export function withoutQuote(text: string): string {
+    const m = /^(?:>[^\n]*(?:\n|$))+\n?/.exec(text);
+    if (!m) return text;
+    const rest = text.slice(m[0].length);
+    return rest.trim() ? rest : text;
+}
+
+/** The same for a styled body: its leading quote blocks, and an empty line after them. */
+export function withoutQuoteBlocks(blocks: StyledBlock[]): StyledBlock[] {
+    let i = 0;
+    while (i < blocks.length && blocks[i]!.kind === 'quote') i++;
+    if (!i) return blocks;
+    const b = blocks[i];
+    if (b && b.kind === 'plain' && !(b.runs ?? []).some((r) => r.text.trim())) i++;
+    return i < blocks.length ? blocks.slice(i) : blocks;
 }
 
 /** A message's attachments, which most messages do not have. */
@@ -653,6 +687,8 @@ export interface ChatEntry {
      * which a room's bell is drawn. Both absent from a backend from before.
      */
     presence?: 'available' | 'chat' | 'away' | 'xa' | 'dnd' | '' | (string & {});
+    /** XEP-0319: the contact's idle time across their devices, µs; 0 or absent for none (`state/idle.ts`). */
+    idle_since?: number;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
     acc?: string;
 }

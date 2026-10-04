@@ -12,13 +12,22 @@
  * is gone (mallard, rose, conversations) maps to its nearest in theme.ts,
  * so a stored pick still lands somewhere.
  *
- * Do not add a token to one palette only: every view reads all twenty-four.
+ * Do not add a token to one palette only: every view reads all twenty-six.
  *
  * `--bubble-out-text` and `--bubble-out-dim` are the words and the meta line
  * (the time, the ticks) on our own bubble: the palettes from Theme.qml tint
  * that bubble lightly and keep the text colours, Signal's fill it with the
  * accent and write in white. `views/message-row.ts` scopes the text tokens
  * to them inside the bubble.
+ *
+ * `--receipt` and `--receipt-edge` are the read ticks on our own bubble
+ * (sent and delivered stay in the meta line's dim colour, 2026-10-05),
+ * accent-ish (the user, 2026-10-04: "should be accent-ish color
+ * (but should be displayable in outgoing message - maybe white+outline")
+ * -- replacing 2026-09-28's "contrast, not the accent". The accent or its
+ * deep shade, whichever stands 3:1 off `--bubble-out`, with no edge; where
+ * neither does (an accent-filled bubble, a pale yellow or green one), white
+ * drawn round in a deep shade of the accent the bubble does not hide.
  *
  * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
  * is one drawing tiled in `--wallpaper-ink` at a low opacity over
@@ -43,6 +52,8 @@
     --bubble-out: #2c6bed;
     --bubble-out-text: #ffffff;
     --bubble-out-dim: #c9d8f8;
+    --receipt: #ffffff;
+    --receipt-edge: #1d4fc4;
     --text-primary: #1b1b1b;
     --text-dim: #6b6b6b;
     --accent: #2c6bed;
@@ -71,6 +82,8 @@
     --bubble-out: #ffe6b0;
     --bubble-out-text: #33302a;
     --bubble-out-dim: #a89a80;
+    --receipt: #ffffff;
+    --receipt-edge: #e07b00;
     --text-primary: #33302a;
     --text-dim: #a89a80;
     --accent: #f5a623;
@@ -99,6 +112,8 @@
     --bubble-out: #d7e6fb;
     --bubble-out-text: #29323d;
     --bubble-out-dim: #93a1b3;
+    --receipt: #2c6aa6;
+    --receipt-edge: transparent;
     --text-primary: #29323d;
     --text-dim: #93a1b3;
     --accent: #3b82c4;
@@ -127,6 +142,8 @@
     --bubble-out: #e2ecd6;
     --bubble-out-text: #333630;
     --bubble-out-dim: #9aa392;
+    --receipt: #5f7d47;
+    --receipt-edge: transparent;
     --text-primary: #333630;
     --text-dim: #9aa392;
     --accent: #7a9a5f;
@@ -155,6 +172,8 @@
     --bubble-out: #95ec69;
     --bubble-out-text: #191919;
     --bubble-out-dim: #8f8f8f;
+    --receipt: #ffffff;
+    --receipt-edge: #06a850;
     --text-primary: #191919;
     --text-dim: #8f8f8f;
     --accent: #07c160;
@@ -183,6 +202,8 @@
     --bubble-out: #2c6bed;
     --bubble-out-text: #ffffff;
     --bubble-out-dim: #c9d8f8;
+    --receipt: #ffffff;
+    --receipt-edge: #1d4fc4;
     --text-primary: #e9e9e9;
     --text-dim: #a3a3a3;
     --accent: #5b8def;
@@ -211,6 +232,8 @@
     --bubble-out: #2b5278;
     --bubble-out-text: #e9eef2;
     --bubble-out-dim: #8fa5b0;
+    --receipt: #5eb5f7;
+    --receipt-edge: transparent;
     --text-primary: #e9eef2;
     --text-dim: #8fa5b0;
     --accent: #5eb5f7;
@@ -239,6 +262,8 @@
     --bubble-out: #34508a;
     --bubble-out-text: #eef2ff;
     --bubble-out-dim: #b7c4e6;
+    --receipt: #7aa2f7;
+    --receipt-edge: transparent;
     --text-primary: #e6e9ef;
     --text-dim: #98a2b3;
     --accent: #7aa2f7;
@@ -267,6 +292,8 @@
     --bubble-out: #245a42;
     --bubble-out-text: #eaf6ef;
     --bubble-out-dim: #a9cbb9;
+    --receipt: #3ecf8e;
+    --receipt-edge: transparent;
     --text-primary: #e4efe8;
     --text-dim: #8fa79b;
     --accent: #3ecf8e;
@@ -295,6 +322,8 @@
     --bubble-out: #6c3f7a;
     --bubble-out-text: #f0e9f4;
     --bubble-out-dim: #b39ec4;
+    --receipt: #ff7a59;
+    --receipt-edge: transparent;
     --text-primary: #f0e9f4;
     --text-dim: #b39ec4;
     --accent: #ff7a59;

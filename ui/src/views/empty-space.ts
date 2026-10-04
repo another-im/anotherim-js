@@ -22,7 +22,8 @@
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
  * menu of this app's. A `contextmenu` that reaches the window with nobody
  * having cancelled it is cancelled there, except in a field (Cut, Copy,
- * Paste) and while text is selected (Copy); a message's bubble, a chat row
+ * Paste), while text is selected (Copy) and over a picture (Copy Image: the
+ * media viewer has no copy of its own); a message's bubble, a chat row
  * and the media browser show menus of their own and cancel it first. In a
  * dev build Shift keeps the native menu, for Inspect Element. A browser tab
  * keeps the browser's menu: it is the browser's page as much as ours.
@@ -159,7 +160,7 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (e.defaultPrevented) return;
         if (opts.dev && e.shiftKey) return;
         const path = e.composedPath();
-        if (path.some((n) => n instanceof Element && isTextField(n))) return;
+        if (path.some((n) => n instanceof Element && (isTextField(n) || n.tagName === 'IMG'))) return;
         if (hasTextSelection(doc)) return;
         e.preventDefault();
     };

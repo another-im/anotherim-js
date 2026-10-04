@@ -28,6 +28,7 @@ const date = () => dateFormat('date', { day: 'numeric', month: 'short' });
 const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthYear = () => dateFormat('month-year', { month: 'long', year: 'numeric' });
 const fullDate = () => dateFormat('full-date', { day: 'numeric', month: 'long', year: 'numeric' });
+const dayTime = () => dateFormat('day-time', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
  * Tacky counts time in microseconds; `Date` counts in milliseconds.
@@ -164,4 +165,9 @@ export function lastSeen(secs: number, now = Date.now()): string {
     const days = Math.floor(age / 86_400);
     if (days < 31) return tn('Last seen {n} day ago', 'Last seen {n} days ago', days);
     return t('Last seen on {date}', { date: fullDate().format(new Date(secs * 1000)) });
+}
+
+/** A moment a contact went away (`state/idle.ts`): "3 Oct, 14:20". `ms` since the epoch. */
+export function sinceDate(ms: number): string {
+    return dayTime().format(new Date(ms));
 }

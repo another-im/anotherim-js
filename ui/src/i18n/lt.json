@@ -83,6 +83,7 @@
     "Available": "Pasiekiamas",
     "Away": "Pasitraukęs",
     "Away for a while": "Ilgai pasitraukęs",
+    "Away since {date}": "Nėra nuo {date}",
     "Back": "Atgal",
     "Back to the chat": "Atgal į pokalbį",
     "Back to the list": "Atgal į sąrašą",
@@ -194,6 +195,8 @@
     "Contact request sent to {jid}.": "Kontakto užklausa išsiųsta {jid}.",
     "Contact requests": "Kontaktų užklausos",
     "Contacts": "Kontaktai",
+    "Contacts see how long ago you last used another.im. You see theirs either way.": "Kontaktai mato, prieš kiek laiko paskutinį kartą naudojotės another.im. Jų laiką matote bet kuriuo atveju.",
+    "Contacts see when you are typing. You see theirs either way.": "Kontaktai mato, kai rašote. Jų rašymą matote bet kuriuo atveju.",
     "Continue": "Tęsti",
     "Conversation details": "Pokalbio duomenys",
     "Copied": "Nukopijuota",
@@ -441,6 +444,12 @@
         "few": "Paskutinį kartą matytas prieš {n} valandas",
         "many": "Paskutinį kartą matytas prieš {n} valandos",
         "other": "Paskutinį kartą matytas prieš {n} valandų"
+    },
+    "Last seen {n} minute ago": {
+        "one": "Paskutinį kartą matytas prieš {n} minutę",
+        "few": "Paskutinį kartą matytas prieš {n} minutes",
+        "many": "Paskutinį kartą matytas prieš {n} minutės",
+        "other": "Paskutinį kartą matytas prieš {n} minučių"
     },
     "Later": "Vėliau",
     "Leave and close": "Išeiti ir užverti",
@@ -824,6 +833,7 @@
         "many": "Siųsti į {n} pokalbio",
         "other": "Siųsti į {n} pokalbių"
     },
+    "Send typing notifications": "Siųsti rašymo pranešimus",
     "Send without encryption": "Siųsti be šifravimo",
     "Sending": "Siunčiama",
     "Sent": "Išsiųsta",
@@ -852,6 +862,7 @@
     "Share ({what})": "Bendrinti ({what})",
     "Share log": "Bendrinti žurnalą",
     "Share my status": "Rodyti mano būseną",
+    "Share when I was last active": "Rodyti, kada paskutinį kartą buvau aktyvus",
     "Show": "Rodyti",
     "Show avatars in chats": "Rodyti avatarus pokalbiuose",
     "Show in chat": "Rodyti pokalbyje",
@@ -1194,6 +1205,7 @@
     "their OMEMO 2 keys are missing": "trūksta jų OMEMO 2 raktų",
     "this device": "šis įrenginys",
     "to {account}": "į {account}",
+    "typing…": "rašo…",
     "via server": "per serverį",
     "wants to be a contact": "nori tapti kontaktu",
     "wants to send you a file": "nori atsiųsti jums failą",
@@ -1205,6 +1217,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} nepavyko saugiai prisijungti prie {host}.",
     "{action} failed: {message}": "{action} nepavyko: {message}",
+    "{a} and {b} are typing…": "{a} ir {b} rašo…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} bus pašalintas iš jūsų įrenginių sąrašų, o jo raktai ištrinti: jis nebegalės skaityti naujų šifruotų žinučių. Jei jis dar naudojamas, kitą kartą prisijungęs jis vėl save pridės.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} val. {m} min.",
@@ -1216,6 +1229,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} nepalaiko OMEMO, todėl žinutės siunčiamos be ištisinio šifravimo.",
     "{name} invites you": "{name} kviečia jus",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} dar nėra kontaktas. Pirma paprašykite; nepažįstamųjų žinutės čia nepristatomos.",
+    "{name} is typing…": "{name} rašo…",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} nebematys, kada esate prisijungę, nei jūsų būsenos žinutės. Vėliau jie galės paprašyti dar kartą.",
     "{network} via {gateway}": "{network} per {gateway}",
     "{network}…": "{network}…",
@@ -1261,6 +1275,12 @@
         "few": "{n} žmonės",
         "many": "{n} žmogaus",
         "other": "{n} žmonių"
+    },
+    "{n} person is typing…": {
+        "one": "{n} žmogus rašo…",
+        "few": "{n} žmonės rašo…",
+        "many": "{n} žmogaus rašo…",
+        "other": "{n} žmonių rašo…"
     },
     "{n} reply in thread": {
         "one": "{n} atsakymas gijoje",

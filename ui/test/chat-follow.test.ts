@@ -631,15 +631,41 @@ describe('<aim-composer>.typing', () => {
 describe('a paste the webview handed over empty', () => {
     const png = new Uint8Array([137, 80, 78, 71]);
 
-    async function pasted(c: HTMLElementTagNameMap['aim-composer'], types: string[]) {
+    let lastPaste: Event | null = null;
+
+    async function pasted(c: HTMLElementTagNameMap['aim-composer'], types: string[], text = '', files: File[] = []) {
         const attached: File[][] = [];
         c.addEventListener('attach', (e) => attached.push((e as CustomEvent<{ files: File[] }>).detail.files));
         const ev = new Event('paste', { bubbles: true, cancelable: true });
-        Object.defineProperty(ev, 'clipboardData', { value: { files: [], items: [], types } });
+        const getData = (type: string) => (type === 'text/plain' ? text : '');
+        Object.defineProperty(ev, 'clipboardData', { value: { files, items: [], types, getData } });
+        lastPaste = ev;
         c.shadowRoot!.querySelector('textarea')!.dispatchEvent(ev);
         await new Promise((r) => setTimeout(r, 0));
         return attached;
     }
+
+    it("never pastes the blob: address a picture copied from the viewer leaves as its text", async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        c.clipboardImage = async () => png;
+        await c.updateComplete;
+        const address = 'blob:tauri://localhost/5d35af14-6d43-4ab3-a36e-23a6e7b4bd74';
+        // Only the address on the page's side: the picture comes from the host.
+        const fromHost = await pasted(c, ['text/plain'], address);
+        expect(lastPaste!.defaultPrevented).toBe(true);
+        expect(fromHost).toHaveLength(1);
+        expect(fromHost[0]![0]!.type).toBe('image/png');
+        // The picture and the address both handed over: the picture alone.
+        const file = new File([png as BlobPart], 'image.png', { type: 'image/png' });
+        const both = await pasted(c, ['Files', 'text/plain'], address, [file]);
+        expect(lastPaste!.defaultPrevented).toBe(true);
+        expect(both).toEqual([[file]]);
+        // Words that only mention one are words.
+        await pasted(c, ['text/plain'], `see ${address}`);
+        expect(lastPaste!.defaultPrevented).toBe(false);
+        c.remove();
+    });
 
     it('asks the host for the picture on its clipboard and attaches it as a PNG', async () => {
         const c = document.createElement('aim-composer');

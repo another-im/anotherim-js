@@ -837,6 +837,12 @@ export class MockTransport implements Transport {
                 return this.#roomStatus(acc, jid);
             case 'omemo.is_enabled':
                 return this.#omemoOn(jid);
+            // XEP-0085 out: tacky writes it to the wire and answers nothing of note.
+            case 'message.chat_state':
+                return null;
+            // XEP-0319 out: tacky keeps it for our next presence.
+            case 'presence.set_idle':
+                return '';
             case 'omemo.chat_state':
                 return this.#omemoState(jid);
             case 'omemo.prepare_chat':

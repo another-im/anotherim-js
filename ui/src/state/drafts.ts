@@ -41,9 +41,16 @@ export interface Draft {
     /** The stamp of the own message being edited, or 0. */
     editing: number;
     tray: QueuedFile[];
+    /**
+     * When the words last changed, ms since the epoch: typed here, now;
+     * taken from another device, its draft's stamp (0 when it had none).
+     * The chat list shows a draft only while it is newer than the chat's
+     * last message (`draftShown`).
+     */
+    at: number;
 }
 
-const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [] };
+const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [], at: 0 };
 
 type Listener = () => void;
 
@@ -53,6 +60,8 @@ export class Drafts {
     /** The draft an edit displaced, per chat; absent when no edit is up. */
     #stash = new Map<string, string>();
     #listeners = new Set<Listener>();
+    #holding = 0;
+    #dirty = false;
     #seq = 0;
     /** The sync's ears (`draft-sync.ts`): the words changed by typing; a send went out. */
     onText: ((acc: string, jid: string, text: string) => void) | null = null;
@@ -71,10 +80,31 @@ export class Drafts {
         return this.#drafts.get(key(acc, jid)) ?? EMPTY;
     }
 
-    setText(acc: string, jid: string, text: string): void {
+    /** The words for a chat: typed (`at` now), or another device's (`at` its stamp). */
+    setText(acc: string, jid: string, text: string, at = Date.now()): void {
         if (this.get(acc, jid).text === text) return;
-        this.#put(acc, jid, { text });
+        this.#put(acc, jid, { text, at });
         this.onText?.(acc, jid, text);
+    }
+
+    /**
+     * Run `fn`, telling the listeners once at the end rather than once per
+     * draft it changes: the sync applies a whole list's drafts at a start,
+     * and each of them redrew the list and the chat (the user: "let's not
+     * redraw interface when we processing all the drafts. Let's keep only
+     * last one").
+     */
+    batch(fn: () => void): void {
+        this.#holding++;
+        try {
+            fn();
+        } finally {
+            this.#holding--;
+            if (!this.#holding && this.#dirty) {
+                this.#dirty = false;
+                this.#tell();
+            }
+        }
     }
 
     /** Answer a message: the banner goes up, the draft stays. */
@@ -164,8 +194,27 @@ export class Drafts {
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
         this.#drafts.set(key(acc, jid), { ...this.get(acc, jid), ...part });
+        if (this.#holding) this.#dirty = true;
+        else this.#tell();
+    }
+
+    #tell(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/**
+ * Whether a chat's draft is what its row shows: there are words, and they
+ * are newer than the chat's last message (`lastTs`, microseconds; 0 for
+ * none). A message that came in after the draft was written is the news,
+ * so the row shows it; the field keeps the draft either way (the user: "Draft
+ * overlaps new inbound message even if we have received inbound messages
+ * later than draft was saved"). A draft with no stamp is older than any
+ * message.
+ */
+export function draftShown(text: string, at: number, lastTs: number): boolean {
+    if (!text) return false;
+    return !lastTs || at >= lastTs / 1000;
 }
 
 /** What a message reads as in a banner or on the clipboard: its words, else its file. */

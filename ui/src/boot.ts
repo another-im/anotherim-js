@@ -10,6 +10,7 @@ import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
+import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -101,6 +102,8 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
+    idleReport(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();

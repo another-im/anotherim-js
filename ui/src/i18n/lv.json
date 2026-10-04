@@ -83,6 +83,7 @@
     "Available": "Pieejams",
     "Away": "Prom",
     "Away for a while": "Ilgāku laiku prom",
+    "Away since {date}": "Prom kopš {date}",
     "Back": "Atpakaļ",
     "Back to the chat": "Atpakaļ uz tērzēšanu",
     "Back to the list": "Atpakaļ uz sarakstu",
@@ -194,6 +195,8 @@
     "Contact request sent to {jid}.": "Kontakta pieprasījums nosūtīts {jid}.",
     "Contact requests": "Kontaktu pieprasījumi",
     "Contacts": "Kontakti",
+    "Contacts see how long ago you last used another.im. You see theirs either way.": "Kontakti redz, cik sen jūs pēdējo reizi izmantojāt another.im. Viņu laiku jūs redzat jebkurā gadījumā.",
+    "Contacts see when you are typing. You see theirs either way.": "Kontakti redz, kad jūs rakstāt. Viņu rakstīšanu jūs redzat jebkurā gadījumā.",
     "Continue": "Turpināt",
     "Conversation details": "Sarunas informācija",
     "Copied": "Nokopēts",
@@ -438,6 +441,11 @@
         "zero": "Pēdējo reizi redzēts pirms {n} stundām",
         "one": "Pēdējo reizi redzēts pirms {n} stundas",
         "other": "Pēdējo reizi redzēts pirms {n} stundām"
+    },
+    "Last seen {n} minute ago": {
+        "zero": "Pēdējo reizi redzēts pirms {n} minūtēm",
+        "one": "Pēdējo reizi redzēts pirms {n} minūtes",
+        "other": "Pēdējo reizi redzēts pirms {n} minūtēm"
     },
     "Later": "Vēlāk",
     "Leave and close": "Pamest un aizvērt",
@@ -818,6 +826,7 @@
         "one": "Sūtīt uz {n} tērzēšanu",
         "other": "Sūtīt uz {n} tērzēšanām"
     },
+    "Send typing notifications": "Sūtīt rakstīšanas paziņojumus",
     "Send without encryption": "Sūtīt bez šifrēšanas",
     "Sending": "Sūta",
     "Sent": "Nosūtīta",
@@ -846,6 +855,7 @@
     "Share ({what})": "Kopīgot ({what})",
     "Share log": "Kopīgot žurnālu",
     "Share my status": "Rādīt manu statusu",
+    "Share when I was last active": "Rādīt, kad biju pēdējo reizi aktīvs",
     "Show": "Rādīt",
     "Show avatars in chats": "Rādīt avatārus tērzēšanās",
     "Show in chat": "Rādīt sarunā",
@@ -1187,6 +1197,7 @@
     "their OMEMO 2 keys are missing": "trūkst viņa OMEMO 2 atslēgu",
     "this device": "šī ierīce",
     "to {account}": "kontam {account}",
+    "typing…": "raksta…",
     "via server": "caur serveri",
     "wants to be a contact": "vēlas kļūt par kontaktu",
     "wants to send you a file": "vēlas jums nosūtīt failu",
@@ -1197,6 +1208,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} nevarēja droši izveidot savienojumu ar {host}.",
     "{action} failed: {message}": "{action} neizdevās: {message}",
+    "{a} and {b} are typing…": "{a} un {b} raksta…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} tiks noņemta no jūsu ierīču sarakstiem un tās atslēgas izdzēstas: tā vairs nevarēs lasīt jaunas šifrētas ziņas. Ja tā vēl tiek lietota, tā pievienos sevi atpakaļ nākamajā savienojuma reizē.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} h {m} min",
@@ -1208,6 +1220,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} neatbalsta OMEMO, tāpēc ziņas tiek sūtītas bez pilnīgas šifrēšanas.",
     "{name} invites you": "{name} jūs uzaicina",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} vēl nav kontakts. Vispirms palūdziet; svešinieku ziņas šeit netiek piegādātas.",
+    "{name} is typing…": "{name} raksta…",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} vairs neredzēs, kad esat tiešsaistē, ne arī jūsu statusa ziņojumu. Vēlāk var lūgt vēlreiz.",
     "{network} via {gateway}": "{network} caur {gateway}",
     "{network}…": "{network}…",
@@ -1247,6 +1260,11 @@
         "zero": "{n} cilvēku",
         "one": "{n} cilvēks",
         "other": "{n} cilvēki"
+    },
+    "{n} person is typing…": {
+        "zero": "{n} cilvēku raksta…",
+        "one": "{n} cilvēks raksta…",
+        "other": "{n} cilvēki raksta…"
     },
     "{n} reply in thread": {
         "zero": "{n} atbilžu pavedienā",

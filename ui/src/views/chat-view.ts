@@ -17,6 +17,7 @@ import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallp
 import pattern from '../styles/wallpaper-pattern.png';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone, roomOf } from '../state/chat-actions.js';
+import { seenShow, seenText } from '../state/idle.js';
 import { isSelfChat } from '../state/self-chat.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
@@ -52,6 +53,7 @@ import './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
+import { typing, typingText } from '../state/typing.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -288,6 +290,12 @@ export class AimChatView extends LitElement {
             /* A contact's presence line takes the dot's colour when online. */
             .presence--good {
                 color: var(--positive);
+            }
+
+            /* Who is typing: the line's own dim colour, as the chat
+               list's second line (the user, 2026-10-05). */
+            .subject.typing {
+                color: var(--text-dim);
             }
 
             .presence--busy {
@@ -745,6 +753,12 @@ export class AimChatView extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        // A contact's idle time ages with no stanza to say so (state/idle.ts).
+        this.#minute ??= setInterval(() => {
+            const seen = this.#seen;
+            const idle = seen?.chat.idle_since ?? 0;
+            if (seen && seenText(seen.show, seen.status, idle) + seenShow(seen.show, idle) !== seen.text) this.requestUpdate();
+        }, 60_000);
         if (typeof ResizeObserver === 'function') {
             this.#resize = new ResizeObserver(() => {
                 const el = this.scroller;
@@ -766,6 +780,8 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        clearInterval(this.#minute);
+        this.#minute = undefined;
         this.#sweep.cancel();
         this.#resize?.disconnect();
         this.#resize = undefined;
@@ -802,6 +818,7 @@ export class AimChatView extends LitElement {
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
             store.ui.subscribe(() => this.#onUi()),
             drafts(store).subscribe(bump),
+            typing(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
@@ -1129,7 +1146,7 @@ export class AimChatView extends LitElement {
                     <span class="title">
                         <span class="name">${name}</span>
                     </span>
-                    ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
+                    ${self ? nothing : this.#typingLine(chat) || (chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat))}
                 </span>
                 <span class="sr-only">${info}</span>
                 ${self || chat.groupchat ? nothing : this.#presencePop(chat)}
@@ -1147,6 +1164,12 @@ export class AimChatView extends LitElement {
             </span>`;
     }
 
+    /** Who is typing, in place of the line under the name while anyone is (XEP-0085, `state/typing.ts`). */
+    #typingLine(chat: ChatEntry) {
+        const text = this.store ? typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat) : '';
+        return text ? html`<span class="subject typing">${text}</span>` : null;
+    }
+
     /**
      * Under a contact's name: their status text, or their show in words
      * (Online, Away, ... Offline), as ChatHeader.qml draws it -- not the
@@ -1156,11 +1179,19 @@ export class AimChatView extends LitElement {
      * rows (the user, 2026-10-02), and the popover says it all; the header
      * button keeps its title only where there is no popover (rooms, self).
      */
+    /** What the presence line last said, so the minute's check redraws only when it moved. */
+    #seen: { chat: ChatEntry; show: string; status: string; text: string } | undefined;
+    #minute: ReturnType<typeof setInterval> | undefined;
+
     #presenceLine(chat: ChatEntry) {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const show = p ? p.show : (chat.presence ?? 'offline');
-        const text = p?.status || showText(show);
-        return html`<span class="subject presence presence--${presenceTone(show) || 'off'}">${text}</span>`;
+        // The idle time over the show, for the colour and, without a
+        // status text, the words (XEP-0319, state/idle.ts).
+        const idle = chat.idle_since ?? 0;
+        const text = seenText(show, p?.status ?? '', idle);
+        this.#seen = { chat, show, status: p?.status ?? '', text: text + seenShow(show, idle) };
+        return html`<span class="subject presence presence--${presenceTone(seenShow(show, idle)) || 'off'}">${text}</span>`;
     }
 
     /**
@@ -1177,10 +1208,10 @@ export class AimChatView extends LitElement {
             ${rows.length
                 ? rows.map(
                       (r) => html`<span class="res">
-                          <span class="dot dot--${presenceTone(r.show) || 'off'}"></span>
+                          <span class="dot dot--${presenceTone(seenShow(r.show, r.idleSince)) || 'off'}"></span>
                           ${icon(formIcon(r.form), 16)}
                           <span class="res-name">${r.client || r.resource}</span>
-                          <span class="res-show">${r.status || showText(r.show)}</span>
+                          <span class="res-show">${seenText(r.show, r.status, r.idleSince)}</span>
                       </span>`,
                   )
                 : html`<span class="res res--none">${showText('offline')}</span>`}
@@ -1649,8 +1680,14 @@ export class AimChatView extends LitElement {
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
             @video-note=${(e: CustomEvent<{ blob: Blob; durationMs: number; width?: number }>) =>
                 store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
-            @draft-input=${(e: CustomEvent<{ text: string }>) => drafts(store).setText(this.acc, chat.jid, e.detail.text)}
-            @compose=${() => drafts(store).send(this.acc, chat.jid)}
+            @draft-input=${(e: CustomEvent<{ text: string }>) => {
+                drafts(store).setText(this.acc, chat.jid, e.detail.text);
+                typing(store).typed(this.acc, chat.jid, e.detail.text);
+            }}
+            @compose=${() => {
+                typing(store).sent(this.acc, chat.jid);
+                drafts(store).send(this.acc, chat.jid);
+            }}
             @edit-newest=${this.#onEditNewest}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
             .clipboardImage=${store.clipboardImage()}

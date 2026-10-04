@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { blocking } from '../src/state/blocking.js';
-import { Drafts } from '../src/state/drafts.js';
+import { Drafts, drafts } from '../src/state/drafts.js';
 import { attachDraftSync, DRAFT_SYNC_MS } from '../src/state/draft-sync.js';
 import { isMuted, mutes } from '../src/state/mute.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -283,6 +283,49 @@ describe('drafts (NOTIFY.md §3)', () => {
         expect(preview.querySelector('.draft')?.textContent).toBe('Draft:');
         expect(preview.textContent).toContain('half a thought');
         expect(preview.textContent).not.toContain('more');
+    });
+
+    it('gives way in the row to a message that came after it, and comes back when typed again', async () => {
+        // The user: "Draft overlaps new inbound message even if we have
+        // received inbound messages later than draft was saved".
+        const at = (iso: string) => Date.parse(iso) * 1000;
+        const message = (iso: string, body: string) =>
+            ({ timestamp: at(iso), is_outgoing: false, server_status: '', content: { body } }) as unknown as ChatEntry['last_message'];
+        const { store } = await seeded([
+            chat({ jid: REED, draft: 'old words', draft_ts: '2026-10-04T20:00:00Z', last_message: message('2026-10-04T21:00:00Z', 'newer news') }),
+            chat({ jid: MOLE, draft: 'fresh words', draft_ts: '2026-10-04T22:00:00Z', last_message: message('2026-10-04T21:00:00Z', 'older news') }),
+        ]);
+        const d = drafts(store);
+        attachDraftSync(store, d);
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const previews = () => [...el.shadowRoot!.querySelectorAll('.preview')].map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
+        expect(previews()).toEqual(expect.arrayContaining(['newer news', 'Draft: fresh words']));
+        // The field keeps the old draft all the same; typing makes it the news again.
+        expect(d.get(ACC, REED).text).toBe('old words');
+        d.setText(ACC, REED, 'old words, and more');
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(previews()).toContain('Draft: old words, and more');
+        el.remove();
+    });
+
+    it('tells the views once for a whole list of drafts', async () => {
+        const { store } = await seeded([
+            chat({ jid: REED, draft: 'one', draft_ts: '2026-10-04T20:00:00Z' }),
+            chat({ jid: MOLE, draft: 'two', draft_ts: '2026-10-04T20:00:00Z' }),
+            chat({ jid: 'vole@example.net', draft: 'three', draft_ts: '2026-10-04T20:00:00Z' }),
+        ]);
+        const d = new Drafts(store);
+        const told = vi.fn();
+        d.subscribe(told);
+        attachDraftSync(store, d);
+        expect([d.get(ACC, REED).text, d.get(ACC, MOLE).text, d.get(ACC, 'vole@example.net').text]).toEqual(['one', 'two', 'three']);
+        expect(told).toHaveBeenCalledTimes(1);
     });
 });
 

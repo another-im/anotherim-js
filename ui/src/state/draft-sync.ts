@@ -121,9 +121,12 @@ export class DraftSync {
         this.#seenList = chats;
         const acc = this.#store.state.activeAccount;
         if (!acc) return;
-        for (const c of chats) {
-            if (c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
-        }
+        // Every row's draft, and the views told once at the end.
+        this.#drafts.batch(() => {
+            for (const c of chats) {
+                if (c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
+            }
+        });
     }
 
     #incoming(acc: string, jid: string, text: string, ts: string): void {
@@ -142,7 +145,7 @@ export class DraftSync {
         this.#timers.delete(k);
         this.#applying = true;
         try {
-            this.#drafts.setText(acc, jid, text);
+            this.#drafts.setText(acc, jid, text, stamp);
         } finally {
             this.#applying = false;
         }
@@ -151,7 +154,7 @@ export class DraftSync {
 }
 
 /** An RFC 3339 stamp, or seconds/milliseconds since the epoch, as milliseconds; 0 when unreadable. */
-function stampMs(ts: string): number {
+export function stampMs(ts: string): number {
     if (!ts) return 0;
     if (/^\d+(\.\d+)?$/.test(ts)) {
         const n = Number(ts);

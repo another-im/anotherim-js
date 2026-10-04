@@ -83,6 +83,7 @@
     "Available": "У мережі",
     "Away": "Немає на місці",
     "Away for a while": "Давно немає на місці",
+    "Away since {date}": "Відійшов з {date}",
     "Back": "Назад",
     "Back to the chat": "Назад до чату",
     "Back to the list": "Назад до списку",
@@ -194,6 +195,8 @@
     "Contact request sent to {jid}.": "Запит на контакт надіслано {jid}.",
     "Contact requests": "Запити на контакт",
     "Contacts": "Контакти",
+    "Contacts see how long ago you last used another.im. You see theirs either way.": "Контакти бачать, як давно ви востаннє користувалися another.im. Їхній час ви бачите в будь-якому разі.",
+    "Contacts see when you are typing. You see theirs either way.": "Контакти бачать, коли ви пишете. Їхнє набирання ви бачите в будь-якому разі.",
     "Continue": "Продовжити",
     "Conversation details": "Про розмову",
     "Copied": "Скопійовано",
@@ -441,6 +444,12 @@
         "few": "Востаннє в мережі {n} години тому",
         "many": "Востаннє в мережі {n} годин тому",
         "other": "Востаннє в мережі {n} години тому"
+    },
+    "Last seen {n} minute ago": {
+        "one": "Востаннє в мережі {n} хвилину тому",
+        "few": "Востаннє в мережі {n} хвилини тому",
+        "many": "Востаннє в мережі {n} хвилин тому",
+        "other": "Востаннє в мережі {n} хвилини тому"
     },
     "Later": "Пізніше",
     "Leave and close": "Вийти й закрити",
@@ -824,6 +833,7 @@
         "many": "Надіслати до {n} чатів",
         "other": "Надіслати до {n} чату"
     },
+    "Send typing notifications": "Надсилати сповіщення про набір тексту",
     "Send without encryption": "Надіслати без шифрування",
     "Sending": "Надсилання",
     "Sent": "Надіслано",
@@ -852,6 +862,7 @@
     "Share ({what})": "Поділитися ({what})",
     "Share log": "Поділитися журналом",
     "Share my status": "Показувати мій статус",
+    "Share when I was last active": "Показувати, коли я був активний востаннє",
     "Show": "Показати",
     "Show avatars in chats": "Показувати аватари в чатах",
     "Show in chat": "Показати в чаті",
@@ -1194,6 +1205,7 @@
     "their OMEMO 2 keys are missing": "бракує їхніх ключів OMEMO 2",
     "this device": "цей пристрій",
     "to {account}": "для {account}",
+    "typing…": "пише…",
     "via server": "через сервер",
     "wants to be a contact": "хоче додати вас у контакти",
     "wants to send you a file": "хоче надіслати вам файл",
@@ -1205,6 +1217,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} не вдалося безпечно підключитися до {host}.",
     "{action} failed: {message}": "{action} не вдалося: {message}",
+    "{a} and {b} are typing…": "{a} і {b} пишуть…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} буде вилучено з ваших списків пристроїв, а його ключі видалено: він більше не зможе читати нові зашифровані повідомлення. Якщо він ще використовується, то додасть себе знову під час наступного підключення.",
     "{from} to {until}": "з {from} до {until}",
     "{h} h {m} min": "{h} год {m} хв",
@@ -1216,6 +1229,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} не підтримує OMEMO, тому повідомлення надсилаються без наскрізного шифрування.",
     "{name} invites you": "{name} запрошує вас",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ще не в контактах. Спершу запитайте; повідомлення від незнайомців тут не доставляються.",
+    "{name} is typing…": "{name} пише…",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} більше не бачитиме, коли ви в мережі, та ваше статусне повідомлення. Пізніше можна попросити знову.",
     "{network} via {gateway}": "{network} через {gateway}",
     "{network}…": "{network}…",
@@ -1261,6 +1275,12 @@
         "few": "{n} особи",
         "many": "{n} осіб",
         "other": "{n} особи"
+    },
+    "{n} person is typing…": {
+        "one": "{n} особа пише…",
+        "few": "{n} особи пишуть…",
+        "many": "{n} осіб пишуть…",
+        "other": "{n} особи пишуть…"
     },
     "{n} reply in thread": {
         "one": "{n} відповідь у гілці",
