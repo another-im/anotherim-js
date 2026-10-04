@@ -84,10 +84,8 @@ webkit2gtk = { version = "2.0", optional = true }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", optional = true }
 notify-rust = { version = "4", optional = true }
-
-# macOS's tray icon is a template PNG (icons/tray-template.png) decoded at
-# start; elsewhere it is the app's own icon, already decoded by tauri.
-[target.'cfg(target_os = "macos")'.dependencies]
+# The tray icon is the monochrome glyph (icons/tray-template.png), decoded
+# at start: a template on macOS, tinted for the panel elsewhere (tray.rs).
 tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

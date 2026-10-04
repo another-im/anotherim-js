@@ -1,9 +1,11 @@
 //! The system tray (desktop only; `tray_logic.rs` holds the decisions and
 //! the icon's pixels, tested alone under `make test-shell`).
 //!
-//! - The icon is the app's, with a badge for the unread total the page
-//!   reports (`tray_unread`); on macOS a template image
-//!   (`icons/tray-template.png`) the menu bar draws in its own colour.
+//! - The icon is the app's monochrome glyph (`icons/tray-template.png`),
+//!   with a small red dot while the page reports anything unread
+//!   (`tray_unread`; no digits, the count is the launcher's and the title's):
+//!   a template the menu bar draws in its own colour on macOS, white on
+//!   Linux, and the taskbar's colour on Windows -- no tile behind it.
 //! - The menu: Show / Hide window, a Status submenu (Online, Away, Do not
 //!   disturb, Offline -- handed to the page as `tray://status`, which sets
 //!   every account's presence or disconnects them), Quit. A left click
@@ -298,22 +300,48 @@ fn toggle(app: &AppHandle) {
     }
 }
 
-/// The base picture and how its badge is painted: macOS's template, or the
-/// app's own icon brought down to the tray's size.
+/// The base picture and how its badge is painted: the monochrome glyph
+/// (`icons/tray-template.png`) on every platform, as the panels' own icons
+/// are -- macOS's menu bar colours the template itself, elsewhere it is
+/// tinted for the panel (`tray_logic::glyph_colour`). The app's colour icon
+/// on its blue tile looked pasted onto GNOME's top bar.
 #[cfg(desktop)]
 fn base_icon(app: &AppHandle) -> Option<(Vec<u8>, Paint)> {
+    let _ = app;
     let size = tray_logic::ICON_SIZE;
+    let img = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")).ok()?;
+    #[cfg_attr(target_os = "macos", allow(unused_mut))]
+    let mut px = tray_logic::downscale(img.rgba(), img.width(), img.height(), size);
     #[cfg(target_os = "macos")]
-    {
-        let _ = app;
-        let img = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")).ok()?;
-        Some((tray_logic::downscale(img.rgba(), img.width(), img.height(), size), Paint::Template))
-    }
+    return Some((px, Paint::Template));
     #[cfg(not(target_os = "macos"))]
     {
-        let img = app.default_window_icon()?;
-        Some((tray_logic::downscale(img.rgba(), img.width(), img.height(), size), Paint::Colour))
+        tray_logic::tint(&mut px, tray_logic::glyph_colour(light_panel()));
+        Some((px, Paint::Colour))
     }
+}
+
+/// Whether the panel the icon sits on is light. Windows says so for its
+/// taskbar (`SystemUsesLightTheme`, apart from the apps' own setting); a
+/// Linux panel is taken as dark, as GNOME's always is.
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn light_panel() -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", "SystemUsesLightTheme"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        // "    SystemUsesLightTheme    REG_DWORD    0x1"
+        out.ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|t| t.split_whitespace().last().map(|v| v == "0x1"))
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 #[cfg(desktop)]

@@ -10,7 +10,7 @@ import { t } from '../i18n/index.js';
  * The desktop shell's system tray (src-tauri/src/tray.rs), the page's half:
  *
  * - the unread total across every account, reported to the shell as it
- *   changes, which badges the tray icon (1 to 9, then 9+);
+ *   changes, which puts a red dot on the tray icon while it is not 0;
  * - the menu's words, in the page's language (the shell has none of its own);
  * - the tray's Status submenu: Online, Away and Do not disturb set every
  *   account's presence (`presence set`, as the account menu's "Set status…"

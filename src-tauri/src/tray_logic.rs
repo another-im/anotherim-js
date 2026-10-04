@@ -6,61 +6,60 @@
 //!
 //! Plain `std`, so `make test-shell` runs its tests without a webview.
 //!
-//! The badge is drawn here at run time rather than shipped as a set of
-//! pictures: it is a filled circle and at most two glyphs of a 3×5 digit
-//! font over the icon the app already carries, eleven variants that would
-//! otherwise be eleven files per platform, and no image crate is needed to
-//! make them.
+//! The badge is drawn here at run time rather than shipped as a picture:
+//! a small filled circle over the icon the app already carries, so no image
+//! crate is needed to make it.
 
 /// The side of the tray's picture, in pixels. A panel draws it at 16 to 24
 /// logical pixels; 64 leaves room for a 2× or 3× screen.
 pub const ICON_SIZE: u32 = 64;
 
-/// What the icon shows of the unread count.
+/// What the icon shows of the unread count: a dot or nothing. No digits
+/// (the user: "do not try to draw notification count in a tray
+/// (appindicator) - just draw small red circle in the badge place"); the
+/// count is the window title's and the launcher's (`badge.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Badge {
     /// Nothing unread: the app's icon alone.
     None,
-    /// One to nine.
-    Count(u8),
-    /// Ten or more: "9+".
-    Many,
+    /// Something unread: a small red dot at the top right.
+    Dot,
 }
 
 /// The badge for a total unread count. The icon is swapped only when this
-/// changes, so a count moving from 12 to 15 costs nothing.
+/// changes, so a count moving from 1 to 15 costs nothing.
 pub fn badge_for(unread: u32) -> Badge {
-    match unread {
-        0 => Badge::None,
-        1..=9 => Badge::Count(unread as u8),
-        _ => Badge::Many,
-    }
-}
-
-impl Badge {
-    /// The glyphs written in the badge's circle.
-    pub fn text(self) -> String {
-        match self {
-            Badge::None => String::new(),
-            Badge::Count(n) => n.to_string(),
-            Badge::Many => "9+".to_owned(),
-        }
-    }
+    if unread == 0 { Badge::None } else { Badge::Dot }
 }
 
 /// How the badge is painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paint {
-    /// A coloured icon (Linux, Windows): the design's accent circle
-    /// (`tools/icons/design/another-im-badge-accent.svg`) with white glyphs.
+    /// The tinted glyph (Linux, Windows): a red dot.
     Colour,
     /// macOS's template image, which the menu bar draws from its alpha
-    /// alone in its own colour: an opaque circle with the glyphs cut out.
+    /// alone in its own colour: an opaque dot.
     Template,
 }
 
-/// The accent of the badge, `#3584e4`.
-const ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
+/// The dot's red, GNOME's `#e01b24`.
+const RED: [u8; 3] = [0xe0, 0x1b, 0x24];
+
+/// The glyph's colour on a panel: white on Linux (GNOME's top bar and the
+/// usual dark panels draw their own icons in it), and on Windows the
+/// taskbar's own -- black on a light one, white on a dark one.
+pub fn glyph_colour(light_panel: bool) -> [u8; 3] {
+    if light_panel { [0, 0, 0] } else { [255, 255, 255] }
+}
+
+/// `px` (RGBA) in one colour, its alpha kept: the monochrome glyph
+/// (`icons/tray-template.png`, black) as a symbolic icon for the panel,
+/// with no tile or circle behind it.
+pub fn tint(px: &mut [u8], rgb: [u8; 3]) {
+    for p in px.chunks_exact_mut(4) {
+        p[..3].copy_from_slice(&rgb);
+    }
+}
 
 /// Downscale a square or oblong RGBA picture to `size`×`size` by averaging
 /// the source pixels each target pixel covers, colour weighted by alpha so a
@@ -102,49 +101,13 @@ pub fn downscale(src: &[u8], width: u32, height: u32, size: u32) -> Vec<u8> {
     out
 }
 
-/// The 3×5 glyphs, a row per byte, the low three bits left to right.
-fn glyph(c: char) -> Option<[u8; 5]> {
-    Some(match c {
-        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
-        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
-        '2' => [0b111, 0b001, 0b111, 0b100, 0b111],
-        '3' => [0b111, 0b001, 0b111, 0b001, 0b111],
-        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
-        '5' => [0b111, 0b100, 0b111, 0b001, 0b111],
-        '6' => [0b111, 0b100, 0b111, 0b101, 0b111],
-        '7' => [0b111, 0b001, 0b010, 0b010, 0b010],
-        '8' => [0b111, 0b101, 0b111, 0b101, 0b111],
-        '9' => [0b111, 0b101, 0b111, 0b001, 0b111],
-        '+' => [0b000, 0b010, 0b111, 0b010, 0b000],
-        _ => return None,
-    })
-}
 
-/// Where the badge sits on a `size` icon: its centre and radius, at the
-/// top right as the design's unread variants put it.
+/// Where the dot sits on a `size` icon: its centre and radius, at the top
+/// right as the design's unread variants put it.
 pub fn badge_circle(size: u32) -> (f32, f32, f32) {
     let s = size as f32;
-    let r = s * 7.0 / 32.0;
+    let r = s * 5.0 / 32.0;
     (s - r - 1.0, r + 1.0, r)
-}
-
-/// The glyphs' scale: the largest whole one at which the text's box fits in
-/// the circle with a pixel or two to spare.
-pub fn text_scale(text: &str, radius: f32) -> u32 {
-    let n = text.chars().count() as f32;
-    if n == 0.0 {
-        return 0;
-    }
-    let mut best = 1;
-    for scale in 1..=6u32 {
-        let s = scale as f32;
-        let w = (n * 3.0 + (n - 1.0)) * s;
-        let h = 5.0 * s;
-        if ((w / 2.0).powi(2) + (h / 2.0).powi(2)).sqrt() <= radius - 2.0 {
-            best = scale;
-        }
-    }
-    best
 }
 
 /// How much of the pixel at (`x`, `y`) lies within `r` of (`cx`, `cy`),
@@ -163,8 +126,8 @@ fn coverage(x: usize, y: usize, cx: f32, cy: f32, r: f32) -> u32 {
     n
 }
 
-/// The icon with its badge: `base` is `size`×`size` RGBA. A ring around the
-/// circle is cut out of the icon so the badge stands clear of it, as in the
+/// The icon with its dot: `base` is `size`×`size` RGBA. A ring around the
+/// dot is cut out of the icon so the dot stands clear of it, as in the
 /// design's `another-im-symbolic-unread.svg`. `Badge::None` is the icon
 /// unchanged.
 pub fn compose(base: &[u8], size: u32, badge: Badge, paint: Paint) -> Vec<u8> {
@@ -176,7 +139,7 @@ pub fn compose(base: &[u8], size: u32, badge: Badge, paint: Paint) -> Vec<u8> {
     let (cx, cy, r) = badge_circle(size);
     let gap = (size as f32 / 32.0).max(1.0);
     let fill: [u8; 4] = match paint {
-        Paint::Colour => [ACCENT[0], ACCENT[1], ACCENT[2], 255],
+        Paint::Colour => [RED[0], RED[1], RED[2], 255],
         Paint::Template => [0, 0, 0, 255],
     };
     for y in 0..s {
@@ -200,38 +163,6 @@ pub fn compose(base: &[u8], size: u32, badge: Badge, paint: Paint) -> Vec<u8> {
                 p[c] = ((under + over) / a).min(255) as u8;
             }
             p[3] = a.min(255) as u8;
-        }
-    }
-    let text = badge.text();
-    let scale = text_scale(&text, r) as usize;
-    let n = text.chars().count();
-    let tw = (n * 3 + n.saturating_sub(1)) * scale;
-    let th = 5 * scale;
-    let left = (cx - tw as f32 / 2.0).round() as isize;
-    let top = (cy - th as f32 / 2.0).round() as isize;
-    for (i, c) in text.chars().enumerate() {
-        let Some(rows) = glyph(c) else { continue };
-        let gx = left + (i * 4 * scale) as isize;
-        for (row, bits) in rows.iter().enumerate() {
-            for col in 0..3 {
-                if bits & (0b100 >> col) == 0 {
-                    continue;
-                }
-                for dy in 0..scale {
-                    for dx in 0..scale {
-                        let x = gx + (col * scale + dx) as isize;
-                        let y = top + (row * scale + dy) as isize;
-                        if x < 0 || y < 0 || x as usize >= s || y as usize >= s {
-                            continue;
-                        }
-                        let p = &mut px[(y as usize * s + x as usize) * 4..(y as usize * s + x as usize) * 4 + 4];
-                        match paint {
-                            Paint::Colour => p.copy_from_slice(&[255, 255, 255, 255]),
-                            Paint::Template => p.copy_from_slice(&[0, 0, 0, 0]),
-                        }
-                    }
-                }
-            }
         }
     }
     px
@@ -367,16 +298,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_badge_follows_the_count_and_stops_at_nine_plus() {
+    fn the_glyph_is_tinted_with_its_shape_kept() {
+        let mut px = vec![0, 0, 0, 255, 0, 0, 0, 0, 10, 20, 30, 128];
+        tint(&mut px, glyph_colour(false));
+        assert_eq!(px, vec![255, 255, 255, 255, 255, 255, 255, 0, 255, 255, 255, 128]);
+        tint(&mut px, glyph_colour(true));
+        assert_eq!(px, vec![0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 128]);
+    }
+
+    #[test]
+    fn the_badge_is_a_dot_while_anything_is_unread() {
         assert_eq!(badge_for(0), Badge::None);
-        assert_eq!(badge_for(1), Badge::Count(1));
-        assert_eq!(badge_for(9), Badge::Count(9));
-        assert_eq!(badge_for(10), Badge::Many);
-        assert_eq!(badge_for(4000), Badge::Many);
-        assert_eq!(badge_for(12), badge_for(15), "no swap between two counts over nine");
-        assert_eq!(Badge::Count(7).text(), "7");
-        assert_eq!(Badge::Many.text(), "9+");
-        assert_eq!(Badge::None.text(), "");
+        assert_eq!(badge_for(1), Badge::Dot);
+        assert_eq!(badge_for(4000), Badge::Dot);
     }
 
     fn solid(size: u32, rgba: [u8; 4]) -> Vec<u8> {
@@ -395,51 +329,27 @@ mod tests {
     }
 
     #[test]
-    fn a_badge_is_an_accent_circle_at_the_top_right_with_white_glyphs_and_a_cut_ring() {
+    fn a_badge_is_a_red_dot_at_the_top_right_with_a_cut_ring() {
         let base = solid(ICON_SIZE, [10, 20, 30, 255]);
-        let out = compose(&base, ICON_SIZE, Badge::Count(1), Paint::Colour);
+        let out = compose(&base, ICON_SIZE, Badge::Dot, Paint::Colour);
         let (cx, cy, r) = badge_circle(ICON_SIZE);
         // The bottom left is the icon.
         assert_eq!(at(&out, ICON_SIZE, 2, 60), [10, 20, 30, 255]);
-        // Inside the circle, off the glyph: the accent.
-        assert_eq!(at(&out, ICON_SIZE, (cx - r + 3.0) as u32, cy as u32), [0x35, 0x84, 0xe4, 255]);
-        // The glyph's middle column ("1" is 010 on its bottom row's middle): white.
-        let scale = text_scale("1", r);
-        let top = (cy - (5 * scale) as f32 / 2.0).round() as u32;
-        assert_eq!(at(&out, ICON_SIZE, cx.round() as u32, top + 2 * scale), [255, 255, 255, 255]);
-        // Just outside the circle on the left: cut out of the icon.
+        // The dot's middle: red.
+        assert_eq!(at(&out, ICON_SIZE, cx as u32, cy as u32), [0xe0, 0x1b, 0x24, 255]);
+        // Just outside the dot on the left: cut out of the icon.
         let ring_x = (cx - r - 1.0) as u32;
         assert!(at(&out, ICON_SIZE, ring_x, cy as u32)[3] < 128, "{:?}", at(&out, ICON_SIZE, ring_x, cy as u32));
+        // Small: the icon's middle is untouched.
+        assert_eq!(at(&out, ICON_SIZE, 32, 32), [10, 20, 30, 255]);
     }
 
     #[test]
-    fn a_template_badge_is_opaque_with_the_glyphs_cut_out() {
-        let base = solid(ICON_SIZE, [0, 0, 0, 255]);
-        let out = compose(&base, ICON_SIZE, Badge::Count(8), Paint::Template);
-        let (cx, cy, r) = badge_circle(ICON_SIZE);
-        let scale = text_scale("8", r);
-        let top = (cy - (5 * scale) as f32 / 2.0).round() as u32;
-        let left = (cx - (3 * scale) as f32 / 2.0).round() as u32;
-        // "8"'s top row is solid: punched through.
-        assert_eq!(at(&out, ICON_SIZE, left, top)[3], 0);
-        // Its middle-row hole (101): the black disc.
-        assert_eq!(at(&out, ICON_SIZE, left + scale, top + scale), [0, 0, 0, 255]);
-    }
-
-    #[test]
-    fn the_text_scales_to_fit_its_circle() {
-        let (_, _, r) = badge_circle(ICON_SIZE);
-        let one = text_scale("5", r);
-        let two = text_scale("9+", r);
-        assert!(one > two, "one glyph {one} wider than two {two}");
-        for (text, scale) in [("5", one), ("9+", two)] {
-            let n = text.len() as f32;
-            let w = (n * 4.0 - 1.0) * scale as f32;
-            let h = 5.0 * scale as f32;
-            assert!(((w / 2.0).powi(2) + (h / 2.0).powi(2)).sqrt() <= r, "{text} at {scale}");
-        }
-        let nine_plus = compose(&solid(ICON_SIZE, [0, 0, 0, 0]), ICON_SIZE, Badge::Many, Paint::Colour);
-        assert_ne!(nine_plus, compose(&solid(ICON_SIZE, [0, 0, 0, 0]), ICON_SIZE, Badge::Count(9), Paint::Colour));
+    fn a_template_dot_is_opaque() {
+        let base = solid(ICON_SIZE, [0, 0, 0, 0]);
+        let out = compose(&base, ICON_SIZE, Badge::Dot, Paint::Template);
+        let (cx, cy, _) = badge_circle(ICON_SIZE);
+        assert_eq!(at(&out, ICON_SIZE, cx as u32, cy as u32), [0, 0, 0, 255]);
     }
 
     #[test]
