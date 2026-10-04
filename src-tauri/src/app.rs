@@ -122,6 +122,17 @@ fn claims_a_shell_token(frame: &str) -> bool {
 pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<serde_json::Value, String> {
     let app = APP.get().ok_or_else(|| "the app is not up".to_owned())?;
     let backend = app.try_state::<Backend>().ok_or_else(|| "backend is not running".to_owned())?;
+    // A method the backend never answers goes without a token and is not
+    // waited for (shell_frames.rs, NOT_ANSWERED).
+    if crate::shell_frames::not_answered(module, method) {
+        let frame = format!("[{},{},{args}]", serde_json::Value::from(module), serde_json::Value::from(method));
+        let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+        let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
+        if tracing() {
+            eprintln!("-> {frame} (the shell's own, unanswered)");
+        }
+        return if tacky.send(&frame) { Ok(serde_json::Value::Null) } else { Err("frame holds a NUL byte".to_owned()) };
+    }
     let (token, rx) = SHELL_REQUESTS.begin();
     let frame = format!(
         "[{},{},{args},{}]",

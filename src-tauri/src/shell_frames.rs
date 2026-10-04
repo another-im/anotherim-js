@@ -25,6 +25,31 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 /// The start of every token the shell sends.
 pub const TOKEN_PREFIX: &str = "shell-";
 
+/// The methods the backend never answers (the schema's kind `notify`) that
+/// the shell sends of its own: Android's network watch and the call
+/// surface's poke. taco runs them and returns, and tackywire replies only
+/// through a method's `-command`, which these never call -- so a token on
+/// one waited the whole timeout for nothing. On the one thread NetworkWatch
+/// sends from, that queued each word behind 30 s of waiting: a `set_online
+/// 0` heard while the app was in the background reached the backend after
+/// it was back in front, which then showed "No network" and held the
+/// session, and an `online` said in front arrived once Android had blocked
+/// the app again (the user, 2026-10-04: "Android version says 'No
+/// network'"). These go without a token and are not waited for.
+pub const NOT_ANSWERED: &[(&str, &str)] = &[
+    ("conn", "network_changed"),
+    ("conn", "pull"),
+    ("conn", "resume"),
+    ("conn", "set_active"),
+    ("conn", "set_online"),
+    ("conn", "suspend"),
+];
+
+/// Whether `module method` is one the backend never answers.
+pub fn not_answered(module: &str, method: &str) -> bool {
+    NOT_ANSWERED.iter().any(|&(m, n)| m == module && n == method)
+}
+
 /// The token of a `["result"|"error", "shell-N", ...]` frame, or None for
 /// anything else: an event, a reply to the page (a number token), a frame
 /// that is not one. Whitespace between the parts is allowed; the backend
@@ -80,6 +105,16 @@ impl Pending {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_network_words_are_not_waited_for_and_a_call_control_is() {
+        assert!(not_answered("conn", "set_online"));
+        assert!(not_answered("conn", "set_active"));
+        assert!(not_answered("conn", "network_changed"));
+        assert!(!not_answered("calls", "accept"));
+        assert!(!not_answered("conn", "status"));
+        assert!(!not_answered("console", "set_online"));
+    }
 
     #[test]
     fn only_a_string_token_of_ours_is_the_shells() {
