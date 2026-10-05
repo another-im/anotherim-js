@@ -26,8 +26,8 @@ NODE   ?= node
 # build without containers.
 #
 # The submodules are fetched in the image too, over the forge's and
-# GitHub's public https, by the targets that need them (tacky-checkout,
-# tacky-media) and only when one is missing.
+# GitHub's public https, by the targets that need them (tacky-checkout)
+# and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
                  docker-windows bundle-windows bundle-macos \
@@ -217,7 +217,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout tacky-media tacky-rtc backend libtacky webrtc backend-wasm \
+.PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
@@ -245,34 +245,25 @@ all: web
 deps: tacky-checkout $(UI_MODULES)
 	$(WORKER_MAKE) deps
 
-# The nested submodule, initialised when a clone was not recursive. Only for
-# the nested one: a checkout beside this one or named by TACKY_ROOT/TACKY is
-# the caller's. The backend's media library is its own directory,
-# tacky-media/, and the one third-party source in it, libdatachannel, a
-# submodule of the backend (tacky-media/third_party/libdatachannel) that a
-# recursive clone brings; tacky-media fetches it when a clone was not
-# recursive (tacky-rtc is its old name): libtacky.a links it, the wasm
-# backend does not.
+# The nested backend, fetched when a clone was not recursive, and the one
+# submodule of its own a build here needs, libomemo-c (tacky-omemo's).
+# Not recursively: the backend's other submodule, fartc, the in-process
+# media stack, is for builds that ask MEDIA_BACKEND=fartc, and this client's
+# media is the webrtc backend. Only for the nested checkout: one beside this
+# repository or named by TACKY_ROOT/TACKY is the caller's.
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
 	    if [ "$(TACKY)" = libtacky ]; then \
 	        echo "==> fetching the nested backend (libtacky)"; \
-	        git submodule update --init --recursive libtacky; \
+	        git submodule update --init libtacky; \
 	    else \
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
-
-tacky-media: tacky-checkout
-	@if [ ! -f $(TACKY)/tacky-media/third_party/libdatachannel/CMakeLists.txt ]; then \
-	    echo "==> fetching the backend's libdatachannel ($(TACKY)/tacky-media/third_party/libdatachannel)"; \
-	    git -C $(TACKY) submodule update --init --recursive tacky-media/third_party/libdatachannel; \
-	fi
 	@if [ ! -f $(TACKY)/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
 	    echo "==> fetching the backend's libomemo-c ($(TACKY)/tacky-omemo/third_party/libomemo-c)"; \
-	    git -C $(TACKY) submodule update --init --recursive tacky-omemo/third_party/libomemo-c; \
+	    git -C $(TACKY) submodule update --init tacky-omemo/third_party/libomemo-c; \
 	fi
-tacky-rtc: tacky-media
 
 # ---------------------------------------------------------------------------
 # The backend, from the nested checkout (or whichever TACKY resolved).
@@ -288,7 +279,7 @@ backend: libtacky webrtc backend-wasm
 # a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) would
 # reach the backend's make, where the name means nothing of the kind.
 libtacky webrtc: MAKEOVERRIDES :=
-libtacky: tacky-media
+libtacky: tacky-checkout
 	mkdir -p $(BACKEND_ROOT)/dist
 	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
@@ -415,19 +406,19 @@ test-embed: $(LIBTACKY)
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --lib --test embed -- --test-threads=1
 
 ## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
-worker: tacky-media
+worker: tacky-checkout
 	$(WORKER_MAKE) spike
 
 ## worker-host: the backend itself, as wasm — Tacky behind a postMessage pipe
-worker-host: tacky-media
+worker-host: tacky-checkout
 	$(WORKER_MAKE) host
 
 ## test-worker: the six worker suites (spike, boot, omemo, connect, host, store), under node
-test-worker: tacky-media
+test-worker: tacky-checkout
 	$(WORKER_MAKE) test
 
 ## worker-serve: the same spike in a real Web Worker, in a browser
-worker-serve: tacky-media
+worker-serve: tacky-checkout
 	$(WORKER_MAKE) serve
 
 # ---------------------------------------------------------------------------
@@ -587,7 +578,7 @@ bundle: build
 # this machine but docker or podman and git.
 
 # No step before the container: the targets that need the backend fetch it
-# in there (tacky-checkout, tacky-media, over https), and the container sees
+# in there (tacky-checkout, over https), and the container sees
 # this checkout alone, so the backend it builds is always the nested
 # libtacky/. docker/run.sh fetches it first for the windows image alone,
 # whose base is the backend's own Dockerfile.
@@ -643,11 +634,11 @@ bundle-flatpak:
 # every build tree under build/backend as `make libtacky` drives its native
 # one:
 #
-#   libtacky/platforms/android.mk   LibreSSL, tacky-omemo, the tacky-core
-#                                staticlib and a static libdatachannel for
-#                                bionic, then the backend's android-lib (the
-#                                bionic Tcl, the extensions, the a/v
-#                                bindings, the merge) -> libtacky-android.a
+#   libtacky/platforms/android.mk   LibreSSL, tacky-omemo and the tacky-core
+#                                staticlib for bionic, then the backend's
+#                                android-lib (the bionic Tcl, the extensions,
+#                                the merge; no media natives, Android's media
+#                                is the webrtc library) -> libtacky-android.a
 #   libtacky/platforms/webrtc.mk    `android`: the wrapper over the prebuilt
 #                                arm64 libwebrtc, against that bionic Tcl ->
 #                                libtacky_webrtc-android.so, webrtc-android.jar
@@ -670,7 +661,7 @@ ANDROID_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky-android.a
 # PKG_CONFIG_LIBDIR names an empty directory for the cross build: this image
 # has the distribution's openssl.pc (npm's libnode-dev depends on libssl-dev),
 # and FindOpenSSL would otherwise add its static link line -- the host's
-# -L and -lzstd -- to every bionic link in tacky-omemo and libdatachannel.
+# -L and -lzstd -- to every bionic link in tacky-omemo.
 # The backend's android.mk names the LibreSSL it built outright and points
 # cargo at it with PKG_CONFIG_PATH, which is still searched.
 # The build machine's tclsh for tcl.mk's cross pass (its android default is
@@ -701,7 +692,7 @@ libtacky-android webrtc-android apk: MAKEOVERRIDES :=
 
 ## libtacky-android: build/backend/root/dist/libtacky-android.a through the
 ##   backend's platforms/android.mk (in the android image)
-libtacky-android: tacky-media
+libtacky-android: tacky-checkout
 	mkdir -p $(BACKEND_ROOT)/dist
 	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	mkdir -p $(ANDROID_BACKEND)/pkgconfig-none
@@ -756,11 +747,11 @@ bundle-android:
 # to bundle NSIS alone (docker/tauri-windows.sh). The backend's own cross
 # builds make its two halves, with every build tree under build/backend/windows:
 #
-#   libtacky/platforms/windows.mk   LibreSSL, tacky-omemo, the tacky-core
-#                                staticlib and a static libdatachannel for
-#                                MinGW, then the backend's win-lib (the MinGW
-#                                Tcl, the extensions, the a/v bindings, the
-#                                merge) -> libtacky-win.a
+#   libtacky/platforms/windows.mk   LibreSSL, tacky-omemo and the tacky-core
+#                                staticlib for MinGW, then the backend's
+#                                win-lib (the MinGW Tcl, the extensions, the
+#                                merge; no media natives, the webrtc DLL is
+#                                the media) -> libtacky-win.a
 #   libtacky/platforms/webrtc.mk    `win-dll`: the wrapper over the prebuilt
 #                                libwebrtc, clang-cl over the MSVC CRT and
 #                                SDK xwin lays down (Microsoft's licence,
@@ -804,7 +795,7 @@ libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
 
 ## libtacky-win: build/backend/root/dist/libtacky-win.a through the backend's
 ##   platforms/windows.mk (in the windows image)
-libtacky-win: tacky-media
+libtacky-win: tacky-checkout
 	@test "$(TACKY)" = libtacky || { echo "libtacky-win builds the nested libtacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
 	mkdir -p $(BACKEND_ROOT)/dist
 	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
@@ -900,7 +891,7 @@ bundle-macos:
 ifneq ($(filter libtacky,$(TACKY)),libtacky)
 $(LIBTACKY):
 	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
-	 echo "    make -C $(TACKY)        # dist/libtacky.a (a recursive clone of it: libdatachannel is its submodule)"; \
+	 echo "    make -C $(TACKY)        # dist/libtacky.a"; \
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1
 else

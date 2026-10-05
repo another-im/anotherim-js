@@ -90,9 +90,10 @@ fn main() {
     // What the archive itself reaches for, the same set anotherim-desktop's
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
     // Tcl and OpenSSL use, rt and pthread for the notifier and the backend
-    // thread. libdatachannel is C++, so the archive also needs a C++ runtime
-    // -- the Qt client gets that from its own link driver and a Rust binary
-    // does not, which is why stdc++ is named here.
+    // thread. No C++ runtime: since libtacky 0.9.9-alpha6 the archive is C
+    // and Rust alone (the in-process libdatachannel stack is the fartc
+    // repository now, and this shell's media is the webrtc backend, a
+    // library loaded at run time with its own runtime).
     if target_os == "windows" {
         // The MinGW archive, so the shell has to be Rust's x86_64-pc-windows-gnu
         // (the Makefile's bundle-windows says why). No libdl, no librt, and no
@@ -101,48 +102,38 @@ fn main() {
         // same archive (its WIN32 block, found by diffing the archive's
         // undefined symbols against each library): winsock and the crypto
         // and network APIs LibreSSL, libcurl and the Rust std reach for,
-        // winpthread for the backend thread, ntdll for the Rust std's direct
-        // Nt* calls, and MinGW's libstdc++ for libdatachannel.
+        // winpthread for the backend thread and ntdll for the Rust std's
+        // direct Nt* calls.
         for lib in [
             "ws2_32", "advapi32", "crypt32", "netapi32", "userenv", "iphlpapi", "bcrypt", "ncrypt", "winpthread", "ssp",
-            "ntdll", "stdc++",
+            "ntdll",
         ] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
     } else if target_os == "macos" {
-        // No libdl or librt there (both are in libSystem), and the C++ runtime
-        // is libc++. The frameworks are what anotherim-desktop names for the same
+        // No libdl or librt there (both are in libSystem). The frameworks are
+        // what anotherim-desktop names for the same
         // archive (its CMakeLists.txt APPLE block) and the TLS stacks need:
         // CoreFoundation for Tcl's CFRunLoop notifier, Security for the
         // system trust store, SystemConfiguration for the proxy settings
-        // libcurl asks macOS about. miniaudio loads CoreAudio at run time
-        // (rtc-ma), so the audio frameworks are not linked.
+        // libcurl asks macOS about. The audio and video frameworks are the
+        // webrtc library's, loaded with it, not linked here.
         //
         // Nothing like Linux's --exclude-libs below is needed: macOS resolves
         // symbols by two-level namespace, so WebKit's own libraries never bind
         // to the archive's expat or TLS copies.
-        for lib in ["z", "m", "pthread", "c++"] {
+        for lib in ["z", "m", "pthread"] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
         for fw in ["CoreFoundation", "Security", "SystemConfiguration"] {
             println!("cargo:rustc-link-lib=framework={fw}");
         }
     } else if target_os == "android" {
-        // bionic: no librt or libpthread apart from libc, and libdatachannel's
-        // C++ runtime is the NDK's libc++, linked statically so the apk needs
-        // no libc++_shared.so beside the application library. liblog is where
+        // bionic: no librt or libpthread apart from libc. liblog is where
         // bionic puts __android_log_write, which the archive's SQLCipher logs
         // through (the Qt CMakeLists names it for the same reason).
         for lib in ["dl", "z", "m", "log"] {
             println!("cargo:rustc-link-lib=dylib={lib}");
-        }
-        // As linker arguments rather than `static=`: rustc wants to see a
-        // `static=` archive on its own search path, and these live in the
-        // NDK's sysroot, which the NDK's clang knows and rustc does not.
-        // They come after the archive on the command line, which is where
-        // libtacky's C++ references are resolved from.
-        for lib in ["c++_static", "c++abi"] {
-            println!("cargo:rustc-link-arg=-l{lib}");
         }
         // The archive and this crate (`profile.release.debug = 1`) carry
         // debug information that made the library 230 MB; the apk wants
@@ -151,7 +142,7 @@ fn main() {
         // activity loads by name are not touched by --strip-all.
         println!("cargo:rustc-link-arg=-Wl,--strip-all");
     } else {
-        for lib in ["dl", "z", "m", "rt", "pthread", "stdc++"] {
+        for lib in ["dl", "z", "m", "rt", "pthread"] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
     }

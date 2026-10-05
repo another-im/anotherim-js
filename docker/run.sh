@@ -31,7 +31,7 @@
 # that is itself a submodule of a superproject has its git directory outside;
 # git inside the container then cannot see it, which is why the host's commit
 # time is handed in as SOURCE_DATE_EPOCH, and why the submodules are
-# initialised on this side, `make tacky-media`, before the container runs.)
+# initialised on this side, `make tacky-checkout`, before the container runs.)
 # ANOTHER_IM_TACKY=<dir> names a backend checkout outside this one instead --
 # a sibling ../libtacky, as the Makefile's Windows targets pass it -- which
 # is mounted at /libtacky with TACKY_ROOT=/libtacky, the nested libtacky/ then
