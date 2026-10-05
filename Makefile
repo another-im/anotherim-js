@@ -246,9 +246,9 @@ deps: tacky-checkout $(UI_MODULES)
 	$(WORKER_MAKE) deps
 
 # The nested backend, fetched when a clone was not recursive, and the one
-# submodule of its own a build here needs, libomemo-c (tacky-omemo's).
-# Not recursively: the backend's other submodule, fartc, the in-process
-# media stack, is for builds that ask MEDIA_BACKEND=fartc, and this client's
+# submodule of its own a build here needs, libomemo-c (native/tacky-omemo's).
+# Not recursively: the backend's other submodule, another-rtc, the in-process
+# media stack, is for builds that ask MEDIA_BACKEND=another-rtc, and this client's
 # media is the webrtc backend. Only for the nested checkout: one beside this
 # repository or named by TACKY_ROOT/TACKY is the caller's.
 tacky-checkout:
@@ -260,9 +260,9 @@ tacky-checkout:
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
-	@if [ ! -f $(TACKY)/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
-	    echo "==> fetching the backend's libomemo-c ($(TACKY)/tacky-omemo/third_party/libomemo-c)"; \
-	    git -C $(TACKY) submodule update --init tacky-omemo/third_party/libomemo-c; \
+	@if [ ! -f $(TACKY)/native/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
+	    echo "==> fetching the backend's libomemo-c ($(TACKY)/native/tacky-omemo/third_party/libomemo-c)"; \
+	    git -C $(TACKY) submodule update --init native/tacky-omemo/third_party/libomemo-c; \
 	fi
 
 # ---------------------------------------------------------------------------
@@ -318,8 +318,8 @@ $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 #   inotify events (an engine in a VM). The UI itself is hot-reloaded either way.
 DEVPORT     ?= 5173
 DEV_BACKEND ?= worker
-DEV_WATCH    = $(TACKY_ABS)/lib $(TACKY_ABS)/ext $(TACKY_ABS)/tacky-core/src \
-               $(TACKY_ABS)/tacky-omemo/src $(abspath $(WORKER))/src $(abspath $(WORKER))/tcl
+DEV_WATCH    = $(TACKY_ABS)/lib $(TACKY_ABS)/ext $(TACKY_ABS)/native/tacky-core/src \
+               $(TACKY_ABS)/native/tacky-omemo/src $(abspath $(WORKER))/src $(abspath $(WORKER))/tcl
 dev: $(UI_MODULES) $(if $(filter worker,$(DEV_BACKEND)),worker-host)
 	cd $(UI) && $(UIENV) VITE_BACKEND=$(DEV_BACKEND) $(if $(DEV_POLL),DEV_POLL=1) \
 	    $(if $(filter worker,$(DEV_BACKEND)),DEV_WORKER_DIRS='$(abspath $(WORKER))/web $(abspath $(WORKER))/build' \

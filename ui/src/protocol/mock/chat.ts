@@ -90,7 +90,7 @@ mockHandler('message.thread_id', (args, ctx) => {
 
 mockHandler('message.cancel', () => null);
 mockHandler('message.mark_displayed', () => null);
-mockHandler('message.react_clear', () => null);
+mockHandler('message.clear_reactions', () => null);
 
 /** A LIKE match, newest first, with the hit's place in code points. */
 mockHandler('message.search', (args, ctx) => {
@@ -127,7 +127,7 @@ mockHandler('message.search', (args, ctx) => {
 /** Every archive here can search its text, so the "Server" leg shows. */
 mockHandler('mam.fulltext_supported', () => true);
 
-mockHandler('message.rawxml', (args, ctx) => {
+mockHandler('message.raw_xml', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     if (!m || m.retracted) return '';
     const from = m.is_outgoing ? `${ACCOUNT}/web` : (m.from_jid ?? ctx.jid);

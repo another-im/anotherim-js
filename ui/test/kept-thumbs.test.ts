@@ -8,7 +8,7 @@ import { Attachments } from '../src/state/attachments.js';
  * The thumbnails a row draws are kept (the user, 2026-10-02: "previews
  * generated each time we load chat", and a picture loaded by hand fetched
  * again after a chat switch): in memory across chat switches, in the
- * account's store (`file thumbnail_set` / `thumbnail_get`) across runs,
+ * account's store (`file set_thumbnail` / `get_thumbnail`) across runs,
  * and bytes already in the cache are drawn whatever the autofetch policy
  * says, since drawing them asks nobody for anything.
  */

@@ -114,7 +114,7 @@ describe('the contacts policy in a room', () => {
         await flush();
         // Allowed: the store is asked for a thumbnail kept from an earlier
         // run first, and has none.
-        transport.answer('file', 'thumbnail_get', { data: '', mime: '', width: 0, height: 0 });
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
         expect(opened).toEqual(['https://files.example.org/fr.png']);
         expect(store.state.transfers['https://files.example.org/fr.png']?.state).toBe('active');

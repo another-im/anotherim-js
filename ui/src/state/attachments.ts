@@ -211,7 +211,7 @@ export class Attachments {
      * opened again draw its pictures without reading, decrypting or
      * decoding a single original. They outlive `release` -- they are small
      * and few, at most KEPT_BYTES -- and each is kept in the account's
-     * store too (`file thumbnail_set`), so the next run has them from the
+     * store too (`file set_thumbnail`), so the next run has them from the
      * first frame. Not in the browser's cache: a scaled private photograph
      * is still the photograph, and the store is where the client keeps
      * what it must keep, encrypted at rest when the store is.

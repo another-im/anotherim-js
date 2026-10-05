@@ -8,7 +8,7 @@
  * table (an unknown-but-present field), it is marked.
  */
 import { t, tn } from '../i18n/index.js';
-// The enums the schema defines (api/tacky.schema.json), re-exported under
+// The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
 import type { BackupFormat, ConnState, MediaEngine, StorageStatus } from './generated/api.js';
 

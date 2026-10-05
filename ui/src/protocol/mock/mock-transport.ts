@@ -38,7 +38,7 @@ export class MockTransport implements Transport {
     #websocketUrls = new Map<string, string>();
     /** Each account's hand-named TCP endpoint (`host`, `port`, `tls` columns); absent means unset. */
     #hosts = new Map<string, string>();
-    /** `file thumbnail_set`'s, by account and url. */
+    /** `file set_thumbnail`'s, by account and url. */
     #thumbs = new Map<string, { data: string; mime: string; width: number; height: number }>();
     #ports = new Map<string, number>();
     #tls = new Map<string, string>();
@@ -740,7 +740,7 @@ export class MockTransport implements Transport {
             }
             // The account's kept thumbnails, as libtacky keeps them per
             // account under the source's url.
-            case 'file.thumbnail_set':
+            case 'file.set_thumbnail':
                 this.#thumbs.set(`${acc}\n${String(args.url ?? '')}`, {
                     data: String(args.data ?? ''),
                     mime: String(args.mime ?? 'image/webp'),
@@ -748,7 +748,7 @@ export class MockTransport implements Transport {
                     height: Number(args.height ?? 0),
                 });
                 return null;
-            case 'file.thumbnail_get':
+            case 'file.get_thumbnail':
                 return this.#thumbs.get(`${acc}\n${String(args.url ?? '')}`) ?? { data: '', mime: '', width: 0, height: 0 };
             case 'file.uncache':
                 this.#thumbs.delete(`${acc}\n${String(args.url ?? '')}`);

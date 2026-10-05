@@ -102,8 +102,8 @@ BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
 # `edition.workspace = true` is then inherited from the wrong root.
 PEER_DIR := $(BUILD)/peer
 PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/debug/fakepeer
-RUST_SRCS := $(shell find $(TACKY)/tacky-core/src $(TACKY)/tacky-xmpp/src $(TACKY)/tacky-keyring/src -name '*.rs' 2>/dev/null) \
-             $(TACKY)/tacky-core/Cargo.toml $(TACKY)/tacky-xmpp/Cargo.toml $(TACKY)/tacky-keyring/Cargo.toml
+RUST_SRCS := $(shell find $(TACKY)/native/tacky-core/src $(TACKY)/native/tacky-xmpp/src $(TACKY)/native/tacky-keyring/src -name '*.rs' 2>/dev/null) \
+             $(TACKY)/native/tacky-core/Cargo.toml $(TACKY)/native/tacky-xmpp/Cargo.toml $(TACKY)/native/tacky-keyring/Cargo.toml
 
 # The filesystem the interpreter sees: the backend's staged tree plus this
 # client's stand-in packages (tcl/stubs/pkgIndex.tcl says what they are),

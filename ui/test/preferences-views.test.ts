@@ -152,7 +152,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'advanced');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
-        // The mock's getnativelevel errors, which is what says there are none.
+        // The mock's get_native_level errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.

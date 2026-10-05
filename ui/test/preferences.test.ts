@@ -30,15 +30,15 @@ describe('Preferences', () => {
     it('pushes the three log switches once the store is open, as AppController does', async () => {
         const { transport, p } = await refreshed({ log_level: 'debug', log_native: '1' });
         expect(logFrames(transport)).toEqual([
-            ['setenabled', { enabled: false }],
-            ['getfile', {}],
-            ['setlevel', { level: 'debug' }],
-            ['setnativelevel', { level: 'debug' }],
-            ['getnativelevel', { source: 'libdatachannel' }],
+            ['set_enabled', { enabled: false }],
+            ['get_file', {}],
+            ['set_level', { level: 'debug' }],
+            ['set_native_level', { level: 'debug' }],
+            ['get_native_level', { source: 'libdatachannel' }],
         ]);
         // No media backend is asked about: the shell is built for one.
         expect(transport.calls('media', 'backend')).toHaveLength(0);
-        transport.fail('log', 'getnativelevel', 'no native loggers');
+        transport.fail('log', 'get_native_level', 'no native loggers');
         await flush();
         expect(p.nativeLogs).toBe(false);
     });
@@ -48,7 +48,7 @@ describe('Preferences', () => {
         expect(p.get('attachment_autofetch')).toBe('contacts');
         p.set('log_level', 'info');
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_level', value: 'info' });
-        expect(logFrames(transport).at(-1)).toEqual(['setlevel', { level: 'info' }]);
+        expect(logFrames(transport).at(-1)).toEqual(['set_level', { level: 'info' }]);
         // A key with a default of "" travels as "" (a real value, not unset).
         p.set('log_to_file', '');
         expect(transport.calls('setting', 'set').at(-1)![0]).toEqual({ key: 'log_to_file', value: '' });
@@ -57,7 +57,7 @@ describe('Preferences', () => {
     it('leaves the level to ?log= when the page was opened with one', async () => {
         vi.stubGlobal('location', { search: '?log=verbose' } as Location);
         const { transport } = await refreshed({ log_level: 'error' });
-        expect(logFrames(transport).some(([m]) => m === 'setlevel')).toBe(false);
+        expect(logFrames(transport).some(([m]) => m === 'set_level')).toBe(false);
     });
 });
 

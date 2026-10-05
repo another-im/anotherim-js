@@ -86,8 +86,7 @@ def backend_sources(root):
     v = make_vars(tacky, [
         "TCL_TAR", "TCL_URL", "TCL_SHA256", "TCLLIB_TAR", "TCLLIB_URL", "TCLLIB_SHA256",
         "LIBRESSL_VER", "LIBRESSL_SHA256", "SQLCIPHER_VER", "SQLCIPHER_URL",
-        "SQLCIPHER_SHA256", "OPUS_VER", "OPUS_URL", "OPUS_SHA256",
-        "VPX_VER", "VPX_URL", "VPX_SHA256"])
+        "SQLCIPHER_SHA256"])
     # The libressl URL is written into its fetch rule, not a variable.
     deps_mk = open(os.path.join(tacky, "deps.mk"), encoding="utf-8").read()
     m = re.search(r"call fetch,(https://\S*libressl-)\$\(LIBRESSL_VER\)(\.tar\.gz)", deps_mk)
@@ -102,7 +101,7 @@ def backend_sources(root):
     # manifest), which are what the Makefile's BACKEND_VARS name under
     # build/backend.
     srcs = [
-        {"type": "dir", "path": "../libtacky", "dest": "tacky",
+        {"type": "dir", "path": "../libtacky", "dest": "libtacky",
          "skip": [".git", "_build", "dist", "target"]},
         tarball(v["TCL_URL"], v["TCL_SHA256"], "b/deps", v["TCL_TAR"]),
         tarball(v["TCLLIB_URL"], v["TCLLIB_SHA256"], "b/deps", v["TCLLIB_TAR"]),
@@ -110,8 +109,6 @@ def backend_sources(root):
                 f"libressl-{v['LIBRESSL_VER']}.tar.gz"),
         tarball(v["SQLCIPHER_URL"], v["SQLCIPHER_SHA256"], "b/sqlcipher",
                 f"sqlcipher-{v['SQLCIPHER_VER']}.tar.gz"),
-        tarball(v["OPUS_URL"], v["OPUS_SHA256"], "b/dl", f"opus-{v['OPUS_VER']}.tar.gz"),
-        tarball(v["VPX_URL"], v["VPX_SHA256"], "b/dl", f"libvpx-{v['VPX_VER']}.tar.gz"),
     ]
     # The libwebrtc media backend: Chromium's clang and libc++ over the
     # prebuilt libwebrtc, which a sandbox with no network cannot fetch, so

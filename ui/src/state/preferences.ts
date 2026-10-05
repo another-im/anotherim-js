@@ -87,7 +87,7 @@ const KEYS = Object.keys(DEFAULTS);
 export class Preferences extends Observable {
     #store: Store;
     #logPath = '';
-    /** null until asked; false where `log getnativelevel` errors (no native loggers). */
+    /** null until asked; false where `log get_native_level` errors (no native loggers). */
     #nativeLogs: boolean | null = null;
     #levelFromUrl: boolean;
     #loaded = false;

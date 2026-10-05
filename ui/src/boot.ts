@@ -213,7 +213,7 @@ export async function main(): Promise<void> {
         try {
             if (/^(debug|verbose)$/.test(await store.api.logGetLevel())) traceTopics('all');
         } catch {
-            // An old backend without `getlevel` is not a reason to fail to
+            // An old backend without `get_level` is not a reason to fail to
             // start; it only means tracing waits to be asked for by name.
         }
     }

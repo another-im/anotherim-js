@@ -91,7 +91,7 @@ fn main() {
     // CMakeLists links: dl and z for Tcl's loader and zlib, m for the maths
     // Tcl and OpenSSL use, rt and pthread for the notifier and the backend
     // thread. No C++ runtime: since libtacky 0.9.9-alpha6 the archive is C
-    // and Rust alone (the in-process libdatachannel stack is the fartc
+    // and Rust alone (the in-process libdatachannel stack is the another-rtc
     // repository now, and this shell's media is the webrtc backend, a
     // library loaded at run time with its own runtime).
     if target_os == "windows" {

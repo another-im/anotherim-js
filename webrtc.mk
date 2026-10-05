@@ -8,8 +8,8 @@
 # every start and the backend refuses to start without the file, so the
 # AppImage carries libtacky_webrtc.so beside the binary (docker/appimage.sh).
 # This is the Linux half of the superproject's webrtc.mk, pointed at the
-# nested backend: the wrapper is the backend's tacky-media/webrtc, the frame
-# stream its tacky-media/rtc-mv, the interpreter the one
+# nested backend: the wrapper is the backend's native/tacky-media/webrtc, the frame
+# stream its native/tacky-media/framestream, the interpreter the one
 # tcl.mk built for libtacky.a, and everything fetched or built lands
 # under build/.
 #
@@ -65,11 +65,11 @@ WEBRTC_BTLIBCXX_DIR  := $(WEBRTC_PREBUILT)/buildtools-libcxx
 WEBRTC_VERSIONS      := $(firstword $(wildcard $(WEBRTC_LINUX_DIR)/VERSIONS \
                             $(WEBRTC_PREBUILT)/android/VERSIONS) $(WEBRTC_LINUX_DIR)/VERSIONS)
 
-WEBRTC_SRC        ?= $(TACKY)/tacky-media/webrtc
+WEBRTC_SRC        ?= $(TACKY)/native/tacky-media/webrtc
 # The frame stream the wrapper writes decoded video into: the backend's own
-# copy of rtc-mv's writer (tacky-media/framestream), so the webrtc build
+# copy of rtc-mv's writer (native/tacky-media/framestream), so the webrtc build
 # needs no rtc-mv, which left the backend for another-rtc.
-RTCMV_SRC         ?= $(TACKY)/tacky-media/framestream
+RTCMV_SRC         ?= $(TACKY)/native/tacky-media/framestream
 WEBRTC_TCL_PREFIX ?= $(BACKEND)/tacky/local
 WEBRTC_BUILD      ?= $(BACKEND)/webrtc-build
 LINUX_SO          ?= $(BACKEND)/root/dist/libtacky_webrtc.so
@@ -169,7 +169,7 @@ check-wrapper:
 	  echo "webrtc.mk: no wrapper sources at $(WEBRTC_SRC): the backend is not checked out."; \
 	  echo "    make tacky-checkout"; exit 1; }
 	@test -f $(RTCMV_SRC)/src/rtcmv_stream.c || { \
-	  echo "webrtc.mk: no frame-stream writer at $(RTCMV_SRC) (the backend's tacky-media/framestream)"; \
+	  echo "webrtc.mk: no frame-stream writer at $(RTCMV_SRC) (the backend's native/tacky-media/framestream)"; \
 	  echo "    make tacky-checkout"; exit 1; }
 
 # The wrapper finds libwebrtc, clang and the libc++ sources under its own

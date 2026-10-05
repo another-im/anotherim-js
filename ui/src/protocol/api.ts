@@ -67,7 +67,7 @@ import type {
  */
 export class TackyApi {
     /**
-     * The generated wire (protocol/generated/api.ts, from api/tacky.schema.json):
+     * The generated wire (protocol/generated/api.ts, from schema/tacky.schema.json):
      * every call below goes through it, so a module, method or argument the
      * schema lacks is a compile error here rather than a hang there. A
      * request-kind method this client does not wait on goes out through
@@ -487,7 +487,7 @@ export class TackyApi {
 
     /** tacky's stored stanza for a row, one line; `""` when none was kept. */
     messageRawXml(acc: string, jid: string, timestamp: number): Promise<string> {
-        return this.wire.message.rawxml<string>({ acc, chat: jid, timestamp });
+        return this.wire.message.raw_xml<string>({ acc, chat: jid, timestamp });
     }
 
     /** A notify: tacky forwards from its own row, and the copy arrives as a `<New>` in `to`. */
@@ -571,7 +571,7 @@ export class TackyApi {
     }
 
     messageReactClear(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.react_clear({ acc, chat: jid, timestamp });
+        this.wire.tell.message.clear_reactions({ acc, chat: jid, timestamp });
     }
 
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
@@ -748,11 +748,11 @@ export class TackyApi {
 
     /**
      * The thumbnail this client drew for an attachment and kept in the
-     * account's store (`file thumbnail_get`), or `null` when none is kept.
+     * account's store (`file get_thumbnail`), or `null` when none is kept.
      * `width` and `height` are the original's, as they were kept.
      */
     async fileThumbnail(acc: string, url: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; width: number; height: number } | null> {
-        const r = await this.wire.file.thumbnail_get<{ data?: string; mime?: string; width?: number; height?: number }>({ acc, url });
+        const r = await this.wire.file.get_thumbnail<{ data?: string; mime?: string; width?: number; height?: number }>({ acc, url });
         if (!r?.data) return null;
         return { bytes: fromBase64(r.data), mime: r.mime ?? '', width: Number(r.width) || 0, height: Number(r.height) || 0 };
     }
@@ -762,9 +762,9 @@ export class TackyApi {
         this.wire.file.uncache({ acc, url });
     }
 
-    /** Keep a thumbnail drawn for an attachment in the account's store (`file thumbnail_set`). */
+    /** Keep a thumbnail drawn for an attachment in the account's store (`file set_thumbnail`). */
     fileKeepThumbnail(acc: string, url: string, bytes: Uint8Array, mime: string, width: number, height: number): void {
-        this.wire.file.thumbnail_set({ acc, url, data: toBase64(bytes), mime, width, height });
+        this.wire.file.set_thumbnail({ acc, url, data: toBase64(bytes), mime, width, height });
     }
 
     /**
@@ -841,7 +841,7 @@ export class TackyApi {
     }
 
     mucConfigGet(acc: string, jid: string): Promise<DataForm> {
-        return this.wire.muc.config_get<DataForm>({ acc, jid });
+        return this.wire.muc.get_config<DataForm>({ acc, jid });
     }
 
     // -- bookmarks -----------------------------------------------------
@@ -1048,7 +1048,7 @@ export class TackyApi {
 
     /** One XEP-0392 colour, with the angle and the bytes beside the hex. */
     colorFor(text: string): Promise<{ text: string; angle: number; hex: string; rgb: number[] }> {
-        return this.wire.color.for<{ text: string; angle: number; hex: string; rgb: number[] }>({
+        return this.wire.color.of<{ text: string; angle: number; hex: string; rgb: number[] }>({
             text,
         });
     }
@@ -1087,22 +1087,22 @@ export class TackyApi {
 
     /** `verbose`, `debug`, `info`, `warning` (the default), `error`, `fatal`, `none`. */
     logSetLevel(level: string, obj?: string): void {
-        this.wire.tell.log.setlevel(obj ? { level, obj } : { level });
+        this.wire.tell.log.set_level(obj ? { level, obj } : { level });
     }
 
     /** The threshold in force, for the whole log or for one object's subtree. */
     logGetLevel(obj?: string): Promise<string> {
-        return this.wire.log.getlevel<string>(obj ? { obj } : {});
+        return this.wire.log.get_level<string>(obj ? { obj } : {});
     }
 
     /** Start or stop writing the log to a file in the backend's cache dir. */
     logSetEnabled(enabled: boolean): void {
-        this.wire.tell.log.setenabled({ enabled });
+        this.wire.tell.log.set_enabled({ enabled });
     }
 
     /** The file the log goes to, or "" when it goes to stderr only. */
     logGetFile(): Promise<string> {
-        return this.wire.log.getfile<string>({});
+        return this.wire.log.get_file<string>({});
     }
 
     /**
@@ -1116,7 +1116,7 @@ export class TackyApi {
 
     /** The native (WebRTC) loggers: `debug` or `none`. */
     logSetNativeLevel(level: 'debug' | 'none'): void {
-        this.wire.tell.log.setnativelevel({ level });
+        this.wire.tell.log.set_native_level({ level });
     }
 
     /**
@@ -1126,7 +1126,7 @@ export class TackyApi {
      * Qt client asks about too.
      */
     logGetNativeLevel(source = 'libdatachannel'): Promise<string> {
-        return this.wire.log.getnativelevel<string>({ source });
+        return this.wire.log.get_native_level<string>({ source });
     }
 
     /** Put a line of the frontend's own into the backend's log. */

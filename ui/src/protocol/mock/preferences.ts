@@ -7,23 +7,23 @@ import { mockHandler } from './handlers.js';
  * error, which is what the page hides them on.
  */
 
-mockHandler('log.setlevel', (args, ctx) => {
+mockHandler('log.set_level', (args, ctx) => {
     ctx.state.set('log-level', String(args.level ?? 'warning'));
 });
 
-mockHandler('log.getlevel', (_args, ctx) => (ctx.state.get('log-level') as string | undefined) ?? 'warning');
+mockHandler('log.get_level', (_args, ctx) => (ctx.state.get('log-level') as string | undefined) ?? 'warning');
 
 mockHandler('log.write', () => undefined);
 
-mockHandler('log.setenabled', () => undefined);
+mockHandler('log.set_enabled', () => undefined);
 
-mockHandler('log.getfile', () => '');
+mockHandler('log.get_file', () => '');
 
 mockHandler('log.read', () => ({ text: '', truncated: false, path: '' }));
 
-mockHandler('log.setnativelevel', () => undefined);
+mockHandler('log.set_native_level', () => undefined);
 
-mockHandler('log.getnativelevel', () => {
+mockHandler('log.get_native_level', () => {
     throw new Error('no native loggers in this build');
 });
 

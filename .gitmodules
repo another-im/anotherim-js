@@ -4,9 +4,9 @@
 # fetches it as well as this machine does (the targets that need it fetch it
 # in there). A clone that pushes to libtacky over ssh says so once:
 #   git config --global url.ssh://git@dev.another.im:3022/.pushInsteadOf https://dev.another.im/
-# Of its own submodules this client needs libomemo-c (tacky-omemo's);
+# Of its own submodules this client needs libomemo-c (native/tacky-omemo's);
 # `make tacky-checkout`, which every target that builds the backend runs,
-# fetches it, and not fartc, the in-process media stack, since this
+# fetches it, and not another-rtc, the in-process media stack, since this
 # client's media is the webrtc backend.
 [submodule "libtacky"]
     path = libtacky

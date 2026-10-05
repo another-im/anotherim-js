@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import { fakeBackend } from './fake-transport.js';
 
 /*
- * The generated wire (api/tacky.schema.json -> tools/api/gen_ts.py): what it
+ * The generated wire (schema/tacky.schema.json -> tools/api/gen_ts.py): what it
  * sends is the frame the schema names, with the kind the schema gives it.
  * check-api keeps the file in step with the schema; this keeps the file's
  * shape honest.
