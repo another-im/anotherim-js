@@ -6,6 +6,8 @@ import { menuItems } from '../src/views/menus.js';
 import { defaultService } from '../src/views/join-room-sheet.js';
 import '../src/views/contacts.js';
 import '../src/views/rooms.js';
+import '../src/views/notifications-sheet.js';
+import '../src/views/preferences.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -159,16 +161,22 @@ describe('<aim-join-room-sheet>', () => {
 });
 
 describe('the app menu', () => {
-    it('lists the ways to someone new in the Qt order', async () => {
+    // The user, 2026-10-05: "New chat should be removed from burger because
+    // there is separate button for it. Saved messages should be first popup
+    // menu entry. Notifications and Settings should be last."
+    it('starts with Saved messages, has no New chat, and ends with Notifications and Preferences', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
-        expect(menuItems('app', {}, store).map((i) => i.label).slice(0, 5)).toEqual([
-            'New chat…',
+        const items = menuItems('app', {}, store);
+        expect(items.map((i) => i.label)).toEqual([
             'Saved messages',
             'Join room…',
             'Find people…',
             'Invite a contact…',
+            'Notifications…',
+            'Preferences…',
         ]);
+        expect(items.find((i) => i.label === 'Notifications…')!.separator).toBe(true);
     });
 });

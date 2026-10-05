@@ -696,6 +696,20 @@ describe('a paste the webview handed over empty', () => {
         c.remove();
     });
 
+    it('asks the host when the paste names a picture with words beside it and no file, and pastes no words', async () => {
+        const c = document.createElement('aim-composer');
+        document.body.appendChild(c);
+        c.clipboardImage = async () => png;
+        await c.updateComplete;
+        // An image copied in a browser on Wayland: its alt text or address
+        // as text/plain, the image/png type and no file.
+        const attached = await pasted(c, ['text/html', 'text/plain', 'image/png'], 'A cat');
+        expect(lastPaste!.defaultPrevented).toBe(true);
+        expect(attached).toHaveLength(1);
+        expect(attached[0]![0]!.type).toBe('image/png');
+        c.remove();
+    });
+
     it('does nothing in a browser, where no host clipboard is offered', async () => {
         const c = document.createElement('aim-composer');
         document.body.appendChild(c);
@@ -728,5 +742,41 @@ describe('Escape over a filled tray', () => {
         expect(ev.defaultPrevented).toBe(false);
         expect(gone).toHaveLength(2);
         c.remove();
+    });
+});
+
+/*
+ * Opening an unread chat reads it (the user, 2026-10-05: "when you open
+ * unread chat, it does not marking read, badge not disappearing"). WebKitGTK
+ * can answer document.hasFocus() false in the window being clicked in, so a
+ * press in the page since the window last lost the focus counts as being in
+ * front; a blur takes that back.
+ */
+describe('reading a chat in a window that says it has no focus', () => {
+    it('reads it after a press, and not after the window is left', async () => {
+        const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        try {
+            const p = await page();
+            const unread = () => p.store.state.chats.find((c) => c.jid === PAVEL)!.unread;
+            await p.toBottom();
+            expect(unread()).toBe(1);
+            window.dispatchEvent(new PointerEvent('pointerdown'));
+            await p.scrolled();
+            await settle();
+            expect(unread()).toBe(0);
+            // Left for another window: a message arriving at the bottom is not read.
+            window.dispatchEvent(new Event('blur'));
+            const marks = vi.spyOn(p.store.history, 'markRead');
+            await p.arrive();
+            await p.toBottom();
+            expect(marks).not.toHaveBeenCalled();
+            // A key in the page again: read.
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+            await p.scrolled();
+            expect(marks).toHaveBeenCalled();
+            await p.done();
+        } finally {
+            focus.mockRestore();
+        }
     });
 });

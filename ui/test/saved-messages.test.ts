@@ -85,10 +85,11 @@ describe('the self chat rule', () => {
 });
 
 describe('the app menu', () => {
-    it('offers Saved messages right after New chat, and it opens the chat with oneself', async () => {
+    it('offers Saved messages first, and it opens the chat with oneself', async () => {
         const { store } = await seeded();
         const labels = menuItems('app', {}, store).map((i) => i.label);
-        expect(labels.indexOf('Saved messages')).toBe(labels.indexOf('New chat…') + 1);
+        expect(labels[0]).toBe('Saved messages');
+        expect(labels).not.toContain('New chat…');
         const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
         menuItems('app', {}, store).find((i) => i.label === 'Saved messages')!.run();
         expect(opened).toHaveBeenCalledWith(ACC, ACC);

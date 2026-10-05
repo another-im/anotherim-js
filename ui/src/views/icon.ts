@@ -14,6 +14,8 @@ const outlineIcons = {
     burger: 'M4 7h16M4 12h16M4 17h16',
     compose: 'M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17.6 3.6a2.05 2.05 0 0 1 2.9 2.9L12 15l-3.6.9.9-3.6z',
     sortLines: 'M4 7h16M7 12h10M10 17h4',
+    // The header's glass, in the burger's line (the search field keeps its own).
+    find: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.4 15.4L20 20',
 };
 
 const all = { ...icons, ...extraIcons, ...outlineIcons };

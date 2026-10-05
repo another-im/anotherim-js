@@ -82,7 +82,7 @@ shortcut('Ctrl+Q', (_e, store) => {
     void tray.quit();
 });
 
-contribute('app', 100, (_ctx, store) => [
+contribute('app', 810, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
 ]);
 

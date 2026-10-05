@@ -245,8 +245,10 @@ export class AimNotificationsSheet extends LitElement {
 
 registerSheet('notifications', (_props, { store }) => html`<aim-notifications-sheet .store=${store}></aim-notifications-sheet>`);
 
-contribute('app', 60, (_ctx, store) => [
-    { label: t('Notifications…'), icon: 'volumeUp', run: () => store.ui.open('notifications') },
+// Notifications and Preferences close the menu (the user, 2026-10-05:
+// "Notifications and Settings should be last"), Install app only after them.
+contribute('app', 800, (_ctx, store) => [
+    { label: t('Notifications…'), icon: 'volumeUp', separator: true, run: () => store.ui.open('notifications') },
 ]);
 
 declare global {

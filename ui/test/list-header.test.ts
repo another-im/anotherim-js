@@ -136,6 +136,52 @@ describe('the chat list header', () => {
         el.remove();
     });
 
+    // The user, 2026-10-05: "in chat list, the search bar, should be hidden by default".
+    it('keeps the search field hidden until the glass is pressed, and puts it away on Escape or an empty blur', async () => {
+        const { el } = await mounted();
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
+        const glass = root.querySelector<HTMLButtonElement>('.title .find')!;
+        expect(row().hidden).toBe(true);
+        expect(glass.getAttribute('aria-expanded')).toBe('false');
+        glass.click();
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(glass.getAttribute('aria-expanded')).toBe('true');
+        expect(root.activeElement).toBe(input());
+        // A filter keeps it out through a blur; the first Escape empties it, the next puts it away.
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        input().dispatchEvent(new FocusEvent('blur'));
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        const esc = () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        esc();
+        await el.updateComplete;
+        expect(input().value).toBe('');
+        expect(row().hidden).toBe(false);
+        esc();
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
+        // Opened again and left empty: gone on the blur, but not for a press on the sort button beside it.
+        glass.click();
+        await el.updateComplete;
+        input().dispatchEvent(new FocusEvent('blur', { relatedTarget: root.querySelector('.sort') }));
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        input().dispatchEvent(new FocusEvent('blur'));
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
+        // Without an account there is no glass, so the field stays out.
+        el.acc = '';
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        el.remove();
+    });
+
     it('draws no header line without an account', async () => {
         const { el } = await mounted();
         el.acc = '';

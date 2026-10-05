@@ -145,18 +145,16 @@ async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void>
  * The ways to someone new, first on the list's overflow menu as they are on
  * the Qt one. Each opens its sheet on the account the list is showing.
  */
-contribute('app', 100, (_ctx, store) => {
-    const acc = store.state.activeAccount;
-    return [{ label: t('New chat\u2026'), icon: 'add', disabled: !acc, run: () => store.ui.open('new-chat', { acc }) }];
-});
-
-// Saved messages: the chat with oneself (STORAGE.md §6.3), right after New chat.
-contribute('app', 105, (_ctx, store) => {
+// Saved messages: the chat with oneself (STORAGE.md §6.3), first on the
+// menu; New chat is not on it, the compose button beside it is that (the
+// user, 2026-10-05: "New chat should be removed from burger because there is
+// separate button for it. Saved messages should be first popup menu entry").
+contribute('app', 10, (_ctx, store) => {
     const acc = store.state.activeAccount;
     return [{ label: t('Saved messages'), icon: 'bookmark', disabled: !acc, run: () => void openSavedMessages(store) }];
 });
 
-// Join room... sits between these two, from rooms.ts.
+// Join room... sits before these, from rooms.ts.
 contribute('app', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });

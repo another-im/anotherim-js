@@ -22,7 +22,7 @@ pub const ICON_SIZE: u32 = 64;
 pub enum Badge {
     /// Nothing unread: the app's icon alone.
     None,
-    /// Something unread: a small red dot at the top right.
+    /// Something unread: a small red dot at the bottom right.
     Dot,
 }
 
@@ -102,12 +102,14 @@ pub fn downscale(src: &[u8], width: u32, height: u32, size: u32) -> Vec<u8> {
 }
 
 
-/// Where the dot sits on a `size` icon: its centre and radius, at the top
-/// right as the design's unread variants put it.
+/// Where the dot sits on a `size` icon: its centre and radius, at the
+/// bottom right, where Mattermost's and Slack's tray icons put theirs (the
+/// user, 2026-10-05: "red badge in tray, you need to place it right bottom
+/// corner like mattermost").
 pub fn badge_circle(size: u32) -> (f32, f32, f32) {
     let s = size as f32;
     let r = s * 5.0 / 32.0;
-    (s - r - 1.0, r + 1.0, r)
+    (s - r - 1.0, s - r - 1.0, r)
 }
 
 /// How much of the pixel at (`x`, `y`) lies within `r` of (`cx`, `cy`),
@@ -329,12 +331,14 @@ mod tests {
     }
 
     #[test]
-    fn a_badge_is_a_red_dot_at_the_top_right_with_a_cut_ring() {
+    fn a_badge_is_a_red_dot_at_the_bottom_right_with_a_cut_ring() {
         let base = solid(ICON_SIZE, [10, 20, 30, 255]);
         let out = compose(&base, ICON_SIZE, Badge::Dot, Paint::Colour);
         let (cx, cy, r) = badge_circle(ICON_SIZE);
-        // The bottom left is the icon.
+        assert!(cx > ICON_SIZE as f32 / 2.0 && cy > ICON_SIZE as f32 / 2.0);
+        // The other corners are the icon.
         assert_eq!(at(&out, ICON_SIZE, 2, 60), [10, 20, 30, 255]);
+        assert_eq!(at(&out, ICON_SIZE, 60, 2), [10, 20, 30, 255]);
         // The dot's middle: red.
         assert_eq!(at(&out, ICON_SIZE, cx as u32, cy as u32), [0xe0, 0x1b, 0x24, 255]);
         // Just outside the dot on the left: cut out of the icon.

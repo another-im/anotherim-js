@@ -254,11 +254,41 @@ SCREENS = [
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
         ('and stays on screen at the corner', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
     ]),
+    # Opening a chat with something unread reads it (the user, 2026-10-05:
+    # "when you open unread chat, it does not marking read, badge not
+    # disappearing"): Pavel's row is seeded with one unread.
+    ('opening an unread chat reads it', 1100, 720, [
+        ('Pavel starts with one unread', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 1"),
+        # Pressed and clicked, as a reader opens it. The headless window
+        # never has the focus (document.hasFocus() is false here), which is
+        # the state the press must be enough in.
+        f"(() => {{ const b = [...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Pavel')).querySelector('button'); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true }})); b.click(); }})()",
+        "void 0",
+        ('its row has nothing unread after', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 0"),
+        ('and no badge on its row', f"![...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Pavel')).querySelector('.badge')"),
+    ]),
     # Signal's header (the user, 2026-10-05): the burger and the compose
     # square as thin outlines, the sort button at the search field's right.
     ('list header', 1100, 720, [
-        ('the burger and the compose tool are outline icons', f"['burger', 'compose'].every((n) => {LIST}.querySelector(`.title svg[data-icon=${{n}}]`)?.getAttribute('stroke') === 'currentColor')"),
+        ('the glass, the burger and the compose tool are outline icons', f"['find', 'burger', 'compose'].every((n) => {LIST}.querySelector(`.title svg[data-icon=${{n}}]`)?.getAttribute('stroke') === 'currentColor')"),
+        # Hidden until the glass is pressed (the user, 2026-10-05: "the
+        # search bar, should be hidden by default"); the header is then the
+        # chat header's height.
+        ('the search field is hidden at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
+        OPEN_PAVEL,
+        ('the list header is as tall as the chat header', f"Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1"),
+        f"{LIST}.querySelector('.title .find').click()",
+        ('the glass brings it out, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
+    ]),
+    # Our own voice note's play button: the glyph in the bubble's colour on
+    # the white disc, not white on white (the user's screenshot, 2026-10-05).
+    ('own voice note', 1100, 720, [
+        OPEN_PAVEL,
+        f"{ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note')).scrollIntoView({{ block: 'center' }})",
+        # Flipped to our own and read in one go: the feed redraws a row from
+        # the store when anything moves, which would put Pavel's back.
+        ('the play glyph is not the colour of its disc', f"(() => {{ const r = {ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note')); r.message = {{ ...r.message, is_outgoing: true }}; r.performUpdate(); const p = getComputedStyle(r.shadowRoot.querySelector('aim-voice-note').shadowRoot.querySelector('.play')); return r.shadowRoot.querySelector('.row--own') && p.color !== p.backgroundColor; }})()"),
     ]),
     # The link warning with a long URL (the user's screenshot, 2026-10-05):
     # the text wraps, and the ✕ and the buttons stay inside the dialog.

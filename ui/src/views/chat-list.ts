@@ -186,8 +186,10 @@ export class AimChatList extends LitElement {
 
             /* The account, "Chats" and the compose tool on one row at the
                chat header's height, the search field under it. */
+            /* 6px over and under the title line, as the chat's header has
+               it, so the two are one height while the search is put away. */
             header {
-                padding: 6px var(--list-gutter) 8px;
+                padding: 6px var(--list-gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
@@ -202,7 +204,6 @@ export class AimChatList extends LitElement {
                 align-items: center;
                 gap: 4px;
                 min-height: calc(var(--header-height) - 14px);
-                margin-bottom: 8px;
             }
 
             .me {
@@ -350,10 +351,15 @@ export class AimChatList extends LitElement {
 
             /* The search box: one slim pill with the glass leading the text. */
             /* The search field and, at its right, the sort button (Signal's). */
+            .search-row[hidden] {
+                display: none;
+            }
+
             .search-row {
                 display: flex;
                 align-items: center;
                 gap: 4px;
+                margin: 8px 0 2px;
             }
 
             .search-row .search-box {
@@ -562,6 +568,13 @@ export class AimChatList extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
 
     @state() private filter = '';
+    /**
+     * Whether the search field is out. It is hidden until the glass in the
+     * header is pressed (the user, 2026-10-05: "in chat list, the search
+     * bar, should be hidden by default"), and goes again on Escape or when
+     * it loses the focus empty; a filter typed in keeps it out.
+     */
+    @state() private searching = false;
 
     #unsubscribe: (() => void) | undefined;
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
@@ -671,6 +684,9 @@ export class AimChatList extends LitElement {
                 </span>
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
+            <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
+                ${icon('find', 22)}<span class="sr-only">${t('Search')}</span>
+            </button>
             <button class="tool burger" title=${t('Settings')} @click=${this.#appMenu}>
                 ${icon('burger', 22)}<span class="sr-only">${t('Settings')}</span>
             </button>
@@ -773,7 +789,7 @@ export class AimChatList extends LitElement {
             <header>
                 ${this.acc ? this.#title() : nothing}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
-                <div class="search-row">
+                <div class="search-row" ?hidden=${!this.#searchShown}>
                     <div class="search-box">
                         ${icon('search', 18)}
                         <input
@@ -784,6 +800,7 @@ export class AimChatList extends LitElement {
                             .value=${this.filter}
                             @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                             @keydown=${this.#filterKey}
+                            @blur=${this.#searchBlur}
                         />
                     </div>
                     ${this.store
@@ -956,10 +973,36 @@ export class AimChatList extends LitElement {
 
     /** Esc empties the box before it does anything else (`ConversationsPage.qml`). */
     #filterKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape' || !this.filter) return;
+        if (e.key !== 'Escape' || (!this.filter && !this.searching)) return;
         e.stopPropagation();
         e.preventDefault();
-        this.#setFilter('');
+        // The first Escape empties the field, the next puts it away.
+        if (this.filter) this.#setFilter('');
+        else this.searching = false;
+    };
+
+    /** Out while opened or holding a filter; always without an account, which has no header line to open it from. */
+    get #searchShown(): boolean {
+        return !this.acc || this.searching || this.filter !== '';
+    }
+
+    #openSearch = async () => {
+        if (this.#searchShown) {
+            if (!this.filter) this.searching = false;
+            else this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
+            return;
+        }
+        this.searching = true;
+        await this.updateComplete;
+        this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
+    };
+
+    /** Put away when the focus leaves it empty; not while the sort button takes the press. */
+    #searchBlur = (e: FocusEvent) => {
+        if (this.filter) return;
+        const to = e.relatedTarget as Element | null;
+        if (to && this.renderRoot.querySelector('.search-row')?.contains(to)) return;
+        this.searching = false;
     };
 
     /** The row menu, `ChatRowMenu.qml`: the room's status under its title. */

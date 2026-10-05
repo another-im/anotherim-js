@@ -4,7 +4,8 @@
 //! (a bitmap, not a file). WebKitGTK does not always turn that into a file on
 //! the page's `paste` event -- the user sees Ctrl+V do nothing -- so the page
 //! asks here when a paste carried neither files nor text, and this reads the
-//! same GTK clipboard the webview does and hands the image back as PNG bytes.
+//! same GTK clipboard the webview does and hands the image back as PNG bytes:
+//! `image/png` as offered, another image type decoded (`clipboard_pick.rs`).
 //! An empty body means there was no picture.
 //!
 //! GTK's clipboard is touched on the main thread only, the way GTK wants it;
@@ -14,26 +15,66 @@
 use tauri::ipc::Response;
 use tauri::AppHandle;
 
+/// Async, and the reading on a blocking thread: a sync command runs on the
+/// main thread, which the reads hop to and the waits between them must not
+/// hold.
 #[tauri::command]
-pub fn clipboard_image(app: AppHandle) -> Result<Response, String> {
-    Ok(Response::new(read_png(&app)?))
+pub async fn clipboard_image(app: AppHandle) -> Result<Response, String> {
+    let png = tauri::async_runtime::spawn_blocking(move || read_png(&app)).await.map_err(|e| e.to_string())??;
+    Ok(Response::new(png))
 }
 
+/// One read on the main thread: the bytes, empty for none, and whether the
+/// clipboard offered a picture at all (an empty read of one is tried again).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn read_png(app: &AppHandle) -> Result<Vec<u8>, String> {
-    let (tx, rx) = std::sync::mpsc::channel::<Result<Vec<u8>, String>>();
+fn read_once(app: &AppHandle) -> Result<(Vec<u8>, bool), String> {
+    use crate::clipboard_pick::{is_png, pick, Pick};
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(Vec<u8>, bool), String>>();
     app.run_on_main_thread(move || {
         let got = (|| {
             let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
-            let Some(pixbuf) = clipboard.wait_for_image() else {
-                return Ok(Vec::new());
-            };
-            pixbuf.save_to_bufferv("png", &[]).map(|b| b.to_vec()).map_err(|e| e.to_string())
+            let targets: Vec<String> = clipboard
+                .wait_for_targets()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|a| a.name().to_string())
+                .collect();
+            match pick(&targets) {
+                None => Ok((Vec::new(), false)),
+                Some(Pick::Png(target)) => {
+                    let bytes = clipboard
+                        .wait_for_contents(&gtk::gdk::Atom::intern(target))
+                        .map(|d| d.data())
+                        .unwrap_or_default();
+                    Ok((if is_png(&bytes) { bytes } else { Vec::new() }, true))
+                }
+                Some(Pick::Decode) => match clipboard.wait_for_image() {
+                    None => Ok((Vec::new(), true)),
+                    Some(pixbuf) => pixbuf.save_to_bufferv("png", &[]).map(|b| (b.to_vec(), true)).map_err(|e| e.to_string()),
+                },
+            }
         })();
         let _ = tx.send(got);
     })
     .map_err(|e| e.to_string())?;
     rx.recv().map_err(|e| e.to_string())?
+}
+
+/// The picture, tried again a moment later while one is offered and the
+/// read came back empty -- cancelled by the webview's own read of the same
+/// selection (`clipboard_pick.rs`). The waits are on this command's thread,
+/// never the main one.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn read_png(app: &AppHandle) -> Result<Vec<u8>, String> {
+    use crate::clipboard_pick::{ATTEMPTS, RETRY_MS};
+    for attempt in 1..=ATTEMPTS {
+        let (bytes, offered) = read_once(app)?;
+        if !bytes.is_empty() || !offered || attempt == ATTEMPTS {
+            return Ok(bytes);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(RETRY_MS));
+    }
+    Ok(Vec::new())
 }
 
 #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]

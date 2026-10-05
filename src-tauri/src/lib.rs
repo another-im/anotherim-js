@@ -32,6 +32,9 @@ pub mod app;
 pub mod args;
 #[cfg(feature = "desktop")]
 mod clipboard;
+// Which clipboard target a pasted picture is read from: plain std.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod clipboard_pick;
 #[cfg(feature = "desktop")]
 mod files;
 #[cfg(feature = "desktop")]

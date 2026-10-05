@@ -47,6 +47,12 @@ finish-args:
   # under $XDG_RUNTIME_DIR/app/im.another.desktop, which the host sees at the
   # same path; the menu is exported over the same bus by libdbusmenu.
   - --talk-name=org.kde.StatusNotifierWatcher
+  # The launcher badge (src-tauri/src/badge.rs) is a broadcast, which the
+  # proxy passes as it is; seeing the dock take com.canonical.Unity is what
+  # tells the shell to send the count again to a dock that just started --
+  # GNOME turns its extensions off on the lock screen and on again after.
+  # Flatpak has no see-only permission; talk is the least that sees it.
+  - --talk-name=com.canonical.Unity
   - --filesystem=xdg-download  # received and sent attachments
 
 # The archive and header are build-time only; the shell links them statically.

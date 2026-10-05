@@ -1155,8 +1155,13 @@ export class AimComposer extends LitElement {
             // nothing is lost by asking the host whether a picture sits on
             // its clipboard (WebKitGTK gives a copied screenshot to the page
             // as an empty paste).
-            if (address) e.preventDefault();
-            if (this.clipboardImage && (address || !data.types.includes('text/plain'))) void this.#pasteFromHost();
+            // A paste that names a picture among its types and still has no
+            // file (WebKitGTK on Wayland, an image copied in a browser or a
+            // screenshot tool, with its address or alt text beside it) is the
+            // picture too, not the words.
+            const picture = this.clipboardImage !== null && offersImage(data);
+            if (address || picture) e.preventDefault();
+            if (this.clipboardImage && (address || picture || !data.types.includes('text/plain'))) void this.#pasteFromHost();
             return;
         }
         e.preventDefault();
@@ -1221,6 +1226,11 @@ export function pastedFiles(data: DataTransfer): File[] {
         }
     }
     return out.map((f, i) => (f.name ? f : named(f, i)));
+}
+
+/** Whether a paste lists an image type, file or not. */
+export function offersImage(data: DataTransfer): boolean {
+    return [...(data.types ?? [])].some((t) => /^image\//i.test(t));
 }
 
 /**

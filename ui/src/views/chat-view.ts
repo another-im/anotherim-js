@@ -715,6 +715,20 @@ export class AimChatView extends LitElement {
 
     #onWindowBlur = () => {
         this.#caretAtBlur = this.composer?.hasCaret ? this.composer.caretRange() : null;
+        this.#touched = false;
+    };
+
+    /**
+     * The reader's hand in the page since the window last lost the focus: a
+     * press or a key. `#reading` takes it as being in front, beside
+     * `document.hasFocus()`, which WebKitGTK can answer false in a window
+     * the user is clicking in (the user, 2026-10-05: "when you open unread
+     * chat, it does not marking read, badge not disappearing"); a window
+     * left for another loses it on blur, so a chat behind one is not read.
+     */
+    #touched = false;
+    #onTouch = () => {
+        this.#touched = true;
     };
 
     #onWindowFocus = () => {
@@ -783,6 +797,8 @@ export class AimChatView extends LitElement {
         document.addEventListener('visibilitychange', this.#resume);
         window.addEventListener('blur', this.#onWindowBlur);
         window.addEventListener('focus', this.#onWindowFocus);
+        window.addEventListener('pointerdown', this.#onTouch, { capture: true, passive: true });
+        window.addEventListener('keydown', this.#onTouch, { capture: true, passive: true });
         this.addEventListener('pointerdown', this.#onPress, true);
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
@@ -802,6 +818,8 @@ export class AimChatView extends LitElement {
         this.#offWallpaper?.();
         this.#offWallpaper = null;
         window.removeEventListener('focus', this.#resume);
+        window.removeEventListener('pointerdown', this.#onTouch, { capture: true });
+        window.removeEventListener('keydown', this.#onTouch, { capture: true });
         document.removeEventListener('visibilitychange', this.#resume);
         window.removeEventListener('blur', this.#onWindowBlur);
         window.removeEventListener('focus', this.#onWindowFocus);
@@ -1622,7 +1640,8 @@ export class AimChatView extends LitElement {
     };
 
     /**
-     * Reading is "this chat is on screen, the window is in front, and the
+     * Reading is "this chat is on screen, the window is in front (has the
+     * focus, or was pressed in since it last lost it: `#touched`), and the
      * newest message is in view". Anything looser marks a backgrounded tab's
      * chat read and swallows its notification. The controller drops an
      * unchanged read point, so this is asked freely.
@@ -1631,7 +1650,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const el = this.scroller;
         if (!store || !el || !this.hist?.atTail) return;
-        if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
+        if (document.visibilityState === 'hidden' || !(document.hasFocus() || this.#touched)) return;
         if (el.scrollHeight - el.scrollTop - el.clientHeight >= 40) return;
         store.history.markRead();
     };

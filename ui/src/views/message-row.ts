@@ -179,6 +179,11 @@ export class AimMessageRow extends LitElement {
                 --text-dim: var(--bubble-out-dim);
                 --accent: var(--bubble-out-text);
                 --accent-deep: var(--bubble-out-text);
+                /* What sits on that accent -- a voice note's play glyph in
+                   its disc -- in the bubble's own colour, not the palette's
+                   white on what is now white (the user, 2026-10-05: "the
+                   play button is white circle"). */
+                --text-on-accent: var(--bubble-out);
                 /* A code block or a file card inside it: a shade of the
                    bubble itself, not the palette's field colour, which on
                    an accent-filled bubble would be white under white text. */
