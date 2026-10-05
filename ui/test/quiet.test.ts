@@ -126,7 +126,7 @@ describe('mute (NOTIFY.md §2)', () => {
     it('keeps a muted chat quiet: no notice, the count still moves; unmuting lets the next one through', async () => {
         const { store, transport } = await seeded([chat({ jid: REED })]);
         const n = new FakeNotifier();
-        new Notifications(store, n);
+        new Notifications(store, n, () => false);
         item(transport, chat({ jid: REED, muted: 1, muted_until: 'never', unread: 3 }));
         await flush();
         transport.event('notify', 'Notify', { acc: ACC, jid: REED, nick: 'Reed', body: 'hi', unread: 3 });
@@ -144,13 +144,13 @@ describe('mute (NOTIFY.md §2)', () => {
         const ROOM = 'lobby@rooms.example.net';
         const { store, transport } = await seeded([chat({ jid: REED })]);
         const n = new FakeNotifier();
-        new Notifications(store, n);
+        new Notifications(store, n, () => false);
         item(transport, chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' }));
         await flush();
         transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'mira', body: 'hi all', unread: 1, mention: 0 });
         expect(n.shown).toHaveLength(0);
         transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'mira', body: 'ann: look', unread: 2, mention: 1 });
-        expect(n.shown.map(([, a]) => a.body)).toEqual(['ann: look']);
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['mira: ann: look']);
         expect(mutes(store).silences(ACC, ROOM, true)).toBe(false);
         item(transport, chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'none' }));
         await flush();

@@ -283,13 +283,14 @@ describe('Notifications', () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const n = new RecordingNotifier();
-        new Notifications(store, n);
+        new Notifications(store, n, () => false);
         transport.event('notify', 'Notify', { acc: 'a@x', jid: 'b@x', nick: 'Bea', body: 'hi', unread: 1, mention: false });
         transport.event('notify', '<Notify>', { acc: 'a@x', jid: 'b@x', nick: '', body: 'again', unread: 2, mention: true });
         expect(n.shown.map(([k, a]) => [k, a.title, a.body, a.mention])).toEqual([
             [keyFor('a@x', 'b@x'), 'Bea', 'hi', false],
-            // A blank nick falls back to the JID, and the count shows.
-            [keyFor('a@x', 'b@x'), 'b@x (2)', 'again', true],
+            // With no chat row and a blank nick, the JID names the chat; the
+            // count no longer rides in the title (Gajim's and Dino's way).
+            [keyFor('a@x', 'b@x'), 'b@x', 'again', true],
         ]);
         transport.event('message', 'OwnRead', { acc: 'a@x', jid: 'b@x' });
         expect(n.withdrawn).toEqual([keyFor('a@x', 'b@x')]);

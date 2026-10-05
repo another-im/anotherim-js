@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
+import { sameChat } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 
@@ -29,6 +30,13 @@ export interface Alert {
     body: string;
     unread: number;
     mention: boolean;
+    /** The chat's picture as a `data:` URL, when one is loaded. */
+    icon?: string;
+}
+
+/** Whether the page's window is in front and has the keyboard. */
+export function windowFocused(doc: Document | undefined = globalThis.document): boolean {
+    return !!doc && doc.visibilityState === 'visible' && doc.hasFocus();
 }
 
 export interface Notifier {
@@ -48,7 +56,15 @@ export class Notifications {
     #store: Store;
     #notifier: Notifier;
 
-    constructor(store: Store, notifier: Notifier) {
+    /**
+     * `focused`: whether the user is looking at the app now, in which case
+     * no notice goes up (the user, 2026-10-05: "when new message received,
+     * we need dbus notify send just like Gajim and Dino -- avatar, chat,
+     * message, if not focused / not muted"). The window having the focus by
+     * default; boot passes `() => false` for Android, whose notices follow
+     * the activity's own rules.
+     */
+    constructor(store: Store, notifier: Notifier, focused: () => boolean = windowFocused) {
         this.#store = store;
         this.#notifier = notifier;
         // The mute cache must be listening before the first row arrives.
@@ -57,21 +73,31 @@ export class Notifications {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
+            // Looked at already: the message is on screen or a click away.
+            if (focused()) return;
             const mention = args.mention === true || args.mention === 1 || args.mention === '1';
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
             // room's default) is what tacky alerted for, and is shown.
             if (mutes(this.#store).silences(acc, jid, mention)) return;
             const unread = Number(args.unread ?? 0) || 0;
-            const nick = str(args.nick) || jid;
+            const nick = str(args.nick);
+            // As Gajim and Dino word it: the chat's name over the message --
+            // a contact's name, or the room's with the sender's nick leading
+            // the words -- and the chat's picture beside them.
+            const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
+            const room = !!row?.groupchat;
+            const chatName = row?.name || (room ? '' : nick) || jid;
+            const body = str(args.body);
             this.#notifier.show(keyFor(acc, jid), {
                 acc,
                 jid,
                 // An alert with a blank sender is worse than one naming the JID.
-                title: unread > 1 ? `${nick} (${unread})` : nick,
-                body: str(args.body),
+                title: chatName,
+                body: room && nick ? `${nick}: ${body}` : body,
                 unread,
                 mention,
+                icon: this.#store.avatars?.src(acc, jid) || undefined,
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -120,7 +146,7 @@ export class WebNotifier implements Notifier {
             body: a.body,
             tag: key,
             renotify: true,
-            icon: './icons/icon-192.png',
+            icon: a.icon || './icons/icon-192.png',
             badge: './icons/badge-96.png',
             data: { acc: a.acc, jid: a.jid },
         };
@@ -187,7 +213,7 @@ export class TauriNotifier implements Notifier {
 
     show(key: string, a: Alert): void {
         this.#alerts.set(key, a);
-        void invoke('notify_show', { key, title: a.title, body: a.body });
+        void invoke('notify_show', { key, title: a.title, body: a.body, icon: a.icon ?? null });
     }
 
     withdraw(key: string): void {

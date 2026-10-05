@@ -125,6 +125,8 @@ export async function main(): Promise<void> {
             new Notifications(
                 s,
                 android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
+                // Android's notices follow its activity; elsewhere none while the window has focus.
+                android ? () => false : undefined,
             ),
     );
     // The shell (Android's or the desktop's) keeps the mute list, so a push

@@ -51,18 +51,47 @@ impl Notices {
     }
 }
 
-/// Show or replace this chat's notice.
+/// Show or replace this chat's notice, with the chat's picture beside it
+/// when the page has one (`icon`, a `data:` URL; notify_icon.rs).
 #[tauri::command]
-pub fn notify_show(key: String, title: String, body: String, notices: State<'_, Notices>) -> Result<(), String> {
-    show_for(&notices, key, &title, &body, false)
+pub fn notify_show(
+    app: AppHandle,
+    key: String,
+    title: String,
+    body: String,
+    icon: Option<String>,
+    notices: State<'_, Notices>,
+) -> Result<(), String> {
+    let image = icon.as_deref().and_then(|url| icon_file(&app, url));
+    show_with(&notices, key, &title, &body, false, image.as_deref())
+}
+
+/// The picture of a `data:` URL as a file in the app's cache, written once
+/// per picture; None when it is not a picture or cannot be written (the
+/// notice then goes up without one).
+fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
+    use tauri::Manager;
+    let (bytes, ext) = crate::notify_icon::decode(url)?;
+    let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
+    let path = dir.join(crate::notify_icon::file_name(&bytes, ext));
+    if !path.exists() {
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::write(&path, &bytes).ok()?;
+    }
+    Some(path.to_string_lossy().into_owned())
 }
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
 /// `silent`: without sound and at low urgency (a push for a chat muted with
 /// mentions getting through, push_mutes.rs).
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
+    show_with(notices, key, title, body, silent, None)
+}
+
+/// `show_for` with a picture: the path of an image file, or None.
+fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
     let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
-    let id = platform::show(previous, title, body, silent)?;
+    let id = platform::show(previous, title, body, silent, image)?;
     if let Some(id) = id {
         notices.ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
     }
@@ -149,11 +178,16 @@ mod platform {
         Ok(BUS.get_or_init(|| c).clone())
     }
 
-    pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool) -> Result<Option<u32>, String> {
+    pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let conn = session()?;
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", Value::from("im.another.desktop"));
         hints.insert("category", Value::from("im.received"));
+        // The chat's picture, where Gajim and Dino put the avatar: the
+        // spec's image-path, a file the server reads.
+        if let Some(path) = image {
+            hints.insert("image-path", Value::from(path));
+        }
         // Normal, mention or not: critical keeps a notice on screen until it
         // is dismissed, which is more than any message deserves. A silent
         // one (a push for a chat muted but for mentions) is low, which most
@@ -240,7 +274,7 @@ mod platform {
 // this process without a Java side; nothing is shown, and nothing fails.
 #[cfg(target_os = "android")]
 mod platform {
-    pub fn show(_previous: Option<u32>, _title: &str, _body: &str, _silent: bool) -> Result<Option<u32>, String> {
+    pub fn show(_previous: Option<u32>, _title: &str, _body: &str, _silent: bool, _image: Option<&str>) -> Result<Option<u32>, String> {
         Ok(None)
     }
 
@@ -252,12 +286,15 @@ mod platform {
 #[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "android")))]
 mod platform {
     // No UnifiedPush off Linux, so nothing asks for a silent notice here.
-    pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool) -> Result<Option<u32>, String> {
-        notify_rust::Notification::new()
-            .appname("another.im")
-            .summary(title)
-            .body(body)
-            .show()
+    pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
+        let mut n = notify_rust::Notification::new();
+        n.appname("another.im").summary(title).body(body);
+        // The chat's picture: the toast's image on Windows, the notice's
+        // content image on macOS.
+        if let Some(path) = image {
+            n.image_path(path);
+        }
+        n.show()
             .map(|_| None)
             .map_err(|e| e.to_string())
     }

@@ -55,9 +55,47 @@ class Recorder implements Notifier {
 async function wired(lists: Record<string, ReturnType<typeof chatRow>[]> = { [ANN]: [], [WORK]: [] }) {
     const seeded = await seededStore(lists);
     const n = new Recorder();
-    const notifications = new Notifications(seeded.store, n);
+    const notifications = new Notifications(seeded.store, n, () => false);
     return { ...seeded, n, notifications };
 }
+
+describe('Notifications: as Gajim and Dino show them', () => {
+    // The user, 2026-10-05: "when new message received, we need dbus notify
+    // send just like Gajim and Dino - avatar, chat, message, if not focused /
+    // not muted / etc".
+    it('shows nothing while the window has the focus, and the next message once it has not', async () => {
+        const seeded = await seededStore({ [ANN]: [], [WORK]: [] });
+        const n = new Recorder();
+        let focused = true;
+        new Notifications(seeded.store, n, () => focused);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'seen already', unread: 1 });
+        expect(n.shown).toEqual([]);
+        focused = false;
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'while away', unread: 2 });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['while away']);
+    });
+
+    it("titles a contact's message with the chat's name, not the count, and carries the chat's picture", async () => {
+        const { transport, store, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        vi.spyOn(store.avatars, 'src').mockImplementation((acc, jid) => (acc === ANN && jid === MIRA ? 'data:image/png;base64,iVBORw==' : ''));
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'mira', body: 'tea?', unread: 3 });
+        expect(n.shown.map(([, a]) => [a.title, a.body, a.icon])).toEqual([['Mira Kask', 'tea?', 'data:image/png;base64,iVBORw==']]);
+    });
+
+    it('leaves the picture out while none is loaded', async () => {
+        const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [] });
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        expect(n.shown[0]![1].icon).toBeUndefined();
+    });
+
+    it('reads the window as focused only when it is visible and has the focus', async () => {
+        const { windowFocused } = await import('../src/state/notifications.js');
+        const doc = (visibilityState: string, focus: boolean) => ({ visibilityState, hasFocus: () => focus }) as unknown as Document;
+        expect(windowFocused(doc('visible', true))).toBe(true);
+        expect(windowFocused(doc('visible', false))).toBe(false);
+        expect(windowFocused(doc('hidden', true))).toBe(false);
+    });
+});
 
 describe('Notifications: which notice, for which account', () => {
     it("routes each account's notice under its own key, the account not in front included", async () => {
@@ -125,7 +163,7 @@ describe('Notifications: which notice, for which account', () => {
         });
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'all hands', unread: 1, mention: 0 });
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'ann: you too', unread: 2, mention: 1 });
-        expect(n.shown.map(([, a]) => [a.title, a.body, a.mention])).toEqual([['boss (2)', 'ann: you too', true]]);
+        expect(n.shown.map(([, a]) => [a.title, a.body, a.mention])).toEqual([['lobby', 'boss: ann: you too', true]]);
     });
 
     it('passes withdrawAll on to the notifier', async () => {
@@ -327,7 +365,7 @@ describe('TauriNotifier', () => {
         // count of ticks (a coverage run is slower).
         await vi.waitFor(() =>
             expect(asked()).toEqual([
-                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi' }],
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
             ]),
         );
