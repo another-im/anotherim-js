@@ -55,9 +55,10 @@
           chat rings once. Fixes: the link warning and other dialogs keep a
           long address inside them, the chat list no longer shows typing,
           a chat with unread messages shows its message rather than a
-          draft, and on Android declining a second call no longer ends the
-          screen and sound of the call in progress. Built on libtacky
-          1.0.0-alpha3.
+          draft, the "not encrypted" line sits under the chat's header, a
+          touchpad pinch no longer zooms the window on Linux, and on Android
+          declining a second call no longer ends the screen and sound of
+          the call in progress. Built on libtacky 1.0.0-alpha3.
         </p>
       </description>
     </release>
