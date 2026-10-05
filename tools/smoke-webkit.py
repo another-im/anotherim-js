@@ -639,7 +639,7 @@ SCREENS = [
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
         ('the padlock is open', f"!!{COMPOSER}.querySelector('.lock--off')"),
-        ('the "not encrypted" line is over the composer', f"!!{CHAT}.querySelector('.plain-notice')"),
+        ('the "not encrypted" line is under the header bar', f"(() => {{ const n = {CHAT}.querySelector('.plain-notice'); return !!n && n.previousElementSibling?.tagName === 'HEADER' && n.getBoundingClientRect().top < {CHAT}.querySelector('aim-composer').getBoundingClientRect().top; }})()"),
     ]),
     ('open room encryption info', 1100, 720, [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",

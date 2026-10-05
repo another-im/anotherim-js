@@ -130,7 +130,9 @@ export class AimChatView extends LitElement {
                 isolation: isolate;
             }
 
-            /* "Messages in this chat are not encrypted", over the composer. */
+            /* "Messages in this chat are not encrypted", under the header bar
+               (the user, 2026-10-05: "should be under header bar, not the
+               above inputbar"). */
             .plain-notice {
                 display: flex;
                 align-items: center;
@@ -140,7 +142,7 @@ export class AimChatView extends LitElement {
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
                 background: var(--surface);
-                border-top: var(--hairline-width) solid var(--hairline);
+                border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
             .plain-notice svg {
@@ -1083,6 +1085,7 @@ export class AimChatView extends LitElement {
         return html`
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
+            ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
                 : nothing}
@@ -1129,7 +1132,7 @@ export class AimChatView extends LitElement {
                 </div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
-            ${this.#plainNotice()} ${this.#composer(name)}
+            ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .direct=${this.direct} .chatName=${name}></aim-thread-pane>`
                 : nothing}
@@ -1781,7 +1784,7 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The line over the composer of a chat that is not encrypted -- turned
+     * The line under the header of a chat that is not encrypted -- turned
      * off, a contact without OMEMO, or a room that cannot use it (open to
      * anyone, or anonymous) -- with the way to the Encryption information
      * window. Quiet on purpose: it says how the next message goes out, it
