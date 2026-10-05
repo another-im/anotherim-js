@@ -8,8 +8,8 @@
 # every start and the backend refuses to start without the file, so the
 # AppImage carries libtacky_webrtc.so beside the binary (docker/appimage.sh).
 # This is the Linux half of the superproject's webrtc.mk, pointed at the
-# nested backend: the wrapper is the backend's native/tacky-media/webrtc, the frame
-# stream its native/tacky-media/framestream, the interpreter the one
+# nested backend: the wrapper is the backend's native/tacky-media/webrtc (its
+# own framestream/ inside), the interpreter the one
 # tcl.mk built for libtacky.a, and everything fetched or built lands
 # under build/.
 #
@@ -26,9 +26,8 @@
 #      -nostdinc++ against the same headers by the same compiler and linked
 #      -nostdlib++. The image's gcc would not link, and another libc++ would
 #      link and then disagree about object layout at run time.
-#   3. rtc-mv, the frame stream the video path writes into (the pin the
-#      backend's media library carries).
-#   4. the wrapper, tacky-media/webrtc: the media API of the backend's
+#   3. the wrapper, native/tacky-media/webrtc, with the frame stream the
+#      video path writes into compiled from its own framestream/: the media API of the backend's
 #      lib/tackymedia/media.tcl over libwebrtc's PeerConnection API, a Tcl
 #      extension loaded by path.
 #
@@ -66,10 +65,6 @@ WEBRTC_VERSIONS      := $(firstword $(wildcard $(WEBRTC_LINUX_DIR)/VERSIONS \
                             $(WEBRTC_PREBUILT)/android/VERSIONS) $(WEBRTC_LINUX_DIR)/VERSIONS)
 
 WEBRTC_SRC        ?= $(TACKY)/native/tacky-media/webrtc
-# The frame stream the wrapper writes decoded video into: the backend's own
-# copy of rtc-mv's writer (native/tacky-media/framestream), so the webrtc build
-# needs no rtc-mv, which left the backend for another-rtc.
-RTCMV_SRC         ?= $(TACKY)/native/tacky-media/framestream
 WEBRTC_TCL_PREFIX ?= $(BACKEND)/tacky/local
 WEBRTC_BUILD      ?= $(BACKEND)/webrtc-build
 LINUX_SO          ?= $(BACKEND)/root/dist/libtacky_webrtc.so
@@ -168,9 +163,6 @@ check-wrapper:
 	@test -f $(WEBRTC_SRC)/CMakeLists.txt || { \
 	  echo "webrtc.mk: no wrapper sources at $(WEBRTC_SRC): the backend is not checked out."; \
 	  echo "    make tacky-checkout"; exit 1; }
-	@test -f $(RTCMV_SRC)/src/rtcmv_stream.c || { \
-	  echo "webrtc.mk: no frame-stream writer at $(RTCMV_SRC) (the backend's native/tacky-media/framestream)"; \
-	  echo "    make tacky-checkout"; exit 1; }
 
 # The wrapper finds libwebrtc, clang and the libc++ sources under its own
 # third_party/ (its CMakeLists names these paths; its .gitignore excludes
@@ -192,8 +184,7 @@ linux-so: check-wrapper stage-linux
 	  echo "webrtc.mk: no Tcl headers at $(WEBRTC_TCL_PREFIX): build libtacky.a first (make libtacky)"; exit 1; }
 	$(CMAKE) -S $(WEBRTC_SRC) -B $(WEBRTC_BUILD) -G Ninja \
 	    -DCMAKE_BUILD_TYPE=Release \
-	    -DTCL_PREFIX=$(abspath $(WEBRTC_TCL_PREFIX)) \
-	    -DRTCMV_SRC=$(abspath $(RTCMV_SRC))
+	    -DTCL_PREFIX=$(abspath $(WEBRTC_TCL_PREFIX))
 	$(CMAKE) --build $(WEBRTC_BUILD) -j $(JOBS)
 	mkdir -p $(dir $(LINUX_SO))
 	cp -f $(WEBRTC_BUILD)/libtacky_webrtc.so $(LINUX_SO)
