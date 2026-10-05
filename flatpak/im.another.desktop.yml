@@ -71,6 +71,10 @@ modules:
         CARGO_HOME: /run/build/libtacky/cargo
         CARGO_NET_OFFLINE: 'true'
         TCL_OFFLINE: '1'
+        # The sandbox is the build's container: libtacky's Makefile would
+        # hand its goals to docker/run.sh otherwise, and there is no
+        # container engine in here.
+        LIBTACKY_IN_CONTAINER: '1'
       no-debuginfo: true
     build-commands:
       - make -C libtacky JOBS="$FLATPAK_BUILDER_N_JOBS"
