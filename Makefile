@@ -25,8 +25,9 @@ NODE   ?= node
 # on macOS runs Linux. HOST=1 runs everything here, for a machine set up to
 # build without containers.
 #
-# The submodules are fetched in the image too (docker-prep), over the
-# forge's and GitHub's public https, and only when one is missing.
+# The submodules are fetched in the image too, over the forge's and
+# GitHub's public https, by the targets that need them (tacky-checkout,
+# tacky-media) and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
                  docker-windows bundle-windows bundle-macos \
@@ -34,11 +35,6 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
-# Whether a submodule docker-prep fetches is missing here (the backend, its
-# libdatachannel and libomemo-c), read off the files alone.
-PREP_NEEDED   := $(if $(and $(wildcard libtacky/embed/tacky.h),\
-                     $(wildcard libtacky/tacky-media/third_party/libdatachannel/CMakeLists.txt),\
-                     $(wildcard libtacky/tacky-omemo/third_party/libomemo-c/CMakeLists.txt)),,1)
 DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOALS),$(GOALS)))
 
 # The android image with the release keystore, when one is named, mounted
@@ -66,9 +62,6 @@ DELEGATE_RUN  := $(if $(filter $(ANDROID_GOALS),$(GOALS)),$(ANDROID_RUN),$(if $(
 .PHONY: $(GOALS) in-container
 $(GOALS): in-container ; @:
 in-container:
-ifneq ($(PREP_NEEDED),)
-	@docker/run.sh make --no-print-directory docker-prep
-endif
 	@$(DELEGATE_RUN) make $(GOALS) $(DELEGATE_VARS)
 
 else
@@ -225,7 +218,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout tacky-media tacky-rtc backend libtacky webrtc backend-wasm \
-        appimage docker-prep docker-build docker-shell docker-image docker-android \
+        appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
@@ -407,19 +400,19 @@ test-embed: $(LIBTACKY)
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --lib --test embed -- --test-threads=1
 
 ## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
-worker:
+worker: tacky-media
 	$(WORKER_MAKE) spike
 
 ## worker-host: the backend itself, as wasm — Tacky behind a postMessage pipe
-worker-host:
+worker-host: tacky-media
 	$(WORKER_MAKE) host
 
 ## test-worker: the six worker suites (spike, boot, omemo, connect, host, store), under node
-test-worker:
+test-worker: tacky-media
 	$(WORKER_MAKE) test
 
 ## worker-serve: the same spike in a real Web Worker, in a browser
-worker-serve:
+worker-serve: tacky-media
 	$(WORKER_MAKE) serve
 
 # ---------------------------------------------------------------------------
@@ -446,7 +439,7 @@ ifneq ($(WEB_BUILD_HERE),)
 web-serve: web
 	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
 else
-web-serve: docker-prep
+web-serve:
 	docker/run.sh make web
 	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
 endif
@@ -463,7 +456,7 @@ SERVE_PORT  ?= 8080
 
 ## serve-image: build dist/web (in this clone's image unless the toolchain is
 ##   here) and wrap it in nginx as $(SERVE_IMAGE):latest (docker/serve.Dockerfile)
-serve-image: docker-prep
+serve-image:
 ifneq ($(WEB_BUILD_HERE),)
 	$(MAKE) web
 else
@@ -564,23 +557,15 @@ bundle: build
 # the backend cross-built for bionic and the apk, each needing nothing on
 # this machine but docker or podman and git.
 
-# The submodules first: git over https (the forge's public url for the
-# backend, GitHub's for its third-party pins), in the web image like
-# everything else -- run from the host, docker-prep starts it there when a
-# submodule is missing and does nothing otherwise. The container sees this
-# checkout alone, so the backend it builds is always the nested libtacky/,
-# whatever TACKY resolves to out here (../another-tacky in the workspace),
-# and that is the one made sure of.
-docker-prep:
-ifeq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
-	$(if $(PREP_NEEDED),@docker/run.sh make --no-print-directory docker-prep)
-else
-	@$(MAKE) --no-print-directory tacky-media TACKY=libtacky
-endif
+# No step before the container: the targets that need the backend fetch it
+# in there (tacky-checkout, tacky-media, over https), and the container sees
+# this checkout alone, so the backend it builds is always the nested
+# libtacky/. docker/run.sh fetches it first for the windows image alone,
+# whose base is the backend's own Dockerfile.
 
 ## docker-build: in this clone's image -- the backend, dist/web, the web
 ##   tarball and the Tauri AppImage (docker/in-image.sh)
-docker-build: docker-prep
+docker-build:
 	docker/run.sh docker/in-image.sh
 
 ## docker-shell: a shell in this clone's image, the checkout at /src
@@ -599,7 +584,7 @@ appimage: libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's image
-bundle-appimage: docker-prep
+bundle-appimage:
 	docker/run.sh make appimage
 
 # The Flatpak: flatpak/build.sh in this clone's flatpak image
@@ -618,7 +603,7 @@ bundle-appimage: docker-prep
 ## bundle-flatpak: the Tauri shell as dist/another-im-tauri-<version>-x86_64.flatpak
 ##   (flatpak/build.sh in this clone's flatpak image, docker/flatpak.sh; the
 ##   webrtc backend and ui/node_modules from the web image first)
-bundle-flatpak: docker-prep
+bundle-flatpak:
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
 
@@ -722,11 +707,11 @@ apk: libtacky-android webrtc-android
 
 ## docker-android: in this clone's android image -- the backend for bionic,
 ##   its webrtc media backend and the apk (docker/in-image-android.sh)
-docker-android: docker-prep
+docker-android:
 	@$(ANDROID_RUN) docker/in-image-android.sh
 
 ## bundle-android: the same, from outside: `make apk` in the android image
-bundle-android: docker-prep
+bundle-android:
 	@$(ANDROID_RUN) make apk
 
 # ---------------------------------------------------------------------------
@@ -833,17 +818,16 @@ endif
 # superproject the container builds the nested backend, as docker-build does.)
 WIN_TACKY_HOST := $(if $(TACKY_ROOT),$(abspath $(TACKY_ROOT)),$(if $(wildcard ../libtacky/Makefile),$(abspath ../libtacky)))
 WIN_RUN = $(if $(WIN_TACKY_HOST),ANOTHER_IM_TACKY=$(WIN_TACKY_HOST) )docker/run.sh windows
-WIN_PREP = $(if $(WIN_TACKY_HOST),,docker-prep)
 
 ## docker-windows: in the windows image -- the backend for Windows (unless a
 ##   sibling libtacky built it), the installer, and the smoke run under wine
 ##   (docker/in-image-windows.sh; ANOTHER_IM_WIN_SMOKE=0 skips the smoke)
-docker-windows: $(WIN_PREP)
+docker-windows:
 	$(WIN_RUN) docker/in-image-windows.sh
 
 ## bundle-windows: the same without the smoke run: `make windows-setup` in the
 ##   windows image, dist/another-im-tauri-<version>-x86_64-setup.exe
-bundle-windows: $(WIN_PREP)
+bundle-windows:
 	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)}
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
