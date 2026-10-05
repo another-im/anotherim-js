@@ -220,9 +220,16 @@ export class Drafts {
  * overlaps new inbound message even if we have received inbound messages
  * later than draft was saved"). A draft with no stamp is older than any
  * message.
+ *
+ * And a chat with unread messages (`unread`) shows its message whatever the
+ * draft's stamp says (the user, 2026-10-05: "when draft is older than unread
+ * message - the message should be displayed, not the draft"): words are
+ * typed into an open chat, which reads it, so an unread message came after
+ * them -- however the stamps compare, a draft stamped again when it was
+ * loaded (another device's, read back at a reconnect) included.
  */
-export function draftShown(text: string, at: number, lastTs: number): boolean {
-    if (!text) return false;
+export function draftShown(text: string, at: number, lastTs: number, unread = 0): boolean {
+    if (!text || unread > 0) return false;
     return !lastTs || at >= lastTs / 1000;
 }
 

@@ -28,7 +28,6 @@ import './room-invites-card.js';
 import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
-import { typing, typingText } from '../state/typing.js';
 import { seenShow } from '../state/idle.js';
 import { unreadTotal } from '../state/unread.js';
 
@@ -140,8 +139,10 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  *
  * The rows are the account in front's alone, as Telegram switches between
  * several accounts (chatActions.visible); `chats` holds every account's, and
- * a row is (account, JID) throughout -- its picture, draft, typing, block
- * and the menu go by the row's own account. The header is the account in
+ * a row is (account, JID) throughout -- its picture, draft, block and the
+ * menu go by the row's own account. Who is typing is the chat header's to
+ * say, not the row's (the user, 2026-10-05: "Typing indicator in chat list
+ * (left panel) should not happen"). The header is the account in
  * front's, and its menu switches to another.
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
@@ -564,7 +565,6 @@ export class AimChatList extends LitElement {
     #offAccounts: (() => void) | undefined;
     #offMe: (() => void) | undefined;
     #offPrefs: (() => void) | undefined;
-    #offTyping: (() => void) | undefined;
     /** The other accounts' unread counts, on the header and in its menu. */
     #offUnread: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
@@ -592,8 +592,6 @@ export class AimChatList extends LitElement {
             this.#offMe = this.store ? ownPresence(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offPrefs?.();
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
-            this.#offTyping?.();
-            this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offUnread?.();
             this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
@@ -609,8 +607,6 @@ export class AimChatList extends LitElement {
         this.#offMe = undefined;
         this.#offPrefs?.();
         this.#offPrefs = undefined;
-        this.#offTyping?.();
-        this.#offTyping = undefined;
         this.#offUnread?.();
         this.#offUnread = undefined;
         clearInterval(this.#minute);
@@ -836,11 +832,9 @@ export class AimChatList extends LitElement {
         const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
         const draftText = local?.text || c.draft || '';
         const draftAt = local?.text ? local.at : stampMs(c.draft_ts ?? '');
-        // ...but not over a message that came after it.
+        // ...but not over a message that came after it, nor over one unread.
         const draft =
-            !open && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0) ? draftText.split('\n')[0] : '';
-        // Someone typing outranks both (XEP-0085, state/typing.ts).
-        const typingNow = this.store ? typingText(typing(this.store).who(acc, c.jid), c.groupchat) : '';
+            !open && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0, c.unread) ? draftText.split('\n')[0] : '';
         const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(acc, c.jid) : false;
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
@@ -892,9 +886,7 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="line">
                         <span class="preview">
-                            ${typingNow
-                                ? html`<span class="typing">${typingNow}</span>`
-                                : draft
+                            ${draft
                                 ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                 : hasPreview
                                   ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`

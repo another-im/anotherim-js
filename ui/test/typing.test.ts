@@ -116,7 +116,7 @@ describe('on screen', () => {
     const entry = (over: Partial<ChatEntry>): ChatEntry =>
         ({ jid: PAVEL, name: 'Pavel', groupchat: false, unread: 0, last_activity: 1, ...over }) as ChatEntry;
 
-    it("the chat list's row and the chat's header say so in place of their line, and stop", async () => {
+    it("the chat's header says so in place of its line, and stops; the chat list's row never does", async () => {
         vi.useRealTimers();
         const { transport, store } = await setup();
         const listEl = document.createElement('aim-chat-list');
@@ -139,7 +139,9 @@ describe('on screen', () => {
         await flush();
         await listEl.updateComplete;
         await view.updateComplete;
-        expect(rowTyping()).toEqual(['typing…', 'mira is typing…']);
+        // The user, 2026-10-05: "Typing indicator in chat list (left panel)
+        // should not happen".
+        expect(rowTyping()).toEqual([]);
         expect(headerTyping()).toBe('typing…');
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'active' });
         await flush();

@@ -314,6 +314,31 @@ describe('drafts (NOTIFY.md §3)', () => {
         el.remove();
     });
 
+    it('gives way to an unread message even where the draft is stamped later, and shows again once the chat is read', async () => {
+        // The user, 2026-10-05: "when draft is older than unread message -
+        // the message should be displayed, not the draft". A draft read back
+        // at a reconnect can carry a stamp newer than the message it predates.
+        const at = (iso: string) => Date.parse(iso) * 1000;
+        const message = (iso: string, body: string) =>
+            ({ timestamp: at(iso), is_outgoing: false, server_status: '', content: { body } }) as unknown as ChatEntry['last_message'];
+        const { store } = await seeded([
+            chat({ jid: REED, draft: '~', draft_ts: '2026-10-04T23:00:00Z', unread: 10, last_message: message('2026-10-04T21:00:00Z', 'ten new ones') }),
+        ]);
+        attachDraftSync(store, drafts(store));
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const preview = () => el.shadowRoot!.querySelector('.preview')!.textContent?.replace(/\s+/g, ' ').trim();
+        expect(preview()).toBe('ten new ones');
+        el.chats = store.state.chats.map((c) => ({ ...c, unread: 0 }));
+        await el.updateComplete;
+        expect(preview()).toBe('Draft: ~');
+        el.remove();
+    });
+
     it('tells the views once for a whole list of drafts', async () => {
         const { store } = await seeded([
             chat({ jid: REED, draft: 'one', draft_ts: '2026-10-04T20:00:00Z' }),
