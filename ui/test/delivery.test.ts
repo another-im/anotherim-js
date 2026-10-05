@@ -605,6 +605,14 @@ describe('the delivery step', () => {
     it('is reachable from the app menu\'s Preferences as a Delivery row with the same Fix', async () => {
         const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
         menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        // The menu opens the category list; the page this looks at is one tap on.
+        await (async () => {
+            await overlays.updateComplete;
+            const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+            await prefs.updateComplete;
+            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
+            await prefs.updateComplete;
+        })();
         const prefs = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const row = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
         expect(row.classList.contains('delivery--warn')).toBe(true);

@@ -248,6 +248,7 @@ export class AimSheet extends LitElement {
         >
             <header>
                 ${this.closeFirst ? this.#x() : nothing}
+                <slot name="lead"></slot>
                 <h2>${this.heading}</h2>
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}

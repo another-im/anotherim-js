@@ -59,7 +59,8 @@ async function opened() {
 }
 
 async function preferencesRoot(store: Store, overlays: AimOverlays) {
-    store.ui.open('preferences');
+    // One page per category since 2026-10-05: straight to the one this looks at.
+    store.ui.open('preferences', { section: 'about' });
     await overlays.updateComplete;
     const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
     await el.updateComplete;
