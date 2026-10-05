@@ -371,6 +371,12 @@ export class AimChatPicker extends LitElement {
     /** Forward: the chat the message is in, and the message. */
     @property({ type: String }) chat = '';
     @property({ type: Number }) timestamp = 0;
+    /**
+     * Forward of a selection: every message picked, oldest first, each sent
+     * as a forward of its own to each chat ticked (as Dino forwards a
+     * multi-selection). Empty for the one `timestamp`.
+     */
+    @property({ attribute: false }) timestamps: number[] = [];
 
     /** The account whose chats are listed. */
     @state() private account = '';
@@ -798,7 +804,9 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'forward') {
             if (!this.picked.length) return;
             for (const r of this.rows()) {
-                if (this.picked.includes(r.jid)) this.store.forward(this.acc, this.chat, this.timestamp, r.jid);
+                if (!this.picked.includes(r.jid)) continue;
+                const all = this.timestamps.length ? this.timestamps : [this.timestamp];
+                for (const ts of all) this.store.forward(this.acc, this.chat, ts, r.jid);
             }
             this.#close();
             return;
@@ -862,6 +870,7 @@ registerSheet(
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
         .timestamp=${Number(props.timestamp ?? 0)}
+        .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
     ></aim-chat-picker>`,
 );
 

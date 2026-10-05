@@ -554,25 +554,48 @@ SCREENS = [
     ]),
     # A contact's OMEMO keys, in the Encryption information window
     # (encryption-info.ts over trust-list.ts; contact info keeps one row for
-    # it): scrolled to the keys, a shield per device of theirs and ours, the
-    # QR check over their card, and the switch last, after both lists.
+    # it), scrolled to the keys: one grouped list, a shield per device, the
+    # QR check over it, the inactive ones behind a switch; no list of ours
+    # and no switch (the user, 2026-10-05: ours are "My OMEMO keys", the
+    # mode is the padlock's menu).
     ('encryption info', 1100, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
         ('a shield per device of theirs', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.device .shield').length > 0"),
-        ('our devices listed under them', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device').length > 0"),
+        ('their devices are one grouped list', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.devices').length === 1"),
+        ('the inactive one is behind Show inactive devices', f"(() => {{ const r = {sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot; return !!r.querySelector('.show-inactive') && ![...r.querySelectorAll('.device')].some((d) => d.classList.contains('inactive')); }})()"),
+        ('a verified key and a blindly trusted one look apart', f"(() => {{ const r = {sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot; return [...r.querySelectorAll('.device .state')].some((s) => s.textContent.includes('Verified')); }})()"),
         ('the verify tool over their keys', f"!!{sheet('aim-encryption-info')}.querySelector('.keys .verify')"),
-        ('the switch is the last card, after both key lists', f"(() => {{ const c = [...{sheet('aim-encryption-info')}.querySelectorAll('aim-sheet > section.card')]; const last = c.at(-1); return c[0].classList.contains('status') && !c[0].querySelector('.switch, .cannot') && !!last.querySelector('.switch, .cannot') && c.findIndex((x) => x.querySelector('aim-trust-list.ours')) < c.length - 1; }})()"),
+        ('neither our devices nor the switch', f"!{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours, .switch, .toggle')"),
     ]),
-    # The rows of our devices at phone width: the trust picker and the
-    # bin side by side at the row's end, never wrapped under it.
+    # The rows at phone width: the trust picker at the row's end, never
+    # wrapped under the name, and nothing scrolling sideways.
     ('phone encryption info', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
-        ('our devices have a bin', f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours').shadowRoot.querySelectorAll('.device .controls .remove').length > 0"),
-        ('each row keeps its controls on one line, the bin beside the picker', f"(() => {{ const rows = ['theirs', 'ours'].flatMap((k) => [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.' + k).shadowRoot.querySelectorAll('.device')]); return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls'); if (!c) return true; const cr = c.getBoundingClientRect(); const mids = [...c.children].map((x) => {{ const b = x.getBoundingClientRect(); return b.top + b.height / 2; }}); const rr = r.getBoundingClientRect(); return cr.height <= 40 && mids.every((m) => Math.abs(m - mids[0]) < 3) && cr.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
-        ('a device name has a line of its own over the controls, not squeezed beside them', f"(() => {{ const rows = ['theirs', 'ours'].flatMap((k) => [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.' + k).shadowRoot.querySelectorAll('.device')]); return rows.length > 0 && rows.every((r) => {{ const n = r.querySelector('.name').getBoundingClientRect(); const c = r.querySelector('.controls').getBoundingClientRect(); return n.bottom <= c.top + 1 && n.right >= c.right - 2; }}); }})()"),
+        ('each row keeps its picker at its end, on one line under the name', f"(() => {{ const rows = [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls'); if (!c) return true; const cr = c.getBoundingClientRect(); const rr = r.getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); return cr.height <= 40 && cr.right <= rr.right + 1 && n.bottom <= cr.top + 2 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    # Our own keys, from the account menu: this device apart, the other
+    # active ones with a bin, and the red Clear inactive devices for those
+    # no list names.
+    ('my omemo keys', 1100, 720, [
+        "anotherim.store.ui.open('my-omemo-keys', { acc: 'ann@another.im' })",
+        ('this device apart, with its name', f"!!{sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot.querySelector('.own .own-label')"),
+        ('our other devices have a bin', f"{sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device .controls .remove').length > 0"),
+        ('Clear inactive devices, red, in place of the inactive rows', f"(() => {{ const r = {sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot; const b = r.querySelector('.clear-inactive'); return !!b && b.classList.contains('btn--danger') && ![...r.querySelectorAll('.device')].some((d) => d.classList.contains('inactive')); }})()"),
+    ]),
+    ('phone my omemo keys', 360, 720, [
+        "anotherim.store.ui.open('my-omemo-keys', { acc: 'ann@another.im' })",
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-my-omemo-keys')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    # The padlock's menu, a right-click: the two modes, the one in force
+    # checked, and the window under them.
+    ('padlock menu', 1100, 720, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        f"(() => {{ const l = {COMPOSER}.querySelector('.lock'); const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
+        ('OMEMO checked, No encryption not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 3 && items[0].getAttribute('aria-checked') === 'true' && items[1].getAttribute('aria-checked') === 'false' && !!items[0].querySelector('.checked') && items[2].textContent.includes('Encryption information'); }})()"),
     ]),
     ('contact encryption row', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
@@ -591,7 +614,7 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.lock').click()",
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
-        ('Disable is offered', f"!!{sheet('aim-encryption-info')}.querySelector('.toggle .disable')"),
+        ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
     ]),
     ('phone room encryption info', 360, 720, [
         OPEN_ROOM,
@@ -610,7 +633,7 @@ SCREENS = [
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         f"{CHAT}.querySelector('.plain-notice .link').click()",
         ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
-        ('the switch is disabled', f"{sheet('aim-encryption-info')}.querySelector('.toggle .enable').disabled"),
+        ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
     ]),
     ('room encryption row', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -665,7 +688,7 @@ SCREENS = [
         "anotherim.store.ui.open('account-settings', { acc: 'ann@another.im' })",
         ('the address is shown', f"{ACCOUNT_SHEET}.querySelector('.jid').textContent === 'ann@another.im'"),
         ('the picture chip hangs over the avatar', f"(() => {{ const r = {ACCOUNT_SHEET}; const a = r.querySelector('.tap').getBoundingClientRect(); const c = r.querySelector('.chip').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
-        ('this device apart, two others listed', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 2"),
+        ('this device apart, the other active one listed, Clear inactive devices for the rest', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 1 && !!{TRUST}.querySelector('.clear-inactive')"),
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
@@ -999,6 +1022,41 @@ SCREENS.append(('upload bubble', 1100, 720, [
     ('the picture is not dimmed to grey', f"getComputedStyle({UP_ROW}.querySelector('img.shot')).opacity === '1'"),
     ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).fill !== 'none'; }})()"),
 ]))
+
+# Albums (anotherim-desktop 7db7a0b): several pictures in one message, as a
+# grid of square cells two across -- an odd first one across the row -- and
+# the caption under it; and our own forward's header, a button back to the
+# original. Pictures of different shapes, each drawn from its finished
+# transfer, at the desktop's width and a phone's.
+ALBUM_ROWS = (
+    "const pic = (w, h, c) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, w, h); return k.toDataURL('image/png'); }; "
+    "const box = document.createElement('div'); box.id = 'smoke-album'; "
+    "box.style.cssText = 'position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: auto; z-index: 99; background: var(--surface, #fff)'; "
+    "const row = (n, caption, out, extra) => { const atts = []; const transfers = {}; "
+    "  const shapes = [[1600, 1000, '#3a7bd5'], [800, 1200, '#d53a7b'], [1000, 1000, '#7bd53a'], [1200, 900, '#d5a33a']]; "
+    "  for (let i = 0; i < n; i++) { const [w, h, c] = shapes[i]; const url = `https://example.org/upload/a${n}-${i}.png`; "
+    "    atts.push({ type: 'image', url, name: `a${i}.png`, mime: 'image/png', size: 4, path: '' }); "
+    "    transfers[url] = { state: 'done', loaded: 4, total: 4, src: pic(w, h, c), width: w, height: h, error: '' }; } "
+    "  const r = document.createElement('aim-message-row'); "
+    "  r.message = Object.assign({ timestamp: n, is_outgoing: out, from_jid: out ? '' : 'pavel@another.im', body: '', server_status: '', content: { type: 'media', caption, attachments: atts } }, extra || {}); "
+    "  r.transfers = transfers; return r; }; "
+    "box.append(row(2, 'Two from the pond', false), row(3, '', true), row(4, 'Four, with words under them', false), "
+    "  (() => { const r = document.createElement('aim-message-row'); r.message = { timestamp: 9, is_outgoing: true, from_jid: '', body: '', server_status: '', forward_author: 'Mira', forward_from: 'mira@example.org', forward_date: 1, forward_chat: 'mira@example.org', forward_timestamp: 5, content: { type: 'text', body: 'The pond froze over.' } }; return r; })()); "
+    "document.body.append(box)"
+)
+ALBUM_ROW = lambda i: f"document.querySelectorAll('#smoke-album aim-message-row')[{i}].shadowRoot"
+ALBUM_CHECKS = [
+    ('each album is a grid, its pictures in it', f"[0, 1, 2].every((i) => {{ const r = document.querySelectorAll('#smoke-album aim-message-row')[i].shadowRoot; const g = r.querySelector('.album'); return !!g && getComputedStyle(g).display === 'grid' && g.querySelectorAll('img').length === [2, 3, 4][i]; }})"),
+    ('two pictures: side by side, square, the same size', f"(() => {{ const im = [...{ALBUM_ROW(0)}.querySelectorAll('.album img')].map((e) => e.getBoundingClientRect()); return im.length === 2 && Math.abs(im[0].top - im[1].top) < 1 && Math.abs(im[0].width - im[1].width) < 1 && Math.abs(im[0].width - im[0].height) < 1.5 && im[1].left > im[0].right - 1; }})()"),
+    ('three: the first across the row, the other two under it', f"(() => {{ const g = {ALBUM_ROW(1)}.querySelector('.album').getBoundingClientRect(); const im = [...{ALBUM_ROW(1)}.querySelectorAll('.album img')].map((e) => e.getBoundingClientRect()); return Math.abs(im[0].width - g.width) < 1.5 && im[1].top >= im[0].bottom - 1 && Math.abs(im[1].top - im[2].top) < 1; }})()"),
+    ('the caption under the grid, not over it', f"(() => {{ const r = {ALBUM_ROW(0)}; const g = r.querySelector('.album').getBoundingClientRect(); const b = r.querySelector('.body'); return !!b && b.getBoundingClientRect().top >= g.bottom - 1 && b.textContent.includes('Two from the pond'); }})()"),
+    ('the grid stays inside its bubble', f"[0, 1, 2].every((i) => {{ const r = document.querySelectorAll('#smoke-album aim-message-row')[i].shadowRoot; const g = r.querySelector('.album').getBoundingClientRect(); const b = r.querySelector('.bubble').getBoundingClientRect(); return g.left >= b.left - 0.5 && g.right <= b.right + 0.5; }})"),
+    ('every picture drew', "[...document.querySelectorAll('#smoke-album aim-message-row')].every((e) => [...e.shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0))"),
+    ('our forward\'s header is a button back to the original', f"(() => {{ const b = {ALBUM_ROW(3)}.querySelector('button.forwarded.linked'); return !!b && b.getBoundingClientRect().height > 8 && b.textContent.includes('Mira'); }})()"),
+    ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-album'); return b.scrollWidth <= b.clientWidth + 1; })()"),
+]
+SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
+SCREENS.append(('album phone', 360, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
 # The media bubbles keep their size (message-row.ts shotBox, clipBox; the
 # user, 2026-10-02: "when we uploading file - the bubble is small but then it

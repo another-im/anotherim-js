@@ -71,7 +71,13 @@ export function parseXmppUri(text: string): XmppUri | null {
     const params: Record<string, string> = {};
     let action = '';
     if (query) {
-        const [head, ...pairs] = query.split(';');
+        let [head, ...pairs] = query.split(';');
+        // A query with no type, only pairs: the shape Conversations and Dino
+        // give a key's QR code (`xmpp:jid?omemo-sid-123=<fingerprint>`).
+        if (head?.includes('=')) {
+            pairs = [head, ...pairs];
+            head = '';
+        }
         const decoded = decode(head ?? '');
         // A query type is a plain word (XEP-0147 §3); anything else is not a URI we know.
         if (decoded === null || !/^[a-z0-9_-]*$/i.test(decoded)) return null;

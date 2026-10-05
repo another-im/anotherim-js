@@ -127,6 +127,12 @@ export class AimVerifyKeys extends LitElement {
     @property({ type: String }) acc = '';
     /** The contact whose keys are verified. */
     @property({ type: String }) jid = '';
+    /**
+     * A code that came as a link (`xmpp:jid?omemo-sid-…`, app-shell's deep
+     * link, asked about there): applied once the contact's keys are in.
+     */
+    @property({ type: String }) code = '';
+    #codeApplied = false;
 
     @state() private camera: 'off' | 'on' | 'failed' = 'off';
     @state() private result = '';
@@ -150,8 +156,15 @@ export class AimVerifyKeys extends LitElement {
         super.connectedCallback();
         this.#devices = omemoDevices(this.store, this.acc, this.jid);
         this.#own = omemoDevices(this.store, this.acc, this.acc);
-        this.#off.push(this.#devices.subscribe(() => this.rev++), this.#own.subscribe(() => this.rev++));
-        if (this.canScan) void this.#startCamera();
+        this.#off.push(
+            this.#devices.subscribe(() => {
+                this.rev++;
+                this.#applyCode();
+            }),
+            this.#own.subscribe(() => this.rev++),
+        );
+        this.#applyCode();
+        if (this.canScan && !this.code) void this.#startCamera();
     }
 
     override disconnectedCallback() {
@@ -195,6 +208,13 @@ export class AimVerifyKeys extends LitElement {
                 ${this.result ? html`<p class="result ${this.resultTone}" role="status">${this.result}</p>` : nothing}
             </section>
         </aim-sheet>`;
+    }
+
+    /** The link's code, once, as soon as there are keys to hold it against. */
+    #applyCode() {
+        if (!this.code || this.#codeApplied || !this.#devices?.rows.length) return;
+        this.#codeApplied = true;
+        this.accept(this.code);
     }
 
     #onPaste = (e: Event) => {
@@ -269,7 +289,12 @@ export class AimVerifyKeys extends LitElement {
 
 registerSheet('verify-keys', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-verify-keys .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-verify-keys>`;
+    return html`<aim-verify-keys
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        .code=${String(props.code ?? '')}
+    ></aim-verify-keys>`;
 });
 
 interface BarcodeDetectorLike {

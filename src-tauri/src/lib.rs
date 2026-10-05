@@ -93,6 +93,9 @@ pub mod ipc_body;
 // The check and the opener behind `link_open` (a link in a message, sent to
 // the system browser): plain `std`, tested alone under `make test-shell`.
 pub mod links;
+// An `xmpp:` URI the system opened the app with, kept for the page: plain
+// `std`, tested alone under `make test-shell` like the above.
+pub mod deep_link;
 #[cfg(feature = "desktop")]
 mod sso;
 // The system tray (desktop only), over `tray_logic` below.

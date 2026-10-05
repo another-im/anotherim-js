@@ -176,7 +176,7 @@ export async function shareExtras(file: File): Promise<{ thumb: WireThumb | null
     return { thumb: null, durationMs: 0 };
 }
 
-async function uploadOnly(
+export async function uploadOnly(
     api: TackyApi,
     acc: string,
     chat: string,

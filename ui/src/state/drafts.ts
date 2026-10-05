@@ -167,9 +167,9 @@ export class Drafts {
 
     /**
      * Send the open chat's draft, as `ChatSession::sendDraft`: an edit goes
-     * out as an edit; otherwise one message per queued file, in order --
-     * tacky attaches one file to a message -- then the words, carrying the
-     * reply. The banner goes either way: left up, it would thread the next
+     * out as an edit; two queued files or more as one album with the words
+     * as its caption; otherwise the file as a message of its own, then the
+     * words, carrying the reply. The banner goes either way: left up, it would thread the next
      * message instead.
      */
     send(acc: string, jid: string): void {
@@ -183,11 +183,20 @@ export class Drafts {
             return;
         }
         if (!body && !d.tray.length) return;
-        if (d.tray.length) {
+        // Two files or more go as one album with the words as its caption
+        // (anotherim-desktop's albums); a reply stays a message of its own,
+        // since an album carries no reply.
+        const album = d.tray.length >= 2 && !d.reply;
+        if (album) {
+            this.#store.sendAlbum(
+                d.tray.map((f) => f.file),
+                body,
+            );
+        } else if (d.tray.length) {
             this.#store.sendFile(d.tray.map((f) => f.file));
-            for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
         }
-        if (body) this.#store.send(body, d.reply?.ts ?? 0);
+        for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
+        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0);
         this.#put(acc, jid, { text: '', tray: [], reply: null });
         this.onSent?.(acc, jid);
     }

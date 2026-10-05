@@ -7,6 +7,8 @@ import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import { fingerprintGroups } from '../src/views/fingerprint.js';
 import { lastSeen } from '../src/views/format.js';
 import '../src/views/encryption-info.js';
+import '../src/views/my-omemo-keys.js';
+import { menuItems } from '../src/views/menus.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -49,16 +51,13 @@ async function opened(chatState: JsonValue = state({})) {
     for (const [args, token] of transport.calls('omemo', 'trust_list')) {
         transport.deliver(['result', token!, (args.jid === ACC ? OURS : THEIRS) as unknown as JsonValue]);
     }
-    transport.answer('omemo', 'own_fingerprint', FP);
-    transport.answer('omemo', 'device_id', 4242);
     for (const [, token] of transport.calls('omemo', 'blind_trust')) transport.deliver(['result', token!, true]);
     await flush();
     await el.updateComplete;
     const lists = async () => {
-        const [theirs, ours] = [...el.shadowRoot!.querySelectorAll<Shadowed>('aim-trust-list')];
+        const [theirs] = [...el.shadowRoot!.querySelectorAll<Shadowed>('aim-trust-list')];
         await theirs!.updateComplete;
-        await ours!.updateComplete;
-        return { theirs: theirs!.shadowRoot, ours: ours!.shadowRoot };
+        return { theirs: theirs!.shadowRoot };
     };
     const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
     const done = () => {
@@ -120,35 +119,25 @@ describe('the state line', () => {
 });
 
 describe('<aim-encryption-info>', () => {
-    it('lists their devices with trust and last seen, and ours with this device marked', async () => {
-        const { transport, lists, q, done } = await opened();
+    it('lists their devices with trust and last seen, and neither ours nor the switch', async () => {
+        const { transport, el, lists, q, done } = await opened();
         expect(transport.calls('omemo', 'prepare_chat')[0]![0]).toEqual({ acc: ACC, jid: PEER });
         expect(q('.title')!.textContent).toBe('Encrypted with OMEMO');
-        const { theirs, ours } = await lists();
-        const seen = (root: ShadowRoot) => [...root.querySelectorAll('.device .seen')].map((e) => e.textContent);
+        const { theirs } = await lists();
+        const seen = (root: ShadowRoot) => [...root.querySelectorAll('.device .seen')].map((e) => e.textContent!.replace(/^ · /, ''));
         expect(theirs.querySelectorAll('.device')).toHaveLength(2);
         expect(seen(theirs)).toEqual(['Last seen 3 hours ago', 'Not seen yet']);
-        expect([...theirs.querySelectorAll('.device .state')].map((e) => e.textContent!.trim())).toEqual(['Undecided', 'Trusted']);
-        // Ours: this device on its own, marked, with no rename or blind-trust switch here.
-        expect(ours.querySelector('.this-device-name .mark')!.textContent).toBe('This device');
-        expect((ours.querySelector('.own aim-fingerprint') as HTMLElement & { note: string }).note).toBe('this device');
-        expect(ours.querySelector('.blind-trust')).toBeNull();
-        expect(ours.querySelector('.own-label')).toBeNull();
-        expect(ours.querySelectorAll('.device')).toHaveLength(1);
-        expect(seen(ours)).toEqual(['Last seen 5 days ago']);
-        // Theirs cannot be removed from here; ours can.
+        expect([...theirs.querySelectorAll('.device .state')].map((e) => e.textContent!.trim())).toEqual([
+            'Undecided',
+            'Trusted, not verified',
+        ]);
+        // Theirs cannot be removed from here.
         expect(theirs.querySelector('.remove')).toBeNull();
-        expect(ours.querySelector('.remove')).not.toBeNull();
-        // The bin sits beside the trust picker at the row's end, a glyph
-        // with its name for the reader, not a labelled button on a line of
-        // its own.
-        const bin = ours.querySelector<HTMLButtonElement>('.device .controls > .remove')!;
-        expect(bin).not.toBeNull();
-        expect(bin.parentElement!.querySelector('aim-trust-picker')).not.toBeNull();
-        expect(bin.textContent!.trim()).toBe('');
-        expect(bin.getAttribute('aria-label')).toBe('Remove device');
-        expect(bin.title).toBe('Remove device');
-        expect(bin.classList.contains('tool')).toBe(true);
+        // Ours are "My OMEMO keys" in the account menu, and the mode is the
+        // padlock's menu (the user, 2026-10-05).
+        expect(el.shadowRoot!.querySelectorAll('aim-trust-list')).toHaveLength(1);
+        expect(q('aim-trust-list.ours')).toBeNull();
+        expect(q('.switch, .disable, .enable, .cannot')).toBeNull();
         done();
     });
 
@@ -177,80 +166,41 @@ describe('<aim-encryption-info>', () => {
         done();
     });
 
-    it('disables encryption only after a destructive confirm with Cancel focused; Cancel changes nothing', async () => {
-        const { transport, el, overlays, q, done } = await opened();
-        q('.disable')!.click();
-        await flush();
-        let dlg = (await dialog(overlays))!;
-        expect(dlg.querySelector('h2')!.textContent).toBe('Disable encryption?');
-        expect(dlg.querySelector('button[type=submit]')!.classList.contains('btn--danger')).toBe(true);
-        await overlays.updateComplete;
-        expect(overlays.shadowRoot!.activeElement?.classList.contains('cancel')).toBe(true);
-        dlg.querySelector<HTMLButtonElement>('.cancel')!.click();
-        await flush();
-        expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
-        q('.disable')!.click();
-        await flush();
-        dlg = (await dialog(overlays))!;
-        dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-        await flush();
-        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PEER, value: 0 }, undefined]]);
-        await el.updateComplete;
-        expect(q('.title')!.textContent).toBe('Not encrypted');
-        expect(q('.why')!.textContent).toContain('Turned off by you.');
-        done();
-    });
-
-    it('re-enables encryption at once, with no confirm', async () => {
-        const { transport, el, overlays, q, done } = await opened(state({ enabled: false, explicit: true, reason: 'off_by_user' }));
-        expect(q('.disable')).toBeNull();
-        q('.enable')!.click();
-        await flush();
-        expect(await dialog(overlays)).toBeNull();
-        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PEER, value: 1 }, undefined]]);
-        await el.updateComplete;
-        expect(q('.title')!.textContent).toBe('Encrypted with OMEMO');
-        done();
-    });
-
-    it('is off by default for a contact without OMEMO devices, and says it cannot be turned on yet', async () => {
+    it('says why a contact without OMEMO devices is not encrypted', async () => {
         const { transport, q, done } = await opened(state({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' }));
         expect(q('.title')!.textContent).toBe('Not encrypted');
         expect(q('.why')!.textContent).toBe("reed doesn't support OMEMO, so messages are sent without end-to-end encryption.");
-        expect(q('.enable')).toBeNull();
-        expect(q('.disable')).toBeNull();
-        expect(q('.cannot')!.textContent).toContain("Encryption can't be turned on yet");
         expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
         done();
     });
+});
 
-    it('puts the switch (Disable, Enable or the cannot-yet note) last, after both key lists; the state line stays on top', async () => {
-        const after = (el: Element, control: Element) => {
-            const cards = [...el.shadowRoot!.querySelectorAll('aim-sheet > section.card')];
-            const at = (sel: string) => cards.findIndex((c) => c.matches(sel) || !!c.querySelector(sel));
-            const sw = cards.findIndex((c) => c.contains(control));
-            expect(at('.status')).toBe(0);
-            expect(cards[0]!.querySelector('.switch, .cannot')).toBeNull();
-            expect(sw).toBe(cards.length - 1);
-            expect(sw).toBeGreaterThan(at('aim-trust-list.theirs'));
-            expect(sw).toBeGreaterThan(at('aim-trust-list.ours'));
-            expect(at('aim-trust-list.theirs')).toBeLessThan(at('aim-trust-list.ours'));
-        };
-        for (const [st, sel] of [
-            [state({}), '.disable'],
-            [state({ enabled: false, explicit: true, reason: 'off_by_user' }), '.enable'],
-            [state({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' }), '.cannot'],
-        ] as const) {
-            const { el, q, done } = await opened(st);
-            after(el, q(sel)!);
-            done();
-        }
-    });
-
-    it('removes one of our other devices after a confirm, with omemo wipe_own_device', async () => {
-        const { transport, overlays, lists, done } = await opened();
-        const { ours } = await lists();
-        ours.querySelector<HTMLButtonElement>('.remove')!.click();
+describe('My OMEMO keys (the account menu)', () => {
+    it('opens from the account menu, and removes one of our other devices after a confirm', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void store.begin();
+        const item = menuItems('account', { acc: ACC }, store).find((i) => i.label === 'My OMEMO keys')!;
+        item.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'my-omemo-keys', props: { acc: ACC } });
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.appendChild(overlays);
+        const el = document.createElement('aim-my-omemo-keys') as HTMLElement & { store: Store; acc: string } & Shadowed;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        for (const [, token] of transport.calls('omemo', 'trust_list')) transport.deliver(['result', token!, OURS as unknown as JsonValue]);
+        transport.answer('omemo', 'own_fingerprint', FP);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        const list = el.shadowRoot.querySelector<Shadowed>('aim-trust-list')!;
+        await list.updateComplete;
+        // This device apart, with its name and the blind-trust switch; the other one listed.
+        expect(list.shadowRoot.querySelector('.own-label')).not.toBeNull();
+        expect(list.shadowRoot.querySelectorAll('.device')).toHaveLength(1);
+        list.shadowRoot.querySelector<HTMLButtonElement>('.remove')!.click();
         await flush();
         const dlg = (await dialog(overlays))!;
         expect(dlg.querySelector('h2')!.textContent).toBe('Remove this device?');
@@ -258,6 +208,7 @@ describe('<aim-encryption-info>', () => {
         dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
         await flush();
         expect(transport.calls('omemo', 'wipe_own_device').at(-1)![0]).toEqual({ acc: ACC, device: 77 });
-        done();
+        el.remove();
+        overlays.remove();
     });
 });

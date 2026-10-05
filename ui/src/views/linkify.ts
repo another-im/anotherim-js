@@ -145,10 +145,13 @@ export function isSafeHref(href: string): boolean {
 export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'>): TemplateResult {
     // `target` for the browser edition, should a click ever get past the
     // guard (state/links.ts) that hands a web address to a tab of its own;
-    // an `xmpp:` link stays in the app, so it has none.
-    return r.kind === 'xmpp'
-        ? html`<a class="link" href=${r.href} title=${r.href}>${text}</a>`
-        : html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer">${text}</a>`;
+    // an `xmpp:` link stays in the app, so it has none. A web address in a
+    // message is somebody else's word, so `data-ask` has the guard ask
+    // before it leaves the app (the user, 2026-10-05).
+    if (r.kind === 'xmpp') return html`<a class="link" href=${r.href} title=${r.href}>${text}</a>`;
+    if (r.kind === 'web')
+        return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
+    return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer">${text}</a>`;
 }
 
 /**

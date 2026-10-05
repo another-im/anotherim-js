@@ -17,8 +17,21 @@ describe('the #xmpp: deep link', () => {
         expect(classify('xmpp:romeo@montague.net')).toMatchObject({ kind: 'chat', jid: 'romeo@montague.net' });
         expect(classify('xmpp:romeo@montague.net?roster;preauth=abc')).toMatchObject({ kind: 'invite' });
         expect(classify('xmpp:romeo%40montague.net?login;token=T;ua=u;mech=HT-SHA-256-NONE')).toMatchObject({ kind: 'login' });
-        expect(classify('xmpp:romeo@montague.net?subscribe')).toMatchObject({ kind: 'unknown' });
+        expect(classify('xmpp:romeo@montague.net?subscribe')).toMatchObject({ kind: 'contact', jid: 'romeo@montague.net' });
         expect(classify('not a uri')).toMatchObject({ kind: 'unknown' });
+    });
+
+    it('reads every query type a chat link carries: body, password, name, invitee, server, keys', () => {
+        expect(classify('xmpp:romeo@montague.net?message;body=Hi%20there')).toMatchObject({ kind: 'chat', jid: 'romeo@montague.net', body: 'Hi there' });
+        expect(classify('xmpp:play@rooms.example.com?join;password=s3cret')).toMatchObject({ kind: 'join', password: 's3cret' });
+        expect(classify('xmpp:romeo@montague.net?roster;name=Romeo;group=Friends')).toMatchObject({ kind: 'contact', jid: 'romeo@montague.net', name: 'Romeo' });
+        expect(classify('xmpp:montague.net?roster')).toMatchObject({ kind: 'unknown' });
+        expect(classify('xmpp:play@rooms.example.com?invite;jid=Juliet@capulet.lit')).toMatchObject({ kind: 'room-invite', jid: 'play@rooms.example.com', to: 'juliet@capulet.lit' });
+        expect(classify('xmpp:play@rooms.example.com?invite;jid=nonsense')).toMatchObject({ kind: 'unknown' });
+        expect(classify('xmpp:example.org?register')).toMatchObject({ kind: 'register', host: 'example.org' });
+        expect(classify('xmpp:juliet@example.org?register;preauth=x')).toMatchObject({ kind: 'register', host: 'example.org', user: 'juliet' });
+        expect(classify('xmpp:romeo@montague.net?omemo-sid-123=05ab;omemo-sid-456=05cd')).toMatchObject({ kind: 'verify', jid: 'romeo@montague.net', keys: 2 });
+        expect(classify('xmpp:romeo@montague.net/phone?message')).toMatchObject({ kind: 'chat', jid: 'romeo@montague.net' });
     });
 
     it('takes the link out of the location so a reload does not replay it', () => {

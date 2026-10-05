@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import type { Message } from '../src/protocol/model.js';
+import { isAlbum } from '../src/views/message-row.js';
+
+/*
+ * Albums (anotherim-desktop 7db7a0b): several pictures or clips in one
+ * message are drawn as a grid, the caption under it.
+ */
+
+function row(attachments: Array<Record<string, unknown>>, caption = ''): Message {
+    return {
+        timestamp: 1,
+        chat_jid: 'bob@example.com',
+        from_jid: 'bob@example.com',
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        content: { type: 'media', caption, attachments },
+    } as unknown as Message;
+}
+
+const pic = (n: string) => ({ url: `https://up.example/${n}.jpg`, type: 'image', name: `${n}.jpg`, mime: 'image/jpeg' });
+
+describe('an album', () => {
+    it('is two pictures or clips or more', () => {
+        expect(isAlbum(row([pic('a')]))).toBe(false);
+        expect(isAlbum(row([pic('a'), pic('b')]))).toBe(true);
+        expect(isAlbum(row([pic('a'), { url: 'https://up.example/c.mp4', type: 'file', mime: 'video/mp4', name: 'c.mp4' }]))).toBe(true);
+    });
+
+    it('is not one with a file, a sound or a video note in it', () => {
+        expect(isAlbum(row([pic('a'), { url: 'https://up.example/d.pdf', type: 'file', mime: 'application/pdf', name: 'd.pdf' }]))).toBe(false);
+        expect(isAlbum(row([pic('a'), { url: 'https://up.example/v.ogg', type: 'file', mime: 'audio/ogg', kind: 'voice', name: 'v.ogg' }]))).toBe(false);
+        expect(isAlbum(row([pic('a'), { url: 'https://up.example/n.mp4', type: 'file', mime: 'video/mp4', kind: 'video_note', name: 'n.mp4' }]))).toBe(false);
+    });
+});
+
+describe('sending two files or more from the composer', () => {
+    it('goes as one album row, the words as its caption, where the backend uploads', async () => {
+        const { Backend } = await import('../src/protocol/backend.js');
+        const { MockTransport } = await import('../src/protocol/mock/mock-transport.js');
+        const { Store } = await import('../src/state/store.js');
+        const { drafts } = await import('../src/state/drafts.js');
+        const PAVEL = 'pavel@another.im';
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const sent: Array<Record<string, unknown>> = [];
+        const notify = backend.notify.bind(backend);
+        backend.notify = (m, n, a) => {
+            if (m === 'message' && (n === 'send_album' || n === 'send_file' || n === 'send')) sent.push({ n, ...(a as object) });
+            notify(m, n, a);
+        };
+        const acc = store.state.activeAccount;
+        const d = drafts(store);
+        d.attach(acc, PAVEL, [
+            new File(['a'], 'a.png', { type: 'image/png' }),
+            new File(['b'], 'b.png', { type: 'image/png' }),
+        ]);
+        d.setText(acc, PAVEL, 'our trip');
+        d.send(acc, PAVEL);
+        const deadline = Date.now() + 3000;
+        while (!sent.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+        expect(sent.map((s) => s.n)).toEqual(['send_album']);
+        expect(sent[0]!.caption).toBe('our trip');
+        expect((sent[0]!.files as unknown[]).length).toBe(2);
+        await backend.stop();
+    });
+});

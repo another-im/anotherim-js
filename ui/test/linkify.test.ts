@@ -291,6 +291,36 @@ describe('the link guard', () => {
         expect(decide(blank, true).what).toBe('open');
     });
 
+    it('asks before a message’s web link leaves the app, and opens it only on yes', async () => {
+        for (const shell of [true, false]) {
+            const answers = [false, true];
+            const ask = vi.fn(async () => answers.shift()!);
+            const h = { shell, open: vi.fn(async () => true), onXmpp: vi.fn(), ask };
+            remove = installLinkGuard(window, h);
+            const a = anchor('https://example.com/x', { target: '_blank', rel: 'noopener noreferrer', 'data-ask': '' });
+            expect(click(a).defaultPrevented).toBe(true);
+            await Promise.resolve();
+            expect(ask).toHaveBeenCalledWith('https://example.com/x');
+            expect(h.open).not.toHaveBeenCalled();
+            click(a);
+            await new Promise((r) => setTimeout(r, 0));
+            expect(h.open).toHaveBeenCalledWith('https://example.com/x');
+            // An xmpp: link is the app's own: no question.
+            click(anchor('xmpp:ann@example.com', { 'data-ask': '' }));
+            expect(ask).toHaveBeenCalledTimes(2);
+            remove();
+            remove = null;
+        }
+    });
+
+    it('marks a web address in a message as one to ask about, and an xmpp: one not', () => {
+        const box = document.createElement('div');
+        render(linkify('see https://example.com and xmpp:ann@example.com'), box);
+        const [web, xmpp] = box.querySelectorAll('a');
+        expect(web!.hasAttribute('data-ask')).toBe(true);
+        expect(xmpp!.hasAttribute('data-ask')).toBe(false);
+    });
+
     it('leaves the page’s own downloads and in-page anchors alone', () => {
         expect(decide(anchor('blob:http://localhost/x', { download: 'backup.json' }), true).what).toBe('native');
         expect(decide(anchor('#top'), true).what).toBe('native');

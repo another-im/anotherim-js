@@ -44,6 +44,8 @@ class MainActivity : TauriActivity() {
   private val bars = BarsDrawable()
   /** A notice tapped before the page was up: handed over when it asks (takeActivation). */
   private var pendingActivation: JSONObject? = null
+  /** An xmpp: URI the activity was opened with, until the page takes it (takeDeepLink). */
+  private var pendingDeepLink: String? = null
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
@@ -214,6 +216,15 @@ class MainActivity : TauriActivity() {
         pendingActivation = what
         page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
       }
+      Intent.ACTION_VIEW -> {
+        // An xmpp: link from elsewhere: kept for the page, which is told one
+        // waits and takes it (ui/src/state/os-links.ts); what it means is
+        // the page's to decide, and anything that acts for the user asks.
+        val uri = intent.dataString ?: return
+        if (!uri.startsWith("xmpp:", ignoreCase = true) || uri.length > 8192) return
+        pendingDeepLink = uri
+        page("window.__anotherDeepLink && window.__anotherDeepLink()")
+      }
       CallNotifier.ACTION_ANSWER -> answerCall(intent)
       CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "")
     }
@@ -323,6 +334,14 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun withdrawAll() = ShellNotifications.withdrawAll(this@MainActivity)
+
+    /** The xmpp: URI the app was opened with, once, or "". */
+    @JavascriptInterface
+    fun takeDeepLink(): String {
+      val uri = pendingDeepLink ?: return ""
+      pendingDeepLink = null
+      return uri
+    }
 
     /** The notice tapped to open the app, once: `{"acc","jid"}` JSON, or "". */
     @JavascriptInterface

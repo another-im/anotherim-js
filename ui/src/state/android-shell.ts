@@ -18,6 +18,8 @@ export interface AndroidShell {
     withdrawAll(): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
+    /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */
+    takeDeepLink?(): string;
     // -- push (the UnifiedPush connector) --
     /** JSON: `available` (a distributor is installed), `distributor`, `endpoint`, `p256dh`, `auth`, `envelope_key`. */
     pushStatus(): string;
@@ -94,6 +96,7 @@ export interface AndroidCallbacks {
     __anotherNotificationPermission?: (granted: boolean) => void;
     __anotherPushEndpoint?: (status: { endpoint: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string }) => void;
     __anotherActivate?: (acc: string, jid: string) => void;
+    __anotherDeepLink?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */

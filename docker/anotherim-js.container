@@ -1,5 +1,5 @@
 # Quadlet unit for web.another.im: the image `make serve-image` builds, run by
-# systemd as the container anotherim-web on 127.0.0.1:8080, started at boot.
+# systemd as the container anotherim-js on 127.0.0.1:8080, started at boot.
 # `make serve-install` puts it in place (~/.config/containers/systemd/ for a
 # rootless user, which also needs `loginctl enable-linger <user>` once, as root,
 # to start without a login; /etc/containers/systemd/ as root) and starts it.
@@ -9,8 +9,8 @@ Wants=network-online.target
 After=network-online.target
 
 [Container]
-Image=localhost/anotherim-web-serve:latest
-ContainerName=anotherim-web
+Image=localhost/anotherim-js-serve:latest
+ContainerName=anotherim-js
 PublishPort=127.0.0.1:8080:8080
 
 [Service]

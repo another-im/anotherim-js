@@ -1,4 +1,4 @@
-# anotherim-web
+# anotherim-js
 
 ![A call in the desktop app](docs/screenshots/call.png)
 
@@ -141,19 +141,19 @@ Architecture). Coverage: not measured. The test cases the tree defines:
 
 Everything builds and tests in this repository's container images; the
 machine needs only git and podman (or docker). `docker/run.sh` builds the
-image a target needs, tags it `anotherim-web-build:<profile>` and runs the
+image a target needs, tags it `anotherim-js-build:<profile>` and runs the
 target with this checkout mounted at `/src`.
 
 ```sh
-git clone --recurse-submodules https://dev.another.im/another-im/anotherim-web.git
-cd anotherim-web
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
+cd anotherim-js
 make docker-build                            # the backend, dist/web, the web tarball, the AppImage
 docker/run.sh make test-ui check test-shell  # the tests that need no backend
 ```
 
 | platform | target | output | status |
 |---|---|---|---|
-| Browser | `make docker-build` (in the image: `make web-tar`) | `dist/web/` and `dist/anotherim-web-<version>.tar.gz`, a static tree any server can host | 🔵 MOSTLY |
+| Browser | `make docker-build` (in the image: `make web-tar`) | `dist/web/` and `dist/anotherim-js-<version>.tar.gz`, a static tree any server can host | 🔵 MOSTLY |
 | Linux AppImage | `make docker-build` or `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` | 🔵 MOSTLY |
 | Linux Flatpak | `make bundle-flatpak` (the flatpak image, run privileged; the GNOME 50 runtime) | `dist/another-im-tauri-<version>-x86_64.flatpak` | 🟡 WIP |
 | Windows | `make docker-windows` (with a smoke run under wine) or `make bundle-windows` | `dist/another-im-tauri-<version>-x86_64-setup.exe` (NSIS) | 🟡 WIP: cross-built and run under wine, never on Windows |
@@ -207,14 +207,14 @@ The browser client is a static tree. On the server (git and podman or docker
 are all it needs):
 
 ```sh
-git clone --recurse-submodules https://dev.another.im/another-im/anotherim-web.git
-cd anotherim-web
+git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
+cd anotherim-js
 make serve-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080
 ```
 
-`make serve-up` builds the image `anotherim-web-serve` (docker/serve.Dockerfile:
+`make serve-up` builds the image `anotherim-js-serve` (docker/serve.Dockerfile:
 nginx with dist/web, the Content-Security-Policy and cache headers the client
-needs, `/healthz`) and (re)starts the container `anotherim-web` on
+needs, `/healthz`) and (re)starts the container `anotherim-js` on
 127.0.0.1:8080 (`SERVE_PORT=` for another), restarting unless stopped. The
 front proxy on the machine terminates TLS and forwards the public name to it,
 for nginx:
@@ -240,13 +240,13 @@ podman; for production let systemd run it through podman's Quadlet instead:
 
 ```sh
 sudo loginctl enable-linger $USER   # once: the user's services start at boot, without a login
-make serve-install                  # the image, docker/anotherim-web.container in
+make serve-install                  # the image, docker/anotherim-js.container in
                                     # ~/.config/containers/systemd/, started now and at boot
 ```
 
 Run `make serve-install` again after a `git pull` to rebuild and restart;
-`systemctl --user status anotherim-web` and `journalctl --user -u
-anotherim-web` show it. As root it installs into /etc/containers/systemd/
+`systemctl --user status anotherim-js` and `journalctl --user -u
+anotherim-js` show it. As root it installs into /etc/containers/systemd/
 instead. With docker rather than podman, `make serve-up` is enough: the
 daemon restarts the container itself. The client finds the XMPP WebSocket through the domain's host-meta,
 else at `wss://<domain>/xmpp-websocket`.
@@ -280,7 +280,7 @@ git submodule sync --recursive && git submodule update --init --recursive
 
 ## Licence
 
-anotherim-web is MPL-2.0 (`LICENSE`). libtacky, which every build embeds
+anotherim-js is MPL-2.0 (`LICENSE`). libtacky, which every build embeds
 (the wasm worker, the Tauri shells), is GPL-3.0, so a build is distributed
 under the GPL-3.0 terms as a whole; MPL-2.0 is compatible with that. The
 bundled typeface, Fira Sans Condensed (`ui/public/fonts/`), is © 2012-2015

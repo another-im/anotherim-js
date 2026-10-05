@@ -224,8 +224,20 @@ export class AimMessageRow extends LitElement {
                 font-style: italic;
             }
 
-            .quote:hover {
+            .quote:hover,
+            .forwarded.linked:hover {
                 background: var(--menu-hover);
+            }
+
+            .forwarded.linked {
+                cursor: pointer;
+                border-top: 0;
+                border-right: 0;
+                border-bottom: 0;
+                background: none;
+                font: inherit;
+                font-size: var(--font-size-small);
+                font-style: italic;
             }
 
             .quote .who {
@@ -258,6 +270,26 @@ export class AimMessageRow extends LitElement {
             .meta .plain {
                 display: inline-flex;
                 color: var(--warning);
+            }
+
+            /* The sender's key (#omemoMark): verified in the positive colour,
+               undecided and untrusted in the warning and negative ones; a
+               blind key keeps the meta line's own colour. */
+            .meta .omemo,
+            .meta .pinned {
+                display: inline-flex;
+            }
+
+            .meta .omemo.verified {
+                color: var(--positive);
+            }
+
+            .meta .omemo.undecided {
+                color: var(--warning);
+            }
+
+            .meta .omemo.untrusted {
+                color: var(--negative);
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
@@ -549,6 +581,57 @@ export class AimMessageRow extends LitElement {
                 margin: 0;
             }
 
+            /*
+             * An album (several pictures or clips in one message, as
+             * anotherim-desktop sends them): a grid of square cells, two
+             * across, an odd first one across the whole row, the caption
+             * under it. Each cell crops its picture to fill it, as the
+             * messengers draw an album; a tap opens the whole picture.
+             */
+            .album {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 2px;
+                width: min(320px, 100%);
+                margin-top: 4px;
+                border-radius: var(--radius-control);
+                overflow: hidden;
+            }
+            .album[data-n='3'] > :first-child {
+                grid-column: 1 / -1;
+                aspect-ratio: 2 / 1 !important;
+            }
+            /* The cell is the square, whatever the picture's own shape (a
+               bare <img> carries its shape inline, from shotBox). */
+            .album > * {
+                min-width: 0;
+                aspect-ratio: 1 / 1 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                max-width: none !important;
+                max-height: none !important;
+                border-radius: 0 !important;
+                overflow: hidden;
+                object-fit: cover;
+                object-position: center;
+            }
+            /* A picture or clip inside a frame (one being fetched, a clip's
+               player) fills the cell the frame is. */
+            .album > * img,
+            .album > * video {
+                display: block;
+                margin: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+                aspect-ratio: auto !important;
+                object-fit: cover;
+                object-position: center;
+                border-radius: 0 !important;
+            }
+
             .shot--waiting {
                 width: 220px;
                 height: 140px;
@@ -718,6 +801,18 @@ export class AimMessageRow extends LitElement {
      * nobody told anything renders what tacky parsed.
      */
     @property({ type: Boolean }) plain = false;
+
+    /**
+     * For an incoming OMEMO message, what we make of the key it was sealed
+     * with (the chat view looks its `sender_fp` up in the sender's trust
+     * list): `verified` (the user trusted this key), `trusted` (blindly),
+     * `undecided`, `untrusted` or `compromised`; "" when not known, which
+     * draws the plain padlock as before.
+     */
+    @property({ type: String }) senderTrust = '';
+
+    /** Pinned by this account (state/pins.ts): a pin in the meta line. */
+    @property({ type: Boolean }) pinned = false;
 
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
@@ -894,8 +989,15 @@ export class AimMessageRow extends LitElement {
                     : nothing}
                 ${m.retracted
                     ? html`<div class="body retracted">${t('This message was deleted')}</div>`
-                    : this.#body(m)}
-                ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
+                    : isAlbum(m)
+                      ? nothing
+                      : this.#body(m)}
+                ${isAlbum(m)
+                    ? html`<div class="album" data-n=${Math.min(messageAttachments(m).length, 4)}>
+                          ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
+                      </div>`
+                    : messageAttachments(m).map((a, i) => this.#attachment(a, i))}
+                ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
                 ${this.#reactions()}
                 ${modules.threads && this.threadReplies > 0 && !m.retracted
                     ? html`<button class="thread" @click=${this.#openThread}>
@@ -904,10 +1006,11 @@ export class AimMessageRow extends LitElement {
                     : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
-                        ? html`<span title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`
+                        ? this.#omemoMark()
                         : plainFile(m)
                           ? html`<span class="plain" title=${t('Not encrypted')}>${icon('lockOpen', 12)}</span>`
                           : nothing}
+                    ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}
@@ -962,6 +1065,12 @@ export class AimMessageRow extends LitElement {
         const when = m.forward_date ? stamp(m.forward_date * 1_000_000) : '';
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
         const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        // Our own forward can go back to its original, as Dino's header does.
+        if (m.forward_chat && m.forward_timestamp) {
+            return html`<button class="forwarded linked" title=${t('Go to the original message')} @click=${this.#gotoForwarded}>
+                ${line}
+            </button>`;
+        }
         return html`<div class="forwarded">${line}</div>`;
     }
 
@@ -1086,6 +1195,13 @@ export class AimMessageRow extends LitElement {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
         this.#fire('goto-reply', { ts: this.message.timestamp });
+    }
+
+    #gotoForwarded(e: Event) {
+        const m = this.message;
+        if (this.selecting || !m?.forward_chat || !m.forward_timestamp) return;
+        e.stopPropagation();
+        this.#fire('goto-forwarded', { chat: m.forward_chat, ts: m.forward_timestamp });
     }
 
     #openThread(e: Event) {
@@ -1593,6 +1709,39 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * The OMEMO mark in the meta line, by the sender's key (the user,
+     * 2026-10-05: "differentiate blind-trusted and manually-verified OMEMO
+     * keys in the chat bubble"): the ticked shield in the positive colour
+     * for a key the user verified, the padlock for one trusted blindly (and
+     * for our own rows and keys not looked up), the question shield for an
+     * undecided one and the crossed one for a key not trusted or changed --
+     * the trust list's shields (trust-list.ts), each with its words.
+     */
+    #omemoMark() {
+        switch (this.senderTrust) {
+            case 'verified':
+                return html`<span class="omemo verified" title=${t('Encrypted with OMEMO, with a key you verified')}
+                    >${icon('shieldCheck', 12)}</span
+                >`;
+            case 'undecided':
+                return html`<span class="omemo undecided" title=${t('Encrypted with OMEMO, with a key you have not decided about')}
+                    >${icon('shieldQuestion', 12)}</span
+                >`;
+            case 'untrusted':
+            case 'compromised':
+                return html`<span class="omemo untrusted" title=${t('Encrypted with OMEMO, with a key you do not trust')}
+                    >${icon('shieldCross', 12)}</span
+                >`;
+            case 'trusted':
+                return html`<span class="omemo blind" title=${t('Encrypted with OMEMO, with a key trusted without verification')}
+                    >${icon('lock', 12)}</span
+                >`;
+            default:
+                return html`<span class="omemo" title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`;
+        }
+    }
+
+    /**
      * The delivery tick, by the same rule as the Qt client's `fmtStatus`.
      *
      * `server_status` answers one question -- does the server have this exact
@@ -1663,6 +1812,15 @@ export function tick(count: 1 | 2) {
  * still narrows it on a phone, the aspect-ratio keeping the shape. ''
  * when nothing is known.
  */
+/**
+ * Whether a row is an album: two attachments or more, every one a picture
+ * or a clip (not a note, not a sound, not a file), which a grid draws.
+ */
+export function isAlbum(m: Message): boolean {
+    const atts = messageAttachments(m);
+    return atts.length >= 2 && atts.every((a) => a.kind !== 'video_note' && (a.type === 'image' || isVideo(a)));
+}
+
 export function shotBox(width: number, height: number): string {
     if (!width || !height) return '';
     const [w, h] = fitWithin(width, height, WIRE_MAX);

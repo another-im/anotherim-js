@@ -166,4 +166,77 @@ describe('a deep link that would act for the user', () => {
         expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.');
         await backend.stop();
     });
+
+    it('opens a chat with the body a link suggests in the field, sending nothing', async () => {
+        const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message;body=Hello%20Romeo');
+        await wait(60);
+        expect(store.state.openChat).toBe('romeo@montague.net');
+        const { drafts } = await import('../src/state/drafts.js');
+        expect(drafts(store).get(ACCOUNT, 'romeo@montague.net').text).toBe('Hello Romeo');
+        expect(sent.filter((f) => f[0] === 'message')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('joins a room with the password the link carries, once asked', async () => {
+        const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=pw1');
+        await wait(500);
+        const dialog = store.ui.state.dialog!;
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await wait(30);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 'pw1' }]);
+        await backend.stop();
+    });
+
+    it('asks before adding a contact a link names, and adds it with the suggested name only on yes', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        await wait(500);
+        const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        expect(adds()).toEqual([]);
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.title).toBe('Add tybalt@capulet.lit as a contact?');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await wait(30);
+        expect(adds().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit', name: 'Tybalt' }]);
+        await backend.stop();
+    });
+
+    it('asks before inviting someone into a room, and sends the invitation only on yes', async () => {
+        const { backend, store, sent } = await boot('#xmpp:club@conf.example?invite;jid=juliet@capulet.lit');
+        await wait(500);
+        const invites = () => sent.filter((f) => f[0] === 'muc' && f[1] === 'invite');
+        expect(invites()).toEqual([]);
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.title).toBe('Invite juliet@capulet.lit?');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await wait(30);
+        expect(invites().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', to: 'juliet@capulet.lit' }]);
+        await backend.stop();
+    });
+
+    it('opens the sign-up on the server a register link names', async () => {
+        const { backend, shell } = await boot('#xmpp:example.net?register', { accounts: [] });
+        await wait(30);
+        await shell.updateComplete;
+        const sheet = shell.shadowRoot!.querySelector('aim-add-account') as (HTMLElement & { stage: string; server: string }) | null;
+        expect(sheet).not.toBeNull();
+        expect(sheet!.stage).toBe('register');
+        expect(sheet!.server).toBe('example.net');
+        await backend.stop();
+    });
+
+    it('asks before taking OMEMO keys from a link, and opens the verification with them on yes', async () => {
+        const { backend, store } = await boot('#xmpp:romeo@montague.net?omemo-sid-1837462=05a1b2');
+        await wait(60);
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.title).toBe('Verify the keys of romeo@montague.net?');
+        const opened = vi.spyOn(store.ui, 'open');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await wait(30);
+        expect(opened).toHaveBeenCalledWith('verify-keys', {
+            acc: ACCOUNT,
+            jid: 'romeo@montague.net',
+            code: 'xmpp:romeo@montague.net?omemo-sid-1837462=05a1b2',
+        });
+        await backend.stop();
+    });
 });

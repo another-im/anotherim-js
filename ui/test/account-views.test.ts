@@ -41,7 +41,7 @@ describe('the account menu', () => {
         accountsState(store);
         await wait(50);
         const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
-        expect(labels).toEqual(['Account details…', 'Connection info', 'XML console', 'Remove…']);
+        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…']);
 
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));

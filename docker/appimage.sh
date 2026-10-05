@@ -302,6 +302,15 @@ cat > "$appdir/apprun-hooks/webkit.sh" <<'HOOK'
 # The application takes no relative paths on its command line.
 cd "$APPDIR"
 export WEBKIT_INJECTED_BUNDLE_PATH="$APPDIR/usr/lib/webkit2gtk-4.1/injected-bundle"
+# linuxdeploy's gtk hook, sourced before this one, forces GDK_BACKEND=x11
+# ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL
+# this script now leaves to the host), so on a Wayland session the app runs
+# through Xwayland, and WebKit's helpers say "Failed to open Wayland
+# display, fallback to X11" on the way. ANOTHERIM_GDK_BACKEND=wayland (or
+# any GDK_BACKEND value) tries the native backend instead.
+if [ -n "${ANOTHERIM_GDK_BACKEND:-}" ]; then
+    export GDK_BACKEND="$ANOTHERIM_GDK_BACKEND"
+fi
 HOOK
 chmod 755 "$appdir/apprun-hooks/webkit.sh"
 grep -q 'apprun-hooks/"webkit.sh"' "$appdir/AppRun" || \

@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "app_quit",
     "unread_badge",
     "link_open",
+    "deep_link_take",
 ];
 
 fn main() {
@@ -287,15 +288,15 @@ fn tacky_root() -> Option<PathBuf> {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").ok()?);
     let candidates = [
         std::env::var("TACKY_ROOT").ok().map(PathBuf::from),
-        // src-tauri/ -> anotherim-web/ -> the directory holding the siblings:
+        // src-tauri/ -> anotherim-js/ -> the directory holding the siblings:
         // libtacky cloned beside this repository, or the superproject's
         // libtacky.
         Some(manifest.join("..").join("..").join("libtacky")),
         Some(manifest.join("..").join("..").join("another-tacky")),
-        // src-tauri/ -> anotherim-web/build/backend/root, where `make backend`
+        // src-tauri/ -> anotherim-js/build/backend/root, where `make backend`
         // puts the nested backend's archive beside a link to its embed/.
         Some(manifest.join("..").join("build").join("backend").join("root")),
-        // src-tauri/ -> anotherim-web/libtacky, the nested submodule, when its
+        // src-tauri/ -> anotherim-js/libtacky, the nested submodule, when its
         // own `make` built dist/ in place.
         Some(manifest.join("..").join("libtacky")),
     ];

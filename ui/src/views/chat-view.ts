@@ -9,7 +9,11 @@ import { chatSearch } from '../state/chat-search.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { omemoDevices } from '../state/omemo.js';
+import { pins } from '../state/pins.js';
+import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
+import { canEnable } from './encryption-info.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
@@ -825,6 +829,7 @@ export class AimChatView extends LitElement {
             omemoRooms(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
+            pins(store).subscribe(bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling') bump();
@@ -879,6 +884,9 @@ export class AimChatView extends LitElement {
     #unsubscribeAll() {
         for (const off of this.#unsubscribe) off();
         this.#unsubscribe = [];
+        this.#keysOff?.();
+        this.#keysOff = undefined;
+        this.#keysWatched = '';
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -1078,6 +1086,9 @@ export class AimChatView extends LitElement {
         return html`
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
+            ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
+                ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
+                : nothing}
             <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
             <div
                 class="feed"
@@ -1094,6 +1105,7 @@ export class AimChatView extends LitElement {
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
                     @open-thread=${(e: CustomEvent<{ ts: number }>) => {
                         const m = this.#find(e.detail.ts);
                         if (this.store && m) void threads(this.store).open(m);
@@ -1254,11 +1266,36 @@ export class AimChatView extends LitElement {
                   )
                 : nothing}
             ${lone ? button(t('View XML'), 'code', act((m) => viewXml(store, this.acc, chat.jid, m))) : nothing}
+            ${this.#forwardable(sel.rows).length
+                ? button(t('Forward…'), 'send', () => {
+                      const rows = this.#forwardable(sel.rows);
+                      sel.clear();
+                      store.ui.open('forward', {
+                          acc: this.acc,
+                          chat: chat.jid,
+                          timestamp: rows[0]!.timestamp,
+                          timestamps: rows.map((m) => m.timestamp),
+                      });
+                  })
+                : nothing}
             ${button(t('Copy'), 'contentCopy', () => {
                 const text = sel.text();
                 sel.clear();
                 void store.ui.copy(text);
             })}`;
+    }
+
+    /** Back to a forward's original: its chat opened (when another) and the row landed on. */
+    async #gotoForwarded(chat: string, ts: number) {
+        const store = this.store;
+        if (!store) return;
+        if (chat !== this.chat?.jid) await store.openChat(chat);
+        store.history.gotoTimestamp(ts, 'local');
+    }
+
+    /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
+    #forwardable(rows: readonly Message[]): Message[] {
+        return rows.filter((m) => !m.retracted && m.content?.type !== 'call').sort((a, b) => a.timestamp - b.timestamp);
     }
 
     // -- the feed --------------------------------------------------------
@@ -1339,6 +1376,8 @@ export class AimChatView extends LitElement {
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}
                     ?plain=${plain}
+                    .senderTrust=${this.#senderTrust(chat, m)}
+                    ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : []}
                 ></aim-message-row>`,
             );
@@ -1787,6 +1826,30 @@ export class AimChatView extends LitElement {
         </div>`;
     }
 
+    /**
+     * What we make of the key an incoming OMEMO message was sealed with: its
+     * row in the contact's trust list, found by `sender_fp`. A 1:1 only (a
+     * room's rows name an occupant, not the member's JID); "" where it is
+     * not known. The chat's list is followed, so a trust change redraws.
+     */
+    #senderTrust(chat: ChatEntry, m: Message): string {
+        const store = this.store;
+        if (!store || chat.groupchat || m.is_outgoing || m.encryption !== 'omemo' || !m.sender_fp) return '';
+        const keys = omemoDevices(store, this.acc, chat.jid);
+        const watch = `${this.acc}\n${chat.jid}`;
+        if (this.#keysWatched !== watch) {
+            this.#keysOff?.();
+            this.#keysWatched = watch;
+            this.#keysOff = keys.subscribe(() => this.rev++);
+        }
+        const row = keys.byFingerprint(m.sender_fp);
+        if (!row) return '';
+        return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+    }
+
+    #keysWatched = '';
+    #keysOff: (() => void) | undefined;
+
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
@@ -1812,22 +1875,88 @@ export class AimChatView extends LitElement {
         return s.known ? { on: s.enabled } : null;
     }
 
-    /** The keys live behind the control that says whether they are used. */
+    /**
+     * The padlock's menu, on a right-click or a long press (the user,
+     * 2026-10-05: "right click/longtap gives popup menu - where we can choose
+     * between OMEMO and Disable encryption modes. Disable encryption with
+     * confirmation dialog"): the two modes, the one in force checked, OMEMO
+     * greyed where it cannot be had (a contact with no OMEMO device, a room
+     * that is not members-only and non-anonymous), and the Encryption
+     * information window under them. Turning encryption off asks first;
+     * turning it on does not.
+     */
     #lockMenu(at: { x: number; y: number }) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
+        let on = false;
+        let canOn = false;
+        let set: (on: boolean) => void;
+        if (chat.groupchat) {
+            const r = omemoRooms(store).get(this.acc, chat.jid);
+            if (!r.known) return;
+            on = r.enabled;
+            canOn = r.eligible;
+            set = (v) => omemoRooms(store).setEnabled(this.acc, roomOf(chat.jid), v);
+        } else {
+            const s = omemoChats(store).get(this.acc, chat.jid);
+            if (!s.known) return;
+            on = s.enabled;
+            canOn = on || canEnable(s);
+            set = (v) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
+        }
         store.ui.menu({
             x: at.x,
             y: at.y,
             items: [
                 {
+                    label: t('OMEMO'),
+                    icon: 'lock',
+                    checked: on,
+                    disabled: !canOn,
+                    run: () => {
+                        if (!on) set(true);
+                    },
+                },
+                {
+                    label: t('No encryption'),
+                    icon: 'lockOpen',
+                    checked: !on,
+                    run: () => {
+                        if (on) void this.#disableEncryption(chat, () => set(false));
+                    },
+                },
+                {
                     label: t('Encryption information…'),
                     icon: 'fingerprint',
+                    separator: true,
                     run: () => this.#openEncryption(),
                 },
             ],
         });
+    }
+
+    /** Off only once the user has said so, in the app's own confirm. */
+    async #disableEncryption(chat: ChatEntry, off: () => void) {
+        const store = this.store;
+        if (!store) return;
+        const name = chat.name || shortJid(chat.jid);
+        const ok = await store.ui.confirm({
+            title: t('Disable encryption?'),
+            text: chat.groupchat
+                ? t(
+                      "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      { name },
+                  )
+                : t(
+                      "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      { name },
+                  ),
+            confirm: t('Disable encryption'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) off();
     }
 
     /** The caret goes to the field when a reply or an edit begins. */

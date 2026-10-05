@@ -30,6 +30,12 @@ export interface MenuItem {
     disabled?: boolean;
     /** A line above this item. */
     separator?: boolean;
+    /**
+     * One of a set of choices, as the padlock's encryption modes: true marks
+     * the one in force (a check at the end), false one that is not; absent
+     * for a plain command.
+     */
+    checked?: boolean;
     run: () => void;
 }
 

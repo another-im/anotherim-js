@@ -181,6 +181,23 @@ describe('the forward picker', () => {
         el.remove();
     });
 
+    it('forwards every message of a selection, oldest first, to each chat ticked', async () => {
+        const { store, el, row, action, closed } = await mounted('forward', { timestamps: [1234, 5678] });
+        const forward = vi.spyOn(store.api, 'messageForward');
+        row(MIRA).click();
+        row(ACC).click();
+        await el.updateComplete;
+        action().click();
+        expect(forward.mock.calls).toEqual([
+            [ACC, PAVEL, 1234, ACC],
+            [ACC, PAVEL, 5678, ACC],
+            [ACC, PAVEL, 1234, MIRA],
+            [ACC, PAVEL, 5678, MIRA],
+        ]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
     it('forwards to a contact who has no chat yet, from the Contacts strip', async () => {
         const { store, el, row, action, closed } = await mounted('forward');
         const forward = vi.spyOn(store.api, 'messageForward');

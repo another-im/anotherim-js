@@ -15,6 +15,7 @@ import type {
     OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
+    PinnedMessage,
     ServerInfo,
     StorageExportArgs,
     VcardCard,
@@ -334,6 +335,20 @@ export class TackyApi {
         return this.wire.chats.drafts({ acc });
     }
 
+    /** Pin a message for this account, synced to our other devices; answers the chat's pins. */
+    chatPinMessage(acc: string, jid: string, timestamp: number): Promise<PinnedMessage[]> {
+        return this.wire.chats.pin_message<PinnedMessage[]>({ acc, jid, timestamp });
+    }
+
+    chatUnpinMessage(acc: string, jid: string, timestamp: number): Promise<PinnedMessage[]> {
+        return this.wire.chats.unpin_message<PinnedMessage[]>({ acc, jid, timestamp });
+    }
+
+    /** A chat's pinned messages, in pinning order; `timestamp` 0 for one not stored here. */
+    chatPinnedMessages(acc: string, jid: string): Promise<PinnedMessage[]> {
+        return this.wire.chats.pinned_messages<PinnedMessage[]>({ acc, jid });
+    }
+
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
     async blockingSupported(acc: string): Promise<boolean> {
         const v = await this.wire.blocking.supported<unknown>({ acc });
@@ -610,6 +625,30 @@ export class TackyApi {
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
+        });
+    }
+
+    /**
+     * Several files as one message, an album (anotherim-desktop's): each a
+     * path the backend uploads or a url the page already uploaded, the
+     * caption with them. Into an encrypted chat the backend sends them one
+     * by one and the caption after; either way every row comes back as
+     * `message <New>`.
+     */
+    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = ''): void {
+        this.wire.tell.message.send_album({
+            acc,
+            chat: jid,
+            caption,
+            files: files.map((f) => ({
+                ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
+                name: f.name ?? '',
+                size: f.size ?? '',
+                mime: f.mime ?? '',
+                ...(f.thumb ? { thumb: f.thumb, 'thumb-width': f.thumbWidth ?? 0, 'thumb-height': f.thumbHeight ?? 0 } : {}),
+                ...(f.duration ? { duration: Math.round(f.duration) } : {}),
+                ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
+            })),
         });
     }
 
@@ -899,6 +938,11 @@ export class TackyApi {
     /** Take one of our other devices off our device lists and delete its keys (`omemo wipe_own_device`). */
     omemoWipeOwnDevice(acc: string, device: number): Promise<OmemoWipe> {
         return this.wire.omemo.wipe_own_device<OmemoWipe>({ acc, device });
+    }
+
+    /** "Clear inactive devices": the keys of a JID's devices no list names any more; answers how many. */
+    omemoForgetInactive(acc: string, jid: string): Promise<number> {
+        return this.wire.omemo.forget_inactive<number>({ acc, jid });
     }
 
     /** This device's published name (OMEMO 2's label); the outcome is the next `<TrustList>`. */
@@ -1218,4 +1262,21 @@ export class TackyApi {
     connSetOnline(online: boolean, acc?: string): void {
         this.wire.conn.set_online(acc ? { acc, online: online ? 1 : 0 } : { online: online ? 1 : 0 });
     }
+}
+
+/** One file of an album (`messageSendAlbum`): a path the backend uploads, or the url the page uploaded it to. */
+export interface AlbumShare {
+    path?: string;
+    url?: string;
+    name?: string;
+    size?: number;
+    mime?: string;
+    /** A `data:` URI of the thumbnail. */
+    thumb?: string;
+    thumbWidth?: number;
+    thumbHeight?: number;
+    /** A clip's length in milliseconds. */
+    duration?: number;
+    width?: number;
+    height?: number;
 }

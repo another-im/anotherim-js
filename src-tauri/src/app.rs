@@ -203,6 +203,34 @@ fn allow_own_capture(window: &tauri::WebviewWindow) {
     }
 }
 
+/// No pinch-zoom of the page on a touchpad (the user: "we need to disable
+/// multitouch zoom at least in the desktop"): WebKitGTK scales the page on
+/// GTK's touchpad pinch itself, before the page could cancel anything
+/// (ui/src/views/no-zoom.ts stops the other engines). The view's own GDK
+/// window stops asking for touchpad gestures, so the pinch, and the swipe
+/// with it, never reach it; a touchscreen's pinch is touch events, which
+/// the page's `touch-action` already keeps from zooming, and the media
+/// viewer's own pinch is pointer events, untouched.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn no_pinch_zoom(window: &tauri::WebviewWindow) {
+    let done = window.with_webview(|wv| {
+        use gtk::prelude::*;
+        fn drop_gestures(widget: &impl IsA<gtk::Widget>) {
+            if let Some(gdk_window) = widget.window() {
+                gdk_window.set_events(gdk_window.events() - gtk::gdk::EventMask::TOUCHPAD_GESTURE_MASK);
+            }
+        }
+        let view = wv.inner();
+        if view.is_realized() {
+            drop_gestures(&view);
+        }
+        view.connect_realize(|v| drop_gestures(v));
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a touchpad pinch may still zoom the page, the webview was not reached: {err}");
+    }
+}
+
 /// What taco is constructed with.
 ///
 /// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
@@ -249,9 +277,20 @@ const CLIENT_FORM: &str = "phone";
 #[cfg(not(target_os = "android"))]
 const CLIENT_FORM: &str = "pc";
 
+/// The `xmpp:` URI the system opened the app with, once (`deep_link.rs`):
+/// the page asks at start and again on `DEEP_LINK_EVENT`.
+#[tauri::command]
+fn deep_link_take() -> Option<String> {
+    crate::deep_link::take()
+}
+
 fn backend_args() -> Vec<String> {
     let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
-    let own: Vec<String> = std::env::args().skip(1).filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG).collect();
+    // An `xmpp:` URI is the page's (`deep_link.rs`), never the backend's.
+    let own: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::is_xmpp_uri(a))
+        .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
         if named(flag) {
@@ -374,7 +413,13 @@ pub fn run() {
         //     anotherim --config-dir ~/.config/another-im-js \
         //               --data-dir ~/.local/share/another-im-js \
         //               --cache-dir ~/.cache/another-im-js
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // `anotherim xmpp:...` from a link clicked elsewhere: kept for
+            // the page, which is told one is waiting (`deep_link.rs`).
+            if let Some(uri) = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)) {
+                crate::deep_link::put(uri);
+                let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
+            }
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -385,15 +430,20 @@ pub fn run() {
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
+            // Started for a link (`anotherim xmpp:...`): the page takes it once up.
+            if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
+                crate::deep_link::put(uri);
+            }
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
             if let Some(w) = app.get_webview_window("main") {
                 allow_own_capture(&w);
+                no_pinch_zoom(&w);
             }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));

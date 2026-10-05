@@ -15,12 +15,30 @@ import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUr
  * so a reload does not do it twice.
  */
 
-/** What the fragment asks for. */
+/**
+ * What the link asks for, by XEP-0147 query type:
+ *
+ * - `login`: this app's device sign-in code;
+ * - `invite`: a XEP-0379 invitation (`?roster;preauth=`), accepted as one;
+ * - `join`: `?join`, a room, with its `password` when the link has one;
+ * - `chat`: no query or `?message`, a chat to open, its `body` put in the
+ *   field when the field is empty;
+ * - `contact`: `?roster` or `?subscribe` without a token, a contact to add,
+ *   with the `name` the link suggests;
+ * - `room-invite`: `?invite;jid=`, someone to invite into the room;
+ * - `register`: `?register`, an account to create on the link's server;
+ * - `verify`: OMEMO keys as Conversations and Dino put them in a code
+ *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's.
+ */
 export type DeepLink =
     | { kind: 'login'; uri: string; login: DeviceLoginUri }
     | { kind: 'invite'; uri: string }
-    | { kind: 'join'; uri: string; jid: string }
-    | { kind: 'chat'; uri: string; jid: string }
+    | { kind: 'join'; uri: string; jid: string; password?: string }
+    | { kind: 'chat'; uri: string; jid: string; body?: string }
+    | { kind: 'contact'; uri: string; jid: string; name?: string }
+    | { kind: 'room-invite'; uri: string; jid: string; to: string }
+    | { kind: 'register'; uri: string; host: string; user?: string }
+    | { kind: 'verify'; uri: string; jid: string; keys: number }
     | { kind: 'unknown'; uri: string };
 
 /** The `xmpp:` URI a location's hash carries, decoded, or null when it carries none. */
@@ -45,12 +63,29 @@ export function classify(uri: string): DeepLink {
     if (invitationFromUri(uri)) return { kind: 'invite', uri };
     const parsed = parseXmppUri(uri);
     if (!parsed) return { kind: 'unknown', uri };
+    const p = parsed.params;
+    const bare = parsed.jid.split('/')[0]!;
+    const keys = Object.keys(p).filter((k) => /^omemo-sid-\d+$/i.test(k) && /^[0-9a-f\s]+$/i.test(p[k]!)).length;
+    if (keys && parsed.jid.includes('@')) return { kind: 'verify', uri, jid: bare, keys };
     switch (parsed.action) {
         case 'join':
-            return { kind: 'join', uri, jid: parsed.jid };
+            return { kind: 'join', uri, jid: bare, ...(p.password ? { password: p.password } : {}) };
         case '':
         case 'message':
-            return { kind: 'chat', uri, jid: parsed.jid };
+            return { kind: 'chat', uri, jid: bare, ...(p.body ? { body: p.body } : {}) };
+        case 'roster':
+        case 'subscribe':
+            if (!parsed.jid.includes('@')) return { kind: 'unknown', uri };
+            return { kind: 'contact', uri, jid: bare, ...(p.name ? { name: p.name } : {}) };
+        case 'invite': {
+            const to = (p.jid ?? '').trim();
+            if (!/^[^@/\s]+@[^@/\s]+$/.test(to)) return { kind: 'unknown', uri };
+            return { kind: 'room-invite', uri, jid: bare, to: to.toLowerCase() };
+        }
+        case 'register': {
+            const at = bare.indexOf('@');
+            return at < 0 ? { kind: 'register', uri, host: bare } : { kind: 'register', uri, host: bare.slice(at + 1), user: bare.slice(0, at) };
+        }
         default:
             return { kind: 'unknown', uri };
     }

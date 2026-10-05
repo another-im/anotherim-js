@@ -18,7 +18,7 @@
 # installer). A fourth, `flatpak` (docker/flatpak.Dockerfile, on its own:
 # flatpak and flatpak-builder, the GNOME sdk installed at run time under
 # build/.flatpak by docker/flatpak.sh), builds the Flatpak. The first
-# argument names the profile when it is one of the four. Each image is built as anotherim-web-build:<profile> and labelled
+# argument names the profile when it is one of the four. Each image is built as anotherim-js-build:<profile> and labelled
 # with its Dockerfile's checksum (a derived one with both), so it is
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
@@ -82,12 +82,12 @@ fi
     exit 1
 }
 
-# ensure_image <profile> <checksum> [build args...]: build anotherim-web-build:<profile>
+# ensure_image <profile> <checksum> [build args...]: build anotherim-js-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
 # DOCKERFILE=<path> builds from another file (the windows base: the backend's).
 ensure_image() {
     local p=$1 sum=$2; shift 2
-    local img=anotherim-web-build:$p have file=${DOCKERFILE:-$here/$p.Dockerfile}
+    local img=anotherim-js-build:$p have file=${DOCKERFILE:-$here/$p.Dockerfile}
     have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
@@ -101,20 +101,20 @@ if [ "$profile" = windows ]; then
     base_sum=$(sha256sum "$base_file" | cut -d' ' -f1)
     DOCKERFILE=$base_file ensure_image windows-base "$base_sum"
     windows_sum=$(cat "$base_file" "$here/windows.Dockerfile" | sha256sum | cut -d' ' -f1)
-    ensure_image windows "$windows_sum" --build-arg BASE=anotherim-web-build:windows-base
-    image=anotherim-web-build:windows
+    ensure_image windows "$windows_sum" --build-arg BASE=anotherim-js-build:windows-base
+    image=anotherim-js-build:windows
 elif [ "$profile" = flatpak ]; then
     ensure_image flatpak "$(sha256sum "$here/flatpak.Dockerfile" | cut -d' ' -f1)"
-    image=anotherim-web-build:flatpak
+    image=anotherim-js-build:flatpak
 else
     web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
     ensure_image web "$web_sum"
-    image=anotherim-web-build:web
+    image=anotherim-js-build:web
 fi
 if [ "$profile" = android ]; then
     android_sum=$(cat "$here/web.Dockerfile" "$here/android.Dockerfile" | sha256sum | cut -d' ' -f1)
-    ensure_image android "$android_sum" --build-arg BASE=anotherim-web-build:web
-    image=anotherim-web-build:android
+    ensure_image android "$android_sum" --build-arg BASE=anotherim-js-build:web
+    image=anotherim-js-build:android
 fi
 
 : "${SOURCE_DATE_EPOCH:=$(git -C "$checkout" log -1 --format=%ct 2>/dev/null || echo 0)}"

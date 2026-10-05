@@ -2,7 +2,7 @@ import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js'
 import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
-import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, nowUs, share } from './fixtures.js';
+import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockPeerHasOmemo } from './omemo.js';
@@ -662,6 +662,30 @@ export class MockTransport implements Transport {
                     this.#confirmLater(jid, row);
                 }
                 return null;
+            case 'message.send_album': {
+                // One row with every file, the caption as its words, as
+                // taco's send_album stores an album once its files are up
+                // (a path is taken to be up at once: the mock has no server).
+                const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
+                if (files.length < 2) throw new Error('send_album: an album is two files or more');
+                const attachments = files.map((f) => {
+                    const name = String(f.name ?? f.path ?? 'file');
+                    const mime = String(f.mime ?? '');
+                    return attachment({
+                        url: String(f.url ?? '') || `${origin()}/mock-upload/${encodeURIComponent(name)}`,
+                        path: String(f.path ?? ''),
+                        name,
+                        size: Number(f.size ?? 0),
+                        mime,
+                        type: mime.startsWith('image/') ? 'image' : 'file',
+                        thumb: String(f.thumb ?? ''),
+                        thumb_width: Number(f['thumb-width'] ?? 0),
+                        thumb_height: Number(f['thumb-height'] ?? 0),
+                    });
+                });
+                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments });
+                return null;
+            }
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
              * a file to, so nothing here ever goes direct: `p2p_target` names

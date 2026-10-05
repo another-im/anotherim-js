@@ -63,6 +63,14 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- xmpp: links (RFC 5122) clicked in a browser or another app: a
+                 chat, a room, an invitation; the page decides (takeIntent). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="xmpp" />
+            </intent-filter>
         </activity>
 
         <!-- The incoming call over a locked or dark screen: the ringing

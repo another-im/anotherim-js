@@ -112,6 +112,22 @@ describe('<aim-message-row> for the chat page', () => {
         expect(asked).toEqual([12]);
     });
 
+    it('marks an OMEMO message by its key: verified, trusted blindly, undecided, untrusted', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ encryption: 'omemo', sender_fp: '05ab' });
+        const mark = async (trust: string) => {
+            el.senderTrust = trust;
+            await el.updateComplete;
+            const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
+            return [m.className.replace('omemo', '').trim(), m.title];
+        };
+        expect(await mark('verified')).toEqual(['verified', 'Encrypted with OMEMO, with a key you verified']);
+        expect(await mark('trusted')).toEqual(['blind', 'Encrypted with OMEMO, with a key trusted without verification']);
+        expect(await mark('undecided')).toEqual(['undecided', 'Encrypted with OMEMO, with a key you have not decided about']);
+        expect(await mark('compromised')).toEqual(['untrusted', 'Encrypted with OMEMO, with a key you do not trust']);
+        expect(await mark('')).toEqual(['', 'Encrypted with OMEMO']);
+    });
+
     it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
         expect(failReasonText('encrypt')).toBe('Could not encrypt');
         expect(failReasonText('policy-violation')).toBe('The server refused it');
@@ -310,11 +326,38 @@ describe('<aim-chat-view> with the store', () => {
     const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && !m.retracted)!;
     const theirs = HISTORY[PAVEL]![0]!;
 
+    it('pins a message from its menu: the pin in its meta line and the bar over the feed, which goes to it and unpins it', async () => {
+        const { store, view, rowOf, done } = await page();
+        rightClick(rowOf(theirs.timestamp));
+        store.ui.state.menu!.items.find((i) => i.label === 'Pin')!.run();
+        store.ui.closeMenu();
+        await settle();
+        await view.updateComplete;
+        const row = rowOf(theirs.timestamp);
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.meta .pinned')).not.toBeNull();
+        const bar = view.shadowRoot!.querySelector('aim-pinned-bar')!;
+        await bar.updateComplete;
+        expect(bar.shadowRoot!.querySelector('.label')!.textContent).toBe('Pinned message');
+        const goto = vi.spyOn(store.history, 'gotoTimestamp');
+        bar.shadowRoot!.querySelector<HTMLButtonElement>('.go')!.click();
+        expect(goto).toHaveBeenCalledWith(theirs.timestamp);
+        // The menu now offers Unpin.
+        rightClick(rowOf(theirs.timestamp));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Unpin');
+        store.ui.closeMenu();
+        bar.shadowRoot!.querySelector<HTMLButtonElement>('.unpin')!.click();
+        await settle();
+        await bar.updateComplete;
+        expect(bar.shadowRoot!.querySelector('.bar')).toBeNull();
+        await done();
+    });
+
     it('opens the message menu with the reaction bar, and a pick reacts', async () => {
         const { store, frames, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Reply in thread', 'View XML']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Reply in thread', 'Pin', 'View XML']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
@@ -420,7 +463,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws the padlock once the chat\'s state is known; a tap and its menu open Encryption information, switching nothing', async () => {
+    it('draws the padlock once the chat\'s state is known; a tap opens Encryption information, and its menu has the modes and the window', async () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
@@ -435,8 +478,16 @@ describe('<aim-chat-view> with the store', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         store.ui.closeAll();
         lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
-        const item = store.ui.state.menu!.items[0]!;
-        expect(item.label).toBe('Encryption information…');
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => [i.label, i.checked])).toEqual([
+            ['OMEMO', true],
+            ['No encryption', false],
+            ['Encryption information…', undefined],
+        ]);
+        // OMEMO, already on: nothing is sent.
+        items[0]!.run();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        const item = items[2]!;
         item.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         await done();

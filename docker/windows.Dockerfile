@@ -1,11 +1,11 @@
 # This client's Windows image: the Tauri shell cross-built for Windows x64
 # (Rust's x86_64-pc-windows-gnu, the ABI of the backend's MinGW archive) and
 # bundled as an NSIS installer, `make docker-windows`. Driven by
-# docker/run.sh windows, which builds it as anotherim-web-build:windows.
+# docker/run.sh windows, which builds it as anotherim-js-build:windows.
 #
 # FROM the backend's own Windows image, libtacky's docker/windows.Dockerfile
 # (libtacky/docker/, or the sibling ../libtacky's), which docker/run.sh builds
-# first as anotherim-web-build:windows-base: Rocky 9 from the vault snapshot,
+# first as anotherim-js-build:windows-base: Rocky 9 from the vault snapshot,
 # Fedora's mingw64 toolchain, a native Tcl 9, xwin, and one pinned Rust with
 # the windows-gnu std. The shell must be linked by the same Rust that built
 # the archive's tacky-core (two stds in one link fail on a duplicate
@@ -33,7 +33,7 @@
 #                    installer and start its exe for a few seconds, headless.
 #                    From EPEL, the one floating repo; none of them reaches
 #                    the installer
-ARG BASE=anotherim-web-build:windows-base
+ARG BASE=anotherim-js-build:windows-base
 FROM ${BASE}
 
 ARG NODE_VERSION=22.23.3

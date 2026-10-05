@@ -43,6 +43,7 @@
         "allow-tray-labels",
         "allow-app-quit",
         "allow-unread-badge",
-        "allow-link-open"
+        "allow-link-open",
+        "allow-deep-link-take"
     ]
 }

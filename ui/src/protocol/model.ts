@@ -47,6 +47,12 @@ export interface Message {
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
     encryption?: string;
+    /**
+     * The fingerprint of the OMEMO key an incoming message was sealed with,
+     * lowercase hex; "" for our own rows and anything not OMEMO. What the
+     * bubble's shield looks up in the sender's trust list.
+     */
+    sender_fp?: string;
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;
@@ -90,6 +96,12 @@ export interface Message {
      * better name for the JID may prefer its own.
      */
     forward_from?: string;
+    /**
+     * On a forward of ours, where its original is kept on this device: the
+     * chat and the stamp, for the header to go back to. Absent on one received.
+     */
+    forward_chat?: string;
+    forward_timestamp?: number;
 }
 
 /**
@@ -773,6 +785,8 @@ export interface OmemoTrust {
     label?: string;
     /** When its latest message decrypted here, unix seconds (to within an hour); 0 for never. */
     last_active?: number;
+    /** Trusted by the user themselves, this very key, rather than by blind trust. */
+    verified?: boolean;
 }
 
 /** `audio_device` */

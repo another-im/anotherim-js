@@ -105,6 +105,17 @@ export class AimOverlays extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The choice in force, among a menu's set of choices. */
+            .menu .label {
+                flex: 1 1 auto;
+            }
+
+            .menu .checked {
+                display: inline-flex;
+                margin-left: 12px;
+                color: var(--accent);
+            }
+
             .quick {
                 display: flex;
                 justify-content: space-between;
@@ -362,7 +373,8 @@ export class AimOverlays extends LitElement {
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
                             class="item ${i.danger ? 'danger' : ''}"
-                            role="menuitem"
+                            role=${i.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                            aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             ?disabled=${i.disabled}
                             @click=${() => {
                                 close();
@@ -370,7 +382,8 @@ export class AimOverlays extends LitElement {
                             }}
                         >
                             <span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>
-                            <span>${i.label}</span>
+                            <span class="label">${i.label}</span>
+                            ${i.checked ? html`<span class="checked">${icon('check', 18)}</span>` : nothing}
                         </button>`,
                 )}
             </div>

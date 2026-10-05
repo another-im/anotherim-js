@@ -118,8 +118,21 @@ mod platform {
     const DEST: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
 
+    /// One connection for the process's life, shared by every notice and
+    /// the click listener. GNOME Shell destroys a notice's source -- the
+    /// notice with it -- the moment the bus name that sent it goes away,
+    /// whenever it can tie the sender to an app, which it does for us by our
+    /// window's pid (notificationDaemon.js, `_onNameVanished`): a connection
+    /// opened per notice and dropped after the call took every notice down
+    /// as soon as it was shown, so none was ever seen. A clone shares the
+    /// one connection.
     fn session() -> Result<Connection, String> {
-        Connection::session().map_err(|e| format!("no session bus: {e}"))
+        static BUS: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
+        if let Some(c) = BUS.get() {
+            return Ok(c.clone());
+        }
+        let c = Connection::session().map_err(|e| format!("no session bus: {e}"))?;
+        Ok(BUS.get_or_init(|| c).clone())
     }
 
     pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool) -> Result<Option<u32>, String> {

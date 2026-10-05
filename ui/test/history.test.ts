@@ -127,6 +127,26 @@ describe('ChatHistory live events', () => {
         expect(ts(history)).toEqual([100, 200, 300, 400, 500]);
     });
 
+    it('holds the peer\'s ticks through a catch-up and draws them in one go when it is done; a server status is shown at once', async () => {
+        const { transport, history } = await opened(false, [row(100, { is_outgoing: true }), row(200, { is_outgoing: true }), row(300)]);
+        const redraws = vi.fn();
+        history.subscribe(redraws);
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        redraws.mockClear();
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, remote_status: 'delivered' });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, remote_status: 'read' });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, remote_status: 'read' });
+        expect(redraws).not.toHaveBeenCalled();
+        expect(history.state.messages[0]!.remote_status).toBeUndefined();
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, server_status: '' });
+        expect(history.state.messages[1]!.server_status).toBe('');
+        redraws.mockClear();
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '' });
+        expect(history.state.messages.map((m) => m.remote_status)).toEqual(['read', 'read', undefined]);
+        // One redraw for the ticks, one for the bracket closing.
+        expect(redraws).toHaveBeenCalledTimes(2);
+    });
+
     it('a row that landed live mid-sync is shown at once, and the reconcile pages from beneath it', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });

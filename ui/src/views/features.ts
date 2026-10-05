@@ -15,6 +15,7 @@
  */
 import './common-actions.js';
 import './account-settings.js';
+import './my-omemo-keys.js';
 import './preferences.js';
 import './chat-actions.js';
 import './contacts.js';

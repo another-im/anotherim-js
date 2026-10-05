@@ -60,6 +60,34 @@ export type AdhocStageMedia = {
     type?: string;
 };
 
+/** One file of an album (`message send_album`): what `message send_file` takes, without the dashes. Other fields may arrive, as strings. */
+export type AlbumFile = {
+    /** A note's length in milliseconds. */
+    duration?: number;
+    /** The original's height in pixels (XEP-0446). */
+    height?: number;
+    /** `voice` or `video_note` for a recorded note. */
+    kind?: string;
+    /** The MIME type. */
+    mime?: string;
+    /** The file name shown. */
+    name?: string;
+    /** The file on the host running Tacky; uploaded by Tacky. */
+    path?: string;
+    /** The size in bytes; empty when unknown. */
+    size?: number | string;
+    /** A `data:` URI of the XEP-0264 thumbnail the host made from the file. */
+    thumb?: string;
+    /** The thumbnail's height in pixels. */
+    'thumb-height'?: number;
+    /** The thumbnail's width in pixels. */
+    'thumb-width'?: number;
+    /** An already uploaded file's URL, in place of path. */
+    url?: string;
+    /** The original's width in pixels (XEP-0446). */
+    width?: number;
+};
+
 /** One file a message carries. Other fields may arrive, as strings. */
 export type Attachment = {
     /** The file's date as its share states it (XEP-0446 or XEP-0234 <date/>), unix seconds; 0 when unknown. An outgoing file's is its modification time. */
@@ -546,9 +574,13 @@ export type Message = {
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
+    /** On a forward of ours, the chat the original is kept in on this device, for a view to go back to it; absent on a forward received. */
+    forward_chat?: Jid;
     forward_date?: number;
     /** The original author's bare JID on its own. */
     forward_from?: Jid;
+    /** On a forward of ours, the original's stamp in `forward_chat`. */
+    forward_timestamp?: TimestampUs;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: Jid;
     is_outgoing: boolean;
@@ -807,6 +839,8 @@ export type OmemoTrust = {
     profiles?: string[];
     /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed; only accept_identity clears it). */
     trust?: string;
+    /** `trusted` because the user trusted this very key themselves (the trust picker, setting all, a scanned code), not by blind trust; false when the key changed since. */
+    verified?: boolean;
 };
 
 /** A member of a room a message could not be encrypted to, and why. */
@@ -866,6 +900,16 @@ export type PendingUpload = {
     /** `uploading` (the upload is in flight) or `failed` (waiting for retry_upload). */
     server_status: string;
     /** The row's stamp, its key within the chat. */
+    timestamp: TimestampUs;
+};
+
+/** One pinned message of a chat. */
+export type PinnedMessage = {
+    /** When it was pinned. */
+    at: TimestampS;
+    /** The id it is pinned by: the server's stanza-id, its origin-id or our send id. */
+    id: string;
+    /** The message's stamp in this device's store, 0 while it is not stored here (a pin made on another device for a message not fetched yet). */
     timestamp: TimestampUs;
 };
 
@@ -1890,11 +1934,36 @@ export type ChatsMuteArgs = {
     until?: number | string;
 };
 
+export type ChatsPinMessageArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+    /** The message's stamp. */
+    timestamp: TimestampUs;
+};
+
+export type ChatsPinnedMessagesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+};
+
 export type ChatsUnmuteArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
+};
+
+export type ChatsUnpinMessageArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid: Jid;
+    /** The message's stamp. */
+    timestamp: TimestampUs;
 };
 
 export type ColorBatchArgs = {
@@ -2671,6 +2740,21 @@ export type MessageSendArgs = {
     thread_parent?: string;
 };
 
+export type MessageSendAlbumArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The words sent with the files; may be empty. */
+    caption?: string;
+    /** The chat's JID. */
+    chat: Jid;
+    /** Two files or more, in the order shown. */
+    files: AlbumFile[];
+    /** The XEP-0201 thread. */
+    thread?: string;
+    /** The thread this one branched from. */
+    thread_parent?: string;
+};
+
 export type MessageSendFileArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3184,6 +3268,13 @@ export type OmemoDevicelistArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
+    jid: Jid;
+};
+
+export type OmemoForgetInactiveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The account's own bare JID, or a contact's. */
     jid: Jid;
 };
 
@@ -4113,6 +4204,14 @@ export type ChatsDraftEvent = {
     ts?: string;
 };
 
+/** A chat's pinned messages changed, here or on another of our devices. */
+export type ChatsPinnedMessagesEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    jid?: Jid;
+    pins?: PinnedMessage[];
+};
+
 /** A chat's mute policy changed. */
 export type ChatsUpdatedEvent = {
     /** The account the event is about. */
@@ -4866,6 +4965,7 @@ export interface TackyEvents {
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
     'chats.Draft': ChatsDraftEvent;
+    'chats.PinnedMessages': ChatsPinnedMessagesEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
     'conn.ConnError': ConnConnErrorEvent;
@@ -5500,9 +5600,24 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'mute', args);
     }
 
+    /** Pin a message of a chat for this account: kept by the id every device of ours finds it by (the server's stanza-id, else its origin-id, else our send id) and synced to our other devices over a private PEP node (urn:libtacky:pins:0), as the mute list is. Nothing is told to the chat. Answers the chat's pins. */
+    pin_message<T = PinnedMessage[]>(args: ChatsPinMessageArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'pin_message', args);
+    }
+
+    /** A chat's pinned messages, in the order they were pinned. */
+    pinned_messages<T = PinnedMessage[]>(args: ChatsPinnedMessagesArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'pinned_messages', args);
+    }
+
     /** Unmute a chat. */
     unmute<T = string>(args: ChatsUnmuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unmute', args);
+    }
+
+    /** Unpin a message of a chat, by whichever id it was pinned by; synced as pin_message is. Answers the chat's pins. */
+    unpin_message<T = PinnedMessage[]>(args: ChatsUnpinMessageArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'unpin_message', args);
     }
 }
 
@@ -6033,6 +6148,11 @@ export class MessageWire {
         this.#backend.notify('message', 'send', args);
     }
 
+    /** Send several files as one message (an album, as anotherim-desktop sends them): one row holding every attachment and one stanza with a XEP-0447 file-sharing per file, the caption as its body. Files with a path are uploaded here one after another under the row's id; files with a url are already up. Into an encrypted chat each file goes as a send_file of its own and the caption as a message after them. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. */
+    send_album<T = string>(args: MessageSendAlbumArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send_album', args);
+    }
+
     /** Send a file: upload it, then send the message that carries it. */
     send_file<T = string>(args: MessageSendFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_file', args);
@@ -6347,6 +6467,11 @@ export class OmemoWire {
     /** A peer's devices as known this connection. */
     devicelist<T = number[]>(args: OmemoDevicelistArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'devicelist', args);
+    }
+
+    /** Delete the keys, sessions and trust rows of every device of a JID that no device list names any more ("Clear inactive devices"); answers how many. Nothing is sent to the server, and this device is never one. */
+    forget_inactive<T = number>(args: OmemoForgetInactiveArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'forget_inactive', args);
     }
 
     /** Whether OMEMO is on for a chat: the user's choice when they made one (set_enabled), else on when the peer announces an OMEMO device (or has had one on record here) or its lists are still to come, and off when every list is known and empty (a contact without OMEMO, a gateway's transport JID), so a message to it goes out in the clear instead of failing. For a room's bare JID: whether the room is eligible (members-only and non-anonymous, see OmemoRoomStatus) and not switched off. chat_state says why. */
@@ -7348,8 +7473,20 @@ export class ChatsTell {
         this.#backend.notify('chats', 'mute', args);
     }
 
+    pin_message(args: ChatsPinMessageArgs): void {
+        this.#backend.notify('chats', 'pin_message', args);
+    }
+
+    pinned_messages(args: ChatsPinnedMessagesArgs): void {
+        this.#backend.notify('chats', 'pinned_messages', args);
+    }
+
     unmute(args: ChatsUnmuteArgs): void {
         this.#backend.notify('chats', 'unmute', args);
+    }
+
+    unpin_message(args: ChatsUnpinMessageArgs): void {
+        this.#backend.notify('chats', 'unpin_message', args);
     }
 }
 
@@ -7796,6 +7933,10 @@ export class MessageTell {
         this.#backend.notify('message', 'send', args);
     }
 
+    send_album(args: MessageSendAlbumArgs): void {
+        this.#backend.notify('message', 'send_album', args);
+    }
+
     send_file(args: MessageSendFileArgs): void {
         this.#backend.notify('message', 'send_file', args);
     }
@@ -8054,6 +8195,10 @@ export class OmemoTell {
 
     devicelist(args: OmemoDevicelistArgs): void {
         this.#backend.notify('omemo', 'devicelist', args);
+    }
+
+    forget_inactive(args: OmemoForgetInactiveArgs): void {
+        this.#backend.notify('omemo', 'forget_inactive', args);
     }
 
     is_enabled(args: OmemoIsEnabledArgs): void {
@@ -8762,7 +8907,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chats.drafts': 'request',
     'chats.latest': 'request',
     'chats.mute': 'request',
+    'chats.pin_message': 'request',
+    'chats.pinned_messages': 'request',
     'chats.unmute': 'request',
+    'chats.unpin_message': 'request',
     'color.batch': 'request',
     'color.for': 'request',
     'conn.network_changed': 'notify',
@@ -8847,6 +8995,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.retry_upload': 'request',
     'message.search': 'request',
     'message.send': 'notify',
+    'message.send_album': 'request',
     'message.send_file': 'request',
     'message.thread_id': 'request',
     'message.threads': 'request',
@@ -8903,6 +9052,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.device_id': 'request',
     'omemo.device_label': 'request',
     'omemo.devicelist': 'request',
+    'omemo.forget_inactive': 'request',
     'omemo.is_enabled': 'request',
     'omemo.own_devices': 'request',
     'omemo.own_fingerprint': 'request',

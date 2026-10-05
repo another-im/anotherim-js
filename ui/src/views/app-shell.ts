@@ -7,6 +7,7 @@ import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
+import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
@@ -115,6 +116,8 @@ export class AimAppShell extends LitElement {
     @state() private sheet: 'none' | 'account' = 'none';
     /** The screen the add-account sheet opens on: the card's menu, or one of the ways in. */
     @state() private sheetStage: SignInStage = 'menu';
+    /** The server a sign-up link named (`xmpp:host?register`), for the form to start on; '' for the default. */
+    @state() private sheetServer = '';
     /**
      * A sign-in the welcome screen's card sent and is watching: the account
      * exists already, so the screen would go by the account count alone;
@@ -256,6 +259,7 @@ export class AimAppShell extends LitElement {
                 ? html`<aim-add-account
                       .store=${this.store}
                       .stage=${this.sheetStage}
+                      .server=${this.sheetServer}
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
@@ -362,6 +366,12 @@ export class AimAppShell extends LitElement {
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
             return;
         }
+        // A sign-up needs no account: the form opens on the link's server.
+        if (link.kind === 'register') {
+            this.#deepLink = null;
+            this.#openSheet('register', link.host);
+            return;
+        }
         if (!s.accounts.length) {
             if (link.kind === 'login') {
                 this.#deepLink = null;
@@ -379,7 +389,22 @@ export class AimAppShell extends LitElement {
         // invitation needs a connected account, which `onConnected` names.
         if (link.kind === 'chat') {
             this.#deepLink = null;
-            void this.store.openChat(link.jid);
+            void this.store.openChat(link.jid).then(() => {
+                // The words the link suggests go in the field, never out:
+                // sending them is the user's. A draft already there stays.
+                const on = this.store.state.activeAccount;
+                if (!link.body || !on) return;
+                const d = drafts(this.store);
+                if (!d.get(on, link.jid).text.trim()) d.setText(on, link.jid, link.body);
+            });
+            return;
+        }
+        if (link.kind === 'verify') {
+            this.#deepLink = null;
+            const on = this.store.state.activeAccount;
+            void this.#askDeepLink(link).then((yes) => {
+                if (yes && on) this.store.ui.open('verify-keys', { acc: on, jid: link.jid, code: link.uri });
+            });
             return;
         }
         if (link.kind === 'login') {
@@ -392,8 +417,16 @@ export class AimAppShell extends LitElement {
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;
             if (link.kind === 'join') {
-                chatActions(this.store).joinRoom(acc, link.jid);
+                chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
                 void this.store.openChat(link.jid);
+            } else if (link.kind === 'contact') {
+                chatActions(this.store).addContact(acc, link.jid, link.name ?? '');
+                void this.store.openChat(link.jid);
+            } else if (link.kind === 'room-invite') {
+                // `muc invite` is a notify (the room page sends it so too):
+                // nothing answers it, so a request would only time out.
+                this.store.backend.notify('muc', 'invite', { acc, jid: link.jid, to: link.to });
+                this.store.ui.toast(t('Invitation sent to {jid}.', { jid: link.to }));
             } else {
                 this.#pendingInvite = link.uri;
                 this.#acceptPendingInvite(acc);
@@ -415,6 +448,38 @@ export class AimAppShell extends LitElement {
                     { jid: link.jid },
                 ),
                 confirm: t('Join room'),
+            });
+        }
+        if (link.kind === 'contact') {
+            return this.store.ui.confirm({
+                title: t('Add {jid} as a contact?', { jid: link.jid }),
+                text: t(
+                    'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
+                    { jid: link.jid },
+                ),
+                confirm: t('Add contact'),
+            });
+        }
+        if (link.kind === 'room-invite') {
+            return this.store.ui.confirm({
+                title: t('Invite {jid}?', { jid: link.to }),
+                text: t('A link asks this app to invite {who} into the room {room}. They get your invitation with your address.', {
+                    who: link.to,
+                    room: link.jid,
+                }),
+                confirm: t('Invite'),
+            });
+        }
+        if (link.kind === 'verify') {
+            return this.store.ui.confirm({
+                title: t('Verify the keys of {jid}?', { jid: link.jid }),
+                text: tn(
+                    'The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.',
+                    'The link carries {n} OMEMO keys of {jid}. Their keys that match are marked verified; nothing else changes. Use it only if it came from them over a channel you trust.',
+                    link.keys,
+                    { jid: link.jid },
+                ),
+                confirm: t('Verify'),
             });
         }
         if (link.kind === 'invite') {
@@ -456,9 +521,10 @@ export class AimAppShell extends LitElement {
         }
     }
 
-    #openSheet(stage: SignInStage = 'menu') {
+    #openSheet(stage: SignInStage = 'menu', server = '') {
         this.sheet = 'account';
         this.sheetStage = stage;
+        this.sheetServer = server;
     }
 
     #closeSheet() {

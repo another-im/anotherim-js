@@ -1,5 +1,5 @@
 # This client's Flatpak image: flatpak and flatpak-builder, nothing else.
-# Driven by docker/run.sh (the `flatpak` profile, anotherim-web-build:flatpak)
+# Driven by docker/run.sh (the `flatpak` profile, anotherim-js-build:flatpak)
 # for `make bundle-flatpak`, which runs flatpak/build.sh in it.
 #
 # Everything the bundle is built from comes from elsewhere: the GNOME sdk,

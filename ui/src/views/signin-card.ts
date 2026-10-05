@@ -295,6 +295,11 @@ export class AimSignInCard extends LitElement {
     @property({ type: String }) stage: SignInStage = 'menu';
     /** In a sheet: the menu gets a Back arrow of its own that fires `back`, and the title says "Add an account". */
     @property({ type: Boolean }) closable = false;
+    /**
+     * A server to start on, from a link (`xmpp:host?register`): chosen in
+     * the server chooser when it arrives, which the user may still change.
+     */
+    @property({ type: String }) presetServer = '';
 
     @state() private server = DEFAULT_SERVER;
     @state() private otherServer = false;
@@ -332,7 +337,13 @@ export class AimSignInCard extends LitElement {
         return this.pending;
     }
 
-    override willUpdate() {
+    override willUpdate(changed: Map<PropertyKey, unknown>) {
+        if (changed.has('presetServer') && this.presetServer) {
+            const host = this.presetServer.trim().toLowerCase();
+            this.otherServer = host !== DEFAULT_SERVER;
+            if (this.otherServer) this.serverText = host;
+            else this.server = host;
+        }
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
         if (this.store && !this.#offSso && edition.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
     }

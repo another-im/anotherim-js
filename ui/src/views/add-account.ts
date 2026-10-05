@@ -64,6 +64,8 @@ export class AimAddAccount extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     /** The screen the sheet opens on: the menu, or straight into one of the ways in. */
     @property({ type: String }) stage: SignInStage = 'menu';
+    /** The server a sign-up link named, for the form to start on; '' for the default. */
+    @property({ type: String }) server = '';
 
     override render() {
         return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>
@@ -74,6 +76,7 @@ export class AimAddAccount extends LitElement {
                 closable
                 .store=${this.store}
                 .stage=${this.stage}
+                .presetServer=${this.server}
                 @back=${this.#close}
                 @signed-in=${this.#close}
                 @sso-started=${this.#close}

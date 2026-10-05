@@ -10,6 +10,7 @@ import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
+import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
 import { androidShell } from './state/android-shell.js';
@@ -22,7 +23,8 @@ import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
-import { installLinkGuard, platformOpener } from './state/links.js';
+import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
+import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -110,6 +112,8 @@ export async function main(): Promise<void> {
     // A press on empty space keeps the caret in the field, and in the shells
     // a right-click nothing claims shows no webview menu (views/empty-space.ts).
     installEmptySpace(document, { shell: inTauri, dev: import.meta.env.DEV });
+    // A pinch never zooms the page (views/no-zoom.ts).
+    installNoZoom(window);
     const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come
@@ -153,7 +157,16 @@ export async function main(): Promise<void> {
     // A link goes out of the app, never into its window: the shell's
     // opener, the Android app's intent, or a new tab (state/links.ts); an
     // xmpp: one is the deep link's.
-    installLinkGuard(window, { shell: inTauri, open: platformOpener(), onXmpp: (uri) => shell.followUri(uri) });
+    // A message's web address asks first (`data-ask`): it is the sender's
+    // word where it leads.
+    installLinkGuard(window, {
+        shell: inTauri,
+        open: platformOpener(),
+        onXmpp: (uri) => shell.followUri(uri),
+        ask: (url) => askToOpen(store, url),
+    });
+    // An xmpp: link the system opened the app with goes the same way.
+    installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
 
     await backend.start();
     // `(N) another.im`: the tab's title, the desktop window's, and the

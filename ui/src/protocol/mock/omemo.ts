@@ -58,6 +58,7 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             fingerprint: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f',
             label: 'Conversations on the phone',
             last_active: ago(1200),
+            verified: true,
         },
         {
             device: 993311,
@@ -72,6 +73,14 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             trust: 'compromised',
             fingerprint: '0500112233445566778899aabbccddeeff00112233445566778899aabbccddee',
             last_active: 0,
+        },
+        {
+            device: 440021,
+            active: false,
+            trust: 'trusted',
+            fingerprint: '05deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbe',
+            label: 'An old laptop',
+            last_active: ago(90 * 86_400),
         },
     ];
 }
@@ -125,6 +134,8 @@ mockHandler('omemo.trust', (args, ctx) => {
     const row = rows.find((r) => r.device === Number(args.device));
     if (!row || row.trust === 'compromised') return;
     row.trust = state;
+    // The user's own word: a key they trusted is verified, any other choice undoes it.
+    row.verified = state === 'trusted';
     ctx.emit('omemo', 'TrustList', {
         acc: ctx.acc,
         jid: ctx.jid,
@@ -155,4 +166,18 @@ mockHandler('omemo.wipe_own_device', (args, ctx) => {
         device: OWN_DEVICE,
         results: [{ device, profile: 'legacy', list: 'removed', bundle: 'deleted' }],
     } as unknown as JsonValue;
+});
+
+/** "Clear inactive devices": every device no list names goes; answers how many. */
+mockHandler('omemo.forget_inactive', (_args, ctx) => {
+    const rows = listFor(ctx, ctx.jid);
+    const keep = rows.filter((r) => r.active || (ctx.jid === ctx.acc && r.device === OWN_DEVICE));
+    const n = rows.length - keep.length;
+    rows.splice(0, rows.length, ...keep);
+    ctx.emit('omemo', 'TrustList', {
+        acc: ctx.acc,
+        jid: ctx.jid,
+        trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
+    });
+    return n;
 });

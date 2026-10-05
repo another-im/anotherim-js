@@ -172,6 +172,44 @@ describe('the padlock in a room', () => {
         await done();
     });
 
+    it('switches modes from its menu (right-click or long press): OMEMO and No encryption, off only after a confirm', async () => {
+        const { store, overlays, frames, lock, redraw, done } = await page();
+        const menu = () => {
+            lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+            return store.ui.state.menu!.items;
+        };
+        let items = menu();
+        expect(items.map((i) => [i.label, i.checked])).toEqual([
+            ['OMEMO', true],
+            ['No encryption', false],
+            ['Encryption information…', undefined],
+        ]);
+        items[1]!.run();
+        await settle();
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
+        expect(dlg.querySelector('h2')!.textContent).toBe('Disable encryption?');
+        dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+        await settle();
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: ROOM, value: 0 }]);
+        await redraw();
+        items = menu();
+        expect(items.map((i) => i.checked)).toEqual([false, true, undefined]);
+        // On again at once, with no confirm.
+        items[0]!.run();
+        expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: ROOM, value: 1 });
+        await done();
+    });
+
+    it('greys OMEMO in its menu in a room that cannot use it', async () => {
+        const { store, lock, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
+        lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
+        const items = store.ui.state.menu!.items;
+        expect(items[0]).toMatchObject({ label: 'OMEMO', disabled: true, checked: false });
+        expect(items[1]).toMatchObject({ label: 'No encryption', checked: true });
+        await done();
+    });
+
     it('names the members a send that failed closed could not be encrypted to', async () => {
         const { store, notice, event, redraw, done } = await page();
         store.state.roster.push({ jid: 'mira@example.org', name: 'Mira' } as never);
@@ -190,8 +228,8 @@ describe('the padlock in a room', () => {
 });
 
 describe('the room\'s Encryption information window', () => {
-    it('lists each member\'s devices, ours, and Disable, which asks and then calls set_enabled with the room\'s JID', async () => {
-        const { store, overlays, frames, done } = await page();
+    it('lists each member\'s devices, and neither ours nor the switch', async () => {
+        const { store, done } = await page();
         const el = await info(store);
         const root = el.shadowRoot!;
         expect(root.querySelector('.status .title')!.textContent).toBe('Encrypted with OMEMO');
@@ -202,20 +240,9 @@ describe('the room\'s Encryption information window', () => {
         expect(lists.map((l) => (l as unknown as { jid: string }).jid)).toEqual(members);
         await lists[0]!.updateComplete;
         expect(lists[0]!.shadowRoot.querySelectorAll('.device').length).toBeGreaterThan(0);
-        expect(root.querySelector('aim-trust-list.ours')).not.toBeNull();
-        root.querySelector<HTMLButtonElement>('.toggle .disable')!.click();
-        await settle();
-        await overlays.updateComplete;
-        const confirm = [...overlays.shadowRoot!.querySelectorAll<HTMLButtonElement>('.dialog button')].find((b) =>
-            b.textContent!.includes('Disable encryption'),
-        )!;
-        confirm.click();
-        await settle();
-        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: ROOM, value: 0 }]);
-        await el.updateComplete;
-        expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
-        root.querySelector<HTMLButtonElement>('.toggle .enable')!.click();
-        expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: ROOM, value: 1 });
+        // Ours are "My OMEMO keys"; the mode is the padlock's menu.
+        expect(root.querySelector('aim-trust-list.ours')).toBeNull();
+        expect(root.querySelector('.toggle')).toBeNull();
         el.remove();
         await done();
     });
@@ -235,18 +262,13 @@ describe('the room\'s Encryption information window', () => {
         await done();
     });
 
-    it('explains a room that cannot use OMEMO and shows the switch disabled', async () => {
-        const { store, frames, done } = await page(status({ eligible: false, enabled: false, reasons: ['anonymous'], members: [], member_list: 'none' }));
+    it('explains a room that cannot use OMEMO', async () => {
+        const { store, done } = await page(status({ eligible: false, enabled: false, reasons: ['anonymous'], members: [], member_list: 'none' }));
         const el = await info(store);
         const root = el.shadowRoot!;
         expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
         expect(root.querySelector('.status .why')!.textContent).toMatch(/does not show its members' addresses/);
         expect(root.querySelector('.members')).toBeNull();
-        const enable = root.querySelector<HTMLButtonElement>('.toggle .enable')!;
-        expect(enable.disabled).toBe(true);
-        expect(root.querySelector('.toggle .cannot')!.textContent).toMatch(/members-only and non-anonymous/);
-        enable.click();
-        expect(frames('omemo', 'set_enabled')).toEqual([]);
         el.remove();
         await done();
     });

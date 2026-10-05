@@ -1,4 +1,6 @@
+import { t } from '../i18n/index.js';
 import { androidShell } from './android-shell.js';
+import type { Store } from './store.js';
 
 /**
  * Following a link out of the app, and never navigating the app's own page.
@@ -40,6 +42,12 @@ export interface LinkHost {
     onXmpp(uri: string): void;
     /** Whether the page runs inside one of the shells, where nothing may load in the window. */
     shell: boolean;
+    /**
+     * The question before a link marked `data-ask` (a web address in a
+     * message, `views/linkify.ts`) leaves the app; true to go. Without one
+     * such a link opens as any other.
+     */
+    ask?: (url: string) => Promise<boolean>;
 }
 
 /** The schemes that leave the app. */
@@ -85,6 +93,8 @@ export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' |
     if (url.protocol === 'xmpp:') return { what: 'xmpp', url: a.getAttribute('href') ?? url.href };
     if (!OUT.has(url.protocol)) return { what: 'block', url: url.href };
     if (shell) return { what: 'open', url: url.href };
+    // A link that asks first is never the browser's to follow at once.
+    if (a.hasAttribute('data-ask')) return { what: 'open', url: url.href };
     // A tab: the browser opens a `_blank` web link itself, and a mailto
     // link without leaving the page.
     if (url.protocol === 'mailto:' || a.target === '_blank') return { what: 'native', url: url.href };
@@ -116,7 +126,13 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         if (!a) return;
         const d = decide(a, host.shell);
         if (d.what === 'xmpp') host.onXmpp(d.url);
-        else if (d.what === 'open') void host.open(d.url);
+        else if (d.what === 'open' && host.ask && a.hasAttribute('data-ask')) {
+            // The answer is the user's click on the dialog's button, so a
+            // browser still counts the `window.open` behind it as theirs.
+            void host.ask(d.url).then((go) => {
+                if (go) void host.open(d.url);
+            });
+        } else if (d.what === 'open') void host.open(d.url);
     };
     win.addEventListener('click', capture, true);
     win.addEventListener('click', bubble);
@@ -161,6 +177,25 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         win.removeEventListener('auxclick', bubble);
         restore();
     };
+}
+
+/**
+ * The question before a message's web address is opened: the whole address,
+ * since the text of a link and the place it goes are the same here, but the
+ * host is what a reader checks, so it is named apart.
+ */
+export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolean> {
+    let host = '';
+    try {
+        host = new URL(url).host;
+    } catch {
+        return Promise.resolve(false);
+    }
+    return store.ui.confirm({
+        title: t('Open link?'),
+        text: t('This opens {url} on {host} in your browser.', { url, host }),
+        confirm: t('Open'),
+    });
 }
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;

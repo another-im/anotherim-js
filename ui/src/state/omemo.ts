@@ -14,6 +14,11 @@ export interface OmemoDevice {
     label: string;
     /** When a message of its last decrypted here, unix seconds (to within an hour); 0 for never. */
     lastActive: number;
+    /**
+     * Trusted because the user trusted this very key (the picker, Set all, a
+     * scanned code), not by blind trust; false once the key changed.
+     */
+    verified: boolean;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -220,6 +225,26 @@ export class OmemoDevices extends Observable {
         }
     }
 
+    /**
+     * Delete the keys of every device no list names any more (`omemo
+     * forget_inactive`), then read the list again. Resolves how many went.
+     */
+    async forgetInactive(): Promise<number> {
+        if (!this.acc || !this.jid) return 0;
+        try {
+            return Number(await this.#store.api.omemoForgetInactive(this.acc, this.jid)) || 0;
+        } finally {
+            this.refresh();
+        }
+    }
+
+    /** The device whose key this is, among the rows; undefined for none. */
+    byFingerprint(fingerprint: string): OmemoDevice | undefined {
+        if (!fingerprint) return undefined;
+        const fp = fingerprint.toLowerCase().replace(/[^0-9a-f]/g, '');
+        return this.#all.find((d) => d.fingerprint.toLowerCase().replace(/[^0-9a-f]/g, '') === fp);
+    }
+
     setBlindTrust(on: boolean): void {
         if (this.#blindTrust === on) return;
         this.#blindTrust = on;
@@ -236,6 +261,7 @@ export class OmemoDevices extends Observable {
             active: truthy(m.active as unknown as JsonValue),
             label: String(m.label ?? ''),
             lastActive: Number(m.last_active) || 0,
+            verified: truthy(m.verified as unknown as JsonValue),
         }));
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();

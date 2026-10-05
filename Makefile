@@ -1,4 +1,4 @@
-# anotherim-web — the web client and the Tauri desktop shell.
+# anotherim-js — the web client and the Tauri desktop shell.
 #
 # npm is not on PATH on every machine that has node (Debian ships npm's sources
 # under /usr/share/nodejs without the wrapper), so it is addressed through node.
@@ -298,7 +298,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the link opener's check, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -312,6 +312,8 @@ test-shell:
 	$(TAURI)/target/open-test
 	rustc --edition 2024 --test $(TAURI)/src/links.rs -o $(TAURI)/target/links-test
 	$(TAURI)/target/links-test
+	rustc --edition 2024 --test $(TAURI)/src/deep_link.rs -o $(TAURI)/target/deep-link-test
+	$(TAURI)/target/deep-link-test
 	rustc --edition 2024 --test $(TAURI)/src/shell_frames.rs -o $(TAURI)/target/shell-frames-test
 	$(TAURI)/target/shell-frames-test
 	rustc --edition 2024 --test $(TAURI)/src/call_events.rs -o $(TAURI)/target/call-events-test
@@ -388,8 +390,8 @@ serve: web-serve
 # the host's loopback; the host's front proxy (TLS, the public name) forwards
 # to it. Needs only git and podman (or docker) on the machine.
 ENGINE      ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
-SERVE_IMAGE ?= anotherim-web-serve
-SERVE_NAME  ?= anotherim-web
+SERVE_IMAGE ?= anotherim-js-serve
+SERVE_NAME  ?= anotherim-js
 SERVE_PORT  ?= 8080
 
 ## serve-image: build dist/web (in this clone's image unless the toolchain is
@@ -415,7 +417,7 @@ serve-down:
 	-$(ENGINE) rm -f $(SERVE_NAME)
 
 ## serve-install: the same image run by systemd through podman's Quadlet
-##   (docker/anotherim-web.container), started now and at boot: the user's
+##   (docker/anotherim-js.container), started now and at boot: the user's
 ##   ~/.config/containers/systemd/ (needs `loginctl enable-linger <user>` once,
 ##   as root), or /etc/containers/systemd/ as root. Run it again to update.
 SERVE_ROOT  := $(filter 0,$(shell id -u))
@@ -424,11 +426,11 @@ SYSTEMCTL   ?= systemctl$(if $(SERVE_ROOT),, --user)
 serve-install: serve-image
 	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
 	mkdir -p $(QUADLET_DIR)
-	sed 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' docker/anotherim-web.container \
-	    > $(QUADLET_DIR)/anotherim-web.container
+	sed 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' docker/anotherim-js.container \
+	    > $(QUADLET_DIR)/anotherim-js.container
 	$(SYSTEMCTL) daemon-reload
-	$(SYSTEMCTL) restart anotherim-web.service
-	@echo "anotherim-web.service runs the web client on http://127.0.0.1:$(SERVE_PORT)/"
+	$(SYSTEMCTL) restart anotherim-js.service
+	@echo "anotherim-js.service runs the web client on http://127.0.0.1:$(SERVE_PORT)/"
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
@@ -467,10 +469,10 @@ WEB_VERSION = $(shell $(NODE) -p "require('./$(UI)/package.json').version")
 # since a container that mounts this checkout alone cannot always reach its
 # git directory (under the superproject it is the superproject's).
 WEB_SDE     = $(or $(SOURCE_DATE_EPOCH),$(shell git log -1 --format=%ct))
-WEBNAME     = anotherim-web
+WEBNAME     = anotherim-js
 WEBTAR      = dist/$(WEBNAME)-$(WEB_VERSION).tar.gz
 
-## web-tar: dist/web as dist/anotherim-web-<version>.tar.gz (builds it first)
+## web-tar: dist/web as dist/anotherim-js-<version>.tar.gz (builds it first)
 web-tar:
 	test -f $(WEBDIST)/index.html || SOURCE_DATE_EPOCH=$(WEB_SDE) $(MAKE) web
 	rm -f $(WEBTAR)

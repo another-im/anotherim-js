@@ -84,3 +84,39 @@ mockHandler('blocking.unblock_all', (_args, ctx) => {
     ctx.emit('blocking', 'Changed', { acc: ctx.acc, list: [] });
     return null;
 });
+
+/*
+ * Pinned messages (chatsync.tcl's pins, as tacky answers them): kept by the
+ * row's stamp here, which is all the mock has to name a row by, and told
+ * whole as `chats <PinnedMessages>`.
+ */
+function pinsOf(ctx: { state: Map<string, unknown>; acc: string; jid: string }): Array<{ id: string; at: number; timestamp: number }> {
+    const k = `pins:${ctx.acc}\n${ctx.jid}`;
+    let list = ctx.state.get(k) as Array<{ id: string; at: number; timestamp: number }> | undefined;
+    if (!list) ctx.state.set(k, (list = []));
+    return list;
+}
+
+function toldPins(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
+    const list = pinsOf(ctx).map((p) => ({ ...p })) as unknown as JsonValue;
+    ctx.emit('chats', 'PinnedMessages', { acc: ctx.acc, jid: ctx.jid, pins: list });
+    return list;
+}
+
+mockHandler('chats.pin_message', (args, ctx) => {
+    const ts = Number(args.timestamp);
+    if (!(ctx.history[ctx.jid] ?? []).some((m) => m.timestamp === ts)) throw new Error(`no message at ${ts}`);
+    const list = pinsOf(ctx);
+    if (!list.some((p) => p.timestamp === ts)) list.push({ id: `m${ts}`, at: Math.floor(Date.now() / 1000), timestamp: ts });
+    return toldPins(ctx);
+});
+
+mockHandler('chats.unpin_message', (args, ctx) => {
+    const ts = Number(args.timestamp);
+    const list = pinsOf(ctx);
+    const at = list.findIndex((p) => p.timestamp === ts);
+    if (at >= 0) list.splice(at, 1);
+    return toldPins(ctx);
+});
+
+mockHandler('chats.pinned_messages', (_args, ctx) => pinsOf(ctx).map((p) => ({ ...p })) as unknown as JsonValue);

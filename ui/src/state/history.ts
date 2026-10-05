@@ -113,6 +113,13 @@ export class ChatHistory {
      * right after it (tacky tells who, then fails the row with `encrypt`).
      */
     #unreachable: string[] | null = null;
+    /**
+     * Ticks a catch-up moved, by row: applied in one redraw when it is done
+     * rather than one per event (the user: "We need to ignore typing events
+     * and chat markers during sync too"). Only the peer's receipts wait; a
+     * server's word on our own send is shown at once.
+     */
+    #heldTicks = new Map<number, string>();
     #fade: ReturnType<typeof setTimeout> | undefined;
 
     constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
@@ -153,6 +160,7 @@ export class ChatHistory {
         this.#synced = 0;
         this.#markedRead = 0;
         this.#unreachable = null;
+        this.#heldTicks.clear();
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
@@ -418,6 +426,7 @@ export class ChatHistory {
         }
         if (name === 'CatchupDone') {
             if (!this.#mine(jid)) return;
+            this.#releaseTicks();
             this.#patch({ catchupBusy: false });
             this.#reconcile();
             return;
@@ -459,6 +468,11 @@ export class ChatHistory {
                 // message, and `fail_reason: ""` a failure taken back.
                 const { acc: _a, jid: _j, timestamp: _t, ...fields } = args;
                 const patch = fields as Partial<Message>;
+                const keys = Object.keys(patch);
+                if (this.#state.catchupBusy && keys.length === 1 && keys[0] === 'remote_status') {
+                    this.#heldTicks.set(ts, str(patch.remote_status));
+                    return;
+                }
                 // A room send that failed closed: the row says who it could
                 // not be encrypted to, which the event before it named.
                 const who = this.#unreachable;
@@ -575,6 +589,21 @@ export class ChatHistory {
         if (messages === this.#state.messages) return;
         this.#patch({ messages }, true);
         if (fresh.length) this.#hooks.onInserted?.(fresh);
+    }
+
+    /** The ticks held through a catch-up, in one redraw. */
+    #releaseTicks(): void {
+        if (!this.#heldTicks.size) return;
+        const held = this.#heldTicks;
+        this.#heldTicks = new Map();
+        let changed = false;
+        const messages = this.#state.messages.map((m) => {
+            const remote = held.get(m.timestamp);
+            if (remote === undefined || m.remote_status === remote) return m;
+            changed = true;
+            return { ...m, remote_status: remote } as Message;
+        });
+        if (changed) this.#patch({ messages }, true);
     }
 
     #patchRow(ts: number, fn: (m: Message) => Message): void {

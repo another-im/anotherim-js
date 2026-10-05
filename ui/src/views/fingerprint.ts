@@ -84,6 +84,18 @@ export class AimFingerprint extends LitElement {
             .caption strong {
                 font-weight: 600;
             }
+
+            /* In a list of devices (trust-list.ts): smaller and muted, the
+               caption left to the tooltip -- the key is one line of a row,
+               not the row's headline. */
+            :host([compact]) .groups {
+                color: var(--text-dim);
+                letter-spacing: 0.02em;
+            }
+
+            :host([compact]) button {
+                padding: 2px 0 0;
+            }
         `,
     ];
 
@@ -92,6 +104,9 @@ export class AimFingerprint extends LitElement {
 
     /** A note beside the caption: "this device", "(inactive)". */
     @property({ type: String }) note = '';
+
+    /** One line of a device row: muted, no caption (trust-list.ts). */
+    @property({ type: Boolean, reflect: true }) compact = false;
 
     @property({ attribute: false }) ui: Ui | null = null;
 
@@ -128,9 +143,11 @@ export class AimFingerprint extends LitElement {
         if (!groups.length) return nothing;
         return html`<button type="button" title=${t('Copy the fingerprint')} @click=${this.#copy}>
             <span class="groups">${groups.map((g) => html`<span>${g}</span>`)}</span>
-            <span class="caption"
-                ><strong>${t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
-            >
+            ${this.compact
+                ? nothing
+                : html`<span class="caption"
+                      ><strong>${t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
+                  >`}
         </button>`;
     }
 

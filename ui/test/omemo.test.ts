@@ -179,14 +179,22 @@ describe('<aim-trust-list>', () => {
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelectorAll('.device')).toHaveLength(4);
-        expect(root.querySelectorAll('.device aim-trust-picker')).toHaveLength(3);
+        // The device no list names is behind "Show inactive devices".
+        expect(root.querySelectorAll('.device')).toHaveLength(3);
+        expect(root.querySelectorAll('.device aim-trust-picker')).toHaveLength(2);
         expect(root.querySelector('.compromised')?.textContent).toContain('Compromised - key changed');
         expect(root.querySelector('.set-all-picker')).toBeTruthy();
         expect(root.querySelector('.own')).toBeFalsy();
-        // "(inactive)" beside a device that has gone quiet.
+        expect(root.querySelector('.clear-inactive')).toBeNull();
+        const show = root.querySelector<HTMLButtonElement>('.show-inactive')!;
+        expect(show.textContent).toContain('Show 1 inactive device');
+        expect(show.getAttribute('aria-expanded')).toBe('false');
+        show.click();
+        await el.updateComplete;
+        expect(show.getAttribute('aria-expanded')).toBe('true');
+        // "(inactive)" beside a device that has gone quiet, after the active ones.
         const fps = [...root.querySelectorAll('aim-fingerprint')];
-        expect(fps.map((f) => (f as HTMLElement & { note: string }).note)).toEqual(['', '', '(inactive)', '']);
+        expect(fps.map((f) => (f as HTMLElement & { note: string }).note)).toEqual(['', '', '', '(inactive)']);
         el.remove();
     });
 
@@ -218,12 +226,49 @@ describe('<aim-trust-list>', () => {
         const root = el.shadowRoot!;
         const mine = root.querySelector<HTMLElement & { note: string }>('.own aim-fingerprint')!;
         expect(mine.note).toBe('this device');
-        expect(root.querySelectorAll('.device')).toHaveLength(3);
+        // Our inactive device is not drawn: Clear inactive devices stands for it.
+        expect(root.querySelectorAll('.device')).toHaveLength(2);
+        expect(root.querySelector('.show-inactive')).toBeNull();
+        expect(root.querySelector('.clear-inactive')).toBeTruthy();
         const box = root.querySelector<HTMLInputElement>('.blind-trust')!;
         expect(box.checked).toBe(false);
         box.checked = true;
         box.dispatchEvent(new Event('change'));
         expect(transport.calls('omemo', 'set_blind_trust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
+        el.remove();
+    });
+
+    it('clears our inactive devices only after a destructive confirm, with omemo forget_inactive', async () => {
+        const { transport, el, store } = await mounted(ACC, true);
+        transport.answer('omemo', 'trust_list', ROWS);
+        transport.answer('omemo', 'device_id', 4242);
+        await flush();
+        await el.updateComplete;
+        const asked: Array<{ danger?: boolean; safeFocus?: boolean }> = [];
+        let answer = false;
+        store.ui.confirm = async (o) => (asked.push(o), answer);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.clear-inactive')!.click();
+        await flush();
+        expect(transport.calls('omemo', 'forget_inactive')).toHaveLength(0);
+        answer = true;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.clear-inactive')!.click();
+        await flush();
+        expect(asked.every((o) => o.danger && o.safeFocus)).toBe(true);
+        expect(transport.calls('omemo', 'forget_inactive')[0]![0]).toEqual({ acc: ACC, jid: ACC });
+        el.remove();
+    });
+
+    it('tells a key the user verified from one trusted blindly', async () => {
+        const { transport, el } = await mounted(PEER, false);
+        transport.answer('omemo', 'trust_list', [
+            { device: 1, active: true, trust: 'trusted', fingerprint: FP, verified: true },
+            { device: 2, active: true, trust: 'trusted', fingerprint: FP, verified: false },
+        ]);
+        await flush();
+        await el.updateComplete;
+        const states = [...el.shadowRoot!.querySelectorAll('.device .state')].map((n) => n.textContent?.trim());
+        expect(states).toEqual(['Verified', 'Trusted, not verified']);
+        expect(el.shadowRoot!.querySelectorAll('.device.blind')).toHaveLength(1);
         el.remove();
     });
 
@@ -257,7 +302,7 @@ describe('<aim-trust-list> device names', () => {
 
     it('names each device before its key, says "Unnamed device" for one without a label, and shows the id', async () => {
         const { transport, el } = await mounted(PEER, false);
-        transport.answer('omemo', 'trust_list', [{ ...ROWS[1]!, label: 'Phone' }, ROWS[2]!]);
+        transport.answer('omemo', 'trust_list', [{ ...ROWS[1]!, label: 'Phone' }, { ...ROWS[2]!, active: true }]);
         await flush();
         await el.updateComplete;
         const names = [...el.shadowRoot!.querySelectorAll('.device .name .label')].map((n) => n.textContent?.trim());

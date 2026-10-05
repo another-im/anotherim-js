@@ -11,7 +11,7 @@ import type {
     Transfer,
 } from '../protocol/model.js';
 import { messageAttachments, storageGating } from '../protocol/model.js';
-import { TackyApi } from '../protocol/api.js';
+import { TackyApi, type AlbumShare } from '../protocol/api.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
 import { saveToDevice } from './backup.js';
@@ -23,7 +23,7 @@ import { Ui } from './ui.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
-import { shareExtras, uploadAndSend, uploadForRow, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
@@ -456,6 +456,100 @@ export class Store {
         }
         // Our own file goes out: the feed follows it down (chat-view's rule 3).
         if (any) this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * Several files as one message, an album (anotherim-desktop's), with the
+     * caption under them. Each file gets the page's row at once, as
+     * `sendFile` gives it, and goes up -- by the backend from a path where
+     * it uploads (`hostUploads`), else by the page -- and once all are up
+     * the backend is handed them together (`message send_album`). A file
+     * that could not go up keeps its row with the error and its Retry, and
+     * the others go without it: as an album while two are left, else as a
+     * file of its own.
+     */
+    sendAlbum(files: readonly File[], caption = ''): void {
+        const { activeAccount: acc, openChat: chat } = this.#state;
+        if (!acc || !chat || !files.length) return;
+        const ids = files.map((f) => this.#pendingRow(chat, f));
+        detach(
+            (async () => {
+                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
+                const shares = got.filter((s): s is AlbumShare => !!s);
+                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption);
+                else if (shares.length === 1) {
+                    this.api.messageSendFile(acc, chat, { url: '', ...shares[0]! });
+                    if (caption) this.send(caption);
+                } else if (caption) this.send(caption);
+                // Held until the backend's rows quote these paths or urls;
+                // the timer only guards against a lost event.
+                got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
+            })(),
+            'message.send_album',
+        );
+        this.#sentHere(acc, chat);
+    }
+
+    /**
+     * One file of an album made ready: kept where the backend uploads it
+     * from, or uploaded by the page. Null when it could not be, the error
+     * on its row.
+     */
+    async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
+        const still = () => this.#state.uploads.some((u) => u.id === id);
+        try {
+            if (this.backend.hostUploads && this.backend.files) {
+                const files = this.backend.files;
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                if (!still()) return null;
+                const name = file.name || 'file';
+                const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                const shot = (await this.#previews.get(id)) ?? null;
+                if (!still()) {
+                    await files.drop?.(path).catch(() => undefined);
+                    return null;
+                }
+                this.#patchUpload(id, (u) => ({ ...u, path }));
+                if (shot) this.#lendPreview(id, path, shot, file);
+                return {
+                    path,
+                    name: file.name,
+                    size: file.size,
+                    mime: file.type || 'application/octet-stream',
+                    thumb: thumb?.dataUrl,
+                    thumbWidth: thumb?.width,
+                    thumbHeight: thumb?.height,
+                    duration: durationMs || undefined,
+                };
+            }
+            const abort = new AbortController();
+            this.#uploadAborts.set(id, abort);
+            try {
+                const up = await uploadOnly(this.api, acc, chat, file, {
+                    signal: abort.signal,
+                    onProgress: ({ loaded, total }) => this.#patchUpload(id, (u) => ({ ...u, loaded, total: total || u.size })),
+                });
+                this.#patchUpload(id, (u) => ({ ...u, url: up.url, loaded: u.total }));
+                detach(this.#attachments.adopt(up.url, file, up.sent), 'attachment.adopt');
+                return {
+                    url: up.url,
+                    name: file.name,
+                    size: file.size,
+                    mime: up.mime,
+                    thumb: up.thumb?.dataUrl,
+                    thumbWidth: up.thumb?.width,
+                    thumbHeight: up.thumb?.height,
+                    duration: up.durationMs || undefined,
+                };
+            } finally {
+                this.#uploadAborts.delete(id);
+            }
+        } catch (err) {
+            if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
+            else this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+            return null;
+        }
     }
 
     /**

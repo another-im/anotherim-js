@@ -92,12 +92,12 @@ export function canEnable(s: OmemoChatState): boolean {
  * about one conversation in one place, where Contact info used to carry the
  * device list. The state line says how the next message goes out and why
  * (`omemo chat_state`). Under it their devices -- key, trust, when each was
- * last heard from, trust picker, the key copied on a tap, the QR check --
- * and ours: this device marked, the others with the same, and Remove
- * (`omemo wipe_own_device`). Last, after both lists, the switch:
- * "Disable encryption" asks first (destructive, Cancel focused); "Enable
- * encryption" does not, and is not offered while the contact announces no
- * OMEMO device, since there would be nothing to encrypt to.
+ * last heard from, trust picker, the key copied on a tap, the QR check;
+ * the devices no list names any more behind "Show inactive devices".
+ * Neither our own devices nor the switch are here any more (the user,
+ * 2026-10-05): ours are "My OMEMO keys" in the account menu
+ * (my-omemo-keys.ts), and the mode is the padlock's menu, a right-click or
+ * a long press (chat-view.ts, `#lockMenu`), where turning it off asks first.
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
  * (`<aim-sheet>`'s `close`, which the sheet stack takes).
@@ -107,8 +107,7 @@ export function canEnable(s: OmemoChatState): boolean {
  * -- encrypted, switched off, or why the room cannot be (it needs to be
  * members-only and non-anonymous), who stopped the last send that failed
  * closed -- then every member's devices, each member's own trust list, as
- * a 1:1 chat's; ours; and the switch, which a room that is not eligible
- * shows disabled with the reason.
+ * a 1:1 chat's.
  */
 @customElement('aim-encryption-info')
 export class AimEncryptionInfo extends LitElement {
@@ -293,28 +292,7 @@ export class AimEncryptionInfo extends LitElement {
                 <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
-
-            <section class="card ours">
-                <h3>${t('Your devices')}</h3>
-                <aim-trust-list
-                    class="ours"
-                    .store=${this.store}
-                    .acc=${this.acc}
-                    .jid=${this.acc}
-                    own
-                    .ownControls=${false}
-                    removable
-                ></aim-trust-list>
-            </section>
-
-            ${this.#switch(st, name)}
         </aim-sheet>`;
-    }
-
-    /** The room's name as the chat list has it. */
-    #roomName(): string {
-        const entry = this.store.state.chats.find((c) => roomOf(c.jid) === this.jid && c.groupchat);
-        return entry?.name || this.jid;
     }
 
     #memberName(jid: string): string {
@@ -324,7 +302,6 @@ export class AimEncryptionInfo extends LitElement {
 
     #renderRoom() {
         const st = omemoRooms(this.store).get(this.acc, this.jid);
-        const name = this.#roomName();
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
         return html`<aim-sheet heading=${t('Encryption information')}>
             <section
@@ -385,107 +362,7 @@ export class AimEncryptionInfo extends LitElement {
                   </section>`
                 : nothing}
 
-            <section class="card ours">
-                <h3>${t('Your devices')}</h3>
-                <aim-trust-list
-                    class="ours"
-                    .store=${this.store}
-                    .acc=${this.acc}
-                    .jid=${this.acc}
-                    own
-                    .ownControls=${false}
-                    removable
-                ></aim-trust-list>
-            </section>
-
-            ${this.#roomSwitch(st, name)}
         </aim-sheet>`;
-    }
-
-    /**
-     * The room's switch, last as in a 1:1: "Disable encryption" asks first,
-     * "Enable encryption" does not, and a room that cannot use OMEMO shows
-     * the switch disabled with what it is missing.
-     */
-    #roomSwitch(st: OmemoRoomState, name: string) {
-        if (!st.known) return nothing;
-        if (st.enabled) {
-            return html`<section class="card toggle">
-                <button type="button" class="btn btn--danger switch disable" @click=${() => void this.#disableRoom(name)}>
-                    ${t('Disable encryption')}
-                </button>
-            </section>`;
-        }
-        return html`<section class="card toggle">
-            <button
-                type="button"
-                class="btn switch enable"
-                ?disabled=${!st.eligible}
-                @click=${() => omemoRooms(this.store).setEnabled(this.acc, this.jid, true)}
-            >
-                ${t('Enable encryption')}
-            </button>
-            ${st.eligible
-                ? nothing
-                : html`<p class="cannot">${t("Encryption can't be turned on in this room: it needs to be members-only and non-anonymous, which only its owner can change.")}</p>`}
-        </section>`;
-    }
-
-    async #disableRoom(name: string) {
-        const ok = await this.store.ui.confirm({
-            title: t('Disable encryption?'),
-            text: t(
-                'Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on here at any time.',
-                { name },
-            ),
-            confirm: t('Disable encryption'),
-            danger: true,
-            safeFocus: true,
-        });
-        if (!ok) return;
-        omemoRooms(this.store).setEnabled(this.acc, this.jid, false);
-    }
-
-    /**
-     * The switch, last in the window after both key lists (the user,
-     * 2026-10-02): "Disable encryption", "Enable encryption", or the note
-     * that it cannot be turned on yet; its own card, nothing while the
-     * state is unknown or OMEMO is unavailable.
-     */
-    #switch(st: OmemoChatState, name: string) {
-        if (!st.known || st.reason === 'unavailable') return nothing;
-        let control;
-        if (st.enabled) {
-            control = html`<button type="button" class="btn btn--danger switch disable" @click=${() => void this.#disable(name)}>
-                ${t('Disable encryption')}
-            </button>`;
-        } else if (!canEnable(st)) {
-            control = html`<p class="cannot">
-                ${t("Encryption can't be turned on yet: {name} has no device with OMEMO keys. It can be once they set up an app that supports OMEMO.", { name })}
-            </p>`;
-        } else {
-            control = html`<button type="button" class="btn switch enable" @click=${() => this.#enable()}>${t('Enable encryption')}</button>`;
-        }
-        return html`<section class="card toggle">${control}</section>`;
-    }
-
-    async #disable(name: string) {
-        const ok = await this.store.ui.confirm({
-            title: t('Disable encryption?'),
-            text: t(
-                'Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on here at any time.',
-                { name },
-            ),
-            confirm: t('Disable encryption'),
-            danger: true,
-            safeFocus: true,
-        });
-        if (!ok) return;
-        omemoChats(this.store).setEnabled(this.acc, this.jid, false);
-    }
-
-    #enable() {
-        omemoChats(this.store).setEnabled(this.acc, this.jid, true);
     }
 }
 
