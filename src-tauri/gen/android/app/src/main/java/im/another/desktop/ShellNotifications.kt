@@ -97,6 +97,7 @@ object ShellNotifications {
   }
 
   fun withdraw(context: Context, key: String) {
+    PushNotices.forgetAlert(key)
     NotificationManagerCompat.from(context).cancel(id(key))
     summarize(context, null, setOf(key))
   }

@@ -41,6 +41,33 @@ object PushNotices {
     return Push(out.optString("acc"), jid, call, out.optString("title"), body, count)
   }
 
+  /**
+   * How long after a chat's push notice alerted another push for that chat
+   * only updates it, silently. The server can push one message several times
+   * in a burst -- an announcement from the server itself reached each of an
+   * account's sessions and their carbons, and a hibernated session pushed
+   * every copy: three alerts for one message (2026-10-05) -- and nothing in a
+   * push says which message it is, so a burst for one chat alerts once.
+   */
+  const val REPEAT_WINDOW_MS = 10_000L
+
+  private val alertedAt = HashMap<String, Long>()
+
+  /** Whether a push for `key` arriving at `now` alerts, rather than only updating the notice. */
+  @Synchronized
+  fun alerts(key: String, now: Long): Boolean {
+    val last = alertedAt[key]
+    if (last != null && now >= last && now - last < REPEAT_WINDOW_MS) return false
+    alertedAt[key] = now
+    return true
+  }
+
+  /** The chat's notice was withdrawn (read): its next push alerts again. */
+  @Synchronized
+  fun forgetAlert(key: String) {
+    alertedAt.remove(key)
+  }
+
   fun line(n: Pending): String = if (n.count >= 1) "${newMessages(n.count)} from ${n.title}" else n.title
 
   /** The summary of the group's notices, or null when fewer than two chats have one. */

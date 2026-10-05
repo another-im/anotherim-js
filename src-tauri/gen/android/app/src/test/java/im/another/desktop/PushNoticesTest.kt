@@ -57,4 +57,23 @@ class PushNoticesTest {
     assertEquals(listOf("3 new messages from alice", "Carol"), PushNotices.summary(listOf(alice, live))!!.lines)
     assertEquals("4 new messages", PushNotices.summary(listOf(alice, live))!!.title)
   }
+
+  @Test fun aBurstForOneChatAlertsOnce() {
+    val k = "ann@another.im\u001fanother.im"
+    val other = "ann@another.im\u001falice@example.org"
+    val t0 = 1_000_000L
+    assertTrue(PushNotices.alerts(k, t0))
+    // the same message pushed again and again: updated, not rung
+    assertFalse(PushNotices.alerts(k, t0 + 200))
+    assertFalse(PushNotices.alerts(k, t0 + PushNotices.REPEAT_WINDOW_MS - 1))
+    // another chat is its own
+    assertTrue(PushNotices.alerts(other, t0 + 300))
+    // after the window, a new push rings again
+    assertTrue(PushNotices.alerts(k, t0 + PushNotices.REPEAT_WINDOW_MS))
+    // read (withdrawn): the next push rings at once
+    PushNotices.forgetAlert(k)
+    assertTrue(PushNotices.alerts(k, t0 + PushNotices.REPEAT_WINDOW_MS + 1))
+    PushNotices.forgetAlert(k)
+    PushNotices.forgetAlert(other)
+  }
 }

@@ -70,9 +70,12 @@ class PushServiceImpl : PushService() {
     // since the summary cannot say whether this is one.
     val decision = PushMutes.decide(this, acc, jid, push.call)
     if (decision == PushMutes.Decision.DROP) return
+    // A repeat inside the window (PushNotices.alerts) updates the notice
+    // without a second sound: one message pushed three times alerts once.
+    val repeat = !PushNotices.alerts(push.key, System.currentTimeMillis())
     ShellNotifications.show(
       this, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
-      silent = decision == PushMutes.Decision.SILENT,
+      silent = decision == PushMutes.Decision.SILENT || repeat,
     )
   }
 
