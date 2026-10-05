@@ -1,0 +1,19 @@
+# The systemd service (docker) `make systemd-unit` prints, its @...@ filled
+# in from the Makefile's SERVE_* variables and the engine's path. It runs the
+# image `make serve-image` builds in the foreground, so systemd sees it stop
+# and restarts it. For rootless docker it goes in ~/.config/systemd/user/
+# (with `loginctl enable-linger <user>` once, as root); otherwise in
+# /etc/systemd/system/.
+[Unit]
+Description=another.im browser client (nginx with dist/web)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+ExecStartPre=-@ENGINE@ rm -f @NAME@
+ExecStart=@ENGINE@ run --rm --name @NAME@ -p @BIND@:@PORT@:@CONTAINER_PORT@ @IMAGE@:latest
+ExecStop=@ENGINE@ stop @NAME@
+Restart=always
+
+[Install]
+WantedBy=default.target multi-user.target

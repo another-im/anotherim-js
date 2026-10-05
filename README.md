@@ -225,7 +225,7 @@ are all it needs):
 ```sh
 git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
 cd anotherim-js
-make serve-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080
+make serve-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080 (SERVE_BIND, SERVE_PORT)
 ```
 
 `make serve-up` builds the image `anotherim-js-serve` (docker/serve.Dockerfile:
@@ -251,22 +251,29 @@ server {
 It must be https: a browser allows the local store, the service worker and
 the camera and microphone on a secure origin only. To update: `git pull &&
 git submodule update --init --recursive && make serve-up`. `make serve-down`
-stops it. That container does not come back after a reboot under rootless
-podman; for production let systemd run it through podman's Quadlet instead:
+stops it. To have systemd run it instead (started at boot, restarted when
+it stops), `make systemd-unit` prints the unit for the engine in use: a
+Quadlet `.container` for podman, a `.service` running the container in the
+foreground for docker, with the engine's path and the `SERVE_*` variables
+(`SERVE_NAME`, `SERVE_IMAGE`, `SERVE_BIND`, `SERVE_PORT`) filled in:
 
 ```sh
-sudo loginctl enable-linger $USER   # once: the user's services start at boot, without a login
+sudo loginctl enable-linger $USER   # once, rootless: the user's services start at boot
 make serve-image                    # the image the unit runs
+# podman:
 mkdir -p ~/.config/containers/systemd
 make systemd-unit > ~/.config/containers/systemd/anotherim-js.container
+# docker (rootless; /etc/systemd/system/ for the system daemon):
+mkdir -p ~/.config/systemd/user
+make systemd-unit > ~/.config/systemd/user/anotherim-js.service
 systemctl --user daemon-reload && systemctl --user restart anotherim-js
 ```
 
 After a `git pull`, `make serve-image` and the restart again;
 `systemctl --user status anotherim-js` and `journalctl --user -u
 anotherim-js` show it. As root the unit goes in /etc/containers/systemd/
-and systemctl runs without `--user`. With docker rather than podman, `make serve-up` is enough: the
-daemon restarts the container itself. The client finds the XMPP WebSocket through the domain's host-meta,
+(podman) or /etc/systemd/system/ (docker) and systemctl runs without
+`--user`. The client finds the XMPP WebSocket through the domain's host-meta,
 else at `wss://<domain>/xmpp-websocket`.
 
 `make serve` is the quick look instead: the same tree from a python server on

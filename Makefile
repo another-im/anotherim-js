@@ -449,44 +449,54 @@ serve: web-serve
 # web.another.im as a container: nginx with dist/web baked in, on port 8080 of
 # the host's loopback; the host's front proxy (TLS, the public name) forwards
 # to it. Needs only git and podman (or docker) on the machine.
-ENGINE      ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+# The engine, as docker/run.sh picks it (CONTAINER_ENGINE, else podman, else
+# docker), by its absolute path, since a systemd unit wants one; in the
+# build image, the host's, which docker/run.sh passes in. ENGINE_KIND is
+# what it is, asked of the engine rather than read off its name.
+ENGINE      ?= $(or $(ANOTHERIM_HOST_ENGINE),$(shell command -v $(or $(CONTAINER_ENGINE),podman) 2>/dev/null || command -v docker 2>/dev/null))
+ENGINE_KIND ?= $(or $(ANOTHERIM_HOST_ENGINE_KIND),$(if $(findstring odman,$(shell $(ENGINE) --version 2>/dev/null)),podman,docker))
 SERVE_IMAGE ?= anotherim-js-serve
 SERVE_NAME  ?= anotherim-js
+# Where the host listens, and the port nginx listens on in the image
+# (docker/serve.Dockerfile).
+SERVE_BIND  ?= 127.0.0.1
 SERVE_PORT  ?= 8080
+SERVE_CONTAINER_PORT ?= 8080
 
 ## serve-image: build dist/web (in this clone's image unless the toolchain is
 ##   here) and wrap it in nginx as $(SERVE_IMAGE):latest (docker/serve.Dockerfile)
 serve-image:
-ifneq ($(WEB_BUILD_HERE),)
-	$(MAKE) web
-else
-	docker/run.sh make web
-endif
-	$(ENGINE) build $(if $(findstring podman,$(ENGINE)),--format docker) -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
+	$(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(MAKE) web,docker/run.sh make web)
+	$(ENGINE) build $(if $(filter podman,$(ENGINE_KIND)),--format docker) -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
 
 ## serve-up: (re)start that image detached as $(SERVE_NAME), on
-##   127.0.0.1:$(SERVE_PORT), restarting unless stopped
+##   $(SERVE_BIND):$(SERVE_PORT), restarting unless stopped
 serve-up: serve-image
 	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
 	$(ENGINE) run -d --name $(SERVE_NAME) --restart=unless-stopped \
-	    -p 127.0.0.1:$(SERVE_PORT):8080 $(SERVE_IMAGE):latest
-	@echo "web client on http://127.0.0.1:$(SERVE_PORT)/ (proxy web.another.im here)"
+	    -p $(SERVE_BIND):$(SERVE_PORT):$(SERVE_CONTAINER_PORT) $(SERVE_IMAGE):latest
+	@echo "web client on http://$(SERVE_BIND):$(SERVE_PORT)/ (proxy web.another.im here)"
 
 ## serve-down: stop and remove it
 serve-down:
 	-$(ENGINE) rm -f $(SERVE_NAME)
 
-## systemd-unit: print the Quadlet unit that has systemd run the serve-image
-##   image through podman (docker/anotherim-js.container, with SERVE_PORT,
-##   SERVE_IMAGE and SERVE_NAME filled in) to stdout; installing it is yours:
-##     make systemd-unit > ~/.config/containers/systemd/anotherim-js.container
-##     systemctl --user daemon-reload && systemctl --user restart anotherim-js
-##   (/etc/containers/systemd/ and plain systemctl as root). Writes nothing.
+## systemd-unit: print, to stdout, the unit that has systemd run the
+##   serve-image image with the engine docker/run.sh uses -- for podman a
+##   Quadlet unit (docker/anotherim-js.container: into
+##   ~/.config/containers/systemd/anotherim-js.container, or
+##   /etc/containers/systemd/ as root), for docker a service
+##   (docker/anotherim-js.service: into ~/.config/systemd/user/ for rootless
+##   docker, /etc/systemd/system/ otherwise) -- with the engine's path,
+##   SERVE_NAME, SERVE_IMAGE, SERVE_BIND, SERVE_PORT and SERVE_CONTAINER_PORT
+##   filled in; then `systemctl [--user] daemon-reload` and start
+##   $(SERVE_NAME). Writes nothing.
+SYSTEMD_TEMPLATE = docker/anotherim-js.$(if $(filter podman,$(ENGINE_KIND)),container,service)
 systemd-unit:
-	@sed -e 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' \
-	     -e 's|localhost/anotherim-js-serve:latest|localhost/$(SERVE_IMAGE):latest|' \
-	     -e 's|^ContainerName=anotherim-js$$|ContainerName=$(SERVE_NAME)|' \
-	     docker/anotherim-js.container
+	@sed -e 's|@ENGINE@|$(ENGINE)|g' -e 's|@NAME@|$(SERVE_NAME)|g' \
+	     -e 's|@IMAGE@|$(SERVE_IMAGE)|g' -e 's|@BIND@|$(SERVE_BIND)|g' \
+	     -e 's|@PORT@|$(SERVE_PORT)|g' -e 's|@CONTAINER_PORT@|$(SERVE_CONTAINER_PORT)|g' \
+	     -e '/^#/d' $(SYSTEMD_TEMPLATE)
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web

@@ -1,18 +1,17 @@
-# Quadlet unit for web.another.im: the image `make serve-image` builds, run by
-# systemd as the container anotherim-js on 127.0.0.1:8080, started at boot.
-# `make systemd-unit` prints it with the port and names filled in; put that in
-# ~/.config/containers/systemd/ for a rootless user (who also needs
-# `loginctl enable-linger <user>` once, as root, to start without a login) or
-# /etc/containers/systemd/ as root, then daemon-reload and start it.
+# The Quadlet unit (podman) `make systemd-unit` prints, its @...@ filled in
+# from the Makefile's SERVE_* variables. Run the image `make serve-image`
+# builds as a container systemd starts at boot. As a rootless user it goes in
+# ~/.config/containers/systemd/ (with `loginctl enable-linger <user>` once, as
+# root, to start without a login); as root in /etc/containers/systemd/.
 [Unit]
 Description=another.im browser client (nginx with dist/web)
 Wants=network-online.target
 After=network-online.target
 
 [Container]
-Image=localhost/anotherim-js-serve:latest
-ContainerName=anotherim-js
-PublishPort=127.0.0.1:8080:8080
+Image=localhost/@IMAGE@:latest
+ContainerName=@NAME@
+PublishPort=@BIND@:@PORT@:@CONTAINER_PORT@
 
 [Service]
 Restart=always

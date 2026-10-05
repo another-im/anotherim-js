@@ -43,7 +43,7 @@
 # AndroidX dependencies), so a second run is incremental. ANOTHER_IM_*, ANOTHER_QT_* and
 # SOURCE_DATE_EPOCH, JOBS and WEBRTC_* are passed through; ANOTHER_IM_RUN_MOUNTS adds volumes
 # (`src:dst[:opts]`, space-separated) and ANOTHER_IM_RUN_ARGS engine options.
-# CONTAINER_ENGINE picks docker or podman (the first on PATH otherwise).
+# CONTAINER_ENGINE picks the engine (podman, else docker, otherwise).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -75,16 +75,28 @@ if [ ! -e "$tacky/embed/tacky.h" ]; then
     fi
 fi
 
+# The engine: $CONTAINER_ENGINE (a name or a path), else podman, else docker
+# -- the choice libtacky's docker/run.sh and its server launchers make too,
+# so a machine with both keeps one image store. What it is comes from the
+# engine itself rather than its name, so docker as a shim over podman
+# (podman-docker) counts as podman. Its path on this machine goes in as
+# ANOTHERIM_HOST_ENGINE, for what a target writes for the host to run
+# (`make systemd-unit`).
 engine=${CONTAINER_ENGINE-}
 if [ -z "$engine" ]; then
-    for e in docker podman; do
+    for e in podman docker; do
         if command -v "$e" >/dev/null 2>&1; then engine=$e; break; fi
     done
 fi
 [ -n "$engine" ] && command -v "$engine" >/dev/null 2>&1 || {
-    echo "docker/run.sh: no container engine (docker or podman) on PATH" >&2
+    echo "docker/run.sh: no container engine (podman or docker) on PATH; CONTAINER_ENGINE names one" >&2
     exit 1
 }
+engine_path=$(command -v "$engine")
+case $("$engine" --version 2>/dev/null) in
+    *[Pp]odman*) engine_kind=podman ;;
+    *)           engine_kind=docker ;;
+esac
 
 # ensure_image <profile> <checksum> [build args...]: build anotherim-js-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
@@ -92,10 +104,10 @@ fi
 ensure_image() {
     local p=$1 sum=$2; shift 2
     local img=anotherim-js-build:$p have file=${DOCKERFILE:-$here/$p.Dockerfile}
-    have=$($engine image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
+    have=$("$engine" image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
-        DOCKER_BUILDKIT=1 $engine build -t "$img" "$@" \
+        DOCKER_BUILDKIT=1 "$engine" build -t "$img" "$@" \
             --label "another_im_web.dockerfile=$sum" -f "$file" "$(dirname "$file")" >&2
     fi
 }
@@ -199,18 +211,27 @@ fi
 tty_flags=()
 if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-t -i); fi
 
+# As the invoking user, so nothing lands owned by anyone else: rootless
+# podman maps that user in (keep-id); rootful docker or podman runs as the
+# uid outright; rootless docker already maps its container root to the
+# invoking user, where a --user would land files on a subordinate uid.
 user_args=(--user "$(id -u):$(id -g)")
-if [ "$engine" = podman ] && \
-   [ "$($engine info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" = true ]; then
-    user_args=(--userns=keep-id "${user_args[@]}")
+if [ "$engine_kind" = podman ]; then
+    if [ "$("$engine" info --format '{{.Host.Security.Rootless}}' 2>/dev/null)" = true ]; then
+        user_args=(--userns=keep-id "${user_args[@]}")
+    fi
+elif "$engine" info --format '{{println .SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+    user_args=()
 fi
 
 # --init: an interrupted make as PID 1 ignores the signal it re-raises and
 # never exits; tini as PID 1 forwards it and reaps.
-exec $engine run --rm --init "${tty_flags[@]}" \
+exec "$engine" run --rm --init "${tty_flags[@]}" \
     "${user_args[@]}" \
     -e HOME=/tmp \
     -e ANOTHERIM_IN_CONTAINER=1 \
+    -e "ANOTHERIM_HOST_ENGINE=$engine_path" \
+    -e "ANOTHERIM_HOST_ENGINE_KIND=$engine_kind" \
     -e CARGO_HOME=/src/build/.cargo \
     -e CCACHE_DIR=/src/build/.ccache \
     -e npm_config_cache=/src/build/.npm \
