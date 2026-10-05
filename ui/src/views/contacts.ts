@@ -167,33 +167,11 @@ contribute('app', 120, (_ctx, store) => {
 });
 
 /*
- * The list's overflow entries. The Tk list's "Sort by" submenu is flattened
- * into two entries with a tick, as the Qt client has it, and Refresh is a
- * re-ask, not a repaint.
+ * The list's order is the sort button's beside the search field (chat-list.ts,
+ * as Signal for the Mac has it), and Refresh left the burger (the user,
+ * 2026-10-05: "in burger menu remove "Refresh" button"): the list follows
+ * the backend's events, and a reconnect reads it again.
  */
-contribute('app', 300, (_ctx, store) => {
-    const actions = chatActions(store);
-    const acc = store.state.activeAccount;
-    return [
-        {
-            label: t('Sort by activity'),
-            icon: actions.sort === 'activity' ? 'check' : undefined,
-            separator: true,
-            run: () => actions.setSort('activity'),
-        },
-        {
-            label: t('Sort by name'),
-            icon: actions.sort === 'name' ? 'check' : undefined,
-            run: () => actions.setSort('name'),
-        },
-        {
-            label: t('Refresh'),
-            icon: 'refresh',
-            disabled: !acc,
-            run: () => void actions.reload(acc).catch(() => store.ui.toast(t('Could not refresh the list'))),
-        },
-    ];
-});
 
 /*
  * The chat header's way to the page about the other side, which tapping the

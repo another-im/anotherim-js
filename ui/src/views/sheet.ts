@@ -46,6 +46,8 @@ export class AimSheet extends LitElement {
                 height: var(--sheet-height, auto);
                 max-height: 100%;
                 background: var(--surface);
+                /* Apart from a dark chat of the same grey, as a dialog is. */
+                border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 overflow: hidden;
@@ -79,6 +81,8 @@ export class AimSheet extends LitElement {
                 overflow-y: auto;
                 padding: var(--pad, var(--gutter));
                 background: var(--sheet-body, transparent);
+                /* A URL or a JID in a page wraps rather than scrolling it sideways. */
+                overflow-wrap: break-word;
             }
 
             .actions {
@@ -145,6 +149,7 @@ export class AimSheet extends LitElement {
                     max-width: none;
                     height: 100%;
                     border-radius: 0;
+                    border: 0;
                 }
             }
 
@@ -169,6 +174,7 @@ export class AimSheet extends LitElement {
                 width: 100%;
                 height: 100%;
                 border-radius: 0;
+                border: 0;
                 box-shadow: none;
             }
         `,

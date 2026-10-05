@@ -248,15 +248,29 @@ describe('the row menu', () => {
     });
 });
 
-describe('the app menu', () => {
-    it('ticks the sort in force and switches it', async () => {
-        const { store } = await seeded();
-        const items = () => menuItems('app', {}, store);
-        expect(items().find((i) => i.label === 'Sort by activity')?.icon).toBe('check');
-        items().find((i) => i.label === 'Sort by name')!.run();
+describe('the sort button', () => {
+    it('ticks the sort in force and switches it, where the burger has neither the sort nor Refresh', async () => {
+        const { el, store } = await list([]);
+        const app = menuItems('app', {}, store).map((i) => i.label);
+        expect(app).not.toContain('Sort by activity');
+        expect(app).not.toContain('Refresh');
+        const open = () => {
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
+            return store.ui.state.menu!.items;
+        };
+        expect(open().map((i) => [i.label, i.checked])).toEqual([
+            ['Sort by activity', true],
+            ['Sort by name', false],
+        ]);
+        open()
+            .find((i) => i.label === 'Sort by name')!
+            .run();
         expect(chatActions(store).sort).toBe('name');
-        expect(items().find((i) => i.label === 'Sort by name')?.icon).toBe('check');
-        expect(items().find((i) => i.label === 'Sort by activity')?.icon).toBeUndefined();
+        expect(open().map((i) => [i.label, i.checked])).toEqual([
+            ['Sort by activity', false],
+            ['Sort by name', true],
+        ]);
+        el.remove();
     });
 });
 

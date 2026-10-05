@@ -7,7 +7,7 @@ import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, shortJid } from './format.js';
-import { formatLocale, t } from '../i18n/index.js';
+import { formatLocale, t, tn } from '../i18n/index.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
@@ -29,8 +29,8 @@ import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
 import { typing, typingText } from '../state/typing.js';
-import { tags } from '../state/tags.js';
 import { seenShow } from '../state/idle.js';
+import { unreadTotal } from '../state/unread.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -138,11 +138,11 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * The conversation list: the backend's `chatlist` rows, newest first, with the
  * unread count and a search box over the names.
  *
- * Every account's chats are in it at once, one list by last activity as
- * Telegram draws several accounts; a row is (account, JID) throughout --
- * its picture, draft, typing, block and the menu go by the row's own
- * account -- and with more than one account each row names its account in
- * a small chip after the name. The header is the account in front's.
+ * The rows are the account in front's alone, as Telegram switches between
+ * several accounts (chatActions.visible); `chats` holds every account's, and
+ * a row is (account, JID) throughout -- its picture, draft, typing, block
+ * and the menu go by the row's own account. The header is the account in
+ * front's, and its menu switches to another.
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
  * whole row whenever anything about it changes, so the list is re-sorted on
@@ -242,6 +242,25 @@ export class AimChatList extends LitElement {
                 background: var(--text-dim);
             }
 
+            /* What waits in the other accounts, on our picture's top corner,
+               as Telegram marks its account switcher. */
+            .me .others {
+                position: absolute;
+                top: -4px;
+                right: -6px;
+                min-width: 16px;
+                height: 16px;
+                padding: 0 4px;
+                border-radius: 999px;
+                border: 2px solid var(--surface);
+                background: var(--accent);
+                color: var(--text-on-accent);
+                font-size: 10px;
+                font-weight: 700;
+                line-height: 12px;
+                text-align: center;
+            }
+
             .state--good {
                 background: var(--positive) !important;
             }
@@ -328,6 +347,18 @@ export class AimChatList extends LitElement {
             }
 
             /* The search box: one slim pill with the glass leading the text. */
+            /* The search field and, at its right, the sort button (Signal's). */
+            .search-row {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .search-row .search-box {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
             .search-box {
                 display: flex;
                 align-items: center;
@@ -534,7 +565,8 @@ export class AimChatList extends LitElement {
     #offMe: (() => void) | undefined;
     #offPrefs: (() => void) | undefined;
     #offTyping: (() => void) | undefined;
-    #offTags: (() => void) | undefined;
+    /** The other accounts' unread counts, on the header and in its menu. */
+    #offUnread: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -562,9 +594,8 @@ export class AimChatList extends LitElement {
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offTyping?.();
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
-            // The rows narrow to the tag in front (chatActions.visible).
-            this.#offTags?.();
-            this.#offTags = this.store ? tags(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offUnread?.();
+            this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -580,8 +611,8 @@ export class AimChatList extends LitElement {
         this.#offPrefs = undefined;
         this.#offTyping?.();
         this.#offTyping = undefined;
-        this.#offTags?.();
-        this.#offTags = undefined;
+        this.#offUnread?.();
+        this.#offUnread = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -611,11 +642,18 @@ export class AimChatList extends LitElement {
         const line = !acc ? '' : !online ? stateText(state, enabled, known) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
+        // What waits in the accounts not in front, as Telegram marks its account switcher.
+        const others = store ? this.#othersUnread(store) : 0;
         return html`<div class="title">
             <button class="me" title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
                     <span class="state state--${tone}"></span>
+                    ${others
+                        ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}
+                              >${others > 99 ? '99+' : others}</span
+                          >`
+                        : nothing}
                 </span>
                 <span class="heading">
                     <strong>${acc ? name : t('Chats')}</strong>
@@ -627,11 +665,11 @@ export class AimChatList extends LitElement {
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
             <button class="tool burger" title=${t('Settings')} @click=${this.#appMenu}>
-                ${icon('moreHoriz', 18)}<span class="sr-only">${t('Settings')}</span>
+                ${icon('burger', 22)}<span class="sr-only">${t('Settings')}</span>
             </button>
             ${acc
                 ? html`<button class="tool compose" title=${t('New chat')} @click=${this.#newChat}>
-                      ${icon('edit', 18)}<span class="sr-only">${t('New chat')}</span>
+                      ${icon('compose', 22)}<span class="sr-only">${t('New chat')}</span>
                   </button>`
                 : nothing}
         </div>`;
@@ -649,17 +687,26 @@ export class AimChatList extends LitElement {
         if (!store) return;
         const acc = this.acc;
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        const others = store.state.accounts.filter((x) => x !== acc);
         const a = accountsState(store);
+        const unread = unreadTotal(store);
         const items: MenuItem[] = [
             // Kept for the next bind when the link is down, so no gate on it.
             ...(acc ? [{ label: t('Set status…'), icon: 'edit' as const, run: () => store.ui.open('presence', { acc }) }] : []),
-            ...others.map((x, i): MenuItem => ({
-                label: t('Switch to {account}', { account: x }),
-                icon: 'swapHoriz',
-                separator: i === 0 && acc !== '',
-                run: () => store.selectAccount(x),
-            })),
+            // Every account, as Telegram lists them: its picture and name, the
+            // one in front ticked, each other with what waits in it; picking
+            // one brings it to the front, and the list becomes its chats.
+            ...(store.state.accounts.length > 1
+                ? store.state.accounts.map(
+                      (x, i): MenuItem => ({
+                          label: ownPresence(store).name(x) || shortJid(x),
+                          avatar: { acc: x, jid: x, name: ownPresence(store).name(x) || shortJid(x) },
+                          checked: x === acc,
+                          badge: x === acc ? 0 : unread.of(x),
+                          separator: i === 0 && acc !== '',
+                          run: () => store.selectAccount(x),
+                      }),
+                  )
+                : []),
             ...(acc ? menuItems('account', { acc }, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)) : []),
             // Last, under the account's own items (the user, 2026-10-02: "Add an account -> move down").
             {
@@ -680,6 +727,33 @@ export class AimChatList extends LitElement {
         this.store.ui.menu({ x: r.right, y: r.bottom + 4, items: menuItems('app', {}, this.store) });
     };
 
+    /** The unread messages of every account but the one in front. */
+    #othersUnread(store: Store): number {
+        const unread = unreadTotal(store);
+        return store.state.accounts.reduce((n, x) => (x === this.acc ? n : n + unread.of(x)), 0);
+    }
+
+    /**
+     * The order of the list, from the button beside the search field, as
+     * Signal for the Mac has its filter there (the user, 2026-10-05: "sort
+     * by - should be like button here"): by last activity or by name, the
+     * one in force ticked. The burger menu no longer carries it.
+     */
+    #sortMenu = (e: MouseEvent) => {
+        const store = this.store;
+        if (!store) return;
+        const actions = chatActions(store);
+        const r = (e.currentTarget as Element).getBoundingClientRect();
+        store.ui.menu({
+            x: r.right,
+            y: r.bottom + 4,
+            items: [
+                { label: t('Sort by activity'), checked: actions.sort === 'activity', run: () => actions.setSort('activity') },
+                { label: t('Sort by name'), checked: actions.sort === 'name', run: () => actions.setSort('name') },
+            ],
+        });
+    };
+
     #newChat = () => {
         if (this.store) this.store.ui.open('new-chat', { acc: this.acc });
         else this.dispatchEvent(new CustomEvent('new-chat', { detail: { acc: this.acc }, bubbles: true, composed: true }));
@@ -687,22 +761,29 @@ export class AimChatList extends LitElement {
 
     override render() {
         const rows = this.#filtered();
-        const many = this.#accounts() > 1;
+        const many = this.#accounts(rows) > 1;
         return html`
             <header>
                 ${this.acc ? this.#title() : nothing}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
-                <div class="search-box">
-                    ${icon('search', 18)}
-                    <input
-                        id="chat-filter"
-                        class="search"
-                        type="search"
-                        placeholder=${t('Search')}
-                        .value=${this.filter}
-                        @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
-                        @keydown=${this.#filterKey}
-                    />
+                <div class="search-row">
+                    <div class="search-box">
+                        ${icon('search', 18)}
+                        <input
+                            id="chat-filter"
+                            class="search"
+                            type="search"
+                            placeholder=${t('Search')}
+                            .value=${this.filter}
+                            @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
+                            @keydown=${this.#filterKey}
+                        />
+                    </div>
+                    ${this.store
+                        ? html`<button class="tool sort" title=${t('Sort chats')} @click=${this.#sortMenu}>
+                              ${icon('sortLines', 22)}<span class="sr-only">${t('Sort chats')}</span>
+                          </button>`
+                        : nothing}
                 </div>
             </header>
             <div class="scroll">
@@ -728,16 +809,19 @@ export class AimChatList extends LitElement {
             </div>
             ${this.acc
                 ? html`<button class="fab" title=${t('New chat')} @click=${this.#newChat}>
-                      ${icon('edit', 24)}<span class="sr-only">${t('New chat')}</span>
+                      ${icon('compose', 26)}<span class="sr-only">${t('New chat')}</span>
                   </button>`
                 : nothing}
         `;
     }
 
-    /** The accounts the rows are of, by more than one of which each row names its own. */
-    #accounts(): number {
-        const known = this.store?.state.accounts.length ?? 0;
-        return Math.max(known, new Set(this.chats.map((c) => chatAcc(c, this.acc))).size);
+    /**
+     * The accounts the shown rows are of, by more than one of which each row
+     * names its own: one since the list is the account in front's, but a
+     * list given rows of several (a bare list with no store) still says so.
+     */
+    #accounts(rows: readonly ChatEntry[]): number {
+        return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
 
     #row(c: ChatEntry, many: boolean) {
@@ -855,10 +939,9 @@ export class AimChatList extends LitElement {
         return active.filter((c) => matchesFilter(c, q, this.acc));
     }
 
-    /** Why the list is empty: the search, the tag in front, or no chat at all. */
+    /** Why the list is empty: the search, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
-        if (this.store && tags(this.store).active !== 'all' && this.chats.some(isListed)) return t('No chats under this tag.');
         return t('No conversations yet.');
     }
 

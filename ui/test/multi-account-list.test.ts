@@ -4,6 +4,7 @@ import { chatKey, sameChat, type ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-list.js';
+import { unreadTotal } from '../src/state/unread.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
@@ -187,6 +188,46 @@ describe('the list of every account', () => {
         expect(store.state.activeAccount).toBe(WORK);
         expect(keys(store)).toEqual(before);
         expect(store.state.openChat).toBe('');
+    });
+
+    it("draws the account in front's chats alone, Telegram's way, and the others' unread on our picture and in the menu", async () => {
+        const { transport, store } = await seeded({
+            [ANN]: [chat({ jid: 'mira@x', last_activity: 30 })],
+            [WORK]: [chat({ jid: 'boss@x', last_activity: 20, unread: 3 }), chat({ jid: 'mira@x', last_activity: 5 })],
+        });
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = store.state.activeAccount;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        // The count asks which accounts are enabled (both), then reads their lists.
+        for (const [args, token] of transport.calls('account', 'list')) if (args.enabled) transport.deliver(['result', token!, [ANN, WORK]]);
+        await flush();
+        answerLists(transport, {
+            [ANN]: [chat({ jid: 'mira@x', last_activity: 30 })],
+            [WORK]: [chat({ jid: 'boss@x', last_activity: 20, unread: 3 }), chat({ jid: 'mira@x', last_activity: 5 })],
+        });
+        await flush();
+        await el.updateComplete;
+        const shown = () => [...el.shadowRoot!.querySelectorAll('li .name')].map((n) => n.textContent?.trim());
+        expect(shown()).toEqual(['mira']);
+        // No row names its account: they are all the one in front's.
+        expect(el.shadowRoot!.querySelector('.acct')).toBeNull();
+        expect(unreadTotal(store).of(WORK)).toBe(3);
+        expect(el.shadowRoot!.querySelector('.me .others')?.textContent?.trim()).toBe('3');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        const accounts = store.ui.state.menu!.items.filter((i) => i.avatar);
+        expect(accounts.map((i) => [i.avatar!.jid, i.checked, i.badge])).toEqual([
+            [ANN, true, 0],
+            [WORK, false, 3],
+        ]);
+        accounts[1]!.run();
+        el.acc = store.state.activeAccount;
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        expect(shown()).toEqual(['boss', 'mira']);
+        expect(el.shadowRoot!.querySelector('.me .others')).toBeNull();
     });
 });
 

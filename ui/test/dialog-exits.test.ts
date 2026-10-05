@@ -368,9 +368,14 @@ describe('the menus', () => {
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toContain('Switch to work@example.org');
+        // Both accounts, Telegram's way: a picture in the glyph's place, the
+        // one in front ticked.
+        expect(items.filter((i) => i.avatar).map((i) => [i.avatar!.jid, i.checked])).toEqual([
+            [ACCOUNT, true],
+            ['work@example.org', false],
+        ]);
         expect(items.map((i) => i.label)).toContain('Enable');
-        for (const i of items) expect(i.icon, i.label).toBeTruthy();
+        for (const i of items) expect(i.icon ?? i.avatar, i.label).toBeTruthy();
         const remove = items.find((i) => i.label === 'Remove…')!;
         expect(remove.icon).toBe('trash');
         expect(remove.danger).toBe(true);
@@ -378,7 +383,7 @@ describe('the menus', () => {
         await overlays.updateComplete;
         const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
         expect(rows).toHaveLength(items.length);
-        for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
+        for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon], .icon-slot aim-avatar'), row.textContent!).not.toBeNull();
         const drawnRemove = rows.find((r) => r.textContent!.includes('Remove…'))!;
         expect(drawnRemove.classList.contains('danger')).toBe(true);
         expect(drawnRemove.querySelector('svg')!.getAttribute('data-icon')).toBe('trash');

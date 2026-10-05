@@ -105,10 +105,40 @@ export class AimOverlays extends LitElement {
                 color: var(--text-dim);
             }
 
-            /* The choice in force, among a menu's set of choices. */
+            /* A long label (an account's JID) ends in an ellipsis rather
+               than pushing the badge and the check out of the menu. */
             .menu .label {
                 flex: 1 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
+
+            /* An account's picture in the icon's place (the account menu). */
+            .menu .icon-slot.avatar {
+                width: 28px;
+                display: flex;
+                line-height: 0;
+            }
+
+            /* An account's unread count, as a chat row draws its own. */
+            .menu .badge {
+                flex: 0 0 auto;
+                min-width: 18px;
+                height: 18px;
+                padding: 0 5px;
+                border-radius: 999px;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                line-height: 1;
+                display: grid;
+                place-items: center;
+            }
+
+            /* The choice in force, among a menu's set of choices. */
 
             .menu .checked {
                 display: inline-flex;
@@ -153,14 +183,24 @@ export class AimOverlays extends LitElement {
                 background: var(--scrim);
             }
 
+            /*
+             * One column no wider than the dialog: a grid track grows to its
+             * widest unbreakable content otherwise, and a long URL in the
+             * link warning (the user's screenshot, 2026-10-05) pushed the
+             * text, the ✕ and the buttons out past the dialog's right edge.
+             * The hairline keeps the panel apart from a dark theme's chat,
+             * which is the same grey.
+             */
             .dialog {
                 width: 100%;
                 max-width: 380px;
                 padding: 18px var(--gutter) 12px;
                 background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 display: grid;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 12px;
             }
 
@@ -176,11 +216,14 @@ export class AimOverlays extends LitElement {
                 min-width: 0;
                 margin: 0;
                 font-size: var(--font-size-large);
+                overflow-wrap: anywhere;
             }
 
+            /* A URL or a JID breaks anywhere rather than overflowing. */
             .dialog p {
                 margin: 0;
                 color: var(--text-dim);
+                overflow-wrap: anywhere;
             }
 
             .dialog input {
@@ -381,8 +424,13 @@ export class AimOverlays extends LitElement {
                                 i.run();
                             }}
                         >
-                            <span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>
+                            ${i.avatar
+                                ? html`<span class="icon-slot avatar"
+                                      ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
+                                  ></span>`
+                                : html`<span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>`}
                             <span class="label">${i.label}</span>
+                            ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
                             ${i.checked ? html`<span class="checked">${icon('check', 18)}</span>` : nothing}
                         </button>`,
                 )}

@@ -36,6 +36,13 @@ export interface MenuItem {
      * for a plain command.
      */
     checked?: boolean;
+    /**
+     * Drawn in the icon's place, larger: an account's picture, as the
+     * account menu lists the accounts Telegram's way.
+     */
+    avatar?: { acc: string; jid: string; name: string };
+    /** A count at the end, as the unread messages of an account not in front. */
+    badge?: number;
     run: () => void;
 }
 

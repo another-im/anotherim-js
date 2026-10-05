@@ -113,7 +113,7 @@ describe('the chat list header', () => {
         const { store, el } = await mounted();
         const compose = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .compose')!;
         expect(compose.getAttribute('title')).toBe('New chat');
-        expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('edit');
+        expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('compose');
         compose.click();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);
         store.ui.closeAll();

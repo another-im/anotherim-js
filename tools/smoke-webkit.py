@@ -254,6 +254,19 @@ SCREENS = [
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
         ('and stays on screen at the corner', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
     ]),
+    # Signal's header (the user, 2026-10-05): the burger and the compose
+    # square as thin outlines, the sort button at the search field's right.
+    ('list header', 1100, 720, [
+        ('the burger and the compose tool are outline icons', f"['burger', 'compose'].every((n) => {LIST}.querySelector(`.title svg[data-icon=${{n}}]`)?.getAttribute('stroke') === 'currentColor')"),
+        ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
+    ]),
+    # The link warning with a long URL (the user's screenshot, 2026-10-05):
+    # the text wraps, and the ✕ and the buttons stay inside the dialog.
+    ('link dialog', 1100, 720, [
+        "anotherim.store.ui.confirm({ title: 'Open link?', text: 'This opens https://cdn.dribbble.com/userupload/29838530/file/original-df8279d80388a9d45e87804008920158.png on cdn.dribbble.com in your browser.', confirm: 'Open' })",
+        ('everything in the dialog is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+        ('the dialog is no wider than its 380px', f"{OVERLAYS}.querySelector('.dialog').getBoundingClientRect().width <= 381"),
+    ]),
     ('dialog', 1100, 720, [
         "anotherim.store.ui.prompt({ title: 'Rename', label: 'Name', value: 'Pavel' })",
         ('the prompt has its field, filled', f"{OVERLAYS}.querySelector('.dialog input').value === 'Pavel'"),
@@ -539,17 +552,6 @@ SCREENS = [
         "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
-    ]),
-    # The chat list's tags (tags-sheet.ts): the custom ones listed, and the
-    # form one is made with, its segmented filters fitting the sheet.
-    ('tags', 1100, 720, [
-        "anotherim.store.ui.open('tags')",
-        ('the sample tag is listed with its filter line', f"(() => {{ const r = {sheet('aim-tags-sheet')}.querySelector('.row.tag[data-tag=t0badcafe]'); return !!r && r.querySelector('.sub').textContent === 'Private chats'; }})()"),
-    ]),
-    ('tag editor', 360, 720, [
-        "anotherim.store.ui.open('tag-editor', { id: 't0badcafe' })",
-        ('the form opens on the tag', f"{sheet('aim-tag-editor-sheet')}.querySelector('#tag-name').value === 'Work'"),
-        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-tag-editor-sheet')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('contact details', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",

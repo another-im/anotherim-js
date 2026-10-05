@@ -4,7 +4,6 @@ import type { Store } from './store.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
-import { tagMatches, tags } from './tags.js';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -229,19 +228,18 @@ export class ChatActions {
         return this.ordered(rows.filter(isListed), acc);
     }
 
-    /** What the list shows: `active`, narrowed by the search box. */
     /**
-     * The rows the reader sees: the active ones, under the active tag
-     * (`state/tags.ts`, the rail's choice) -- except while the search box
-     * has words in it, when the search is over every chat, as Telegram's
-     * is, whatever tab is in front.
+     * What the list shows: the active rows of the account in front alone,
+     * narrowed by the search box (the user, 2026-10-05: "chats only from
+     * active account should be shown, but the notifications should be for
+     * 'inactive' too"), as Telegram switches between accounts. The store
+     * keeps every account's rows -- the unread total, the notices and
+     * the account menu's counts read them -- and only this narrows.
      */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
-        const all = this.active(rows, acc);
-        if (q) return all.filter((c) => matchesFilter(c, q, acc));
-        const tag = tags(this.#store).activeTag;
-        return all.filter((c) => tagMatches(tag.filter, c));
+        const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc);
+        return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {

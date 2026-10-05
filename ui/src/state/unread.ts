@@ -41,6 +41,8 @@ export class UnreadTotal extends Observable {
     /** acc -> jid -> the row's count and mute. */
     #rows = new Map<string, Map<string, Row>>();
     #total = 0;
+    /** acc -> its share of the total, for the account menu's counts. */
+    #byAccount = new Map<string, number>();
     #accounts: readonly string[] | null = null;
     #chats: readonly ChatEntry[] | null = null;
     #expiry: ReturnType<typeof setTimeout> | null = null;
@@ -111,6 +113,15 @@ export class UnreadTotal extends Observable {
         return this.#total;
     }
 
+    /**
+     * One account's share of the total, on the same terms (an enabled
+     * account's chats, a muted chat counting none): what the account menu
+     * shows beside an account not in front, as Telegram's does.
+     */
+    of(acc: string): number {
+        return this.#byAccount.get(acc) ?? 0;
+    }
+
     /** Ask which accounts are enabled, and read each one's list. */
     refresh(): void {
         this.#src.api.accountListEnabled().then(
@@ -146,9 +157,11 @@ export class UnreadTotal extends Observable {
     #recount(): void {
         const now = Date.now();
         let total = 0;
+        const byAccount = new Map<string, number>();
         let nextExpiry = Infinity;
         for (const [acc, rows] of this.#rows) {
             if (!this.#enabled.has(acc)) continue;
+            let mine = 0;
             for (const c of rows.values()) {
                 const unread = Number(c.unread) || 0;
                 if (unread <= 0) continue;
@@ -158,8 +171,10 @@ export class UnreadTotal extends Observable {
                     if (!Number.isNaN(at)) nextExpiry = Math.min(nextExpiry, at);
                     continue;
                 }
-                total += unread;
+                mine += unread;
             }
+            total += mine;
+            if (mine) byAccount.set(acc, mine);
         }
         if (this.#expiry) clearTimeout(this.#expiry);
         this.#expiry = null;
@@ -168,8 +183,12 @@ export class UnreadTotal extends Observable {
             const wait = Math.min(Math.max(0, nextExpiry - now) + 50, 0x7fffffff);
             this.#expiry = setTimeout(() => this.#recount(), wait);
         }
-        if (total === this.#total) return;
+        // A count moving between accounts leaves the total as it was and
+        // still changes what the account menu shows.
+        const same = byAccount.size === this.#byAccount.size && [...byAccount].every(([a, n]) => this.#byAccount.get(a) === n);
+        if (total === this.#total && same) return;
         this.#total = total;
+        this.#byAccount = byAccount;
         this.changed();
     }
 }

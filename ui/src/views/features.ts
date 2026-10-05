@@ -27,7 +27,6 @@ import './media-browser.js';
 import './contacts-first.js';
 import './sso-signin.js';
 import './rooms.js';
-import './tags-sheet.js';
 
 if (__MODULE_LOCK__) await import('./app-lock.js');
 if (__MODULE_BACKUP__) await import('./backup-sheet.js');

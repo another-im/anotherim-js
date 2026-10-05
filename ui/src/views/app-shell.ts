@@ -12,7 +12,6 @@ import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { details } from '../state/details.js';
-import { tags } from '../state/tags.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -30,7 +29,6 @@ import './chat-list.js';
 import './chat-view.js';
 import './contact-details.js';
 import './muc-details.js';
-import './tag-rail.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
@@ -43,14 +41,15 @@ import { shellLayers } from './shell-layers.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
- * tag rail at the left edge (`tag-rail.ts`, the tabs every account's chats
- * are filtered by), the conversation list, the open chat, and -- when the
+ * conversation list of the account in front, the open chat, and -- when the
  * preference says so -- the conversation's details as a panel on the right
  * (`state/details.ts`) rather than a sheet over the chat. The account rail
  * went on 2026-09-28, its accounts into the list header's menu and its "…"
  * into the burger beside the pencil. Below 720px a phone has room for one
- * pane: the rail becomes a strip over the list, and the chat replaces both
- * once one is open; the details panel is never drawn there (the sheet is).
+ * pane: the list, or the chat once one is open; the details panel is
+ * never drawn there (the sheet is). The tag rail of 738e087 waits on the
+ * branch feat/chat-tags (the user, 2026-10-05: "revert the sidebar tabs
+ * and move it to separate branch. For later").
  *
  * Everything the user does leaves here as a call on the store; nothing below
  * this element knows a backend exists.
@@ -106,14 +105,10 @@ export class AimAppShell extends LitElement {
                 text-align: center;
             }
 
-            /* The rail and the list stack in one column at phone width
-               (below); on a desk the column is just the two side by side. */
+            /* The list's column: the list alone on a desk, a column of its
+               own at phone width (below). */
             .list-column {
                 display: contents;
-            }
-
-            aim-tag-rail {
-                flex: 0 0 auto;
             }
 
             /* The conversation's details beside the chat (details_pane
@@ -130,7 +125,7 @@ export class AimAppShell extends LitElement {
                 background: var(--surface);
             }
 
-            /* One pane at phone width: the rail over the list, or the chat
+            /* One pane at phone width: the list, or the chat
                once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
                 .list-column {
@@ -149,7 +144,6 @@ export class AimAppShell extends LitElement {
 
                 :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
-                :host([data-pane='chat']) aim-tag-rail,
                 :host(:not([data-pane='chat'])) aim-chat-view,
                 aim-pane-divider,
                 aside.details {
@@ -206,7 +200,6 @@ export class AimAppShell extends LitElement {
 
     #offLayer: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
-    #offTags: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -224,7 +217,6 @@ export class AimAppShell extends LitElement {
             return true;
         });
         this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
-        this.#offTags = tags(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
@@ -246,7 +238,6 @@ export class AimAppShell extends LitElement {
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
         this.#offDetails?.();
-        this.#offTags?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -280,7 +271,6 @@ export class AimAppShell extends LitElement {
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
                 <div class="list-column">
-                    <aim-tag-rail .store=${this.store} .chats=${chats}></aim-tag-rail>
                     <aim-chat-list
                         .store=${this.store}
                         .acc=${s.activeAccount}
