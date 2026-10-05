@@ -154,11 +154,11 @@ make test-ui check test-shell     # the tests that need no backend
 Every `make` target runs in the image: on the host, `make <goals>` only
 starts the container (`docker/run.sh make <goals>`, the command line's
 variables with it), in the android or windows image for those targets. The
-exceptions run on the host because they start containers themselves or use
-your ssh keys: `docker-*`, `bundle-*`, `serve-image`/`serve-up`/`serve-down`/
-`serve-install`, `docker-prep` and the submodule fetches, and `help`.
-`bundle-macos` stays on a Mac, since Xcode and codesign do not run in a
-container. `make dev`, `make serve` and `make worker-serve` are published on
+`docker-*`, `bundle-*` and `serve-image`/`serve-up`/`serve-down` targets are
+not wrapped again: each is already one container launch, all its work in
+the image. Only `help`, `docker-prep` and the submodule fetches (they use
+your ssh keys) run on the host, and `bundle-macos` stays on a Mac, since
+Xcode and codesign do not run in a container. `make dev`, `make serve` and `make worker-serve` are published on
 the host's loopback; `make app` opens its window on the host's display,
 keeping its data under `build/app-home`. `HOST=1` runs a target on the host
 anyway, for a machine set up to build without containers.
@@ -252,14 +252,16 @@ podman; for production let systemd run it through podman's Quadlet instead:
 
 ```sh
 sudo loginctl enable-linger $USER   # once: the user's services start at boot, without a login
-make serve-install                  # the image, docker/anotherim-js.container in
-                                    # ~/.config/containers/systemd/, started now and at boot
+make serve-image                    # the image the unit runs
+mkdir -p ~/.config/containers/systemd
+make systemd-unit > ~/.config/containers/systemd/anotherim-js.container
+systemctl --user daemon-reload && systemctl --user restart anotherim-js
 ```
 
-Run `make serve-install` again after a `git pull` to rebuild and restart;
+After a `git pull`, `make serve-image` and the restart again;
 `systemctl --user status anotherim-js` and `journalctl --user -u
-anotherim-js` show it. As root it installs into /etc/containers/systemd/
-instead. With docker rather than podman, `make serve-up` is enough: the
+anotherim-js` show it. As root the unit goes in /etc/containers/systemd/
+and systemctl runs without `--user`. With docker rather than podman, `make serve-up` is enough: the
 daemon restarts the container itself. The client finds the XMPP WebSocket through the domain's host-meta,
 else at `wss://<domain>/xmpp-websocket`.
 

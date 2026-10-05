@@ -17,17 +17,19 @@ NODE   ?= node
 # rest. docker/run.sh sets ANOTHERIM_IN_CONTAINER, so the make in there runs
 # the recipes themselves.
 #
-# Left to the host: the targets that start containers of their own (the
-# docker-*, bundle-* and serve-* ones), the git work that needs this
-# machine's ssh keys (docker-prep and the submodule fetches it makes), help,
-# and bundle-macos -- Xcode, the macOS SDK and codesign only run on a Mac,
-# and a container engine on macOS runs Linux. HOST=1 runs everything here,
-# for a machine set up to build without containers.
+# Not wrapped a second time: the targets whose recipe already is a container
+# launch -- docker-*, bundle-* and serve-image/up/down, each one docker/run.sh
+# (or the engine) line, all their work in the image; inside the build image
+# there is no engine to run it. Really on the host: help, the git work that
+# needs this machine's ssh keys (docker-prep and the submodule fetches it
+# makes), and bundle-macos -- Xcode, the macOS SDK and codesign only run on a
+# Mac, and a container engine on macOS runs Linux. HOST=1 runs everything
+# here, for a machine set up to build without containers.
 HOST_GOALS    := help docker-prep tacky-checkout tacky-media tacky-rtc \
                  docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
                  docker-windows bundle-windows bundle-macos \
-                 serve-image serve-up serve-down serve-install
+                 serve-image serve-up serve-down
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
@@ -218,7 +220,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-prep docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down serve-install web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -473,21 +475,17 @@ serve-up: serve-image
 serve-down:
 	-$(ENGINE) rm -f $(SERVE_NAME)
 
-## serve-install: the same image run by systemd through podman's Quadlet
-##   (docker/anotherim-js.container), started now and at boot: the user's
-##   ~/.config/containers/systemd/ (needs `loginctl enable-linger <user>` once,
-##   as root), or /etc/containers/systemd/ as root. Run it again to update.
-SERVE_ROOT  := $(filter 0,$(shell id -u))
-QUADLET_DIR ?= $(if $(SERVE_ROOT),/etc/containers/systemd,$(HOME)/.config/containers/systemd)
-SYSTEMCTL   ?= systemctl$(if $(SERVE_ROOT),, --user)
-serve-install: serve-image
-	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
-	mkdir -p $(QUADLET_DIR)
-	sed 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' docker/anotherim-js.container \
-	    > $(QUADLET_DIR)/anotherim-js.container
-	$(SYSTEMCTL) daemon-reload
-	$(SYSTEMCTL) restart anotherim-js.service
-	@echo "anotherim-js.service runs the web client on http://127.0.0.1:$(SERVE_PORT)/"
+## systemd-unit: print the Quadlet unit that has systemd run the serve-image
+##   image through podman (docker/anotherim-js.container, with SERVE_PORT,
+##   SERVE_IMAGE and SERVE_NAME filled in) to stdout; installing it is yours:
+##     make systemd-unit > ~/.config/containers/systemd/anotherim-js.container
+##     systemctl --user daemon-reload && systemctl --user restart anotherim-js
+##   (/etc/containers/systemd/ and plain systemctl as root). Writes nothing.
+systemd-unit:
+	@sed -e 's|127.0.0.1:8080:8080|127.0.0.1:$(SERVE_PORT):8080|' \
+	     -e 's|localhost/anotherim-js-serve:latest|localhost/$(SERVE_IMAGE):latest|' \
+	     -e 's|^ContainerName=anotherim-js$$|ContainerName=$(SERVE_NAME)|' \
+	     docker/anotherim-js.container
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers
 web-smoke: web
