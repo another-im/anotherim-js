@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromBase64, toBase64 } from '../src/push/envelope.js';
 import { pushNotice, type Mirror } from '../src/push/handle.js';
+import { REPEAT_WINDOW_MS, ringsAgain } from '../src/push/notice.js';
 import type { PushRecord } from '../src/push/keystore.js';
 
 /*
@@ -95,5 +96,21 @@ describe('the service worker on a push', () => {
         expect(m.options.silent).toBe(true);
         expect(m.options.body).toBe('2 new messages');
         expect(fromBase64(enc)[0]).toBe(1);
+    });
+});
+
+describe('a burst of pushes for one chat', () => {
+    it('rings once while the notice is up, and again after the window or once it was read', () => {
+        const t0 = 1_000_000;
+        expect(ringsAgain(undefined, false, t0)).toBe(true);
+        // the same message pushed again and again: replaced, not rung
+        expect(ringsAgain(t0, true, t0 + 200)).toBe(false);
+        expect(ringsAgain(t0, true, t0 + REPEAT_WINDOW_MS - 1)).toBe(false);
+        // after the window, a new push rings again
+        expect(ringsAgain(t0, true, t0 + REPEAT_WINDOW_MS)).toBe(true);
+        // read (the notice withdrawn): the next push rings at once
+        expect(ringsAgain(t0, false, t0 + 1)).toBe(true);
+        // a clock that went back is no reason to stay quiet
+        expect(ringsAgain(t0, true, t0 - 5)).toBe(true);
     });
 });

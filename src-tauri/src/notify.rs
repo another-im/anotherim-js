@@ -29,11 +29,25 @@ const ACTIVATED_EVENT: &str = "notification://activated";
 pub struct Notices {
     /// UI key (acc\x1fjid) -> the server's notification id.
     ids: Mutex<HashMap<String, u32>>,
+    /// UI key -> when a push for that chat last rang (ms), for `push_alerts`.
+    rang: Mutex<HashMap<String, i64>>,
 }
 
 impl Notices {
     fn key_for(&self, id: u32) -> Option<String> {
         self.ids.lock().ok()?.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
+    }
+
+    /// Whether a push for `key` arriving at `now` rings (and, when it does,
+    /// that it rang now), rather than only replacing the notice silently.
+    pub fn push_rings(&self, key: &str, now: i64) -> bool {
+        let showing = self.ids.lock().map(|m| m.contains_key(key)).unwrap_or(false);
+        let Ok(mut rang) = self.rang.lock() else { return true };
+        let rings = crate::push_notice::rings_again(rang.get(key).copied(), showing, now);
+        if rings {
+            rang.insert(key.to_owned(), now);
+        }
+        rings
     }
 }
 

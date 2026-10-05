@@ -14,7 +14,7 @@
  * when there is one, is opened with that account's private key.
  */
 import { pushNotice } from './handle.js';
-import type { PushBody } from './notice.js';
+import { ringsAgain, type PushBody } from './notice.js';
 import { keystore, mutes, names } from './keystore.js';
 import { resubscribe } from './resubscribe.js';
 
@@ -92,6 +92,10 @@ self.addEventListener('fetch', (event) => {
     }
 });
 
+// When each chat's push last rang (ms), for ringsAgain. Lost when the browser
+// stops the worker, which only means the next push rings.
+const rangAt = new Map<string, number>();
+
 self.addEventListener('push', (event) => {
     event.waitUntil(onPush(event));
 });
@@ -114,6 +118,17 @@ async function onPush(event: PushEvent): Promise<void> {
 
     // Who and how many, never what was said (`notice.ts`).
     const { title, options } = await pushNotice(body, rec, { names, mutes });
+    // A repeat inside the window (`notice.ts` ringsAgain) replaces the notice
+    // without a second sound: one message pushed three times rings once.
+    const tag = options.tag ?? '';
+    const showing = (await self.registration.getNotifications({ tag }).catch(() => [])).length > 0;
+    const now = Date.now();
+    if (ringsAgain(rangAt.get(tag), showing, now)) {
+        rangAt.set(tag, now);
+    } else {
+        options.renotify = false;
+        options.silent = true;
+    }
     await self.registration.showNotification(title, options);
 }
 

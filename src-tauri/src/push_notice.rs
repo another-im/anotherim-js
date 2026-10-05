@@ -72,8 +72,43 @@ fn unescape(s: &str) -> String {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
+/// How long after a chat's push notice rang another push for that chat only
+/// replaces it, silently. The server can push one message several times in a
+/// burst -- an announcement from the server itself reached each of an
+/// account's sessions and their carbons, and every copy was pushed: three
+/// alerts for one message (2026-10-05) -- and nothing in a push says which
+/// message it is, so a burst for one chat rings once.
+pub const REPEAT_WINDOW_MS: i64 = 10_000;
+
+/// Whether a push rings: always when the chat has no notice up (none yet, or
+/// withdrawn because it was read), else only once the window since the last
+/// ring has passed.
+pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
+    match last {
+        Some(t) if showing && now >= t && now - t < REPEAT_WINDOW_MS => false,
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_burst_for_one_chat_rings_once() {
+        let t0 = 1_000_000;
+        // nothing up yet: rings
+        assert!(rings_again(None, false, t0));
+        // the same chat pushed again while its notice is up: replaced, not rung
+        assert!(!rings_again(Some(t0), true, t0 + 200));
+        assert!(!rings_again(Some(t0), true, t0 + REPEAT_WINDOW_MS - 1));
+        // after the window, a new push rings again
+        assert!(rings_again(Some(t0), true, t0 + REPEAT_WINDOW_MS));
+        // read (the notice withdrawn): the next push rings at once
+        assert!(rings_again(Some(t0), false, t0 + 1));
+        // a clock that went back is no reason to stay quiet
+        assert!(rings_again(Some(t0), true, t0 - 5));
+    }
+
     use super::*;
 
     fn form(fields: &str) -> String {

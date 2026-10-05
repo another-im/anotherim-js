@@ -68,6 +68,25 @@ export function notice(
     };
 }
 
+/**
+ * How long after a chat's push notice rang another push for that chat only
+ * replaces it, silently. The server can push one message several times in a
+ * burst -- an announcement from the server itself reached each of an
+ * account's sessions and their carbons, and every copy was pushed: three
+ * alerts for one message (2026-10-05) -- and nothing in a push says which
+ * message it is, so a burst for one chat rings once.
+ */
+export const REPEAT_WINDOW_MS = 10_000;
+
+/**
+ * Whether a push rings: always when the chat has no notice up (none yet, or
+ * withdrawn because it was read), else only once the window since the last
+ * ring (`last`, ms) has passed.
+ */
+export function ringsAgain(last: number | undefined, showing: boolean, now: number): boolean {
+    return !(last !== undefined && showing && now >= last && now - last < REPEAT_WINDOW_MS);
+}
+
 /** Whether a mirrored mute row still holds (an expired one reads unmuted). */
 export function mutedNow(until: string | undefined, now = Date.now()): boolean {
     if (until === undefined) return false;

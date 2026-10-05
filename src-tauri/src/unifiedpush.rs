@@ -231,7 +231,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     }
     let key = format!("{acc}\u{1f}{jid}");
     let notices = app.state::<crate::notify::Notices>();
-    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent);
+    // A repeat inside the window (notify.rs, REPEAT_WINDOW_MS) replaces the
+    // notice without a second sound: one message pushed three times rings once.
+    let repeat = !notices.push_rings(&key, now_ms());
+    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || repeat);
 }
 
 fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
