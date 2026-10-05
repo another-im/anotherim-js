@@ -206,11 +206,16 @@ fn allow_own_capture(window: &tauri::WebviewWindow) {
 /// No pinch-zoom of the page on a touchpad (the user: "we need to disable
 /// multitouch zoom at least in the desktop"): WebKitGTK scales the page on
 /// GTK's touchpad pinch itself, before the page could cancel anything
-/// (ui/src/views/no-zoom.ts stops the other engines). The view's own GDK
-/// window stops asking for touchpad gestures, so the pinch, and the swipe
-/// with it, never reach it; a touchscreen's pinch is touch events, which
-/// the page's `touch-action` already keeps from zooming, and the media
-/// viewer's own pinch is pointer events, untouched.
+/// (ui/src/views/no-zoom.ts stops the other engines). Two holds on it. The
+/// view's GDK window stops asking for touchpad gestures; that alone let the
+/// pinch through (the user, 2026-10-05: "In Linux pinch to zoom on touchpad
+/// still work"): the view shares its toplevel's GDK window, which GTK keeps
+/// asking for them, so they still arrive. So the view's own `event` signal,
+/// whose handlers run before WebKit's class handler (it is RUN_LAST), stops
+/// every touchpad pinch outright: WebKit's zoom gesture never sees one. A
+/// touchscreen's pinch is touch events, which the page's `touch-action`
+/// already keeps from zooming, and the media viewer's own pinch is pointer
+/// events, untouched.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     let done = window.with_webview(|wv| {
@@ -225,6 +230,13 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
             drop_gestures(&view);
         }
         view.connect_realize(|v| drop_gestures(v));
+        view.connect_event(|_, event| {
+            if event.event_type() == gtk::gdk::EventType::TouchpadPinch {
+                gtk::glib::Propagation::Stop
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
     });
     if let Err(err) = done {
         eprintln!("anotherim: a touchpad pinch may still zoom the page, the webview was not reached: {err}");
