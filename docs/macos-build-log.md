@@ -230,3 +230,10 @@ make -C anotherim-js bundle-macos
 - Uploaded to release v0.3.5 (id 24) as `another-im-tauri-0.3.5-aarch64-unsigned.dmg` (asset 53).
   sha256 `fc5b4560c60046f837cad191e96752c8a3f912653d5ed491acad673bb15adf9b`. Checked by downloading it again.
 - Not touched: `SHA256SUMS` and the release notes. Another publisher was still uploading assets at the time.
+
+## 10. 0.3.5 release finished (2026-10-05)
+
+After the other publisher's uploads were done (their `SHA256SUMS` was uploaded 11 s before the dmg and lacked it):
+- `SHA256SUMS` replaced: the five lines it had plus the dmg line (new asset 54, old 52 deleted).
+- Release notes: the Downloads line now lists the macOS dmg, plus a **macOS** paragraph (unsigned, the quarantine workaround, sign-in/calls/notifications not tried on a Mac).
+- Checked from the public URLs: one `SHA256SUMS` with 6 lines, and `shasum -a 256 -c` on the dmg OK.
