@@ -99,7 +99,14 @@ export class DraftSync {
         const text = this.#drafts.get(acc, jid).text;
         if (text === (this.#published.get(k) ?? '')) return;
         this.#published.set(k, text);
-        this.#store.api.chatDraft(acc, jid, text);
+        try {
+            this.#store.api.chatDraft(acc, jid, text);
+        } catch {
+            // The backend stopped under a pending timer (a lock, a quit, a
+            // test's end): nothing was published, so the next flush tries
+            // again rather than the timer's throw going uncaught.
+            this.#published.delete(k);
+        }
     }
 
     flushAll(): void {
