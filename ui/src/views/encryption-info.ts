@@ -138,13 +138,6 @@ export class AimEncryptionInfo extends LitElement {
                 color: var(--text-dim);
             }
 
-            .status.on .glyph {
-                color: var(--positive);
-            }
-
-            .status.off .glyph {
-                color: var(--warning);
-            }
 
             .status h3 {
                 margin: 0;

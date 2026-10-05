@@ -265,31 +265,15 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-dim);
             }
 
-            /* A file that travelled in the clear wears the open padlock of
-               the composer and the chat's notice, in the warning colour. */
-            .meta .plain {
-                display: inline-flex;
-                color: var(--warning);
-            }
-
-            /* The sender's key (#omemoMark): verified in the positive colour,
-               undecided and untrusted in the warning and negative ones; a
-               blind key keeps the meta line's own colour. */
+            /* The marks in the meta line -- not encrypted, the sender's key
+               (#omemoMark) and pinned -- are monochrome, in the meta line's
+               own colour like every other icon (the user, 2026-10-05: "The
+               pin icon, the shield icon, they are colored. We need it to be
+               monochrome"): the shield's shape tells the key's state. */
+            .meta .plain,
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
-            }
-
-            .meta .omemo.verified {
-                color: var(--positive);
-            }
-
-            .meta .omemo.undecided {
-                color: var(--warning);
-            }
-
-            .meta .omemo.untrusted {
-                color: var(--negative);
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
@@ -1711,7 +1695,7 @@ export class AimMessageRow extends LitElement {
     /**
      * The OMEMO mark in the meta line, by the sender's key (the user,
      * 2026-10-05: "differentiate blind-trusted and manually-verified OMEMO
-     * keys in the chat bubble"): the ticked shield in the positive colour
+     * keys in the chat bubble"): the ticked shield
      * for a key the user verified, the padlock for one trusted blindly (and
      * for our own rows and keys not looked up), the question shield for an
      * undecided one and the crossed one for a key not trusted or changed --

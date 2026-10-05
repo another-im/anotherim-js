@@ -212,23 +212,13 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
-            .trust--trusted .shield {
-                color: var(--positive);
-            }
-
-            /* Trusted blindly: the plain shield, in the row's dim colour. */
-            .trust--trusted.blind .shield,
+            /* The shield is monochrome whatever the trust, as every icon is
+               (the user, 2026-10-05: "The pin icon, the shield icon, they
+               are colored. We need it to be monochrome"): its shape -- the
+               tick, the question, the cross -- and the state's words say
+               which. Trusted blindly, the words are dim too. */
             .trust--trusted.blind .state {
                 color: var(--text-dim);
-            }
-
-            .trust--undecided .shield {
-                color: var(--warning);
-            }
-
-            .trust--untrusted .shield,
-            .trust--compromised .shield {
-                color: var(--negative);
             }
 
             .device.inactive {

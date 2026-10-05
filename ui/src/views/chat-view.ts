@@ -145,7 +145,6 @@ export class AimChatView extends LitElement {
 
             .plain-notice svg {
                 flex: none;
-                color: var(--warning);
             }
 
             .plain-notice .link {
@@ -160,9 +159,6 @@ export class AimChatView extends LitElement {
                 color: var(--text-primary);
             }
 
-            .plain-notice.unreachable svg {
-                color: var(--negative);
-            }
 
             .plain-notice.unreachable span {
                 min-width: 0;

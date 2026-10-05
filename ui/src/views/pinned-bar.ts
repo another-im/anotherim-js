@@ -51,7 +51,7 @@ export class AimPinnedBar extends LitElement {
                 grid-row: 1 / span 2;
                 display: grid;
                 place-items: center;
-                color: var(--accent);
+                color: var(--text-dim);
                 border-left: 2px solid var(--accent);
                 padding-left: 8px;
                 height: 100%;
