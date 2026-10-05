@@ -97,6 +97,14 @@ case $("$engine" --version 2>/dev/null) in
     *[Pp]odman*) engine_kind=podman ;;
     *)           engine_kind=docker ;;
 esac
+# The images are x86_64 throughout (rustup-init's triple, the AppImage tools,
+# /usr/lib/x86_64-linux-gnu, the Linux_x64 libwebrtc). On an arm64 host
+# (Apple silicon's podman machine, an arm64 Linux box) the engine would pull
+# the arm64 Debian base and hand the first x86_64 binary to qemu-user with no
+# x86_64 loader in the image: "qemu-x86_64-static: Could not open
+# '/lib64/ld-linux-x86-64.so.2'". Pinned, the whole image is amd64 and is
+# emulated as one (slowly) there, and nothing changes on an x86_64 host.
+platform=linux/amd64
 
 # ensure_image <profile> <checksum> [build args...]: build anotherim-js-build:<profile>
 # from docker/<profile>.Dockerfile unless the label says it already is.
@@ -107,7 +115,7 @@ ensure_image() {
     have=$("$engine" image inspect -f '{{index .Config.Labels "another_im_web.dockerfile"}}' \
         "$img" 2>/dev/null || true)
     if [ "$sum" != "$have" ]; then
-        DOCKER_BUILDKIT=1 "$engine" build -t "$img" "$@" \
+        DOCKER_BUILDKIT=1 "$engine" build --platform "$platform" -t "$img" "$@" \
             --label "another_im_web.dockerfile=$sum" -f "$file" "$(dirname "$file")" >&2
     fi
 }
@@ -229,7 +237,7 @@ fi
 
 # --init: an interrupted make as PID 1 ignores the signal it re-raises and
 # never exits; tini as PID 1 forwards it and reaps.
-exec "$engine" run --rm --init "${tty_flags[@]}" \
+exec "$engine" run --rm --init --platform "$platform" "${tty_flags[@]}" \
     "${user_args[@]}" \
     -e HOME=/tmp \
     -e ANOTHERIM_IN_CONTAINER=1 \
