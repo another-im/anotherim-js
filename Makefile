@@ -20,10 +20,9 @@ NODE   ?= node
 # Not wrapped a second time: the targets whose recipe already is a container
 # launch -- docker-*, bundle-* and web-image/up/down, each one docker/run.sh
 # (or the engine) line, all their work in the image; inside the build image
-# there is no engine to run it. Really on the host: help, and bundle-macos --
-# Xcode, the macOS SDK and codesign only run on a Mac, and a container engine
-# on macOS runs Linux. HOST=1 runs everything here, for a machine set up to
-# build without containers.
+# there is no engine to run it. Really on the host: help, and on macOS
+# everything (below). HOST=1 runs everything here on any machine, for one set
+# up to build without containers.
 #
 # The submodules are fetched in the image too, over the forge's and
 # GitHub's public https, by the targets that need them (tacky-checkout)
@@ -35,6 +34,13 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
+# macOS has no build image (a container engine there runs Linux), so a Mac
+# builds everything here, as HOST=1 says, and starts no container unless a
+# target's own recipe is one (docker-*, bundle-appimage, ...).
+UNAME_S       := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+HOST          ?= 1
+endif
 DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOALS),$(GOALS)))
 
 # The android image with the release keystore, when one is named, mounted
@@ -916,35 +922,32 @@ MACOS_TARGET ?= aarch64-apple-darwin
 #
 # The shell runs the backend with -media-backend webrtc and looks for
 # libtacky_webrtc.dylib beside the executable or in Contents/Resources, so the
-# bundle carries it (--config below, an absolute path tauri.macos.conf.json
-# cannot hold). It is the backend's platforms/webrtc.mk `macos-dylib`, built in
-# the checkout beside this one when it is missing there. The sub-make for the
-# UI is told HOST=1: this goal is a host one, and a plain `$(MAKE) build`
-# would send `build` to the Linux image (on Apple silicon an arm64 VM, which
-# cannot run the image's x86_64 rustup-init: "qemu-x86_64-static: Could not
-# open '/lib64/ld-linux-x86-64.so.2'"). CI=true makes tauri's create-dmg skip
-# the Finder styling, which fails (-10810) outside a logged-in GUI session.
+# bundle carries it (--config below: an absolute path, which
+# tauri.macos.conf.json cannot hold). It is the backend's platforms/webrtc.mk
+# `macos-dylib`, built against the interpreter in libtacky.a. CI=true makes
+# tauri's create-dmg skip the Finder styling, which fails (-10810) outside a
+# logged-in GUI session.
 MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtacky_webrtc.dylib
 
-## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib — only ON macOS, see the Makefile
-bundle-macos:
-	@if [ "$$(uname -s)" != "Darwin" ]; then \
-	    echo "bundle-macos must run on macOS (Xcode's SDK and codesign)."; \
-	    echo "Everything else it needs is in the tree; see the comment above this target."; \
-	    exit 1; \
-	fi
-	$(MAKE) HOST=1 build
-	@if [ ! -f "$(MACOS_WEBRTC)" ]; then \
-	    if [ "$(LINK_ROOT)" = "$(TACKY_ABS)" ]; then \
-	        $(MAKE) -C $(TACKY_ABS) -f platforms/webrtc.mk TACKY_DIR=$(TACKY_ABS) macos-dylib || exit 1; \
-	    else \
-	        echo "$(MACOS_WEBRTC) is missing: build libtacky beside this checkout"; \
-	        echo "(make HOST=1 dist, then make -f platforms/webrtc.mk TACKY_DIR=\$$PWD macos-dylib) and run this again."; \
-	        exit 1; \
-	    fi; \
-	fi
+ifeq ($(UNAME_S),Darwin)
+## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
+bundle-macos: build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
 	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtacky_webrtc.dylib"}}}'
+
+ifeq ($(LINK_ROOT),$(TACKY_ABS))
+$(MACOS_WEBRTC): $(LIBTACKY)
+	$(MAKE) -C $(TACKY_ABS) -f platforms/webrtc.mk TACKY_DIR=$(TACKY_ABS) macos-dylib
+else
+$(MACOS_WEBRTC):
+	@echo "$@ is missing. bundle-macos links a libtacky checkout beside this one"; \
+	 echo "(../libtacky, or TACKY_ROOT=): make dist there, and it builds the dylib itself."; \
+	 exit 1
+endif
+else
+bundle-macos:
+	@echo "bundle-macos runs on macOS only (the macOS SDK and codesign)."; exit 1
+endif
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.

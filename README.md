@@ -168,8 +168,8 @@ starts the container (`docker/run.sh make <goals>`, the command line's
 variables with it), in the android or windows image for those targets. The
 `docker-*`, `bundle-*` and `web-image`/`web-up`/`web-down` targets are
 not wrapped again: each is already one container launch, all its work in
-the image. Only `help` runs on the host, and `bundle-macos` stays on a
-Mac, since Xcode and codesign do not run in a container. The submodules are
+the image. Only `help` runs on the host. On macOS, which has no build image,
+every target runs on the Mac instead (see [docs/macos.md](docs/macos.md)). The submodules are
 fetched in the image too, by the targets that need them and only when
 missing, over public https: the backend from the forge, its third-party
 pins from GitHub. To push to libtacky over ssh from

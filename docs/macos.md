@@ -28,16 +28,19 @@ git clone https://dev.another.im/another-im/libtacky.git
 git -C libtacky submodule update --init native/tacky-omemo/third_party/libomemo-c
 git clone https://dev.another.im/another-im/anotherim-js.git
 
-make -C libtacky HOST=1 -j$(sysctl -n hw.ncpu) dist   # dist/libtacky.a
+make -C libtacky -j$(sysctl -n hw.ncpu) dist   # dist/libtacky.a
 make -C anotherim-js bundle-macos
 ```
 
-`bundle-macos` builds the UI on the host (`HOST=1 build`), then
-`libtacky_webrtc.dylib`, the webrtc media backend, in `../libtacky/dist` if it
-is not there yet (the backend's `platforms/webrtc.mk macos-dylib`, which fetches
-the prebuilt libwebrtc and Chromium's clang). Finally it runs `cargo tauri build`
-with the dylib in `Contents/Resources`, where the shell looks for it. Without
-the dylib the app has no calls.
+On macOS both Makefiles build everything on the Mac itself (`HOST=1` is the
+default there): there is no macOS build image, and no container engine is
+needed or started. `bundle-macos` depends on `build` (the UI), `libtacky.a` and
+`libtacky_webrtc.dylib`, the webrtc media backend. Make builds the dylib in
+`../libtacky/dist` when it is missing or older than `libtacky.a` (the backend's
+`platforms/webrtc.mk macos-dylib`, which fetches the prebuilt libwebrtc and
+Chromium's clang). Then it runs `cargo tauri build` with the dylib in
+`Contents/Resources`, where the shell looks for it. Without the dylib the app
+has no calls.
 
 The output is under `src-tauri/target/aarch64-apple-darwin/release/bundle/`:
 `macos/another.im.app` and `dmg/another.im_<version>_aarch64.dmg`.
@@ -51,9 +54,9 @@ Notes:
   session (ssh, a build agent).
 - tcllib's installer prints `error: cannot find a critcl to run.` during the
   libtacky build. That is harmless: it skips the optional C accelerators.
-- Don't run `make` here for any goal except `bundle-macos` without `HOST=1`.
-  The other goals go to the Linux build image, which is x86_64 and runs
-  emulated (slowly) on Apple silicon.
+- The targets whose recipe is a container launch (`docker-*`,
+  `bundle-appimage`, `bundle-flatpak`, `bundle-windows`, `bundle-android`) still
+  need podman or docker, on a Mac too. Nothing else does.
 
 ## Signing
 
