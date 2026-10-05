@@ -356,6 +356,40 @@ test: test-ui test-shell test-worker test-embed-if-built
 test-ui: $(UI_MODULES)
 	cd $(UI) && $(NPM) test
 
+# Coverage, for the README's table: the UI's tests under V8's coverage
+# (@vitest/coverage-v8) over every ui/src file but the generated wire API,
+# and the shell's plain-std modules (test-shell's) built with LLVM's
+# instrumentation, merged and reported by the image's llvm-profdata and
+# llvm-cov. Each prints its summary and leaves its report under
+# build/coverage/.
+COV_DIR := build/coverage
+LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
+LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
+SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice push_mutes ipc_body media_permission tray_logic console_windows launcher
+
+## coverage: coverage-ui and coverage-shell
+coverage: coverage-ui coverage-shell
+
+## coverage-ui: test-ui under V8's coverage: $(COV_DIR)/ui/coverage-summary.json
+coverage-ui: $(UI_MODULES)
+	cd $(UI) && $(NPM) exec -- vitest run --coverage.enabled --coverage.provider=v8 \
+	    --coverage.include='src/**/*.ts' --coverage.exclude='src/protocol/generated/**' \
+	    --coverage.reporter=text-summary --coverage.reporter=json-summary \
+	    --coverage.reportsDirectory=$(abspath $(COV_DIR))/ui
+
+## coverage-shell: test-shell's modules instrumented: the line coverage of src-tauri/src/<module>.rs
+coverage-shell:
+	@test -n "$(LLVM_PROFDATA)" -a -n "$(LLVM_COV)" || { echo "coverage-shell: no llvm-profdata/llvm-cov on PATH" >&2; exit 1; }
+	rm -rf $(COV_DIR)/shell && mkdir -p $(COV_DIR)/shell
+	for m in $(SHELL_TEST_MODULES); do \
+	    rustc --edition 2024 --test -C instrument-coverage $(TAURI)/src/$$m.rs -o $(COV_DIR)/shell/$$m-test && \
+	    LLVM_PROFILE_FILE=$(COV_DIR)/shell/$$m.profraw $(COV_DIR)/shell/$$m-test >/dev/null || exit 1; \
+	done
+	$(LLVM_PROFDATA) merge -sparse $(COV_DIR)/shell/*.profraw -o $(COV_DIR)/shell/shell.profdata
+	$(LLVM_COV) report --instr-profile=$(COV_DIR)/shell/shell.profdata \
+	    $(foreach m,$(SHELL_TEST_MODULES),$(if $(filter $(firstword $(SHELL_TEST_MODULES)),$(m)),,-object) $(COV_DIR)/shell/$(m)-test) \
+	    --ignore-filename-regex='/rustc/|/\.cargo/|/rustlib/' | tee $(COV_DIR)/shell/report.txt
+
 # The embed test wants the archive, which is libtacky's whole build (its
 # `make`; the a/v stack included). A clone that only builds the browser client
 # has no reason to make it, so `test` runs the embed test when the archive is

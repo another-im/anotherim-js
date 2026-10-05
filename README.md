@@ -33,22 +33,29 @@ Version 0.3.2, alpha: breaking changes may still be made. Licence MPL-2.0
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: `views/` (lit components, 21,541), `state/` (one controller per feature, 12,029), `protocol/` (frames, the transports, the in-page mock backend, 5,507), `push/` (the service worker, 353), boot and i18n (917) | 40,497 | 25,403 | not measured |
-| `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the system tray, the XML console windows, the Android call surface's Rust half | 3,378 | 988 | not measured |
-| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the network watch | 2,200 | 727 | not measured |
-| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 984 | 465 | not measured |
-| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles | 3,714 | -- | -- |
-| **total** | | | **50,773** | **27,583** | not measured |
+| `ui/` | TypeScript | the client: `views/` (lit components, 23,167), `state/` (one controller per feature, 13,257), `protocol/` (frames, the transports, the in-page mock backend, 5,794), `push/` (the service worker, 367), boot and i18n (946) | 43,771 | 28,248 | 89.4% of lines |
+| `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the system tray, the XML console windows, the Android call surface's Rust half | 3,640 | 1,174 | 95.6% of the lines of its 15 plain-std modules; the binding and the Tauri glue not measured |
+| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the network watch | 2,403 | 817 | not measured |
+| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 1,737 | 1,015 | not measured |
+| **total** | TypeScript 43,771, Rust 3,644, Kotlin 2,403, JS 897, C 603, make/TOML/Tcl 233 | | **51,551** | **31,254** | |
+| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles; not in the total | 4,478 | -- | -- |
 
 *code*: lines of code, without blank lines, comments and generated files (the
 wire API generated from libtacky's schema, `ui/src/protocol/generated/api.ts`,
-7,649 lines, is not counted). *tests*: the lines of test code (`ui/test/`,
-`src-tauri/tests/`, the Rust `#[cfg(test)]` modules, the Kotlin `src/test/`,
-`worker/test/`). Counted on 2026-10-02 for 0.3.1 by the rules of
-libtacky's `tools/stats.py` (its `file_counts`: the files git tracks; Markdown,
-JSON, CSS, HTML, images and lockfiles are not code, so the seven language
-catalogues are not counted). *coverage*: this repository has no coverage
-target, and none has been measured.
+10,232 lines, is not counted); the total is the four components', by
+language, and leaves out everything else. *tests*: the lines of test code
+(`ui/test/`, `src-tauri/tests/`, the Rust `#[cfg(test)]` modules, the Kotlin
+`src/test/`, `worker/test/`). Counted on 2026-10-05 at libtacky
+v1.0.0-alpha1 by the rules of libtacky's `tools/stats.py` (its `file_counts`:
+the files git tracks; Markdown, JSON, CSS, HTML, images and lockfiles are not
+code, so the seven language catalogues are not counted). *coverage*: line
+coverage measured on 2026-10-05 in the image. `make coverage-ui` runs the UI's
+tests under V8's coverage (`@vitest/coverage-v8`) over every `ui/src` file
+but the generated wire API: 29,348 of 32,836 lines, 84.7% of branches, 90.1%
+of functions. `make coverage-shell` builds the shell's plain-std modules (the
+ones `make test-shell` runs) with LLVM's instrumentation: 1,717 of 1,797
+lines, from 87.2% (`console_windows.rs`) to 100%. The Kotlin, the wasm worker
+and the parts of the shell that link `libtacky.a` have no coverage run.
 
 The language packs: [docs/i18n.md](docs/i18n.md). Push and notifications:
 [docs/push.md](docs/push.md). Whether a message reaches a closed app:
@@ -75,7 +82,7 @@ README, *Supported features*).
 
 | Feature | Description | Status |
 |---|---|---|
-| Sign in | **XMPP accounts.** Username and password on another.im or any other server, several accounts side by side, each enabled or removed from its menu and disabled on its page; the connection's state and errors on the account. On Android the shell tells libtacky itself when the network comes, goes or is blocked for the app and when the app goes to the background (XEP-0352), so a backgrounded app holds instead of redialling. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
+| Sign in | **XMPP accounts.** Username and password on another.im or any other server, several accounts, one in front at a time as in Telegram (the account menu lists them with their unread counts and switches between them, the chat list shows the chats of the one in front, and every account's messages notify), each enabled or removed from its menu and disabled on its page; the connection's state and errors on the account. On Android the shell tells libtacky itself when the network comes, goes or is blocked for the app and when the app goes to the background (XEP-0352), so a backgrounded app holds instead of redialling. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
 | WebSocket discovery | **The browser's way in.** The endpoint is read from the domain's host-meta by libtacky (XEP-0156) or typed under Advanced; the browser path is untested and falls back to `wss://<domain>/xmpp-websocket`. | 🟡 WIP |
 | Sign up | **In-band registration.** The server's form, CAPTCHA images and proof-of-work; a server certificate that does not verify is asked about first (in the apps). | 🔵 MOSTLY |
 | SSO sign-in | **Organisation sign-in.** Through the build's broker or another one, PKCE, then the profile set-up sheet; a build can offer it alone (`AUTH_SOURCES=sso`). | 🔵 MOSTLY |
@@ -123,18 +130,20 @@ plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
 why no row above is DONE.
 
-50,773 lines of code and 27,583 lines of tests (the table under
-Architecture). Coverage: not measured. The test cases the tree defines:
+51,551 lines of code and 31,254 lines of tests (the table under
+Architecture). Coverage: 89.4% of the UI's lines and 95.6% of the shell's
+plain-std modules' (`make coverage`); the Kotlin, the worker and the binding
+not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 105 | 1,324 | 2026-10-02, all passed |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-02, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 12 | 64 | 2026-10-02, all passed |
-| Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 14 | 60 | not run for this count |
-| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 8 | 65 | 2026-10-02, all passed |
-| wasm worker, under node | `make test-worker` | 5 | 5 suites | not run for this count |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 887 checks | 2026-10-02: 872 passed, 15 failed (the same 15 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button) |
+| UI (vitest, happy-dom) | `make test-ui` | 120 | 1,493 | 2026-10-05, all passed |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-05, passed |
+| Tauri shell, plain-std modules | `make test-shell` | 15 | 81 | 2026-10-05, all passed |
+| Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
+| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 10 | 74 | 2026-10-05, all passed |
+| wasm worker, under node | `make test-worker` | 7 | 7 suites | not run for this count |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,029 checks | 2026-10-05: 1,013 passed, 16 failed (the same 16 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button, the system font) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it
