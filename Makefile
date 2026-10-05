@@ -232,7 +232,7 @@ backend: libtacky webrtc backend-wasm
 libtacky webrtc: MAKEOVERRIDES :=
 libtacky: tacky-media
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
 
 ## webrtc: build/backend/root/dist/libtacky_webrtc.so (webrtc.mk: the prebuilt
@@ -618,7 +618,7 @@ libtacky-android webrtc-android apk: MAKEOVERRIDES :=
 ##   backend's platforms/android.mk (in the android image)
 libtacky-android: tacky-media
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	mkdir -p $(ANDROID_BACKEND)/pkgconfig-none
 	PKG_CONFIG_LIBDIR=$(ANDROID_BACKEND)/pkgconfig-none ac_cv_path_tclsh=$(ANDROID_HOST_TCLSH) \
 	    $(MAKE) -f $(TACKY_ABS)/platforms/android.mk $(ANDROID_VARS) libtacky-android
@@ -727,7 +727,7 @@ libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
 libtacky-win: tacky-media
 	@test "$(TACKY)" = libtacky || { echo "libtacky-win builds the nested libtacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(realpath --relative-to=$(BACKEND_ROOT) $(TACKY_ABS)/embed) $(BACKEND_ROOT)/embed
+	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	$(MAKE) -f $(TACKY_ABS)/platforms/windows.mk $(WIN_VARS) libtacky-win
 	cp -f $(TACKY_ABS)/dist/libtacky-win.a $(BACKEND_ROOT)/dist/libtacky-win.a
 	@ls -l $(BACKEND_ROOT)/dist/libtacky-win.a
