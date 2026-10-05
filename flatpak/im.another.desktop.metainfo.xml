@@ -37,6 +37,30 @@
   </developer>
 
   <releases>
+    <release version="0.3.3" date="2026-10-05">
+      <description>
+        <p>
+          Several accounts work as in Telegram: the chat list shows the
+          account in front, the account menu lists every account with its
+          picture and unread count and switches between them, and messages
+          of every account still notify. The window is laid out as Telegram
+          for the Mac, with Preferences as a list of categories and the
+          conversation's details in a window or a side panel. The chat
+          list's header has a burger, a compose button and a sort button
+          beside the search field. The OMEMO keys window is reworked, with
+          our own keys under "My OMEMO keys"; messages can be pinned;
+          several files go as one album; a selection forwards every message
+          picked; xmpp: links work, and a web link asks before opening. The
+          pin and shield icons are monochrome. A burst of pushes for one
+          chat rings once. Fixes: the link warning and other dialogs keep a
+          long address inside them, the chat list no longer shows typing,
+          a chat with unread messages shows its message rather than a
+          draft, and on Android declining a second call no longer ends the
+          screen and sound of the call in progress. Built on libtacky
+          1.0.0-alpha3.
+        </p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-10-05">
       <description>
         <p>

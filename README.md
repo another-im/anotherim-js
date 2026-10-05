@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.3.2, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.3.3, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -33,12 +33,12 @@ Version 0.3.2, alpha: breaking changes may still be made. Licence MPL-2.0
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: `views/` (lit components, 23,167), `state/` (one controller per feature, 13,257), `protocol/` (frames, the transports, the in-page mock backend, 5,794), `push/` (the service worker, 367), boot and i18n (946) | 43,771 | 28,248 | 89.4% of lines |
+| `ui/` | TypeScript | the client: `views/` (lit components, 23,158), `state/` (one controller per feature, 13,257), `protocol/` (frames, the transports, the in-page mock backend, 5,794), `push/` (the service worker, 367), boot and i18n (946) | 43,762 | 29,894 | 90.3% of lines |
 | `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the system tray, the XML console windows, the Android call surface's Rust half | 3,640 | 1,174 | 95.6% of the lines of its 15 plain-std modules; the binding and the Tauri glue not measured |
-| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the network watch | 2,403 | 817 | not measured |
-| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 1,737 | 1,015 | not measured |
-| **total** | TypeScript 43,771, Rust 3,644, Kotlin 2,403, JS 897, C 603, make/TOML/Tcl 233 | | **51,551** | **31,254** | |
-| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles; not in the total | 4,478 | -- | -- |
+| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the network watch | 2,406 | 1,582 | not measured |
+| `worker/` | C, JS, Tcl, Rust, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe, and the fake XMPP server its tests dial | 1,756 | 1,244 | 86.9% of the lines of `web/` |
+| **total** | TypeScript 43,762, Rust 3,651, Kotlin 2,406, JS 907, C 603, make/TOML/Tcl 235 | | **51,564** | **33,894** | |
+| everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles; not in the total | 4,473 | -- | -- |
 
 *code*: lines of code, without blank lines, comments and generated files (the
 wire API generated from libtacky's schema, `ui/src/protocol/generated/api.ts`,
@@ -51,11 +51,14 @@ the files git tracks; Markdown, JSON, CSS, HTML, images and lockfiles are not
 code, so the seven language catalogues are not counted). *coverage*: line
 coverage measured on 2026-10-05 in the image. `make coverage-ui` runs the UI's
 tests under V8's coverage (`@vitest/coverage-v8`) over every `ui/src` file
-but the generated wire API: 29,348 of 32,836 lines, 84.7% of branches, 90.1%
+but the generated wire API: 29,652 of 32,827 lines, 85.2% of branches, 90.8%
 of functions. `make coverage-shell` builds the shell's plain-std modules (the
 ones `make test-shell` runs) with LLVM's instrumentation: 1,717 of 1,797
-lines, from 87.2% (`console_windows.rs`) to 100%. The Kotlin, the wasm worker
-and the parts of the shell that link `libtacky.a` have no coverage run.
+lines, from 87.2% (`console_windows.rs`) to 100%. The worker's own JS was
+measured once under its seven node suites with node's `NODE_V8_COVERAGE`:
+252 of 290 lines of `web/` (`tacky-worker.js` 93.1%, `store.js` 84.2%, whose
+IndexedDB path node cannot run). The Kotlin and the parts of the shell that
+link `libtacky.a` have no coverage run.
 
 The language packs: [docs/i18n.md](docs/i18n.md). Push and notifications:
 [docs/push.md](docs/push.md). Whether a message reaches a closed app:
@@ -124,25 +127,25 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.3.2): breaking changes may still be made. Every feature above has
+Alpha (0.3.3): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
 why no row above is DONE.
 
-51,551 lines of code and 31,254 lines of tests (the table under
-Architecture). Coverage: 89.4% of the UI's lines and 95.6% of the shell's
-plain-std modules' (`make coverage`); the Kotlin, the worker and the binding
-not measured. The test cases the tree defines:
+51,564 lines of code and 33,894 lines of tests (the table under
+Architecture). Coverage: 90.3% of the UI's lines, 95.6% of the shell's
+plain-std modules' (`make coverage`) and 86.9% of the worker's `web/`; the
+Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 120 | 1,493 | 2026-10-05, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,602 | 2026-10-05, all passed |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-05, passed |
 | Tauri shell, plain-std modules | `make test-shell` | 15 | 81 | 2026-10-05, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
-| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 10 | 74 | 2026-10-05, all passed |
-| wasm worker, under node | `make test-worker` | 7 | 7 suites | not run for this count |
+| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
+| wasm worker, under node | `make test-worker` | 7 | 187 checks | 2026-10-05, all passed (spike 8, boot 40, omemo 6, connect 11, host 18, store 64, page 40) |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,029 checks | 2026-10-05: 1,013 passed, 16 failed (the same 16 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button, the system font) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
