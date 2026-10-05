@@ -1,9 +1,9 @@
 # anotherim-js — the web client and the Tauri desktop shell.
 #
 # npm is not on PATH on every machine that has node (Debian ships npm's sources
-# under /usr/share/nodejs without the wrapper), so it is addressed through node.
-# Override NPM if yours is on PATH.
-NPM    ?= node /usr/share/nodejs/npm/bin/npm-cli.js
+# under /usr/share/nodejs without the wrapper), so it is addressed through node
+# there, and is plain npm where that tree is absent (a Mac, Homebrew's node).
+NPM    ?= $(if $(wildcard /usr/share/nodejs/npm/bin/npm-cli.js),node /usr/share/nodejs/npm/bin/npm-cli.js,npm)
 CARGO  ?= cargo
 PYTHON ?= python3
 NODE   ?= node
@@ -913,16 +913,38 @@ bundle-windows:
 # a universal binary needs libtacky.a for both, which libtacky does not
 # build yet.
 MACOS_TARGET ?= aarch64-apple-darwin
+#
+# The shell runs the backend with -media-backend webrtc and looks for
+# libtacky_webrtc.dylib beside the executable or in Contents/Resources, so the
+# bundle carries it (--config below, an absolute path tauri.macos.conf.json
+# cannot hold). It is the backend's platforms/webrtc.mk `macos-dylib`, built in
+# the checkout beside this one when it is missing there. The sub-make for the
+# UI is told HOST=1: this goal is a host one, and a plain `$(MAKE) build`
+# would send `build` to the Linux image (on Apple silicon an arm64 VM, which
+# cannot run the image's x86_64 rustup-init: "qemu-x86_64-static: Could not
+# open '/lib64/ld-linux-x86-64.so.2'"). CI=true makes tauri's create-dmg skip
+# the Finder styling, which fails (-10810) outside a logged-in GUI session.
+MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtacky_webrtc.dylib
 
-## bundle-macos: the desktop app as .app and .dmg — only ON macOS, see the Makefile
+## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib — only ON macOS, see the Makefile
 bundle-macos:
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
 	    echo "bundle-macos must run on macOS (Xcode's SDK and codesign)."; \
 	    echo "Everything else it needs is in the tree; see the comment above this target."; \
 	    exit 1; \
 	fi
-	$(MAKE) build
-	cd $(TAURI) && $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg
+	$(MAKE) HOST=1 build
+	@if [ ! -f "$(MACOS_WEBRTC)" ]; then \
+	    if [ "$(LINK_ROOT)" = "$(TACKY_ABS)" ]; then \
+	        $(MAKE) -C $(TACKY_ABS) -f platforms/webrtc.mk TACKY_DIR=$(TACKY_ABS) macos-dylib || exit 1; \
+	    else \
+	        echo "$(MACOS_WEBRTC) is missing: build libtacky beside this checkout"; \
+	        echo "(make HOST=1 dist, then make -f platforms/webrtc.mk TACKY_DIR=\$$PWD macos-dylib) and run this again."; \
+	        exit 1; \
+	    fi; \
+	fi
+	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
+	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtacky_webrtc.dylib"}}}'
 
 # The window loads ui/dist and the shell links the archive, so say which is
 # missing rather than failing later with something less obvious.
