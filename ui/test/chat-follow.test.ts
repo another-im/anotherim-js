@@ -165,7 +165,7 @@ async function page(jid = PAVEL) {
         await backend.stop();
         view.remove();
     };
-    return { store, view, el, atBottom, toBottom, up, scrolled, arrive, latest, badge, composer, done };
+    return { store, view, el, transport, atBottom, toBottom, up, scrolled, arrive, latest, badge, composer, done };
 }
 
 describe('the chat feed follows, holds and counts', () => {
@@ -208,6 +208,28 @@ describe('the chat feed follows, holds and counts', () => {
         expect(p.el.scrollTop).toBe(500);
         // A row arriving while they are up holds too, and counts.
         await p.arrive();
+        expect(p.el.scrollTop).toBe(500);
+        expect(p.badge()).toBe('1');
+        await p.done();
+    });
+
+    it('counts a row that arrives with its chat entry updated in the same update', async () => {
+        // A live message brings the chat's own entry with it (its last
+        // message, its unread count): the mock's `#touch`, tacky's chatlist
+        // Item. The count must not hang on the chat property standing still
+        // (it was an `else` of the entry's branch, and never counted in the
+        // browser).
+        const p = await page();
+        await p.up();
+        expect(p.badge()).toBe('');
+        const m = incoming();
+        const chat = p.store.state.chats.find((c) => c.jid === PAVEL)!;
+        p.transport.event('chatlist', 'Item', {
+            acc: ACC,
+            item: { ...chat, last_activity: m.timestamp, last_message: m, unread: 1 } as unknown as JsonValue,
+        });
+        p.transport.event('message', 'New', { acc: ACC, jid: PAVEL, timestamp: m.timestamp, message: m as unknown as JsonValue });
+        await settle();
         expect(p.el.scrollTop).toBe(500);
         expect(p.badge()).toBe('1');
         await p.done();

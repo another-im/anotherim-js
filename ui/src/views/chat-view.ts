@@ -940,7 +940,10 @@ export class AimChatView extends LitElement {
             const peer = c && !c.groupchat && !isSelfChat(c, this.acc) ? c.jid : '';
             peerPresence(this.store).track(peer ? this.acc : '', peer);
         }
-        else if (changed.has('messages') && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
+        // Not an `else` of the above: a live message updates the chat's own
+        // entry too (its last message, its unread count), in the same
+        // update, and still counts. A switch is not an arrival.
+        if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
         this.#wasAtTail = this.hist?.atTail ?? true;
     }
 

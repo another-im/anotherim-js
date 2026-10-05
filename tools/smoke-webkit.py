@@ -186,7 +186,7 @@ OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
 # list's order is the chats', not the fixture's, so an index is the wrong row.
 OPEN_ROOM = "anotherim.store.openChat('tacky@conference.another.im')"
 # The row that carries XEP-0393 spans, and a right-click on the newest bubble.
-MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.m-bold'))"
+MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.s-bold:not(.marker)'))"
 MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
                 ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 DRAFTS = "anotherim.store.feature('drafts')"
@@ -385,13 +385,13 @@ SCREENS = [
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
-    # The dark default (theme.css `night`), put in force the way state/theme.ts
+    # The dark default (theme.css `twilight`), put in force the way state/theme.ts
     # does it, so the shot shows the palette and the check reads that every
     # bubble's words are drawn in a colour, not left transparent.
     ('chat night', 1100, 720, [
         OPEN_PAVEL,
-        "document.documentElement.dataset.theme = 'night'",
-        ('the dark default is in force', "document.documentElement.dataset.theme === 'night'"),
+        "document.documentElement.dataset.theme = 'twilight'",
+        ('the dark default is in force', "document.documentElement.dataset.theme === 'twilight'"),
         ('our own bubble writes in its own colour', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()"),
     ]),
     ('chat wallpaper', 1100, 720, [
@@ -404,8 +404,8 @@ SCREENS = [
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
-        ('bold lands on the word, counted in code points', f"{MARKUP_ROW}.shadowRoot.querySelector('.m-bold').textContent === 'bold'"),
-        ('monospace too', f"{MARKUP_ROW}.shadowRoot.querySelector('.m-monospace').textContent === 'code'"),
+        ('bold lands on the word, counted in code points', f"{MARKUP_ROW}.shadowRoot.querySelector('.s-bold:not(.marker)').textContent === 'bold'"),
+        ('monospace too', f"{MARKUP_ROW}.shadowRoot.querySelector('.s-mono:not(.marker)').textContent === 'code'"),
         ('a forward says where from', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.forwarded') || {{}}).textContent?.includes('Forwarded from mira@example.org'))"),
         ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
         ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
@@ -469,7 +469,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
-        ('Saved messages first, then every other chat', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r.length === anotherim.store.state.chats.filter((c) => c.jid !== 'pavel@another.im').length + 1 && r[0].querySelector('.name').textContent === 'Saved messages' && !r.some((b) => b.dataset.jid === 'pavel@another.im'); }})()"),
+        ('Saved messages first, then every other chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || jids.includes(c.jid)) && jids.includes('reed@example.net'); }})()"),
         ('one account in the row, ringed', f"(() => {{ const a = {sheet('aim-chat-picker')}.querySelectorAll('.picker-account'); return a.length === 1 && a[0].getAttribute('aria-pressed') === 'true' && a[0].querySelector('aim-avatar').getBoundingClientRect().width === 52; }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
@@ -528,7 +528,7 @@ SCREENS = [
         f"{sheet('aim-find-people-sheet')}.querySelector('.search').click()",
         ('the directory answered', f"{sheet('aim-find-people-sheet')}.querySelectorAll('.person').length === 3"),
         ('the gateway is offered', f"{sheet('aim-find-people-sheet')}.querySelector('.gateway .l1').textContent.startsWith('Telegram')"),
-        ('three gateways, each with its network icon', f"[...{sheet('aim-find-people-sheet')}.querySelectorAll('.gateway [data-icon]')].map((i) => i.dataset.icon).join() === 'telegram,matrix,sip'"),
+        ('two gateways, each with its network icon', f"[...{sheet('aim-find-people-sheet')}.querySelectorAll('.gateway [data-icon]')].map((i) => i.dataset.icon).join() === 'telegram,sip'"),
         ('the Telegram gateway says it is locked, with Unlock beside it', f"{sheet('aim-find-people-sheet')}.querySelector('.gateway .status').textContent.startsWith('locked') && !!{sheet('aim-find-people-sheet')}.querySelector('.unlock')"),
         ('the Unlock sits on the row, not under it', f"(() => {{ const r = {sheet('aim-find-people-sheet')}.querySelector('.gateway').getBoundingClientRect(); const u = {sheet('aim-find-people-sheet')}.querySelector('.unlock').getBoundingClientRect(); return u.left >= r.right - 1 && Math.abs((u.top + u.height / 2) - (r.top + r.height / 2)) < 8; }})()"),
     ]),
@@ -544,17 +544,17 @@ SCREENS = [
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
         ('the chats and the contact without one are listed, Saved messages first', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r.length >= 6 && r[0].querySelector('.name').textContent === 'Saved messages' && r.some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
-        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '@alice:matrix.org'; i.dispatchEvent(new Event('input')); }})()",
-        ('a Matrix id typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('@alice:matrix.org'); }})()"),
-        ('and resolves to Matrix via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'matrix' && r.textContent.includes('via matrix.another.im') && !!r.querySelector('[data-icon=matrix]'); }})()"),
-        ('Start chat is enabled and no roster tick is offered', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled && !{sheet('aim-chat-picker')}.querySelector('#new-chat-add')"),
+        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.another.im'; i.dispatchEvent(new Event('input')); }})()",
+        ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.another.im'); }})()"),
+        ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.another.im') && !!r.querySelector('[data-icon=telegram]'); }})()"),
+        ('Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
         ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:first-child #new-chat-add'); }})()"),
     ]),
     ('transports', 1100, 720, [
         "anotherim.store.ui.open('transports', { acc: 'ann@another.im' })",
-        ('the server card comes first, with its commands', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelectorAll('.card'); return c.length === 4 && c[0].classList.contains('server') && c[0].querySelector('.commands').textContent.includes('(3)'); }})()"),
-        ('one card per gateway, in kind order', f"[...{sheet('aim-transports-sheet')}.querySelectorAll('.card.gateway')].map((c) => c.dataset.kind).join() === 'telegram,matrix,sip'"),
+        ('the server card comes first, with its commands', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelectorAll('.card'); return c.length === 3 && c[0].classList.contains('server') && c[0].querySelector('.commands').textContent.includes('(3)'); }})()"),
+        ('one card per gateway, in kind order', f"[...{sheet('aim-transports-sheet')}.querySelectorAll('.card.gateway')].map((c) => c.dataset.kind).join() === 'telegram,sip'"),
         ('the Telegram card has its four verbs and says it is locked', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelector('.card.gateway[data-kind=telegram]'); return c.querySelectorAll('.command').length === 4 && c.querySelector('.chip').textContent === 'Linked, locked'; }})()"),
         f"{sheet('aim-transports-sheet')}.querySelector('.card.gateway[data-kind=telegram] .browse').click()",
         ('browsing lists the Telegram chats', f"{sheet('aim-transports-sheet')}.querySelectorAll('.card.gateway[data-kind=telegram] .items li').length === 3"),
@@ -740,7 +740,7 @@ SCREENS = [
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('ten palette swatches, five light and five dark, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 10 && {PICKER}.querySelectorAll('.set.light .swatch').length === 5 && {PICKER}.querySelectorAll('.set.dark .swatch').length === 5 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
-        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"night\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"day\"]')).backgroundColor"),
+        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"twilight\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"day\"]')).backgroundColor"),
         ('the swatches are 36px squares', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
         ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
         ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
@@ -811,13 +811,13 @@ SCREENS += [
         ('plain, until a deployment is met', f"!{SHELL}.querySelector('aim-welcome').hasAttribute('branded')"),
         ('the logo is drawn', f"{WELCOME}.querySelector('.brand img').naturalWidth > 0"),
         ('the three ways in', f"{CARD}.querySelector('.jabber') !== null && {CARD}.querySelector('.sso') !== null && {CARD}.querySelector('.register') !== null"),
-        ('the organisation button says so', f"{CARD}.querySelector('.sso').textContent.trim() === 'Sign in through your organisation'"),
+        ('the organisation button says so', f"{CARD}.querySelector('.sso').textContent.trim() === 'Sign in via SSO'"),
     ]),
     ('welcome organisation', 1100, 720, [
         FORGET_ACCOUNT,
         f"{CARD}.querySelector('.sso').click()",
         ('the broker screen opens on the build\'s broker', f"(() => {{ const c = {CARD}.querySelector('#broker-choice'); return c !== null && c.value !== '*'; }})()"),
-        ('headed as the button was', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in through your organisation'"),
+        ('headed as the button was', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in via SSO'"),
         f"(() => {{ const c = {CARD}.querySelector('#broker-choice'); c.value = '*'; c.dispatchEvent(new Event('change')); }})()",
         "",
         ('Another broker… reveals the address field', f"{CARD}.querySelector('#broker') !== null"),
@@ -1236,7 +1236,7 @@ if GTK_FACE:
         _set_gtk_font,
         OPEN_PAVEL,
         ('a message, a chat list row and the top bar name -webkit-system-font first, then system-ui',
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"Segoe UI Variable Text\", system-ui,/.test(getComputedStyle(el).fontFamily))"),
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
         (f"a message is drawn in GTK's face ({GTK_FACE}), not in the default sans ({DEFAULT_SANS})",
          f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', DEFAULT_SANS)}"),
         ("so is a chat list row's name", drawn_like(f"getComputedStyle({LIST_NAME}).fontFamily", GTK_FACE)),

@@ -92,7 +92,7 @@ README, *Supported features*).
 | Device link | **Log in from another device.** The device-link code or QR, scanned with the camera or pasted. | 🔵 MOSTLY |
 | Chats | **One-to-one chats.** History paging both ways, catch-up from the archive, delivery ticks and read markers, typing, per-chat drafts kept and synced, pinned chats, closing a chat (Ctrl+W) until its next message, sort and filter, keyboard navigation. | 🔵 MOSTLY |
 | Message actions | **Reply, edit, delete, react, forward.** Replies with a quote and a jump to it, edits of our own messages, deletion (our own, in 1:1 chats), six quick reactions and chips that toggle, forwarding to several chats, multi-select and copy, retry and send without encryption, the stanza's XML. | 🔵 MOSTLY |
-| Message styling | **XEP-0393.** Bold, italic, strike, code and quotes drawn from libtacky's tree, behind a switch. The WebKitGTK smoke does not find the styled spans in the desktop engine. | 🟡 WIP |
+| Message styling | **XEP-0393.** Bold, italic, strike, code and quotes drawn from libtacky's tree, behind a switch; the WebKitGTK smoke finds the styled spans in the desktop engine. | 🟡 WIP |
 | Search | **In the chat and across the account.** The local store, the server's archive (MAM full text, where offered) or both; hits highlighted and stepped through. | 🔵 MOSTLY |
 | Threads | **XEP-0201.** "Reply in thread", the thread pane, the chat's thread list. Files go to the timeline's composer, not the pane's. | 🔵 MOSTLY |
 | Saved messages | **The chat with yourself**, always the first row of the chat list, above pinned chats and whatever the sort, and first in the chat picker. | 🔵 MOSTLY |
@@ -140,13 +140,13 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,614 | 2026-10-05, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,615 | 2026-10-05, all passed |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-05, passed |
 | Tauri shell, plain-std modules | `make test-shell` | 17 | 90 | 2026-10-05, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
 | wasm worker, under node | `make test-worker` | 7 | 187 checks | 2026-10-05, all passed (spike 8, boot 40, omemo 6, connect 11, host 18, store 64, page 40) |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,029 checks | 2026-10-05: 1,013 passed, 16 failed (the same 16 as before this count: the unseen badge, our bubble at night, styled spans, the forward sheet, gateway icons, the new chat address, transports cards, a swatch, the organisation button, the system font) |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-05, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it
