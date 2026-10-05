@@ -58,22 +58,83 @@ Notes:
   `bundle-appimage`, `bundle-flatpak`, `bundle-windows`, `bundle-android`) still
   need podman or docker, on a Mac too. Nothing else does.
 
-## Signing
+## Signing and notarising
 
-The bundle is ad-hoc signed. It runs on the Mac that built it. A downloaded
-copy is blocked by Gatekeeper until it is signed and notarised
-(`xattr -dr com.apple.quarantine another.im.app` to try one anyway).
+`make bundle-macos` gives an ad-hoc signed bundle. It runs on the Mac that built
+it, but Gatekeeper blocks a downloaded copy. A release is signed with a
+Developer ID and notarised by Apple. 0.3.5 was the first, on 2026-10-06. That
+is done after the build, on the finished `.app`, in the session of the user
+whose login keychain holds the certificate and the notary credentials.
 `Entitlements.plist` (microphone, camera) and the usage strings in
-`Info.plist` are already in place for the hardened runtime. With a Developer
-ID Application certificate in the keychain:
+`Info.plist` are already in place for the hardened runtime.
+
+### Once per Mac
+
+1. **Certificate**: Xcode → Settings → Accounts → the team → Manage
+   Certificates → **+** → **Developer ID Application**. Only the team's
+   Account Holder can create it. Check it with
+   `security find-identity -v -p codesigning`.
+2. **Notary credentials**, one of:
+   - an app-specific password (account.apple.com → Sign-In and Security →
+     App-Specific Passwords) with the Team ID (developer.apple.com/account →
+     Membership details);
+   - an App Store Connect API key (appstoreconnect.apple.com → Users and
+     Access → Integrations → App Store Connect API, Developer role): the Key
+     ID, the Issuer ID and the `.p8`, which can be downloaded only once.
+
+   Stored in the keychain, so no secret is typed again:
+
+   ```sh
+   xcrun notarytool store-credentials another-im --apple-id <apple id> --team-id <TEAMID>
+   # or: --key AuthKey_<KeyID>.p8 --key-id <KeyID> --issuer <IssuerID>
+   ```
+
+### Each release
+
+From a directory holding a copy of the built `another.im.app` and
+`src-tauri/Entitlements.plist`:
 
 ```sh
-export APPLE_SIGNING_IDENTITY="Developer ID Application: <name> (<team>)"
-export APPLE_ID=<apple id> APPLE_PASSWORD=<app-specific password> APPLE_TEAM_ID=<team>
-codesign --force --options runtime --timestamp -s "$APPLE_SIGNING_IDENTITY" \
-    ../libtacky/dist/libtacky_webrtc.dylib
-make bundle-macos
+ID="Developer ID Application: <name> (<TEAMID>)"
+VER=0.3.5
+
+# 1. Sign: the inner code first, then the bundle (the executable gets the
+#    hardened runtime and the entitlements). xattr -cr clears attributes
+#    codesign refuses.
+xattr -cr another.im.app
+codesign --force --options runtime --timestamp --sign "$ID"     another.im.app/Contents/Resources/libtacky_webrtc.dylib
+codesign --force --options runtime --timestamp --entitlements Entitlements.plist     --sign "$ID" another.im.app
+codesign --verify --deep --strict --verbose=2 another.im.app
+
+# 2. Notarise the app and staple the ticket to it
+ditto -c -k --keepParent another.im.app another.im.zip
+xcrun notarytool submit another.im.zip --keychain-profile another-im --wait   # status: Accepted
+xcrun stapler staple another.im.app
+spctl -a -vvv -t exec another.im.app        # accepted, source=Notarized Developer ID
+
+# 3. The dmg around the stapled app: signed, notarised, stapled
+rm -rf dmg-src && mkdir dmg-src
+ditto another.im.app dmg-src/another.im.app
+ln -s /Applications dmg-src/Applications
+hdiutil create -volname another.im -srcfolder dmg-src -ov -format UDZO another-im-tauri-$VER-aarch64.dmg
+codesign --force --timestamp --sign "$ID" another-im-tauri-$VER-aarch64.dmg
+xcrun notarytool submit another-im-tauri-$VER-aarch64.dmg --keychain-profile another-im --wait
+xcrun stapler staple another-im-tauri-$VER-aarch64.dmg
+spctl -a -vvv -t open --context context:primary-signature another-im-tauri-$VER-aarch64.dmg
 ```
 
-The dylib is signed first because Tauri signs the executable, not the files
-under `Resources`, and notarisation refuses unsigned code anywhere in the bundle.
+Each `notarytool submit` took a few minutes. If one comes back **Invalid**,
+`xcrun notarytool log <id> --keychain-profile another-im` says why.
+
+Notes:
+
+- The dylib is signed on its own, before the bundle. Tauri and `codesign` on
+  the bundle sign the executable, not files under `Resources`, and
+  notarisation refuses unsigned code anywhere in the bundle.
+- The app is notarised and stapled before it goes into the dmg, so the copy
+  dragged to Applications carries its own ticket and opens offline too.
+- `hdiutil create` warns that it is deprecated in favour of
+  `diskutil image create` on macOS 27. It still works.
+- The backend loads `libtacky_webrtc.dylib` lazily (for a call), not at
+  launch. Under the hardened runtime that is allowed because both are signed by
+  the same team. A call has not been tried with a signed build yet.

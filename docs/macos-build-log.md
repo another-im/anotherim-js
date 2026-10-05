@@ -237,3 +237,24 @@ After the other publisher's uploads were done (their `SHA256SUMS` was uploaded 1
 - `SHA256SUMS` replaced: the five lines it had plus the dmg line (new asset 54, old 52 deleted).
 - Release notes: the Downloads line now lists the macOS dmg, plus a **macOS** paragraph (unsigned, the quarantine workaround, sign-in/calls/notifications not tried on a Mac).
 - Checked from the public URLs: one `SHA256SUMS` with 6 lines, and `shasum -a 256 -c` on the dmg OK.
+
+## 11. Signed and notarised 0.3.5 (2026-10-06)
+
+Full Xcode 27.0 is now installed and selected (§0 said Command Line Tools only).
+Signing ran in the session of the macOS user who owns the login keychain with the certificate and the
+`another-im` notarytool profile. The build user's shell has no access to that keychain. I staged a copy of the
+0.3.5 `.app` (built in §9) and `Entitlements.plist` in `/Users/Shared/another-im-sign`, and the user ran
+the steps now in `docs/macos.md` → "Signing and notarising":
+
+- Identity `Developer ID Application: Narayana OU (K78H7BT98L)`. dylib, then app, signed with `--options runtime --timestamp`
+  (+ entitlements on the app). `codesign --verify --deep --strict` OK.
+- App notarised: submission `75d0e5db-299c-4938-8a64-27f846224b0c` Accepted, stapled, `spctl` → Notarized Developer ID.
+- dmg (`hdiutil create` UDZO, app + /Applications link) signed, notarised: submission `3b94b52d-4cdb-43d2-9fbb-160c66b6d7c5`
+  Accepted, stapled. `spctl -t open` → Notarized Developer ID.
+- Checked independently from the build user: the dmg and the app inside both stapled and accepted, the dylib signed by the same team.
+  The app runs, including a copy downloaded from the release and quarantined. `open` (LaunchServices) is not available to the
+  build user, so a double-click launch was left to the user.
+- Release v0.3.5: uploaded `another-im-tauri-0.3.5-aarch64.dmg` (asset 55, 25,179,202 bytes,
+  sha256 `1f5784deacd3f28e30f9aaf50c205f467c042017b0d31be8f649cee8975e99ce`). `SHA256SUMS` replaced (asset 56). The unsigned dmg
+  (53) was deleted. The notes now say signed and notarised (no xattr step).
+- Not yet tested: a call with the signed build. The webrtc dylib is loaded lazily, not at launch.
