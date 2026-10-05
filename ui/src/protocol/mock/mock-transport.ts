@@ -556,7 +556,11 @@ export class MockTransport implements Transport {
             }
 
             case 'chatlist.get':
-                return this.#sortedChats() as unknown as JsonValue;
+                // The fixtures are one account's chats: the first the mock
+                // knows (the fixture account, or the first one added to a
+                // fresh install). Any other account has none, so the
+                // list, which shows every account's at once, has no twins.
+                return (acc === [...this.#accounts][0] ? this.#sortedChats() : []) as unknown as JsonValue;
             case 'roster.get':
                 return ROSTER as unknown as JsonValue;
             case 'roster.request':

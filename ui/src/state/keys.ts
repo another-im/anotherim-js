@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, sameChat, type ChatEntry } from '../protocol/model.js';
 import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
 
@@ -17,12 +17,13 @@ import type { Store } from './store.js';
 /**
  * The row `delta` steps from `current`, wrapping at both ends
  * (`ChatListFilter::stepRow`). With no current row, forward lands on the
- * first and backward on the last; an empty list gives null.
+ * first and backward on the last; an empty list gives null. The rows are
+ * every account's, so the current one is `current` on `acc` when told.
  */
-export function stepChat(rows: readonly ChatEntry[], current: string, delta: number): ChatEntry | null {
+export function stepChat(rows: readonly ChatEntry[], current: string, delta: number, acc = ''): ChatEntry | null {
     const n = rows.length;
     if (!n) return null;
-    const from = rows.findIndex((c) => c.jid === current);
+    const from = rows.findIndex((c) => (acc ? sameChat(c, acc, current) : c.jid === current));
     if (from < 0) return rows[delta >= 0 ? 0 : n - 1] ?? null;
     return rows[(((from + delta) % n) + n) % n] ?? null;
 }
@@ -46,9 +47,10 @@ export class ChatKeys {
 
     /** Ctrl+Tab (+1) and Ctrl+Shift+Tab (-1). True when a chat was opened. */
     cycle(delta: number): boolean {
-        const next = stepChat(this.#rows(), this.#store.state.openChat, delta);
+        const { openChat, activeAccount } = this.#store.state;
+        const next = stepChat(this.#rows(), openChat, delta, activeAccount);
         if (!next) return false;
-        void this.#store.openChat(next.jid);
+        void this.#store.openChat(next.jid, chatAcc(next, activeAccount));
         return true;
     }
 
@@ -56,7 +58,7 @@ export class ChatKeys {
     openNth(index: number): boolean {
         const row = nthChat(this.#rows(), index);
         if (!row) return false;
-        void this.#store.openChat(row.jid);
+        void this.#store.openChat(row.jid, chatAcc(row, this.#store.state.activeAccount));
         return true;
     }
 }

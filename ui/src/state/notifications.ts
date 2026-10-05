@@ -84,12 +84,16 @@ export class Notifications {
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
     }
 
-    /** A notice was clicked: raise the window and open that chat. */
+    /**
+     * A notice was clicked: raise the window and open that chat, on its
+     * account (which comes to the front with it). A notice with no chat
+     * brings its account forward alone.
+     */
     activate(acc: string, jid: string): void {
-        if (acc && acc !== this.#store.state.activeAccount && this.#store.state.accounts.includes(acc)) {
-            this.#store.selectAccount(acc);
-        }
-        if (jid) void this.#store.openChat(jid);
+        const { accounts, accountsKnown } = this.#store.state;
+        const known = !!acc && (!accountsKnown || accounts.includes(acc));
+        if (jid) void this.#store.openChat(jid, known ? acc : undefined);
+        else if (known && acc !== this.#store.state.activeAccount) this.#store.selectAccount(acc);
     }
 
     /** Nothing is coming to withdraw what is on screen. */

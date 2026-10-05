@@ -690,7 +690,39 @@ export interface ChatEntry {
     /** XEP-0319: the contact's idle time across their devices, µs; 0 or absent for none (`state/idle.ts`). */
     idle_since?: number;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
+    /**
+     * The account the row is of. The list shows every account's chats at
+     * once, so a chat is (account, JID), never the JID alone; the store
+     * stamps it on every row it takes in (`chatlist get`, `<Item>`), which
+     * is why it is set on every row a view sees. Optional only for a row
+     * built by hand -- a test's, a synthetic one -- which `chatAcc` reads
+     * as the account in front.
+     */
     acc?: string;
+}
+
+/**
+ * One chat's key across accounts, for a map or lit's `repeat`: the account
+ * and the JID with a NUL between, a character neither can hold.
+ */
+export function chatKey(acc: string, jid: string): string {
+    return `${acc}\u0000${jid}`;
+}
+
+/**
+ * The account a row is of: its own `acc`, else `fallback` (the account in
+ * front) for a row nobody stamped.
+ */
+export function chatAcc(c: Pick<ChatEntry, 'acc'>, fallback: string): string {
+    return c.acc || fallback;
+}
+
+/**
+ * Whether `c` is the chat (`acc`, `jid`). A row with no account of its own
+ * (see `ChatEntry.acc`) matches on its JID alone.
+ */
+export function sameChat(c: Pick<ChatEntry, 'acc' | 'jid'>, acc: string, jid: string): boolean {
+    return c.jid === jid && (!c.acc || c.acc === acc);
 }
 
 /** `roster_item` */

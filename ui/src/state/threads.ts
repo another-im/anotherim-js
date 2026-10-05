@@ -1,6 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { ChatEntry, Message, ThreadRow } from '../protocol/model.js';
+import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
 import { ChatHistory } from './history.js';
 import type { ReplyTarget } from './drafts.js';
 import { label } from './drafts.js';
@@ -161,7 +161,7 @@ export class Threads {
     openPane(thread: string, parent: string, root: Message | null): void {
         const { activeAccount: acc, openChat: jid, chats, connState } = this.#store.state;
         if (!acc || !jid || !thread) return;
-        const chat: ChatEntry | undefined = chats.find((c) => c.jid === jid);
+        const chat: ChatEntry | undefined = chats.find((c) => sameChat(c, acc, jid));
         const groupchat = chat?.groupchat ?? false;
         if (this.#pane?.thread !== thread || this.#pane.jid !== jid) {
             this.#text = '';

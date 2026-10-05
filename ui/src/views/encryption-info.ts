@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
+import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -260,7 +261,7 @@ export class AimEncryptionInfo extends LitElement {
 
     #name(): string {
         const s = this.store.state;
-        const entry = s.chats.find((c) => c.jid === this.jid);
+        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
         const item = s.roster.find((r) => r.jid === this.jid);
         return entry?.name || item?.name || shortJid(this.jid);
     }

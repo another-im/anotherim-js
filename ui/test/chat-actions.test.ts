@@ -880,10 +880,10 @@ describe('closing a chat', () => {
         const at = (jid: string) => vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, openChat: jid });
         at('b@x');
         chatActions(store).close(ACC, 'b@x');
-        expect(open).toHaveBeenLastCalledWith('c@x');
+        expect(open).toHaveBeenLastCalledWith('c@x', ACC);
         at('c@x');
         chatActions(store).close(ACC, 'c@x');
-        expect(open).toHaveBeenLastCalledWith('b@x');
+        expect(open).toHaveBeenLastCalledWith('b@x', ACC);
         vi.restoreAllMocks();
         // The only row: no chat open.
         const one = await seeded([chat({ jid: 'a@x', source: 'roster', last_activity: 3 })]);
@@ -959,7 +959,7 @@ describe('closing a chat', () => {
         const state = vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, openChat: 'b@x' });
         expect(ctrlW()).toBe(true);
         expect(transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'b@x' }]]);
-        expect(opened).toHaveBeenLastCalledWith('c@x');
+        expect(opened).toHaveBeenLastCalledWith('c@x', ACC);
         transport.sent = [];
         state.mockReturnValue({ ...store.state, openChat: 'r@x?join' });
         expect(ctrlW()).toBe(true);

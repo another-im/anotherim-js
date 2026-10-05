@@ -219,7 +219,7 @@ describe('<aim-message-hits>', () => {
         const mark = vi.spyOn(store.history, 'highlightMatches').mockImplementation(() => {});
         const jump = vi.spyOn(store.history, 'gotoTimestamp').mockImplementation(() => {});
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.hit')!.click();
-        expect(open).toHaveBeenCalledWith('pavel@another.im');
+        expect(open).toHaveBeenCalledWith('pavel@another.im', ACC);
         await flush();
         // Then onto the message itself, its match marked, once the chat is open.
         expect(jump).toHaveBeenCalledWith(5, 'local');

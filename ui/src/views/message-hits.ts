@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { messageBody } from '../protocol/model.js';
+import { messageBody, sameChat } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { MessageSearch, searchSnippet, type SearchHit, type SearchState } from '../state/message-search.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -174,10 +174,13 @@ export class AimMessageHits extends LitElement {
         return this.#chat(jid)?.name || shortJid(jid) || jid;
     }
 
-    /** The list row a hit's chat is: the same JID, or the room's `?join` form of it. */
+    /**
+     * The list row a hit's chat is: the same JID, or the room's `?join` form
+     * of it, on the account searched -- the list holds every account's rows.
+     */
     #chat(jid: string) {
         const chats = this.store.state.chats;
-        return chats.find((c) => c.jid === jid) ?? chats.find((c) => c.jid === `${jid}?join`);
+        return chats.find((c) => sameChat(c, this.acc, jid)) ?? chats.find((c) => sameChat(c, this.acc, `${jid}?join`));
     }
 
     /**
@@ -187,7 +190,7 @@ export class AimMessageHits extends LitElement {
      * is in so the jump replaces it rather than racing it.
      */
     async #open(h: SearchHit) {
-        await this.store.openChat(this.#chat(h.chat_jid)?.jid ?? h.chat_jid);
+        await this.store.openChat(this.#chat(h.chat_jid)?.jid ?? h.chat_jid, this.acc || undefined);
         this.store.history.highlightMatches(h.timestamp, h.content?.matches ?? []);
         this.store.history.gotoTimestamp(h.timestamp, 'local');
     }

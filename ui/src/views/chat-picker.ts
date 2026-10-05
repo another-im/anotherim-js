@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
-import type { ChatEntry, GatewayResolution, RosterItem } from '../protocol/model.js';
+import { chatAcc, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
@@ -383,10 +383,11 @@ export class AimChatPicker extends LitElement {
     @state() private resolving: ResolveState = { address: '', resolution: null, busy: false, error: '' };
     @state() private error = '';
     @state() private starting = false;
-    /** Fetched per account (bumped on arrival to redraw). */
+    /** Rosters fetched per account (bumped on arrival to redraw). */
     @state() private fetched = 0;
 
-    #lists = new Map<string, { chats: ChatEntry[]; roster: RosterItem[] }>();
+    /** The roster of each account but the one in front, read once. */
+    #rosters = new Map<string, RosterItem[]>();
     #resolver: AddressResolver | undefined;
     #unsubscribe: (() => void) | undefined;
 
@@ -419,24 +420,30 @@ export class AimChatPicker extends LitElement {
         return all.includes(this.account) ? all : [...all, this.account];
     }
 
+    /**
+     * An account's chats -- the store holds every account's, each row
+     * stamped with its own -- and its roster, the store's for the account
+     * in front and read here for another.
+     */
     #listOf(acc: string): { chats: ChatEntry[]; roster: RosterItem[] } {
         const s = this.store.state;
-        if (acc === s.activeAccount) return { chats: s.chats, roster: s.roster };
-        return this.#lists.get(acc) ?? { chats: [], roster: [] };
+        const chats = s.chats.filter((c) => chatAcc(c, s.activeAccount) === acc);
+        if (acc === s.activeAccount) return { chats, roster: s.roster };
+        return { chats, roster: this.#rosters.get(acc) ?? [] };
     }
 
-    /** Read an account's chats and roster once, when the store does not hold them. */
+    /** Read an account's roster once, when the store does not hold it. */
     #ensure(acc: string): void {
-        if (!acc || acc === this.store.state.activeAccount || this.#lists.has(acc)) return;
-        this.#lists.set(acc, { chats: [], roster: [] });
-        void Promise.all([
-            this.store.api.chatList(acc).catch(() => [] as ChatEntry[]),
-            this.store.api.rosterGet(acc).catch(() => [] as RosterItem[]),
-        ]).then(([chats, roster]) => {
-            if (!this.isConnected) return;
-            this.#lists.set(acc, { chats: [...chats].sort((a, b) => b.last_activity - a.last_activity), roster });
-            this.fetched++;
-        });
+        if (!acc || acc === this.store.state.activeAccount || this.#rosters.has(acc)) return;
+        this.#rosters.set(acc, []);
+        void this.store.api
+            .rosterGet(acc)
+            .catch(() => [] as RosterItem[])
+            .then((roster) => {
+                if (!this.isConnected) return;
+                this.#rosters.set(acc, roster);
+                this.fetched++;
+            });
     }
 
     /** The rows of the selected account, unfiltered and in their order. */
@@ -813,10 +820,9 @@ export class AimChatPicker extends LitElement {
         this.#startAddress();
     };
 
-    /** Open a chat, switching the app to its account when it is another's. */
+    /** Open a chat on its account, which comes to the front with it (`Store.openChat`). */
     #openOn(acc: string, jid: string): Promise<void> {
-        if (acc && acc !== this.store.state.activeAccount) this.store.selectAccount(acc);
-        return this.store.openChat(jid);
+        return this.store.openChat(jid, acc || undefined);
     }
 
     /** The old form's Start: with the resolution that stands, else after asking once more. */
@@ -840,8 +846,8 @@ export class AimChatPicker extends LitElement {
     /** Start with a resolution that stands: the chat opens at once. */
     #start(r: GatewayResolution) {
         if (!r.ok) return;
+        // The chat opens on the picked account, which comes to the front with it.
         const acc = this.account;
-        if (acc && acc !== this.store.state.activeAccount) this.store.selectAccount(acc);
         const o = { name: '', add: this.add };
         void startResolved(this.store, acc, r, o).catch(() => {
             // The chat is open; a roster refusal shows up on its row.

@@ -117,6 +117,15 @@ export class AimContactDetails extends LitElement {
                 display: contents;
             }
 
+            /* Beside the chat, this element is the column the sheet fills. */
+            :host([inline]) {
+                display: flex;
+                flex-direction: column;
+                flex: 1 1 auto;
+                min-height: 0;
+                min-width: 0;
+            }
+
             .top {
                 display: flex;
                 justify-content: center;
@@ -302,6 +311,9 @@ export class AimContactDetails extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
+    /** Drawn as the column beside the chat, not a sheet (`state/details.ts`). */
+    @property({ type: Boolean, reflect: true }) inline = false;
+
     @property({ type: String }) acc = '';
 
     @property({ type: String }) jid = '';
@@ -399,7 +411,7 @@ export class AimContactDetails extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const matrix = via?.kind === 'matrix';
 
-        return html`<aim-sheet heading=${t('Contact info')}>
+        return html`<aim-sheet heading=${t('Contact info')} ?inline=${this.inline}>
             <div class="top"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${name || this.jid}></aim-avatar></div>
 
             <section class="card">

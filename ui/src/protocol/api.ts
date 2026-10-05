@@ -3,6 +3,7 @@ import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
 import type {
     AccountXmlConsoleEvent,
+    Dict,
     HttpDownloadArgs,
     HttpDownloadReply,
     HttpRequestArgs,
@@ -16,6 +17,9 @@ import type {
     OmemoWipe,
     PendingUpload,
     ServerInfo,
+    Tag,
+    TagFilter,
+    TagMatch,
     StorageExportArgs,
     VcardCard,
     XmlConsoleState,
@@ -332,6 +336,39 @@ export class TackyApi {
 
     chatDrafts(acc: string): Promise<Record<string, { text: string; ts: number }>> {
         return this.wire.chats.drafts({ acc });
+    }
+
+    // -- tags: the chat list's tags, Telegram's folders (tags.tcl) ---------
+
+    /** Every tag in drawing order: the three built-in ones, then the custom ones as made. */
+    tagsList(): Promise<Tag[]> {
+        return this.wire.tags.list<Tag[]>();
+    }
+
+    /** This device's active tag (`all` until one is chosen). */
+    tagsActive(): Promise<string> {
+        return this.wire.tags.active<string>();
+    }
+
+    /** Put a tag in front on this device; `tags <Changed>` follows. */
+    async tagsSelect(id: string): Promise<void> {
+        await this.wire.tags.select({ id });
+    }
+
+    /** Make a custom tag (no id) or replace one's name and filter, whole; answers the tag as kept. */
+    tagsSet(args: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
+        const filter = args.filter as unknown as Dict;
+        return this.wire.tags.set<Tag>(args.id ? { id: args.id, name: args.name, filter } : { name: args.name, filter });
+    }
+
+    /** Remove a custom tag; a built-in is refused. */
+    async tagsRemove(id: string): Promise<void> {
+        await this.wire.tags.remove({ id });
+    }
+
+    /** The chats a tag shows, over every account or `acc`'s alone: the backend's reference for the rule `state/tags.ts` applies itself. */
+    tagsMatch(id: string, acc?: string): Promise<TagMatch[]> {
+        return this.wire.tags.match<TagMatch[]>(acc ? { id, acc } : { id });
     }
 
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */

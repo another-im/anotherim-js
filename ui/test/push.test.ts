@@ -300,6 +300,6 @@ describe('Notifications', () => {
         const store = new Store(backend);
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         new Notifications(store, new RecordingNotifier()).activate('a@x', 'b@x');
-        expect(open).toHaveBeenCalledWith('b@x');
+        expect(open).toHaveBeenCalledWith('b@x', 'a@x');
     });
 });

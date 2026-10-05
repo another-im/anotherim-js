@@ -523,7 +523,7 @@ describe('<aim-find-people-sheet>', () => {
         transport.sent = [];
         root.querySelector<HTMLButtonElement>('.person')!.click();
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'kadri@x', name: 'Kadri' }]]);
-        expect(open).toHaveBeenCalledWith('kadri@x');
+        expect(open).toHaveBeenCalledWith('kadri@x', ACC);
         el.remove();
     });
 
@@ -634,7 +634,7 @@ describe('gateway search (XEP-0055 on the gateway)', () => {
         expect(hit.querySelector('.l2')!.textContent).toBe('100200300@tg.x');
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         hit.click();
-        expect(open).toHaveBeenCalledWith('100200300@tg.x');
+        expect(open).toHaveBeenCalledWith('100200300@tg.x', ACC);
         el.remove();
     });
 

@@ -108,6 +108,21 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
+    it('offers the conversation details in a window or a side panel, the window by default', async () => {
+        const { store, overlays } = await opened();
+        await wait(30);
+        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const checked = () => root.querySelector('.chats .seg[data-group="details-pane"] [aria-checked="true"]')?.getAttribute('data-value');
+        expect(checked()).toBe('modal');
+        root.querySelector<HTMLButtonElement>('[data-group="details-pane"] [data-value="sidebar"]')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(checked()).toBe('sidebar');
+        expect(await store.api.settingGet('details_pane')).toBe('sidebar');
+    });
+
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         const { backend, store, overlays } = await opened();
         await wait(30);

@@ -38,6 +38,16 @@ export type AccountInfo = {
     /** A TCP endpoint named by hand (schema v8), for a server whose XMPP host is not its domain: the host dialled in place of the domain ("" for none), its port (a number; null or absent for the default, 5222 or 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning STARTTLS. The URL above outranks them; with all of them unset the backend looks the domain up (SRV) and falls back to the domain. */
     host?: string;
     jid?: Jid;
+    /** The OAuth client id the account's tokens were issued to (XEP-0493; RFC 7591 registration or the host's); "" for none. */
+    oauth_client_id?: string;
+    /** The secret registration issued with oauth_client_id, sent with every token request (client_secret_post); "" for a public client. */
+    oauth_client_secret?: string;
+    /** The OAuth refresh token that renews oauth_token when the server refuses it (RFC 6749 §6); "" for none. */
+    oauth_refresh_token?: string;
+    /** The OAuth 2.0 access token the account signs in with by OAUTHBEARER (XEP-0493), after a FAST token and before the password; "" for none. Forgotten when refused and not renewed. */
+    oauth_token?: string;
+    /** The RFC 6749 token endpoint that renews the OAuth token; "" for none. */
+    oauth_token_endpoint?: string;
     password?: string;
     port?: number;
     resource?: string;
@@ -159,12 +169,16 @@ export type Bookmark = {
     jid: Jid;
     name?: string;
     nick?: string;
+    /** Whether the room is pinned in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning, set with bookmarks pin), so on every device of the account. Reserved at 0.9.9-alpha6: never set yet; the chat list's own pin (ChatEntry.pinned, chatlist pin) is this device's alone. */
+    pinned?: boolean;
 };
 
 /** A call in flight. Other fields may arrive, as strings. */
 export type CallRow = {
     /** We muted our audio (set_mute). */
     audio_muted: boolean;
+    /** What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen; absent on a call without video. Reserved at 0.9.9-alpha6: never set yet. */
+    category?: ContentCategory;
     /** `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO. */
     encryption?: string;
     /** We put the call on hold (set_hold). */
@@ -255,8 +269,6 @@ export type ChatEntry = {
     encrypted_possible?: boolean;
     groupchat: boolean;
     groups: string[];
-    /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
-    idle_since?: TimestampUs;
     jid: Jid;
     /** What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. */
     kind?: string;
@@ -275,10 +287,36 @@ export type ChatEntry = {
     room_state?: string;
     /** Which list the chat is in: `roster` (a contact), `bookmarks` (a room), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`). */
     source?: string;
+    /** The JID of the XEP-0503 space the room belongs to (spaces list), absent for a room in none and for a 1:1 chat. Reserved at 0.9.9-alpha6: never set yet. */
+    space?: Jid;
     /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
     subscription?: string;
     unread: number;
     unread_mentions: number;
+};
+
+/** One client of the account as the server lists it (XEP-0494 `clients list`). Other fields may arrive, as strings. */
+export type Client = {
+    /** How it signs in, the local names of the <auth/> children: `password`, `grant` (an authorization grant, e.g. OAuth; Prosody's `bearer-token`) and `fast` (FAST tokens). */
+    auth: string[];
+    /** Whether it is connected now. */
+    connected: boolean;
+    /** The user agent's device name; "" when absent. */
+    device?: string;
+    /** ISO 8601 as the server sent it; "" when absent. */
+    first_seen?: string;
+    /** The id `clients revoke` takes. */
+    id: string;
+    /** ISO 8601 as the server sent it; "" when absent. */
+    last_seen?: string;
+    /** `unrestricted|normal|restricted`; "" when the server sent none (Prosody sends none). */
+    permission?: string;
+    /** The user agent's software name; "" when absent. */
+    software?: string;
+    /** `session` (signed in) or `access` (holds a grant only). */
+    type: string;
+    /** The user agent's software URI; "" when absent. */
+    uri?: string;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -290,6 +328,10 @@ export type ColorForReply = {
 /** A session's state, as `conn <State>` reports it (connection.tcl). */
 export type ConnState = 'disconnected' | 'connecting' | 'authenticating' | 'binding' | 'connected' | 'waiting' | 'suspended' | 'offline';
 export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 'binding', 'connected', 'waiting', 'suspended', 'offline'] as const;
+
+/** What a call's video shows (XEP-0507 Jingle Content Category): `camera` or `screen`. Reserved at 0.9.9-alpha6; nothing sets it yet. */
+export type ContentCategory = 'camera' | 'screen';
+export const ContentCategoryValues = ['camera', 'screen'] as const;
 
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
 export type DataForm = {
@@ -484,6 +526,28 @@ export type Invite = {
     token: string;
 };
 
+/** A XEP-0012 Last Activity answer (roster last_activity). Reserved at 0.9.9-alpha6; nothing returns it yet. */
+export type LastActivity = {
+    /** How many seconds ago the contact was last online (0 when one of its resources is online now). */
+    seconds: number;
+    /** The status text of its last unavailable presence, empty when none. */
+    status: string;
+};
+
+/** A preview of one link in a message body, as XEP-0511 Link Metadata carries it (reserved at 0.9.9-alpha6; no row carries one yet). Whether previews are sent or shown is the setting `link_previews`. Other fields may arrive, as strings. */
+export type LinkMetadata = {
+    /** The page's summary (og:description), '' when it has none. */
+    description?: string;
+    /** The preview image: a `data:` URI of the thumbnail the sender attached, or '' for none. Tacky never fetches a URL the sender named. */
+    image?: string;
+    /** The site's name (og:site_name), '' when it has none. */
+    site?: string;
+    /** The page's title (og:title), '' when it has none. */
+    title?: string;
+    /** The link as it appears in the body. */
+    url: string;
+};
+
 /** The end of the log file (log read). */
 export type LogTail = {
     /** The file read; empty when there is no log file, and then `text` is empty too. */
@@ -523,15 +587,27 @@ export type MediaStatus = {
     requested: string;
 };
 
-/** A XEP-0372 mention in a message's body: who is named, and where. Other fields may arrive, as strings. */
+/** A mention in a message's body: who is named, and where. Today a XEP-0372 reference (begin, end, uri); kind, jid, occupant_id and role are reserved at 0.9.9-alpha6 for XEP-0513 explicit mentions and XEP-0452 MUC mention notifications, left unset on a row and accepted and ignored by `message send`. Other fields may arrive, as strings. */
 export type Mention = {
     /** Where the mention starts in the body, in code points from 0. */
     begin: number;
     /** Where it ends, in code points, exclusive. */
     end: number;
+    /** Reserved (XEP-0513): the bare JID of the person named, where it is known (a contact, or a room member in a non-anonymous room). */
+    jid?: Jid;
+    /** Reserved (XEP-0513): `user` names one person (jid, occupant_id), `everyone` the whole room, `role` everyone holding `role`; unset today, which means `user`. */
+    kind?: MentionKind;
+    /** Reserved (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. */
+    occupant_id?: string;
+    /** Reserved (XEP-0513): for kind `role`, the room role named (`moderator`, `participant`, `visitor`). */
+    role?: string;
     /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick. */
     uri: string;
 };
+
+/** Who a XEP-0513 explicit mention names (reserved at 0.9.9-alpha6): one person, everyone in the room, or everyone holding a room role. */
+export type MentionKind = 'user' | 'everyone' | 'role';
+export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
 export type Message = {
@@ -543,6 +619,8 @@ export type Message = {
     encryption?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
+    /** Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`. */
+    expires_at?: TimestampUs;
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -553,9 +631,11 @@ export type Message = {
     from_jid?: Jid;
     is_outgoing: boolean;
     jid?: Jid;
+    /** Reserved (XEP-0511 link metadata): previews of the links in the body, as the sender attached them, shown or not by the setting `link_previews`; unset today. Not to be confused with `links`. */
+    link_metadata?: LinkMetadata[];
     links?: string[];
     media?: string;
-    /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. */
+    /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. XEP-0513 explicit mentions will be listed here as well, with the reserved Mention fields set. */
     mentions?: Mention[];
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
@@ -589,6 +669,8 @@ export type Message = {
 
 /** What a row carries besides the text: a call record, search matches, attachments. Other fields may arrive, as strings. */
 export type MessageContent = {
+    /** `location` only (reserved, XEP-0080): horizontal accuracy in metres, absent when not known. */
+    accuracy?: number;
     /** `media` only. */
     attachments?: Attachment[];
     /** `text` only. */
@@ -599,15 +681,27 @@ export type MessageContent = {
     direction?: string;
     /** `call` only: milliseconds connected, 0 unless `state` is `ended`. */
     duration_ms?: number;
+    /** `contact` only (reserved): the shared contact's bare JID. */
+    jid?: Jid;
+    /** `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84. */
+    lat?: number;
+    /** `location` only (reserved, XEP-0080): longitude in decimal degrees, WGS84. */
+    lon?: number;
     /** Only on a search hit. */
     matches?: TextRange[];
+    /** `contact` only (reserved): the name the sender gave the contact, '' for none. */
+    name?: string;
+    /** `poll` only (reserved): the poll as it stands, votes folded in. */
+    poll?: Poll;
     /** `call` only: the backend's reason text, often empty. */
     reason?: string;
     /** `call` only: the Jingle sid. */
     sid?: string;
     /** `call` only: how it ended. */
     state?: string;
-    /** `text`, `media`, or `call` for a call that ended (see {@link messageCall}). */
+    /** `location` only (reserved, XEP-0080): a description of the place, '' for none. */
+    text?: string;
+    /** `text`, `media`, or `call` for a call that ended (see {@link messageCall}). Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:libtacky:poll:0; poll) and `contact` (urn:libtacky:contact:0; jid, name). A host shows an unknown type as its fallback body. */
     type: string;
     /** `call` only. */
     video?: boolean;
@@ -703,6 +797,12 @@ export type MucRoomInfo = {
 export type NotifyGetReply = {
     mentions?: boolean;
     muted?: boolean;
+};
+
+/** What `account oauth_begin` answers: the authorization URL to open in a browser and the state its redirect must bring back. */
+export type OAuthBegin = {
+    state: string;
+    url: string;
 };
 
 /** One room occupant. Other fields may arrive, as strings. */
@@ -869,6 +969,31 @@ export type PendingUpload = {
     timestamp: TimestampUs;
 };
 
+/** One pinned message of a chat (chats pin_message / pinned_messages): pinned for this account on every device of ours, synced through the private PEP node urn:libtacky:pins:0. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+export type PinnedMessage = {
+    /** When it was pinned. */
+    at: TimestampS;
+    /** The message's id as pinned: its server stanza-id, else its origin-id, else our send id. */
+    id: string;
+    /** The stored message's timestamp on this device, 0 while the message is not stored here. */
+    timestamp: TimestampUs;
+};
+
+/** A poll in a chat (reserved at 0.9.9-alpha6; module `polls`). No XEP covers polls: Tacky will carry them in its own namespace, urn:libtacky:poll:0, with a plain-text fallback body. Other fields may arrive, as strings. */
+export type Poll = {
+    /** Whether its author closed it; a closed poll takes no votes. */
+    closed: boolean;
+    /** The poll message's id, which votes and the close name. */
+    id: string;
+    /** Whether a vote may choose more than one option. */
+    multiple: boolean;
+    /** The answers offered, in order; a vote names them by index from 0. */
+    options: string[];
+    question: string;
+    /** Each voter's current choices (option indexes), keyed by the voter's bare JID in a 1:1 chat and occupant id in a room; a voter who withdrew is absent. */
+    votes: Record<string, number[]>;
+};
+
 /** A resource's presence. Other fields may arrive, as strings. */
 export type Presence = {
     client?: PresenceClient;
@@ -910,12 +1035,18 @@ export type Reaction = {
     reactors?: string[];
 };
 
+/** Why a JID is reported (XEP-0377 Spam Reporting; reserved at 0.9.9-alpha6). */
+export type ReportReason = 'spam' | 'abuse';
+export const ReportReasonValues = ['spam', 'abuse'] as const;
+
 /** One roster row. Other fields may arrive, as strings. */
 export type RosterItem = {
     approved: boolean;
     ask?: string;
     groups: string[];
     jid: Jid;
+    /** When the contact was last online as its server says (a XEP-0012 Last Activity answer to roster last_activity, a value that exists while the contact is offline); not the live presence's idle time (XEP-0319, presence idle_since). Absent when unknown. Reserved at 0.9.9-alpha6: never set yet. */
+    last_seen?: TimestampS;
     name?: string;
     subscription?: string;
 };
@@ -1054,6 +1185,42 @@ export type Service = {
     identities?: Dict[];
 };
 
+/** A XEP-0503 server-side space: a named group of rooms on the account's server. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+export type Space = {
+    /** The URL of the space's avatar image, empty when it has none. */
+    avatar?: string;
+    /** The space's JID (its pubsub service and node), what join and leave take. */
+    jid: Jid;
+    /** The space's name. */
+    name: string;
+    /** The bare JIDs of the rooms in it, in the space's order. */
+    rooms: Jid[];
+};
+
+/** One sticker of a XEP-0449 pack: a XEP-0447 file source named by its hash. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+export type Sticker = {
+    /** The file's XEP-0300 hash as `algo:base64` (`sha-256:...`), the key the file is fetched and cached by. */
+    hash: string;
+    /** The sticker's id within its pack, what stickers send takes. */
+    id: string;
+    /** The file's media type (`image/webp`, `image/png`, ...). */
+    mime: string;
+    /** Its name or shortcode, the text a client without the pack shows (and the XEP-0514 custom emoji shortcode). */
+    name?: string;
+};
+
+/** A XEP-0449 sticker pack the account holds (stickers packs). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+export type StickerPack = {
+    /** The pack's id: the pubsub item id it is published under, what remove_pack and send take. */
+    id: string;
+    /** The pack's name. */
+    name: string;
+    /** Its stickers, in the pack's order. */
+    stickers: Sticker[];
+    /** A line describing it, empty when the pack has none. */
+    summary?: string;
+};
+
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type StorageInfoReply = {
     autolock?: number;
@@ -1064,6 +1231,26 @@ export type StorageInfoReply = {
 /** The store's state word, a bare string (`storage status`). */
 export type StorageStatus = 'locked' | 'plaintext' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
 export const StorageStatusValues = ['locked', 'plaintext', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
+
+/** A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+export type Story = {
+    /** The caption, empty when none. */
+    caption?: string;
+    /** When it is retracted; a story is shown only before then. */
+    expires: TimestampS;
+    /** The pubsub item id, what delete and mark_viewed take. */
+    id: string;
+    /** Whose story it is (the bare JID of the node's owner). */
+    jid: Jid;
+    /** The media's type. */
+    mime: string;
+    /** When it was published. */
+    published: TimestampS;
+    /** The media's URL (the enclosure's href). */
+    url: string;
+    /** Whether this account has viewed it (mark_viewed), on any of its devices. */
+    viewed: boolean;
+};
 
 /** A block of styled text (XEP-0393). Other fields may arrive, as strings. */
 export type StyledBlock = {
@@ -1081,6 +1268,40 @@ export type StyledRun = {
     marker: boolean;
     styles: string[];
     text: string;
+};
+
+/** One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, Telegram's folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node urn:libtacky:tags:0, sealed and signed as drafts are (tagsync.tcl). Other fields may arrive, as strings. */
+export type Tag = {
+    /** A fixed tag: `tags set` and `tags remove` refuse it. */
+    builtin: boolean;
+    /** What a chat must satisfy to be shown under the tag; every key present must hold, an empty filter matches everything. */
+    filter: TagFilter;
+    /** Stable: a built-in's fixed word, or the token `tags set` made for a custom one. */
+    id: string;
+    /** What the host draws on the tab; a built-in's is English and the host translates it by id. */
+    name: string;
+};
+
+/** The display filters a tag is made of, each optional and all of them required to hold (AND). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+export type TagFilter = {
+    /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
+    accounts?: Jid[];
+    /** Only chats whose roster item is in at least one of these roster groups. */
+    groups?: string[];
+    /** A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`. */
+    jid?: string;
+    /** `chat` for private chats (a contact or a room PM), `muc` for group chats; absent for both. */
+    kind?: string;
+    /** Only muted chats (true) or only chats that are not muted (false); absent for both. */
+    muted?: boolean;
+    /** Only chats with unread messages (true) or only chats with none (false); absent for both. */
+    unread?: boolean;
+};
+
+/** One chat `tags match` found: which account's, and its chat JID as the chat list keys it (a room with `?join`). Other fields may arrive, as strings. */
+export type TagMatch = {
+    acc: Jid;
+    jid: Jid;
 };
 
 /** A matched range in a body. Other fields may arrive, as strings. */
@@ -1173,6 +1394,18 @@ export type VcardGetReply = {
     url?: string;
 };
 
+/** One state update of a XEP-0491 WebXDC app instance (reserved at 0.9.9-alpha6; module `webxdc`), as the webxdc_update table already keeps it. Other fields may arrive, as strings. */
+export type WebxdcUpdate = {
+    /** The app instance: the id of the message that sent the .xdc. */
+    app_id: string;
+    /** The update's payload as the app wrote it: JSON text, handed to the app unparsed. */
+    payload: string;
+    /** Who sent it: a bare JID in a 1:1 chat, room/nick in a room. */
+    sender: string;
+    /** Its number within the instance, from 1 in arrival order (local, not the sender's). */
+    serial: number;
+};
+
 /** One line of `server_info`'s checklist. */
 export type XepSupport = {
     /** A word more when there is one: the service's JID, the upload limit, the mechanism; "" otherwise. */
@@ -1202,7 +1435,17 @@ export type AccountAddArgs = {
     fast_token?: string;
     /** A host to dial in place of the domain (the certificate is still the domain's). */
     host?: string;
-    /** The password; left out for a linked device, which signs in with -token. */
+    /** The OAuth form: the client id the tokens were issued to, for renewing them. */
+    oauth_client_id?: string;
+    /** The OAuth form: the client's secret, when it is not a public client. */
+    oauth_client_secret?: string;
+    /** The OAuth form: a refresh token that renews oauth_token when it is refused. */
+    oauth_refresh_token?: string;
+    /** The OAuth form (XEP-0493): an access token the host obtained itself, in place of the password. */
+    oauth_token?: string;
+    /** The OAuth form: the token endpoint the refresh token is presented to. */
+    oauth_token_endpoint?: string;
+    /** The password; left out for a linked device, which signs in with -token, or an OAuth one (-oauth_token). */
     password?: string;
     /** The TCP port; 5222, or 5223 under direct TLS, when left out or empty. */
     port?: number | string;
@@ -1289,6 +1532,26 @@ export type AccountLinkDeviceArgs = {
 export type AccountListArgs = {
     /** 1 for the enabled accounts only. */
     enabled?: number;
+};
+
+export type AccountOauthBeginArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The client's name shown on the consent page; the installation's client name, else another.im. */
+    client_name?: string;
+    /** The client's home page (https); https://another.im/ when left out. */
+    client_uri?: string;
+    /** Where the authorization server sends the code: a loopback http URL, a private scheme, or urn:ietf:wg:oauth:2.0:oob (the default), which shows the code for the user to copy. */
+    redirect_uri?: string;
+};
+
+export type AccountOauthFinishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The authorization code the redirect carried. */
+    code: string;
+    /** The state the redirect carried; must be the one oauth_begin answered. */
+    state: string;
 };
 
 export type AccountRemoveArgs = {
@@ -1412,6 +1675,18 @@ export type AuthorGetArgs = {
     chat: Jid;
 };
 
+export type AutotrustEnabledArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type AutotrustSetEnabledArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** On (1) or off (0). */
+    enabled: boolean | 0 | 1;
+};
+
 export type AvatarCancelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1503,6 +1778,19 @@ export type BlockingBlockArgs = {
 export type BlockingListArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type BlockingReportArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The reported messages' stanza ids (XEP-0359), for the admins to find. */
+    ids?: string[];
+    /** The JID reported, a contact's or a stranger's. */
+    jid: Jid;
+    /** `spam` or `abuse`. */
+    reason: ReportReason;
+    /** The user's words to the server's admins. */
+    text?: string;
 };
 
 export type BlockingSupportedArgs = {
@@ -1606,6 +1894,15 @@ export type BookmarksNotificationSetArgs = {
     type?: string;
     /** `always`, `on-mention`, `never`, or `unspecified` to remove the setting for that scope. */
     value: string;
+};
+
+export type BookmarksPinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** Pinned (1) or not (0). */
+    pinned: boolean | 0 | 1;
 };
 
 export type BookmarksRemoveArgs = {
@@ -1773,6 +2070,15 @@ export type CallsSetMuteArgs = {
     sid: string;
 };
 
+export type CallsSetScreenShareArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Share the screen (1) or the camera (0). */
+    enabled: boolean | 0 | 1;
+    /** The call. */
+    sid: string;
+};
+
 export type CallsSetVideoArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -1890,11 +2196,48 @@ export type ChatsMuteArgs = {
     until?: number | string;
 };
 
+export type ChatsPinMessageArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. */
+    timestamp: TimestampUs;
+};
+
+export type ChatsPinnedMessagesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+};
+
 export type ChatsUnmuteArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
+};
+
+export type ChatsUnpinMessageArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. */
+    timestamp: TimestampUs;
+};
+
+export type ClientsListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ClientsRevokeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The client's id, from `clients list`. */
+    id: string;
 };
 
 export type ColorBatchArgs = {
@@ -1990,6 +2333,22 @@ export type DiscoItemsArgs = {
     jid: Jid;
     /** The node (pubsub, disco or push) the call is about. */
     node?: string;
+};
+
+export type EphemeralGetTimerArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+};
+
+export type EphemeralSetTimerArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** How long a message lives, in seconds; 0 turns the timer off. */
+    seconds: number;
 };
 
 export type ExtdiscoFetchArgs = {
@@ -2661,7 +3020,7 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** XEP-0372 mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. */
+    /** XEP-0372 mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. Each Mention's XEP-0513 fields (kind, jid, occupant_id, role) are reserved at 0.9.9-alpha6: accepted and ignored, so the message goes out as without them. */
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
@@ -2669,6 +3028,17 @@ export type MessageSendArgs = {
     thread?: string;
     /** The thread this one branched from. */
     thread_parent?: string;
+};
+
+export type MessageSendContactArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The bare JID of the contact shared. */
+    contact_jid: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** The name to show for it. */
+    name?: string;
 };
 
 export type MessageSendFileArgs = {
@@ -2706,6 +3076,21 @@ export type MessageSendFileArgs = {
     url?: string;
     /** The original's width in pixels, for a picture or a video (XEP-0446 <width/>); the host's to measure. */
     width?: number;
+};
+
+export type MessageSendLocationArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Horizontal accuracy in metres. */
+    accuracy?: number;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** Latitude in decimal degrees, WGS84. */
+    lat: number;
+    /** Longitude in decimal degrees, WGS84. */
+    lon: number;
+    /** A description of the place. */
+    text?: string;
 };
 
 export type MessageThreadIdArgs = {
@@ -2804,6 +3189,17 @@ export type MucCreateInstantArgs = {
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
+};
+
+export type MucCreateInviteLinkArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Seconds the token is accepted for; the room's default when left out. */
+    expires?: number;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** Whether the token admits more than one person (0 or 1); single-use when left out. */
+    reusable?: boolean | 0 | 1;
 };
 
 export type MucDeclineArgs = {
@@ -2906,6 +3302,15 @@ export type MucJoinArgs = {
     nick: string;
     /** The room's password, for a password-protected room. */
     password?: string;
+};
+
+export type MucJoinByLinkArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The nick to join with; the account's default nick when left out. */
+    nick?: string;
+    /** The xmpp: invite URI. */
+    uri: string;
 };
 
 export type MucKickArgs = {
@@ -3025,6 +3430,15 @@ export type MucReservedNickArgs = {
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
+};
+
+export type MucRevokeInviteLinkArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The token, as in the URI create_invite_link answered. */
+    token: string;
 };
 
 export type MucRoleArgs = {
@@ -3293,14 +3707,40 @@ export type OmemoWipeOwnDevicesArgs = {
     profile?: string;
 };
 
-export type PresenceGetArgs = {
+export type PollsCloseArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** A bare JID. */
+    /** The poll (Poll.id). */
+    id: string;
+    /** The chat's bare JID (a contact or a room). */
     jid: Jid;
 };
 
-export type PresenceIdleArgs = {
+export type PollsSendArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** Whether a vote may choose more than one option. */
+    multiple: boolean | 0 | 1;
+    /** The answers offered, at least two, in order. */
+    options: string[];
+    /** The question asked. */
+    question: string;
+};
+
+export type PollsVoteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The option indexes chosen, from 0; one unless the poll is multiple; empty withdraws our vote. */
+    choices: number[];
+    /** The poll (Poll.id). */
+    id: string;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+};
+
+export type PresenceGetArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** A bare JID. */
@@ -3417,6 +3857,11 @@ export type RegisterFormArgs = {
     token?: string;
 };
 
+export type RegisterInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type RegisterMediaArgs = {
     /** The session's token; the only session when left out. */
     token?: string;
@@ -3499,6 +3944,13 @@ export type RosterItemArgs = {
     jid: Jid;
     /** The contact's name; an empty one clears it. Left out, the stored name is kept, as the stored groups are when groups is left out. */
     name?: string;
+};
+
+export type RosterLastActivityArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
 };
 
 export type RosterPreapproveArgs = {
@@ -3623,6 +4075,62 @@ export type SettingUntrustCertificateArgs = {
     host: string;
 };
 
+export type SpacesCreateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's name. */
+    name: string;
+};
+
+export type SpacesJoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's JID. */
+    jid: Jid;
+};
+
+export type SpacesLeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's JID. */
+    jid: Jid;
+};
+
+export type SpacesListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type StickersImportPackArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pack's URI. */
+    uri: string;
+};
+
+export type StickersPacksArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type StickersRemovePackArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pack's id (StickerPack.id). */
+    id: string;
+};
+
+export type StickersSendArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat or room. */
+    jid: Jid;
+    /** The pack's id. */
+    pack_id: string;
+    /** The sticker's id within the pack. */
+    sticker_id: string;
+};
+
 export type StorageCancelPendingArgs = Record<string, never>;
 
 export type StorageClearDeviceKeyArgs = Record<string, never>;
@@ -3707,7 +4215,71 @@ export type StorageUnlockArgs = {
     pin?: string;
 };
 
+export type StoriesDeleteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The story's id (Story.id). */
+    id: string;
+};
+
+export type StoriesListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Whose stories; everyone's when left out. */
+    jid?: Jid;
+};
+
+export type StoriesMarkViewedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The story's id. */
+    id: string;
+    /** Whose story it is. */
+    jid: Jid;
+};
+
+export type StoriesPublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A caption. */
+    caption?: string;
+    /** Seconds until it is retracted; 86400 (a day) when left out. */
+    expires?: number;
+    /** The local file to upload. */
+    path: string;
+};
+
 export type TackydShutdownArgs = Record<string, never>;
+
+export type TagsActiveArgs = Record<string, never>;
+
+export type TagsListArgs = Record<string, never>;
+
+export type TagsMatchArgs = {
+    /** One account's chats only; absent for every account that is signed in. */
+    acc?: Jid;
+    /** The tag's id. */
+    id: string;
+};
+
+export type TagsRemoveArgs = {
+    /** The tag's id. */
+    id: string;
+};
+
+export type TagsSelectArgs = {
+    /** The tag's id. */
+    id: string;
+};
+
+export type TagsSetArgs = {
+    /** The TagFilter, whole; {} for no filter at all. */
+    filter: Dict;
+    /** The tag to change; absent to make one. */
+    id?: string;
+    /** The tag's name, trimmed, not empty. */
+    name: string;
+};
 
 export type VcardClearNameArgs = {
     /** The account's bare JID. */
@@ -3786,6 +4358,37 @@ export type VideoGetPreferredCameraArgs = Record<string, never>;
 export type VideoSetPreferredCameraArgs = {
     /** The camera id; empty for the backend's pick. */
     id: string;
+};
+
+export type WebxdcSendAppArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** The .xdc file on disk. */
+    path: string;
+};
+
+export type WebxdcSendUpdateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The instance (WebxdcUpdate.app_id). */
+    app_id: string;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** The update as the app wrote it: JSON text, passed on unparsed. */
+    payload: string;
+};
+
+export type WebxdcUpdatesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The instance. */
+    app_id: string;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** Only the updates after this serial; all of them when absent or 0. */
+    since?: number;
 };
 
 // -- events ---------------------------------------------------------------
@@ -3877,6 +4480,16 @@ export type AuthorChangedEvent = {
     chat?: Jid;
     from?: Jid;
     name?: string;
+};
+
+/** Trust messages from an authenticated sender changed the trust of devices of one JID; omemo trust has the new state. No Tacky module emits it today. */
+export type AutotrustTrustSyncedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The OMEMO device ids whose trust changed. */
+    device_ids: number[];
+    /** Whose devices they are. */
+    jid: Jid;
 };
 
 /** Progress of our own avatar publish. */
@@ -4006,6 +4619,18 @@ export type CallsRingingEvent = {
     sid?: string;
 };
 
+/** A side of a call started or stopped sharing its screen (XEP-0507 content category screen or camera). No Tacky module emits it today. */
+export type CallsScreenShareEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Sharing the screen (1) or back to the camera (0). */
+    enabled: boolean;
+    /** Who shares: the peer, or the account itself after set_screen_share. */
+    jid: Jid;
+    /** The call. */
+    sid: string;
+};
+
 /** A call's security: fingerprints and the SAS words. */
 export type CallsSecurityEvent = {
     /** The account the event is about. */
@@ -4113,6 +4738,16 @@ export type ChatsDraftEvent = {
     ts?: string;
 };
 
+/** The chat's pinned messages changed, here or on another of our devices. No Tacky module emits it today. */
+export type ChatsPinnedMessagesEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's bare JID. */
+    jid?: Jid;
+    /** Every pin of the chat, in the order pinned. */
+    pins?: PinnedMessage[];
+};
+
 /** A chat's mute policy changed. */
 export type ChatsUpdatedEvent = {
     /** The account the event is about. */
@@ -4190,6 +4825,18 @@ export type DiscoTruncatedEvent = {
     reason: string;
     /** How many items came before it broke off. */
     received: number;
+};
+
+/** A chat's disappearing-messages timer changed, set by us, the peer or the room. No Tacky module emits it today. */
+export type EphemeralTimerChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Who changed it: a bare JID (ours when we did), or room/nick in a room. */
+    by?: string;
+    /** The chat's bare JID. */
+    jid?: Jid;
+    /** The new timer in seconds; 0 when turned off. */
+    seconds?: number;
 };
 
 /** A background error. */
@@ -4331,6 +4978,26 @@ export type MessageEditedEvent = {
     acc: Jid;
     jid?: Jid;
     message?: Message;
+};
+
+/** A message's XEP-0466 expiry passed (Message.expires_at): the row is deleted, here and in the archive Tacky keeps. No Tacky module emits it today. */
+export type MessageExpiredEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The expired message's id, as Message.server_id or own_id names it. */
+    id?: string;
+    /** The chat's bare JID. */
+    jid?: Jid;
+};
+
+/** Someone mentioned us in a room (XEP-0513 explicit mention, or a XEP-0452 notification the room sent while we were not joined): the message to jump to. No Tacky module emits it today. */
+export type MessageMentionedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The mentioning message's id. */
+    id?: string;
+    /** The chat's bare JID. */
+    jid?: Jid;
 };
 
 /** A new message was stored. */
@@ -4699,13 +5366,21 @@ export type OmemoTrustListEvent = {
     trustList?: OmemoTrust[];
 };
 
+/** A poll changed: a vote, a withdrawal or its close. No Tacky module emits it today. */
+export type PollsUpdatedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's bare JID. */
+    jid?: Jid;
+    /** The whole poll as it now stands. */
+    poll?: Poll;
+};
+
 /** A contact's presence changed. */
 export type PresenceChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
     action?: string;
-    /** The contact's idle time across their resources, as `idle` answers; 0 for none. */
-    idle_since?: TimestampUs;
     jid?: Jid;
     show?: string;
     status?: string;
@@ -4787,6 +5462,18 @@ export type SmAckEvent = {
     stanzas?: string;
 };
 
+/** The account's spaces, or the rooms in one, changed; spaces list has the new state. No Tacky module emits it today. */
+export type SpacesChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
+/** The account's sticker packs changed (imported or removed here or on another device); stickers packs has the new list. No Tacky module emits it today. */
+export type StickersPacksChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
 /** The store was destroyed. */
 export type StorageDestroyedEvent = Dict;
 
@@ -4818,6 +5505,24 @@ export type StorageMigrateProgressEvent = {
 /** The store unlocked. */
 export type StorageUnlockedEvent = Dict;
 
+/** A story was published, by a contact or by the account (here or on another device). No Tacky module emits it today. */
+export type StoriesPublishedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Whose story it is. */
+    jid: Jid;
+    /** The story. */
+    story: Story;
+};
+
+/** The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
+export type TagsChangedEvent = {
+    /** The active tag's id. */
+    active: string;
+    /** Every tag, as `tags list` answers. */
+    tags: Tag[];
+};
+
 /** A vCard changed. */
 export type VcardUpdateEvent = {
     /** The account the event is about. */
@@ -4827,6 +5532,18 @@ export type VcardUpdateEvent = {
 /** The preferred camera changed. */
 export type VideoPreferredCameraEvent = {
     id?: string;
+};
+
+/** A state update of an app instance arrived (or ours was stored); fetch it with `webxdc updates`. No Tacky module emits it today. */
+export type WebxdcUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The instance. */
+    app_id?: string;
+    /** The chat's bare JID. */
+    jid?: Jid;
+    /** The new update's serial. */
+    serial?: number;
 };
 
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
@@ -4840,6 +5557,7 @@ export interface TackyEvents {
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
     'author.Changed': AuthorChangedEvent;
+    'autotrust.TrustSynced': AutotrustTrustSyncedEvent;
     'avatar.Progress': AvatarProgressEvent;
     'avatar.Update': AvatarUpdateEvent;
     'blocking.Changed': BlockingChangedEvent;
@@ -4855,6 +5573,7 @@ export interface TackyEvents {
     'calls.Outgoing': CallsOutgoingEvent;
     'calls.PeerState': CallsPeerStateEvent;
     'calls.Ringing': CallsRingingEvent;
+    'calls.ScreenShare': CallsScreenShareEvent;
     'calls.Security': CallsSecurityEvent;
     'calls.VideoEnded': CallsVideoEndedEvent;
     'calls.VideoPreview': CallsVideoPreviewEvent;
@@ -4866,6 +5585,7 @@ export interface TackyEvents {
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
     'chats.Draft': ChatsDraftEvent;
+    'chats.PinnedMessages': ChatsPinnedMessagesEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
     'conn.ConnError': ConnConnErrorEvent;
@@ -4875,6 +5595,7 @@ export interface TackyEvents {
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;
     'disco.Truncated': DiscoTruncatedEvent;
+    'ephemeral.TimerChanged': EphemeralTimerChangedEvent;
     'error.Background': ErrorBackgroundEvent;
     'error.MethodError': ErrorMethodErrorEvent;
     'file.Transfer': FileTransferEvent;
@@ -4890,6 +5611,8 @@ export interface TackyEvents {
     'message.Cleared': MessageClearedEvent;
     'message.Confirmed': MessageConfirmedEvent;
     'message.Edited': MessageEditedEvent;
+    'message.Expired': MessageExpiredEvent;
+    'message.Mentioned': MessageMentionedEvent;
     'message.New': MessageNewEvent;
     'message.OwnRead': MessageOwnReadEvent;
     'message.Reactions': MessageReactionsEvent;
@@ -4928,6 +5651,7 @@ export interface TackyEvents {
     'omemo.RoomStatus': OmemoRoomStatusEvent;
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
+    'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
     'roster.Changed': RosterChangedEvent;
@@ -4936,14 +5660,19 @@ export interface TackyEvents {
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
     'sm.Ack': SmAckEvent;
+    'spaces.Changed': SpacesChangedEvent;
+    'stickers.PacksChanged': StickersPacksChangedEvent;
     'storage.Destroyed': StorageDestroyedEvent;
     'storage.Exported': StorageExportedEvent;
     'storage.Imported': StorageImportedEvent;
     'storage.Locked': StorageLockedEvent;
     'storage.MigrateProgress': StorageMigrateProgressEvent;
     'storage.Unlocked': StorageUnlockedEvent;
+    'stories.Published': StoriesPublishedEvent;
+    'tags.Changed': TagsChangedEvent;
     'vcard.Update': VcardUpdateEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
+    'webxdc.Update': WebxdcUpdateEvent;
 }
 
 // -- methods --------------------------------------------------------------
@@ -4956,7 +5685,7 @@ export class AccountWire {
         this.#backend = backend;
     }
 
-    /** Create the account, or update its fields when it exists; with -token, the linked-device form (no password). A notify: a bad password comes back as `conn <AuthError>`, not as a reply. */
+    /** Create the account, or update its fields when it exists; with -token, the linked-device form, and with -oauth_token the OAuth form (no password either way). A notify: a bad password comes back as `conn <AuthError>`, not as a reply. */
     add(args: AccountAddArgs): void {
         this.#backend.notify('account', 'add', args);
     }
@@ -5006,7 +5735,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. Signs in with the password or the OAuth token the account holds. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -5014,6 +5743,16 @@ export class AccountWire {
     /** The bare JIDs of the configured accounts, or only the enabled ones. Send -enabled as the number 1, not JSON true: the filter compares an INTEGER column, and true reads as 0. */
     list<T = string[]>(args: AccountListArgs = {}): Promise<T> {
         return this.#backend.request<T>('account', 'list', args);
+    }
+
+    /** Start an OAuth sign-in (XEP-0493): learn the account's authorization server from its XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), and answer the authorization URL for the host to open in a browser, with a PKCE S256 challenge (RFC 7636) and a random state. The host brings the code and state the redirect carries to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers no OAUTHBEARER, the metadata cannot be read or lacks an endpoint, client registration refused, timeout. */
+    oauth_begin<T = OAuthBegin>(args: AccountOauthBeginArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'oauth_begin', args);
+    }
+
+    /** Finish the OAuth sign-in oauth_begin started: check the state, exchange the code (with the PKCE verifier) for the account's tokens, store them (creating the account, with no password, when there is none) and sign in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the token endpoint refused the code. */
+    oauth_finish<T = string>(args: AccountOauthFinishArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'oauth_finish', args);
     }
 
     /** Remove the account and its local data. */
@@ -5129,6 +5868,25 @@ export class AuthorWire {
     }
 }
 
+/** `autotrust`: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages: when the user authenticates an OMEMO device by hand, the trust decision is sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to omemo's trust store. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: autotrust <method> (XEP-0450; reserved in the API at 0.9.9-alpha6)", nothing is sent, no disco feature is advertised and omemo's manual trust is unchanged. */
+export class AutotrustWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Whether automatic trust management is on for the account. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: autotrust enabled (XEP-0450; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    enabled<T = boolean>(args: AutotrustEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('autotrust', 'enabled', args);
+    }
+
+    /** Turn automatic trust management on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: autotrust set_enabled (XEP-0450; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    set_enabled<T = string>(args: AutotrustSetEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('autotrust', 'set_enabled', args);
+    }
+}
+
 /** XEP-0084 avatars: our own (publish, disable) and the cache of everyone else's. */
 export class AvatarWire {
     readonly #backend: WireBackend;
@@ -5199,6 +5957,11 @@ export class BlockingWire {
     /** The JIDs on the server's block list. */
     list<T = string[]>(args: BlockingListArgs): Promise<T> {
         return this.#backend.request<T>('blocking', 'list', args);
+    }
+
+    /** Report a JID to the server as spam or abuse, and block it (XEP-0377 Spam Reporting: a <report/> in the XEP-0191 block item, urn:xmpp:reporting:1). Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: blocking report (XEP-0377; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. Without XEP-0377 at the server it will block without the report. */
+    report<T = string>(args: BlockingReportArgs): Promise<T> {
+        return this.#backend.request<T>('blocking', 'report', args);
     }
 
     /** Whether the server supports XEP-0191. The reply is a bool on the wire; older backends sent 1 or "1". */
@@ -5273,6 +6036,11 @@ export class BookmarksWire {
     /** Set a room's XEP-0492 notification setting, for every client or for one disco identity, and republish the bookmark. Before 1.0.0-beta2 a set with no category wrote a conference/text-scoped setting, which no conforming client applies; it now writes the unscoped one, and a conference/text setting already stored is read as the unscoped one (below a real one) and replaced by the next unscoped set, so a room muted before stays muted. Other clients' settings and <advanced/> are kept. */
     notification_set<T = string>(args: BookmarksNotificationSetArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'notification_set', args);
+    }
+
+    /** Pin or unpin a room in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning), so it is pinned on every device of the account; Bookmark.pinned carries it. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: bookmarks pin (XEP-0469; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    pin<T = string>(args: BookmarksPinArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'pin', args);
     }
 
     /** Remove a bookmark, leaving the room first unless -leave 0. */
@@ -5377,6 +6145,11 @@ export class CallsWire {
     /** Stop or resume sending audio, video or both on a call (XEP-0167 session-info <mute/>, <unmute/>, naming the contents of that medium, or unnamed for both), and tell the peer. The mic goes to zero gain and the camera stops where the backend owns them. Needs the Jingle session to exist; an error before that, for a call that is not live, or for a medium the call does not carry. */
     set_mute<T = string>(args: CallsSetMuteArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_mute', args);
+    }
+
+    /** Share the screen on a live video call instead of the camera, or go back to the camera: the video content is marked with its XEP-0507 category (screen or camera) so the peer lays it out as a screen; <ScreenShare> reports either side's change. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: calls set_screen_share (XEP-0507; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    set_screen_share<T = string>(args: CallsSetScreenShareArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'set_screen_share', args);
     }
 
     /** Turn the local camera on or off on a live video call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. */
@@ -5500,9 +6273,43 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'mute', args);
     }
 
+    /** Pin a message of the chat for this account, on every device of ours, and answer the chat's pins in the order they were pinned. Reserved at 0.9.9-alpha6 under the names the implementation (chats.tcl over chatsync.tcl, a private PEP node urn:libtacky:pins:0 synced like the mute list; pinned for this account alone, nothing is sent to the chat) takes: until it lands every call fails with the error "not implemented: chats pin_message (urn:libtacky:pins:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    pin_message<T = PinnedMessage[]>(args: ChatsPinMessageArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'pin_message', args);
+    }
+
+    /** The chat's pinned messages, in the order they were pinned. Reserved at 0.9.9-alpha6 under the names the implementation (chats.tcl over chatsync.tcl, a private PEP node urn:libtacky:pins:0 synced like the mute list; pinned for this account alone, nothing is sent to the chat) takes: until it lands every call fails with the error "not implemented: chats pinned_messages (urn:libtacky:pins:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    pinned_messages<T = PinnedMessage[]>(args: ChatsPinnedMessagesArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'pinned_messages', args);
+    }
+
     /** Unmute a chat. */
     unmute<T = string>(args: ChatsUnmuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unmute', args);
+    }
+
+    /** Unpin a message of the chat and answer the pins left. Reserved at 0.9.9-alpha6 under the names the implementation (chats.tcl over chatsync.tcl, a private PEP node urn:libtacky:pins:0 synced like the mute list; pinned for this account alone, nothing is sent to the chat) takes: until it lands every call fails with the error "not implemented: chats unpin_message (urn:libtacky:pins:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    unpin_message<T = PinnedMessage[]>(args: ChatsUnpinMessageArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'unpin_message', args);
+    }
+}
+
+/** XEP-0494 Client Access Management: the clients that signed in to the account or hold a grant to it, and revoking one. Asked in urn:xmpp:cam:0, and again in Prosody's xmpp:prosody.im/protocol/manage-clients when the server has no such service; neither advertises a disco feature. */
+export class ClientsWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The account's clients, as the server lists them. An error answer, or a server that speaks neither namespace, is the error. */
+    list<T = Client[]>(args: ClientsListArgs): Promise<T> {
+        return this.#backend.request<T>('clients', 'list', args);
+    }
+
+    /** Revoke a client's access: end its sessions and drop its grant and FAST tokens. "" on success. A client that signed in with the password cannot be revoked (<password-reset-required/>): the error says so, and that only a password change (`account change_password`) removes it. */
+    revoke<T = string>(args: ClientsRevokeArgs): Promise<T> {
+        return this.#backend.request<T>('clients', 'revoke', args);
     }
 }
 
@@ -5604,6 +6411,25 @@ export class DiscoWire {
     /** An entity's disco#items. A paged answer (XEP-0059) is followed to its end, up to 50 pages, and the reply is every item; a listing that breaks off answers what came and emits disco <Truncated>. */
     items<T = DiscoItem[]>(args: DiscoItemsArgs): Promise<T> {
         return this.#backend.request<T>('disco', 'items', args);
+    }
+}
+
+/** XEP-0466 Ephemeral Messages, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. It will keep a disappearing-messages timer per chat, agreed with the peer or set by the room; a message sent while it runs carries its expiry (Message.expires_at), and an expired row is deleted and announced as `message <Expired>`. */
+export class EphemeralWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The chat's disappearing-messages timer, in seconds; 0 when off. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: ephemeral get_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    get_timer<T = number>(args: EphemeralGetTimerArgs): Promise<T> {
+        return this.#backend.request<T>('ephemeral', 'get_timer', args);
+    }
+
+    /** Set the chat's disappearing-messages timer, for both sides. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: ephemeral set_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    set_timer<T = string>(args: EphemeralSetTimerArgs): Promise<T> {
+        return this.#backend.request<T>('ephemeral', 'set_timer', args);
     }
 }
 
@@ -6033,9 +6859,19 @@ export class MessageWire {
         this.#backend.notify('message', 'send', args);
     }
 
+    /** Share a contact card in a chat: the contact's JID and a name, stored with content type `contact`. No XEP covers it; Tacky will use urn:libtacky:contact:0, with the contact's xmpp: URI as the body a client without it shows. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_contact (urn:libtacky:contact:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id. */
+    send_contact<T = string>(args: MessageSendContactArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send_contact', args);
+    }
+
     /** Send a file: upload it, then send the message that carries it. */
     send_file<T = string>(args: MessageSendFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_file', args);
+    }
+
+    /** Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message with a geo: URI as the body, stored with content type `location`. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_location (XEP-0080; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id, as the message then goes the way `message send` does. */
+    send_location<T = string>(args: MessageSendLocationArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send_location', args);
     }
 
     /** The thread a client opens from a message: the id that names it and the thread the message is itself in. */
@@ -6097,6 +6933,11 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'create_instant', args);
     }
 
+    /** Make a XEP-0488 token invite to a room: the room hands out a token that admits whoever presents it, and the answer is the xmpp: URI carrying it (xmpp:room@service?join;token=...). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc create_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    create_invite_link<T = string>(args: MucCreateInviteLinkArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'create_invite_link', args);
+    }
+
     /** Decline a room invitation. */
     decline(args: MucDeclineArgs): void {
         this.#backend.notify('muc', 'decline', args);
@@ -6145,6 +6986,11 @@ export class MucWire {
     /** Join a room. Answers once the room has taken us in (its presence for us, status 110), or fails with the room's refusal as text, or when the room does not answer within 60 seconds (then an unavailable presence goes out and <Error> reports remote-server-timeout). */
     join<T = MucJoined>(args: MucJoinArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join', args);
+    }
+
+    /** Join the room a XEP-0488 token invite URI names, presenting its token. Answers the room's bare JID once the room has taken us in, as join does. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc join_by_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    join_by_link<T = string>(args: MucJoinByLinkArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'join_by_link', args);
     }
 
     /** Kick an occupant (role none). */
@@ -6220,6 +7066,11 @@ export class MucWire {
     /** Our reserved nickname in a room, if any. */
     reserved_nick<T = string>(args: MucReservedNickArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'reserved_nick', args);
+    }
+
+    /** Withdraw a XEP-0488 token invite, so it admits no one more. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc revoke_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    revoke_invite_link<T = string>(args: MucRevokeInviteLinkArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'revoke_invite_link', args);
     }
 
     /** Set an occupant's role in a room. */
@@ -6420,6 +7271,30 @@ export class OmemoWire {
     }
 }
 
+/** Polls in a chat, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (urn:libtacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. No XEP covers polls; Tacky will carry them in its own namespace, urn:libtacky:poll:0, a plain-text body being the fallback. A poll is a message with content type `poll` (MessageContent.poll); votes and the close are messages naming its id, folded into it like reactions, and each change is announced as <Updated>. */
+export class PollsWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Close a poll of ours: it takes no more votes. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls close (urn:libtacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    close<T = string>(args: PollsCloseArgs): Promise<T> {
+        return this.#backend.request<T>('polls', 'close', args);
+    }
+
+    /** Send a poll. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls send (urn:libtacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the poll message's id (Poll.id). */
+    send<T = string>(args: PollsSendArgs): Promise<T> {
+        return this.#backend.request<T>('polls', 'send', args);
+    }
+
+    /** Vote in a poll, replacing our earlier vote. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls vote (urn:libtacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    vote<T = string>(args: PollsVoteArgs): Promise<T> {
+        return this.#backend.request<T>('polls', 'vote', args);
+    }
+}
+
 /** Presence: ours, and what we know of our contacts'. */
 export class PresenceWire {
     readonly #backend: WireBackend;
@@ -6431,11 +7306,6 @@ export class PresenceWire {
     /** A JID's best resource's presence, or the offline shape. */
     get<T = Presence>(args: PresenceGetArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'get', args);
-    }
-
-    /** A contact's XEP-0319 idle time across their resources (XEP-0256's from an older client): the newest any resource reports, 0 while an available resource reports none or nothing is online. */
-    idle<T = TimestampUs>(args: PresenceIdleArgs): Promise<T> {
-        return this.#backend.request<T>('presence', 'idle', args);
     }
 
     /** Whether any resource of a JID is available. */
@@ -6526,6 +7396,11 @@ export class RegisterWire {
         return this.#backend.request<T>('register', 'form', args);
     }
 
+    /** Ask the account's server for an account invitation (XEP-0401, its urn:xmpp:invite#invite ad-hoc command) and answer the xmpp: URI it hands back (xmpp:server?register;preauth=...), with which someone registers an account on that server and is added to the inviter's roster. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: register invite (XEP-0401; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    invite<T = string>(args: RegisterInviteArgs): Promise<T> {
+        return this.#backend.request<T>('register', 'invite', args);
+    }
+
     /** A media element of the registration form (a CAPTCHA image), by field. */
     media<T = Base64>(args: RegisterMediaArgs): Promise<T> {
         return this.#backend.request<T>('register', 'media', args);
@@ -6583,6 +7458,11 @@ export class RosterWire {
     /** Add or update a roster item. */
     item(args: RosterItemArgs): void {
         this.#backend.notify('roster', 'item', args);
+    }
+
+    /** Ask a contact how long ago it was last online (XEP-0012 Last Activity, jabber:iq:last to its bare JID); RosterItem.last_seen is filled from the answer. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: roster last_activity (XEP-0012; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    last_activity<T = LastActivity>(args: RosterLastActivityArgs): Promise<T> {
+        return this.#backend.request<T>('roster', 'last_activity', args);
     }
 
     /** Approve a contact's subscription before they ask (RFC 6121 3.4), so the server answers their subscribe without a question; the item then reads approved. Fails, sending nothing, when the server did not advertise urn:xmpp:features:pre-approval. `deny` cancels it. */
@@ -6645,7 +7525,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form; reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -6691,6 +7571,64 @@ export class SettingWire {
     /** Forget the installation's pin and exception for the host: its next certificate is judged as any other. */
     untrust_certificate<T = string>(args: SettingUntrustCertificateArgs): Promise<T> {
         return this.#backend.request<T>('setting', 'untrust_certificate', args);
+    }
+}
+
+/** XEP-0503 Server-side Spaces: named groups of rooms kept on the account's server, as communities; a room in one names it in its chat-list row (ChatEntry.space). Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: spaces <method> (XEP-0503; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature is advertised. */
+export class SpacesWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Create a space on the account's server, the account its owner. Answers the space's JID. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces create (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    create<T = string>(args: SpacesCreateArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'create', args);
+    }
+
+    /** Join a space. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces join (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    join<T = string>(args: SpacesJoinArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'join', args);
+    }
+
+    /** Leave a space; its rooms are left as they are. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces leave (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    leave<T = string>(args: SpacesLeaveArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'leave', args);
+    }
+
+    /** The spaces the account belongs to. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces list (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    list<T = Space[]>(args: SpacesListArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'list', args);
+    }
+}
+
+/** XEP-0449 Stickers over XEP-0447 Stateless File Sharing (XEP-0448 for encrypted files): sticker packs imported into the account, kept in its store and published to its own PEP node so its other devices have them, and sent as a file-sharing message naming the pack and the sticker. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: stickers <method> (XEP-0449; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature is advertised. */
+export class StickersWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Import a sticker pack from its XEP-0449 URI (an xmpp: pubsub item, or an https: URL of the pack): fetch it, keep its stickers and publish it to the account's own pack node. Answers the pack's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers import_pack (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    import_pack<T = string>(args: StickersImportPackArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'import_pack', args);
+    }
+
+    /** The sticker packs the account holds, in the order they were imported. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers packs (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    packs<T = StickerPack[]>(args: StickersPacksArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'packs', args);
+    }
+
+    /** Remove a sticker pack from the account, on every device. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers remove_pack (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    remove_pack<T = string>(args: StickersRemovePackArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'remove_pack', args);
+    }
+
+    /** Send a sticker to a chat or room: a message with the sticker's XEP-0447 file sharing element and its name as the fallback body. Answers the message's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers send (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    send<T = string>(args: StickersSendArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'send', args);
     }
 }
 
@@ -6798,6 +7736,35 @@ export class StorageWire {
     }
 }
 
+/** XEP-0501 Pubsub Stories over XEP-0472 Pubsub Social Feed: short-lived media posts on the account's own PEP stories node, uploaded with XEP-0363, received from contacts with +notify, and retracted when they expire. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: stories <method> (XEP-0501; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature (no +notify) is advertised. */
+export class StoriesWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Retract one of the account's own stories before it expires. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories delete (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    delete<T = string>(args: StoriesDeleteArgs): Promise<T> {
+        return this.#backend.request<T>('stories', 'delete', args);
+    }
+
+    /** The stories not yet expired: one contact's, or every contact's and the account's own when -jid is left out, newest first. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories list (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    list<T = Story[]>(args: StoriesListArgs): Promise<T> {
+        return this.#backend.request<T>('stories', 'list', args);
+    }
+
+    /** Mark a story viewed, on every device of the account. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories mark_viewed (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    mark_viewed<T = string>(args: StoriesMarkViewedArgs): Promise<T> {
+        return this.#backend.request<T>('stories', 'mark_viewed', args);
+    }
+
+    /** Upload a file and publish it as a story. Answers the story's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stories publish (XEP-0501; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    publish<T = string>(args: StoriesPublishArgs): Promise<T> {
+        return this.#backend.request<T>('stories', 'publish', args);
+    }
+}
+
 /** The daemon itself (tackyd-json only). */
 export class TackydWire {
     readonly #backend: WireBackend;
@@ -6809,6 +7776,45 @@ export class TackydWire {
     /** Close every session politely and exit. */
     shutdown<T = string>(args: TackydShutdownArgs = {}): Promise<T> {
         return this.#backend.request<T>('tackyd', 'shutdown', args);
+    }
+}
+
+/** The chat list's tags (Telegram's folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:libtacky:tags:0, sealed to the account's own devices and signed as drafts are (tagsync.tcl, chatsync.tcl), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
+export class TagsWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced. */
+    active<T = string>(args: TagsActiveArgs = {}): Promise<T> {
+        return this.#backend.request<T>('tags', 'active', args);
+    }
+
+    /** Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made. */
+    list<T = Tag[]>(args: TagsListArgs = {}): Promise<T> {
+        return this.#backend.request<T>('tags', 'list', args);
+    }
+
+    /** The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag. */
+    match<T = TagMatch[]>(args: TagsMatchArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'match', args);
+    }
+
+    /** Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. */
+    remove<T = string>(args: TagsRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'remove', args);
+    }
+
+    /** Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag. */
+    select<T = string>(args: TagsSelectArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'select', args);
+    }
+
+    /** Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know. */
+    set<T = Tag>(args: TagsSetArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'set', args);
     }
 }
 
@@ -6885,6 +7891,30 @@ export class VideoWire {
     }
 }
 
+/** XEP-0491 WebXDC apps in a chat, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. Its storage is already there: the tables webxdc_update (an instance's state updates, numbered per instance in arrival order, with sender, payload, info, document and summary) and webxdc_instance (document, summary and max_serial, what a launcher shows), which `message clear_history` already clears with the chat. An app is a .xdc file share whose message id is the instance's app_id; its state updates are XEP-0491 messages naming it, handed to the host's sandbox in serial order. */
+export class WebxdcWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Send a WebXDC app (.xdc) to a chat, starting an instance. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_app (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the app message's id, the instance's app_id. */
+    send_app<T = string>(args: WebxdcSendAppArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'send_app', args);
+    }
+
+    /** Send a state update of an app instance to the chat. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_update (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    send_update<T = string>(args: WebxdcSendUpdateArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'send_update', args);
+    }
+
+    /** An app instance's state updates, in serial order. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc updates (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    updates<T = WebxdcUpdate[]>(args: WebxdcUpdatesArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'updates', args);
+    }
+}
+
 /** `account` with every method sent as a notify (no token, no reply). */
 export class AccountTell {
     readonly #backend: WireBackend;
@@ -6939,6 +7969,14 @@ export class AccountTell {
 
     list(args: AccountListArgs = {}): void {
         this.#backend.notify('account', 'list', args);
+    }
+
+    oauth_begin(args: AccountOauthBeginArgs): void {
+        this.#backend.notify('account', 'oauth_begin', args);
+    }
+
+    oauth_finish(args: AccountOauthFinishArgs): void {
+        this.#backend.notify('account', 'oauth_finish', args);
     }
 
     remove(args: AccountRemoveArgs): void {
@@ -7037,6 +8075,23 @@ export class AuthorTell {
     }
 }
 
+/** `autotrust` with every method sent as a notify (no token, no reply). */
+export class AutotrustTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    enabled(args: AutotrustEnabledArgs): void {
+        this.#backend.notify('autotrust', 'enabled', args);
+    }
+
+    set_enabled(args: AutotrustSetEnabledArgs): void {
+        this.#backend.notify('autotrust', 'set_enabled', args);
+    }
+}
+
 /** `avatar` with every method sent as a notify (no token, no reply). */
 export class AvatarTell {
     readonly #backend: WireBackend;
@@ -7098,6 +8153,10 @@ export class BlockingTell {
         this.#backend.notify('blocking', 'list', args);
     }
 
+    report(args: BlockingReportArgs): void {
+        this.#backend.notify('blocking', 'report', args);
+    }
+
     supported(args: BlockingSupportedArgs): void {
         this.#backend.notify('blocking', 'supported', args);
     }
@@ -7157,6 +8216,10 @@ export class BookmarksTell {
 
     notification_set(args: BookmarksNotificationSetArgs): void {
         this.#backend.notify('bookmarks', 'notification_set', args);
+    }
+
+    pin(args: BookmarksPinArgs): void {
+        this.#backend.notify('bookmarks', 'pin', args);
     }
 
     remove(args: BookmarksRemoveArgs): void {
@@ -7242,6 +8305,10 @@ export class CallsTell {
 
     set_mute(args: CallsSetMuteArgs): void {
         this.#backend.notify('calls', 'set_mute', args);
+    }
+
+    set_screen_share(args: CallsSetScreenShareArgs): void {
+        this.#backend.notify('calls', 'set_screen_share', args);
     }
 
     set_video(args: CallsSetVideoArgs): void {
@@ -7348,8 +8415,37 @@ export class ChatsTell {
         this.#backend.notify('chats', 'mute', args);
     }
 
+    pin_message(args: ChatsPinMessageArgs): void {
+        this.#backend.notify('chats', 'pin_message', args);
+    }
+
+    pinned_messages(args: ChatsPinnedMessagesArgs): void {
+        this.#backend.notify('chats', 'pinned_messages', args);
+    }
+
     unmute(args: ChatsUnmuteArgs): void {
         this.#backend.notify('chats', 'unmute', args);
+    }
+
+    unpin_message(args: ChatsUnpinMessageArgs): void {
+        this.#backend.notify('chats', 'unpin_message', args);
+    }
+}
+
+/** `clients` with every method sent as a notify (no token, no reply). */
+export class ClientsTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    list(args: ClientsListArgs): void {
+        this.#backend.notify('clients', 'list', args);
+    }
+
+    revoke(args: ClientsRevokeArgs): void {
+        this.#backend.notify('clients', 'revoke', args);
     }
 }
 
@@ -7438,6 +8534,23 @@ export class DiscoTell {
 
     items(args: DiscoItemsArgs): void {
         this.#backend.notify('disco', 'items', args);
+    }
+}
+
+/** `ephemeral` with every method sent as a notify (no token, no reply). */
+export class EphemeralTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    get_timer(args: EphemeralGetTimerArgs): void {
+        this.#backend.notify('ephemeral', 'get_timer', args);
+    }
+
+    set_timer(args: EphemeralSetTimerArgs): void {
+        this.#backend.notify('ephemeral', 'set_timer', args);
     }
 }
 
@@ -7796,8 +8909,16 @@ export class MessageTell {
         this.#backend.notify('message', 'send', args);
     }
 
+    send_contact(args: MessageSendContactArgs): void {
+        this.#backend.notify('message', 'send_contact', args);
+    }
+
     send_file(args: MessageSendFileArgs): void {
         this.#backend.notify('message', 'send_file', args);
+    }
+
+    send_location(args: MessageSendLocationArgs): void {
+        this.#backend.notify('message', 'send_location', args);
     }
 
     thread_id(args: MessageThreadIdArgs): void {
@@ -7849,6 +8970,10 @@ export class MucTell {
         this.#backend.notify('muc', 'create_instant', args);
     }
 
+    create_invite_link(args: MucCreateInviteLinkArgs): void {
+        this.#backend.notify('muc', 'create_invite_link', args);
+    }
+
     decline(args: MucDeclineArgs): void {
         this.#backend.notify('muc', 'decline', args);
     }
@@ -7887,6 +9012,10 @@ export class MucTell {
 
     join(args: MucJoinArgs): void {
         this.#backend.notify('muc', 'join', args);
+    }
+
+    join_by_link(args: MucJoinByLinkArgs): void {
+        this.#backend.notify('muc', 'join_by_link', args);
     }
 
     kick(args: MucKickArgs): void {
@@ -7947,6 +9076,10 @@ export class MucTell {
 
     reserved_nick(args: MucReservedNickArgs): void {
         this.#backend.notify('muc', 'reserved_nick', args);
+    }
+
+    revoke_invite_link(args: MucRevokeInviteLinkArgs): void {
+        this.#backend.notify('muc', 'revoke_invite_link', args);
     }
 
     role(args: MucRoleArgs): void {
@@ -8113,6 +9246,27 @@ export class OmemoTell {
     }
 }
 
+/** `polls` with every method sent as a notify (no token, no reply). */
+export class PollsTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    close(args: PollsCloseArgs): void {
+        this.#backend.notify('polls', 'close', args);
+    }
+
+    send(args: PollsSendArgs): void {
+        this.#backend.notify('polls', 'send', args);
+    }
+
+    vote(args: PollsVoteArgs): void {
+        this.#backend.notify('polls', 'vote', args);
+    }
+}
+
 /** `presence` with every method sent as a notify (no token, no reply). */
 export class PresenceTell {
     readonly #backend: WireBackend;
@@ -8123,10 +9277,6 @@ export class PresenceTell {
 
     get(args: PresenceGetArgs): void {
         this.#backend.notify('presence', 'get', args);
-    }
-
-    idle(args: PresenceIdleArgs): void {
-        this.#backend.notify('presence', 'idle', args);
     }
 
     is_online(args: PresenceIsOnlineArgs): void {
@@ -8203,6 +9353,10 @@ export class RegisterTell {
         this.#backend.notify('register', 'form', args);
     }
 
+    invite(args: RegisterInviteArgs): void {
+        this.#backend.notify('register', 'invite', args);
+    }
+
     media(args: RegisterMediaArgs): void {
         this.#backend.notify('register', 'media', args);
     }
@@ -8250,6 +9404,10 @@ export class RosterTell {
 
     item(args: RosterItemArgs): void {
         this.#backend.notify('roster', 'item', args);
+    }
+
+    last_activity(args: RosterLastActivityArgs): void {
+        this.#backend.notify('roster', 'last_activity', args);
     }
 
     preapprove(args: RosterPreapproveArgs): void {
@@ -8343,6 +9501,56 @@ export class SettingTell {
     }
 }
 
+/** `spaces` with every method sent as a notify (no token, no reply). */
+export class SpacesTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    create(args: SpacesCreateArgs): void {
+        this.#backend.notify('spaces', 'create', args);
+    }
+
+    join(args: SpacesJoinArgs): void {
+        this.#backend.notify('spaces', 'join', args);
+    }
+
+    leave(args: SpacesLeaveArgs): void {
+        this.#backend.notify('spaces', 'leave', args);
+    }
+
+    list(args: SpacesListArgs): void {
+        this.#backend.notify('spaces', 'list', args);
+    }
+}
+
+/** `stickers` with every method sent as a notify (no token, no reply). */
+export class StickersTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    import_pack(args: StickersImportPackArgs): void {
+        this.#backend.notify('stickers', 'import_pack', args);
+    }
+
+    packs(args: StickersPacksArgs): void {
+        this.#backend.notify('stickers', 'packs', args);
+    }
+
+    remove_pack(args: StickersRemovePackArgs): void {
+        this.#backend.notify('stickers', 'remove_pack', args);
+    }
+
+    send(args: StickersSendArgs): void {
+        this.#backend.notify('stickers', 'send', args);
+    }
+}
+
 /** `storage` with every method sent as a notify (no token, no reply). */
 export class StorageTell {
     readonly #backend: WireBackend;
@@ -8428,6 +9636,31 @@ export class StorageTell {
     }
 }
 
+/** `stories` with every method sent as a notify (no token, no reply). */
+export class StoriesTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    delete(args: StoriesDeleteArgs): void {
+        this.#backend.notify('stories', 'delete', args);
+    }
+
+    list(args: StoriesListArgs): void {
+        this.#backend.notify('stories', 'list', args);
+    }
+
+    mark_viewed(args: StoriesMarkViewedArgs): void {
+        this.#backend.notify('stories', 'mark_viewed', args);
+    }
+
+    publish(args: StoriesPublishArgs): void {
+        this.#backend.notify('stories', 'publish', args);
+    }
+}
+
 /** `tackyd` with every method sent as a notify (no token, no reply). */
 export class TackydTell {
     readonly #backend: WireBackend;
@@ -8438,6 +9671,39 @@ export class TackydTell {
 
     shutdown(args: TackydShutdownArgs = {}): void {
         this.#backend.notify('tackyd', 'shutdown', args);
+    }
+}
+
+/** `tags` with every method sent as a notify (no token, no reply). */
+export class TagsTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    active(args: TagsActiveArgs = {}): void {
+        this.#backend.notify('tags', 'active', args);
+    }
+
+    list(args: TagsListArgs = {}): void {
+        this.#backend.notify('tags', 'list', args);
+    }
+
+    match(args: TagsMatchArgs): void {
+        this.#backend.notify('tags', 'match', args);
+    }
+
+    remove(args: TagsRemoveArgs): void {
+        this.#backend.notify('tags', 'remove', args);
+    }
+
+    select(args: TagsSelectArgs): void {
+        this.#backend.notify('tags', 'select', args);
+    }
+
+    set(args: TagsSetArgs): void {
+        this.#backend.notify('tags', 'set', args);
     }
 }
 
@@ -8503,12 +9769,34 @@ export class VideoTell {
     }
 }
 
+/** `webxdc` with every method sent as a notify (no token, no reply). */
+export class WebxdcTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    send_app(args: WebxdcSendAppArgs): void {
+        this.#backend.notify('webxdc', 'send_app', args);
+    }
+
+    send_update(args: WebxdcSendUpdateArgs): void {
+        this.#backend.notify('webxdc', 'send_update', args);
+    }
+
+    updates(args: WebxdcUpdatesArgs): void {
+        this.#backend.notify('webxdc', 'updates', args);
+    }
+}
+
 /** Every module's methods sent as notifies: `wire.tell.calls.accept(...)`. */
 export class TackyTell {
     readonly account: AccountTell;
     readonly adhoc: AdhocTell;
     readonly audio: AudioTell;
     readonly author: AuthorTell;
+    readonly autotrust: AutotrustTell;
     readonly avatar: AvatarTell;
     readonly blocking: BlockingTell;
     readonly bookmarks: BookmarksTell;
@@ -8517,10 +9805,12 @@ export class TackyTell {
     readonly captcha: CaptchaTell;
     readonly chatlist: ChatlistTell;
     readonly chats: ChatsTell;
+    readonly clients: ClientsTell;
     readonly color: ColorTell;
     readonly conn: ConnTell;
     readonly debugtap: DebugtapTell;
     readonly disco: DiscoTell;
+    readonly ephemeral: EphemeralTell;
     readonly extdisco: ExtdiscoTell;
     readonly file: FileTell;
     readonly gateway: GatewayTell;
@@ -8533,22 +9823,29 @@ export class TackyTell {
     readonly nick: NickTell;
     readonly notify: NotifyTell;
     readonly omemo: OmemoTell;
+    readonly polls: PollsTell;
     readonly presence: PresenceTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
     readonly roster: RosterTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
+    readonly spaces: SpacesTell;
+    readonly stickers: StickersTell;
     readonly storage: StorageTell;
+    readonly stories: StoriesTell;
     readonly tackyd: TackydTell;
+    readonly tags: TagsTell;
     readonly vcard: VcardTell;
     readonly video: VideoTell;
+    readonly webxdc: WebxdcTell;
 
     constructor(backend: WireBackend) {
         this.account = new AccountTell(backend);
         this.adhoc = new AdhocTell(backend);
         this.audio = new AudioTell(backend);
         this.author = new AuthorTell(backend);
+        this.autotrust = new AutotrustTell(backend);
         this.avatar = new AvatarTell(backend);
         this.blocking = new BlockingTell(backend);
         this.bookmarks = new BookmarksTell(backend);
@@ -8557,10 +9854,12 @@ export class TackyTell {
         this.captcha = new CaptchaTell(backend);
         this.chatlist = new ChatlistTell(backend);
         this.chats = new ChatsTell(backend);
+        this.clients = new ClientsTell(backend);
         this.color = new ColorTell(backend);
         this.conn = new ConnTell(backend);
         this.debugtap = new DebugtapTell(backend);
         this.disco = new DiscoTell(backend);
+        this.ephemeral = new EphemeralTell(backend);
         this.extdisco = new ExtdiscoTell(backend);
         this.file = new FileTell(backend);
         this.gateway = new GatewayTell(backend);
@@ -8573,16 +9872,22 @@ export class TackyTell {
         this.nick = new NickTell(backend);
         this.notify = new NotifyTell(backend);
         this.omemo = new OmemoTell(backend);
+        this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
         this.roster = new RosterTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
+        this.spaces = new SpacesTell(backend);
+        this.stickers = new StickersTell(backend);
         this.storage = new StorageTell(backend);
+        this.stories = new StoriesTell(backend);
         this.tackyd = new TackydTell(backend);
+        this.tags = new TagsTell(backend);
         this.vcard = new VcardTell(backend);
         this.video = new VideoTell(backend);
+        this.webxdc = new WebxdcTell(backend);
     }
 }
 
@@ -8593,6 +9898,7 @@ export class TackyWire {
     readonly adhoc: AdhocWire;
     readonly audio: AudioWire;
     readonly author: AuthorWire;
+    readonly autotrust: AutotrustWire;
     readonly avatar: AvatarWire;
     readonly blocking: BlockingWire;
     readonly bookmarks: BookmarksWire;
@@ -8601,10 +9907,12 @@ export class TackyWire {
     readonly captcha: CaptchaWire;
     readonly chatlist: ChatlistWire;
     readonly chats: ChatsWire;
+    readonly clients: ClientsWire;
     readonly color: ColorWire;
     readonly conn: ConnWire;
     readonly debugtap: DebugtapWire;
     readonly disco: DiscoWire;
+    readonly ephemeral: EphemeralWire;
     readonly extdisco: ExtdiscoWire;
     readonly file: FileWire;
     readonly gateway: GatewayWire;
@@ -8617,16 +9925,22 @@ export class TackyWire {
     readonly nick: NickWire;
     readonly notify: NotifyWire;
     readonly omemo: OmemoWire;
+    readonly polls: PollsWire;
     readonly presence: PresenceWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
     readonly roster: RosterWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
+    readonly spaces: SpacesWire;
+    readonly stickers: StickersWire;
     readonly storage: StorageWire;
+    readonly stories: StoriesWire;
     readonly tackyd: TackydWire;
+    readonly tags: TagsWire;
     readonly vcard: VcardWire;
     readonly video: VideoWire;
+    readonly webxdc: WebxdcWire;
 
     constructor(backend: WireBackend) {
         this.tell = new TackyTell(backend);
@@ -8634,6 +9948,7 @@ export class TackyWire {
         this.adhoc = new AdhocWire(backend);
         this.audio = new AudioWire(backend);
         this.author = new AuthorWire(backend);
+        this.autotrust = new AutotrustWire(backend);
         this.avatar = new AvatarWire(backend);
         this.blocking = new BlockingWire(backend);
         this.bookmarks = new BookmarksWire(backend);
@@ -8642,10 +9957,12 @@ export class TackyWire {
         this.captcha = new CaptchaWire(backend);
         this.chatlist = new ChatlistWire(backend);
         this.chats = new ChatsWire(backend);
+        this.clients = new ClientsWire(backend);
         this.color = new ColorWire(backend);
         this.conn = new ConnWire(backend);
         this.debugtap = new DebugtapWire(backend);
         this.disco = new DiscoWire(backend);
+        this.ephemeral = new EphemeralWire(backend);
         this.extdisco = new ExtdiscoWire(backend);
         this.file = new FileWire(backend);
         this.gateway = new GatewayWire(backend);
@@ -8658,16 +9975,22 @@ export class TackyWire {
         this.nick = new NickWire(backend);
         this.notify = new NotifyWire(backend);
         this.omemo = new OmemoWire(backend);
+        this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
         this.roster = new RosterWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
+        this.spaces = new SpacesWire(backend);
+        this.stickers = new StickersWire(backend);
         this.storage = new StorageWire(backend);
+        this.stories = new StoriesWire(backend);
         this.tackyd = new TackydWire(backend);
+        this.tags = new TagsWire(backend);
         this.vcard = new VcardWire(backend);
         this.video = new VideoWire(backend);
+        this.webxdc = new WebxdcWire(backend);
     }
 }
 
@@ -8685,6 +10008,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.invalidate_fast_token': 'request',
     'account.link_device': 'request',
     'account.list': 'request',
+    'account.oauth_begin': 'request',
+    'account.oauth_finish': 'request',
     'account.remove': 'notify',
     'account.server_info': 'request',
     'account.set': 'notify',
@@ -8702,6 +10027,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'audio.set_preferred_device': 'request',
     'audio.set_volume': 'request',
     'author.get': 'request',
+    'autotrust.enabled': 'request',
+    'autotrust.set_enabled': 'request',
     'avatar.cancel': 'notify',
     'avatar.data': 'request',
     'avatar.disable': 'request',
@@ -8713,6 +10040,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'avatar.visible': 'notify',
     'blocking.block': 'request',
     'blocking.list': 'request',
+    'blocking.report': 'request',
     'blocking.supported': 'request',
     'blocking.unblock': 'request',
     'blocking.unblock_all': 'request',
@@ -8726,6 +10054,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.nick': 'notify',
     'bookmarks.notification_get': 'request',
     'bookmarks.notification_set': 'request',
+    'bookmarks.pin': 'request',
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
     'bookmarks.set_nick_all': 'request',
@@ -8745,6 +10074,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'calls.set_devices': 'request',
     'calls.set_hold': 'request',
     'calls.set_mute': 'request',
+    'calls.set_screen_share': 'request',
     'calls.set_video': 'request',
     'calls.start': 'request',
     'calls.status': 'request',
@@ -8762,7 +10092,12 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chats.drafts': 'request',
     'chats.latest': 'request',
     'chats.mute': 'request',
+    'chats.pin_message': 'request',
+    'chats.pinned_messages': 'request',
     'chats.unmute': 'request',
+    'chats.unpin_message': 'request',
+    'clients.list': 'request',
+    'clients.revoke': 'request',
     'color.batch': 'request',
     'color.for': 'request',
     'conn.network_changed': 'notify',
@@ -8776,6 +10111,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'debugtap.write': 'notify',
     'disco.info': 'request',
     'disco.items': 'request',
+    'ephemeral.get_timer': 'request',
+    'ephemeral.set_timer': 'request',
     'extdisco.fetch': 'request',
     'file.accept': 'request',
     'file.cancel': 'notify',
@@ -8847,7 +10184,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.retry_upload': 'request',
     'message.search': 'request',
     'message.send': 'notify',
+    'message.send_contact': 'request',
     'message.send_file': 'request',
+    'message.send_location': 'request',
     'message.thread_id': 'request',
     'message.threads': 'request',
     'message.upload_slot': 'request',
@@ -8858,6 +10197,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.config_get': 'request',
     'muc.config_set': 'request',
     'muc.create_instant': 'request',
+    'muc.create_invite_link': 'request',
     'muc.decline': 'notify',
     'muc.destroy_room': 'request',
     'muc.direct_invite': 'notify',
@@ -8868,6 +10208,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.invite': 'notify',
     'muc.is_joined': 'request',
     'muc.join': 'request',
+    'muc.join_by_link': 'request',
     'muc.kick': 'request',
     'muc.leave': 'notify',
     'muc.members': 'request',
@@ -8883,6 +10224,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.register_set': 'request',
     'muc.request_voice': 'notify',
     'muc.reserved_nick': 'request',
+    'muc.revoke_invite_link': 'request',
     'muc.role': 'request',
     'muc.room_info': 'request',
     'muc.rooms': 'request',
@@ -8917,8 +10259,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.trust_list': 'request',
     'omemo.wipe_own_device': 'request',
     'omemo.wipe_own_devices': 'request',
+    'polls.close': 'request',
+    'polls.send': 'request',
+    'polls.vote': 'request',
     'presence.get': 'request',
-    'presence.idle': 'request',
     'presence.is_online': 'request',
     'presence.own': 'request',
     'presence.resources': 'request',
@@ -8933,6 +10277,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'register.cancel': 'notify',
     'register.connect': 'notify',
     'register.form': 'request',
+    'register.invite': 'request',
     'register.media': 'request',
     'register.submit': 'notify',
     'roster.accept_invite': 'request',
@@ -8943,6 +10288,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.invite': 'request',
     'roster.invites': 'request',
     'roster.item': 'notify',
+    'roster.last_activity': 'request',
     'roster.preapprove': 'request',
     'roster.remove': 'notify',
     'roster.request': 'request',
@@ -8961,6 +10307,14 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.set': 'notify',
     'setting.trust_certificate': 'request',
     'setting.untrust_certificate': 'request',
+    'spaces.create': 'request',
+    'spaces.join': 'request',
+    'spaces.leave': 'request',
+    'spaces.list': 'request',
+    'stickers.import_pack': 'request',
+    'stickers.packs': 'request',
+    'stickers.remove_pack': 'request',
+    'stickers.send': 'request',
     'storage.cancel_pending': 'request',
     'storage.clear_device_key': 'request',
     'storage.clear_pin': 'request',
@@ -8980,7 +10334,17 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'storage.status': 'request',
     'storage.touch': 'request',
     'storage.unlock': 'request',
+    'stories.delete': 'request',
+    'stories.list': 'request',
+    'stories.mark_viewed': 'request',
+    'stories.publish': 'request',
     'tackyd.shutdown': 'request',
+    'tags.active': 'request',
+    'tags.list': 'request',
+    'tags.match': 'request',
+    'tags.remove': 'request',
+    'tags.select': 'request',
+    'tags.set': 'request',
     'vcard.clear_name': 'request',
     'vcard.clear_photo': 'request',
     'vcard.fetch': 'request',
@@ -8992,4 +10356,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'video.enumerate_cameras': 'request',
     'video.get_preferred_camera': 'request',
     'video.set_preferred_camera': 'request',
+    'webxdc.send_app': 'request',
+    'webxdc.send_update': 'request',
+    'webxdc.updates': 'request',
 };

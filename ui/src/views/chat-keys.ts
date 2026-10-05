@@ -1,6 +1,7 @@
 import { chatKeys } from '../state/keys.js';
 import { chatActions } from '../state/chat-actions.js';
 import { withSelfRow } from '../state/self-chat.js';
+import { sameChat } from '../protocol/model.js';
 import { shortcut } from './shortcuts.js';
 
 /*
@@ -28,7 +29,7 @@ for (let n = 1; n <= 9; n++) {
 shortcut('Ctrl+W', (_e, store) => {
     const { activeAccount: acc, openChat } = store.state;
     if (!acc || !openChat) return false;
-    const chat = withSelfRow(store.state.chats, acc, openChat).find((c) => c.jid === openChat);
+    const chat = withSelfRow(store.state.chats, acc, openChat).find((c) => sameChat(c, acc, openChat));
     const item = chat && chatActions(store).closeEntry(acc, chat);
     if (!item) return false;
     item.run();

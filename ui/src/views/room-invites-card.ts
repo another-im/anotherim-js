@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
+import { sameChat } from '../protocol/model.js';
 import { roomInvites, type RoomInvite } from '../state/room-invites.js';
 import { sharedStyles } from './shared-styles.js';
 import { requestRowStyles } from './requests-card.js';
@@ -66,7 +67,7 @@ export class AimRoomInvitesCard extends LitElement {
     #inviter(from: string): string {
         const bare = bareJid(from);
         if (!bare) return t('Someone');
-        return this.store.state.chats.find((c) => c.jid === bare)?.name || bare;
+        return this.store.state.chats.find((c) => sameChat(c, this.acc, bare))?.name || bare;
     }
 
     #row(r: RoomInvite) {

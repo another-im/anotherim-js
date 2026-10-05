@@ -69,7 +69,7 @@ export class RoomInvites {
         if (!invite) return;
         chatActions(this.#store).joinRoom(acc, room, '', invite.password);
         this.#remove(acc, room);
-        if (acc === this.#store.state.activeAccount) void this.#store.openChat(room);
+        if (acc === this.#store.state.activeAccount) void this.#store.openChat(room, acc);
     }
 
     /** `muc decline` to the inviter, with the reason when there is one. */

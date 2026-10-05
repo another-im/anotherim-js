@@ -402,6 +402,6 @@ export async function startResolved(
         const name = (o.name ?? '').trim();
         store.backend.notify('roster', 'add', name ? { acc, jid: r.jid, name } : { acc, jid: r.jid });
     }
-    await store.openChat(r.jid);
+    await store.openChat(r.jid, acc);
     return r.jid;
 }

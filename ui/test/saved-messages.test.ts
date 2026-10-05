@@ -91,7 +91,7 @@ describe('the app menu', () => {
         expect(labels.indexOf('Saved messages')).toBe(labels.indexOf('New chat…') + 1);
         const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
         menuItems('app', {}, store).find((i) => i.label === 'Saved messages')!.run();
-        expect(opened).toHaveBeenCalledWith(ACC);
+        expect(opened).toHaveBeenCalledWith(ACC, ACC);
     });
 
     it('is disabled without an account', async () => {

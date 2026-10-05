@@ -9,6 +9,7 @@ import {
     KEEP_DECRYPTED,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
+    DETAILS_PANE,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -439,6 +440,20 @@ export class AimPreferences extends LitElement {
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            // Where the contact's or room's page opens (state/details.ts);
+            // a phone-width window has no room beside the chat and takes the
+            // sheet whatever this says.
+            choiceRow({
+                title: t('Conversation details'),
+                subtitle: t('Over the chat, or beside it. A narrow window always shows it over the chat.'),
+                name: 'details-pane',
+                options: [
+                    { value: 'modal', label: t('In a window') },
+                    { value: 'sidebar', label: t('In a side panel') },
+                ],
+                value: p.get(DETAILS_PANE),
+                onPick: (v) => p.set(DETAILS_PANE, v),
             }),
             choiceRow({
                 title: t('Fetch images from'),

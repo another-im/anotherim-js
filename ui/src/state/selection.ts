@@ -32,8 +32,10 @@ export class Selection {
     /** What the run itself holds, so shrinking it gives exactly those back. */
     #run = new Map<number, Message>();
     #listeners = new Set<() => void>();
+    #store: Store;
 
     constructor(store: Store) {
+        this.#store = store;
         this.#chat = store.state.openChat;
         store.subscribe((s) => {
             if (s.openChat !== this.#chat) {
@@ -142,9 +144,20 @@ export class Selection {
         this.#changed();
     }
 
-    /** The picked bodies joined by newlines, oldest first (`copySelected`). */
+    /**
+     * What Copy puts on the clipboard: the picked messages oldest first, each
+     * as Telegram exports a selection (the user, 2026-10-05) --
+     *
+     *     who@example.com, [2026-10-04 19:58:39]
+     *     the words
+     *
+     * -- a blank line between messages. Who: our own account's address for
+     * our messages, the sender's bare address in a 1:1, their nick in a
+     * room. The stamp is local time, `YYYY-MM-DD HH:MM:SS`.
+     */
     text(): string {
-        return this.rows.map(label).join('\n');
+        const acc = this.#store.state.activeAccount;
+        return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${label(m)}`).join('\n\n');
     }
 
     #anchorAt(m: Message): void {
@@ -158,6 +171,22 @@ export class Selection {
     #changed(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/** Who said it, as the copied text names them (see `text`). */
+export function sender(m: Message, acc: string): string {
+    if (m.is_outgoing) return acc;
+    const from = m.from_jid ?? '';
+    const slash = from.indexOf('/');
+    // `room/nick`: the nick is what the room shows; a bare address is a person.
+    return slash > 0 ? from.slice(slash + 1) : from || m.nick || '';
+}
+
+/** `2026-10-04 19:58:39`, the local time of a microsecond stamp. */
+export function exportStamp(ts: number): string {
+    const d = new Date(ts / 1000);
+    const two = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
 /** A message a run picks up: anything but a call's line in the history. */

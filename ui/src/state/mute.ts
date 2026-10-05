@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 
 /**
@@ -7,10 +7,9 @@ import type { Store } from './store.js';
  * account's private PEP node so every device agrees, and reaches the
  * clients as the `muted` / `muted_until` fields of the chat row. This is
  * the client's view of it: the row's fields read with the expiry applied,
- * and a small cache across every account, because a notice may be for an
- * account whose rows the store does not hold (`store.state.chats` is the
- * active account's only) -- the cache is fed from every `chatlist <Item>`
- * the backend emits, whichever account it is for.
+ * and a small cache across every account, keyed by (account, JID), fed
+ * from every account's rows in `store.state.chats` and from every
+ * `chatlist <Item>` the backend emits, whichever account it is for.
  */
 
 export interface MuteChoice {
@@ -52,9 +51,15 @@ export class Mutes {
             const item = args.item as unknown as ChatEntry | undefined;
             if (acc && item && typeof item.jid === 'string') this.#note(acc, item);
         });
+        let seen: ChatEntry[] | null = null;
         const scan = () => {
-            const acc = store.state.activeAccount;
-            if (acc) for (const c of store.state.chats) this.#note(acc, c);
+            const { chats, activeAccount } = store.state;
+            if (chats === seen) return;
+            seen = chats;
+            for (const c of chats) {
+                const acc = chatAcc(c, activeAccount);
+                if (acc) this.#note(acc, c);
+            }
         };
         store.subscribe(scan);
         scan();

@@ -540,6 +540,17 @@ SCREENS = [
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
     ]),
+    # The chat list's tags (tags-sheet.ts): the custom ones listed, and the
+    # form one is made with, its segmented filters fitting the sheet.
+    ('tags', 1100, 720, [
+        "anotherim.store.ui.open('tags')",
+        ('the sample tag is listed with its filter line', f"(() => {{ const r = {sheet('aim-tags-sheet')}.querySelector('.row.tag[data-tag=t0badcafe]'); return !!r && r.querySelector('.sub').textContent === 'Private chats'; }})()"),
+    ]),
+    ('tag editor', 360, 720, [
+        "anotherim.store.ui.open('tag-editor', { id: 't0badcafe' })",
+        ('the form opens on the tag', f"{sheet('aim-tag-editor-sheet')}.querySelector('#tag-name').value === 'Work'"),
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-tag-editor-sheet')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
     ('contact details', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),

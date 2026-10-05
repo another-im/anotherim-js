@@ -54,6 +54,7 @@ import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
+import { details } from '../state/details.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -1534,8 +1535,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        const kind = chat.groupchat ? 'muc-details' : 'contact-details';
-        store.ui.open(kind, { acc: this.acc, jid: chat.jid });
+        details(store).open(this.acc, chat.jid, chat.groupchat);
     };
 
     /**

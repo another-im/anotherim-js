@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { keyed } from 'lit/directives/keyed.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
@@ -8,6 +9,9 @@ import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
 import { withSelfRow } from '../state/self-chat.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
+import { details } from '../state/details.js';
+import { tags } from '../state/tags.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -23,6 +27,9 @@ import './storage-gate.js';
 import './call-dock.js';
 import './chat-list.js';
 import './chat-view.js';
+import './contact-details.js';
+import './muc-details.js';
+import './tag-rail.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
@@ -34,11 +41,15 @@ import { onDismissLayer } from '../state/shell.js';
 import { shellLayers } from './shell-layers.js';
 
 /**
- * The window: conversation list, conversation. The layout is the Qt
- * client's `AppShell.qml` -- one list, one open chat; the account rail went
- * on 2026-09-28, its accounts into the list header's menu and its "…" into
- * the burger beside the pencil -- narrowed to a single pane below 720px,
- * where a phone has room for exactly one of the two.
+ * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
+ * tag rail at the left edge (`tag-rail.ts`, the tabs every account's chats
+ * are filtered by), the conversation list, the open chat, and -- when the
+ * preference says so -- the conversation's details as a panel on the right
+ * (`state/details.ts`) rather than a sheet over the chat. The account rail
+ * went on 2026-09-28, its accounts into the list header's menu and its "…"
+ * into the burger beside the pencil. Below 720px a phone has room for one
+ * pane: the rail becomes a strip over the list, and the chat replaces both
+ * once one is open; the details panel is never drawn there (the sheet is).
  *
  * Everything the user does leaves here as a call on the store; nothing below
  * this element knows a backend exists.
@@ -94,15 +105,53 @@ export class AimAppShell extends LitElement {
                 text-align: center;
             }
 
-            /* One pane at phone width: the list, or the chat once one is open. */
+            /* The rail and the list stack in one column at phone width
+               (below); on a desk the column is just the two side by side. */
+            .list-column {
+                display: contents;
+            }
+
+            aim-tag-rail {
+                flex: 0 0 auto;
+            }
+
+            /* The conversation's details beside the chat (details_pane
+               sidebar): a fixed column with a hairline between, the sheet
+               inside drawn inline rather than over a scrim. */
+            aside.details {
+                display: flex;
+                flex-direction: column;
+                flex: 0 0 auto;
+                width: var(--details-width, 340px);
+                min-height: 0;
+                min-width: 0;
+                border-left: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+            }
+
+            /* One pane at phone width: the rail over the list, or the chat
+               once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
-                aim-chat-list {
-                    width: 100%;
+                .list-column {
+                    display: flex;
+                    flex-direction: column;
+                    flex: 1;
+                    min-width: 0;
+                    min-height: 0;
                 }
 
+                aim-chat-list {
+                    width: 100%;
+                    flex: 1 1 auto;
+                    min-height: 0;
+                }
+
+                :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
+                :host([data-pane='chat']) aim-tag-rail,
                 :host(:not([data-pane='chat'])) aim-chat-view,
-                aim-pane-divider {
+                aim-pane-divider,
+                aside.details {
                     display: none;
                 }
             }
@@ -153,15 +202,26 @@ export class AimAppShell extends LitElement {
     };
 
     #offLayer: (() => void) | undefined;
+    #offDetails: (() => void) | undefined;
+    #offTags: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         window.addEventListener('keydown', this.#onKey);
+        // Esc takes the details panel down before it would close the
+        // add-account sheet: the panel is the topmost layer of the window.
         this.#offLayer = onDismissLayer(() => {
-            if (this.sheet === 'none') return false;
-            this.#closeSheet();
+            if (this.sheet !== 'none') {
+                this.#closeSheet();
+                return true;
+            }
+            const d = details(this.store);
+            if (!d.shown) return false;
+            d.close();
             return true;
         });
+        this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
+        this.#offTags = tags(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
@@ -182,6 +242,8 @@ export class AimAppShell extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
+        this.#offDetails?.();
+        this.#offTags?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -205,7 +267,8 @@ export class AimAppShell extends LitElement {
         // Saved messages before its first message: a row the backend has not
         // made yet (state/self-chat.ts).
         const chats = withSelfRow(s.chats, s.activeAccount, s.openChat);
-        const chat = chats.find((c) => c.jid === s.openChat) ?? null;
+        // The open chat is always the account in front's (`Store.openChat`).
+        const chat = chats.find((c) => sameChat(c, s.activeAccount, s.openChat)) ?? null;
         // The call with the open chat's contact, for the header's buttons:
         // the call itself is drawn by its sheet, or by the dock's strip.
         const here = Object.values(s.calls).find((c) => c.acc === s.activeAccount && c.peer === s.openChat) ?? null;
@@ -213,15 +276,19 @@ export class AimAppShell extends LitElement {
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
-                <aim-chat-list
-                    .store=${this.store}
-                    .acc=${s.activeAccount}
-                    .chats=${chats}
-                    .selected=${s.openChat}
-                    @add-account=${() => this.#openSheet()}
-                    @open-chat=${(e: CustomEvent<{ jid: string }>) => void this.store.openChat(e.detail.jid)}
-                    @row-menu=${(e: CustomEvent<{ jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
-                ></aim-chat-list>
+                <div class="list-column">
+                    <aim-tag-rail .store=${this.store} .chats=${chats}></aim-tag-rail>
+                    <aim-chat-list
+                        .store=${this.store}
+                        .acc=${s.activeAccount}
+                        .chats=${chats}
+                        .selected=${s.openChat}
+                        .selectedAcc=${s.activeAccount}
+                        @add-account=${() => this.#openSheet()}
+                        @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => void this.store.openChat(e.detail.jid, e.detail.acc)}
+                        @row-menu=${(e: CustomEvent<{ acc: string; jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
+                    ></aim-chat-list>
+                </div>
                 <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view
                     .store=${this.store}
@@ -250,6 +317,7 @@ export class AimAppShell extends LitElement {
                     @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string }>) =>
                         this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind)}
                 ></aim-chat-view>
+                ${this.#detailsPane(s, chat)}
             </div>
             ${this.#welcome(s)}
             ${this.sheet === 'account'
@@ -268,16 +336,38 @@ export class AimAppShell extends LitElement {
         `;
     }
 
+    /**
+     * The open chat's details beside it, while the panel is up
+     * (`details(store).open`, under the `details_pane` preference): the
+     * contact's page or the room's, drawn inline. Keyed by the chat, since
+     * either page reads its subject once, when it connects; the panel
+     * follows the open chat and goes with it.
+     */
+    #detailsPane(s: AppState, chat: ChatEntry | null) {
+        const d = details(this.store);
+        if (!d.shown || !chat) return nothing;
+        const acc = s.activeAccount;
+        return html`<aside class="details" @close=${() => d.close()}>
+            ${keyed(
+                `${acc} ${chat.jid}`,
+                chat.groupchat
+                    ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
+                    : html`<aim-contact-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-details>`,
+            )}
+        </aside>`;
+    }
+
     /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
     #layers(s: AppState) {
         return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
     }
 
-    #rowMenu({ jid, x, y }: { jid: string; x: number; y: number }) {
+    #rowMenu({ acc, jid, x, y }: { acc: string; jid: string; x: number; y: number }) {
         const s = this.snapshot;
-        const chat = s.chats.find((c) => c.jid === jid);
+        const on = acc || s.activeAccount;
+        const chat = s.chats.find((c) => sameChat(c, on, jid));
         if (!chat) return;
-        openMenu(this.store, 'chat-row', { acc: s.activeAccount, chat }, { x, y }, { title: chat.name || jid });
+        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || jid });
     }
 
     /**
@@ -393,7 +483,7 @@ export class AimAppShell extends LitElement {
             if (!yes) return;
             if (link.kind === 'join') {
                 chatActions(this.store).joinRoom(acc, link.jid);
-                void this.store.openChat(link.jid);
+                void this.store.openChat(link.jid, acc);
             } else {
                 this.#pendingInvite = link.uri;
                 this.#acceptPendingInvite(acc);

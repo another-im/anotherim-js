@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
+import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -29,6 +29,7 @@ import './delivery-banner.js';
 import './message-hits.js';
 import './chat-picker.js';
 import { typing, typingText } from '../state/typing.js';
+import { tags } from '../state/tags.js';
 import { seenShow } from '../state/idle.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
@@ -136,6 +137,12 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
 /**
  * The conversation list: the backend's `chatlist` rows, newest first, with the
  * unread count and a search box over the names.
+ *
+ * Every account's chats are in it at once, one list by last activity as
+ * Telegram draws several accounts; a row is (account, JID) throughout --
+ * its picture, draft, typing, block and the menu go by the row's own
+ * account -- and with more than one account each row names its account in
+ * a small chip after the name. The header is the account in front's.
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
  * whole row whenever anything about it changes, so the list is re-sorted on
@@ -480,14 +487,38 @@ export class AimChatList extends LitElement {
             .tick--failed {
                 color: var(--negative);
             }
+
+            /* The row's account, when there is more than one: its local
+               part in the smallest dim type, the whole JID on hover. */
+            .acct {
+                flex: 0 1 auto;
+                min-width: 0;
+                max-width: 40%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                padding: 0 5px;
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+                line-height: 1.4;
+            }
         `,
     ];
 
     @property({ attribute: false }) chats: ChatEntry[] = [];
 
+    /** The open chat's JID; with `selectedAcc`, which row is tinted. */
     @property({ type: String }) selected = '';
 
-    /** The account the rows belong to, for their pictures. */
+    /** The open chat's account: a row is the open chat only when both match. */
+    @property({ type: String }) selectedAcc = '';
+
+    /**
+     * The account in front, for the header and New chat. Each row goes by
+     * its own `acc`; this stands in for a row that carries none.
+     */
     @property({ type: String }) acc = '';
 
     /** Optional: what the menu, the sort and the cards need. */
@@ -503,6 +534,7 @@ export class AimChatList extends LitElement {
     #offMe: (() => void) | undefined;
     #offPrefs: (() => void) | undefined;
     #offTyping: (() => void) | undefined;
+    #offTags: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -512,8 +544,12 @@ export class AimChatList extends LitElement {
     }
 
     override willUpdate(changed: Map<string, unknown>) {
-        // The block list is loaded once the list draws for an account (NOTIFY.md §4).
-        if ((changed.has('store') || changed.has('acc')) && this.store && this.acc) blocking(this.store).ensure(this.acc);
+        // The block list is loaded once the list draws an account's rows (NOTIFY.md §4).
+        if ((changed.has('store') || changed.has('acc') || changed.has('chats')) && this.store) {
+            const accs = new Set(this.chats.map((c) => chatAcc(c, this.acc)));
+            if (this.acc) accs.add(this.acc);
+            for (const acc of accs) if (acc) blocking(this.store).ensure(acc);
+        }
         if (changed.has('store')) {
             this.#unsubscribe?.();
             this.#offAccounts?.();
@@ -526,6 +562,9 @@ export class AimChatList extends LitElement {
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offTyping?.();
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            // The rows narrow to the tag in front (chatActions.visible).
+            this.#offTags?.();
+            this.#offTags = this.store ? tags(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -541,6 +580,8 @@ export class AimChatList extends LitElement {
         this.#offPrefs = undefined;
         this.#offTyping?.();
         this.#offTyping = undefined;
+        this.#offTags?.();
+        this.#offTags = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -646,6 +687,7 @@ export class AimChatList extends LitElement {
 
     override render() {
         const rows = this.#filtered();
+        const many = this.#accounts() > 1;
         return html`
             <header>
                 ${this.acc ? this.#title() : nothing}
@@ -670,11 +712,11 @@ export class AimChatList extends LitElement {
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul>
-                              ${repeat(rows, (c) => c.jid, (c) => this.#row(c))}
+                              ${repeat(rows, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
-                      : html`<p class="empty">${this.filter && this.chats.some(isListed) ? t('Nothing matches.') : t('No conversations yet.')}</p>`}
+                      : html`<p class="empty">${this.#emptyText()}</p>`}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
@@ -692,22 +734,30 @@ export class AimChatList extends LitElement {
         `;
     }
 
-    #row(c: ChatEntry) {
-        const self = isSelfChat(c, this.acc);
+    /** The accounts the rows are of, by more than one of which each row names its own. */
+    #accounts(): number {
+        const known = this.store?.state.accounts.length ?? 0;
+        return Math.max(known, new Set(this.chats.map((c) => chatAcc(c, this.acc))).size);
+    }
+
+    #row(c: ChatEntry, many: boolean) {
+        const acc = chatAcc(c, this.acc);
+        const self = isSelfChat(c, acc);
         const name = self ? t('Saved messages') : c.name || shortJid(c.jid);
+        const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         const parts = c.last_message ? previewParts(c.last_message, c.groupchat) : { lead: '', kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
-        const local = this.store ? drafts(this.store).get(this.acc, c.jid) : null;
+        const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
         const draftText = local?.text || c.draft || '';
         const draftAt = local?.text ? local.at : stampMs(c.draft_ts ?? '');
         // ...but not over a message that came after it.
         const draft =
-            c.jid !== this.selected && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0) ? draftText.split('\n')[0] : '';
+            !open && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0) ? draftText.split('\n')[0] : '';
         // Someone typing outranks both (XEP-0085, state/typing.ts).
-        const typingNow = this.store ? typingText(typing(this.store).who(this.acc, c.jid), c.groupchat) : '';
-        const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(this.acc, c.jid) : false;
+        const typingNow = this.store ? typingText(typing(this.store).who(acc, c.jid), c.groupchat) : '';
+        const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(acc, c.jid) : false;
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
@@ -722,7 +772,7 @@ export class AimChatList extends LitElement {
                     : parts.kind === 'file'
                       ? extraIcon('insertDriveFile')
                       : nothing;
-        return html`<li aria-current=${c.jid === this.selected ? 'true' : 'false'}>
+        return html`<li aria-current=${open ? 'true' : 'false'}>
             <button
                 class="row"
                 @click=${() => {
@@ -730,7 +780,7 @@ export class AimChatList extends LitElement {
                         this.#swallowClick = false;
                         return;
                     }
-                    this.#open(c.jid);
+                    this.#open(acc, c.jid);
                 }}
                 @contextmenu=${(e: MouseEvent) => {
                     e.preventDefault();
@@ -743,7 +793,7 @@ export class AimChatList extends LitElement {
                 @pointercancel=${() => this.#cancelPress()}
             >
                 <span class="face">
-                    <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
+                    <aim-avatar .acc=${acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
                     ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
                 </span>
                 <span class="who">
@@ -751,6 +801,7 @@ export class AimChatList extends LitElement {
                         <span class="title">
                             <span class="name ${tone}">${name}</span>
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
+                            ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                         </span>
                         <span class="when">${rowStamp(c.last_activity)}</span>
@@ -804,6 +855,13 @@ export class AimChatList extends LitElement {
         return active.filter((c) => matchesFilter(c, q, this.acc));
     }
 
+    /** Why the list is empty: the search, the tag in front, or no chat at all. */
+    #emptyText(): string {
+        if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
+        if (this.store && tags(this.store).active !== 'all' && this.chats.some(isListed)) return t('No chats under this tag.');
+        return t('No conversations yet.');
+    }
+
     #setFilter(text: string) {
         this.filter = text;
         if (this.store) chatActions(this.store).setFilter(text);
@@ -819,9 +877,10 @@ export class AimChatList extends LitElement {
 
     /** The row menu, `ChatRowMenu.qml`: the room's status under its title. */
     #menu(c: ChatEntry, x: number, y: number) {
+        const acc = chatAcc(c, this.acc);
         if (!this.store) {
             this.dispatchEvent(
-                new CustomEvent('row-menu', { detail: { jid: c.jid, x, y }, bubbles: true, composed: true }),
+                new CustomEvent('row-menu', { detail: { acc, jid: c.jid, x, y }, bubbles: true, composed: true }),
             );
             return;
         }
@@ -829,7 +888,7 @@ export class AimChatList extends LitElement {
         openMenu(
             this.store,
             'chat-row',
-            { acc: this.acc, chat: c },
+            { acc, chat: c },
             { x, y },
             { title: c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
         );
@@ -863,8 +922,9 @@ export class AimChatList extends LitElement {
         this.#press = undefined;
     }
 
-    #open(jid: string) {
-        this.dispatchEvent(new CustomEvent('open-chat', { detail: { jid }, bubbles: true, composed: true }));
+    /** A row picked: `{ acc, jid }`, the row's own account. */
+    #open(acc: string, jid: string) {
+        this.dispatchEvent(new CustomEvent('open-chat', { detail: { acc, jid }, bubbles: true, composed: true }));
     }
 }
 

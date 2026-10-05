@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 
 /**
@@ -17,6 +17,7 @@ export function isSelfChat(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'self'>, 
 /** The synthetic row of a self chat that has no history yet. */
 export function selfEntry(acc: string): ChatEntry {
     return {
+        acc,
         jid: acc,
         groupchat: false,
         kind: 'chat',
@@ -32,10 +33,13 @@ export function selfEntry(acc: string): ChatEntry {
     };
 }
 
-/** The list with a self row at its head while that chat is open and the backend has none. */
+/**
+ * The list with `acc`'s self row at its head while that chat is open and
+ * the backend has none. Another account's Saved messages is not this one's.
+ */
 export function withSelfRow(chats: ChatEntry[], acc: string, openChat: string): ChatEntry[] {
     if (!acc || openChat !== acc) return chats;
-    if (chats.some((c) => isSelfChat(c, acc))) return chats;
+    if (chats.some((c) => chatAcc(c, acc) === acc && isSelfChat(c, acc))) return chats;
     return [selfEntry(acc), ...chats];
 }
 
@@ -43,5 +47,5 @@ export function withSelfRow(chats: ChatEntry[], acc: string, openChat: string): 
 export function openSavedMessages(store: Store): Promise<void> {
     const acc = store.state.activeAccount;
     if (!acc) return Promise.resolve();
-    return store.openChat(acc);
+    return store.openChat(acc, acc);
 }

@@ -200,7 +200,7 @@ describe('the new chat picker', () => {
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
         // The picker also read the account's lists; what matters is the one roster frame.
         expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'bob@example.org' }]);
-        expect(open).toHaveBeenCalledWith('bob@example.org');
+        expect(open).toHaveBeenCalledWith('bob@example.org', ACC);
         expect(closed).toBe(1);
         el.remove();
     });
@@ -213,7 +213,7 @@ describe('the new chat picker', () => {
         tick.dispatchEvent(new Event('change'));
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
         expect(transport.calls('roster', 'add')).toEqual([]);
-        expect(open).toHaveBeenCalledWith('bob@example.org');
+        expect(open).toHaveBeenCalledWith('bob@example.org', ACC);
         el.remove();
     });
 
@@ -253,7 +253,7 @@ describe('the new chat picker', () => {
         expect(root.querySelector('.resolution')!.getAttribute('data-kind')).toBe('sip');
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
         expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '+37255500001@sip.another.im' }]);
-        expect(open).toHaveBeenCalledWith('+37255500001@sip.another.im');
+        expect(open).toHaveBeenCalledWith('+37255500001@sip.another.im', ACC);
         el.remove();
     });
 });
