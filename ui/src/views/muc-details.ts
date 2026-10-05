@@ -102,6 +102,15 @@ export class AimMucDetails extends LitElement {
                 --sheet-width: 520px;
             }
 
+            /* Beside the chat, this element is the column the sheet fills. */
+            :host([inline]) {
+                display: flex;
+                flex-direction: column;
+                flex: 1 1 auto;
+                min-height: 0;
+                min-width: 0;
+            }
+
             .head-button {
                 display: grid;
                 place-items: center;
@@ -401,6 +410,9 @@ export class AimMucDetails extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
+    /** Drawn as the column beside the chat, not a sheet (`state/details.ts`). */
+    @property({ type: Boolean, reflect: true }) inline = false;
+
     @property({ type: String }) acc = '';
 
     /** The chat JID, `?join` and all; the controller cuts it down to the room. */
@@ -460,7 +472,7 @@ export class AimMucDetails extends LitElement {
         const r = this.room;
         const filter = this.filterMode ? this.filter.trim() : '';
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        return html`<aim-sheet heading=${t('Room details')}>
+        return html`<aim-sheet heading=${t('Room details')} ?inline=${this.inline}>
             <button slot="header" class="head-button find" title=${t('Find someone')} @click=${this.#openFilter}>
                 ${icon('search')}<span class="sr-only">${t('Find someone')}</span>
             </button>

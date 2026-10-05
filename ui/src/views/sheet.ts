@@ -14,6 +14,12 @@ import { t } from '../i18n/index.js';
  * what closing means (`<aim-overlays>` pops the sheet). Once something was
  * typed into one of its text fields the scrim no longer closes it -- a tap
  * beside the card would throw the words away -- and the ✕ and Esc remain.
+ *
+ * `inline` draws the same card as a column in whatever holds it, with no
+ * scrim and nothing over the panes: the conversation details beside the
+ * chat (`state/details.ts`). It is not a layer then -- it takes no focus
+ * when it comes, gives none back when it goes, and leaves Esc to the shell,
+ * which owns the column; only its close button fires `close`.
  */
 @customElement('aim-sheet')
 export class AimSheet extends LitElement {
@@ -141,6 +147,30 @@ export class AimSheet extends LitElement {
                     border-radius: 0;
                 }
             }
+
+            /*
+             * A column beside the chat: no scrim, no card floating in it,
+             * the full height of whatever holds it. Placed after the phone
+             * rules' :host so a narrow window does not pad it either.
+             */
+            :host([inline]) {
+                position: static;
+                inset: auto;
+                z-index: auto;
+                padding: 0;
+                background: transparent;
+                display: flex;
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
+            :host([inline]) .card {
+                max-width: none;
+                width: 100%;
+                height: 100%;
+                border-radius: 0;
+                box-shadow: none;
+            }
         `,
     ];
 
@@ -163,6 +193,9 @@ export class AimSheet extends LitElement {
     /** The full-window dark card the media viewer is drawn on. */
     @property({ type: Boolean, reflect: true }) stage = false;
 
+    /** A column in its container rather than a layer over the window (see above). */
+    @property({ type: Boolean, reflect: true }) inline = false;
+
     #hasActions = false;
     /** Text was typed into a field of the sheet: the scrim leaves it open. */
     #typed = false;
@@ -173,7 +206,7 @@ export class AimSheet extends LitElement {
         super.connectedCallback();
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
-        this.#returnTo = deepActiveElement();
+        this.#returnTo = this.inline ? null : deepActiveElement();
     }
 
     override disconnectedCallback() {
@@ -194,6 +227,8 @@ export class AimSheet extends LitElement {
     }
 
     override firstUpdated() {
+        // A column beside the chat leaves the focus in the composer.
+        if (this.inline) return;
         // Focus the first field, else the card, so Esc and Tab land here.
         queueMicrotask(() => {
             const first = this.querySelector<HTMLElement>('[autofocus]');
@@ -205,14 +240,15 @@ export class AimSheet extends LitElement {
     override render() {
         return html`<div
             class="card"
-            role="dialog"
-            aria-modal="true"
+            role=${this.inline ? 'complementary' : 'dialog'}
+            aria-modal=${this.inline ? nothing : 'true'}
             aria-label=${this.heading}
             tabindex="-1"
             @click=${(e: Event) => e.stopPropagation()}
         >
             <header>
                 ${this.closeFirst ? this.#x() : nothing}
+                <slot name="lead"></slot>
                 <h2>${this.heading}</h2>
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}
@@ -237,7 +273,7 @@ export class AimSheet extends LitElement {
         // the card. Asked of the path rather than left to the card's
         // stopPropagation: a click on slotted content reaches the host by
         // the light tree too, where the card is not on the way.
-        this.onclick = this.sticky ? null : (e) => e.composedPath()[0] === this && !this.#typed && this.#close();
+        this.onclick = this.sticky || this.inline ? null : (e) => e.composedPath()[0] === this && !this.#typed && this.#close();
     }
 
     #slotChange(e: Event) {
@@ -265,7 +301,7 @@ export class AimSheet extends LitElement {
     };
 
     #onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && !this.sticky) {
+        if (e.key === 'Escape' && !this.sticky && !this.inline) {
             e.stopPropagation();
             this.#close();
         }

@@ -51,7 +51,10 @@ async function seeded(chats: ChatEntry[], accounts = [ACC]) {
     await flush();
     transport.answer('account', 'list', accounts);
     await flush();
-    transport.answer('chatlist', 'get', chats as never);
+    // Every account's list is read: the first's holds `chats`, the others' none.
+    for (const [args, token] of transport.calls('chatlist', 'get')) {
+        transport.deliver(['result', token!, (args.acc === accounts[0] ? chats : []) as never]);
+    }
     transport.answer('roster', 'get', []);
     await flush();
     transport.answer('calls', 'list', []);

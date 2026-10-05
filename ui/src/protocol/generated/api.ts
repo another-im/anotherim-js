@@ -707,7 +707,7 @@ export type MediaStatus = {
     fallback: boolean;
     /** Why the backend would not initialise, "" when it did. */
     reason: string;
-    /** The backend -media-backend named: webrtc, fartc, host, remote or auto (whichever of webrtc and fartc this build carries; `backend` says which opened). The old names datachannel and rtc are reported as fartc, which they are read as. */
+    /** The backend -media-backend named: webrtc, another-rtc, host, remote or auto (whichever of webrtc and another-rtc this build carries; `backend` says which opened). The old names (another-rtc's first name, datachannel and rtc) are reported as another-rtc, which they are read as. */
     requested: string;
 };
 
@@ -3037,7 +3037,7 @@ export type LogGetlevelArgs = {
 };
 
 export type LogGetnativelevelArgs = {
-    /** The native source: libdatachannel or rtcma on a fartc build, webrtc on a webrtc one. */
+    /** The native source: libdatachannel or rtcma on an another-rtc build, webrtc on a webrtc one. */
     source: string;
 };
 
@@ -7801,7 +7801,7 @@ export class MamWire {
     }
 }
 
-/** The media backend calls run on (webrtc, fartc, host or remote, one per process; taco_type's -media-backend also takes auto) and the host backend's event channel. */
+/** The media backend calls run on (webrtc, another-rtc, host or remote, one per process; taco_type's -media-backend also takes auto) and the host backend's event channel. */
 export class MediaWire {
     readonly #backend: WireBackend;
 

@@ -251,7 +251,7 @@ export class AimFindPeopleSheet extends LitElement {
     /** A hit is a chat to open and a presence to ask for. */
     #startChat(p: PersonHit) {
         chatActions(this.store).addContact(this.acc, p.jid, p.name);
-        void this.store.openChat(p.jid);
+        void this.store.openChat(p.jid, this.acc);
         this.#close();
     }
 

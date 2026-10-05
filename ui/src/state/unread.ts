@@ -1,6 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import type { TackyApi } from '../protocol/api.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { APP_NAME } from '../edition.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
@@ -18,11 +18,13 @@ import type { AppState, Store } from './store.js';
  * (`.badge--muted` after `.badge--mention`). A disabled account's chats do
  * not count; neither does a removed one's.
  *
- * `store.state.chats` is the active account's list only, so the counts are
- * kept here, apart: every account's list read once (`chatlist get`), then
+ * The counts are kept here, apart from `store.state.chats`, because they
+ * follow the *enabled* accounts and serve sources with no store (the tray's
+ * page): every enabled account's list read once (`chatlist get`), then
  * followed by `chatlist <Item>` / `<Remove>` / `<Changed>`, which the backend
- * emits for whichever account they concern. A chat read here or on another
- * device comes back as an `<Item>` with `unread` 0.
+ * emits for whichever account they concern, and by the store's rows, each
+ * under its own account. A chat read here or on another device comes back
+ * as an `<Item>` with `unread` 0.
  */
 export interface UnreadSource {
     readonly backend: Pick<Backend, 'on'>;
@@ -79,8 +81,8 @@ export class UnreadTotal extends Observable {
         });
         // The store's list of accounts changing -- the first answer, a
         // storage unlocked, an account added or a backup restored -- is when
-        // the enabled set and every list are read again; the active
-        // account's rows as the store has them are taken in as they change.
+        // the enabled set and every list are read again; the store's rows,
+        // every account's, are taken in as they change.
         const seen = (state: Pick<AppState, 'accounts' | 'activeAccount' | 'chats'>) => {
             if (state.accounts !== this.#accounts) {
                 this.#accounts = state.accounts;
@@ -91,8 +93,11 @@ export class UnreadTotal extends Observable {
             const acc = state.activeAccount;
             if (state.chats === this.#chats) return;
             this.#chats = state.chats;
-            if (acc && state.chats.length) {
-                for (const c of state.chats) this.#put(acc, c);
+            if (state.chats.length) {
+                for (const c of state.chats) {
+                    const on = chatAcc(c, acc);
+                    if (on) this.#put(on, c);
+                }
                 this.#recount();
             }
         };

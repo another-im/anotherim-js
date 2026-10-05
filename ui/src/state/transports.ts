@@ -187,7 +187,7 @@ export class Transports {
 
     openItem(item: DiscoItem): Promise<void> {
         if (!item.jid) return Promise.resolve();
-        return this.#store.openChat(item.jid);
+        return this.#store.openChat(item.jid, this.#acc);
     }
 
     #readServer(): void {

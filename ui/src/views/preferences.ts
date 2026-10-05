@@ -9,6 +9,7 @@ import {
     KEEP_DECRYPTED,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
+    DETAILS_PANE,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -50,10 +51,20 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { icon, type IconName } from './icon.js';
 import './palette-picker.js';
 import './sheet.js';
 import './sheets/log-view.js';
+
+/** One page of the settings: what the list calls it, and its cards. */
+interface Section {
+    id: string;
+    title: string;
+    subtitle: string;
+    icon: IconName;
+    cards: () => unknown[];
+}
 
 // Stored rather than announced, so asked for each time the store opens; the
 // log switches are pushed to the backend from there too.
@@ -199,8 +210,34 @@ export class AimPreferences extends LitElement {
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--field);
             }
+
+            /* The category list: a row per page, its glyph in a small
+               square ahead of the words, the chevron after -- the one shape
+               Telegram's settings list has, in this page's own rows. */
+            .row.category {
+                gap: 12px;
+            }
+
+            .category .glyph {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                width: 32px;
+                height: 32px;
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--accent);
+            }
+
+            /* Back, at the head of a category's page, ahead of its title. */
+            .back {
+                margin-right: 4px;
+            }
         `,
     ];
+
+    /** The section in front: a category's id, or '' for the list of them. */
+    @property({ type: String }) section = '';
 
     @property({ attribute: false }) store!: Store;
 
@@ -276,16 +313,105 @@ export class AimPreferences extends LitElement {
         for (const off of this.#off.splice(0)) off();
     }
 
+    /**
+     * The pages, in the order the list shows them (the user, 2026-10-05:
+     * "Settings categories, like in Telegram -- Interface, Security, etc.
+     * Just like we currently have, but as sorted categories and the
+     * navigation"): each is the cards the one-column page had, grouped. A
+     * page whose cards all come out empty on this host (Calls in a browser
+     * tab) is left out of the list.
+     */
+    #sections(p: Preferences): Section[] {
+        return [
+            {
+                id: 'appearance',
+                title: t('Appearance'),
+                subtitle: t('Palette, scale, language, wallpaper'),
+                icon: 'tune',
+                cards: () => [this.#appearance(p)],
+            },
+            {
+                id: 'chats',
+                title: t('Chats'),
+                subtitle: t('Pictures, details, notifications, delivery'),
+                icon: 'chatBubble',
+                cards: () => [this.#chats(p)],
+            },
+            {
+                id: 'calls',
+                title: t('Calls'),
+                subtitle: t('The media engine'),
+                icon: 'call',
+                cards: () => [modules.calls ? this.#calls() : nothing],
+            },
+            {
+                id: 'privacy',
+                title: t('Privacy'),
+                subtitle: t('Strangers, typing, last active, blocked contacts'),
+                icon: 'shield',
+                cards: () => [this.#privacy(p)],
+            },
+            {
+                id: 'security',
+                title: t('Security'),
+                subtitle: t('The PIN, the storage passphrase, certificates'),
+                icon: 'lock',
+                cards: () => [this.#lockAndEncryption(), this.#certificatesCard()],
+            },
+            {
+                id: 'storage',
+                title: t('Storage'),
+                subtitle: t('Sent files, backups'),
+                icon: 'save',
+                cards: () => [this.#sentFiles(), this.#backup()],
+            },
+            {
+                id: 'advanced',
+                title: t('Advanced'),
+                subtitle: t('The system tray, the log'),
+                icon: 'terminal',
+                cards: () => [this.#tray(), this.#diagnostics(p)],
+            },
+            {
+                id: 'about',
+                title: t('About'),
+                subtitle: t('Version, where it runs, install'),
+                icon: 'questionMark',
+                cards: () => [this.#about()],
+            },
+        ];
+    }
+
     override render() {
         const p = this.#prefs;
         if (!p) return nothing;
-        return html`<aim-sheet heading=${t('Preferences')}>
-            <div class="settings">
-                ${this.#appearance(p)} ${this.#chats(p)} ${modules.calls ? this.#calls() : nothing} ${this.#privacy(p)}
-                ${this.#tray()} ${this.#lockAndEncryption()} ${this.#sentFiles()} ${this.#backup()} ${this.#certificatesCard()}
-                ${this.#diagnostics(p)}
-                ${this.#about()}
-            </div>
+        const sections = this.#sections(p).filter((s) => s.cards().some((c) => c !== nothing));
+        const open = sections.find((s) => s.id === this.section);
+        if (!open) {
+            return html`<aim-sheet heading=${t('Preferences')}>
+                <div class="settings">
+                    <section class="card categories" aria-label=${t('Categories')}>
+                        <div class="rows">
+                            ${sections.map(
+                                (s) => html`<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
+                                    <span class="glyph">${icon(s.icon, 20)}</span>
+                                    <span class="text">
+                                        <span class="title">${s.title}</span>
+                                        <span class="sub">${s.subtitle}</span>
+                                    </span>
+                                    <span class="trail">${chevron()}</span>
+                                </button>`,
+                            )}
+                        </div>
+                    </section>
+                </div>
+            </aim-sheet>`;
+        }
+        return html`<aim-sheet heading=${open.title}>
+            <button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => (this.section = '')}>
+                ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
+            </button>
+            <div class="settings">${open.cards()}</div>
         </aim-sheet>`;
     }
 
@@ -439,6 +565,20 @@ export class AimPreferences extends LitElement {
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            // Where the contact's or room's page opens (state/details.ts);
+            // a phone-width window has no room beside the chat and takes the
+            // sheet whatever this says.
+            choiceRow({
+                title: t('Conversation details'),
+                subtitle: t('Over the chat, or beside it. A narrow window always shows it over the chat.'),
+                name: 'details-pane',
+                options: [
+                    { value: 'modal', label: t('In a window') },
+                    { value: 'sidebar', label: t('In a side panel') },
+                ],
+                value: p.get(DETAILS_PANE),
+                onPick: (v) => p.set(DETAILS_PANE, v),
             }),
             choiceRow({
                 title: t('Fetch images from'),
@@ -969,7 +1109,8 @@ export class AimPreferences extends LitElement {
     }
 }
 
-registerSheet('preferences', (_props, { store }) => html`<aim-preferences .store=${store}></aim-preferences>`);
+/** `section` opens the sheet on one category's page (a feature's shortcut to its setting). */
+registerSheet('preferences', (props, { store }) => html`<aim-preferences .store=${store} .section=${String(props.section ?? '')}></aim-preferences>`);
 
 declare global {
     interface HTMLElementTagNameMap {

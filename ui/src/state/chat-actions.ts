@@ -1,9 +1,10 @@
 import type { Args } from '../protocol/frames.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
+import { tagMatches, tags } from './tags.js';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -129,22 +130,23 @@ export class ChatActions {
      * message arrives in it or it is opened again (`Store.openChat`, which
      * sends `chatlist reopen`). When it is the open chat the view moves on
      * to the row under it in the list, or the one above when it was the
-     * last, or to no chat at all. A room is not left here: that is
-     * `leaveAndClose`, which asks first.
+     * last, or to no chat at all -- whichever account that row is of. A
+     * room is not left here: that is `leaveAndClose`, which asks first.
      */
     close(acc: string, jid: string): void {
         if (!acc || !jid) return;
         const store = this.#store;
-        let next: string | null = null;
+        // null: the closed chat is not the open one; undefined: no chat after it.
+        let next: ChatEntry | null | undefined = null;
         if (store.state.openChat === jid && store.state.activeAccount === acc) {
             const rows = this.visible(store.state.chats, acc);
-            const at = rows.findIndex((c) => c.jid === jid);
-            next = (at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0])?.jid ?? '';
-            if (next === jid) next = '';
+            const at = rows.findIndex((c) => sameChat(c, acc, jid));
+            next = at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0];
+            if (next && sameChat(next, acc, jid)) next = undefined;
         }
         this.#edit('chatlist', 'close', acc, { jid });
         if (next === null) return;
-        if (next) void store.openChat(next);
+        if (next) void store.openChat(next.jid, chatAcc(next, acc));
         else store.closeChat();
     }
 
@@ -198,7 +200,7 @@ export class ChatActions {
         if (!acc) return Promise.resolve();
         this.#store.backend.notify('roster', 'request', { acc });
         this.#store.backend.notify('bookmarks', 'request', { acc });
-        return this.#store.refreshChats();
+        return this.#store.refreshChats(acc);
     }
 
     /**
@@ -207,8 +209,9 @@ export class ChatActions {
      * the one chat every account has, where the reader keeps things to find
      * again; then the pinned run, in pin order, under either sort -- a pin is
      * where the reader put the chat, not a sort key -- then by activity (the
-     * backend's own order, kept by a stable sort) or by name. `acc` is the
-     * account the rows are of, the active one unless told.
+     * backend's own order, kept by a stable sort) or by name. Each row is
+     * judged by its own account; `acc` stands in for a row that carries
+     * none (`ChatEntry.acc`), the account in front unless told.
      */
     ordered(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const under = this.#sort === 'activity' ? () => 0 : byName;
@@ -227,11 +230,18 @@ export class ChatActions {
     }
 
     /** What the list shows: `active`, narrowed by the search box. */
+    /**
+     * The rows the reader sees: the active ones, under the active tag
+     * (`state/tags.ts`, the rail's choice) -- except while the search box
+     * has words in it, when the search is over every chat, as Telegram's
+     * is, whatever tab is in front.
+     */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
         const all = this.active(rows, acc);
-        if (!q) return all;
-        return all.filter((c) => matchesFilter(c, q, acc));
+        if (q) return all.filter((c) => matchesFilter(c, q, acc));
+        const tag = tags(this.#store).activeTag;
+        return all.filter((c) => tagMatches(tag.filter, c));
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -302,23 +312,25 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
 }
 
 /**
- * Saved messages before every other row of `acc`'s list, pinned or not; 0
- * between two rows neither of which is it.
+ * Saved messages -- any account's, each row judged by its own account --
+ * before every other row, pinned or not; 0 between two rows neither of
+ * which is it, or both. `acc` stands in for a row with no account.
  */
 export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
     return (a, b) => {
-        const sa = isSelfChat(a, acc);
-        return sa === isSelfChat(b, acc) ? 0 : sa ? -1 : 1;
+        const sa = isSelfChat(a, chatAcc(a, acc));
+        return sa === isSelfChat(b, chatAcc(b, acc)) ? 0 : sa ? -1 : 1;
     };
 }
 
 /**
  * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
- * or its JID, and for Saved messages also in the name the row shows.
+ * or its JID, and for Saved messages also in the name the row shows. `acc`
+ * stands in for a row with no account of its own.
  */
 export function matchesFilter(c: ChatEntry, q: string, acc: string): boolean {
     if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
-    return isSelfChat(c, acc) && t('Saved messages').toLowerCase().includes(q);
+    return isSelfChat(c, chatAcc(c, acc)) && t('Saved messages').toLowerCase().includes(q);
 }
 
 /** Pinned before unpinned, and within the run by place; 0 for two chats neither pinned. */

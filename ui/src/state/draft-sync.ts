@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
 
@@ -119,12 +119,13 @@ export class DraftSync {
         const chats = this.#store.state.chats;
         if (chats === this.#seenList) return;
         this.#seenList = chats;
-        const acc = this.#store.state.activeAccount;
-        if (!acc) return;
-        // Every row's draft, and the views told once at the end.
+        const front = this.#store.state.activeAccount;
+        // Every row's draft, each under its own account, and the views told
+        // once at the end.
         this.#drafts.batch(() => {
             for (const c of chats) {
-                if (c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
+                const acc = chatAcc(c, front);
+                if (acc && c.draft) this.#incoming(acc, c.jid, c.draft, c.draft_ts ?? '');
             }
         });
     }

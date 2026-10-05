@@ -254,7 +254,8 @@ describe('the "Render message styling" preference', () => {
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
         await wait(30);
-        store.ui.open('preferences');
+        // One page per category since 2026-10-05: straight to the one this looks at.
+        store.ui.open('preferences', { section: 'appearance' });
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;

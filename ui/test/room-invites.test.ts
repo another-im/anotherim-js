@@ -67,7 +67,7 @@ describe('RoomInvites', () => {
         transport.sent = [];
         invites.accept(ACC, ROOM);
         expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
-        expect(open).toHaveBeenCalledWith(ROOM);
+        expect(open).toHaveBeenCalledWith(ROOM, ACC);
         expect(invites.rows(ACC)).toEqual([]);
     });
 
@@ -142,7 +142,7 @@ describe('<aim-room-invites-card>', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.row .accept')!.click();
         await el.updateComplete;
         expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
-        expect(store.openChat).toHaveBeenCalledWith(ROOM);
+        expect(store.openChat).toHaveBeenCalledWith(ROOM, ACC);
         expect(el.shadowRoot!.querySelector('.row')).toBeNull();
         el.remove();
     });

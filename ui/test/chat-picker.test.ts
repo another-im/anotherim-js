@@ -19,11 +19,14 @@ const REED = 'reed@example.net';
 /** The strips over the rows, in order. */
 const sections = (root: ShadowRoot) => [...root.querySelectorAll('.picker-list .section')].map((s) => s.textContent!.trim());
 
-/** Bob's chats, which the store never holds: the picker reads them through the API. */
+/** Bob's chats, which the store holds beside Ann's (the list shows every account's). */
 const BOBS: ChatEntry[] = [
     { ...CHATS[0]!, jid: 'olga@example.org', name: 'Olga', last_activity: 10 },
     { ...CHATS[0]!, jid: 'igor@example.org', name: 'Igor', last_activity: 20 },
 ];
+
+/** Ann's rows of the store's list, which holds Bob's too. */
+const annChats = (store: Store) => store.state.chats.filter((c) => c.acc === ACC);
 
 async function seeded() {
     const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC, BOB] }), { timeoutMs: 2000 });
@@ -31,6 +34,8 @@ async function seeded() {
     const store = new Store(backend);
     await store.begin();
     const chatList = vi.spyOn(store.api, 'chatList').mockImplementation(async (acc) => (acc === BOB ? BOBS : CHATS));
+    await store.refreshChats(BOB);
+    chatList.mockClear();
     vi.spyOn(store.api, 'rosterGet').mockResolvedValue([]);
     return { store, chatList };
 }
@@ -77,7 +82,7 @@ describe('the forward picker', () => {
         expect(sheet.hasAttribute('close-first')).toBe(true);
         expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
         expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
-        const others = store.state.chats.filter((c) => c.jid !== PAVEL).map((c) => c.jid);
+        const others = annChats(store).filter((c) => c.jid !== PAVEL).map((c) => c.jid);
         // The chats under "Chats", then the roster's Reed, who has no chat yet, under "Contacts".
         expect(jids()).toEqual([ACC, ...others, REED]);
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
@@ -93,17 +98,20 @@ describe('the forward picker', () => {
         el.remove();
     });
 
-    it('has one entry per account, the opener ringed, and switching lists that account through the API', async () => {
-        const { el, root, chatList, jids, rows } = await mounted('forward');
+    it("has one entry per account, the opener ringed, and switching lists that account's rows from the store", async () => {
+        const { el, root, store, chatList, jids, rows } = await mounted('forward');
+        const rosterGet = vi.mocked(store.api.rosterGet);
         const accounts = [...root.querySelectorAll<HTMLButtonElement>('.picker-account')];
         expect(accounts.map((a) => a.dataset.acc)).toEqual([ACC, BOB]);
         expect(accounts.map((a) => a.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
         expect(accounts[0]!.querySelector('.label')!.textContent).toBe('ann');
-        expect(chatList).not.toHaveBeenCalledWith(BOB);
+        expect(rosterGet).not.toHaveBeenCalledWith(BOB);
         accounts[1]!.click();
         await flush();
         await el.updateComplete;
-        expect(chatList).toHaveBeenCalledWith(BOB);
+        // Its roster is read once; its chats are the store's already.
+        expect(rosterGet).toHaveBeenCalledWith(BOB);
+        expect(chatList).not.toHaveBeenCalled();
         expect([...root.querySelectorAll('.picker-account')].map((a) => a.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
         // Bob's chats, newest first after Saved messages; a forward cannot reach them, so they say so.
         expect(jids()).toEqual([BOB, 'igor@example.org', 'olga@example.org']);
@@ -115,7 +123,7 @@ describe('the forward picker', () => {
         await el.updateComplete;
         expect(jids()[0]).toBe(ACC);
         expect(jids()).toContain(MIRA);
-        expect(chatList).toHaveBeenCalledTimes(1);
+        expect(chatList).not.toHaveBeenCalled();
         el.remove();
     });
 
@@ -247,13 +255,13 @@ describe('the new chat picker', () => {
         expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
         expect(row(NADIA).getAttribute('aria-pressed')).toBe('true');
         action().click();
-        expect(open).toHaveBeenCalledWith(NADIA);
+        expect(open).toHaveBeenCalledWith(NADIA, ACC);
         expect(closed()).toBe(1);
         // A second tap on the chosen row is the confirm.
         row(MIRA).click();
         await el.updateComplete;
         row(MIRA).click();
-        expect(open).toHaveBeenLastCalledWith(MIRA);
+        expect(open).toHaveBeenLastCalledWith(MIRA, ACC);
         expect(closed()).toBe(2);
         el.remove();
     });
@@ -273,7 +281,7 @@ describe('the new chat picker', () => {
         row('reed@example.net').click();
         await el.updateComplete;
         row('reed@example.net').click();
-        expect(open).toHaveBeenCalledWith('reed@example.net');
+        expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
         el.remove();
     });
 
@@ -281,10 +289,10 @@ describe('the new chat picker', () => {
         const { store, chatList, el, root, jids, row } = await mounted('new-chat');
         // Against tacky every contact has a chat-list row: Nadia's has no
         // message, so it is the address book, not a chat.
-        const nadia = store.state.chats.find((c) => c.jid === NADIA)!;
+        const nadia = annChats(store).find((c) => c.jid === NADIA)!;
         expect(nadia.source).toBe('roster');
         chatList.mockResolvedValue(
-            store.state.chats.map((c) => (c.jid === NADIA ? { ...c, last_activity: 0, last_message: undefined, presence: 'dnd' } : { ...c, presence: c.jid === PAVEL ? 'away' : '' })),
+            annChats(store).map((c) => (c.jid === NADIA ? { ...c, last_activity: 0, last_message: undefined, presence: 'dnd' } : { ...c, presence: c.jid === PAVEL ? 'away' : '' })),
         );
         await store.refreshChats();
         await el.updateComplete;
@@ -305,8 +313,8 @@ describe('the new chat picker', () => {
 
     it('splits the rows under Chats and Contacts, and the segmented control narrows them', async () => {
         const { store, el, root, jids, type } = await mounted('new-chat');
-        const rooms = store.state.chats.filter((c) => c.groupchat).map((c) => c.jid);
-        const people = store.state.chats.filter((c) => !c.groupchat && c.jid !== ACC).map((c) => c.jid);
+        const rooms = annChats(store).filter((c) => c.groupchat).map((c) => c.jid);
+        const people = annChats(store).filter((c) => !c.groupchat && c.jid !== ACC).map((c) => c.jid);
         expect(rooms.length).toBeGreaterThan(0);
         const tabs = () => [...root.querySelectorAll<HTMLButtonElement>('.segment')];
         const tab = (id: string) => root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`)!;
@@ -315,7 +323,7 @@ describe('the new chat picker', () => {
         expect(on()).toBe('all');
         // All: the chats (rooms among them) under one strip, the contacts under the other.
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
-        expect(jids()).toEqual([ACC, ...store.state.chats.filter((c) => c.jid !== ACC).map((c) => c.jid), REED]);
+        expect(jids()).toEqual([ACC, ...annChats(store).filter((c) => c.jid !== ACC).map((c) => c.jid), REED]);
         // Chats: people only, Saved messages first.
         tab('chats').click();
         await el.updateComplete;
@@ -343,10 +351,9 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
-    it("switches the app to another account before opening one of its chats", async () => {
+    it("opens another account's chat on that account, which comes to the front with it", async () => {
         const { store, el, root, row, action } = await mounted('new-chat');
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        const select = vi.spyOn(store, 'selectAccount');
         root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
         await flush();
         await el.updateComplete;
@@ -354,8 +361,7 @@ describe('the new chat picker', () => {
         row('igor@example.org').click();
         await el.updateComplete;
         action().click();
-        expect(select).toHaveBeenCalledWith(BOB);
-        expect(open).toHaveBeenCalledWith('igor@example.org');
+        expect(open).toHaveBeenCalledWith('igor@example.org', BOB);
         el.remove();
     });
 

@@ -540,6 +540,17 @@ SCREENS = [
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
     ]),
+    # The chat list's tags (tags-sheet.ts): the custom ones listed, and the
+    # form one is made with, its segmented filters fitting the sheet.
+    ('tags', 1100, 720, [
+        "anotherim.store.ui.open('tags')",
+        ('the sample tag is listed with its filter line', f"(() => {{ const r = {sheet('aim-tags-sheet')}.querySelector('.row.tag[data-tag=t0badcafe]'); return !!r && r.querySelector('.sub').textContent === 'Private chats'; }})()"),
+    ]),
+    ('tag editor', 360, 720, [
+        "anotherim.store.ui.open('tag-editor', { id: 't0badcafe' })",
+        ('the form opens on the tag', f"{sheet('aim-tag-editor-sheet')}.querySelector('#tag-name').value === 'Work'"),
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-tag-editor-sheet')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
     ('contact details', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
@@ -692,20 +703,30 @@ SCREENS = [
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
+    # One page per category since 2026-10-05 (Telegram's settings list): a
+    # screen opens the page it looks at, and closes it before the next.
     ('preferences', 1100, 720, [
-        "anotherim.store.ui.open('preferences')",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('ten palette swatches, five light and five dark, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 10 && {PICKER}.querySelectorAll('.set.light .swatch').length === 5 && {PICKER}.querySelectorAll('.set.dark .swatch').length === 5 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
         ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"night\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"day\"]')).backgroundColor"),
         ('the swatches are 36px squares', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
         ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
-        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
-        ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
         ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'advanced' })",
+        ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
+        ('the list names eight categories, each with its glyph', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8"),
+        f"{PREFS}.querySelector('.category[data-section=\"security\"]').click()",
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage')"),
+        f"{PREFS}.querySelector('.back').click()",
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
     ]),
     ('preferences phone', 380, 720, [
-        "anotherim.store.ui.open('preferences')",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
         ('the swatches wrap without overflowing', f"(() => {{ const p = {PICKER}.querySelector('.swatches'); return p.scrollWidth <= p.clientWidth + 1; }})()"),
@@ -777,7 +798,7 @@ SCREENS += [
         MEET_STRANGER,
         "",
         ('a stranger\'s chat keeps its composer on a plain deployment', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-        "anotherim.store.ui.open('preferences')",
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
         f"{PREFS}.querySelector('.chats').scrollIntoView()",
         ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
     ]),

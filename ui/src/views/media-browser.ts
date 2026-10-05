@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { MediaCounts, Message } from '../protocol/model.js';
-import { isVoiceNote } from '../protocol/model.js';
+import { isVoiceNote, sameChat } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import type { AppState, Store } from '../state/store.js';
 import {
@@ -503,14 +503,15 @@ export class AimMediaBrowser extends LitElement {
     async #showInChat(item: MediaItem) {
         const listJid = this.jid || this.#chatOf(item.chat);
         this.store.ui.closeKind('media-browser');
-        await this.store.openChat(listJid);
+        await this.store.openChat(listJid, this.acc || undefined);
         this.store.history.gotoTimestamp(item.ts, 'local');
     }
 
-    /** The list row a history chat is: the same JID, or the room's `?join` form of it. */
+    /** The list row a history chat is on this account: the same JID, or the room's `?join` form of it. */
     #chatOf(chat: string): string {
         const chats = this.snapshot.chats;
-        return (chats.find((c) => c.jid === chat) ?? chats.find((c) => c.jid === `${chat}?join`))?.jid ?? chat;
+        const acc = this.acc;
+        return (chats.find((c) => sameChat(c, acc, chat)) ?? chats.find((c) => sameChat(c, acc, `${chat}?join`)))?.jid ?? chat;
     }
 
     // -- the viewer ------------------------------------------------------

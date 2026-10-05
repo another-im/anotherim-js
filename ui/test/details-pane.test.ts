@@ -1,0 +1,182 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { details } from '../src/state/details.js';
+import { DETAILS_PANE, preferences } from '../src/state/preferences.js';
+import { menuItems } from '../src/views/menus.js';
+import '../src/views/contacts.js';
+import '../src/views/contact-details.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
+
+function entry(over: Partial<ChatEntry>): ChatEntry {
+    return {
+        jid: 'reed@example.net',
+        name: 'Reed',
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: false,
+        groups: [],
+        ...over,
+    };
+}
+
+/** A store opened over the fake transport with one contact and one room in the list. */
+async function seeded() {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, t] of transport.calls('setting', 'get')) transport.deliver(['result', t!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', [entry({}), entry({ jid: 'tea@rooms.example.net', name: 'Tea', groupchat: true, source: 'bookmark' })] as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    transport.sent = [];
+    return { transport, store };
+}
+
+/** `matchMedia` answering the shell's phone query as `narrow` says. */
+function width(narrow: boolean) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: narrow && q.includes('720'), media: q }));
+}
+
+const kinds = (store: Store) => store.ui.state.sheets.map((s) => [s.kind, s.props]);
+
+describe('the conversation details: sheet or side panel', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.body.replaceChildren();
+    });
+
+    it('is a sheet by default, the contact page or the room page by the chat kind', async () => {
+        const { store } = await seeded();
+        width(false);
+        expect(preferences(store).get(DETAILS_PANE)).toBe('modal');
+        const d = details(store);
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['contact-details', { acc: ACC, jid: 'reed@example.net' }]]);
+        store.ui.close();
+        d.open(ACC, 'tea@rooms.example.net', true);
+        expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+
+    it('with the side panel chosen, shows the panel and opens no sheet; close and toggle put it away', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        const told = vi.fn();
+        d.subscribe(told);
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(true);
+        expect(told).toHaveBeenCalledTimes(1);
+        expect(store.ui.state.sheets).toEqual([]);
+        d.close();
+        expect(d.shown).toBe(false);
+        expect(told).toHaveBeenCalledTimes(2);
+        d.toggle(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(true);
+        d.toggle(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(false);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('the chat header menu goes the same way', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const chat = store.state.chats.find((c) => c.jid === 'reed@example.net')!;
+        menuItems('chat-header', { acc: ACC, chat }, store).find((i) => i.label === 'Details…')!.run();
+        expect(details(store).shown).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('switching the preference back to the window closes the panel', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        d.open(ACC, 'reed@example.net', false);
+        expect(d.shown).toBe(true);
+        store.settings.set(DETAILS_PANE, 'modal');
+        expect(d.shown).toBe(false);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('at phone width falls back to the sheet whatever the preference', async () => {
+        const { store } = await seeded();
+        width(true);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        d.open(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+});
+
+describe('<aim-contact-details inline>', () => {
+    afterEach(() => document.body.replaceChildren());
+
+    it('draws its sheet as a column, whose close button fires a bubbling close', async () => {
+        const { store } = await seeded();
+        const el = document.createElement('aim-contact-details');
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'reed@example.net';
+        el.inline = true;
+        const aside = document.createElement('aside');
+        aside.appendChild(el);
+        document.body.appendChild(aside);
+        await el.updateComplete;
+        expect(el.hasAttribute('inline')).toBe(true);
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        expect(sheet.hasAttribute('inline')).toBe(true);
+        expect(sheet.shadowRoot!.querySelector('h2')!.textContent).toBe('Contact info');
+        // A column, not a dialog over the panes.
+        const card = sheet.shadowRoot!.querySelector('.card')!;
+        expect(card.getAttribute('role')).toBe('complementary');
+        expect(card.hasAttribute('aria-modal')).toBe(false);
+
+        const closed = vi.fn();
+        aside.addEventListener('close', closed);
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.x')!.click();
+        expect(closed).toHaveBeenCalledTimes(1);
+        // Esc is the shell's to handle, not the column's.
+        sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('is the modal sheet as before without it', async () => {
+        const { store } = await seeded();
+        const el = document.createElement('aim-contact-details');
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'reed@example.net';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        expect(sheet.hasAttribute('inline')).toBe(false);
+        expect(sheet.shadowRoot!.querySelector('.card')!.getAttribute('aria-modal')).toBe('true');
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        expect(closed).toHaveBeenCalledTimes(1);
+    });
+});

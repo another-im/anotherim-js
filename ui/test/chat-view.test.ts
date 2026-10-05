@@ -7,7 +7,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
-import { selection } from '../src/state/selection.js';
+import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
@@ -456,8 +456,10 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector('header .count')?.textContent?.trim()).toBe('2 selected');
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Copy"]')!.click();
+        // Each message as Telegram exports it: who, the local stamp, the words; a blank line between.
         expect(copied).toEqual([
-            'Did the archive relink after the another-zippy trim?\nIt did, once I deleted the old one. Five megabytes smaller.',
+            `${PAVEL}, [${exportStamp(a!.timestamp)}]\nDid the archive relink after the another-zippy trim?\n\n` +
+                `${ACC}, [${exportStamp(b!.timestamp)}]\nIt did, once I deleted the old one. Five megabytes smaller.`,
         ]);
         expect(selection(store).count).toBe(0);
         await done();

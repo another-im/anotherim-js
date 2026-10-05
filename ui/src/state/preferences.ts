@@ -43,6 +43,14 @@ export const MESSAGE_STYLING = 'message_styling';
  */
 export const SENT_FILES_CAP = 'sent_files_cap_bytes';
 export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
+/**
+ * Where the page about the open conversation (a contact's, a room's) is
+ * drawn: `modal` (the default), a sheet over the panes as it always was;
+ * `sidebar`, a column beside the chat, as Telegram for macOS does. At phone
+ * width there is no room beside the chat and it is the sheet either way
+ * (`state/details.ts`).
+ */
+export const DETAILS_PANE = 'details_pane';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -58,6 +66,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
+    [DETAILS_PANE]: 'modal',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',

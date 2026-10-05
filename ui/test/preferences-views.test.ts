@@ -39,6 +39,17 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+type Prefs = HTMLElement & { updateComplete: Promise<unknown> };
+
+/** The category page `id` in front: from the list, or from another page by way of Back. */
+async function go(el: Prefs, id: string) {
+    const root = el.shadowRoot!;
+    root.querySelector<HTMLButtonElement>('.back')?.click();
+    await el.updateComplete;
+    root.querySelector<HTMLButtonElement>(`.category[data-section="${id}"]`)!.click();
+    await el.updateComplete;
+}
+
 describe('the preferences sheet', () => {
     afterEach(() => forgetPalette());
 
@@ -48,13 +59,12 @@ describe('the preferences sheet', () => {
         menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'chats');
         // A segmented control for the short lists, a select for the log's six levels.
         const checked = (group: string) =>
             root.querySelector(`.seg[data-group="${group}"] [aria-checked="true"]`)?.getAttribute('data-value');
         expect(checked('autofetch')).toBe('contacts');
         expect(checked('autofetch-max')).toBe('5242880');
-        // happy-dom's select.value does not follow the options' selectedness; the attribute does.
-        expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
 
         root.querySelector<HTMLButtonElement>('[data-group="autofetch"] [data-value="never"]')!.click();
         root.querySelector<HTMLButtonElement>('[data-group="autofetch-max"] [data-value="0"]')!.click();
@@ -74,24 +84,29 @@ describe('the preferences sheet', () => {
         expect(avatars().getAttribute('aria-checked')).toBe('false');
 
         // MEDIA.md §0.2, §5.3 and §5.4: the three switches, each at its
-        // default -- keeping attachments decrypted is off, in the Privacy card.
+        // default -- the foreign-server one on the Chats page, keeping
+        // attachments decrypted (off) and strangers on the Privacy page.
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
+        sw('autofetch-foreign').click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
+        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
+
+        await go(el, 'privacy');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
         const keep = () => root.querySelector<HTMLButtonElement>('.privacy .keep-attachments-decrypted')!;
         expect(keep().getAttribute('role')).toBe('switch');
         expect(keep().getAttribute('aria-checked')).toBe('false');
         expect(root.querySelector('.privacy')!.textContent).toContain('Keep attachments decrypted on disk');
-        sw('autofetch-foreign').click();
         sw('messages-from-strangers').click();
         keep().click();
         await wait(20);
         await el.updateComplete;
-        expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
         expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
-        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         expect(keep().getAttribute('aria-checked')).toBe('true');
         keep().click();
@@ -100,12 +115,31 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
         expect(keep().getAttribute('aria-checked')).toBe('false');
 
+        await go(el, 'advanced');
+        // happy-dom's select.value does not follow the options' selectedness; the attribute does.
+        expect(root.querySelector('select[data-group="log-level"] option[selected]')?.getAttribute('value')).toBe('warning');
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
         level.value = 'debug';
         level.dispatchEvent(new Event('change'));
         await wait(20);
         expect(await store.api.settingGet('log_level')).toBe('debug');
         await backend.stop();
+    });
+
+    it('offers the conversation details in a window or a side panel, the window by default', async () => {
+        const { store, overlays } = await opened();
+        await wait(30);
+        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'chats');
+        const checked = () => root.querySelector('.chats .seg[data-group="details-pane"] [aria-checked="true"]')?.getAttribute('data-value');
+        expect(checked()).toBe('modal');
+        root.querySelector<HTMLButtonElement>('[data-group="details-pane"] [data-value="sidebar"]')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(checked()).toBe('sidebar');
+        expect(await store.api.settingGet('details_pane')).toBe('sidebar');
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
@@ -116,31 +150,76 @@ describe('the preferences sheet', () => {
         await wait(30);
         await el.updateComplete;
         const root = el.shadowRoot!;
+        await go(el, 'advanced');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
         // The mock's getnativelevel errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
+        await go(el, 'calls');
         expect(root.querySelector('.calls')).toBeTruthy();
         // Not a choice: the shell is built for libwebrtc (ROBOTS.md §10.80).
         expect(root.querySelector('.media-fixed')?.textContent).toContain('libwebrtc');
         expect(root.querySelector('.media-running')).toBeFalsy();
         expect(root.querySelectorAll('.calls .seg, .calls select').length).toBe(0);
-        // The cards, in the order the Qt page has them, and the app's
-        // certificates (CERTPIN), which the Qt page does not have.
-        expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
+        // The categories, in the list's order, each page the cards the
+        // one-column page had (the app's certificates, CERTPIN, under
+        // Security beside the lock).
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
             'Appearance',
             'Chats',
             'Calls',
             'Privacy',
-            'Lock and encryption',
-            'Backup',
-            'Certificates',
-            'Diagnostics',
+            'Security',
+            'Storage',
+            'Advanced',
             'About',
         ]);
+        const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
+        await go(el, 'security');
+        expect(labels()).toEqual(['Lock and encryption', 'Certificates']);
+        await go(el, 'storage');
+        expect(labels()).toEqual(['Backup']);
+        await go(el, 'advanced');
+        expect(labels()).toEqual(['Diagnostics']);
+        await go(el, 'about');
         expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
+        await backend.stop();
+    });
+
+    it('lists the categories with their glyphs, opens one under its own heading with Back to the list, and opens straight on a page given a section', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
+        expect(heading()).toBe('Preferences');
+        const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
+        expect(rows).toHaveLength(8);
+        for (const r of rows) {
+            expect(r.tagName).toBe('BUTTON');
+            expect(r.querySelector('.glyph svg')).toBeTruthy();
+            expect(r.querySelector('.sub')?.textContent?.trim()).toBeTruthy();
+        }
+        expect(root.querySelector('.back')).toBeNull();
+        expect(root.querySelector('.card.appearance')).toBeNull();
+        rows.find((r) => r.dataset.section === 'privacy')!.click();
+        await el.updateComplete;
+        expect(heading()).toBe('Privacy');
+        expect(root.querySelector('.card.privacy')).toBeTruthy();
+        expect(root.querySelector('.category')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(heading()).toBe('Preferences');
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
+        store.ui.closeAll();
+        store.ui.open('preferences', { section: 'about' });
+        const again = await sheet<Prefs>(overlays, 'aim-preferences');
+        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('About');
+        expect(again.shadowRoot!.querySelector('.card.about')).toBeTruthy();
         await backend.stop();
     });
 
@@ -149,6 +228,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'appearance');
         const picker = root.querySelector<AimPalettePicker>('aim-palette-picker')!;
         await picker.updateComplete;
         const pr = picker.shadowRoot!;
@@ -206,6 +286,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'appearance');
         const steps = () => [...root.querySelectorAll('.seg[data-group="scale"] [data-value]')].map((b) => b.getAttribute('data-value'));
         const checked = () => root.querySelector('.seg[data-group="scale"] [aria-checked="true"]')?.getAttribute('data-value');
         try {
@@ -228,6 +309,7 @@ describe('the preferences sheet', () => {
         type Prefs = HTMLElement & { updateComplete: Promise<unknown>; takeWallpaper(file: Blob, encode?: (f: Blob) => Promise<string>): Promise<void> };
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'appearance');
         const seg = (v: string) => root.querySelector<HTMLButtonElement>(`.seg[data-group="wallpaper"] [data-value="${v}"]`)!;
         const checked = () => root.querySelector('.seg[data-group="wallpaper"] [aria-checked="true"]')?.getAttribute('data-value');
         const picture = () => root.querySelector<HTMLButtonElement>('.wallpaper-picture')!;
@@ -297,6 +379,7 @@ describe('the preferences sheet', () => {
         await wait(30);
         await el.updateComplete;
         const root = el.shadowRoot!;
+        await go(el, 'security');
         const pin = root.querySelector<HTMLElement>('.set-pin')!;
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
         expect(pin.textContent).toContain('Set a PIN');
@@ -309,8 +392,10 @@ describe('the preferences sheet', () => {
         expect(both.querySelector('header .desc')?.textContent).toContain('A PIN guards the screen; a passphrase encrypts the data on disk.');
         const rows = [...both.querySelectorAll('.row')];
         expect(rows.indexOf(pin.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
+        await go(el, 'privacy');
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        await go(el, 'storage');
         expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
         await backend.stop();
     });
@@ -320,6 +405,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'security');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(action().textContent).toContain('Encrypt local storage');
         action().click();
@@ -346,6 +432,7 @@ describe('the language row', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
+        await go(el, 'appearance');
         const select = root.querySelector<HTMLSelectElement>('.appearance select[data-group="language"]')!;
         expect([...select.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
             'System default',

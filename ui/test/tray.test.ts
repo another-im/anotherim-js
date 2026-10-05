@@ -253,6 +253,14 @@ describe('Close to tray in Preferences', () => {
         await overlays.updateComplete;
         await wait(30);
         menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        // The menu opens the category list; the page this looks at is one tap on.
+        await (async () => {
+            await overlays.updateComplete;
+            const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+            await prefs.updateComplete;
+            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="advanced"]')!.click();
+            await prefs.updateComplete;
+        })();
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;

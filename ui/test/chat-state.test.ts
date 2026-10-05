@@ -133,9 +133,20 @@ describe('Selection', () => {
         const [first, second] = HISTORY[PAVEL]!;
         sel.toggle(second!);
         sel.toggle(first!);
+        // Telegram's export shape: who, the local stamp in brackets, the
+        // words; a blank line between messages. Ours are signed with the
+        // account's own address.
+        const stamp = (ts: number) => {
+            const d = new Date(ts / 1000);
+            const two = (n: number) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+        };
         expect(sel.text()).toBe(
-            'Did the archive relink after the another-zippy trim?\nIt did, once I deleted the old one. Five megabytes smaller.',
+            `pavel@another.im, [${stamp(first!.timestamp)}]\nDid the archive relink after the another-zippy trim?\n\n` +
+                `${store.state.activeAccount}, [${stamp(second!.timestamp)}]\nIt did, once I deleted the old one. Five megabytes smaller.`,
         );
+        expect(store.state.activeAccount).toBe('ann@another.im');
+        expect(sel.text()).toMatch(/^pavel@another\.im, \[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\n/);
         sel.clear();
         sel.arm(first!);
         expect(sel.lone).toBe(first);

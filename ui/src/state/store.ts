@@ -10,7 +10,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { messageAttachments, storageGating } from '../protocol/model.js';
+import { messageAttachments, sameChat, storageGating } from '../protocol/model.js';
 import { TackyApi, type AlbumShare } from '../protocol/api.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
@@ -37,14 +37,25 @@ export interface AppState {
      * it must not flash on every start in the moment before the list lands.
      */
     accountsKnown: boolean;
-    /** The account whose chats are shown. Empty before the first account arrives. */
+    /**
+     * The account in front: the open chat's, else the one picked in the
+     * header's account menu (`selectAccount`) -- what New chat, the
+     * presence, the roster and the open chat's every action go by. Empty
+     * before the first account arrives.
+     */
     activeAccount: string;
     connState: Record<string, ConnState>;
     /** Last `conn <ConnError>`/`<AuthError>` per account, for the banner. */
     connError: Record<string, string>;
+    /**
+     * Every account's chats in one list, newest first, each row stamped
+     * with its account (`ChatEntry.acc`): a chat is (account, JID), and
+     * two accounts may both have one with the same JID.
+     */
     chats: ChatEntry[];
+    /** The account in front's roster. */
     roster: RosterItem[];
-    /** The open chat's JID, or empty for none. */
+    /** The open chat's JID, or empty for none. Always a chat of `activeAccount`. */
     openChat: string;
     /** History of the open chat only; switching chats re-reads it. */
     messages: Message[];
@@ -341,20 +352,30 @@ export class Store {
      * Open a chat (or none, for `""`): its newest page, as `ChatModel`
      * does on a switch. Resolves when that page has landed.
      *
+     * `acc` is the account of the row being opened. Left out, it is the
+     * account in front when that has a chat with this JID, else the first
+     * account that has, else the account in front -- so a caller that only
+     * knows a JID (a deep link, a contact) stays where the reader is. A
+     * chat of another account brings that account to the front first
+     * (`#toFront`), so everything the open chat does goes by its account.
+     *
      * Opening the chat already open re-reads it from its newest page, which
      * is also the way back to the tail after a jump. A chat the user closed
      * (`chatlist close`) is reopened: back in the list.
      */
-    async openChat(jid: string): Promise<void> {
-        const acc = this.#state.activeAccount;
-        if (jid !== this.#state.openChat) {
+    async openChat(jid: string, acc?: string): Promise<void> {
+        const on = acc || this.#accountOf(jid);
+        const was = this.#state.activeAccount;
+        if (on && on !== was) this.#toFront(on);
+        if (jid !== this.#state.openChat || on !== was) {
             // The pictures of the chat being left go; the bytes behind them
             // stay in the browser's cache, so coming back costs no request.
             this.#attachments.release();
             this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }
+        acc = this.#state.activeAccount;
         this.#patch({ openChat: jid });
-        const entry = this.#state.chats.find((c) => c.jid === jid);
+        const entry = this.#state.chats.find((c) => sameChat(c, acc, jid));
         // Opened again -- from the contacts, the picker, a search hit or a
         // link -- a closed chat is a conversation again.
         if (acc && entry?.closed) this.#backend.notify('chatlist', 'reopen', { acc, jid });
@@ -362,6 +383,13 @@ export class Store {
         // The chat's timeline, without its threads' rows: those have a pane
         // of their own (`state/threads.ts`).
         await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', '');
+    }
+
+    /** The account `openChat` opens `jid` on when not told: see there. */
+    #accountOf(jid: string): string {
+        const { chats, activeAccount } = this.#state;
+        if (!jid || chats.some((c) => sameChat(c, activeAccount, jid))) return activeAccount;
+        return chats.find((c) => c.jid === jid)?.acc || activeAccount;
     }
 
     /**
@@ -569,7 +597,7 @@ export class Store {
         if (subscribed(bareJid)) return true;
         const nick = slash < 0 ? '' : from.slice(slash + 1);
         const acc = this.#state.activeAccount;
-        if (!nick || !acc || !this.#state.chats.some((c) => c.jid === bareJid && c.groupchat)) return false;
+        if (!nick || !acc || !this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat)) return false;
         return this.api.mucOccupants(acc, bareJid).then((occupants) => {
             const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
             return real !== '' && subscribed(real.split('/')[0]!.toLowerCase());
@@ -584,7 +612,7 @@ export class Store {
      */
     #mayGoDirect(chat: string): boolean {
         if (!this.backend.files) return false;
-        const entry = this.#state.chats.find((c) => c.jid === chat);
+        const entry = this.#state.chats.find((c) => sameChat(c, this.#state.activeAccount, chat));
         if (!entry || entry.groupchat) return false;
         if (entry.self === true || entry.self === 1) return false;
         return true;
@@ -900,28 +928,41 @@ export class Store {
         return files?.clipboardImage ? () => files.clipboardImage!() : null;
     }
 
-    /** Ask for the active account's whole chat list again (`ChatListModel::refresh`). */
-    async refreshChats(): Promise<void> {
-        const acc = this.#state.activeAccount;
+    /**
+     * Ask for one account's whole chat list again (`ChatListModel::refresh`),
+     * the account in front unless told: its rows are replaced, every other
+     * account's stay.
+     */
+    async refreshChats(acc = this.#state.activeAccount): Promise<void> {
         if (!acc) return;
-        const chats = await this.api.chatList(acc);
-        if (acc !== this.#state.activeAccount) return;
-        this.#patch({ chats: [...chats].sort((a, b) => b.last_activity - a.last_activity) });
+        this.#takeChats(acc, await this.api.chatList(acc));
+    }
+
+    /**
+     * `acc`'s rows, as `chatlist get` answered them, in place of the ones
+     * it had: stamped with the account and merged into the one list, newest
+     * first. An answer for an account removed meanwhile is dropped.
+     */
+    #takeChats(acc: string, rows: readonly ChatEntry[]): void {
+        const { accounts, accountsKnown } = this.#state;
+        if (accountsKnown && !accounts.includes(acc)) return;
+        const others = this.#state.chats.filter((c) => c.acc !== acc);
+        this.#patch({ chats: byActivity([...others, ...rows.map((r) => ({ ...r, acc }))]) });
     }
 
     // -- calls ---------------------------------------------------------
 
     /**
-     * Whether the peer can take a call right now, as the active account's
-     * chat list has it: the entry's `callable`, which the header's buttons
-     * and the row menu already follow. Anything the list cannot vouch for
-     * -- no entry, another account's peer, an entry from a backend from
-     * before the flag -- reads as false, as it does there, so no path
-     * offers a call the buttons would not.
+     * Whether the peer can take a call right now, as the account's row in
+     * the chat list has it: the entry's `callable`, which the header's
+     * buttons and the row menu already follow. Anything the list cannot
+     * vouch for -- no entry, an entry from a backend from before the flag
+     * -- reads as false, as it does there, so no path offers a call the
+     * buttons would not.
      */
     peerCallable(acc: string, jid: string): boolean {
-        if (!acc || acc !== this.#state.activeAccount) return false;
-        return this.#state.chats.find((c) => c.jid === jid)?.callable === true;
+        if (!acc) return false;
+        return this.#state.chats.find((c) => sameChat(c, acc, jid))?.callable === true;
     }
 
     /**
@@ -1244,8 +1285,32 @@ export class Store {
         }
     }
 
+    /**
+     * Pick the account in front from the header's account menu: the one
+     * New chat, the presence and the roster go by. The list keeps every
+     * account's chats. The open chat is always one of the account in front
+     * (`openChat` brings its account forward), so picking another closes
+     * it: the reader asked for that account, not for a chat of this one.
+     */
     selectAccount(acc: string): void {
         if (acc === this.#state.activeAccount) return;
+        this.#toFront(acc);
+        this.#closeOpen();
+    }
+
+    #closeOpen(): void {
+        this.#patch({ openChat: '' });
+        this.history.close();
+    }
+
+    /**
+     * Bring `acc` to the front: what the page holds for the open chat's
+     * account -- its pictures, its direct transfers, its roster -- goes,
+     * and the roster and the calls are read for the new one (unless `read`
+     * is false: a caller about to re-read every account). The open chat is
+     * the caller's to settle.
+     */
+    #toFront(acc: string, read = true): void {
         this.#attachments.release();
         this.#direct.clear();
         for (const shot of Object.values(this.#state.localShots)) URL.revokeObjectURL(shot.src);
@@ -1253,13 +1318,10 @@ export class Store {
         this.#patch({
             localShots: {},
             activeAccount: acc,
-            chats: [],
             roster: [],
-            openChat: '',
             transfers: {},
         });
-        this.history.close();
-        if (acc) detach(this.#reseed(acc), 'reseed');
+        if (acc && read) detach(this.#reseedFront(acc), 'reseed');
     }
 
     // -- event wiring --------------------------------------------------
@@ -1314,28 +1376,32 @@ export class Store {
             detach(this.#loadAccounts(), 'account.list');
         });
 
+        // Every account's rows land in the one list, stamped with the
+        // account the event names.
         this.#backend.on('chatlist', 'Item', (args) => {
-            if (str(args.acc) !== this.#state.activeAccount) return;
+            const acc = str(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
-            if (!item) return;
-            const chats = this.#state.chats.filter((c) => c.jid !== item.jid);
-            chats.push(item);
-            chats.sort((a, b) => b.last_activity - a.last_activity);
-            this.#patch({ chats });
+            if (!acc || !item) return;
+            const { accounts, accountsKnown } = this.#state;
+            if (accountsKnown && !accounts.includes(acc)) return;
+            const chats = this.#state.chats.filter((c) => !sameChat(c, acc, item.jid));
+            chats.push({ ...item, acc });
+            this.#patch({ chats: byActivity(chats) });
         });
 
         // The other two of `chatlist`'s three events (`ChatListModel::handleEvent`):
         // a row gone -- a contact removed, a bookmark dropped -- and "start
-        // over", which is answered by asking for the whole list again.
+        // over", which is answered by asking for that account's list again.
         this.#backend.on('chatlist', 'Remove', (args) => {
-            if (str(args.acc) !== this.#state.activeAccount) return;
+            const acc = str(args.acc);
             const jid = str(args.jid);
-            if (this.#state.chats.some((c) => c.jid === jid)) {
-                this.#patch({ chats: this.#state.chats.filter((c) => c.jid !== jid) });
+            if (this.#state.chats.some((c) => sameChat(c, acc, jid))) {
+                this.#patch({ chats: this.#state.chats.filter((c) => !sameChat(c, acc, jid)) });
             }
         });
         this.#backend.on('chatlist', 'Changed', (args) => {
-            if (str(args.acc) === this.#state.activeAccount) detach(this.refreshChats(), 'chatlist.get');
+            const acc = str(args.acc);
+            if (acc) detach(this.refreshChats(acc), 'chatlist.get');
         });
 
         // The window's own rows are `history.ts`'s; this is only the page's
@@ -1344,6 +1410,7 @@ export class Store {
         for (const name of ['New', 'Edited']) {
             this.#backend.on('message', name, (args) => {
                 if (str(args.jid) !== this.#state.openChat) return;
+                if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
                 const m = args.message as unknown as Message | undefined;
                 if (m) this.#uploadLanded(m);
             });
@@ -1408,31 +1475,45 @@ export class Store {
         }
         const accounts = await this.api.accountList();
         const was = this.#state.activeAccount;
-        // A removed account is not one to keep showing.
+        // A removed account's chats are not ones to keep showing.
+        const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts, accountsKnown: true });
-            this.selectAccount(accounts[0] ?? '');
-            return;
+            this.#patch({ accounts, accountsKnown: true, chats });
+            // The open chat went with its account. The new front's roster is
+            // read with every account's chats below.
+            this.#toFront(accounts[0] ?? '', false);
+            this.#closeOpen();
+        } else {
+            // In one patch, so whoever waits for the list finds the account in front with it.
+            this.#patch({ accounts, accountsKnown: true, chats, activeAccount: was || accounts[0] || '' });
         }
-        const activeAccount = was || accounts[0] || '';
-        this.#patch({ accounts, accountsKnown: true, activeAccount });
-        if (activeAccount) await this.#reseed(activeAccount);
+        // Every account's chats, side by side: one that does not answer
+        // shows none rather than holding up the others.
+        await Promise.all(accounts.map((acc) => this.#reseed(acc)));
     }
 
-    /** Re-read everything that depends on a live session. */
+    /**
+     * Re-read everything that depends on a live session: the account's
+     * chats, and for the account in front its roster and calls too.
+     */
     async #reseed(acc: string): Promise<void> {
-        if (acc !== this.#state.activeAccount) return;
-        const [chats, roster] = await Promise.all([
+        const front = acc === this.#state.activeAccount;
+        const [chats] = await Promise.all([
             this.api.chatList(acc).catch(() => [] as ChatEntry[]),
-            this.api.rosterGet(acc).catch(() => [] as RosterItem[]),
+            front ? this.#reseedFront(acc) : undefined,
         ]);
-        if (acc !== this.#state.activeAccount) return;
-        this.#patch({ chats: [...chats].sort((a, b) => b.last_activity - a.last_activity), roster });
-        // Calls that outlived a reload of the page, as `CallsModel` re-seeds.
-        this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
+        this.#takeChats(acc, chats);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
         // reader is reading (`ChatModel::handleEvent`).
+    }
+
+    /** The account in front's roster, and the calls that outlived a reload of the page (`CallsModel` re-seeds). */
+    async #reseedFront(acc: string): Promise<void> {
+        const roster = await this.api.rosterGet(acc).catch(() => [] as RosterItem[]);
+        if (acc !== this.#state.activeAccount) return;
+        this.#patch({ roster });
+        this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
 
     #patch(part: Partial<AppState>): void {
@@ -1460,6 +1541,11 @@ function str(v: JsonValue | undefined): string {
 
 function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
+}
+
+/** Rows newest first, across accounts; a stable sort, so equal stamps keep their order. */
+function byActivity(rows: ChatEntry[]): ChatEntry[] {
+    return rows.sort((a, b) => b.last_activity - a.last_activity);
 }
 
 /** A failed fetch's state, kept over a chat switch: the row still says it failed, with Retry. */

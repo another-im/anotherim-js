@@ -1,10 +1,11 @@
 import type { Store } from './store.js';
 import { isMuted } from './mute.js';
+import { chatAcc } from '../protocol/model.js';
 
 /**
  * What the page mirrors into IndexedDB for the service worker (push.md
- * "Sender names", NOTIFY.md §2): the roster and chat names of the active
- * account, so a push's notice can say who wrote, and the mute list, so a
+ * "Sender names", NOTIFY.md §2): the roster names of the account in front
+ * and the chat names of every account, so a push's notice can say who wrote, and the mute list, so a
  * muted chat's push stays quiet. Written on every store change, only the
  * rows that changed; the worker reads them with no session of its own.
  */
@@ -30,31 +31,40 @@ export class PushMirror {
 
     /** Write what changed since the last pass; returns the number of writes. */
     sync(): number {
-        const acc = this.#store.state.activeAccount;
-        if (!acc) return 0;
+        const front = this.#store.state.activeAccount;
         let writes = 0;
+        // Keyed `acc\njid`: the roster is the account in front's, the chat
+        // rows every account's, each under its own.
         const seen = new Map<string, string>();
-        for (const r of this.#store.state.roster) if (r.name) seen.set(r.jid, r.name);
-        for (const c of this.#store.state.chats) if (c.name && !seen.has(c.jid)) seen.set(c.jid.replace(/\?join$/, ''), c.name);
-        for (const [jid, name] of seen) {
-            const k = `${acc}\n${jid}`;
+        if (front) for (const r of this.#store.state.roster) if (r.name) seen.set(`${front}\n${r.jid}`, r.name);
+        const muted = new Map<string, string>();
+        const accounts = new Set<string>(front ? [front] : []);
+        for (const c of this.#store.state.chats) {
+            const acc = chatAcc(c, front);
+            if (!acc) continue;
+            accounts.add(acc);
+            const k = `${acc}\n${c.jid.replace(/\?join$/, '')}`;
+            if (c.name && !seen.has(`${acc}\n${c.jid}`)) seen.set(k, c.name);
+            if (isMuted(c)) muted.set(k, c.muted_until || 'never');
+        }
+        for (const [k, name] of seen) {
             if (this.#names.get(k) === name) continue;
             this.#names.set(k, name);
+            const [acc, jid] = k.split('\n') as [string, string];
             void this.#into.name(acc, jid, name).catch(() => undefined);
             writes++;
         }
-        const muted = new Map<string, string>();
-        for (const c of this.#store.state.chats) if (isMuted(c)) muted.set(c.jid.replace(/\?join$/, ''), c.muted_until || 'never');
-        for (const [jid, until] of muted) {
-            const k = `${acc}\n${jid}`;
+        for (const [k, until] of muted) {
             if (this.#mutes.get(k) === until) continue;
             this.#mutes.set(k, until);
+            const [acc, jid] = k.split('\n') as [string, string];
             void this.#into.mute(acc, jid, until).catch(() => undefined);
             writes++;
         }
+        // Unmuted: a chat of an account the store holds rows of, no longer muted.
         for (const k of [...this.#mutes.keys()]) {
-            const [a, jid] = k.split('\n') as [string, string];
-            if (a !== acc || muted.has(jid)) continue;
+            const [acc, jid] = k.split('\n') as [string, string];
+            if (!accounts.has(acc) || muted.has(k)) continue;
             this.#mutes.delete(k);
             void this.#into.unmute(acc, jid).catch(() => undefined);
             writes++;

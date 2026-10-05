@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
 import { isMuted } from './mute.js';
 import { keyFor } from './notifications.js';
@@ -20,11 +20,11 @@ import type { Store } from './store.js';
  * apply once the messages are fetched.
  *
  * Each account's list is sent whole, replacing the one before, and only when
- * it changed: the active account's from the store's chat list (once there
- * is one: an empty list is a list not loaded yet, never "nothing muted"),
- * another account's from `chatlist get` when it connects and its rows'
- * `<Item>`s after. Muting is tacky's and synced across devices (NOTIFY.md
- * §2), so a mute set on another device arrives here as an `<Item>` too.
+ * it changed, from the store's chat list, which holds every account's rows
+ * (once an account has any: no rows is a list not loaded yet, never
+ * "nothing muted"). Muting is tacky's and synced across devices (NOTIFY.md
+ * §2), so a mute set on another device arrives as an `<Item>` and moves
+ * the store's row like any other.
  *
  * And a connected account's senderless push notice ("New message
  * (ann@...)") is withdrawn: the live session catches up from here and
@@ -59,63 +59,33 @@ export function muteRows(chats: readonly ChatEntry[], now = Date.now()): MuteRow
 export class ShellMuteSync {
     #store: Store;
     #shell: MuteShell;
-    /** acc -> its chat list as last known, for an account other than the active one. */
-    #others = new Map<string, Map<string, ChatEntry>>();
     /** acc -> the JSON last sent. */
     #sent = new Map<string, string>();
-    /** The active account and its list as last seen, kept on as another's when the reader switches away. */
-    #was: { acc: string; chats: readonly ChatEntry[] } | null = null;
+    /** The store's list as last looked at, so a patch elsewhere costs nothing. */
+    #seen: readonly ChatEntry[] | null = null;
 
     constructor(store: Store, shell: MuteShell) {
         this.#store = store;
         this.#shell = shell;
-        store.subscribe(() => this.#active());
-        store.onConnected((acc) => {
-            this.#shell.withdraw(keyFor(acc, ''));
-            if (acc !== store.state.activeAccount) void this.#fetch(acc);
-        });
-        store.backend.on('chatlist', 'Item', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            const item = args.item as unknown as ChatEntry | undefined;
-            const list = this.#others.get(acc);
-            if (!list || !item || typeof item.jid !== 'string' || acc === store.state.activeAccount) return;
-            list.set(item.jid, item);
-            this.#send(acc, [...list.values()]);
-        });
-        store.backend.on('chatlist', 'Remove', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            const list = this.#others.get(acc);
-            if (!list || acc === store.state.activeAccount || !list.delete(String(args.jid ?? ''))) return;
-            this.#send(acc, [...list.values()]);
-        });
-        this.#active();
+        store.subscribe(() => this.#scan());
+        store.onConnected((acc) => this.#shell.withdraw(keyFor(acc, '')));
+        this.#scan();
     }
 
-    #active(): void {
-        const acc = this.#store.state.activeAccount;
-        const chats = this.#store.state.chats;
-        if (this.#was && this.#was.acc !== acc) {
-            this.#others.set(this.#was.acc, new Map(this.#was.chats.map((c) => [c.jid, c])));
-            this.#was = null;
+    /** Every account's rows, as the store holds them, sent per account. */
+    #scan(): void {
+        const { chats, activeAccount } = this.#store.state;
+        if (chats === this.#seen) return;
+        this.#seen = chats;
+        const byAccount = new Map<string, ChatEntry[]>();
+        for (const c of chats) {
+            const acc = chatAcc(c, activeAccount);
+            if (!acc) continue;
+            const rows = byAccount.get(acc);
+            if (rows) rows.push(c);
+            else byAccount.set(acc, [c]);
         }
-        if (!acc || chats.length === 0) return;
-        this.#was = { acc, chats };
-        // The active account's rows are the store's now; a list kept from
-        // when it was another's would go stale.
-        this.#others.delete(acc);
-        this.#send(acc, chats);
-    }
-
-    async #fetch(acc: string): Promise<void> {
-        let chats: ChatEntry[];
-        try {
-            chats = await this.#store.api.chatList(acc);
-        } catch {
-            return;
-        }
-        if (acc === this.#store.state.activeAccount) return;
-        this.#others.set(acc, new Map(chats.map((c) => [c.jid, c])));
-        this.#send(acc, chats);
+        for (const [acc, rows] of byAccount) this.#send(acc, rows);
     }
 
     #send(acc: string, chats: readonly ChatEntry[]): void {

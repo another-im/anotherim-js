@@ -183,7 +183,7 @@ describe('<aim-transports-sheet>', () => {
         let closed = 0;
         el.addEventListener('close', () => closed++);
         items[1]!.querySelector<HTMLButtonElement>('.open')!.click();
-        expect(open).toHaveBeenCalledWith('-1001234567890@telegram.another.im');
+        expect(open).toHaveBeenCalledWith('-1001234567890@telegram.another.im', ACC);
         expect(closed).toBe(1);
 
         // Folded and unfolded again, the list is not re-asked; a gateway with nothing says so.

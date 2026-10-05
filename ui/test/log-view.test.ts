@@ -41,7 +41,8 @@ async function opened({ tauri = true } = {}) {
     const overlays = document.createElement('aim-overlays') as AimOverlays;
     overlays.store = store;
     document.body.replaceChildren(overlays);
-    store.ui.open('preferences');
+    // One page per category since 2026-10-05: straight to the one this looks at.
+    store.ui.open('preferences', { section: 'advanced' });
     await wait(30);
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
