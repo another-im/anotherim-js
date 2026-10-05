@@ -37,6 +37,21 @@
   </developer>
 
   <releases>
+    <release version="0.3.5" date="2026-10-05">
+      <description>
+        <p>
+          The chat list's search is hidden until the magnifying glass in its
+          header opens it; New chat leaves the menu for the compose button
+          beside it, and the menu starts with Saved messages and ends with
+          Notifications and Preferences. A voice note's play glyph is blue
+          on its disc in your own bubbles. On Linux, pictures paste from the
+          clipboard under Wayland again, the launcher's unread count comes
+          back after the screen unlocks, the tray's dot sits at the bottom
+          right, and an unread chat opened in a window is marked read even
+          when WebKit says the window has no focus.
+        </p>
+      </description>
+    </release>
     <release version="0.3.4" date="2026-10-05">
       <description>
         <p>
