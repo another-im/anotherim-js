@@ -323,11 +323,14 @@ describe('TauriNotifier', () => {
         expect(tauri.ready()).toBe(true);
         tauri.show(keyFor(ANN, MIRA), alert());
         tauri.withdraw(keyFor(ANN, MIRA));
-        for (let i = 0; i < 5; i++) await flush();
-        expect(asked()).toEqual([
-            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi' }],
-            ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
-        ]);
+        // The shell's API is imported on first use: wait for it, not for a
+        // count of ticks (a coverage run is slower).
+        await vi.waitFor(() =>
+            expect(asked()).toEqual([
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi' }],
+                ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+            ]),
+        );
     });
 
     it('opens the chat whose notice the shell says was activated, and nothing for one withdrawn', async () => {
@@ -351,12 +354,13 @@ describe('TauriNotifier', () => {
         tauri.show(keyFor(ANN, MIRA), alert());
         tauri.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
         tauri.withdrawAll();
-        for (let i = 0; i < 5; i++) await flush();
-        expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error));
-        expect(asked('notify_withdraw')).toEqual([
-            ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
-            ['notify_withdraw', { key: keyFor(WORK, MIRA) }],
-        ]);
+        await vi.waitFor(() => {
+            expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error));
+            expect(asked('notify_withdraw')).toEqual([
+                ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+                ['notify_withdraw', { key: keyFor(WORK, MIRA) }],
+            ]);
+        });
         // Nothing is left to withdraw a second time.
         tauri.withdrawAll();
         for (let i = 0; i < 5; i++) await flush();
