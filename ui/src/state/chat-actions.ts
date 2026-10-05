@@ -282,14 +282,19 @@ export function inRoom(c: ChatEntry): boolean {
 }
 
 /** The presence dot's tone for a show (CHATLIST.md §4): green about, orange away, red busy, none offline. */
-export function presenceTone(show: string | undefined): '' | 'good' | 'busy' | 'bad' {
+export function presenceTone(show: string | undefined): '' | 'good' | 'recent' | 'busy' | 'bad' {
     switch (show) {
+        // Online by its presence, not confirmed by an idle time or a chat state (state/idle.ts).
+        case 'recent':
+            return 'recent';
         case 'available':
         case 'chat':
             return 'good';
         case 'away':
-        case 'xa':
             return 'busy';
+        // Extended away is red, as do not disturb is: the contact has not
+        // been seen for over a day (state/idle.ts seenShow).
+        case 'xa':
         case 'dnd':
             return 'bad';
         default:

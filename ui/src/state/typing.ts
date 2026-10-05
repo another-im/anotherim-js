@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
+import { ACTIVE_MS } from './idle.js';
 
 /**
  * Typing notifications, XEP-0085 chat states (the user: "let's add typing
@@ -42,6 +43,8 @@ export class Typing extends Observable {
     /** The page's open chat when that began: leaving it is leaving the chat. */
     #where = '';
     #pause: ReturnType<typeof setTimeout> | undefined;
+    /** acc \n peer -> when they last said they were in the chat (active, composing, paused). */
+    #focus = new Map<string, number>();
 
     constructor(store: Store) {
         super();
@@ -52,8 +55,21 @@ export class Typing extends Observable {
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
             const nick = String(args.nick ?? '');
+            // A 1:1 peer in the chat (XEP-0085 active, or writing in it) counts
+            // as online for ACTIVE_MS (state/idle.ts); inactive and gone end it.
+            let focusMoved = false;
+            if (!nick) {
+                const k = key(acc, jid);
+                const state = String(args.state ?? '');
+                const was = this.engaged(acc, jid);
+                if (state === 'active' || state === 'composing' || state === 'paused') this.#focus.set(k, Date.now());
+                else if (state === 'inactive' || state === 'gone') this.#focus.delete(k);
+                focusMoved = was !== this.engaged(acc, jid) && state !== 'composing' && state !== 'paused';
+            }
             if (args.state === 'composing') this.#start(acc, jid, nick);
             else this.#stop(acc, jid, nick);
+            // Typing tells the views itself; a focus that came or went alone does here.
+            if (focusMoved) this.changed();
         });
         // A message that arrives ends its sender's typing, whether or not
         // it carried a state of its own.
@@ -75,6 +91,18 @@ export class Typing extends Observable {
     /** Who is typing in a chat: [''] in a 1:1 or a PM, the nicks in a room. */
     who(acc: string, jid: string): string[] {
         return [...(this.#in.get(key(acc, jid))?.keys() ?? [])];
+    }
+
+    /**
+     * Whether a 1:1 peer counts as online by their chat states: typing now,
+     * or in the chat (active) within the last `ACTIVE_MS` -- the "typing
+     * and/or focused" of state/idle.ts seenShow.
+     */
+    engaged(acc: string, jid: string, now = Date.now()): boolean {
+        const k = key(acc, jid);
+        if (this.#in.get(k)?.has('')) return true;
+        const at = this.#focus.get(k);
+        return at !== undefined && now - at < ACTIVE_MS;
     }
 
     /** The composer's words changed by typing. */

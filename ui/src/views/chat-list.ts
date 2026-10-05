@@ -30,6 +30,7 @@ import './message-hits.js';
 import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
 import { unreadTotal } from '../state/unread.js';
+import { typing } from '../state/typing.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -478,6 +479,10 @@ export class AimChatList extends LitElement {
                 background: var(--positive) !important;
             }
 
+            .dot--recent {
+                background: var(--presence-recent) !important;
+            }
+
             .dot--busy {
                 background: var(--warning) !important;
             }
@@ -567,6 +572,7 @@ export class AimChatList extends LitElement {
     #offPrefs: (() => void) | undefined;
     /** The other accounts' unread counts, on the header and in its menu. */
     #offUnread: (() => void) | undefined;
+    #offTyping: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -594,6 +600,9 @@ export class AimChatList extends LitElement {
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offUnread?.();
             this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            // A contact typing or in the chat is online: the dot follows (state/idle.ts).
+            this.#offTyping?.();
+            this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -609,6 +618,8 @@ export class AimChatList extends LitElement {
         this.#offPrefs = undefined;
         this.#offUnread?.();
         this.#offUnread = undefined;
+        this.#offTyping?.();
+        this.#offTyping = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -839,7 +850,8 @@ export class AimChatList extends LitElement {
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
-        const dot = c.groupchat || self ? '' : presenceTone(seenShow(c.presence, c.idle_since));
+        const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
+        const dot = c.groupchat || self ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
         const media =
             parts.kind === 'image'
                 ? icon('image', 14)

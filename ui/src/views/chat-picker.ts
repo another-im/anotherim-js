@@ -271,6 +271,10 @@ export class AimChatPicker extends LitElement {
                 background: var(--positive);
             }
 
+            .dot--recent {
+                background: var(--presence-recent);
+            }
+
             .dot--busy {
                 background: var(--warning);
             }

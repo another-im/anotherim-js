@@ -535,7 +535,8 @@ describe('the row indicators', () => {
         expect(presenceTone('available')).toBe('good');
         expect(presenceTone('chat')).toBe('good');
         expect(presenceTone('away')).toBe('busy');
-        expect(presenceTone('xa')).toBe('busy');
+        expect(presenceTone('xa')).toBe('bad');
+        expect(presenceTone('recent')).toBe('recent');
         expect(presenceTone('dnd')).toBe('bad');
         expect(presenceTone('')).toBe('');
         expect(presenceTone(undefined)).toBe('');
@@ -605,11 +606,12 @@ describe('the row indicators', () => {
         expect(q(1, '.tick')).toBeNull();
         expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');
         expect(q(1, '.face .dot')).toBeNull();
-        // Bob: delivered is two plain ticks; a 1:1 chat wears no bell; about is the good dot.
+        // Bob: delivered is two plain ticks; a 1:1 chat wears no bell; available
+        // with no idle time to confirm it is the "recent" dot (state/idle.ts).
         expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();
-        expect(q(2, '.face .dot')!.classList.contains('dot--good')).toBe(true);
+        expect(q(2, '.face .dot')!.classList.contains('dot--recent')).toBe(true);
         // Cy: no ticks on her words, the crossed bell, the dimmed badge, busy.
         expect(q(3, '.tick')).toBeNull();
         expect(q(3, '.marks .muted svg')!.getAttribute('data-icon')).toBe('notificationsOff');

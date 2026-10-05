@@ -151,3 +151,31 @@ describe('on screen', () => {
         view.remove();
     });
 });
+
+describe('a contact in the chat counts as online (state/idle.ts)', () => {
+    // The user, 2026-10-05: "Online is last seen <5 minutes ago and/or typing and/or focused".
+    const ACC2 = 'ann@another.im';
+    const PEER = 'pavel@another.im';
+
+    it('while typing, and for five minutes after saying they are in the chat; inactive or gone ends it', async () => {
+        const { transport, typer } = await setup();
+        expect(typer.engaged(ACC2, PEER)).toBe(false);
+        transport.event('message', 'ChatState', { acc: ACC2, jid: PEER, state: 'composing' });
+        expect(typer.engaged(ACC2, PEER)).toBe(true);
+        transport.event('message', 'ChatState', { acc: ACC2, jid: PEER, state: 'active' });
+        expect(typer.engaged(ACC2, PEER)).toBe(true);
+        vi.advanceTimersByTime(5 * 60_000 - 1000);
+        expect(typer.engaged(ACC2, PEER)).toBe(true);
+        vi.advanceTimersByTime(2000);
+        expect(typer.engaged(ACC2, PEER)).toBe(false);
+        transport.event('message', 'ChatState', { acc: ACC2, jid: PEER, state: 'active' });
+        transport.event('message', 'ChatState', { acc: ACC2, jid: PEER, state: 'gone' });
+        expect(typer.engaged(ACC2, PEER)).toBe(false);
+    });
+
+    it('is a 1:1 peer only: a room occupant in the chat says nothing of the room', async () => {
+        const { transport, typer } = await setup();
+        transport.event('message', 'ChatState', { acc: ACC2, jid: 'pond@rooms.example', nick: 'mira', state: 'active' });
+        expect(typer.engaged(ACC2, 'pond@rooms.example')).toBe(false);
+    });
+});

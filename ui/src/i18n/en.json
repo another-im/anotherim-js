@@ -445,7 +445,9 @@
   "Language": "",
   "Largest image fetched": "",
   "Last seen on {date}": "",
+  "Last seen recently": "",
   "Last seen within the hour": "",
+  "Last seen {date}": "",
   "Last seen {n} day ago": {
     "one": "Last seen {n} day ago",
     "other": "Last seen {n} days ago"
@@ -453,10 +455,6 @@
   "Last seen {n} hour ago": {
     "one": "Last seen {n} hour ago",
     "other": "Last seen {n} hours ago"
-  },
-  "Last seen {n} minute ago": {
-    "one": "Last seen {n} minute ago",
-    "other": "Last seen {n} minutes ago"
   },
   "Later": "",
   "Leave and close": "",

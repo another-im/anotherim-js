@@ -38,6 +38,8 @@ export interface OnlineDevice {
     /** Its show: chat, available ("" reads the same), away, xa, dnd. */
     show: string;
     status: string;
+    /** XEP-0319: idle since, microseconds; 0 (or absent) for in use now. */
+    idleSince?: number;
 }
 
 /** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
@@ -64,8 +66,19 @@ export function deviceName(d: OnlineDevice): string {
     return d.client || d.resource;
 }
 
-/** The "Online on" order: the most available first, then by name, then by resource; stable. */
+/**
+ * The "Online on" order: the device used last first (XEP-0319, as the chat
+ * header picks the status it shows -- state/peer-presence.ts
+ * byLastInteraction), one in use now before the idle ones, the idle ones
+ * from the most recently used; then the most available, by name, by
+ * resource; stable.
+ */
 export function byAvailability(a: OnlineDevice, b: OnlineDevice): number {
+    const ai = a.idleSince ?? 0;
+    const bi = b.idleSince ?? 0;
+    const idle = Number(ai > 0) - Number(bi > 0);
+    if (idle) return idle;
+    if (ai !== bi) return bi - ai;
     const r = showRank(a.show) - showRank(b.show);
     if (r) return r;
     const n = deviceName(a).localeCompare(deviceName(b));

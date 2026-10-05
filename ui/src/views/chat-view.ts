@@ -295,6 +295,10 @@ export class AimChatView extends LitElement {
                 color: var(--positive);
             }
 
+            .presence--recent {
+                color: var(--presence-recent);
+            }
+
             /* Who is typing: the line's own dim colour, as the chat
                list's second line (the user, 2026-10-05). */
             .subject.typing {
@@ -381,6 +385,10 @@ export class AimChatView extends LitElement {
 
             .res .dot--good {
                 background: var(--positive);
+            }
+
+            .res .dot--recent {
+                background: var(--presence-recent);
             }
 
             .res .dot--busy {
@@ -1200,10 +1208,15 @@ export class AimChatView extends LitElement {
         const show = p ? p.show : (chat.presence ?? 'offline');
         // The idle time over the show, for the colour and, without a
         // status text, the words (XEP-0319, state/idle.ts).
-        const idle = chat.idle_since ?? 0;
-        const text = seenText(show, p?.status ?? '', idle);
-        this.#seen = { chat, show, status: p?.status ?? '', text: text + seenShow(show, idle) };
-        return html`<span class="subject presence presence--${presenceTone(seenShow(show, idle)) || 'off'}">${text}</span>`;
+        // The device used last leads (peer-presence.ts byLastInteraction), so
+        // its idle time does, where the devices are known; typing or being in
+        // the chat counts as online (XEP-0085).
+        const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
+        const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
+        const text = seenText(show, p?.status ?? '', idle, Date.now(), engaged);
+        const tone = seenShow(show, idle, Date.now(), engaged);
+        this.#seen = { chat, show, status: p?.status ?? '', text: text + tone };
+        return html`<span class="subject presence presence--${presenceTone(tone) || 'off'}">${text}</span>`;
     }
 
     /**

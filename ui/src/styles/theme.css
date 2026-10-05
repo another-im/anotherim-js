@@ -342,6 +342,10 @@
 
 /* Sizes and shapes, which no palette changes. */
 :root {
+    /* A contact whose online state is not known for sure (no XEP-0319
+       idle time, nothing typed): halfway between online and away, for
+       "Last seen recently" (state/idle.ts). Each palette's own two. */
+    --presence-recent: color-mix(in srgb, var(--positive) 50%, var(--warning));
     --gutter: 16px;
     /* The conversation pane's own gutter: the rail, the list and the picker
        sit on a 12px grid, tighter than a page's 16. */

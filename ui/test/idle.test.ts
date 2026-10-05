@@ -13,21 +13,33 @@ const NOW = Date.UTC(2026, 9, 5, 12, 0, 0);
 const ago = (ms: number) => (NOW - ms) * 1000;
 
 describe('the colour a contact is drawn in', () => {
-    it('follows the presence alone when no idle time is reported', () => {
-        expect(seenShow('available', 0, NOW)).toBe('available');
+    // The user, 2026-10-05: "Online is last seen <5 minutes ago and/or typing
+    // and/or focused. Otherwise yellow and 'Away from <time>'. IF >24h then
+    // red away 'Last seen <date time>'"; "If we do not have last interaction
+    // time and contact is not online (we do not know for sure) -- then ...
+    // 'Last seen recently'".
+    it('is "recent" for an online presence with no idle time, and the presence otherwise', () => {
+        expect(seenShow('available', 0, NOW)).toBe('recent');
+        expect(seenShow('chat', undefined, NOW)).toBe('recent');
         expect(seenShow('away', undefined, NOW)).toBe('away');
     });
 
-    it('is online only while the presence is and the idle time is under five minutes', () => {
+    it('is online under five minutes of idle time, whatever the presence says, then away, then extended away after a day', () => {
         expect(seenShow('available', ago(ACTIVE_MS - 1000), NOW)).toBe('available');
+        expect(seenShow('away', ago(1000), NOW)).toBe('available');
         expect(seenShow('available', ago(ACTIVE_MS), NOW)).toBe('away');
         expect(seenShow('chat', ago(AWAY_MS - 1000), NOW)).toBe('away');
         expect(seenShow('available', ago(AWAY_MS), NOW)).toBe('xa');
-        expect(seenShow('away', ago(1000), NOW)).toBe('away');
+    });
+
+    it('is online while the contact types or is in the chat, idle time or none', () => {
+        expect(seenShow('available', 0, NOW, true)).toBe('available');
+        expect(seenShow('away', ago(AWAY_MS * 2), NOW, true)).toBe('available');
     });
 
     it('keeps do not disturb and offline', () => {
         expect(seenShow('dnd', ago(AWAY_MS * 2), NOW)).toBe('dnd');
+        expect(seenShow('dnd', 0, NOW, true)).toBe('dnd');
         expect(seenShow('', ago(AWAY_MS * 2), NOW)).toBe('');
     });
 });
@@ -39,10 +51,16 @@ describe('the words under their name', () => {
 
     it('are the idle time without one', () => {
         expect(seenText('available', '', ago(60_000), NOW)).toBe('Online');
-        expect(seenText('available', '', ago(12 * 60_000), NOW)).toBe('Last seen 12 minutes ago');
-        expect(seenText('available', '', ago(3 * 3600_000), NOW)).toBe('Last seen 3 hours ago');
-        expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).toMatch(/^Away since /);
+        expect(seenText('available', '', ago(12 * 60_000), NOW)).toMatch(/^Away since /);
+        expect(seenText('available', '', ago(3 * 3600_000), NOW)).toMatch(/^Away since /);
+        expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).toMatch(/^Last seen \S/);
+        expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).not.toBe('Last seen recently');
         expect(seenText('away', '', 0, NOW)).toBe('Away');
+    });
+
+    it('say "Last seen recently" with no idle time to go by, and "Online" while the contact types', () => {
+        expect(seenText('available', '', 0, NOW)).toBe('Last seen recently');
+        expect(seenText('available', '', 0, NOW, true)).toBe('Online');
     });
 });
 
@@ -89,5 +107,22 @@ describe('our own idle time', () => {
         setting = '0';
         report.check(true);
         expect(sent).toEqual([]);
+    });
+});
+
+describe("the device a contact's status is read from", () => {
+    // The user, 2026-10-05: "we'd also like to see contact statuses by last
+    // interaction in priority ... By some XEP" (XEP-0319).
+    it('is the one used last: in use now, then the idle ones newest first, then the offline; the show breaks ties', async () => {
+        const { byLastInteraction } = await import('../src/state/peer-presence.js');
+        const d = (resource: string, show: 'available' | 'chat' | 'away' | 'xa' | 'dnd' | 'offline', idleSince: number) => ({ resource, show, idleSince });
+        const rows = [
+            d('desk', 'available', ago(3 * 3600_000)),
+            d('gone', 'offline', 0),
+            d('phone', 'away', 0),
+            d('laptop', 'available', ago(10 * 60_000)),
+            d('tablet', 'chat', 0),
+        ];
+        expect([...rows].sort(byLastInteraction).map((r) => r.resource)).toEqual(['tablet', 'phone', 'laptop', 'desk', 'gone']);
     });
 });

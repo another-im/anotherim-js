@@ -17,6 +17,28 @@ import { COMMANDS_NS } from './gateways.js';
 /** available, chat, away, xa, dnd, or offline (also while unasked). */
 export type Show = 'available' | 'chat' | 'away' | 'xa' | 'dnd' | 'offline';
 
+const SHOW_RANK: Record<Show, number> = { chat: 0, available: 1, away: 2, xa: 3, dnd: 4, offline: 5 };
+
+/**
+ * A peer's devices by their last user interaction (XEP-0319), the one in
+ * use first (the user, 2026-10-05: "we'd also like to see contact statuses
+ * by last interaction in priority"): an online device not idle, then the
+ * idle ones from the most recently used, then the offline; between equals
+ * the most present show, then the name. XMPP priority says which device
+ * takes messages, not which one the person holds, so it does not decide.
+ */
+export function byLastInteraction(
+    a: Pick<PeerResource, 'show' | 'idleSince' | 'resource'>,
+    b: Pick<PeerResource, 'show' | 'idleSince' | 'resource'>,
+): number {
+    const offline = Number(a.show === 'offline') - Number(b.show === 'offline');
+    if (offline) return offline;
+    const idle = Number(a.idleSince > 0) - Number(b.idleSince > 0);
+    if (idle) return idle;
+    if (a.idleSince !== b.idleSince) return b.idleSince - a.idleSince;
+    return SHOW_RANK[a.show] - SHOW_RANK[b.show] || a.resource.localeCompare(b.resource);
+}
+
 export interface PeerResource {
     /** The resource string, as the peer's client named it. */
     resource: string;
@@ -134,6 +156,8 @@ export class PeerPresence {
             return; // a backend without the module, or gone: offline stands
         }
         if (gen !== this.#gen || !best) return;
+        // The device list, once it is here, has said which device leads.
+        if (this.#state.resources.length) return;
         this.#set({
             ...this.#state,
             show: asShow(best.show),
@@ -166,11 +190,16 @@ export class PeerPresence {
                 commands: Array.isArray(client.features) && client.features.some((f) => String(f) === COMMANDS_NS),
             });
         }
-        // The best first, as the header reads it: the one with the highest
-        // priority, then the most present show.
-        const rank: Record<Show, number> = { chat: 0, available: 1, away: 2, xa: 3, dnd: 4, offline: 5 };
-        rows.sort((a, b) => rank[a.show] - rank[b.show] || a.resource.localeCompare(b.resource));
-        this.#set({ ...this.#state, resources: rows });
+        // The device last used first, and the header reads its status
+        // (byLastInteraction): what the person is doing is what the device
+        // in their hand says, not what the highest priority says.
+        rows.sort(byLastInteraction);
+        const best = rows[0];
+        this.#set(
+            best && best.show !== 'offline'
+                ? { ...this.#state, resources: rows, show: best.show, status: best.status, idleSince: best.idleSince }
+                : { ...this.#state, resources: rows },
+        );
     }
 
     #set(next: PeerPresenceState): void {
