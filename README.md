@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.3.3, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.3.4, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -96,7 +96,7 @@ README, *Supported features*).
 | Search | **In the chat and across the account.** The local store, the server's archive (MAM full text, where offered) or both; hits highlighted and stepped through. | 🔵 MOSTLY |
 | Threads | **XEP-0201.** "Reply in thread", the thread pane, the chat's thread list. Files go to the timeline's composer, not the pane's. | 🔵 MOSTLY |
 | Saved messages | **The chat with yourself**, always the first row of the chat list, above pinned chats and whatever the sort, and first in the chat picker. | 🔵 MOSTLY |
-| Contacts | **The roster.** Contact requests, add, rename and remove, contact details with each online device on a line of its own, the subscription asked for, withdrawn or revoked in either direction, presence and status messages, the last time a contact was active (XEP-0319) colouring their dot and saying "Last seen …" when they set no status, blocking, an optional "contacts first" gate before a stranger can write. | 🔵 MOSTLY |
+| Contacts | **The roster.** Contact requests, add, rename and remove, contact details with each online device on a line of its own, the subscription asked for, withdrawn or revoked in either direction, presence and status messages, the last time a contact was active (XEP-0319) deciding their dot and, without a status text, their line -- online (green) under five minutes, while typing or in the chat (XEP-0085), "Away since …" (yellow) under a day, "Last seen …" (red) after, and "Last seen recently" (between green and yellow) when no time is known -- read from the device they used last, blocking, an optional "contacts first" gate before a stranger can write. | 🔵 MOSTLY |
 | Invitations | **XEP-0379.** An invitation link and its QR code; opening one asks, then adds the contact. | 🔵 MOSTLY |
 | Find people | **Directory search and server commands.** The server's user directory (XEP-0055) and ad-hoc commands (XEP-0050) with data forms. | 🔵 MOSTLY |
 | Gateways | **Transports.** The transports browser, and phone numbers and other foreign addresses resolved to a gateway. Registering with a gateway is only through its ad-hoc commands (libtacky's XEP-0100 row). | 🟡 WIP |
@@ -109,7 +109,7 @@ README, *Supported features*).
 | Media viewer | **Pictures, video, sound.** A picture opens with one tap, our own sent one included; a full-window viewer (zoom and pan, the engine's player, full screen) and the chat's media browser by month; H.264, HEVC and AAC in the AppImage. Save, Share and Open on Android have not been tried on a phone. | 🟡 WIP |
 | Calls in a browser | **Audio and video, 1:1.** The page's own WebRTC under libtacky's Jingle signalling, the DTLS fingerprint sealed with OMEMO and its verdict shown, device pickers, the call minimised to a strip, call history. | 🔵 MOSTLY |
 | Calls in the apps | **Audio only.** The desktop and Android apps use libtacky's native media engine and place audio calls; Android rings over the lock screen with a call notification, not yet tried on a phone. No video here, no group calls anywhere. | 🟡 WIP |
-| Notifications | **While the app runs.** One notice per chat, withdrawn when read anywhere, a click opens the chat: the service worker in a browser, D-Bus on Linux, Android's own; per-chat mute and notification settings. The unread count (every enabled account's, muted chats left out) is in the title, `(N) another.im`, and on Linux on the launcher too, over the Unity LauncherEntry signal Ubuntu Dock, Dash to Dock, Dash to Panel and KDE show (plain GNOME Shell's dash needs one of those extensions); see [docs/push.md](docs/push.md#the-unread-count). | 🔵 MOSTLY |
+| Notifications | **While the app runs.** One notice per chat as Gajim and Dino show them -- the chat's picture, its name and the message, none while the window has the focus -- withdrawn when read anywhere, a click opens the chat: the service worker in a browser, D-Bus on Linux, the system's toasts on Windows and macOS, Android's own; per-chat mute and notification settings. The unread count (every enabled account's, muted chats left out) is in the title, `(N) another.im`, and on Linux on the launcher too, over the Unity LauncherEntry signal Ubuntu Dock, Dash to Dock, Dash to Panel and KDE show (plain GNOME Shell's dash needs one of those extensions); see [docs/push.md](docs/push.md#the-unread-count). | 🔵 MOSTLY |
 | Push | **While the app is closed.** Web Push in a browser and an installed PWA, UnifiedPush on Linux and Android; a push names who wrote and how many, never what. A muted chat no longer pushes with mod_another_fpush 0.6.0 on the server, and the Android and Linux apps drop a muted chat's push themselves too. Needs another-push-server on the account's server and, outside a browser, a UnifiedPush distributor. | 🟡 WIP |
 | Delivery check | **Will messages arrive while closed?** On the first run and in Preferences: push, a background mode (Android's foreground service, the desktop's hide-on-close and autostart) or only while open, with the fix for the platform. | 🔵 MOSTLY |
 | App lock | **A PIN over the app.** Set, change and remove in Preferences, a back-off after wrong PINs, relock after time away. No biometrics. | 🔵 MOSTLY |
@@ -127,7 +127,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.3.3): breaking changes may still be made. Every feature above has
+Alpha (0.3.4): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -140,9 +140,9 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,602 | 2026-10-05, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,611 | 2026-10-05, all passed |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-05, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 15 | 81 | 2026-10-05, all passed |
+| Tauri shell, plain-std modules | `make test-shell` | 16 | 86 | 2026-10-05, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
 | wasm worker, under node | `make test-worker` | 7 | 187 checks | 2026-10-05, all passed (spike 8, boot 40, omemo 6, connect 11, host 18, store 64, page 40) |

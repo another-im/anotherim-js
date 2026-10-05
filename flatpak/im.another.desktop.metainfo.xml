@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.3.4" date="2026-10-05">
+      <description>
+        <p>
+          Desktop notifications as Gajim and Dino show them: the chat's
+          picture, its name and the message, and none while the window has
+          the focus, on Linux, Windows and macOS. A contact's status follows
+          their last interaction, read from the device they used last: online
+          while active in the last five minutes, typing or in the chat;
+          "Away since" a time after that; "Last seen" a date after a day, in
+          red; and "Last seen recently" when their client says nothing of it.
+        </p>
+      </description>
+    </release>
     <release version="0.3.3" date="2026-10-05">
       <description>
         <p>
