@@ -186,7 +186,7 @@ anyway, for a machine set up to build without containers.
 | Linux Flatpak | `make bundle-flatpak` (the flatpak image, run privileged; the GNOME 50 runtime) | `dist/another-im-tauri-<version>-x86_64.flatpak` | 🟡 WIP |
 | Windows | `make docker-windows` (with a smoke run under wine) or `make bundle-windows` | `dist/another-im-tauri-<version>-x86_64-setup.exe` (NSIS) | 🟡 WIP: cross-built and run under wine, never on Windows |
 | Android | `make docker-android` or `make bundle-android` | `dist/another-im-tauri-<version>[-unsigned].apk` (arm64-v8a, Android 11 and later) | 🟡 WIP: built, parts not yet tried on a phone |
-| macOS | `make bundle-macos`, on a Mac only | `.app` and `.dmg` | 🔴 TODO: never built |
+| macOS | `make bundle-macos`, on a Mac only, see [docs/macos.md](docs/macos.md) | `src-tauri/target/aarch64-apple-darwin/release/bundle/`: `.app` and `.dmg` (unsigned) | 🟡 WIP: built on Apple silicon, the app starts; sign-in and calls not yet tried |
 
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are set,
