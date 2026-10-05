@@ -55,7 +55,9 @@ RUN apt-get update \
 # icon theme), and patchelf for the WebKit helpers docker/appimage.sh deploys.
 #
 # python3-gi and the typelibs are the WebKit smoke's (tools/smoke-webkit.py,
-# `make webkit-smoke`), which renders ui/dist in this same engine.
+# `make webkit-smoke`), which renders ui/dist in this same engine; chromium
+# is the browser smokes' (`make web-smoke`, `scale-smoke`, `bench-store`),
+# which ran on the host until every target moved in here.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         emscripten nodejs npm \
@@ -65,6 +67,7 @@ RUN apt-get update \
         desktop-file-utils patchelf \
         python3-gi python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-gtk-3.0 libgtk-3-bin \
         fonts-dejavu-core fonts-noto-color-emoji \
+        chromium \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust, from rustup, two toolchains in one RUSTUP_HOME.

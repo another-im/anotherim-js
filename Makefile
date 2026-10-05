@@ -7,6 +7,61 @@ NPM    ?= node /usr/share/nodejs/npm/bin/npm-cli.js
 CARGO  ?= cargo
 PYTHON ?= python3
 NODE   ?= node
+
+# ---------------------------------------------------------------------------
+# Where make runs. Every target runs in this clone's build image, through
+# docker/run.sh (the user, 2026-10-05: "In Makefile, please run *all* through
+# the docker"): `make <goals>` on the host starts the container and runs the
+# same goals with the same command-line variables there, in the image they
+# need -- android for the apk's, windows for the installer's, web for the
+# rest. docker/run.sh sets ANOTHERIM_IN_CONTAINER, so the make in there runs
+# the recipes themselves.
+#
+# Left to the host: the targets that start containers of their own (the
+# docker-*, bundle-* and serve-* ones), the git work that needs this
+# machine's ssh keys (docker-prep and the submodule fetches it makes), help,
+# and bundle-macos -- Xcode, the macOS SDK and codesign only run on a Mac,
+# and a container engine on macOS runs Linux. HOST=1 runs everything here,
+# for a machine set up to build without containers.
+HOST_GOALS    := help docker-prep tacky-checkout tacky-media tacky-rtc \
+                 docker-build docker-shell docker-image \
+                 bundle-appimage bundle-flatpak docker-android bundle-android \
+                 docker-windows bundle-windows bundle-macos \
+                 serve-image serve-up serve-down serve-install
+ANDROID_GOALS := libtacky-android webrtc-android apk
+WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
+GOALS         := $(or $(MAKECMDGOALS),all)
+DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOALS),$(GOALS)))
+
+# The android image with the release keystore, when one is named, mounted
+# read-only at /keystore, as the workspace's docker/android.sh mounts it for
+# the Qt apk; the variable is renamed to it.
+ANDROID_RUN = if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
+	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
+	    export ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
+	fi; docker/run.sh android
+
+ifneq ($(DELEGATE),)
+ifneq ($(filter $(HOST_GOALS),$(GOALS)),)
+$(error $(filter $(HOST_GOALS),$(GOALS)) run on the host and $(DELEGATE) in the container: ask for them in two makes)
+endif
+ifneq ($(and $(filter $(ANDROID_GOALS),$(GOALS)),$(filter-out $(ANDROID_GOALS),$(GOALS))),)
+$(error the android goals ($(ANDROID_GOALS)) run in their own image: ask for them alone)
+endif
+ifneq ($(and $(filter $(WINDOWS_GOALS),$(GOALS)),$(filter-out $(WINDOWS_GOALS),$(GOALS))),)
+$(error the windows goals ($(WINDOWS_GOALS)) run in their own image: ask for them alone)
+endif
+# The command line's variables, each as one quoted word.
+DELEGATE_VARS := $(strip $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),'$v=$(subst ','\'',$(value $v))')))
+DELEGATE_RUN  := $(if $(filter $(ANDROID_GOALS),$(GOALS)),$(ANDROID_RUN),$(if $(filter $(WINDOWS_GOALS),$(GOALS)),docker/run.sh windows,docker/run.sh))
+
+.PHONY: $(GOALS) in-container
+$(GOALS): in-container ; @:
+in-container:
+	@$(MAKE) --no-print-directory HOST=1 docker-prep
+	@$(DELEGATE_RUN) make $(GOALS) $(DELEGATE_VARS)
+
+else
 CHROME ?= chromium
 
 # Everything builds from this clone in its own images (docker/run.sh here:
@@ -256,9 +311,11 @@ $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 	cd $(UI) && $(NPM) ci --no-audit --no-fund
 	touch $@
 
-## dev: vite dev server against the in-page mock backend
+## dev: vite dev server against the in-page mock backend, on
+##   http://localhost:$(DEVPORT) (5173; docker/run.sh publishes it on the host's loopback)
+DEVPORT ?= 5173
 dev: $(UI_MODULES)
-	cd $(UI) && $(UIENV) $(NPM) run dev
+	cd $(UI) && $(UIENV) $(NPM) run dev -- --port $(DEVPORT) --strictPort $(if $(ANOTHERIM_IN_CONTAINER),--host 0.0.0.0)
 
 ## build: type-check and build the UI into ui/dist
 build: $(UI_MODULES)
@@ -452,7 +509,7 @@ webkit-smoke: build
 media-smoke:
 	$(PYTHON) tools/smoke-media-webkit.py $(if $(GST_PLUGINS),--plugins $(GST_PLUGINS)) --play tools/media-samples
 
-## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=...; not in the build image)
+## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=..., chromium in the image)
 scale-smoke: build
 	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(UIDIST)
 
@@ -649,12 +706,7 @@ webrtc-android: libtacky-android
 apk: libtacky-android webrtc-android
 	TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
-# The keystore is mounted read-only at /keystore, as the workspace's
-# docker/android.sh mounts it for the Qt apk; the variable is renamed to it.
-ANDROID_RUN = if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
-	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
-	    export ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
-	fi; docker/run.sh android
+# ANDROID_RUN, the android image with the keystore: "Where make runs" above.
 
 ## docker-android: in this clone's android image -- the backend for bionic,
 ##   its webrtc media backend and the apk (docker/in-image-android.sh)
@@ -841,3 +893,5 @@ clean: web-clean
 distclean: clean
 	rm -rf $(UI)/node_modules build
 	$(WORKER_MAKE) distclean
+
+endif # DELEGATE: the rules above run in the container (or with HOST=1)

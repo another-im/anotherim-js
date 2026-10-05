@@ -141,12 +141,55 @@ for a in ${ANOTHER_IM_RUN_ARGS-}; do run_args+=("$a"); done
 serve_port=
 for a in "$@"; do
     case $a in
-        web-serve) serve_port=${serve_port:-${WEBPORT:-8000}} ;;
+        web-serve|serve) serve_port=${serve_port:-${WEBPORT:-8000}} ;;
         WEBPORT=*) serve_port=${a#WEBPORT=} ;;
     esac
 done
-if [ -n "$serve_port" ] && printf '%s\n' "$@" | grep -qx web-serve; then
+if [ -n "$serve_port" ] && printf '%s\n' "$@" | grep -qx 'web-serve\|serve'; then
     run_args+=(-p "127.0.0.1:$serve_port:$serve_port" -e WEBHOST=0.0.0.0)
+fi
+# The same for `make dev` (vite, DEVPORT, 5173) and the worker's spike
+# (`make worker-serve`, the worker Makefile's PORT, 8099): the Makefiles bind
+# every interface when ANOTHERIM_IN_CONTAINER says they are in here.
+dev_port= spike_port=
+for a in "$@"; do
+    case $a in
+        dev) dev_port=${dev_port:-${DEVPORT:-5173}} ;;
+        DEVPORT=*) dev_port=${a#DEVPORT=} ;;
+        worker-serve) spike_port=${spike_port:-8099} ;;
+        PORT=*) spike_port=${a#PORT=} ;;
+    esac
+done
+if [ -n "$dev_port" ] && printf '%s\n' "$@" | grep -qx dev; then
+    run_args+=(-p "127.0.0.1:$dev_port:$dev_port")
+fi
+if [ -n "$spike_port" ] && printf '%s\n' "$@" | grep -qx worker-serve; then
+    run_args+=(-p "127.0.0.1:$spike_port:$spike_port")
+fi
+# `make app` and `make app-release` open the desktop shell's window: the
+# host's display (Wayland, else X11), its session bus (notifications, the
+# tray) and its GPU are handed in, and the app keeps its data under
+# build/app-home rather than in the container's throwaway HOME, apart from
+# an installed copy's.
+gui=
+for a in "$@"; do
+    case $a in app|app-release) gui=1 ;; esac
+done
+if [ -n "$gui" ]; then
+    rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    run_args+=(-v "$rt:$rt" -e "XDG_RUNTIME_DIR=$rt")
+    [ -n "${WAYLAND_DISPLAY-}" ] && run_args+=(-e WAYLAND_DISPLAY)
+    if [ -n "${DISPLAY-}" ]; then
+        run_args+=(-e DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix:ro)
+        if [ -n "${XAUTHORITY-}" ] && [ -f "$XAUTHORITY" ]; then
+            run_args+=(-v "$XAUTHORITY:/tmp/.Xauthority:ro" -e XAUTHORITY=/tmp/.Xauthority)
+        fi
+    fi
+    [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] && run_args+=(-e DBUS_SESSION_BUS_ADDRESS)
+    [ -e /dev/dri ] && run_args+=(--device /dev/dri)
+    run_args+=(-e XDG_DATA_HOME=/src/build/app-home/data \
+               -e XDG_CONFIG_HOME=/src/build/app-home/config \
+               -e XDG_CACHE_HOME=/src/build/app-home/cache)
 fi
 
 tty_flags=()
@@ -163,6 +206,7 @@ fi
 exec $engine run --rm --init "${tty_flags[@]}" \
     "${user_args[@]}" \
     -e HOME=/tmp \
+    -e ANOTHERIM_IN_CONTAINER=1 \
     -e CARGO_HOME=/src/build/.cargo \
     -e CCACHE_DIR=/src/build/.ccache \
     -e npm_config_cache=/src/build/.npm \

@@ -147,9 +147,21 @@ target with this checkout mounted at `/src`.
 ```sh
 git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
 cd anotherim-js
-make docker-build                            # the backend, dist/web, the web tarball, the AppImage
-docker/run.sh make test-ui check test-shell  # the tests that need no backend
+make docker-build                 # the backend, dist/web, the web tarball, the AppImage
+make test-ui check test-shell     # the tests that need no backend
 ```
+
+Every `make` target runs in the image: on the host, `make <goals>` only
+starts the container (`docker/run.sh make <goals>`, the command line's
+variables with it), in the android or windows image for those targets. The
+exceptions run on the host because they start containers themselves or use
+your ssh keys: `docker-*`, `bundle-*`, `serve-image`/`serve-up`/`serve-down`/
+`serve-install`, `docker-prep` and the submodule fetches, and `help`.
+`bundle-macos` stays on a Mac, since Xcode and codesign do not run in a
+container. `make dev`, `make serve` and `make worker-serve` are published on
+the host's loopback; `make app` opens its window on the host's display,
+keeping its data under `build/app-home`. `HOST=1` runs a target on the host
+anyway, for a machine set up to build without containers.
 
 | platform | target | output | status |
 |---|---|---|---|

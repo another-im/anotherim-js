@@ -311,7 +311,7 @@ $(PEER_BIN): peer-manifest peer/src/main.rs $(RUST_SRCS)
 ## serve: the same spike in a real Web Worker -- open the printed URL
 serve: spike
 	@echo "open http://localhost:$(PORT)/web/"
-	@$(PYTHON) -m http.server $(PORT) --bind 127.0.0.1
+	@$(PYTHON) -m http.server $(PORT) --bind $(if $(ANOTHERIM_IN_CONTAINER),0.0.0.0,127.0.0.1)
 
 $(BUILD)/spike.mjs: src/spike.c $(JS_LIBS) $(BW_SPIKE_LIBS) $(BW_HDRS) | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createSpike $(INCLUDES) \
