@@ -76,4 +76,50 @@ class PushNoticesTest {
     PushNotices.forgetAlert(k)
     PushNotices.forgetAlert(other)
   }
+
+  // -- edges -------------------------------------------------------------------
+
+  @Test fun aCountMissingZeroOrNegativeIsOne() {
+    assertEquals(1, open("jid" to "alice@example.org", "title" to "alice").count)
+    assertEquals(1, open("jid" to "alice@example.org", "count" to 0).count)
+    assertEquals(1, open("jid" to "alice@example.org", "count" to -4).count)
+    assertEquals("1 new message", open("jid" to "alice@example.org", "count" to -4).body)
+  }
+
+  @Test fun aSenderlessPushWithNoWordsSaysANewMessage() {
+    val p = open("acc" to "ann@another.im", "title" to "another.im")
+    assertEquals("New message", p.body)
+    assertEquals("", p.jid)
+    assertFalse(p.call)
+  }
+
+  @Test fun aCallKeepsItsOwnWordsWithOrWithoutACaller() {
+    assertEquals("Open another.im to answer.", open("kind" to "voip", "body" to "Open another.im to answer.").body)
+    val named = open("acc" to "a@x", "jid" to "mira@example.org", "kind" to "voip", "body" to "Incoming call", "count" to 7)
+    assertEquals("Incoming call", named.body)
+    assertTrue(named.call)
+    // Only `voip` is a call.
+    assertFalse(open("jid" to "mira@example.org", "kind" to "VOIP").call)
+  }
+
+  @Test fun theSummaryKeepsAChatInItsPlaceWithItsNewestCount() {
+    val alice = PushNotices.Pending("a@x\u001falice@example.org", "alice", 3)
+    val bob = PushNotices.Pending("a@x\u001fbob@example.org", "bob", 1)
+    val carol = PushNotices.Pending("a@x\u001fcarol@example.org", "carol", 2)
+    val s = PushNotices.summary(listOf(alice, bob, carol, alice.copy(count = 5)))!!
+    assertEquals(listOf("5 new messages from alice", "1 new message from bob", "2 new messages from carol"), s.lines)
+    assertEquals("8 new messages", s.title)
+    assertEquals("from 3 chats", s.text)
+    assertNull(PushNotices.summary(emptyList()))
+  }
+
+  @Test fun aClockThatWentBackAlertsAgain() {
+    val k = "edge@another.im\u001fclock"
+    val t0 = 5_000_000L
+    assertTrue(PushNotices.alerts(k, t0))
+    // Set back (a time sync): not inside the window as it is measured, so it rings.
+    assertTrue(PushNotices.alerts(k, t0 - 1_000))
+    assertFalse(PushNotices.alerts(k, t0))
+    PushNotices.forgetAlert(k)
+  }
 }

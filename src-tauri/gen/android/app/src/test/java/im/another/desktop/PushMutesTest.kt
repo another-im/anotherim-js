@@ -71,4 +71,31 @@ class PushMutesTest {
     assertFalse(PushMutes.silenced(rules, acc, "$acc\u001fbob@example.org", now))
     assertFalse(PushMutes.silenced(rules, acc, "lobby@rooms.example.org", now))
   }
+
+  // -- the list kept per account (save, and the decision read back from it) ----
+
+  @Test fun eachAccountsListIsKeptApartAndReplacedWhole() {
+    val ctx = FakeContext()
+    PushMutes.save(ctx, "ann@another.im", """[{"jid":"lobby@rooms.example.org","until":"never","mentions":false}]""")
+    PushMutes.save(ctx, "pavel@another.im", """[{"jid":"team@rooms.example.org","until":"never","mentions":true}]""")
+    assertEquals(Decision.DROP, PushMutes.decide(ctx, "ann@another.im", "lobby@rooms.example.org", false))
+    assertEquals(Decision.SHOW, PushMutes.decide(ctx, "pavel@another.im", "lobby@rooms.example.org", false))
+    assertEquals(Decision.SILENT, PushMutes.decide(ctx, "pavel@another.im", "team@rooms.example.org", false))
+    // A new list replaces the old one: the lobby is unmuted.
+    PushMutes.save(ctx, "ann@another.im", "[]")
+    assertEquals(Decision.SHOW, PushMutes.decide(ctx, "ann@another.im", "lobby@rooms.example.org", false))
+  }
+
+  @Test fun theListLivesApartFromThePushRegistrationAndNeedsAnAccount() {
+    val ctx = FakeContext()
+    PushMutes.save(ctx, "", """[{"jid":"lobby@rooms.example.org","until":"never","mentions":false}]""")
+    assertTrue(ctx.prefs.isEmpty())
+    PushMutes.save(ctx, "ann@another.im", "[]")
+    // Not `push`, which an unregistration clears (PushServiceImpl.onUnregistered).
+    assertEquals(setOf("push_mutes"), ctx.prefs.keys)
+  }
+
+  @Test fun anAccountWithNoListShowsEverything() {
+    assertEquals(Decision.SHOW, PushMutes.decide(FakeContext(), "ann@another.im", "lobby@rooms.example.org", false))
+  }
 }

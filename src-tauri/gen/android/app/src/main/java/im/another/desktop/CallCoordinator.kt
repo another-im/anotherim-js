@@ -98,7 +98,8 @@ class CallCoordinator(
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
     ui.hideIncoming(key)
-    if (exp.answered) ui.hideOngoing()
+    // The answered push's screen goes, another live call's stays (or comes back).
+    if (exp.answered) showOngoingOrNone()
     if (!exp.declined) ui.showMissed(exp.acc, exp.peer)
     changed()
   }
@@ -198,7 +199,8 @@ class CallCoordinator(
     exp.declined = true
     exp.answered = false
     ui.hideIncoming(key)
-    ui.hideOngoing()
+    // As a known call's decline: another live call keeps its screen.
+    showOngoingOrNone()
     changed()
   }
 

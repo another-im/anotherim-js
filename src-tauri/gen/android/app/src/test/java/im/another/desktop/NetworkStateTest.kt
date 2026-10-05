@@ -107,4 +107,59 @@ class NetworkStateTest {
     assertFalse(NetworkState.notThereYet("{\"ok\":1}"))
     assertFalse(NetworkState.notThereYet("{\"error\":\"conn set_online: -online is required\"}"))
   }
+
+  // -- edges -------------------------------------------------------------------
+
+  @Test fun theSameNetworkAnnouncedAgainIsNotANewOne() {
+    val s = up()
+    assertEquals(Say.NOTHING, s.available(wifi))
+    assertTrue(s.online)
+    // Its capabilities are kept: nothing to say when they come again unchanged.
+    assertEquals(Say.NOTHING, s.capabilities(wifi, hasInternet = true, isValidated = true))
+  }
+
+  @Test fun capabilitiesForANetworkNeverAnnouncedStillCount() {
+    val s = NetworkState()
+    assertEquals(Say.ONLINE, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertTrue(s.online)
+  }
+
+  @Test fun aSwitchToANetworkBlockedForThisAppIsOffline() {
+    val s = up(wifi)
+    // The blocked status of the new default comes before its capabilities.
+    assertEquals(Say.NOTHING, s.blocked(cell, true))
+    assertEquals(Say.OFFLINE, s.capabilities(cell, hasInternet = true, isValidated = true))
+    assertFalse(s.online)
+    assertEquals(Say.ONLINE, s.blocked(cell, false))
+  }
+
+  @Test fun losingANetworkAlreadyBlockedIsNotSaidTwice() {
+    val s = up()
+    assertEquals(Say.OFFLINE, s.blocked(wifi, true))
+    assertEquals(Say.NOTHING, s.lost(wifi))
+    // The next network starts unblocked: online.
+    assertEquals(Say.NOTHING, s.available(cell))
+    assertEquals(Say.ONLINE, s.capabilities(cell, hasInternet = true, isValidated = true))
+  }
+
+  @Test fun aSwitchToAnUnvalidatedNetworkThenItsValidationAreTwoPokes() {
+    val s = up(wifi)
+    assertEquals(Say.NOTHING, s.available(cell))
+    assertEquals(Say.CHANGED, s.capabilities(cell, hasInternet = true, isValidated = false))
+    assertEquals(Say.CHANGED, s.capabilities(cell, hasInternet = true, isValidated = true))
+    assertEquals(Say.NOTHING, s.capabilities(cell, hasInternet = true, isValidated = true))
+  }
+
+  @Test fun aBlockWhileTheCapabilitiesAreUnknownWaitsForThem() {
+    val s = NetworkState()
+    assertEquals(Say.NOTHING, s.available(wifi))
+    assertEquals(Say.NOTHING, s.blocked(wifi, false))
+    assertFalse(s.online)
+    assertEquals(Say.ONLINE, s.capabilities(wifi, hasInternet = true, isValidated = true))
+  }
+
+  @Test fun onlyAnErrorReplyCanSayTheBackendIsNotThere() {
+    assertFalse(NetworkState.notThereYet("{\"ok\":\"the app is not up\"}"))
+    assertFalse(NetworkState.notThereYet(""))
+  }
 }

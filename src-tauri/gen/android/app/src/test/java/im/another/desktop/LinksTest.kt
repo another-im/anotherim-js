@@ -33,4 +33,21 @@ class LinksTest {
     }
     assertFalse(Links.openable("https://example.com/" + "a".repeat(Links.MAX_URL)))
   }
+
+  @Test fun theEdgesOfAWebAddress() {
+    assertTrue(Links.openable("https://example.com"))
+    assertTrue(Links.openable("http://example.com?x=1"))
+    assertTrue(Links.openable("https://ann@example.com/"))
+    assertTrue(Links.openable("https://example.com:8443/x"))
+    assertTrue(Links.openable("MAILTO:ann@example.com"))
+    for (url in listOf("https://#frag", "https://?q", "https:/example.com", "https:example.com", "https://example.com/\t", "https://example.com/\u0000", "mailto:ann@example.com\u2028")) {
+      assertFalse(url, Links.openable(url))
+    }
+  }
+
+  @Test fun theLengthBoundIsInclusive() {
+    val base = "https://example.com/"
+    assertTrue(Links.openable(base + "a".repeat(Links.MAX_URL - base.length)))
+    assertFalse(Links.openable(base + "a".repeat(Links.MAX_URL - base.length + 1)))
+  }
 }

@@ -129,7 +129,11 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
       if (s.length > MAX_NAME) {
         val dot = s.lastIndexOf('.')
         val ext = if (dot > 0 && s.length - dot <= 16) s.substring(dot) else ""
-        s = s.substring(0, MAX_NAME - ext.length).trimEnd() + ext
+        // Never between the halves of a surrogate pair: an emoji cut in two
+        // made the saved file's name differ from the one reported.
+        var cut = MAX_NAME - ext.length
+        if (cut > 0 && s[cut - 1].isHighSurrogate()) cut--
+        s = s.substring(0, cut).trimEnd() + ext
       }
       return s
     }

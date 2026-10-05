@@ -775,6 +775,8 @@ class MainActivity : TauriActivity() {
         8 -> s.substring(0, 6)
         else -> return null
       }
+      // Hex digits only: toLongOrNull takes a sign too, so #-12345 was a colour.
+      if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
       val rgb = hex.toLongOrNull(16) ?: return null
       return (0xFF000000L or rgb).toInt()
     }

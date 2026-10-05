@@ -178,4 +178,56 @@ class FileHandoutTest {
     assertEquals(listOf("two.png"), File(cache, "shared").list()!!.toList())
     assertTrue(beside.exists())
   }
+
+  // -- names, the edges ---------------------------------------------------------
+
+  @Test fun anExtensionTooLongToBeOneIsCutWithTheRest() {
+    val n = FileHandout.cleanName("x".repeat(300) + "." + "e".repeat(20))
+    assertEquals(120, n.length)
+    assertEquals("x".repeat(120), n)
+  }
+
+  @Test fun aNameShortenedToEndInSpaceLosesTheSpace() {
+    val n = FileHandout.cleanName("a".repeat(115) + "     " + "b".repeat(50) + ".txt")
+    assertEquals("a".repeat(115) + ".txt", n)
+  }
+
+  @Test fun dedupeCountsOnPastTheFirstFreeNumberOnly() {
+    var asked = 0
+    val taken = setOf("a.txt", "a (1).txt")
+    assertEquals("a (2).txt", FileHandout.dedupe("a.txt") { asked++; it in taken })
+    assertEquals(3, asked)
+  }
+
+  @Test fun theCleanMimeIsLowerCaseAndKeepsStructuredSuffixes() {
+    assertEquals("application/vnd.api+json", FileHandout.cleanMime("Application/VND.API+JSON"))
+    assertEquals("image/svg+xml", FileHandout.cleanMime(" image/svg+xml ; charset=utf-8"))
+    assertEquals("application/octet-stream", FileHandout.cleanMime("text/"))
+    assertEquals("application/octet-stream", FileHandout.cleanMime("/plain"))
+    assertEquals("application/octet-stream", FileHandout.cleanMime("text/plain/x"))
+  }
+
+  @Test fun aPackageIsKnownByItsSplitAndBundleNamesToo() {
+    assertTrue(FileHandout.isPackage("game.apks", "application/zip"))
+    assertTrue(FileHandout.isPackage("game.XAPK", ""))
+    assertFalse(FileHandout.isPackage("apk.txt", "text/plain"))
+  }
+
+  /*
+   * Was a bug until 2026-10-05 (FileHandout.kt, cleanName's shortening): the cut is by UTF-16
+   * unit, so a long name of emoji or other characters outside the BMP can be
+   * cut between the two halves of a surrogate pair, leaving a lone high
+   * surrogate at the end of the stem. java.io/MediaStore encode it as "?"
+   * (or refuse it), so the file lands under a name other than the one
+   * reported. Cutting back one more unit when the last kept one is a high
+   * surrogate would fix it.
+   */
+  @Test fun shorteningNeverSplitsACharacter() {
+    for (name in listOf("a" + "\uD83D\uDE00".repeat(100), "a" + "\uD83D\uDE00".repeat(100) + ".jpg")) {
+      val n = FileHandout.cleanName(name)
+      for (i in n.indices) {
+        if (Character.isHighSurrogate(n[i])) assertTrue("lone high surrogate at $i of ${n.length}", i + 1 < n.length && Character.isLowSurrogate(n[i + 1]))
+      }
+    }
+  }
 }
