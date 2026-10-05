@@ -447,7 +447,7 @@ worker: tacky-checkout
 worker-host: tacky-checkout
 	$(WORKER_MAKE) host
 
-## test-worker: the six worker suites (spike, boot, omemo, connect, host, store), under node
+## test-worker: the seven worker suites (spike, boot, omemo, connect, host, store, page), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
 

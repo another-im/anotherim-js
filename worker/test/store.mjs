@@ -240,6 +240,61 @@ console.log('\n  the headers:');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n  missing files, and what a clean reopen keeps:');
+{
+    const EEXIST = 20;
+    M = await session();
+    store = await openStore(M, env(fake, { locks }));
+    const F = M.FS;
+    check('opening a missing file to read is ENOENT', errno(() => F.open('/store/data/nope', 'r')) === ENOENT);
+    check('so is stat, unlink and rename of one', [
+        () => F.stat('/store/data/nope'),
+        () => F.unlink('/store/data/nope'),
+        () => F.rename('/store/data/nope', '/store/data/nope2'),
+    ].every((f) => errno(f) === ENOENT));
+    check('and a file in a directory that is not there', errno(() => F.writeFile('/store/data/no-dir/f', 'x')) === ENOENT);
+    check('making a directory that exists is EEXIST', errno(() => F.mkdir('/store/data')) === EEXIST);
+    check('a failed call leaves no file behind', errno(() => F.stat('/store/data/nope2')) === ENOENT && errno(() => F.stat('/store/data/no-dir')) === ENOENT);
+
+    F.mkdir('/store/data/keep');
+    F.writeFile('/store/data/keep/renamed-from', 'moved bytes');
+    F.rename('/store/data/keep/renamed-from', '/store/data/keep/renamed-to');
+    F.writeFile('/store/data/keep/deleted', 'gone soon');
+    F.unlink('/store/data/keep/deleted');
+    F.mkdir('/store/data/emptied');
+    F.rmdir('/store/data/emptied');
+    F.writeFile('/store/data/keep/shrunk', 'a long first version of this file');
+    F.writeFile('/store/data/keep/shrunk', 'short');
+    check('rmdir takes an empty directory', errno(() => F.stat('/store/data/emptied')) === ENOENT);
+    let synced = 'pending';
+    F.syncfs(false, (err) => (synced = err));
+    await new Promise((r) => setTimeout(r, 10));
+    check('the persistence pass succeeds', synced === null, String(synced));
+    // A clean end, unlike the crashes above: the worker goes, its handles close.
+    fake.closeAll();
+    locks.release(LOCK);
+
+    M = await session();
+    store = await openStore(M, env(fake, { locks }));
+    const G = M.FS;
+    check('after a reopen a renamed file is under its new name', G.readFile('/store/data/keep/renamed-to', { encoding: 'utf8' }) === 'moved bytes');
+    check('and not under its old one', errno(() => G.stat('/store/data/keep/renamed-from')) === ENOENT);
+    check('a deleted file stays deleted', errno(() => G.stat('/store/data/keep/deleted')) === ENOENT);
+    check('a removed directory stays removed', errno(() => G.stat('/store/data/emptied')) === ENOENT);
+    check('a file rewritten shorter has only its new bytes', G.readFile('/store/data/keep/shrunk', { encoding: 'utf8' }) === 'short' && G.stat('/store/data/keep/shrunk').size === 5);
+    check('the directory lists exactly what was left in it', JSON.stringify(G.readdir('/store/data/keep').sort()) === JSON.stringify(['.', '..', 'renamed-to', 'shrunk']), G.readdir('/store/data/keep').join(' '));
+    // Every name in the tree holds one slot and every slot in use is a name
+    // in the tree: the unlink freed its slot, the rename left no second header.
+    const names = (dir) => G.readdir(dir).filter((n) => n !== '.' && n !== '..')
+        .reduce((n, e) => n + 1 + (G.isDir(G.stat(`${dir}/${e}`).mode) ? names(`${dir}/${e}`) : 0), 0);
+    const pool3 = G.lookupPath('/store').node.mount.opts.pool;
+    const live = [...pool3.slots.values()].filter((sl) => sl.kind === M.OPFSFS.KIND_FILE || sl.kind === M.OPFSFS.KIND_DIR).length;
+    check('and the slots in use are exactly the names in the tree', live === names('/store'), `${live} slots, ${names('/store')} names`);
+    fake.closeAll();
+    locks.release(LOCK);
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n  moving an IndexedDB store:');
 // The old store's files, made by the real sqlite3 package in MEMFS.
 const oldTree = {};

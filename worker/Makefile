@@ -191,7 +191,7 @@ INCLUDES := -I$(BACKEND_WASM)/include -Isrc
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
 .PHONY: help all backend spike boot host rust peer peer-manifest deps toolchain test test-spike test-boot \
-        test-omemo test-connect test-host test-store serve clean distclean fs
+        test-omemo test-connect test-host test-store test-page serve clean distclean fs
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -258,7 +258,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-spike test-boot test-omemo test-connect test-host test-store
+	+$(MAKE) test-spike test-boot test-omemo test-connect test-host test-store test-page
 
 ## test-spike: the event-loop spike
 test-spike: $(BUILD)/spike.mjs
@@ -285,6 +285,12 @@ test-store: $(BUILD)/tclboot.mjs
 test-host: $(BUILD)/tacky.mjs
 	$(NODE) $(NODE_FLAGS) test/host.mjs
 
+## test-page: the worker script (web/tacky-worker.js) as the page drives it --
+##   ready/stopped, frames and errors, non-frames, file transfers, and a
+##   reload onto its OPFS store (refused while another tab holds it)
+test-page: $(BUILD)/tacky.mjs
+	$(NODE) $(NODE_FLAGS) test/page.mjs
+
 ## peer: the fake XMPP server the connection test dials (a host binary)
 peer: $(PEER_BIN)
 
@@ -299,7 +305,7 @@ peer: $(PEER_BIN)
 # when nothing changed.
 peer-manifest:
 	@mkdir -p $(PEER_DIR)
-	@sed -e 's|path = "\.\./\.\./\.\./another-tacky/|path = "$(abspath $(TACKY))/|' \
+	@sed -e 's|path = "\.\./\.\./libtacky/|path = "$(abspath $(TACKY))/|' \
 	     -e 's|^path = "src/main.rs"|path = "$(abspath peer/src/main.rs)"|' peer/Cargo.toml > $(PEER_DIR)/Cargo.toml.tmp
 	@if cmp -s $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; then rm $(PEER_DIR)/Cargo.toml.tmp; \
 	 else mv $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; fi

@@ -25,13 +25,14 @@ publish = false
 [workspace]
 
 [dependencies]
-# The session crate lives in libtacky's workspace, beside this
-# repository in the superproject's layout, which is what this path says. A
-# clone of this repository alone has it as the nested submodule instead, so
-# the Makefile builds a copy of this manifest under build/peer with the path
-# resolved to wherever libtacky was found (`make -C worker peer`); this
-# file stays the one `cargo` in this directory reads.
-tacky-xmpp = { path = "../../../another-tacky/tacky-xmpp" }
+# The session crate lives in libtacky's workspace (native/tacky-xmpp since
+# its 2026-10-05 layout); this path names the nested submodule, ../libtacky
+# from the repository's root. The checkout beside this repository, or one
+# named by TACKY_ROOT, may be the one used instead, so the Makefile builds a
+# copy of this manifest under build/peer with the path resolved to wherever
+# libtacky was found (`make -C worker peer`); this file stays the one
+# `cargo` in this directory reads.
+tacky-xmpp = { path = "../../libtacky/native/tacky-xmpp" }
 
 [[bin]]
 name = "fakepeer"

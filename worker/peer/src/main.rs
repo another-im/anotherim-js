@@ -67,6 +67,15 @@ fn main() {
                 // The peer was told to leave a resume unanswered (LIVENESS.md
                 // §4's probe): the client's watchdog is what the test watches.
                 PeerEvent::ResumeHung => "resume-hung".to_owned(),
+                // RFC 6120 SASL, an OAuth token (only its length: it is a
+                // secret even in a test), and the SCRAM binding asked for.
+                PeerEvent::Auth { mechanism } => format!("auth mechanism={mechanism}"),
+                PeerEvent::OAuth { mechanism, token, .. } => {
+                    format!("oauth mechanism={mechanism} token={}", token.len())
+                }
+                PeerEvent::Scram { binding } => {
+                    format!("scram binding={}", binding.unwrap_or_else(|| "none".to_owned()))
+                }
             };
             println!("{line}");
             let _ = std::io::stdout().flush();

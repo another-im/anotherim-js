@@ -85,6 +85,28 @@ self.addEventListener('message', (ev) => {
  * a backup file left in the store would sit beside the very store it holds.
  */
 const XFER = '/xfer';
+
+/*
+ * A path `put` or `scratch` handed out, and nothing else: one name of the
+ * characters they keep, directly under /xfer. A prefix test let
+ * `/xfer/../store/...` through, and Emscripten resolves the `..`, so `take`
+ * would have read a store file and then unlinked it.
+ */
+function xferPath(raw) {
+    const path = String(raw ?? '');
+    const name = path.slice(XFER.length + 1);
+    if (!path.startsWith(`${XFER}/`) || !/^[A-Za-z0-9._@-]+$/.test(name) || name === '.' || name === '..')
+        throw new Error('not a transfer path');
+    return path;
+}
+
+/** An Emscripten ErrnoError has no message of its own: its code says what went wrong. */
+function errorText(err) {
+    if (err instanceof Error && err.message) return err.message;
+    if (err && typeof err === 'object' && ('code' in err || 'errno' in err)) return `file error ${err.code ?? 'errno ' + err.errno}`;
+    return String(err);
+}
+
 let fs = null;
 let fileSeq = 0;
 
@@ -106,8 +128,7 @@ function onFile(msg) {
                 // What `put` left, once the backend is done with it: a
                 // restore's copy is the whole backup, and MEMFS holds it
                 // until a reload otherwise (review 2026-09-29, M7).
-                const path = String(msg.path ?? '');
-                if (!path.startsWith(`${XFER}/`)) throw new Error('not a transfer path');
+                const path = xferPath(msg.path);
                 try {
                     fs.unlink(path);
                 } catch {
@@ -116,8 +137,7 @@ function onFile(msg) {
                 break;
             }
             case 'take': {
-                const path = String(msg.path ?? '');
-                if (!path.startsWith(`${XFER}/`)) throw new Error('not a transfer path');
+                const path = xferPath(msg.path);
                 const data = fs.readFile(path);
                 fs.unlink(path);
                 reply.data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
@@ -128,7 +148,7 @@ function onFile(msg) {
                 throw new Error(`unknown file op ${msg.op}`);
         }
     } catch (err) {
-        reply.error = err instanceof Error ? err.message : String(err);
+        reply.error = errorText(err);
     }
     postMessage(reply);
 }
