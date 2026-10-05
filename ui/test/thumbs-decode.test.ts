@@ -1,0 +1,257 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inlineThumb, thumbnail, THUMB_MAX, videoPoster, WIRE_MAX, WIRE_MAX_BYTES, wireThumbnail, wireVideoThumbnail } from '../src/protocol/thumbs.js';
+
+/*
+ * Thumbnails with a decoder (protocol/thumbs.ts). thumbs.test.ts runs where
+ * there is none; here the test plays the browser's `createImageBitmap`,
+ * `OffscreenCanvas` and `<video>`, so what is asserted is what this module
+ * decides: which size, whether the original is kept, the format and the cap
+ * on what goes on the wire, and that every decode is closed.
+ */
+
+interface Drawn {
+    width: number;
+    height: number;
+    drew: Array<[number, number]>;
+}
+
+/** A decoder for images `w`×`h`, and canvases that encode `encoded` bytes. */
+function decoder(w: number, h: number, encoded = 2048, opts: { decodeFails?: boolean; noContext?: boolean; encodeFails?: boolean } = {}) {
+    const bitmaps: Array<{ closed: boolean }> = [];
+    const canvases: Drawn[] = [];
+    vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => {
+            if (opts.decodeFails) throw new DOMException('not an image', 'InvalidStateError');
+            const b = { width: w, height: h, closed: false, close: () => (b.closed = true) };
+            bitmaps.push(b);
+            return b;
+        }),
+    );
+    class FakeOffscreenCanvas {
+        drawn: Drawn;
+        constructor(width: number, height: number) {
+            this.drawn = { width, height, drew: [] };
+            canvases.push(this.drawn);
+        }
+        getContext() {
+            if (opts.noContext) return null;
+            return { drawImage: (_b: unknown, _x: number, _y: number, dw: number, dh: number) => void this.drawn.drew.push([dw, dh]) };
+        }
+        async convertToBlob(o: { type: string; quality: number }) {
+            if (opts.encodeFails) throw new Error('encoder busy');
+            expect(o).toEqual({ type: 'image/webp', quality: 0.82 });
+            return new Blob([new Uint8Array(encoded)], { type: 'image/webp' });
+        }
+    }
+    vi.stubGlobal('OffscreenCanvas', FakeOffscreenCanvas);
+    return { bitmaps, canvases };
+}
+
+const png = () => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' });
+
+/** A WebP whose chunk list carries ANIM: an animated one. */
+const animatedWebp = () => new Blob(['RIFF\u0000\u0000\u0000\u0000WEBPVP8X\u0000\u0000\u0000\u0000ANIM'], { type: 'image/webp' });
+
+let urls = 0;
+beforeEach(() => {
+    urls = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:thumb-${++urls}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+});
+
+describe('thumbnail (what a row draws)', () => {
+    it("scales a large picture to fit 320px, as WebP, keeping the original's size for the box", async () => {
+        const { bitmaps, canvases } = decoder(4000, 3000);
+        const t = await thumbnail(png());
+        expect(t).toMatchObject({ src: 'blob:thumb-1', width: 4000, height: 3000, original: false });
+        expect(t!.blob.type).toBe('image/webp');
+        expect(canvases).toEqual([{ width: THUMB_MAX, height: 240, drew: [[THUMB_MAX, 240]] }]);
+        // The full decode is gone once the small one exists.
+        expect(bitmaps.every((b) => b.closed)).toBe(true);
+    });
+
+    it('keeps a picture already small enough as it is, drawing no canvas', async () => {
+        const { canvases, bitmaps } = decoder(200, 120);
+        const blob = png();
+        const t = await thumbnail(blob);
+        expect(t).toMatchObject({ width: 200, height: 120, original: true });
+        expect(t!.blob).toBe(blob);
+        expect(canvases).toHaveLength(0);
+        expect(bitmaps[0]!.closed).toBe(true);
+    });
+
+    it('keeps an animation as it is, however large, so it still moves', async () => {
+        const { canvases } = decoder(1200, 800);
+        const gif = new Blob(['GIF89a'], { type: 'image/gif' });
+        expect(await thumbnail(gif)).toMatchObject({ blob: gif, original: true, width: 1200 });
+        expect(await thumbnail(animatedWebp())).toMatchObject({ original: true });
+        expect(canvases).toHaveLength(0);
+    });
+
+    it('is null for bytes the decoder will not read', async () => {
+        decoder(10, 10, 10, { decodeFails: true });
+        await expect(thumbnail(png())).resolves.toBeNull();
+    });
+
+    it('falls back to the original when there is no 2D context or the encoder fails, and still closes the decode', async () => {
+        const a = decoder(2000, 1000, 10, { noContext: true });
+        expect(await thumbnail(png())).toMatchObject({ original: true, width: 2000 });
+        expect(a.bitmaps[0]!.closed).toBe(true);
+        vi.unstubAllGlobals();
+        const b = decoder(2000, 1000, 10, { encodeFails: true });
+        expect(await thumbnail(png())).toMatchObject({ original: true, width: 2000 });
+        expect(b.bitmaps[0]!.closed).toBe(true);
+    });
+
+    it('honours a box other than the default', async () => {
+        const { canvases } = decoder(1000, 2000);
+        await thumbnail(png(), 100);
+        expect(canvases[0]).toMatchObject({ width: 50, height: 100 });
+    });
+});
+
+describe('wireThumbnail (what goes in the stanza)', () => {
+    it('is always re-encoded, a small picture too, at its own size, as a data: URI', async () => {
+        const { canvases } = decoder(100, 50, 3);
+        const w = await wireThumbnail(png());
+        expect(canvases).toHaveLength(1);
+        expect(w).toEqual({ dataUrl: 'data:image/webp;base64,AAAA', width: 100, height: 50 });
+    });
+
+    it('scales to 160px, and is a still even of an animation', async () => {
+        const { canvases } = decoder(640, 480);
+        const w = await wireThumbnail(animatedWebp());
+        expect(canvases[0]).toMatchObject({ width: WIRE_MAX, height: 120 });
+        expect(w).toMatchObject({ width: WIRE_MAX, height: 120 });
+        expect(w!.dataUrl.startsWith('data:image/webp;base64,')).toBe(true);
+    });
+
+    it('is refused past the 64 KiB the backend accepts, and taken right at it', async () => {
+        decoder(640, 480, WIRE_MAX_BYTES + 1);
+        await expect(wireThumbnail(png())).resolves.toBeNull();
+        vi.unstubAllGlobals();
+        decoder(640, 480, WIRE_MAX_BYTES);
+        await expect(wireThumbnail(png())).resolves.not.toBeNull();
+    });
+});
+
+describe('inlineThumb', () => {
+    it('lets only a data:image URI through to an <img>', () => {
+        expect(inlineThumb('data:image/webp;base64,AAAA')).toBe('data:image/webp;base64,AAAA');
+        expect(inlineThumb('DATA:IMAGE/PNG;base64,AAAA')).toBe('DATA:IMAGE/PNG;base64,AAAA');
+        for (const bad of ['https://example.net/t.png', 'javascript:alert(1)', 'data:text/html,<b>', '', undefined]) {
+            expect(inlineThumb(bad)).toBe('');
+        }
+    });
+});
+
+/*
+ * The video frame: the test is the browser, firing `loadeddata` and
+ * `seeked` on the <video> the module made and drawing through a canvas
+ * whose `toBlob` it answers (video-poster.test.ts has the clock's side).
+ */
+describe('a video poster from a decoded frame', () => {
+    let videos: HTMLVideoElement[] = [];
+    let drawn: Array<[number, number]> = [];
+    let encodedBytes = 1500;
+
+    beforeEach(() => {
+        videos = [];
+        drawn = [];
+        encodedBytes = 1500;
+        const create = document.createElement.bind(document);
+        vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
+            const el = create(tag, options);
+            if (tag === 'video') videos.push(el as HTMLVideoElement);
+            if (tag === 'canvas') {
+                const c = el as HTMLCanvasElement;
+                vi.spyOn(c, 'getContext').mockReturnValue({
+                    drawImage: (_v: unknown, _x: number, _y: number, w: number, h: number) => void drawn.push([w, h]),
+                } as unknown as CanvasRenderingContext2D);
+                vi.spyOn(c, 'toBlob').mockImplementation((cb: BlobCallback, type?: string) => {
+                    cb(new Blob([new Uint8Array(encodedBytes)], { type: type ?? 'image/png' }));
+                });
+            }
+            return el;
+        });
+    });
+
+    /** Play the browser: the clip `w`×`h` and `seconds` long loads, and seeks if asked. */
+    async function play(w: number, h: number, seconds: number) {
+        await new Promise((r) => setTimeout(r, 0));
+        const video = videos.at(-1)!;
+        Object.defineProperty(video, 'videoWidth', { value: w });
+        Object.defineProperty(video, 'videoHeight', { value: h });
+        Object.defineProperty(video, 'duration', { value: seconds });
+        let seekedTo: number | null = null;
+        Object.defineProperty(video, 'currentTime', {
+            configurable: true,
+            get: () => seekedTo ?? 0,
+            set: (t: number) => {
+                seekedTo = t;
+                queueMicrotask(() => video.onseeked?.call(video, new Event('seeked')));
+            },
+        });
+        video.onloadeddata!.call(video, new Event('loadeddata'));
+        await new Promise((r) => setTimeout(r, 0));
+        return { video, seekedTo: () => seekedTo };
+    }
+
+    const clip = () => new Blob(['a clip'], { type: 'video/mp4' });
+
+    it("draws a frame half a second in, scaled to 320px, with the video's own size for the box", async () => {
+        const poster = videoPoster(clip());
+        const { video, seekedTo } = await play(1920, 1080, 12);
+        const t = await poster;
+        expect(seekedTo()).toBe(0.5);
+        expect(drawn).toEqual([[THUMB_MAX, 180]]);
+        expect(t).toMatchObject({ width: 1920, height: 1080, original: false });
+        expect(t!.blob.type).toBe('image/webp');
+        // The element is emptied and its handlers gone.
+        expect(video.getAttribute('src')).toBeNull();
+        expect(video.onloadeddata).toBeNull();
+        expect(video.onseeked).toBeNull();
+        expect(URL.revokeObjectURL).toHaveBeenCalled();
+    });
+
+    it('takes the first frame of a clip too short to seek in, a third of the way at most', async () => {
+        const poster = videoPoster(clip());
+        const { seekedTo } = await play(640, 480, 0.5);
+        expect(await poster).not.toBeNull();
+        expect(seekedTo()).toBeNull();
+        const short = videoPoster(clip());
+        const second = await play(640, 480, 0.9);
+        await short;
+        expect(second.seekedTo()).toBeCloseTo(0.3);
+    });
+
+    it('is null for a clip with no picture (audio only)', async () => {
+        const poster = videoPoster(clip());
+        await play(0, 0, 3);
+        await expect(poster).resolves.toBeNull();
+        expect(drawn).toHaveLength(0);
+    });
+
+    it("sends a 160px frame with the clip's length in milliseconds", async () => {
+        const thumb = wireVideoThumbnail(clip());
+        await play(1280, 720, 7.25);
+        const w = await thumb;
+        expect(w).toMatchObject({ width: WIRE_MAX, height: 90, durationMs: 7250 });
+        expect(w!.dataUrl.startsWith('data:image/webp;base64,')).toBe(true);
+    });
+
+    it('sends no frame past the 64 KiB cap', async () => {
+        encodedBytes = WIRE_MAX_BYTES + 1;
+        const thumb = wireVideoThumbnail(clip());
+        await play(1280, 720, 3);
+        await expect(thumb).resolves.toBeNull();
+    });
+});

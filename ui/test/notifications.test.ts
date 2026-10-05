@@ -1,0 +1,366 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * The desktop shell's activation event, as the notifier hears it. Its two
+ * commands are not mocked by module: @tauri-apps/api/core's own `invoke`
+ * runs and reaches the shell through `window.__TAURI_INTERNALS__`, which the
+ * Tauri tests below put in place (a module mock of core, imported again by
+ * every command, gave the real module to all but the first).
+ */
+const shell = vi.hoisted(() => ({
+    activated: null as ((e: { payload: { key: string } }) => void) | null,
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+    listen: async (_name: string, fn: (e: { payload: { key: string } }) => void) => {
+        shell.activated = fn;
+        return () => undefined;
+    },
+}));
+const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
+
+import { Notifications, TauriNotifier, WebNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { chatRow, seededStore } from './seeded-store.js';
+import { flush } from './fake-transport.js';
+
+/*
+ * Notices from the live session (state/notifications.ts): which `<Notify>`
+ * becomes a notice and for which account, which `<OwnRead>` withdraws one,
+ * where a click goes, and the browser's and the desktop shell's notifiers.
+ */
+
+const ANN = 'ann@another.im';
+const WORK = 'ann@work.example';
+const MIRA = 'mira@example.net';
+const ROOM = 'lobby@rooms.example.net';
+
+class Recorder implements Notifier {
+    shown: Array<[string, Alert]> = [];
+    withdrawn: string[] = [];
+    allowed = true;
+    ready() {
+        return this.allowed;
+    }
+    show(key: string, a: Alert) {
+        this.shown.push([key, a]);
+    }
+    withdraw(key: string) {
+        this.withdrawn.push(key);
+    }
+    withdrawAll() {
+        this.withdrawn.push('*');
+    }
+}
+
+async function wired(lists: Record<string, ReturnType<typeof chatRow>[]> = { [ANN]: [], [WORK]: [] }) {
+    const seeded = await seededStore(lists);
+    const n = new Recorder();
+    const notifications = new Notifications(seeded.store, n);
+    return { ...seeded, n, notifications };
+}
+
+describe('Notifications: which notice, for which account', () => {
+    it("routes each account's notice under its own key, the account not in front included", async () => {
+        const { transport, store, n } = await wired();
+        expect(store.state.activeAccount).toBe(ANN);
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        transport.event('notify', 'Notify', { acc: WORK, jid: MIRA, nick: 'Mira', body: 'standup?', unread: 1 });
+        expect(n.shown.map(([k, a]) => [k, a.acc, a.body])).toEqual([
+            [keyFor(ANN, MIRA), ANN, 'hi'],
+            [keyFor(WORK, MIRA), WORK, 'standup?'],
+        ]);
+        // The same JID on two accounts is two notices, never one replacing the other.
+        expect(keyFor(ANN, MIRA)).not.toBe(keyFor(WORK, MIRA));
+    });
+
+    it('withdraws only the notice of the account whose watermark moved', async () => {
+        const { transport, n } = await wired();
+        transport.event('message', '<OwnRead>', { acc: WORK, jid: MIRA });
+        expect(n.withdrawn).toEqual([keyFor(WORK, MIRA)]);
+    });
+
+    it('ignores a notify or a read that names no account or no chat', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Notify', { jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ANN, nick: 'Mira', body: 'hi', unread: 1 });
+        transport.event('message', 'OwnRead', { acc: ANN });
+        transport.event('message', 'OwnRead', { jid: MIRA });
+        expect(n.shown).toHaveLength(0);
+        expect(n.withdrawn).toHaveLength(0);
+    });
+
+    it('shows nothing while the notifier is not ready (no permission)', async () => {
+        const { transport, n } = await wired();
+        n.allowed = false;
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        expect(n.shown).toHaveLength(0);
+        n.allowed = true;
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        expect(n.shown).toHaveLength(1);
+    });
+
+    it('reads a mention however the wire spells it, and a missing count as none', async () => {
+        const { transport, n } = await wired();
+        for (const mention of [true, 1, '1', 0, false, 'yes'] as const) {
+            transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: String(mention), mention });
+        }
+        expect(n.shown.map(([, a]) => a.mention)).toEqual([true, true, true, false, false, false]);
+        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === 'Mira')).toBe(true);
+    });
+
+    it("keeps a muted chat quiet on the account not in front, and lets the other account's same chat through", async () => {
+        const { transport, n } = await wired({
+            [ANN]: [chatRow({ jid: MIRA })],
+            [WORK]: [chatRow({ jid: MIRA, muted: 1, muted_until: 'never' })],
+        });
+        transport.event('notify', 'Notify', { acc: WORK, jid: MIRA, nick: 'Mira', body: 'muted here', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'not here', unread: 1 });
+        expect(n.shown.map(([k, a]) => [k, a.body])).toEqual([[keyFor(ANN, MIRA), 'not here']]);
+    });
+
+    it('lets a mention through a room muted for mentions only on another account', async () => {
+        const { transport, n } = await wired({
+            [ANN]: [],
+            [WORK]: [chatRow({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' })],
+        });
+        transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'all hands', unread: 1, mention: 0 });
+        transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'ann: you too', unread: 2, mention: 1 });
+        expect(n.shown.map(([, a]) => [a.title, a.body, a.mention])).toEqual([['boss (2)', 'ann: you too', true]]);
+    });
+
+    it('passes withdrawAll on to the notifier', async () => {
+        const { n, notifications } = await wired();
+        notifications.withdrawAll();
+        expect(n.withdrawn).toEqual(['*']);
+    });
+});
+
+describe('Notifications.activate: a notice clicked', () => {
+    it('opens the chat on the account the notice was for', async () => {
+        const { store, notifications } = await wired();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, MIRA);
+        expect(open).toHaveBeenCalledWith(MIRA, WORK);
+    });
+
+    it('opens the chat without an account when the notice names one no longer here', async () => {
+        const { store, notifications } = await wired();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate('gone@example.org', MIRA);
+        notifications.activate('', MIRA);
+        expect(open.mock.calls).toEqual([
+            [MIRA, undefined],
+            [MIRA, undefined],
+        ]);
+    });
+
+    it('brings an account forward alone for a notice with no chat, and does nothing for the one in front', async () => {
+        const { store, notifications } = await wired();
+        const select = vi.spyOn(store, 'selectAccount').mockImplementation(() => undefined);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(ANN, '');
+        notifications.activate('gone@example.org', '');
+        expect(select).not.toHaveBeenCalled();
+        notifications.activate(WORK, '');
+        expect(select).toHaveBeenCalledWith(WORK);
+        expect(open).not.toHaveBeenCalled();
+    });
+});
+
+/** A `Notification` the test can count and click. */
+class FakeNotification {
+    static permission: NotificationPermission = 'granted';
+    static made: FakeNotification[] = [];
+    closed = false;
+    onclick: (() => void) | null = null;
+    constructor(
+        public title: string,
+        public options: NotificationOptions & { renotify?: boolean },
+    ) {
+        FakeNotification.made.push(this);
+    }
+    close() {
+        this.closed = true;
+    }
+}
+
+/** A service worker registration whose notices are kept by tag. */
+function fakeRegistration() {
+    const shown: Array<{ title: string; options: NotificationOptions; close: () => void; closed: boolean }> = [];
+    return {
+        shown,
+        reg: {
+            showNotification: vi.fn(async (title: string, options: NotificationOptions) => {
+                const n = { title, options, closed: false, close: () => (n.closed = true) };
+                shown.push(n);
+            }),
+            getNotifications: vi.fn(async (filter?: { tag?: string }) =>
+                shown.filter((n) => !n.closed && (!filter?.tag || n.options.tag === filter.tag)),
+            ),
+        },
+    };
+}
+
+function withWorker(getRegistration: () => Promise<unknown>) {
+    Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration }, configurable: true });
+}
+
+const alert = (over: Partial<Alert> = {}): Alert => ({ acc: ANN, jid: MIRA, title: 'Mira', body: 'hi', unread: 1, mention: false, ...over });
+
+describe('WebNotifier', () => {
+    beforeEach(() => {
+        FakeNotification.permission = 'granted';
+        FakeNotification.made = [];
+        vi.stubGlobal('Notification', FakeNotification);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+    });
+
+    it('is ready only once the browser granted notifications', () => {
+        const web = new WebNotifier(() => undefined);
+        expect(web.ready()).toBe(true);
+        FakeNotification.permission = 'default';
+        expect(web.ready()).toBe(false);
+        FakeNotification.permission = 'denied';
+        expect(web.ready()).toBe(false);
+        vi.stubGlobal('Notification', undefined);
+        expect(web.ready()).toBe(false);
+    });
+
+    it('without a worker, shows one notice per chat, replacing the last, and a click opens that chat', async () => {
+        const opened: Array<[string, string]> = [];
+        const focus = vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+        const web = new WebNotifier((acc, jid) => void opened.push([acc, jid]));
+        const key = keyFor(ANN, MIRA);
+        web.show(key, alert());
+        await flush();
+        web.show(key, alert({ title: 'Mira (2)', body: 'again' }));
+        await flush();
+        const [first, second] = FakeNotification.made;
+        expect(first!.closed).toBe(true);
+        expect(second!.title).toBe('Mira (2)');
+        expect(second!.options).toMatchObject({ body: 'again', tag: key, renotify: true, data: { acc: ANN, jid: MIRA } });
+        second!.onclick!();
+        expect(focus).toHaveBeenCalled();
+        expect(second!.closed).toBe(true);
+        expect(opened).toEqual([[ANN, MIRA]]);
+    });
+
+    it("with a worker, shows through the registration, whose click the worker handles", async () => {
+        const { reg, shown } = fakeRegistration();
+        withWorker(async () => reg);
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        expect(FakeNotification.made).toHaveLength(0);
+        expect(shown.map((n) => [n.title, n.options.tag, n.options.data])).toEqual([['Mira', keyFor(WORK, MIRA), { acc: WORK, jid: MIRA }]]);
+    });
+
+    it('falls back to the constructor when the worker cannot be asked', async () => {
+        withWorker(async () => {
+            throw new Error('insecure');
+        });
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert());
+        await flush();
+        expect(FakeNotification.made).toHaveLength(1);
+    });
+
+    it("withdraws a chat's notice wherever it was shown: its own and the worker's by tag", async () => {
+        const { reg, shown } = fakeRegistration();
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert());
+        await flush();
+        withWorker(async () => reg);
+        web.show(keyFor(ANN, ROOM), alert({ jid: ROOM }));
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        web.withdraw(keyFor(ANN, MIRA));
+        web.withdraw(keyFor(ANN, ROOM));
+        await flush();
+        expect(FakeNotification.made[0]!.closed).toBe(true);
+        expect(shown.map((n) => [n.options.tag, n.closed])).toEqual([
+            [keyFor(ANN, ROOM), true],
+            [keyFor(WORK, MIRA), false],
+        ]);
+        web.withdrawAll();
+        await flush();
+        expect(shown.every((n) => n.closed)).toBe(true);
+    });
+
+    it('withdraws every notice it opened itself when there is no worker', async () => {
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert());
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        web.withdrawAll();
+        await flush();
+        expect(FakeNotification.made.map((n) => n.closed)).toEqual([true, true]);
+    });
+});
+
+describe('TauriNotifier', () => {
+    const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+    /** What the shell was asked, as [command, args]. */
+    const asked = (cmd?: string) => invoke.mock.calls.filter(([c]) => !cmd || c === cmd).map(([c, a]) => [c, a]);
+
+    beforeEach(() => {
+        invoke.mockReset();
+        invoke.mockImplementation(async () => undefined);
+        g.__TAURI_INTERNALS__ = { invoke };
+        shell.activated = null;
+    });
+
+    afterEach(() => {
+        delete g.__TAURI_INTERNALS__;
+    });
+
+    it("shows and withdraws through the shell's commands, and is always ready", async () => {
+        const tauri = new TauriNotifier(() => undefined);
+        expect(tauri.ready()).toBe(true);
+        tauri.show(keyFor(ANN, MIRA), alert());
+        tauri.withdraw(keyFor(ANN, MIRA));
+        for (let i = 0; i < 5; i++) await flush();
+        expect(asked()).toEqual([
+            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi' }],
+            ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+        ]);
+    });
+
+    it('opens the chat whose notice the shell says was activated, and nothing for one withdrawn', async () => {
+        const opened: Array<[string, string]> = [];
+        const tauri = new TauriNotifier((acc, jid) => void opened.push([acc, jid]));
+        await flush();
+        tauri.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM }));
+        shell.activated!({ payload: { key: keyFor(WORK, MIRA) } });
+        tauri.withdraw(keyFor(ANN, ROOM));
+        shell.activated!({ payload: { key: keyFor(ANN, ROOM) } });
+        shell.activated!({ payload: { key: 'never shown' } });
+        expect(opened).toEqual([[WORK, MIRA]]);
+        for (let i = 0; i < 5; i++) await flush();
+    });
+
+    it('withdraws every notice it showed, and a failing command is only a warning', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const tauri = new TauriNotifier(() => undefined);
+        invoke.mockRejectedValueOnce(new Error('no bus'));
+        tauri.show(keyFor(ANN, MIRA), alert());
+        tauri.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        tauri.withdrawAll();
+        for (let i = 0; i < 5; i++) await flush();
+        expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error));
+        expect(asked('notify_withdraw')).toEqual([
+            ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+            ['notify_withdraw', { key: keyFor(WORK, MIRA) }],
+        ]);
+        // Nothing is left to withdraw a second time.
+        tauri.withdrawAll();
+        for (let i = 0; i < 5; i++) await flush();
+        expect(asked('notify_withdraw')).toHaveLength(2);
+        warn.mockRestore();
+    });
+});
