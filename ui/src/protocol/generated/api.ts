@@ -261,6 +261,16 @@ export type CapsSoftwareVersionReply = {
     version: string;
 };
 
+/** An entity's XEP-0202 time, and how far its clock is from ours. Other fields may arrive, as strings. */
+export type CapsTimeReply = {
+    /** The entity's clock less ours, in milliseconds, ours read at the round trip's midpoint: positive when the entity is ahead. */
+    offset_ms: number;
+    /** The entity's offset from UTC as it said it (XEP-0082's TZD: Z or ±hh:mm). */
+    tzo: string;
+    /** The entity's time in UTC as it said it (XEP-0082 DateTime). */
+    utc: string;
+};
+
 /** What `account trust_certificate` and `setting trust_certificate` answer: the host and the fingerprint as stored. */
 export type CertificatePin = {
     host: string;
@@ -752,6 +762,10 @@ export type Message = {
     /** Reserved (XEP-0511 link metadata): previews of the links in the body, as the sender attached them, shown or not by the setting `link_previews`; unset today. Not to be confused with `links`. */
     link_metadata?: LinkMetadata[];
     links?: string[];
+    /** Since 1.0.0-beta2. XEP-0245: true when the shown text (a text row's body, a media row's caption) begins with `/me ` -- the space included, so `/me` alone or `/me` and a newline is plain text -- in a 1:1 chat, a room PM or a groupchat; a correction is judged by its new body. The row is a third-person action: the host draws the sender's name (the nick in a room) in the place of `/me`, then the text after `/me `, which is what `styled` is parsed from on such a row; the body keeps the command as sent. Absent otherwise. `message send` sends a body beginning `/me ` as it is. */
+    me?: boolean;
+    /** Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads). */
+    me_text?: string;
     media?: string;
     /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. XEP-0513 explicit mentions will be listed here as well, with the reserved Mention fields set. */
     mentions?: Mention[];
@@ -1124,6 +1138,30 @@ export type OtrStateReply = {
 /** The trust of a secret chat's peer fingerprint, kept per fingerprint, the lock's three states: `untrusted` (unverified: a new fingerprint, or `otr verify -value 0`), `smp` (an SMP run succeeded: both knew the secret) or `manual` (the user compared the fingerprint, `otr verify -value 1`), so SMP and manual verification stay distinct. SMP is the stronger: an SMP success writes smp, also over manual; a manual verification writes manual only over untrusted and leaves smp as it is. Reserved at 0.9.9-alpha6; nothing returns it yet. */
 export type OtrTrust = 'untrusted' | 'smp' | 'manual';
 export const OtrTrustValues = ['untrusted', 'smp', 'manual'] as const;
+
+/** What `account outage_status` answers (XEP-0455). */
+export type OutageStatus = {
+    /** The last status describes an outage. */
+    active: boolean;
+    /** The status addresses the server listed, in its order; empty when it lists none. */
+    addresses: string[];
+    /** When it began or begins, 0 when unknown. */
+    beginning: TimestampS;
+    /** Why the last fetch of this session read nothing (refused, not https, an HTTP status, not a JSON object); empty when it succeeded or none was made. */
+    error: string;
+    /** When it is expected to end, 0 when unknown. */
+    expected_end: TimestampS;
+    /** When it was read, 0 before any. */
+    fetched_at: TimestampS;
+    /** The text in the user's language, chosen as `<ServiceOutage>` chooses it. */
+    message: string;
+    /** Every text of the document by its key (`default` or a BCP 47 tag). */
+    messages: Record<string, string>;
+    /** It was planned. */
+    planned: boolean;
+    /** Where the last status was read from, empty before any. */
+    url: string;
+};
 
 /** The XEP-0115 entity capabilities this client advertises in its presence. */
 export type OwnCaps = {
@@ -1638,6 +1676,24 @@ export type XmlConsoleState = {
     enabled: boolean;
 };
 
+/** What `account parse_uri` answers: what an xmpp: link does, so the host knows which flow to start (since 1.0.0-beta2). */
+export type XmppLink = {
+    /** `login`: a device sign-in link, for `account add_from_uri`; `register`: an in-band registration link (XEP-0445 when `preauth` is set, an invitation that opens a closed registration), for `register connect` at `domain` (or `account add_from_uri`, which holds the token for it); `roster`: a XEP-0379 contact invitation, for `roster accept_invite`. */
+    action: string;
+    /** The server the link is about: the account's, the one to register at, the inviter's. */
+    domain: string;
+    /** A `roster` invitation whose token also registers an account at the inviter's server (XEP-0445 3.2, `ibr=y`): someone without an account registers there with it first. */
+    ibr: boolean;
+    /** The account the link names (bare); "" for a registration link that names only its server. */
+    jid: string;
+    /** A `roster` invitation's display name for the inviter; "" otherwise. */
+    name: string;
+    /** The invitation token (XEP-0379, XEP-0445); "" when the link carries none. A login link's token is not repeated here. */
+    preauth: string;
+    /** The local part of `jid`: for a registration link, the account the invitation is for, filled into the form's username. */
+    username: string;
+};
+
 // -- arguments ------------------------------------------------------------
 
 export type AccountAddArgs = {
@@ -1680,7 +1736,7 @@ export type AccountAddArgs = {
 };
 
 export type AccountAddFromUriArgs = {
-    /** The xmpp:...?login URI the other device showed. */
+    /** The xmpp:...?login URI the other device showed, or an xmpp:...?register;preauth=... invitation. */
     uri: string;
 };
 
@@ -1766,6 +1822,16 @@ export type AccountOauthFinishArgs = {
     code: string;
     /** The state the redirect carried; must be the one oauth_begin answered. */
     state: string;
+};
+
+export type AccountOutageStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type AccountParseUriArgs = {
+    /** An xmpp: URI. */
+    uri: string;
 };
 
 export type AccountRemoveArgs = {
@@ -2140,6 +2206,11 @@ export type BookmarksSetNickAllArgs = {
     nick: string;
 };
 
+export type BookmarksStorageArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type CallsAcceptArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2330,6 +2401,13 @@ export type CapsSoftwareVersionArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The JID the call is addressed to. */
+    to?: Jid;
+};
+
+export type CapsTimeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is addressed to; our server when left out. */
     to?: Jid;
 };
 
@@ -4423,6 +4501,8 @@ export type RegisterConnectArgs = {
     host: string;
     /** The port to dial. */
     port?: number;
+    /** An XEP-0445 invitation token (since 1.0.0-beta2): presented as <preauth xmlns='urn:xmpp:pars:0'/> before the form is asked for, when the server advertises the urn:xmpp:ibr-token:0 stream feature (a refused token is the <Error>, in the server's words); a server without it is asked without the token. Left out, the one `account add_from_uri` holds for the domain, if any. */
+    preauth?: string;
     /** The session's token; the only session when left out. */
     token?: string;
     /** A WebSocket endpoint to dial instead. */
@@ -5022,6 +5102,24 @@ export type AccountEnabledEvent = {
 /** An account was removed. */
 export type AccountRemovedEvent = {
     acc?: Jid;
+};
+
+/** XEP-0455: a status document was read from one of the server's status addresses after a connect failed with a transport error (`account outage_status` says when). Emitted on every fetch that read a document, an outage that is over (`active` false: the document is an empty object) included; a fetch that read nothing emits nothing and leaves its reason in `outage_status`'s `error`. */
+export type AccountServiceOutageEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The document describes an outage; false when it says the outage is over. An outage whose `beginning` is still ahead is a planned one that has not started. */
+    active: boolean;
+    /** When the outage began or will begin, 0 when the document does not say or the stamp does not parse. */
+    beginning: TimestampS;
+    /** When it is expected to end, 0 when unknown. */
+    expected_end: TimestampS;
+    /** The operator's text in the user's language (the `language` setting, a BCP 47 tag, else the environment's locale), else its primary language, else the document's `default`, else `en`, else any; empty when there is none. */
+    message: string;
+    /** The operator planned it (maintenance); false when the document does not say. */
+    planned: boolean;
+    /** The address the document was read from. */
+    url: string;
 };
 
 /** One element of the account's stream, while `xml_console` has the console on: SASL, SASL2 and FAST payloads, the XEP-0198 resume id, passwords (XEP-0077, a room's), private data-form fields and an upload slot's Authorization header are `[redacted]`; an element over 64 KiB is cut there with a `[truncated: N of M bytes shown]` marker. Nothing is emitted while the console is off. */
@@ -6031,6 +6129,7 @@ export type NickChangedEvent = {
 export type NotifyNotifyEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. */
     body?: string;
     jid?: Jid;
     mention?: boolean;
@@ -6435,6 +6534,7 @@ export interface TackyEvents {
     'account.Disabled': AccountDisabledEvent;
     'account.Enabled': AccountEnabledEvent;
     'account.Removed': AccountRemovedEvent;
+    'account.ServiceOutage': AccountServiceOutageEvent;
     'account.XmlConsole': AccountXmlConsoleEvent;
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
@@ -6596,7 +6696,7 @@ export class AccountWire {
         this.#backend.notify('account', 'add', args);
     }
 
-    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. */
+    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. */
     add_from_uri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
         return this.#backend.request<T>('account', 'add_from_uri', args);
     }
@@ -6659,6 +6759,16 @@ export class AccountWire {
     /** Finish the OAuth sign-in oauth_begin started: check the state, exchange the code (with the PKCE verifier) for the account's tokens, store them (creating the account, with no password, when there is none) and sign in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the token endpoint refused the code. */
     oauth_finish<T = string>(args: AccountOauthFinishArgs): Promise<T> {
         return this.#backend.request<T>('account', 'oauth_finish', args);
+    }
+
+    /** XEP-0455 Service Outage Status: the status addresses the account's server lists in its disco#info (a urn:xmpp:sos:0 form's external-status-addresses, recorded on every fresh session, replaced when they change and dropped when the form goes) and the last status fetched from one of them. A fetch is made when a connect fails with a transport error (never an auth refusal) and addresses are known: once per failure burst and at most once every 5 minutes, over the library's HTTPS as the account, https addresses only, each in turn until one answers. Before any fetch the status fields are false, 0 or empty. */
+    outage_status<T = OutageStatus>(args: AccountOutageStatusArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'outage_status', args);
+    }
+
+    /** What an xmpp: link does, read without acting on it: a device sign-in link (`?login`), a registration link (`?register`, an XEP-0445 invitation when it carries `preauth`) or a XEP-0379 contact invitation (`?roster`, with `ibr=y` when its token also registers an account). Fails on another query type, a link naming no server or account, percent-encoding that does not decode, or a token that is empty, longer than 1024 characters or holds a space or control character. */
+    parse_uri<T = XmppLink>(args: AccountParseUriArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'parse_uri', args);
     }
 
     /** Remove the account and its local data. */
@@ -6886,7 +6996,7 @@ export class BlockingWire {
     }
 }
 
-/** XEP-0402 bookmarks: the rooms we keep, autojoin, nicknames and notification settings. */
+/** XEP-0402 bookmarks (XEP-0048 in private XML storage where the server has no PEP bookmarks): the rooms we keep, autojoin, nicknames and notification settings. */
 export class BookmarksWire {
     readonly #backend: WireBackend;
 
@@ -6962,6 +7072,11 @@ export class BookmarksWire {
     /** Change the nickname on every bookmark, and in the joined rooms. */
     set_nick_all<T = string>(args: BookmarksSetNickAllArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_nick_all', args);
+    }
+
+    /** Where the account's bookmarks are kept: `pep` (XEP-0402) or `legacy` (XEP-0048 in XEP-0049 private XML storage, for a server without PEP bookmarks). `unknown` until the account's server has answered its disco#info once; then chosen again at every connect (XEP-0402's #compat or #compat-pep, XEP-0411's conversion, or PEP with publish-options is `pep`, anything less `legacy`) and kept across restarts. The rows, events and methods are the same in both. */
+    storage<T = string>(args: BookmarksStorageArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'storage', args);
     }
 }
 
@@ -7074,7 +7189,7 @@ export class CallsWire {
     }
 }
 
-/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions. This client answers disco#info, disco#items, urn:xmpp:ping (XEP-0199) and jabber:iq:version (XEP-0092: its name and version, never the OS; the installation setting `software_version_private`, 1 (private) unless set to 0, refuses the query with service-unavailable, and at 0 only roster contacts and the account's own resources are answered). */
+/** XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions and XEP-0202 entity time. This client answers disco#info, disco#items, urn:xmpp:ping (XEP-0199), jabber:iq:version (XEP-0092: its name and version, never the OS; the installation setting `software_version_private`, 1 (private) unless set to 0, refuses the query with service-unavailable, and at 0 only roster contacts and the account's own resources are answered) and urn:xmpp:time (XEP-0202: the device's zone offset and UTC time, told to roster contacts and the account's own resources and refused service-unavailable to anyone else, strangers, room occupants and servers alike). */
 export class CapsWire {
     readonly #backend: WireBackend;
 
@@ -7095,6 +7210,11 @@ export class CapsWire {
     /** Ask an entity its XEP-0092 software version. A refusal, or an answer without a version, is an error reply with the entity's text (it used to be a reply with error set). */
     software_version<T = CapsSoftwareVersionReply>(args: CapsSoftwareVersionArgs): Promise<T> {
         return this.#backend.request<T>('caps', 'software_version', args);
+    }
+
+    /** Ask an entity, or our server when `to` is left out, its XEP-0202 time: its zone offset and UTC time as it said them, and its clock's offset from ours. A refusal, or an answer without a well-formed time, is an error reply with the entity's text. */
+    time<T = CapsTimeReply>(args: CapsTimeArgs): Promise<T> {
+        return this.#backend.request<T>('caps', 'time', args);
     }
 }
 
@@ -9155,6 +9275,14 @@ export class AccountTell {
         this.#backend.notify('account', 'oauth_finish', args);
     }
 
+    outage_status(args: AccountOutageStatusArgs): void {
+        this.#backend.notify('account', 'outage_status', args);
+    }
+
+    parse_uri(args: AccountParseUriArgs): void {
+        this.#backend.notify('account', 'parse_uri', args);
+    }
+
     remove(args: AccountRemoveArgs): void {
         this.#backend.notify('account', 'remove', args);
     }
@@ -9409,6 +9537,10 @@ export class BookmarksTell {
     set_nick_all(args: BookmarksSetNickAllArgs): void {
         this.#backend.notify('bookmarks', 'set_nick_all', args);
     }
+
+    storage(args: BookmarksStorageArgs): void {
+        this.#backend.notify('bookmarks', 'storage', args);
+    }
 }
 
 /** `calls` with every method sent as a notify (no token, no reply). */
@@ -9518,6 +9650,10 @@ export class CapsTell {
 
     software_version(args: CapsSoftwareVersionArgs): void {
         this.#backend.notify('caps', 'software_version', args);
+    }
+
+    time(args: CapsTimeArgs): void {
+        this.#backend.notify('caps', 'time', args);
     }
 }
 
@@ -11431,6 +11567,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.list': 'request',
     'account.oauth_begin': 'request',
     'account.oauth_finish': 'request',
+    'account.outage_status': 'request',
+    'account.parse_uri': 'request',
     'account.remove': 'notify',
     'account.server_info': 'request',
     'account.set': 'notify',
@@ -11479,6 +11617,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
     'bookmarks.set_nick_all': 'request',
+    'bookmarks.storage': 'request',
     'calls.accept': 'request',
     'calls.data_low': 'request',
     'calls.data_message': 'request',
@@ -11502,6 +11641,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'caps.server_features': 'request',
     'caps.server_identities': 'request',
     'caps.software_version': 'request',
+    'caps.time': 'request',
     'captcha.answer': 'request',
     'captcha.cancel': 'notify',
     'chatlist.close': 'request',
