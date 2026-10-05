@@ -481,7 +481,11 @@ WEB_CONTAINER_PORT ?= 8080
 ## web-image: the deployable web client: dist/web, built in this clone's
 ##   image (HOST=1: here), wrapped in nginx as $(WEB_IMAGE):latest (docker/web-image.Dockerfile)
 web-image:
-	$(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(MAKE) web,docker/run.sh make web)
+ifneq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
+	$(MAKE) web
+else
+	docker/run.sh make web
+endif
 	$(ENGINE) build $(if $(filter podman,$(ENGINE_KIND)),--format docker) -f docker/web-image.Dockerfile -t $(WEB_IMAGE):latest .
 
 ## web-up: (re)start that image detached as $(WEB_NAME), on
