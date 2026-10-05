@@ -1,6 +1,6 @@
 # The systemd service (docker) `make systemd-unit` prints, its @...@ filled
-# in from the Makefile's SERVE_* variables and the engine's path. It runs the
-# image `make serve-image` builds in the foreground, so systemd sees it stop
+# in from the Makefile's WEB_* variables and the engine's path. It runs the
+# image `make web-image` builds in the foreground, so systemd sees it stop
 # and restarts it. For rootless docker it goes in ~/.config/systemd/user/
 # (with `loginctl enable-linger <user>` once, as root); otherwise in
 # /etc/systemd/system/.

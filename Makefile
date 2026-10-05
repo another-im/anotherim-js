@@ -18,7 +18,7 @@ NODE   ?= node
 # the recipes themselves.
 #
 # Not wrapped a second time: the targets whose recipe already is a container
-# launch -- docker-*, bundle-* and serve-image/up/down, each one docker/run.sh
+# launch -- docker-*, bundle-* and web-image/up/down, each one docker/run.sh
 # (or the engine) line, all their work in the image; inside the build image
 # there is no engine to run it. Really on the host: help, and bundle-macos --
 # Xcode, the macOS SDK and codesign only run on a Mac, and a container engine
@@ -31,7 +31,7 @@ NODE   ?= node
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
                  docker-windows bundle-windows bundle-macos \
-                 serve-image serve-up serve-down
+                 web-image web-up web-down
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
@@ -81,8 +81,8 @@ WORKER := worker
 # verbatim into every build, so the desktop bundle would carry a 15MB wasm
 # backend it never loads.
 WEBDIST  := dist/web
-WEBPORT  ?= 8000
-WEBHOST  ?=
+SERVE_PORT  ?= 8000
+SERVE_HOST  ?=
 
 # One product out of one tree since 0.14 (docs/one-client.md, the
 # superproject's ONE-CLIENT.md): the Estonian edition -- `make build-eesti`
@@ -221,7 +221,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve serve-image serve-up serve-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -314,11 +314,26 @@ $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 	cd $(UI) && $(NPM) ci --no-audit --no-fund
 	touch $@
 
-## dev: vite dev server against the in-page mock backend, on
-##   http://localhost:$(DEVPORT) (5173; docker/run.sh publishes it on the host's loopback)
-DEVPORT ?= 5173
-dev: $(UI_MODULES)
-	cd $(UI) && $(UIENV) $(NPM) run dev -- --port $(DEVPORT) --strictPort $(if $(ANOTHERIM_IN_CONTAINER),--host 0.0.0.0)
+## dev: local web development on http://localhost:$(DEVPORT) (5173; docker/run.sh
+##   publishes it on the host's loopback): vite with the wasm backend, both
+##   watched -- the UI hot-reloads, a backend change rebuilds the worker and
+##   reloads the page (DEV_BACKEND=mock: the in-page mock, nothing built)
+#   The real backend by default: the wasm worker built first, served beside
+#   the page from where it is built, and rebuilt (`make worker-host`,
+#   incremental) and the page reloaded whenever its sources change -- the
+#   watch and the reload are vite's own (ui/vite.config.ts, devBackend), so
+#   nothing else is needed. DEV_BACKEND=mock is the in-page mock instead, no
+#   backend built; DEV_POLL=1 polls for changes where a bind mount drops
+#   inotify events (an engine in a VM). The UI itself is hot-reloaded either way.
+DEVPORT     ?= 5173
+DEV_BACKEND ?= worker
+DEV_WATCH    = $(TACKY_ABS)/lib $(TACKY_ABS)/ext $(TACKY_ABS)/tacky-core/src \
+               $(TACKY_ABS)/tacky-omemo/src $(abspath $(WORKER))/src $(abspath $(WORKER))/tcl
+dev: $(UI_MODULES) $(if $(filter worker,$(DEV_BACKEND)),worker-host)
+	cd $(UI) && $(UIENV) VITE_BACKEND=$(DEV_BACKEND) $(if $(DEV_POLL),DEV_POLL=1) \
+	    $(if $(filter worker,$(DEV_BACKEND)),DEV_WORKER_DIRS='$(abspath $(WORKER))/web $(abspath $(WORKER))/build' \
+	    DEV_WATCH='$(DEV_WATCH)' DEV_REBUILD='$(MAKE) --no-print-directory -C $(CURDIR) worker-host') \
+	    $(NPM) run dev -- --port $(DEVPORT) --strictPort $(if $(ANOTHERIM_IN_CONTAINER),--host 0.0.0.0)
 
 ## build: type-check and build the UI into ui/dist
 build: $(UI_MODULES)
@@ -430,18 +445,18 @@ web: worker-host $(UI_MODULES)
 	@echo "It runs the wasm backend; ?backend=mock falls back to the in-page one."
 
 ## web-serve (or serve): build dist/web and serve it on localhost
-##   (WEBPORT=8000; WEBHOST=0.0.0.0 to listen beyond loopback). On a machine
+##   (SERVE_PORT=8000; SERVE_HOST=0.0.0.0 to listen beyond loopback). On a machine
 ##   without the wasm toolchain (no emcc, and not in this clone's image) the
 ##   build runs in the image through docker/run.sh and the serving here, so a
 ##   plain `make serve` on a server with only git, podman and python3 works.
 WEB_BUILD_HERE := $(or $(ANOTHER_IM_WASM_CARGO),$(shell command -v emcc 2>/dev/null))
 ifneq ($(WEB_BUILD_HERE),)
 web-serve: web
-	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
+	$(PYTHON) tools/serve.py $(WEBDIST) $(SERVE_PORT) $(SERVE_HOST)
 else
 web-serve:
 	docker/run.sh make web
-	$(PYTHON) tools/serve.py $(WEBDIST) $(WEBPORT) $(WEBHOST)
+	$(PYTHON) tools/serve.py $(WEBDIST) $(SERVE_PORT) $(SERVE_HOST)
 endif
 serve: web-serve
 
@@ -455,47 +470,47 @@ serve: web-serve
 # what it is, asked of the engine rather than read off its name.
 ENGINE      ?= $(or $(ANOTHERIM_HOST_ENGINE),$(shell command -v $(or $(CONTAINER_ENGINE),podman) 2>/dev/null || command -v docker 2>/dev/null))
 ENGINE_KIND ?= $(or $(ANOTHERIM_HOST_ENGINE_KIND),$(if $(findstring odman,$(shell $(ENGINE) --version 2>/dev/null)),podman,docker))
-SERVE_IMAGE ?= anotherim-js-serve
-SERVE_NAME  ?= anotherim-js
+WEB_IMAGE ?= anotherim-js-web
+WEB_NAME  ?= anotherim-js
 # Where the host listens, and the port nginx listens on in the image
-# (docker/serve.Dockerfile).
-SERVE_BIND  ?= 127.0.0.1
-SERVE_PORT  ?= 8080
-SERVE_CONTAINER_PORT ?= 8080
+# (docker/web-image.Dockerfile).
+WEB_BIND  ?= 127.0.0.1
+WEB_PORT  ?= 8080
+WEB_CONTAINER_PORT ?= 8080
 
-## serve-image: build dist/web (in this clone's image unless the toolchain is
-##   here) and wrap it in nginx as $(SERVE_IMAGE):latest (docker/serve.Dockerfile)
-serve-image:
+## web-image: the deployable web client: dist/web, built in this clone's
+##   image (HOST=1: here), wrapped in nginx as $(WEB_IMAGE):latest (docker/web-image.Dockerfile)
+web-image:
 	$(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(MAKE) web,docker/run.sh make web)
-	$(ENGINE) build $(if $(filter podman,$(ENGINE_KIND)),--format docker) -f docker/serve.Dockerfile -t $(SERVE_IMAGE):latest .
+	$(ENGINE) build $(if $(filter podman,$(ENGINE_KIND)),--format docker) -f docker/web-image.Dockerfile -t $(WEB_IMAGE):latest .
 
-## serve-up: (re)start that image detached as $(SERVE_NAME), on
-##   $(SERVE_BIND):$(SERVE_PORT), restarting unless stopped
-serve-up: serve-image
-	-$(ENGINE) rm -f $(SERVE_NAME) >/dev/null 2>&1
-	$(ENGINE) run -d --name $(SERVE_NAME) --restart=unless-stopped \
-	    -p $(SERVE_BIND):$(SERVE_PORT):$(SERVE_CONTAINER_PORT) $(SERVE_IMAGE):latest
-	@echo "web client on http://$(SERVE_BIND):$(SERVE_PORT)/ (proxy web.another.im here)"
+## web-up: (re)start that image detached as $(WEB_NAME), on
+##   $(WEB_BIND):$(WEB_PORT), restarting unless stopped
+web-up: web-image
+	-$(ENGINE) rm -f $(WEB_NAME) >/dev/null 2>&1
+	$(ENGINE) run -d --name $(WEB_NAME) --restart=unless-stopped \
+	    -p $(WEB_BIND):$(WEB_PORT):$(WEB_CONTAINER_PORT) $(WEB_IMAGE):latest
+	@echo "web client on http://$(WEB_BIND):$(WEB_PORT)/ (proxy web.another.im here)"
 
-## serve-down: stop and remove it
-serve-down:
-	-$(ENGINE) rm -f $(SERVE_NAME)
+## web-down: stop and remove it
+web-down:
+	-$(ENGINE) rm -f $(WEB_NAME)
 
 ## systemd-unit: print, to stdout, the unit that has systemd run the
-##   serve-image image with the engine docker/run.sh uses -- for podman a
+##   web-image image with the engine docker/run.sh uses -- for podman a
 ##   Quadlet unit (docker/anotherim-js.container: into
 ##   ~/.config/containers/systemd/anotherim-js.container, or
 ##   /etc/containers/systemd/ as root), for docker a service
 ##   (docker/anotherim-js.service: into ~/.config/systemd/user/ for rootless
 ##   docker, /etc/systemd/system/ otherwise) -- with the engine's path,
-##   SERVE_NAME, SERVE_IMAGE, SERVE_BIND, SERVE_PORT and SERVE_CONTAINER_PORT
+##   WEB_NAME, WEB_IMAGE, WEB_BIND, WEB_PORT and WEB_CONTAINER_PORT
 ##   filled in; then `systemctl [--user] daemon-reload` and start
-##   $(SERVE_NAME). Writes nothing.
+##   $(WEB_NAME). Writes nothing.
 SYSTEMD_TEMPLATE = docker/anotherim-js.$(if $(filter podman,$(ENGINE_KIND)),container,service)
 systemd-unit:
-	@sed -e 's|@ENGINE@|$(ENGINE)|g' -e 's|@NAME@|$(SERVE_NAME)|g' \
-	     -e 's|@IMAGE@|$(SERVE_IMAGE)|g' -e 's|@BIND@|$(SERVE_BIND)|g' \
-	     -e 's|@PORT@|$(SERVE_PORT)|g' -e 's|@CONTAINER_PORT@|$(SERVE_CONTAINER_PORT)|g' \
+	@sed -e 's|@ENGINE@|$(ENGINE)|g' -e 's|@NAME@|$(WEB_NAME)|g' \
+	     -e 's|@IMAGE@|$(WEB_IMAGE)|g' -e 's|@BIND@|$(WEB_BIND)|g' \
+	     -e 's|@PORT@|$(WEB_PORT)|g' -e 's|@CONTAINER_PORT@|$(WEB_CONTAINER_PORT)|g' \
 	     -e '/^#/d' $(SYSTEMD_TEMPLATE)
 
 ## web-smoke: load dist/web in a headless browser and check the backend answers

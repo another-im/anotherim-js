@@ -67,7 +67,7 @@ try {
     // two runs of this cannot collide. One did, and the loser failed with a
     // bind error that looked nothing like the thing under test.
     // SMOKE_URL=http://127.0.0.1:8080/ checks a deployment instead (the
-    // nginx container of `make serve-up`, say: its MIME types and headers
+    // nginx container of `make web-up`, say: its MIME types and headers
     // are what this is about), and no server is started here.
     let pageUrl = process.env.SMOKE_URL;
     if (!pageUrl) {

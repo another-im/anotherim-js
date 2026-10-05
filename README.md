@@ -154,7 +154,7 @@ make test-ui check test-shell     # the tests that need no backend
 Every `make` target runs in the image: on the host, `make <goals>` only
 starts the container (`docker/run.sh make <goals>`, the command line's
 variables with it), in the android or windows image for those targets. The
-`docker-*`, `bundle-*` and `serve-image`/`serve-up`/`serve-down` targets are
+`docker-*`, `bundle-*` and `web-image`/`web-up`/`web-down` targets are
 not wrapped again: each is already one container launch, all its work in
 the image. Only `help` runs on the host, and `bundle-macos` stays on a
 Mac, since Xcode and codesign do not run in a container. The submodules are
@@ -192,7 +192,7 @@ as it is:
 | `make check` | `tsc --noEmit`, then `make i18n-check` (`STRICT=1`: a missing translation fails too) |
 | `make webkit-smoke` | `ui/dist` drawn in WebKitGTK, the desktop's engine, screen by screen (`SMOKE_LANG=uk`: in a language pack) |
 | `make web-smoke` | `dist/web` booted in headless Chromium (`CHROME=`) |
-| `make dev` | the vite dev server against the in-page mock backend, http://localhost:5173 |
+| `make dev` | local web development on http://localhost:5173: the UI with the real wasm backend, the UI hot-reloaded and the worker rebuilt and the page reloaded when the backend's sources change (`DEV_BACKEND=mock`: the in-page mock, nothing built; `DEV_POLL=1` where file events do not cross the mount) |
 | `make web-serve` | `dist/web` on http://localhost:8000 |
 | `make app` | the desktop window, debug, after `make backend` |
 | `make help` | every target |
@@ -225,13 +225,13 @@ are all it needs):
 ```sh
 git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
 cd anotherim-js
-make serve-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080 (SERVE_BIND, SERVE_PORT)
+make web-up        # builds dist/web in the build image, wraps it in nginx, runs it on 127.0.0.1:8080 (WEB_BIND, WEB_PORT)
 ```
 
-`make serve-up` builds the image `anotherim-js-serve` (docker/serve.Dockerfile:
+`make web-up` builds the image `anotherim-js-web` (docker/web-image.Dockerfile:
 nginx with dist/web, the Content-Security-Policy and cache headers the client
 needs, `/healthz`) and (re)starts the container `anotherim-js` on
-127.0.0.1:8080 (`SERVE_PORT=` for another), restarting unless stopped. The
+127.0.0.1:8080 (`WEB_PORT=` for another), restarting unless stopped. The
 front proxy on the machine terminates TLS and forwards the public name to it,
 for nginx:
 
@@ -250,16 +250,16 @@ server {
 
 It must be https: a browser allows the local store, the service worker and
 the camera and microphone on a secure origin only. To update: `git pull &&
-git submodule update --init --recursive && make serve-up`. `make serve-down`
+git submodule update --init --recursive && make web-up`. `make web-down`
 stops it. To have systemd run it instead (started at boot, restarted when
 it stops), `make systemd-unit` prints the unit for the engine in use: a
 Quadlet `.container` for podman, a `.service` running the container in the
-foreground for docker, with the engine's path and the `SERVE_*` variables
-(`SERVE_NAME`, `SERVE_IMAGE`, `SERVE_BIND`, `SERVE_PORT`) filled in:
+foreground for docker, with the engine's path and the `WEB_*` variables
+(`WEB_NAME`, `WEB_IMAGE`, `WEB_BIND`, `WEB_PORT`) filled in:
 
 ```sh
 sudo loginctl enable-linger $USER   # once, rootless: the user's services start at boot
-make serve-image                    # the image the unit runs
+make web-image                    # the image the unit runs
 # podman:
 mkdir -p ~/.config/containers/systemd
 make systemd-unit > ~/.config/containers/systemd/anotherim-js.container
@@ -269,7 +269,7 @@ make systemd-unit > ~/.config/systemd/user/anotherim-js.service
 systemctl --user daemon-reload && systemctl --user restart anotherim-js
 ```
 
-After a `git pull`, `make serve-image` and the restart again;
+After a `git pull`, `make web-image` and the restart again;
 `systemctl --user status anotherim-js` and `journalctl --user -u
 anotherim-js` show it. As root the unit goes in /etc/containers/systemd/
 (podman) or /etc/systemd/system/ (docker) and systemctl runs without

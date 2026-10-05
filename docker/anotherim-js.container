@@ -1,5 +1,5 @@
 # The Quadlet unit (podman) `make systemd-unit` prints, its @...@ filled in
-# from the Makefile's SERVE_* variables. Run the image `make serve-image`
+# from the Makefile's WEB_* variables. Run the image `make web-image`
 # builds as a container systemd starts at boot. As a rootless user it goes in
 # ~/.config/containers/systemd/ (with `loginctl enable-linger <user>` once, as
 # root, to start without a login); as root in /etc/containers/systemd/.

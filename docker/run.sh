@@ -153,16 +153,19 @@ for a in ${ANOTHER_IM_RUN_ARGS-}; do run_args+=("$a"); done
 # cannot reach it: publish its port on the host's loopback only (reach it
 # from elsewhere through an ssh tunnel; a browser treats only localhost and
 # https as a secure context anyway) and have the server bind every interface
-# in here. WEBPORT=<n> on the make line or in the environment picks the port.
+# in here. SERVE_PORT=<n> on the make line or in the environment picks the port.
+# ANOTHER_IM_PUBLISH_BIND is the host address they are published on
+# (127.0.0.1, the loopback, unless set).
+publish_bind=${ANOTHER_IM_PUBLISH_BIND:-127.0.0.1}
 serve_port=
 for a in "$@"; do
     case $a in
-        web-serve|serve) serve_port=${serve_port:-${WEBPORT:-8000}} ;;
-        WEBPORT=*) serve_port=${a#WEBPORT=} ;;
+        web-serve|serve) serve_port=${serve_port:-${SERVE_PORT:-8000}} ;;
+        SERVE_PORT=*) serve_port=${a#SERVE_PORT=} ;;
     esac
 done
 if [ -n "$serve_port" ] && printf '%s\n' "$@" | grep -qx 'web-serve\|serve'; then
-    run_args+=(-p "127.0.0.1:$serve_port:$serve_port" -e WEBHOST=0.0.0.0)
+    run_args+=(-p "$publish_bind:$serve_port:$serve_port" -e SERVE_HOST=0.0.0.0)
 fi
 # The same for `make dev` (vite, DEVPORT, 5173) and the worker's spike
 # (`make worker-serve`, the worker Makefile's PORT, 8099): the Makefiles bind
@@ -177,10 +180,10 @@ for a in "$@"; do
     esac
 done
 if [ -n "$dev_port" ] && printf '%s\n' "$@" | grep -qx dev; then
-    run_args+=(-p "127.0.0.1:$dev_port:$dev_port")
+    run_args+=(-p "$publish_bind:$dev_port:$dev_port")
 fi
 if [ -n "$spike_port" ] && printf '%s\n' "$@" | grep -qx worker-serve; then
-    run_args+=(-p "127.0.0.1:$spike_port:$spike_port")
+    run_args+=(-p "$publish_bind:$spike_port:$spike_port")
 fi
 # `make app` and `make app-release` open the desktop shell's window: the
 # host's display (Wayland, else X11), its session bus (notifications, the

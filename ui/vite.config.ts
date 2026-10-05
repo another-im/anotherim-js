@@ -1,8 +1,9 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
-import { readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { extname, join, resolve, sep } from 'node:path';
 
 /**
  * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
@@ -183,6 +184,119 @@ function moduleDefines(value: string | undefined): Record<string, string> {
     return out;
 }
 
+/**
+ * `make dev` with the real backend (VITE_BACKEND=worker): the wasm worker
+ * served beside the page, and rebuilt when its sources change. Nothing but
+ * what vite already is -- its server, its file watcher, its reload -- and
+ * node; every path and the rebuild command come from the Makefile's
+ * environment, so the config names none of them:
+ *
+ *   DEV_WORKER_DIRS  the directories `/tacky/<file>` is served from, in
+ *                    order (the worker's web/ scripts, then its build/ output)
+ *   DEV_WATCH        what the backend is built from (libtacky's sources, the
+ *                    worker's own); a change there runs
+ *   DEV_REBUILD      (`make worker-host`, incremental) and reloads the page
+ *                    once it succeeds. A change under the first of
+ *                    DEV_WORKER_DIRS only reloads: those scripts are served
+ *                    as they are.
+ *   DEV_POLL=1       polling instead of inotify, for a bind mount that drops
+ *                    events (a container engine in a VM).
+ *
+ * A change to the UI is vite's own business (hot update, or a reload), and a
+ * change to this file restarts the server.
+ */
+function devBackend(): Plugin {
+    const dirs = (process.env.DEV_WORKER_DIRS ?? '').split(/\s+/).filter(Boolean);
+    const watch = (process.env.DEV_WATCH ?? '').split(/\s+/).filter(Boolean);
+    const rebuild = process.env.DEV_REBUILD ?? '';
+    const types: Record<string, string> = {
+        '.js': 'text/javascript',
+        '.mjs': 'text/javascript',
+        '.wasm': 'application/wasm',
+        '.data': 'application/octet-stream',
+    };
+    return {
+        name: 'anotherim-dev-backend',
+        apply: 'serve',
+        configureServer(server) {
+            if (!dirs.length) return;
+            const prefix = `${server.config.base.replace(/\/?$/, '/')}tacky/`;
+            server.middlewares.use((req, res, next) => {
+                const path = (req.url ?? '').split('?')[0]!;
+                if (!path.startsWith(prefix)) return next();
+                const name = path.slice(prefix.length);
+                if (!name || name.includes('/') || name.includes('..')) return next();
+                const file = dirs.map((d) => join(d, name)).find((f) => existsSync(f) && statSync(f).isFile());
+                if (!file) return next();
+                res.setHeader('Content-Type', types[extname(file)] ?? 'application/octet-stream');
+                // A wasm module cached across a rebuild is the classic way to
+                // debug yesterday's backend.
+                res.setHeader('Cache-Control', 'no-store');
+                createReadStream(file).pipe(res);
+            });
+            if (!watch.length) return;
+            const scriptsDir = dirs[0]!;
+            const under = (file: string, dir: string) => file === dir || file.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+            let running = false;
+            let again = false;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const reload = () => server.ws.send({ type: 'full-reload', path: '*' });
+            const build = () => {
+                if (running) {
+                    again = true;
+                    return;
+                }
+                running = true;
+                server.config.logger.info('backend sources changed: rebuilding the worker', { timestamp: true });
+                const child = spawn('sh', ['-c', rebuild], { stdio: 'inherit' });
+                child.on('exit', (code) => {
+                    running = false;
+                    if (again) {
+                        again = false;
+                        build();
+                        return;
+                    }
+                    if (code === 0) {
+                        server.config.logger.info('worker rebuilt: reloading', { timestamp: true });
+                        reload();
+                    } else {
+                        server.config.logger.error(`worker rebuild failed (exit ${code}); the page keeps the last build`, {
+                            timestamp: true,
+                        });
+                    }
+                });
+            };
+            let needsBuild = false;
+            server.watcher.add([...watch, scriptsDir]);
+            // What a build writes is not a source: objects, archives, the wasm
+            // and whatever lands in a build tree.
+            const output = /(^|[\\/])(_?build|target|node_modules)[\\/]|\.(o|a|so|d|wasm|data|mjs|stamp)$/;
+            server.watcher.on('all', (_event, file) => {
+                const changed = resolve(file);
+                if (output.test(changed) && !under(changed, scriptsDir)) return;
+                if (under(changed, scriptsDir)) {
+                    // Served as they are; a rebuild would change nothing.
+                } else if (watch.some((w) => under(changed, resolve(w)))) {
+                    if (!rebuild) return;
+                    needsBuild = true;
+                } else {
+                    return;
+                }
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (needsBuild) {
+                        needsBuild = false;
+                        build();
+                    } else {
+                        server.config.logger.info('worker scripts changed: reloading', { timestamp: true });
+                        reload();
+                    }
+                }, 300);
+            });
+        },
+    };
+}
+
 export default defineConfig({
     // Relative, so the same build serves at the root of a host and under a
     // path such as the rig's /app (index.html, the manifest and the worker
@@ -196,7 +310,10 @@ export default defineConfig({
         ),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin()],
+    plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend()],
+    server: {
+        watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
+    },
     build: {
         target: 'es2022',
         // The Tcl-under-Emscripten worker (plan stage 5) is loaded with

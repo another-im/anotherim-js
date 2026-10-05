@@ -1,5 +1,0 @@
-# Build context of docker/serve.Dockerfile: the static tree and its nginx files only.
-*
-!dist/web
-!docker/serve.nginx.conf
-!docker/serve.headers.conf

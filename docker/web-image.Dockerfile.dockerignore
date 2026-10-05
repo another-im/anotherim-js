@@ -1,0 +1,5 @@
+# Build context of docker/web-image.Dockerfile: the static tree and its nginx files only.
+*
+!dist/web
+!docker/web-image.nginx.conf
+!docker/web-image.headers.conf
