@@ -46,7 +46,7 @@ wire API generated from libtacky's schema, `ui/src/protocol/generated/api.ts`,
 language, and leaves out everything else. *tests*: the lines of test code
 (`ui/test/`, `src-tauri/tests/`, the Rust `#[cfg(test)]` modules, the Kotlin
 `src/test/`, `worker/test/`). Counted on 2026-10-05 at libtacky
-v1.0.0-alpha2 by the rules of libtacky's `tools/stats.py` (its `file_counts`:
+v1.0.0-alpha3 by the rules of libtacky's `tools/stats.py` (its `file_counts`:
 the files git tracks; Markdown, JSON, CSS, HTML, images and lockfiles are not
 code, so the seven language catalogues are not counted). *coverage*: line
 coverage measured on 2026-10-05 in the image. `make coverage-ui` runs the UI's
