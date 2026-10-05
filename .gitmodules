@@ -1,13 +1,15 @@
 # The backend, nested and pinned: libtacky at libtacky/ (the repository was
 # another-tacky until 2026-09-29, and the path tacky/ until 2026-10-02). The url
-# is relative, so it follows however this repository was cloned: https here
-# gives https there, ssh gives ssh.
+# is the forge's public https one, which needs no key, so the build image
+# fetches it as well as this machine does (docker-prep runs in there). A
+# clone that pushes to libtacky over ssh says so once:
+#   git config --global url.ssh://git@dev.another.im:3022/.pushInsteadOf https://dev.another.im/
 # Its submodules are third-party pins only (tacky-omemo's libomemo-c,
 # tacky-media's libdatachannel); a recursive clone brings them, and
 # `make tacky-media` (which `make docker-build` runs) fetches the second when
 # a clone was not recursive.
 [submodule "libtacky"]
     path = libtacky
-    url = ../libtacky.git
+    url = https://dev.another.im/another-im/libtacky.git
     branch = develop
 

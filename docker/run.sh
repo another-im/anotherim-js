@@ -66,9 +66,13 @@ if [ -n "${ANOTHER_IM_TACKY-}" ]; then
 fi
 if [ ! -e "$tacky/embed/tacky.h" ]; then
     [ -n "${ANOTHER_IM_TACKY-}" ] && { echo "docker/run.sh: $tacky is not a backend checkout" >&2; exit 1; }
-    echo "docker/run.sh: the backend is not checked out at $checkout/libtacky" >&2
-    echo "    git -C $checkout submodule update --init --recursive" >&2
-    exit 1
+    # Not checked out yet: the web and android images build without it, and
+    # `make docker-prep` in there fetches it; the windows image's base is
+    # the backend's own Dockerfile, so that one cannot.
+    if [ "$profile" = windows ]; then
+        echo "docker/run.sh: the backend is not checked out at $checkout/libtacky; \`make docker-prep\` first" >&2
+        exit 1
+    fi
 fi
 
 engine=${CONTAINER_ENGINE-}

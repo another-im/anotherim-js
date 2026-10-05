@@ -156,9 +156,13 @@ starts the container (`docker/run.sh make <goals>`, the command line's
 variables with it), in the android or windows image for those targets. The
 `docker-*`, `bundle-*` and `serve-image`/`serve-up`/`serve-down` targets are
 not wrapped again: each is already one container launch, all its work in
-the image. Only `help`, `docker-prep` and the submodule fetches (they use
-your ssh keys) run on the host, and `bundle-macos` stays on a Mac, since
-Xcode and codesign do not run in a container. `make dev`, `make serve` and `make worker-serve` are published on
+the image. Only `help` runs on the host, and `bundle-macos` stays on a
+Mac, since Xcode and codesign do not run in a container. The submodules are
+fetched in the image too (`make docker-prep`, which every container target
+runs first when one is missing), over public https: the backend from the
+forge, its third-party pins from GitHub. To push to libtacky over ssh from
+such a clone, set once
+`git config --global url.ssh://git@dev.another.im:3022/.pushInsteadOf https://dev.another.im/`. `make dev`, `make serve` and `make worker-serve` are published on
 the host's loopback; `make app` opens its window on the host's display,
 keeping its data under `build/app-home`. `HOST=1` runs a target on the host
 anyway, for a machine set up to build without containers.

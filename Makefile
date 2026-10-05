@@ -20,19 +20,25 @@ NODE   ?= node
 # Not wrapped a second time: the targets whose recipe already is a container
 # launch -- docker-*, bundle-* and serve-image/up/down, each one docker/run.sh
 # (or the engine) line, all their work in the image; inside the build image
-# there is no engine to run it. Really on the host: help, the git work that
-# needs this machine's ssh keys (docker-prep and the submodule fetches it
-# makes), and bundle-macos -- Xcode, the macOS SDK and codesign only run on a
-# Mac, and a container engine on macOS runs Linux. HOST=1 runs everything
-# here, for a machine set up to build without containers.
-HOST_GOALS    := help docker-prep tacky-checkout tacky-media tacky-rtc \
-                 docker-build docker-shell docker-image \
+# there is no engine to run it. Really on the host: help, and bundle-macos --
+# Xcode, the macOS SDK and codesign only run on a Mac, and a container engine
+# on macOS runs Linux. HOST=1 runs everything here, for a machine set up to
+# build without containers.
+#
+# The submodules are fetched in the image too (docker-prep), over the
+# forge's and GitHub's public https, and only when one is missing.
+HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
                  docker-windows bundle-windows bundle-macos \
                  serve-image serve-up serve-down
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
+# Whether a submodule docker-prep fetches is missing here (the backend, its
+# libdatachannel and libomemo-c), read off the files alone.
+PREP_NEEDED   := $(if $(and $(wildcard libtacky/embed/tacky.h),\
+                     $(wildcard libtacky/tacky-media/third_party/libdatachannel/CMakeLists.txt),\
+                     $(wildcard libtacky/tacky-omemo/third_party/libomemo-c/CMakeLists.txt)),,1)
 DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOALS),$(GOALS)))
 
 # The android image with the release keystore, when one is named, mounted
@@ -60,7 +66,9 @@ DELEGATE_RUN  := $(if $(filter $(ANDROID_GOALS),$(GOALS)),$(ANDROID_RUN),$(if $(
 .PHONY: $(GOALS) in-container
 $(GOALS): in-container ; @:
 in-container:
-	@$(MAKE) --no-print-directory HOST=1 docker-prep
+ifneq ($(PREP_NEEDED),)
+	@docker/run.sh make --no-print-directory docker-prep
+endif
 	@$(DELEGATE_RUN) make $(GOALS) $(DELEGATE_VARS)
 
 else
@@ -556,13 +564,19 @@ bundle: build
 # the backend cross-built for bionic and the apk, each needing nothing on
 # this machine but docker or podman and git.
 
-# The submodules first, on this side: fetching them is git over the network
-# (ssh to the forge), which is this machine's to do, not the container's. The
-# container sees this checkout alone, so the backend it builds is always the
-# nested libtacky/, whatever TACKY resolves to out here (../another-tacky in the
-# workspace), and that is the one made sure of.
+# The submodules first: git over https (the forge's public url for the
+# backend, GitHub's for its third-party pins), in the web image like
+# everything else -- run from the host, docker-prep starts it there when a
+# submodule is missing and does nothing otherwise. The container sees this
+# checkout alone, so the backend it builds is always the nested libtacky/,
+# whatever TACKY resolves to out here (../another-tacky in the workspace),
+# and that is the one made sure of.
 docker-prep:
+ifeq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
+	$(if $(PREP_NEEDED),@docker/run.sh make --no-print-directory docker-prep)
+else
 	@$(MAKE) --no-print-directory tacky-media TACKY=libtacky
+endif
 
 ## docker-build: in this clone's image -- the backend, dist/web, the web
 ##   tarball and the Tauri AppImage (docker/in-image.sh)
