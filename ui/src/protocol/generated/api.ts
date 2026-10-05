@@ -269,6 +269,8 @@ export type ChatEntry = {
     encrypted_possible?: boolean;
     groupchat: boolean;
     groups: string[];
+    /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
+    idle_since?: TimestampUs;
     jid: Jid;
     /** What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. */
     kind?: string;
@@ -3747,6 +3749,13 @@ export type PresenceGetArgs = {
     jid: Jid;
 };
 
+export type PresenceIdleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
 export type PresenceIsOnlineArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5381,6 +5390,8 @@ export type PresenceChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
     action?: string;
+    /** The contact's idle time across their resources, as `idle` answers; 0 for none. */
+    idle_since?: TimestampUs;
     jid?: Jid;
     show?: string;
     status?: string;
@@ -7306,6 +7317,11 @@ export class PresenceWire {
     /** A JID's best resource's presence, or the offline shape. */
     get<T = Presence>(args: PresenceGetArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'get', args);
+    }
+
+    /** A contact's XEP-0319 idle time across their resources (XEP-0256's from an older client): the newest any resource reports, 0 while an available resource reports none or nothing is online. */
+    idle<T = TimestampUs>(args: PresenceIdleArgs): Promise<T> {
+        return this.#backend.request<T>('presence', 'idle', args);
     }
 
     /** Whether any resource of a JID is available. */
@@ -9279,6 +9295,10 @@ export class PresenceTell {
         this.#backend.notify('presence', 'get', args);
     }
 
+    idle(args: PresenceIdleArgs): void {
+        this.#backend.notify('presence', 'idle', args);
+    }
+
     is_online(args: PresenceIsOnlineArgs): void {
         this.#backend.notify('presence', 'is_online', args);
     }
@@ -10263,6 +10283,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'polls.send': 'request',
     'polls.vote': 'request',
     'presence.get': 'request',
+    'presence.idle': 'request',
     'presence.is_online': 'request',
     'presence.own': 'request',
     'presence.resources': 'request',
