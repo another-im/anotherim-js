@@ -66,7 +66,10 @@ WEBRTC_VERSIONS      := $(firstword $(wildcard $(WEBRTC_LINUX_DIR)/VERSIONS \
                             $(WEBRTC_PREBUILT)/android/VERSIONS) $(WEBRTC_LINUX_DIR)/VERSIONS)
 
 WEBRTC_SRC        ?= $(TACKY)/tacky-media/webrtc
-RTCMV_SRC         ?= $(TACKY)/tacky-media/rtc-mv
+# The frame stream the wrapper writes decoded video into: the backend's own
+# copy of rtc-mv's writer (tacky-media/framestream), so the webrtc build
+# needs no rtc-mv, which left the backend for another-rtc.
+RTCMV_SRC         ?= $(TACKY)/tacky-media/framestream
 WEBRTC_TCL_PREFIX ?= $(BACKEND)/tacky/local
 WEBRTC_BUILD      ?= $(BACKEND)/webrtc-build
 LINUX_SO          ?= $(BACKEND)/root/dist/libtacky_webrtc.so
@@ -166,7 +169,7 @@ check-wrapper:
 	  echo "webrtc.mk: no wrapper sources at $(WEBRTC_SRC): the backend is not checked out."; \
 	  echo "    make tacky-checkout"; exit 1; }
 	@test -f $(RTCMV_SRC)/src/rtcmv_stream.c || { \
-	  echo "webrtc.mk: no frame-stream rtc-mv at $(RTCMV_SRC)"; \
+	  echo "webrtc.mk: no frame-stream writer at $(RTCMV_SRC) (the backend's tacky-media/framestream)"; \
 	  echo "    make tacky-checkout"; exit 1; }
 
 # The wrapper finds libwebrtc, clang and the libc++ sources under its own
