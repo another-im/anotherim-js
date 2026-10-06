@@ -27,6 +27,7 @@ import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, t
 import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
+import { Batcher } from './batch.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -188,6 +189,8 @@ export class Store {
     #calls: Calls;
     #direct: DirectTransfers;
     #listeners = new Set<Listener>();
+    /** `chatlist` rows arrived and not yet in `state.chats`, by account and JID (`#takeRows`). */
+    #rowsIn = new Batcher<string, IncomingRow>((batch) => this.#takeRows(batch));
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
@@ -946,6 +949,9 @@ export class Store {
     #takeChats(acc: string, rows: readonly ChatEntry[]): void {
         const { accounts, accountsKnown } = this.#state;
         if (accountsKnown && !accounts.includes(acc)) return;
+        // Rows still gathering for this account came before this answer,
+        // which the backend made after them: it has them already.
+        this.#rowsIn.deleteWhere((_k, r) => r.acc === acc);
         const others = this.#state.chats.filter((c) => c.acc !== acc);
         this.#patch({ chats: byActivity([...others, ...rows.map((r) => ({ ...r, acc }))]) });
     }
@@ -1377,31 +1383,39 @@ export class Store {
         });
 
         // Every account's rows land in the one list, stamped with the
-        // account the event names.
+        // account the event names -- once per burst (`#rowsIn`), not once
+        // per row: a presence flood is one `<Item>` per contact that
+        // changed, and each used to filter, re-sort and publish the whole
+        // list.
         this.#backend.on('chatlist', 'Item', (args) => {
             const acc = str(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
             if (!acc || !item) return;
             const { accounts, accountsKnown } = this.#state;
             if (accountsKnown && !accounts.includes(acc)) return;
-            const chats = this.#state.chats.filter((c) => !sameChat(c, acc, item.jid));
-            chats.push({ ...item, acc });
-            this.#patch({ chats: byActivity(chats) });
+            this.#rowsIn.add(rowKey(acc, item.jid), { ...item, acc });
         });
 
         // The other two of `chatlist`'s three events (`ChatListModel::handleEvent`):
         // a row gone -- a contact removed, a bookmark dropped -- and "start
         // over", which is answered by asking for that account's list again.
+        // A row gone goes in the same batch, so an `<Item>` and a `<Remove>`
+        // for one chat land in the order they came.
         this.#backend.on('chatlist', 'Remove', (args) => {
             const acc = str(args.acc);
             const jid = str(args.jid);
-            if (this.#state.chats.some((c) => sameChat(c, acc, jid))) {
-                this.#patch({ chats: this.#state.chats.filter((c) => !sameChat(c, acc, jid)) });
+            if (this.#rowsIn.has(rowKey(acc, jid)) || this.#state.chats.some((c) => sameChat(c, acc, jid))) {
+                this.#rowsIn.add(rowKey(acc, jid), { acc, jid, gone: true });
             }
         });
         this.#backend.on('chatlist', 'Changed', (args) => {
             const acc = str(args.acc);
-            if (acc) detach(this.refreshChats(acc), 'chatlist.get');
+            if (!acc) return;
+            // What came before goes in first: the list asked for below then
+            // replaces that account's rows, and nothing older can land on
+            // top of it (`#takeChats`).
+            this.#rowsIn.flush();
+            detach(this.refreshChats(acc), 'chatlist.get');
         });
 
         // The window's own rows are `history.ts`'s; this is only the page's
@@ -1516,6 +1530,34 @@ export class Store {
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
 
+    /**
+     * One burst of `chatlist` rows into the list: one pass over the rows
+     * held to drop the ones replaced or gone, one push, one sort, one
+     * patch -- so one round of every listener however many rows came.
+     * The account filter is applied again, for an account removed while
+     * the rows gathered.
+     */
+    #takeRows(batch: Map<string, IncomingRow>): void {
+        const { accounts, accountsKnown } = this.#state;
+        // `sameChat`'s identity: a row stamped with an account is that
+        // account's; one without (from before rows were stamped) is any
+        // account's with that JID.
+        const jids = new Set<string>();
+        for (const r of batch.values()) jids.add(r.jid);
+        const held = this.#state.chats;
+        const chats = held.filter((c) => !(c.acc ? batch.has(rowKey(c.acc, c.jid)) : jids.has(c.jid)));
+        let landed = 0;
+        for (const r of batch.values()) {
+            if ('gone' in r) continue;
+            if (accountsKnown && !accounts.includes(r.acc)) continue;
+            chats.push(r);
+            landed++;
+        }
+        // A burst that came to nothing (a row that came and went) tells nobody.
+        if (!landed && chats.length === held.length) return;
+        this.#patch({ chats: byActivity(chats) });
+    }
+
     #patch(part: Partial<AppState>): void {
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
@@ -1541,6 +1583,14 @@ function str(v: JsonValue | undefined): string {
 
 function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
+}
+
+/** A `chatlist <Item>`'s row stamped with its account, or a `<Remove>`'s. */
+type IncomingRow = (ChatEntry & { acc: string }) | { acc: string; jid: string; gone: true };
+
+/** A chat's identity across accounts, as `sameChat` has it. */
+function rowKey(acc: string, jid: string): string {
+    return `${acc}\u001f${jid}`;
 }
 
 /** Rows newest first, across accounts; a stable sort, so equal stamps keep their order. */

@@ -120,6 +120,7 @@ describe('the store and chatlist events', () => {
     it('drops a row on <Remove> and re-reads the list on <Changed>', async () => {
         const { transport, store } = await seeded();
         transport.event('chatlist', 'Remove', { acc: ACC, jid: 'mira@example.org' });
+        await Promise.resolve();
         expect(store.state.chats.map((c) => c.jid)).not.toContain('mira@example.org');
         transport.event('chatlist', 'Remove', { acc: 'other@x', jid: 'pavel@another.im' });
         expect(store.state.chats.map((c) => c.jid)).toContain('pavel@another.im');
@@ -876,6 +877,7 @@ describe('closing a chat', () => {
         expect(transport.sent).toEqual([['chatlist', 'close', { acc: ACC, jid: 'b@x' }]]);
         // tacky answers with the row, closed: the history and the row stay, the list leaves it out.
         transport.event('chatlist', 'Item', { acc: ACC, item: { ...three()[1]!, closed: true } as never });
+        await Promise.resolve();
         expect(store.state.chats.map((c) => c.jid)).toContain('b@x');
         expect(listed(store)).toEqual(['a@x', 'c@x']);
         el.chats = store.state.chats;
@@ -883,6 +885,7 @@ describe('closing a chat', () => {
         expect(names(el)).toEqual(['Ann', 'Cy']);
         // A new message clears it (chatlist.tcl), and the row is back on top.
         transport.event('chatlist', 'Item', { acc: ACC, item: { ...three()[1]!, last_activity: 9, closed: false } as never });
+        await Promise.resolve();
         expect(listed(store)).toEqual(['b@x', 'a@x', 'c@x']);
         el.chats = store.state.chats;
         await el.updateComplete;

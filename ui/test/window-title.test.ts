@@ -127,8 +127,10 @@ describe('N, the unread count', () => {
         });
         expect(total.total).toBe(2);
         item(transport, ANN, chat('quiet@x', 5, { muted: 0 }));
+        await Promise.resolve();
         expect(total.total).toBe(7);
         item(transport, ANN, chat('nap@x', 7, { muted: 1, muted_until: new Date(Date.now() - 1).toISOString() }));
+        await Promise.resolve();
         expect(total.total).toBe(14);
     });
 
@@ -136,10 +138,13 @@ describe('N, the unread count', () => {
         const { total, transport } = await counted({ [ANN]: [chat('a@x', 2)], [BOB]: [chat('c@x', 4)] });
         expect(total.total).toBe(6);
         item(transport, BOB, chat('c@x', 0));
+        await Promise.resolve();
         expect(total.total).toBe(2);
         item(transport, ANN, chat('d@x', 1));
+        await Promise.resolve();
         expect(total.total).toBe(3);
         transport.event('chatlist', 'Remove', { acc: ANN, jid: 'a@x' });
+        await Promise.resolve();
         expect(total.total).toBe(1);
     });
 });
@@ -156,6 +161,7 @@ describe('installWindowTitle', () => {
         // A burst is one update, after the counts settle.
         item(transport, ANN, chat('a@x', 0));
         item(transport, ANN, chat('b@x', 0));
+        await Promise.resolve();
         expect(sink.titles).toHaveLength(1);
         vi.advanceTimersByTime(TITLE_DEBOUNCE_MS);
         expect(sink.titles).toEqual(['(3) another.im', 'another.im']);

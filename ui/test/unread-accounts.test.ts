@@ -103,10 +103,13 @@ describe('UnreadTotal.of: an account\'s share', () => {
     it('tells its subscribers of every share that moves on an <Item>', async () => {
         const { transport, total, told } = await counted({ [ANN]: [chat(MIRA, 2)], [WORK]: [chat(BOSS, 0)] });
         item(transport, ANN, chat(MIRA, 0));
+        await Promise.resolve();
         item(transport, WORK, chat(BOSS, 2));
+        await Promise.resolve();
         expect(told()).toBe(2);
         expect([total.of(ANN), total.of(WORK)]).toEqual([0, 2]);
         item(transport, WORK, chat(BOSS, 2));
+        await Promise.resolve();
         expect(told()).toBe(2);
     });
 
@@ -114,6 +117,7 @@ describe('UnreadTotal.of: an account\'s share', () => {
         const { transport, told } = await counted({ [ANN]: [chat(MIRA, 2)], [WORK]: [] });
         item(transport, ANN, chat(MIRA, 2, { name: 'Mira R.' }));
         item(transport, ANN, chat('reed@example.net', 0));
+        await Promise.resolve();
         expect(told()).toBe(0);
     });
 
@@ -141,6 +145,7 @@ describe('UnreadTotal.of: an account\'s share', () => {
     it("follows a chat removed from one account's list, leaving the same JID on the other", async () => {
         const { transport, total } = await counted({ [ANN]: [chat(MIRA, 1)], [WORK]: [chat(MIRA, 2)] });
         transport.event('chatlist', 'Remove', { acc: WORK, jid: MIRA });
+        await Promise.resolve();
         expect([total.of(ANN), total.of(WORK)]).toEqual([1, 0]);
     });
 
