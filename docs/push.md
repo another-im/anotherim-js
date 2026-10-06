@@ -166,6 +166,10 @@ muted, mentions in it included (a muted chat raises no notice, mention or
 not, and the chat list greys its count). It is read from every account's
 `chatlist get` and followed through `chatlist <Item>`, `<Remove>` and
 `<Changed>`, so a chat read here or on another device takes its count off.
+The rows are noted as the events come and the sum worked out once per burst
+(`ui/src/state/batch.ts`: one frame, 16 ms, from the first event), as are
+the chat list's rows in the store and the tray's count: a presence flood is
+one `<Item>` per contact that changed, each delivered in its own task.
 
 - **The title**, everywhere: `(N) another.im`, or `another.im` at 0
   (`APP_NAME` in `ui/src/edition.ts`; a brand, never translated), set at

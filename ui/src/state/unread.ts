@@ -4,6 +4,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { APP_NAME } from '../edition.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
+import { Coalesced } from './batch.js';
 import type { AppState, Store } from './store.js';
 
 /**
@@ -24,7 +25,8 @@ import type { AppState, Store } from './store.js';
  * followed by `chatlist <Item>` / `<Remove>` / `<Changed>`, which the backend
  * emits for whichever account they concern, and by the store's rows, each
  * under its own account. A chat read here or on another device comes back
- * as an `<Item>` with `unread` 0.
+ * as an `<Item>` with `unread` 0. An `<Item>` or `<Remove>` only notes its
+ * row; the sum, which reads every row, runs once per burst (`batch.ts`).
  */
 export interface UnreadSource {
     readonly backend: Pick<Backend, 'on'>;
@@ -46,6 +48,8 @@ export class UnreadTotal extends Observable {
     #accounts: readonly string[] | null = null;
     #chats: readonly ChatEntry[] | null = null;
     #expiry: ReturnType<typeof setTimeout> | null = null;
+    /** A row noted or gone: the recount (every row's) runs once per burst (`batch.ts`). */
+    #recountSoon = new Coalesced(() => this.#recount());
 
     constructor(src: UnreadSource) {
         super();
@@ -56,10 +60,10 @@ export class UnreadTotal extends Observable {
             const item = a.item as unknown as ChatEntry | undefined;
             if (!acc || !item || typeof item.jid !== 'string') return;
             this.#put(acc, item);
-            this.#recount();
+            this.#recountSoon.request();
         });
         backend.on('chatlist', 'Remove', (a) => {
-            if (this.#rows.get(str(a.acc))?.delete(str(a.jid))) this.#recount();
+            if (this.#rows.get(str(a.acc))?.delete(str(a.jid))) this.#recountSoon.request();
         });
         backend.on('chatlist', 'Changed', (a) => {
             const acc = str(a.acc);
@@ -155,6 +159,7 @@ export class UnreadTotal extends Observable {
     }
 
     #recount(): void {
+        this.#recountSoon.cancel();
         const now = Date.now();
         let total = 0;
         const byAccount = new Map<string, number>();

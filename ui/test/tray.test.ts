@@ -118,19 +118,24 @@ describe('the tray, the page side', () => {
 
         // A chat of the account not on screen moves: still counted.
         transport.event('chatlist', 'Item', { acc: B, item: chat('reed@example.net', 7) as never });
+        await Promise.resolve();
         expect(st.unread.at(-1)).toBe(9);
         // A row that changes nothing in the total sends nothing.
         const sent = st.unread.length;
         transport.event('chatlist', 'Item', { acc: A, item: chat('kalev@another.im', 0, { last_activity: 9 }) as never });
+        await Promise.resolve();
         expect(st.unread).toHaveLength(sent);
         // Read: down to the other account's.
         transport.event('chatlist', 'Item', { acc: A, item: chat('pavel@another.im', 0) as never });
+        await Promise.resolve();
         expect(st.unread.at(-1)).toBe(7);
         // A muted chat counts its mentions only.
         transport.event('chatlist', 'Item', { acc: B, item: chat('reed@example.net', 7, { muted: 1 as never, unread_mentions: 1 }) as never });
+        await Promise.resolve();
         expect(st.unread.at(-1)).toBe(1);
         // A row removed, then a whole account re-read on `Changed`.
         transport.event('chatlist', 'Remove', { acc: B, jid: 'reed@example.net' });
+        await Promise.resolve();
         expect(st.unread.at(-1)).toBe(0);
         transport.event('chatlist', 'Changed', { acc: A });
         await flush();

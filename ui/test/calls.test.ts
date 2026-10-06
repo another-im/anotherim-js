@@ -656,6 +656,7 @@ describe('the store', () => {
             acc: ACC,
             item: { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 3, callable: false },
         });
+        await Promise.resolve();
         store.callAction(sid, 'again');
         await settle();
         expect(transport.sent.filter((f) => f[1] === 'start')).toHaveLength(1);

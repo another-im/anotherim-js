@@ -140,13 +140,13 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 128 | 1,615 | 2026-10-05, all passed |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-05, passed |
+| UI (vitest, happy-dom) | `make test-ui` | 130 | 1,629 | 2026-10-07, all passed |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-07, passed |
 | Tauri shell, plain-std modules | `make test-shell` | 17 | 90 | 2026-10-05, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
 | wasm worker, under node | `make test-worker` | 7 | 187 checks | 2026-10-05, all passed (spike 8, boot 40, omemo 6, connect 11, host 18, store 64, page 40) |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-05, all passed |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-07, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## How to use it

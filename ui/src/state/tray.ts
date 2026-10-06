@@ -5,6 +5,7 @@ import { isMuted } from './mute.js';
 import { accountsState } from './accounts.js';
 import { ownPresence } from './own-presence.js';
 import { t } from '../i18n/index.js';
+import { Coalesced } from './batch.js';
 
 /**
  * The desktop shell's system tray (src-tauri/src/tray.rs), the page's half:
@@ -100,6 +101,8 @@ export class Tray extends Observable {
     #unread = new Map<string, Map<string, number>>();
     #reported = -1;
     #accounts: string[] = [];
+    /** A row's count noted: the total (every row's) is worked out once per burst (`batch.ts`). */
+    #reportSoon = new Coalesced(() => this.#report());
 
     constructor(store: Store, shell: TrayShell, storage: KeyStore | null = storageOrNull()) {
         super();
@@ -122,11 +125,11 @@ export class Tray extends Observable {
             const item = args.item as unknown as ChatEntry | undefined;
             if (!acc || !item || typeof item.jid !== 'string') return;
             this.#chats(acc).set(item.jid, chatUnread(item));
-            this.#report();
+            this.#reportSoon.request();
         });
         backend.on('chatlist', 'Remove', (args) => {
             const acc = typeof args.acc === 'string' ? args.acc : '';
-            if (this.#unread.get(acc)?.delete(String(args.jid ?? ''))) this.#report();
+            if (this.#unread.get(acc)?.delete(String(args.jid ?? ''))) this.#reportSoon.request();
         });
         backend.on('chatlist', 'Changed', (args) => {
             const acc = typeof args.acc === 'string' ? args.acc : '';
@@ -259,6 +262,7 @@ export class Tray extends Observable {
     }
 
     #report(): void {
+        this.#reportSoon.cancel();
         const n = this.total;
         if (n === this.#reported) return;
         this.#reported = n;

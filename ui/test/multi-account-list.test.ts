@@ -103,9 +103,11 @@ describe('the list of every account', () => {
     it("lands an <Item> for the account not in front in the list, beside the same JID of the other", async () => {
         const { transport, store } = await seeded({ [ANN]: [chat({ jid: 'mira@x', last_activity: 10 })], [WORK]: [] });
         transport.event('chatlist', 'Item', { acc: WORK, item: chat({ jid: 'mira@x', last_activity: 20, unread: 2 }) as never });
+        await Promise.resolve();
         expect(keys(store)).toEqual([`${WORK} mira@x`, `${ANN} mira@x`]);
         // And again: the row is replaced, not doubled, and the other account's stays.
         transport.event('chatlist', 'Item', { acc: WORK, item: chat({ jid: 'mira@x', last_activity: 5, unread: 0 }) as never });
+        await Promise.resolve();
         expect(keys(store)).toEqual([`${ANN} mira@x`, `${WORK} mira@x`]);
         expect(store.state.chats.find((c) => sameChat(c, WORK, 'mira@x'))!.unread).toBe(0);
     });
@@ -116,6 +118,7 @@ describe('the list of every account', () => {
             [WORK]: [chat({ jid: 'mira@x', last_activity: 5 }), chat({ jid: 'boss@x', last_activity: 1 })],
         });
         transport.event('chatlist', 'Remove', { acc: WORK, jid: 'mira@x' });
+        await Promise.resolve();
         expect(keys(store)).toEqual([`${ANN} mira@x`, `${WORK} boss@x`]);
         transport.event('chatlist', 'Changed', { acc: WORK });
         expect(transport.calls('chatlist', 'get').map(([a]) => a.acc)).toEqual([WORK]);
