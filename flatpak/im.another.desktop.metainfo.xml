@@ -37,6 +37,22 @@
   </developer>
 
   <releases>
+    <release version="0.3.6" date="2026-10-07">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha4. A contact typing shows as a small
+          pill at the bottom of the chat instead of in the header, and a
+          contact away for less than a day reads "Last seen 3 hours ago". The
+          time and padlock of a received message sit at the left of its
+          bubble. A transport that floods the account with thousands of
+          presences no longer stalls the app: the chat list takes a burst of
+          changes in one update, and the desktop and browser tell the server
+          when they are in the background. The XML console can keep the last
+          stanzas before it was opened, and a device linked by QR code whose
+          token was refused offers to be linked again.
+        </p>
+      </description>
+    </release>
     <release version="0.3.5" date="2026-10-05">
       <description>
         <p>
