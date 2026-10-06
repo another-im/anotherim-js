@@ -5,7 +5,7 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
-import { installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
+import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
@@ -101,6 +101,9 @@ export async function main(): Promise<void> {
     // no-op everywhere else.
     installNativeCalls(store);
     installNetworkWatch(store);
+    // XEP-0352 from the page's visibility (and the desktop window's focus);
+    // Android's shell says it itself.
+    if (!androidShell()) installCsiWatch(store, { desktop: TauriTransport.available() });
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);

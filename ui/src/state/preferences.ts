@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { XML_CONSOLE_BACKLOG } from './xml-console.js';
 
 /*
  * The app's own preferences, under the keys tacky keeps them by
@@ -70,6 +71,8 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
+    // Read with the rest so the account menu's switch shows it (state/xml-console.ts).
+    [XML_CONSOLE_BACKLOG]: '0',
 };
 
 const KEYS = Object.keys(DEFAULTS);

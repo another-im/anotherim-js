@@ -80,8 +80,11 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
 
 /// The console window's page attaching: its account's console turned on,
 /// and its events sent down `events` from now on instead of to the main
-/// window. Answers `{acc, enabled}`. Refused for any window the shell did
-/// not make as a console window.
+/// window. Answers `{acc, enabled, backlog}`: `backlog` is the elements the
+/// backend kept in memory before the console was turned on (its
+/// `xml_console_backlog` ring, oldest first), passed on as it came, `[]`
+/// from a backend without one. Refused for any window the shell did not
+/// make as a console window.
 #[tauri::command]
 pub async fn xml_console_attach(window: WebviewWindow, events: Channel<String>) -> Result<serde_json::Value, String> {
     let acc = CONSOLES.attach(window.label(), events).ok_or_else(|| "not an XML console window".to_owned())?;
@@ -90,7 +93,8 @@ pub async fn xml_console_attach(window: WebviewWindow, events: Channel<String>) 
         .await
         .map_err(|e| e.to_string())??;
     let enabled = answer.get("enabled").cloned().unwrap_or(serde_json::Value::from(1));
-    Ok(serde_json::json!({ "acc": acc, "enabled": enabled }))
+    let backlog = answer.get("backlog").filter(|b| b.is_array()).cloned().unwrap_or_else(|| serde_json::json!([]));
+    Ok(serde_json::json!({ "acc": acc, "enabled": enabled, "backlog": backlog }))
 }
 
 /// The console window's page letting go (it is unloading): the console

@@ -189,8 +189,10 @@ describe('the popup bridge', () => {
         const on = bridge.accountXmlConsole(ACC, true);
         await flush();
         expect(transport.calls('account', 'xml_console').map(([a]) => a)).toEqual([{ acc: ACC, enabled: 1 }]);
-        transport.answer('account', 'xml_console', { enabled: 1 });
-        await expect(on).resolves.toEqual({ enabled: true });
+        const backlog = [{ dir: 'in', xml: '<earlier/>', bytes: 9, ts: 1 }];
+        transport.answer('account', 'xml_console', { enabled: 1, backlog });
+        // The backend's backlog crosses to the popup with the state.
+        await expect(on).resolves.toEqual({ enabled: true, backlog });
 
         transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: 1 });
         transport.event('account', 'XmlConsole', { acc: 'bob@x', dir: 'in', xml: '<not-ours/>', bytes: 4, ts: 1 });
@@ -261,7 +263,7 @@ describe('the popup bridge', () => {
         const bridge = new BridgeSource(new BroadcastChannel('anotherim.xml-console.test'), { onBye: () => {} });
         const seen: string[] = [];
         bridge.onXmlConsole(ACC, (e) => seen.push(e.xml));
-        await expect(bridge.accountXmlConsole(ACC, true)).resolves.toEqual({ enabled: true });
+        await expect(bridge.accountXmlConsole(ACC, true)).resolves.toEqual({ enabled: true, backlog: [] });
         emit({ xml: '<b/>' });
         await new Promise((r) => setTimeout(r, 20));
         expect(seen).toEqual(['<b/>']);
@@ -354,14 +356,16 @@ describe('opening the console', () => {
 describe("the desktop console window's source", () => {
     it('attaches a channel to the shell, takes the console events off it and lets go', async () => {
         let ch: ShellChannel | null = null;
-        const invoke = vi.fn(async (cmd: string) => (cmd === 'xml_console_attach' ? { acc: ACC, enabled: true } : null));
+        const backlog = [{ dir: 'out', xml: '<earlier/>', bytes: 9, ts: 1 }];
+        const invoke = vi.fn(async (cmd: string) => (cmd === 'xml_console_attach' ? { acc: ACC, enabled: true, backlog } : null));
         const src = new TauriConsoleSource(invoke, async () => {
             ch = { onmessage: () => {} };
             return ch;
         });
         const seen: string[] = [];
         src.onXmlConsole(ACC, (e) => seen.push(e.xml));
-        await expect(src.accountXmlConsole(ACC, true)).resolves.toEqual({ enabled: true });
+        // The shell's attach answer carries the backend's backlog.
+        await expect(src.accountXmlConsole(ACC, true)).resolves.toEqual({ enabled: true, backlog });
         expect(invoke).toHaveBeenCalledWith('xml_console_attach', { events: ch });
         ch!.onmessage(JSON.stringify(['event', 'account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: 1 }]));
         ch!.onmessage(JSON.stringify(['event', 'account', 'Connected', { acc: ACC }]));

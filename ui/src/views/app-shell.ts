@@ -22,6 +22,7 @@ import './app-lock.js';
 import './backend-notice.js';
 import './certificate-prompt.js';
 import './connection-notice.js';
+import { connectivity } from '../state/connectivity.js';
 import './pane-divider.js';
 import './storage-gate.js';
 import './call-dock.js';
@@ -489,6 +490,13 @@ export class AimAppShell extends LitElement {
         }
         if (link.kind === 'login') {
             this.#deepLink = null;
+            // A code for an account that can only be linked again goes to
+            // that sheet, in its field for the user to send.
+            const target = s.accounts.find((a) => a.toLowerCase() === link.login.jid.split('/')[0]!.toLowerCase());
+            if (target && connectivity(this.store).needsRelink(target)) {
+                this.store.ui.open('relink-device', { acc: target, code: link.uri });
+                return;
+            }
             this.store.ui.toast(t('This device is already signed in; sign-in codes are for a fresh install.'), 5000);
             return;
         }

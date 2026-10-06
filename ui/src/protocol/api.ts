@@ -51,6 +51,21 @@ import type {
 } from './model.js';
 
 /**
+ * One element the backend kept before the console was turned on: the shape
+ * of `account <XmlConsole>` without the account.
+ */
+export type XmlConsoleBacklogEntry = Pick<AccountXmlConsoleEvent, 'dir' | 'xml' | 'bytes' | 'ts'>;
+
+/**
+ * What `account xml_console` answers. `backlog` is the backend's in-memory
+ * ring (the installation-wide `xml_console_backlog` setting, 0 = off),
+ * oldest first, as it stood when the console was turned on; empty when the
+ * ring is off or for `enabled: 0`. Typed here until the generated API
+ * (`XmlConsoleState`) carries it after the backend bump.
+ */
+export type XmlConsoleReply = XmlConsoleState & { backlog?: XmlConsoleBacklogEntry[] };
+
+/**
  * A typed face on the JSON protocol: one method per backend method, named as
  * the backend names it.
  *
@@ -146,8 +161,8 @@ export class TackyApi {
      * Turn the account's XML console on or off: while on, every top-level
      * element sent or received comes as `account <XmlConsole>`.
      */
-    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleState> {
-        return this.wire.account.xml_console<XmlConsoleState>({ acc, enabled: enabled ? 1 : 0 });
+    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleReply> {
+        return this.wire.account.xml_console<XmlConsoleReply>({ acc, enabled: enabled ? 1 : 0 });
     }
 
     /** `account <XmlConsole>` for one account. @returns an unsubscribe function. */

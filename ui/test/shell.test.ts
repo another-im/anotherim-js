@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { installNetworkWatch, installShellBack, installShellLiveness } from '../src/state/shell.js';
+import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from '../src/state/shell.js';
 import { chatSearch } from '../src/state/chat-search.js';
 
 /*
@@ -154,5 +154,125 @@ describe('the shell liveness pokes', () => {
         sent.length = 0;
         installNetworkWatch(store, { addEventListener: () => {}, navigator: { onLine: true } });
         expect(sent).toEqual([]);
+    });
+});
+
+describe('CSI from the page (browser and desktop)', () => {
+    /** A document and a window under the test's hand, and a clock. */
+    function world(desktop: boolean) {
+        vi.useFakeTimers();
+        const docHandlers = new Map<string, () => void>();
+        const winHandlers = new Map<string, () => void>();
+        const doc = {
+            visibilityState: 'visible' as DocumentVisibilityState,
+            focused: true,
+            hasFocus() {
+                return this.focused;
+            },
+            addEventListener: (n: string, fn: EventListenerOrEventListenerObject) => void docHandlers.set(n, fn as () => void),
+            removeEventListener: (n: string) => void docHandlers.delete(n),
+        };
+        const win = {
+            addEventListener: (n: string, fn: EventListenerOrEventListenerObject) => void winHandlers.set(n, fn as () => void),
+            removeEventListener: (n: string) => void winHandlers.delete(n),
+        };
+        const env = { doc, win, desktop, now: () => Date.now() };
+        const hide = (hidden: boolean) => {
+            doc.visibilityState = hidden ? 'hidden' : 'visible';
+            docHandlers.get('visibilitychange')?.();
+        };
+        const focus = (on: boolean) => {
+            doc.focused = on;
+            winHandlers.get(on ? 'focus' : 'blur')?.();
+            vi.advanceTimersByTime(0);
+        };
+        return { env, doc, hide, focus, docHandlers, winHandlers };
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    async function sent() {
+        const store = await onMock();
+        const out: Array<[string, string, unknown]> = [];
+        vi.spyOn(store.backend, 'notify').mockImplementation((m, n, a) => void out.push([m, n, a]));
+        return { store, out };
+    }
+
+    it('says inactive once the page has been hidden a while, active at once when it is back', async () => {
+        const { store, out } = await sent();
+        const w = world(false);
+        const off = installCsiWatch(store, w.env);
+        // Visible at the start: the sessions begin active, nothing to say.
+        expect(out).toEqual([]);
+        w.hide(true);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS - 1);
+        expect(out).toEqual([]);
+        vi.advanceTimersByTime(1);
+        expect(out).toEqual([['conn', 'set_active', { active: 0 }]]);
+        // Hidden longer says nothing more.
+        vi.advanceTimersByTime(CSI_HIDDEN_MS * 5);
+        w.hide(false);
+        expect(out).toEqual([
+            ['conn', 'set_active', { active: 0 }],
+            ['conn', 'set_active', { active: 1 }],
+        ]);
+        // A browser's focus does not count, only its visibility.
+        expect(w.winHandlers.size).toBe(0);
+        off();
+        expect(w.docHandlers.size).toBe(0);
+    });
+
+    it('lets a quick switch away and back say nothing', async () => {
+        const { store, out } = await sent();
+        const w = world(false);
+        installCsiWatch(store, w.env);
+        w.hide(true);
+        vi.advanceTimersByTime(3000);
+        w.hide(false);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS * 2);
+        // And the wait starts over on the next hide.
+        w.hide(true);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS - 1000);
+        expect(out).toEqual([]);
+        vi.advanceTimersByTime(1000);
+        expect(out).toEqual([['conn', 'set_active', { active: 0 }]]);
+    });
+
+    it('starts hidden as hidden', async () => {
+        const { store, out } = await sent();
+        const w = world(false);
+        w.doc.visibilityState = 'hidden';
+        installCsiWatch(store, w.env);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS);
+        expect(out).toEqual([['conn', 'set_active', { active: 0 }]]);
+    });
+
+    it("on the desktop, follows the window's focus too, with a longer wait", async () => {
+        const { store, out } = await sent();
+        const w = world(true);
+        installCsiWatch(store, w.env);
+        w.focus(false);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS);
+        // Unfocused but in sight: not yet.
+        expect(out).toEqual([]);
+        vi.advanceTimersByTime(CSI_UNFOCUSED_MS - CSI_HIDDEN_MS);
+        expect(out).toEqual([['conn', 'set_active', { active: 0 }]]);
+        w.focus(true);
+        expect(out.at(-1)).toEqual(['conn', 'set_active', { active: 1 }]);
+
+        // Unfocused, then minimised: the hidden wait, counted from the blur.
+        out.length = 0;
+        w.focus(false);
+        vi.advanceTimersByTime(4000);
+        w.hide(true);
+        vi.advanceTimersByTime(CSI_HIDDEN_MS - 4000 - 1);
+        expect(out).toEqual([]);
+        vi.advanceTimersByTime(1);
+        expect(out).toEqual([['conn', 'set_active', { active: 0 }]]);
+        // Shown again but not focused is still away; focused is back.
+        w.hide(false);
+        expect(out).toHaveLength(1);
+        w.focus(true);
+        expect(out.at(-1)).toEqual(['conn', 'set_active', { active: 1 }]);
     });
 });

@@ -1,6 +1,12 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { accountsState, type AccountsState } from './accounts.js';
+import { t } from '../i18n/index.js';
+
+function bare(jid: string): string {
+    const slash = jid.indexOf('/');
+    return (slash < 0 ? jid : jid.slice(0, slash)).toLowerCase();
+}
 
 /**
  * What the corner bubble says when an account is not simply online: the
@@ -37,7 +43,22 @@ export interface Trouble {
     attempt: number;
     /** The last failure's words, for the tooltip. */
     error: string;
+    /**
+     * For `auth-error`: the account has no password (nor OAuth) and the
+     * server refused its only token, so typing nothing will fix it -- the
+     * device must be linked again from a signed-in one (`conn <AuthError>`'s
+     * `relink`).
+     */
+    relink: boolean;
 }
+
+/**
+ * `conn <AuthError>` as the backend sends it after the FAST-only re-link
+ * change: `relink` is true when the account holds no password or OAuth
+ * token and its one token was refused. Typed here until the generated API
+ * (`ConnAuthErrorEvent`) carries it after the backend bump.
+ */
+export type AuthErrorWithRelink = { acc?: string; message?: string; relink?: boolean | 0 | 1 };
 
 /** How long `connecting` must last before it is worth a bubble. */
 export const CONNECTING_GRACE_MS = 2000;
@@ -61,6 +82,8 @@ export class Connectivity extends Observable {
     #lastState = new Map<string, string>();
     /** Accounts whose last sign-in was refused (<AuthError>), until the next attempt. */
     #refused = new Set<string>();
+    /** Those of them that can only be linked again (`relink`). */
+    #relink = new Set<string>();
     #timer: ReturnType<typeof setInterval> | undefined;
 
     constructor(store: Store) {
@@ -80,7 +103,10 @@ export class Connectivity extends Observable {
             this.#lastState.set(acc, state);
             // A new attempt of any kind supersedes a refusal; the
             // `disconnected` that follows an <AuthError> does not.
-            if (state !== 'disconnected' && state !== 'suspended') this.#refused.delete(acc);
+            if (state !== 'disconnected' && state !== 'suspended') {
+                this.#refused.delete(acc);
+                this.#relink.delete(acc);
+            }
             if (state === 'waiting') {
                 this.#retryAt.set(acc, now + num(a.retry_in));
                 if (a.attempt !== undefined) this.#attempt.set(acc, num(a.attempt));
@@ -100,6 +126,10 @@ export class Connectivity extends Observable {
                 if (why) this.#error.set(acc, why);
                 if (name === 'AuthError') {
                     this.#refused.add(acc);
+                    // A Tcl backend's boolean may come as 1 or 0.
+                    const relink = (a as AuthErrorWithRelink).relink;
+                    if (relink !== undefined && !!Number(relink)) this.#relink.add(acc);
+                    else this.#relink.delete(acc);
                     this.#since.set(acc, Date.now());
                 }
                 this.#recompute();
@@ -109,6 +139,7 @@ export class Connectivity extends Observable {
             const acc = String(a.acc ?? '');
             for (const m of [this.#retryAt, this.#attempt, this.#error, this.#since, this.#lastState]) m.delete(acc);
             this.#refused.delete(acc);
+            this.#relink.delete(acc);
             this.#recompute();
         });
     }
@@ -157,6 +188,7 @@ export class Connectivity extends Observable {
             seconds: Math.max(0, Math.ceil((at - now) / 1000)),
             attempt: this.#attempt.get(acc) ?? 0,
             error: this.#error.get(acc) ?? '',
+            relink: kind === 'auth-error' && this.#relink.has(acc),
         });
         if (waiting) return pick('reconnecting', waiting.acc, waiting.at);
         if (connecting) return pick('connecting', connecting);
@@ -173,6 +205,29 @@ export class Connectivity extends Observable {
      */
     retryNow(acc: string): void {
         this.#store.api.connNetworkChanged(acc);
+    }
+
+    /** Whether the account's last refusal said it can only be linked again. */
+    needsRelink(acc: string): boolean {
+        return this.#relink.has(acc);
+    }
+
+    /**
+     * Link the device again with a code from a signed-in device (the
+     * `xmpp:…?login;token=…` link): `account add_from_uri` takes the
+     * account's JID again and replaces its token, and `signInFromUri`'s
+     * `account enable` connects with it. The refusal is forgotten at once;
+     * the connect's own states say what happens next. Rejects with the
+     * backend's words, and when the code is for another account.
+     */
+    async relink(acc: string, uri: string, linkJid: string): Promise<void> {
+        if (bare(linkJid) !== bare(acc)) {
+            throw new Error(t('That code is for {jid}, not {account}.', { jid: bare(linkJid), account: acc }));
+        }
+        await this.#store.signInFromUri(uri);
+        this.#refused.delete(acc);
+        this.#relink.delete(acc);
+        this.#recompute();
     }
 
     /** Whether anything is counting: a wait, or a connect that may turn into a bubble. */
