@@ -1201,7 +1201,7 @@ export type PendingUpload = {
     timestamp: TimestampUs;
 };
 
-/** One pinned message of a chat (chats pin_message / pinned_messages): pinned for this account on every device of ours, synced through the private PEP node urn:libtacky:pins:0. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** One pinned message of a chat (chats pin_message / pinned_messages): pinned for this account on every device of ours, synced through the private PEP node urn:libtacky:pins:0 as a XEP-0477 item sealed to our own devices (in clear from a device without an OMEMO identity). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
 export type PinnedMessage = {
     /** When it was pinned. */
     at: TimestampS;
@@ -1670,8 +1670,22 @@ export type XepSupport = {
     xep: string;
 };
 
+/** One element of the account's stream the session kept for the console's backlog (the `xml_console_backlog` setting): the fields of `account <XmlConsole>`, without `acc`. */
+export type XmlConsoleLine = {
+    /** The element's whole size in bytes, as `<XmlConsole>`'s. */
+    bytes: number;
+    /** `in` from the server, `out` to it. */
+    dir: string;
+    /** When the session wrote or read the element. */
+    ts: TimestampMs;
+    /** The element as text, redacted and bounded as `<XmlConsole>`'s. */
+    xml: string;
+};
+
 /** What `account xml_console` answers. */
 export type XmlConsoleState = {
+    /** Turning the console on: the elements the session kept before this call while the installation setting `xml_console_backlog` is above 0, oldest first, taken in the same step as the console went on, so every later element is an `<XmlConsole>` and none of these is. The backlog is not emptied by this and keeps filling, console on or off. Empty when turning the console off, and when the setting is 0 or unset. */
+    backlog: XmlConsoleLine[];
     /** Whether the console is on now. */
     enabled: boolean;
 };
@@ -1721,7 +1735,7 @@ export type AccountAddArgs = {
     port?: number | string;
     /** `starttls` (the default) or `direct` (XEP-0368). */
     tls?: string;
-    /** The linked-device form: a FAST token in place of the password. */
+    /** The linked-device form: a FAST token in place of the password. On an existing account it replaces the account's token, and the old one's expiry, count and any invalidation asked for it are forgotten. */
     token?: string;
     /** The HT-SHA-256-* mechanism the token was issued for. */
     'token-mechanism'?: string;
@@ -5463,6 +5477,8 @@ export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
     message?: string;
+    /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
+    relink?: boolean;
 };
 
 /** A connection failure the session retries by itself. */
@@ -6696,7 +6712,7 @@ export class AccountWire {
         this.#backend.notify('account', 'add', args);
     }
 
-    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. */
+    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. */
     add_from_uri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
         return this.#backend.request<T>('account', 'add_from_uri', args);
     }
@@ -6806,7 +6822,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'user_agent_id', args);
     }
 
-    /** Turn the account's XML console on or off. While on, every top-level element written to or read from the account's stream (headers, SASL, stream management, every stanza) is an `account <XmlConsole>`, credentials redacted. Per account, in memory only, off at start and after a restart, never persisted and never written to the log. A host counts the traffic by summing the events' bytes. */
+    /** Turn the account's XML console on or off. While on, every top-level element written to or read from the account's stream (headers, SASL, stream management, every stanza) is an `account <XmlConsole>`, credentials redacted. Per account, in memory only, off at start and after a restart, never persisted and never written to the log. A host counts the traffic by summing the events' bytes. With the installation setting `xml_console_backlog` at N > 0 the session also keeps the last N elements (and 2 MiB of their text at most) while the console is off, and turning it on answers them as `backlog`, so a console opened after something went wrong shows what led to it. */
     xml_console<T = XmlConsoleState>(args: AccountXmlConsoleArgs): Promise<T> {
         return this.#backend.request<T>('account', 'xml_console', args);
     }
@@ -7271,7 +7287,7 @@ export class ChatlistWire {
     }
 }
 
-/** Per-chat mute policy and drafts, synced to our other devices (NOTIFY.md §2-§3). */
+/** Per-chat mute policy, pinned messages and drafts, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under urn:libtacky:sealed:1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. */
 export class ChatsWire {
     readonly #backend: WireBackend;
 
@@ -8821,7 +8837,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form; reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 

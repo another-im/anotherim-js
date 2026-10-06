@@ -171,6 +171,6 @@ mockHandler('account.xml_console', (args, ctx) => {
         };
         ctx.state.set(`xml-console:${acc}`, setInterval(tick, 1200));
     }
-    const state: XmlConsoleState = { enabled: on };
+    const state: XmlConsoleState = { enabled: on, backlog: [] };
     return state;
 });

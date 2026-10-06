@@ -60,10 +60,11 @@ export type XmlConsoleBacklogEntry = Pick<AccountXmlConsoleEvent, 'dir' | 'xml' 
  * What `account xml_console` answers. `backlog` is the backend's in-memory
  * ring (the installation-wide `xml_console_backlog` setting, 0 = off),
  * oldest first, as it stood when the console was turned on; empty when the
- * ring is off or for `enabled: 0`. Typed here until the generated API
- * (`XmlConsoleState`) carries it after the backend bump.
+ * ring is off or for `enabled: 0`. The generated `XmlConsoleState` (libtacky
+ * v1.0.0-alpha4) has it required; optional here, as an older desktop shell's
+ * xml_console_attach and the popup's bridge may leave it out.
  */
-export type XmlConsoleReply = XmlConsoleState & { backlog?: XmlConsoleBacklogEntry[] };
+export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: XmlConsoleBacklogEntry[] };
 
 /**
  * A typed face on the JSON protocol: one method per backend method, named as
