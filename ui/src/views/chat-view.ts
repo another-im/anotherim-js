@@ -299,12 +299,6 @@ export class AimChatView extends LitElement {
                 color: var(--presence-recent);
             }
 
-            /* Who is typing: the line's own dim colour, as the chat
-               list's second line (the user, 2026-10-05). */
-            .subject.typing {
-                color: var(--text-dim);
-            }
-
             .presence--busy {
                 color: var(--warning);
             }
@@ -515,6 +509,78 @@ export class AimChatView extends LitElement {
             @keyframes spin {
                 to {
                     transform: rotate(360deg);
+                }
+            }
+
+            /* Who is typing: at the foot of the history, in the middle, as
+               the loading pill is at its head (#typingPill). */
+            .typing {
+                position: absolute;
+                bottom: 12px;
+                left: 50%;
+                transform: translateX(-50%);
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                max-width: calc(100% - 128px);
+                height: 26px;
+                padding: 0 12px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                box-shadow: var(--shadow-raised);
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+                pointer-events: none;
+                z-index: 2;
+            }
+
+            .typing .why {
+                display: block;
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .typing .dots {
+                display: flex;
+                gap: 3px;
+                flex: 0 0 auto;
+            }
+
+            .typing .dots i {
+                width: 5px;
+                height: 5px;
+                border-radius: 50%;
+                background: currentColor;
+                animation: typing-dot 1.2s ease-in-out infinite;
+            }
+
+            .typing .dots i:nth-child(2) {
+                animation-delay: 0.15s;
+            }
+
+            .typing .dots i:nth-child(3) {
+                animation-delay: 0.3s;
+            }
+
+            @keyframes typing-dot {
+                0%,
+                60%,
+                100% {
+                    opacity: 0.3;
+                    transform: translateY(0);
+                }
+                30% {
+                    opacity: 1;
+                    transform: translateY(-2px);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .typing .dots i {
+                    animation: none;
+                    opacity: 0.6;
                 }
             }
 
@@ -1159,7 +1225,7 @@ export class AimChatView extends LitElement {
                 >
                     <div class="rows">${this.#body()}</div>
                 </div>
-                ${this.#olderPill()} ${this.#latestButton()}
+                ${this.#olderPill()} ${this.#typingPill()} ${this.#latestButton()}
             </div>
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
@@ -1187,7 +1253,7 @@ export class AimChatView extends LitElement {
                     <span class="title">
                         <span class="name">${name}</span>
                     </span>
-                    ${self ? nothing : this.#typingLine(chat) || (chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat))}
+                    ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
                 </span>
                 <span class="sr-only">${info}</span>
                 ${self || chat.groupchat ? nothing : this.#presencePop(chat)}
@@ -1203,12 +1269,6 @@ export class AimChatView extends LitElement {
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
                 </button>
             </span>`;
-    }
-
-    /** Who is typing, in place of the line under the name while anyone is (XEP-0085, `state/typing.ts`). */
-    #typingLine(chat: ChatEntry) {
-        const text = this.store ? typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat) : '';
-        return text ? html`<span class="subject typing">${text}</span>` : null;
     }
 
     /**
@@ -1466,6 +1526,25 @@ export class AimChatView extends LitElement {
             ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}
             <span class="why">${text}</span>
             ${failed ? html`<button class="retry" @click=${retry}>${t('Retry')}</button>` : nothing}
+        </div>`;
+    }
+
+    /**
+     * Who is typing (XEP-0085, `state/typing.ts`): a pill floating at the
+     * foot of the history, in the middle (the user, 2026-10-06: "move
+     * 'typing' to the chat itself ... but 'typing' should be in the
+     * middle"), no longer in the header, where it took the presence line's
+     * place and the two ran into each other as it went. Over the rows,
+     * not one of them, so it coming and going never moves the scroll.
+     */
+    #typingPill() {
+        const chat = this.chat;
+        if (!chat || !this.store) return nothing;
+        const text = typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat);
+        if (!text) return nothing;
+        return html`<div class="typing" role="status">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="why">${text}</span>
         </div>`;
     }
 

@@ -167,6 +167,17 @@ export function lastSeen(secs: number, now = Date.now()): string {
     return t('Last seen on {date}', { date: fullDate().format(new Date(secs * 1000)) });
 }
 
+/**
+ * How long ago a contact went away, under a day (`state/idle.ts`): "Last
+ * seen 12 minutes ago", "Last seen 3 hours ago" -- we know the time now, so
+ * the reader need not work it out from a clock time (the user, 2026-10-06).
+ */
+export function seenAgo(ms: number): string {
+    const minutes = Math.max(1, Math.floor(ms / 60_000));
+    if (minutes < 60) return tn('Last seen {n} minute ago', 'Last seen {n} minutes ago', minutes);
+    return tn('Last seen {n} hour ago', 'Last seen {n} hours ago', Math.floor(minutes / 60));
+}
+
 /** A moment a contact went away (`state/idle.ts`): "3 Oct, 14:20". `ms` since the epoch. */
 export function sinceDate(ms: number): string {
     return dayTime().format(new Date(ms));

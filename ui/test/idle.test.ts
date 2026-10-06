@@ -7,7 +7,7 @@ import type { Store } from '../src/state/store.js';
  * XEP-0319 (the user, 2026-10-05): a contact is Online only while their
  * presence says so and they did something in the last five minutes, away
  * from then for a day, extended away after; the words are their status
- * text first, else "Online", "Last seen …", "Away since …".
+ * text first, else "Online", "Last seen …", "Last seen N hours ago".
  */
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 0);
 const ago = (ms: number) => (NOW - ms) * 1000;
@@ -51,8 +51,9 @@ describe('the words under their name', () => {
 
     it('are the idle time without one', () => {
         expect(seenText('available', '', ago(60_000), NOW)).toBe('Online');
-        expect(seenText('available', '', ago(12 * 60_000), NOW)).toMatch(/^Away since /);
-        expect(seenText('available', '', ago(3 * 3600_000), NOW)).toMatch(/^Away since /);
+        expect(seenText('available', '', ago(12 * 60_000), NOW)).toBe('Last seen 12 minutes ago');
+        expect(seenText('available', '', ago(3 * 3600_000), NOW)).toBe('Last seen 3 hours ago');
+        expect(seenText('available', '', ago(AWAY_MS - 60_000), NOW)).toBe('Last seen 23 hours ago');
         expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).toMatch(/^Last seen \S/);
         expect(seenText('available', '', ago(AWAY_MS + 60_000), NOW)).not.toBe('Last seen recently');
         expect(seenText('away', '', 0, NOW)).toBe('Away');

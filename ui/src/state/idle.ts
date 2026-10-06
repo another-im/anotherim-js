@@ -1,7 +1,7 @@
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
-import { sinceDate } from '../views/format.js';
+import { seenAgo, sinceDate } from '../views/format.js';
 
 /**
  * XEP-0319, last user interaction in presence, both ways (the user,
@@ -16,8 +16,8 @@ import { sinceDate } from '../views/format.js';
  * last `ACTIVE_MS`, is typing or is in the chat (XEP-0085), away (yellow)
  * from then until `AWAY_MS`, extended away (red) after; do not disturb and
  * offline stay what they are. The words are the contact's status text
- * first, and only without one the idle time: "Online", "Away since 14:20",
- * "Last seen 3 Oct, 14:20".
+ * first, and only without one the idle time: "Online", "Last seen 3 hours
+ * ago" under a day, "Last seen 3 Oct, 14:20" after.
  *
  * Out: `presence set_idle` with when we last touched the app, once nothing
  * has for `ACTIVE_MS` or the page went to the background, and 0 again on
@@ -68,8 +68,9 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
 
 /**
  * The words under a contact's name: their status text, else the idle
- * time's -- "Away since 14:20" under a day, "Last seen 3 Oct, 14:20" after
- * -- else the show's.
+ * time's -- "Last seen 3 hours ago" under a day (the user, 2026-10-06:
+ * "instead of 'Last seen at...' we show 'Last seen 3 hours ago' because we
+ * know current time"), "Last seen 3 Oct, 14:20" after -- else the show's.
  */
 export function seenText(
     show: string | undefined,
@@ -83,8 +84,7 @@ export function seenText(
     const idle = idleFor(idleSinceUs, now);
     if (seen === 'recent') return t('Last seen recently');
     if (idle === null || (seen !== 'away' && seen !== 'xa')) return showText(seen);
-    const date = sinceDate(now - idle);
-    return seen === 'xa' ? t('Last seen {date}', { date }) : t('Away since {date}', { date });
+    return seen === 'xa' ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle);
 }
 
 /** Our own idle time, sent with our presence (`presence set_idle`). */

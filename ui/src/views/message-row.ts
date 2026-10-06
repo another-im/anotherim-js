@@ -270,6 +270,13 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* An incoming bubble's time and marks at its left, on the
+               avatar's side, as an own bubble's sit at its right (the user,
+               2026-10-06). */
+            .row:not(.row--own) .meta {
+                justify-content: flex-start;
+            }
+
             /* The marks in the meta line -- not encrypted, the sender's key
                (#omemoMark) and pinned -- are monochrome, in the meta line's
                own colour like every other icon (the user, 2026-10-05: "The

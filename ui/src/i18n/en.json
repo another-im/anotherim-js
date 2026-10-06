@@ -87,7 +87,6 @@
   "Available": "",
   "Away": "",
   "Away for a while": "",
-  "Away since {date}": "",
   "Back": "",
   "Back to the chat": "",
   "Back to the list": "",
@@ -455,6 +454,10 @@
   "Last seen {n} hour ago": {
     "one": "Last seen {n} hour ago",
     "other": "Last seen {n} hours ago"
+  },
+  "Last seen {n} minute ago": {
+    "one": "Last seen {n} minute ago",
+    "other": "Last seen {n} minutes ago"
   },
   "Later": "",
   "Leave and close": "",
