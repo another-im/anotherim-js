@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
-import type { AccountXmlConsoleEvent, XmlConsoleState } from '../protocol/generated/api.js';
+import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
+import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
 import type { ConsoleSource } from './xml-console.js';
 import { androidShell } from './android-shell.js';
 import { t } from '../i18n/index.js';
@@ -51,8 +52,17 @@ export function keepSize(width: number, height: number): void {
 
 /** What the popup says to the window that opened it. */
 export type ToHost = { t: 'open' } | { t: 'close' };
-/** What that window says to the popup. */
-export type ToPopup = { t: 'state'; enabled: boolean; error?: string } | { t: 'event'; e: AccountXmlConsoleEvent } | { t: 'bye' };
+/** What that window says to the popup; `state` carries the backend's backlog (`XmlConsoleReply`). */
+export type ToPopup =
+    | { t: 'state'; enabled: boolean; error?: string; backlog?: XmlConsoleBacklogEntry[] }
+    | { t: 'event'; e: AccountXmlConsoleEvent }
+    | { t: 'bye' };
+
+/** A reply's backlog as an array, whatever came (an older backend sends none). */
+function backlogOf(r: unknown): XmlConsoleBacklogEntry[] {
+    const b = (r as { backlog?: unknown } | null)?.backlog;
+    return Array.isArray(b) ? (b as XmlConsoleBacklogEntry[]) : [];
+}
 
 /** The part of a BroadcastChannel the bridge uses. */
 export interface Port {
@@ -220,7 +230,7 @@ export class PopupHost {
             if (!this.#off) this.#off = this.#source.onXmlConsole(this.acc, (e) => this.#post({ t: 'event', e }));
             try {
                 const r = await this.#source.accountXmlConsole(this.acc, true);
-                this.#post({ t: 'state', enabled: r?.enabled === undefined ? true : !!Number(r.enabled) });
+                this.#post({ t: 'state', enabled: r?.enabled === undefined ? true : !!Number(r.enabled), backlog: backlogOf(r) });
             } catch (err) {
                 this.#post({ t: 'state', enabled: false, error: err instanceof Error ? err.message : String(err) });
             }
@@ -295,7 +305,7 @@ export class BridgeSource implements ConsoleSource {
         return () => this.#fns.delete(fn);
     }
 
-    accountXmlConsole(_acc: string, enabled: boolean): Promise<XmlConsoleState> {
+    accountXmlConsole(_acc: string, enabled: boolean): Promise<XmlConsoleReply> {
         if (!enabled) {
             this.#port.postMessage({ t: 'close' } satisfies ToHost);
             return Promise.resolve({ enabled: false });
@@ -308,7 +318,7 @@ export class BridgeSource implements ConsoleSource {
             this.#waiting = (m) => {
                 clearTimeout(timer);
                 if (m.error) reject(new Error(m.error));
-                else resolve({ enabled: m.enabled });
+                else resolve({ enabled: m.enabled, backlog: backlogOf(m) });
             };
             this.#port.postMessage({ t: 'open' } satisfies ToHost);
         });
@@ -351,15 +361,16 @@ export class TauriConsoleSource implements ConsoleSource {
         return () => this.#fns.delete(fn);
     }
 
-    async accountXmlConsole(_acc: string, enabled: boolean): Promise<XmlConsoleState> {
+    async accountXmlConsole(_acc: string, enabled: boolean): Promise<XmlConsoleReply> {
         if (!enabled) {
             await this.#invoke('xml_console_detach');
             return { enabled: false };
         }
         const ch = await this.#makeChannel();
         ch.onmessage = (frame) => this.#frame(frame);
-        const r = (await this.#invoke('xml_console_attach', { events: ch })) as { enabled?: unknown } | null;
-        return { enabled: r?.enabled === undefined ? true : !!Number(r.enabled) };
+        // `{acc, enabled, backlog}`: the shell passes the backend's backlog on.
+        const r = (await this.#invoke('xml_console_attach', { events: ch })) as { enabled?: unknown; backlog?: unknown } | null;
+        return { enabled: r?.enabled === undefined ? true : !!Number(r.enabled), backlog: backlogOf(r) };
     }
 
     #frame(frame: string): void {

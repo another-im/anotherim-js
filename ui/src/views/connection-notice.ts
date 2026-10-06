@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { connectivity, type Connectivity, type Trouble } from '../state/connectivity.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import './relink-sheet.js';
 
 /**
  * The small bubble in the bottom-right corner while an account is not
@@ -12,7 +13,10 @@ import { sharedStyles } from './shared-styles.js';
  * that ends the wait; "Connecting…" once a connect has dragged on; "No
  * network", grey and still, while the host says there is none (nothing to
  * count down, nothing to retry: the network's return does it); "Sign-in
- * failed" for a refused password. `ConnectionNotice.qml` in the Qt client.
+ * failed" for a refused password -- or, for an account linked by a code
+ * whose token the server refused (`relink`), that the device must be
+ * linked again, with "Link this device again" opening the sheet that takes
+ * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
  * Nothing at all while every enabled account is connected -- the rail's
  * dots carry the quiet state.
  */
@@ -150,7 +154,7 @@ export class AimConnectionNotice extends LitElement {
             case 'offline':
                 return t('No network');
             case 'auth-error':
-                return t('Sign-in failed');
+                return trouble.relink ? t('This device needs to be linked again') : t('Sign-in failed');
         }
     }
 
@@ -184,6 +188,15 @@ export class AimConnectionNotice extends LitElement {
             ${trouble.kind === 'reconnecting'
                 ? html`<button type="button" class="retry" @click=${() => this.#conn?.retryNow(trouble.acc)}>
                       ${t('Retry now')}
+                  </button>`
+                : nothing}
+            ${trouble.kind === 'auth-error' && trouble.relink
+                ? html`<button
+                      type="button"
+                      class="retry relink"
+                      @click=${() => this.store.ui.open('relink-device', { acc: trouble.acc })}
+                  >
+                      ${t('Link this device again')}
                   </button>`
                 : nothing}
         </div>`;

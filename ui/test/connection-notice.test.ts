@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { CONNECTING_GRACE_MS, connectivity } from '../src/state/connectivity.js';
 import { AimConnectionNotice } from '../src/views/connection-notice.js';
+import { AimRelinkSheet } from '../src/views/relink-sheet.js';
+import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'me@another.im';
@@ -167,5 +169,76 @@ describe('<aim-connection-notice>', () => {
         vi.advanceTimersByTime(CONNECTING_GRACE_MS + 1000);
         await el.updateComplete;
         expect(text(el)).toBe('Connecting…');
+    });
+
+    it('says a device linked by a code must be linked again, and offers it, when the backend says relink', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized', relink: true });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, relink: true });
+        expect(conn.needsRelink(ACC)).toBe(true);
+        const el = await mount(store);
+        expect(text(el)).toContain('This device needs to be linked again');
+        const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button.relink')!;
+        expect(button.textContent!.trim()).toBe('Link this device again');
+        button.click();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['relink-device', { acc: ACC }]]);
+        // A refusal without the flag (a password account's) is the plain one;
+        // a Tcl 0 is no flag either.
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized', relink: 0 });
+        await el.updateComplete;
+        expect(text(el)).toBe('Sign-in failed');
+        expect(el.shadowRoot!.querySelector('button.relink')).toBeNull();
+        expect(conn.trouble?.relink).toBe(false);
+    });
+
+    it('links the device again with a new code: the token replaced, the account enabled, the notice gone', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, relink: 1 });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble?.relink).toBe(true);
+        const sheet = new AimRelinkSheet();
+        sheet.store = store;
+        sheet.acc = ACC;
+        const done = vi.fn();
+        sheet.done = done;
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+
+        // Not a code at all, or a code for another account: said, nothing sent.
+        expect(await sheet.use('https://example.com')).toBe(false);
+        expect(text(sheet)).toContain('That is not a sign-in code.');
+        const other = deviceLoginUri({ jid: OTHER, token: 'dG9rZW4=', ua: 'ua1', mech: 'HT-SHA-256-NONE' });
+        expect(await sheet.use(other)).toBe(false);
+        await sheet.updateComplete;
+        expect(text(sheet)).toContain(`That code is for ${OTHER}, not ${ACC}.`);
+        expect(transport.calls('account', 'add_from_uri')).toHaveLength(0);
+
+        const uri = deviceLoginUri({ jid: ACC, token: 'bmV3IHRva2Vu', ua: 'ua2', mech: 'HT-SHA-256-NONE' });
+        const using = sheet.use(uri);
+        expect(transport.calls('account', 'add_from_uri').map(([a]) => a)).toEqual([{ uri }]);
+        transport.answer('account', 'add_from_uri', ACC);
+        expect(await using).toBe(true);
+        expect(transport.calls('account', 'enable').map(([a]) => a)).toEqual([{ acc: ACC }]);
+        expect(done).toHaveBeenCalledOnce();
+        expect(conn.needsRelink(ACC)).toBe(false);
+        expect(conn.trouble).toBeNull();
+    });
+
+    it("keeps the sheet open with the backend's words when the code is refused", async () => {
+        const { transport, store } = await setup();
+        const sheet = new AimRelinkSheet();
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.done = vi.fn();
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        const using = sheet.use(deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE' }));
+        transport.fail('account', 'add_from_uri', 'the link is missing its token');
+        expect(await using).toBe(false);
+        await sheet.updateComplete;
+        expect(text(sheet)).toContain('the link is missing its token');
+        expect(sheet.done).not.toHaveBeenCalled();
+        expect(transport.calls('account', 'enable')).toHaveLength(0);
     });
 });

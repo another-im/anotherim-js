@@ -194,6 +194,68 @@ describe('the XML console', () => {
         expect(c.counters).toMatchObject({ bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0 });
     });
 
+    it("puts the backend's backlog in front of what came live meanwhile, once each", async () => {
+        const { transport, c } = await console();
+        const now = Date.now();
+        const opening = c.open();
+        // The subscription is made before the call: an element that went by
+        // while the call was out is live, and the backlog's last one too.
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 4, ts: now - 1000 });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: now });
+        expect(c.entries.map((e) => e.xml)).toEqual(['<r/>', '<a/>']);
+        transport.answer('account', 'xml_console', {
+            enabled: 1,
+            backlog: [
+                { dir: 'in', xml: '<presence/>', bytes: 11, ts: now - 60_000 },
+                { dir: 'in', xml: '<presence/>', bytes: 11, ts: now - 50_000 },
+                { dir: 'out', xml: '<iq/>', bytes: 5, ts: now - 2000 },
+                { dir: 'out', xml: '<r/>', bytes: 4, ts: now - 1000 },
+            ],
+        });
+        await opening;
+        expect(c.entries.map((e) => e.xml)).toEqual(['<presence/>', '<presence/>', '<iq/>', '<r/>', '<a/>']);
+        // The rows stay keyed in order.
+        const ids = c.entries.map((e) => e.id);
+        expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+        expect(new Set(ids).size).toBe(ids.length);
+        // Counted once each, from the oldest element on.
+        expect(c.counters).toMatchObject({ bytesIn: 26, stanzasIn: 3, bytesOut: 9, stanzasOut: 2, since: now - 60_000 });
+        // Live elements keep coming after it.
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<b/>', bytes: 4, ts: now + 1 });
+        expect(c.entries.at(-1)!.xml).toBe('<b/>');
+        expect(c.entries.at(-1)!.id).toBeGreaterThan(ids.at(-1)!);
+    });
+
+    it('takes a backlog with nothing live, keeps the cap, and takes none from an older backend', async () => {
+        const { transport, c } = await console(3);
+        const opening = c.open();
+        transport.answer('account', 'xml_console', {
+            enabled: 1,
+            backlog: [1, 2, 3, 4, 5].map((i) => ({ dir: 'in', xml: `<x n='${i}'/>`, bytes: 8, ts: 1_700_000_000_000 + i })),
+        });
+        await opening;
+        expect(c.entries.map((e) => e.xml)).toEqual(["<x n='3'/>", "<x n='4'/>", "<x n='5'/>"]);
+        expect(c.counters).toMatchObject({ stanzasIn: 5, bytesIn: 40, since: 1_700_000_000_001 });
+        c.close();
+
+        const older = await console();
+        const o = older.c.open();
+        older.transport.answer('account', 'xml_console', { enabled: 1 });
+        await o;
+        expect(older.c.entries).toHaveLength(0);
+        expect(older.c.enabled).toBe(true);
+    });
+
+    it('drops the backlog when cleared before the answer', async () => {
+        const { transport, c } = await console();
+        const opening = c.open();
+        c.clear();
+        transport.answer('account', 'xml_console', { enabled: 1, backlog: [{ dir: 'in', xml: '<a/>', bytes: 4, ts: 1 }] });
+        await opening;
+        expect(c.entries).toHaveLength(0);
+        expect(c.counters.stanzasIn).toBe(0);
+    });
+
     it('keeps only the newest elements and filters by text and direction', async () => {
         const { transport, c } = await console(5);
         void c.open();

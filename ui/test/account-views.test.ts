@@ -8,6 +8,9 @@ import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { menuItems } from '../src/views/menus.js';
+import { setXmlConsoleBacklog, xmlConsoleBacklogOn } from '../src/state/xml-console.js';
+import { fakeBackend } from './fake-transport.js';
+import { Preferences } from '../src/state/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
@@ -41,7 +44,7 @@ describe('the account menu', () => {
         accountsState(store);
         await wait(50);
         const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
-        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…']);
+        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Keep the last 300 stanzas in memory', 'Remove…']);
 
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
@@ -54,6 +57,37 @@ describe('the account menu', () => {
         await wait(30);
         expect(removed).toEqual([ACCOUNT]);
         await backend.stop();
+    });
+
+    it("switches the backend's XML console backlog, for the installation, and shows it as it is", async () => {
+        const { backend, store } = await opened();
+        accountsState(store);
+        await wait(30);
+        const item = () => menuItems('account', { acc: ACCOUNT }, store).find((i) => i.label === 'Keep the last 300 stanzas in memory')!;
+        expect(item().checked).toBe(false);
+        item().run();
+        expect(item().checked).toBe(true);
+        // Written to the backend's setting table with no account: the installation's.
+        expect(await store.api.settingGet('xml_console_backlog')).toBe('300');
+        item().run();
+        expect(item().checked).toBe(false);
+        expect(await store.api.settingGet('xml_console_backlog')).toBe('0');
+        await backend.stop();
+    });
+
+    it('reads the backlog setting as any other, and follows another writer', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        expect(xmlConsoleBacklogOn(store)).toBe(false);
+        transport.event('setting', 'Changed', { key: 'xml_console_backlog', value: '120' });
+        expect(xmlConsoleBacklogOn(store)).toBe(true);
+        transport.event('setting', 'Changed', { key: 'xml_console_backlog', value: '0' });
+        expect(xmlConsoleBacklogOn(store)).toBe(false);
+        // The preferences' first read asks for it with the rest.
+        void new Preferences(store).refresh().catch(() => undefined);
+        expect(transport.calls('setting', 'get').map(([a]) => a.key)).toContain('xml_console_backlog');
+        setXmlConsoleBacklog(store, true);
+        expect(transport.calls('setting', 'set').map(([a]) => a)).toEqual([{ key: 'xml_console_backlog', value: '300' }]);
     });
 
     it('offers Enable for a disabled account, and never Disable', async () => {

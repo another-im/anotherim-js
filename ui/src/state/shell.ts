@@ -138,3 +138,93 @@ export function installNetworkWatch(store: Store, win: Pick<Window, 'addEventLis
     win.addEventListener('offline', () => say(false));
     if (win.navigator?.onLine === false) say(false);
 }
+
+/** How long the page must stay hidden before the session is told the user is away (XEP-0352). */
+export const CSI_HIDDEN_MS = 10_000;
+/** How long the desktop window must stay unfocused, though visible, before the same. */
+export const CSI_UNFOCUSED_MS = 60_000;
+
+/** What `installCsiWatch` listens to and times with, apart for the tests. */
+export interface CsiEnv {
+    doc: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'> & { hasFocus?: () => boolean };
+    win: Pick<Window, 'addEventListener' | 'removeEventListener'>;
+    /** The desktop shell: its window's focus counts as well as its visibility. */
+    desktop: boolean;
+    now: () => number;
+    setTimeout: (fn: () => void, ms: number) => unknown;
+    clearTimeout: (t: unknown) => void;
+}
+
+/**
+ * XEP-0352 for the hosts whose shell does not say it: the browser and the
+ * desktop app. Android's shell tells the backend itself (NetworkWatch.kt,
+ * with `__anotherResumed`/`__anotherPaused` above as the fallback), but
+ * nothing here ever did, so a desktop or browser session stayed "active"
+ * for good and the server never held back presence for it -- which is what
+ * let a transport's flood of presence reach a window nobody was looking at.
+ *
+ * The page hidden (a background tab, a minimised or tray-hidden window)
+ * for `CSI_HIDDEN_MS`, or, on the desktop, the window unfocused for
+ * `CSI_UNFOCUSED_MS`, sends `conn set_active 0`; back in view (and, on the
+ * desktop, focused) sends `conn set_active 1` at once. The delays keep a
+ * quick alt-tab from flipping the state. Only a change is said: the
+ * sessions start active. The frame is Android's fallback's, without an
+ * account, so the backend fans it out and remembers it for sessions built
+ * later; a session keeps it across its own reconnects (connection.tcl's
+ * `set_active`), so nothing is said again after a reconnect.
+ *
+ * @returns the uninstall.
+ */
+export function installCsiWatch(store: Store, opts: Partial<CsiEnv> & { desktop: boolean }): () => void {
+    const env: CsiEnv = {
+        doc: opts.doc ?? document,
+        win: opts.win ?? window,
+        desktop: opts.desktop,
+        now: opts.now ?? (() => Date.now()),
+        setTimeout: opts.setTimeout ?? ((fn, ms) => setTimeout(fn, ms)),
+        clearTimeout: opts.clearTimeout ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>)),
+    };
+    let active = true;
+    let awaySince = 0;
+    let timer: unknown;
+    const say = (on: boolean) => {
+        active = on;
+        store.backend.notify('conn', 'set_active', { active: on ? 1 : 0 });
+    };
+    const hidden = () => env.doc.visibilityState === 'hidden';
+    const unfocused = () => env.desktop && typeof env.doc.hasFocus === 'function' && !env.doc.hasFocus();
+    const check = () => {
+        if (timer !== undefined) env.clearTimeout(timer);
+        timer = undefined;
+        const isHidden = hidden();
+        if (!isHidden && !unfocused()) {
+            awaySince = 0;
+            if (!active) say(true);
+            return;
+        }
+        if (!active) return;
+        const now = env.now();
+        if (!awaySince) awaySince = now;
+        const wait = Math.max(0, (isHidden ? CSI_HIDDEN_MS : CSI_UNFOCUSED_MS) - (now - awaySince));
+        timer = env.setTimeout(() => {
+            timer = undefined;
+            if (active && (hidden() || unfocused())) say(false);
+        }, wait);
+    };
+    // Focus and blur fire before the document's focus has settled in some
+    // engines; a turn later reads it right.
+    const later = () => void env.setTimeout(check, 0);
+    env.doc.addEventListener('visibilitychange', check);
+    if (env.desktop) {
+        env.win.addEventListener('focus', later);
+        env.win.addEventListener('blur', later);
+    }
+    check();
+    return () => {
+        if (timer !== undefined) env.clearTimeout(timer);
+        timer = undefined;
+        env.doc.removeEventListener('visibilitychange', check);
+        env.win.removeEventListener('focus', later);
+        env.win.removeEventListener('blur', later);
+    };
+}

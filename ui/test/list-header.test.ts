@@ -73,7 +73,7 @@ describe('the chat list header', () => {
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // Our presence comes first (the Qt header's tap); Add an account is
         // last, and Disable is not offered (the account page keeps it).
-        expect(labels).toEqual(['Set status…', 'My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…', 'Add an account…']);
+        expect(labels).toEqual(['Set status…', 'My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Keep the last 300 stanzas in memory', 'Remove…', 'Add an account…']);
         expect(labels).not.toContain('Disable');
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);

@@ -1,5 +1,7 @@
 import { Observable, errorText } from './observable.js';
-import type { AccountXmlConsoleEvent, XmlConsoleState } from '../protocol/generated/api.js';
+import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
+import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
+import type { Store } from './store.js';
 
 /**
  * Where a console's traffic comes from: the backend's API in the main
@@ -9,13 +11,13 @@ import type { AccountXmlConsoleEvent, XmlConsoleState } from '../protocol/genera
 export interface ConsoleSource {
     /** `account <XmlConsole>` for one account. @returns an unsubscribe function. */
     onXmlConsole(acc: string, fn: (e: AccountXmlConsoleEvent) => void): () => void;
-    /** `account xml_console -enabled`. */
-    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleState>;
+    /** `account xml_console -enabled`; turned on, its answer carries the backend's backlog. */
+    accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleReply>;
 }
 
 /** One element on the console's list. */
 export interface ConsoleEntry {
-    /** Increasing, for keying the rows. */
+    /** Increasing down the list, for keying the rows. */
     id: number;
     dir: 'in' | 'out';
     xml: string;
@@ -25,7 +27,10 @@ export interface ConsoleEntry {
     ts: number;
 }
 
-/** The traffic since the console was opened (or last cleared). */
+/**
+ * The traffic since the console was opened (or last cleared): from the
+ * oldest element of the backend's backlog when it had one.
+ */
 export interface ConsoleCounters {
     bytesIn: number;
     bytesOut: number;
@@ -49,12 +54,44 @@ export function toMs(ts: number): number {
 }
 
 /**
+ * The installation-wide setting (`setting get/set`, no account) that has
+ * the backend keep the last N elements in memory while no console is open,
+ * so a console opened after the fact sees what came before (0, the
+ * default, keeps none; the backend caps the bytes too). The account menu's
+ * switch writes `XML_CONSOLE_BACKLOG_ON` or 0.
+ */
+export const XML_CONSOLE_BACKLOG = 'xml_console_backlog';
+export const XML_CONSOLE_BACKLOG_ON = 300;
+
+/** Whether the backend keeps a backlog now: any N above 0 (unset reads as 0). */
+export function xmlConsoleBacklogOn(store: Pick<Store, 'settings'>): boolean {
+    return Number(store.settings.get(XML_CONSOLE_BACKLOG, '0')) > 0;
+}
+
+/** The account menu's switch: `XML_CONSOLE_BACKLOG_ON` elements kept, or none. */
+export function setXmlConsoleBacklog(store: Pick<Store, 'settings'>, on: boolean): void {
+    store.settings.set(XML_CONSOLE_BACKLOG, String(on ? XML_CONSOLE_BACKLOG_ON : 0));
+}
+
+/** The same element seen twice: as a backlog entry and as a live event. */
+function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): string {
+    return `${e.ts}\u0000${e.dir}\u0000${e.bytes}\u0000${e.xml}`;
+}
+
+/**
  * One account's XML console, for as long as its sheet or window is open: `open` turns
  * the backend's console on (`account xml_console -enabled 1`) and takes its
  * `account <XmlConsole>` events, `close` turns it off. The traffic counters
  * are summed here from those same events -- bytes and elements each way
  * since the console was opened -- so they count everything the console saw,
  * paused or not, and start again on Clear.
+ *
+ * Turning it on answers the backend's backlog too (the elements its ring
+ * kept before, oldest first, `XML_CONSOLE_BACKLOG`): those go in front of
+ * whatever arrived live while the call was out, and the counters start at
+ * the oldest of them. The subscription is made before the call, so an
+ * element can be both the backlog's last and a live event; it is listed
+ * once (same stamp, direction, size and text).
  *
  * Paused, the list stops taking new elements (the counters do not). The list
  * keeps the newest `cap` elements.
@@ -66,6 +103,8 @@ export class XmlConsole extends Observable {
     #off: (() => void) | null = null;
     #entries: ConsoleEntry[] = [];
     #nextId = 1;
+    /** While `open`'s call is out: the live elements taken meanwhile, by key, for the backlog's de-duplication. */
+    #opening: Map<string, number> | null = null;
     #counters: ConsoleCounters = { bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0, since: 0 };
 
     paused = false;
@@ -102,16 +141,22 @@ export class XmlConsole extends Observable {
     async open(): Promise<void> {
         if (this.#off) return;
         this.#reset();
+        // Ids below the live ones for the backlog's rows (at most `cap` of them).
+        this.#nextId += this.cap;
+        const live = new Map<string, number>();
+        this.#opening = live;
         this.#off = this.#source.onXmlConsole(this.acc, (e) => this.#take(e));
         try {
             const r = await this.#source.accountXmlConsole(this.acc, true);
             // A Tcl backend's boolean may come as 1 or 0.
             this.enabled = r?.enabled === undefined ? true : !!Number(r.enabled);
             this.error = '';
+            if (this.#opening === live && Array.isArray(r?.backlog) && r.backlog.length) this.#prepend(r.backlog, live);
         } catch (err) {
             this.enabled = false;
             this.error = errorText(err);
         }
+        if (this.#opening === live) this.#opening = null;
         this.changed();
     }
 
@@ -119,6 +164,7 @@ export class XmlConsole extends Observable {
         if (!this.#off) return;
         this.#off();
         this.#off = null;
+        this.#opening = null;
         this.enabled = false;
         // Nobody is left to read the answer; the backend is told all the same.
         this.#source.accountXmlConsole(this.acc, false).catch(() => {});
@@ -150,24 +196,75 @@ export class XmlConsole extends Observable {
     }
 
     #reset(): void {
+        this.#opening = null;
         this.#entries = [];
         this.#counters = { bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0, since: Date.now() };
     }
 
-    #take(e: AccountXmlConsoleEvent): void {
-        const bytes = e.bytes || new TextEncoder().encode(e.xml).length;
+    /** An event or a backlog element as the console keeps it (without its id). */
+    #entry(e: XmlConsoleBacklogEntry): Omit<ConsoleEntry, 'id'> {
+        const xml = String(e.xml ?? '');
+        return {
+            dir: e.dir === 'out' ? 'out' : 'in',
+            xml,
+            bytes: Number(e.bytes) || new TextEncoder().encode(xml).length,
+            ts: toMs(Number(e.ts)) || Date.now(),
+        };
+    }
+
+    #count(e: Omit<ConsoleEntry, 'id'>): void {
         const c = this.#counters;
         if (e.dir === 'out') {
-            c.bytesOut += bytes;
+            c.bytesOut += e.bytes;
             c.stanzasOut++;
         } else {
-            c.bytesIn += bytes;
+            c.bytesIn += e.bytes;
             c.stanzasIn++;
         }
+    }
+
+    #take(e: AccountXmlConsoleEvent): void {
+        const entry = this.#entry(e);
+        this.#count(entry);
+        if (this.#opening) {
+            const k = sameKey(entry);
+            this.#opening.set(k, (this.#opening.get(k) ?? 0) + 1);
+        }
         if (!this.paused) {
-            this.#entries.push({ id: this.#nextId++, dir: e.dir === 'out' ? 'out' : 'in', xml: e.xml, bytes, ts: toMs(e.ts) || Date.now() });
+            this.#entries.push({ id: this.#nextId++, ...entry });
             if (this.#entries.length > this.cap) this.#entries.splice(0, this.#entries.length - this.cap);
         }
         this.changed();
+    }
+
+    /**
+     * The backlog in front of what came live since `open` subscribed. An
+     * element in both (it went by while the call was out) is the live
+     * one's: each live element cancels one backlog element with its key.
+     * The backlog's rows take the ids `open` left free below the live ones,
+     * so ids still increase down the list.
+     */
+    #prepend(backlog: readonly XmlConsoleBacklogEntry[], live: Map<string, number>): void {
+        const older: Array<Omit<ConsoleEntry, 'id'>> = [];
+        for (const raw of backlog) {
+            if (!raw || typeof raw !== 'object') continue;
+            const e = this.#entry(raw);
+            const k = sameKey(e);
+            const n = live.get(k) ?? 0;
+            if (n > 0) {
+                live.set(k, n - 1);
+                continue;
+            }
+            older.push(e);
+        }
+        if (!older.length) return;
+        for (const e of older) this.#count(e);
+        const oldest = older.reduce((m, e) => Math.min(m, e.ts), Infinity);
+        if (oldest < this.#counters.since) this.#counters.since = oldest;
+        if (this.paused) return;
+        const room = Math.max(0, this.cap - this.#entries.length);
+        const kept = older.slice(Math.max(0, older.length - room));
+        const first = this.#entries[0]?.id ?? this.#nextId;
+        this.#entries = [...kept.map((e, i) => ({ ...e, id: first - kept.length + i })), ...this.#entries];
     }
 }

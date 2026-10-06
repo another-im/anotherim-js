@@ -18,6 +18,7 @@ import './trust-list.js';
 import './sheets/server-info.js';
 import './sheets/xml-console.js';
 import { openXmlConsole } from '../state/xml-console-window.js';
+import { setXmlConsoleBacklog, xmlConsoleBacklogOn } from '../state/xml-console.js';
 import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
@@ -846,6 +847,15 @@ contribute('account', 100, ({ acc }, store) => {
             // Its own window where there can be one, the sheet on Android
             // or when the window would not open (state/xml-console-window.ts).
             run: () => void openXmlConsole(store, acc),
+        },
+        {
+            // The backend's ring of recent elements, so a console opened
+            // after the fact shows what led up to it (state/xml-console.ts).
+            // One setting for the installation, not the account.
+            label: t('Keep the last 300 stanzas in memory'),
+            icon: 'schedule',
+            checked: xmlConsoleBacklogOn(store),
+            run: () => setXmlConsoleBacklog(store, !xmlConsoleBacklogOn(store)),
         },
         {
             label: t('Remove…'),
