@@ -7,10 +7,13 @@
 //! and the backend opens paths and nothing else -- so a file picked in the
 //! page is written to a transfer folder here and the backend is handed the
 //! result (`file_put`), and one the backend wrote is read back out and
-//! removed (`file_scratch` names the place, `file_take` collects). `file_save`
-//! is the last step of a backup: the bytes land in the user's downloads
-//! folder, which is where a browser would have put them, since the webview
-//! has no download handling of its own.
+//! removed (`file_scratch` names the place, `file_take` collects).
+//! `file_save` hands the reader a file to keep -- an attachment, a backup,
+//! the log -- since the webview has no download handling of its own: on the
+//! desktops through the platform's save dialog, in the downloads folder
+//! under the file's own name unless the reader goes elsewhere; quietly into
+//! the downloads folder for "Open", which only needs a copy to hand the
+//! opener; on Android into the app's own storage.
 //!
 //! Bodies are raw (`InvokeBody::Raw`) on the desktops: a backup or an
 //! attachment is megabytes, and JSON-encoding those as an array of numbers
@@ -21,7 +24,7 @@
 use std::path::{Path, PathBuf};
 
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 
 const XFER: &str = "xfer";
 
@@ -55,7 +58,7 @@ fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
 }
 
 use crate::ipc_body::{self, Body};
-use crate::open::clean;
+use crate::open::{Saved, clean};
 
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(XFER);
@@ -175,9 +178,9 @@ pub fn file_drop(app: AppHandle, path: String) -> Result<(), String> {
     }
 }
 
-/// Where `file_save` puts files: the downloads folder. Android has none to
-/// ask the path API for; the app's own data directory is where a file it
-/// wrote can be found again.
+/// Where `file_save` puts files without asking, and where its dialog
+/// starts: the downloads folder. Android has none to ask the path API for;
+/// the app's own data directory is where a file it wrote can be found again.
 fn downloads_dir(app: &AppHandle) -> Result<PathBuf, String> {
     match app.path().download_dir() {
         Ok(d) => Ok(d),
@@ -185,28 +188,73 @@ fn downloads_dir(app: &AppHandle) -> Result<PathBuf, String> {
     }
 }
 
-/// Write the request's bytes to the downloads folder under `x-name`, never
-/// over an existing file; where they went.
+/// The error `file_save` gives when the reader closed the save dialog
+/// without choosing a place: nothing was written, and the page says
+/// nothing about it (ui/src/protocol/transport.ts, `SAVE_CANCELLED`).
+pub const CANCELLED: &str = "cancelled";
+
+/// Write the request's bytes for the reader to keep; the path they went to.
+///
+/// On the desktops the platform's save dialog asks where, starting in the
+/// downloads folder with `x-name` (cleaned) as the name; the place the
+/// reader chose is written, over a file already there when that is what
+/// they chose (the dialog asked them about it), and a dialog closed without
+/// a choice is `CANCELLED`. With an `x-quiet` header -- "Open", which only
+/// needs a copy for the opener -- and always on Android, where the dialog
+/// would have nothing to show but the app's private storage, no dialog:
+/// the downloads folder (`downloads_dir`), never over an existing file.
+/// Either way the file is marked as downloaded and noted in `Saved`, so
+/// `file_open` takes it wherever it is.
 #[tauri::command]
-pub fn file_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+pub async fn file_save(app: AppHandle, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
+    let quiet = request.headers().contains_key("x-quiet");
     let bytes = body(&request)?;
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = fresh(&dir, &name);
+    let path = if quiet || cfg!(target_os = "android") { fresh(&dir, &name) } else { ask(&app, &dir, &name).await? };
     std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::open::mark_downloaded(&path);
+    saved.remember(&path);
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// The platform's save dialog (tauri-plugin-dialog: the GTK file chooser
+/// or the desktop portal on Linux, NSSavePanel on macOS, IFileSaveDialog on
+/// Windows), in `dir` with `name` suggested, over the main window; the path
+/// chosen, or `CANCELLED`. The plugin shows it on the main thread and calls
+/// back; this command is async, so it waits on the answer off that thread.
+#[cfg(not(target_os = "android"))]
+async fn ask(app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file().set_file_name(clean(name)).set_directory(dir);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog.save_file(move |chosen| {
+        let _ = tx.send(chosen);
+    });
+    match rx.await {
+        Ok(Some(chosen)) => chosen.into_path().map_err(|e| e.to_string()),
+        _ => Err(CANCELLED.into()),
+    }
+}
+
+#[cfg(target_os = "android")]
+async fn ask(_app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    Ok(fresh(dir, name))
 }
 
 /// Open a file `file_save` put down, with the platform's own opener (the
 /// page's "Open": a webview gives it no tab to show a blob in). Only a file
-/// directly in the downloads folder is opened -- the check is `open.rs`'s,
+/// directly in the downloads folder, or one this shell process saved
+/// wherever the save dialog put it, is opened -- the check is `open.rs`'s,
 /// tested alone -- so the page cannot make the shell open anything it did
 /// not save itself, and only one of the kinds a viewer shows: the bytes
 /// are a sender's, and a program among them is left saved, not run.
 #[tauri::command]
-pub fn file_open(app: AppHandle, path: String) -> Result<(), String> {
-    let file = crate::open::saved_file(&path, &downloads_dir(&app)?)?;
+pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Result<(), String> {
+    let file = saved.check(&path, &downloads_dir(&app)?)?;
     crate::open::open_file(&file)
 }

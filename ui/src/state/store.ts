@@ -882,20 +882,23 @@ export class Store {
 
     /**
      * "Save…": the plain bytes of an attachment, put where the host puts
-     * files -- the desktop shell's `file_save`, which is its downloads
-     * folder, since that webview handles no download link of its own -- or
-     * offered as the page's own download. Never capped: the reader asked.
-     * In the Android app the shell puts it in the public Downloads folder
-     * (state/android-files.ts), never capped by more than its bridge's
-     * bound (FileTooLarge). Resolves to where the host put it, or '' when a
-     * browser took it.
+     * files -- the desktop shell's `file_save`, which asks where with the
+     * platform's save dialog, since that webview handles no download link
+     * of its own (`quiet`: straight into the downloads folder, for "Open")
+     * -- or offered as the page's own download. Never capped: the reader
+     * asked. In the Android app the shell puts it in the public Downloads
+     * folder (state/android-files.ts), never capped by more than its
+     * bridge's bound (FileTooLarge). Resolves to the path the desktop shell
+     * put it at, the name the Android app gave it in Downloads, or '' when
+     * a browser took it; rejects with
+     * `SAVE_CANCELLED` when the reader closed the dialog.
      */
-    async saveAttachment(url: string, name: string, mime = ''): Promise<string> {
+    async saveAttachment(url: string, name: string, mime = '', options?: { quiet?: boolean }): Promise<string> {
         const android = androidFiles();
         const bytes = await this.#attachments.bytes(url);
         if (android) return saveToDownloads(android, name, mime, bytes, t('Saved to Downloads'));
         const files = this.backend.files;
-        return files?.save ? files.save(name, bytes) : saveToDevice(name, bytes);
+        return files?.save ? files.save(name, bytes, options) : saveToDevice(name, bytes);
     }
 
     /** Whether the host can hand a file to another app (Share): the Android app. */

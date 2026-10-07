@@ -41,8 +41,10 @@ export class TauriTransport implements Transport {
     /**
      * The shell's `files.rs`: a picked file's bytes become a path under the
      * app's cache the backend can open, and a file the backend wrote comes
-     * back the same way. `save` goes to the downloads folder, because the
-     * webview does not handle a download link by itself. Bytes travel as raw
+     * back the same way. `save` asks where with the platform's save dialog
+     * (starting in the downloads folder; `quiet`: straight there, for
+     * "Open"), because the webview does not handle a download link by
+     * itself. Bytes travel as raw
      * bodies with the name in a header (on Android Tauri turns them into a
      * JSON array of numbers on the way, which the shell reads as well), and
      * with their count in `x-size`: the shell refuses a body of another
@@ -65,7 +67,8 @@ export class TauriTransport implements Transport {
         drop: async (path) => {
             await this.#call<null>('file_drop', { path });
         },
-        save: (name, bytes) => this.#call<string>('file_save', bytes, bodyHeaders(name, bytes)),
+        save: (name, bytes, options) =>
+            this.#call<string>('file_save', bytes, { ...bodyHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;

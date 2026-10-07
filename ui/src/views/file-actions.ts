@@ -1,4 +1,5 @@
 import type { Attachment } from '../protocol/model.js';
+import { saveCancelled } from '../protocol/transport.js';
 import { FileTooLarge, androidFiles } from '../state/android-files.js';
 import { UndecryptableAttachment } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
@@ -13,14 +14,19 @@ import { t } from '../i18n/index.js';
 type FileRef = Pick<Attachment, 'url' | 'name'> & { mime?: string };
 
 /**
- * "Save…": through the host's file save (the desktop shell's downloads
- * folder, the Android app's public Downloads) or as the page's own download.
+ * "Save…": through the host's file save (the desktop shell's save dialog,
+ * the Android app's public Downloads) or as the page's own download. The
+ * word says where it went when the host says (the path the reader chose in
+ * the dialog); a dialog the reader closed is nothing to report.
  */
 export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
     try {
-        await store.saveAttachment(a.url, a.name || t('file'), a.mime ?? '');
-        store.ui.toast(androidFiles() ? t('Saved to Downloads') : t('Saved'));
+        const where = await store.saveAttachment(a.url, a.name || t('file'), a.mime ?? '');
+        if (androidFiles()) store.ui.toast(t('Saved to Downloads'));
+        else if (where) store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
+        else store.ui.toast(t('Saved'));
     } catch (err) {
+        if (saveCancelled(err)) return;
         store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(err, t('Could not save the file.')), 5000);
     }
 }

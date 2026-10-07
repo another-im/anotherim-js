@@ -646,7 +646,7 @@ export class AimMediaViewer extends LitElement {
     // -- the host's doors -----------------------------------------------
 
     /**
-     * Save: the desktop shell's file save, a browser's download, the Android
+     * Save: the desktop shell's save dialog, a browser's download, the Android
      * app's public Downloads folder (state/android-files.ts). Not in an
      * Android shell without that bridge, whose `file_save` writes into the
      * app's private storage, where the reader would never find it.

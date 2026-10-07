@@ -705,6 +705,21 @@ describe('the attachment menu', () => {
         expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf', 'application/pdf');
         expect(toasts).toEqual(['Saved']);
 
+        // The desktop shell's save dialog: the toast names the path chosen,
+        // and a dialog closed without a choice is nothing to report.
+        save.mockResolvedValueOnce('/home/ann/Documents/notes.pdf');
+        items.find((i) => i.label === 'Save…')!.run();
+        await flush();
+        expect(toasts).toEqual(['Saved', 'Saved to /home/ann/Documents/notes.pdf.']);
+        save.mockRejectedValueOnce('cancelled');
+        items.find((i) => i.label === 'Save…')!.run();
+        await flush();
+        expect(toasts).toEqual(['Saved', 'Saved to /home/ann/Documents/notes.pdf.']);
+        save.mockRejectedValueOnce('/home/ann/Documents/notes.pdf: Permission denied');
+        items.find((i) => i.label === 'Save…')!.run();
+        await flush();
+        expect(toasts.at(-1)).toBe('Could not save the file.');
+
         const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
         vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
         vi.spyOn(store, 'openAttachment').mockResolvedValue('blob:full');
@@ -716,8 +731,9 @@ describe('the attachment menu', () => {
 
     // Review 2026-09-28 (L3): the desktop shell's webview answers
     // `window.open` with null (no `create` handler in app.rs), so there Open
-    // goes through the host: the file is saved where Save… puts it and the
-    // path handed to `files.open` (`file_open`, downloads folder only).
+    // goes through the host: the file is saved quietly into the downloads
+    // folder (no save dialog) and the path handed to `files.open`
+    // (`file_open`: the downloads folder, or a file the shell saved).
     describe('in the Android app', () => {
         afterEach(() => {
             dropFileShell();
@@ -797,7 +813,7 @@ describe('the attachment menu', () => {
         vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
         items.find((i) => i.label === 'Open')!.run();
         await flush();
-        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf');
+        expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf', '', { quiet: true });
         expect(opened).toEqual(['/home/ann/Downloads/notes.pdf']);
         expect(full).not.toHaveBeenCalled();
         expect(tabs).not.toHaveBeenCalled();

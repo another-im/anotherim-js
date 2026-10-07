@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { LogTail } from '../../protocol/generated/api.js';
 import type { Store } from '../../state/store.js';
+import { saveCancelled } from '../../protocol/transport.js';
 import { androidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
 import { registerSheet } from './registry.js';
@@ -17,9 +18,9 @@ import '../sheet.js';
  * out at once, where a node per line would not.
  *
  * Copy takes what is shown. Save, where the shell has a save of its own
- * that lands somewhere the user can reach (the desktop's downloads folder;
- * not Android, whose `file_save` writes into the app's private storage
- * too), reads again with the backend's widest line bound, so the file is up
+ * that lands somewhere the user can reach (the desktop's save dialog,
+ * starting in the downloads folder; not Android, whose `file_save` writes
+ * into the app's private storage), reads again with the backend's widest line bound, so the file is up
  * to the last 2 MiB of the log rather than the screenful. On Android "Open
  * as text file" reads the same and hands it to the shell (`openLog`), which
  * writes it to a file and opens it in a text viewer, or shares it where
@@ -105,7 +106,7 @@ export class AimLogView extends LitElement {
         if (changed.has('tail') && this.pre) this.pre.scrollTop = this.pre.scrollHeight;
     }
 
-    /** Where Save goes: the desktop shell's downloads folder, nowhere else. */
+    /** Where Save goes: the desktop shell's save dialog, nowhere else. */
     get #canSave(): boolean {
         return !androidShell() && !!this.store.backend.files?.save;
     }
@@ -136,7 +137,9 @@ export class AimLogView extends LitElement {
             const full = await this.store.api.logRead(SAVE_LINES);
             const where = await save(logFileName(), new TextEncoder().encode(full.text ? `${full.text}\n` : ''));
             this.store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
-        } catch {
+        } catch (err) {
+            // The reader closed the dialog: nothing to say.
+            if (saveCancelled(err)) return;
             this.store.ui.toast(t('Could not save the file.'), 5000);
         }
     }

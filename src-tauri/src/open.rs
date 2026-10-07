@@ -5,32 +5,43 @@
 //!
 //! A webview gives the page no tab of its own: WebKitGTK answers
 //! `window.open` with null unless the embedder handles the `create` signal,
-//! and the shell does not. So the page saves the bytes where "Save…" puts
-//! them and asks for that path to be opened with the platform's own opener
-//! (`xdg-open`, `open`, `rundll32`), the same programs `sso.rs` uses for a
-//! web address.
+//! and the shell does not. So the page saves the bytes into the downloads
+//! folder without asking (`file_save` with `x-quiet`) and asks for that path
+//! to be opened with the platform's own opener (`xdg-open`, `open`,
+//! `rundll32`), the same programs `sso.rs` uses for a web address.
 //!
-//! The allow-list is one folder: a path is opened only when it names an
-//! existing regular file **directly** in the downloads folder `file_save`
-//! writes to. Not a subfolder, not a `..` that walks out, not a relative
-//! name, and never an address -- `https://` and `http://` are `sso_open`'s
-//! and stay there, so the two doors keep their separate, narrow checks.
+//! The allow-list is two things, and nothing else. A path is opened only
+//! when it names an existing regular file **directly** in the downloads
+//! folder `file_save` writes to without asking -- not a subfolder, not a
+//! `..` that walks out, not a relative name -- or when it resolves
+//! (`canonicalize`: symbolic links followed, `..` gone) to exactly one of
+//! the files this shell process wrote itself (`Saved`), which is where a
+//! "Save…" lands: the platform's save dialog lets the reader put the file
+//! anywhere, and "Open" on it afterwards must still find it. That set is
+//! filled by `file_save` alone, from the path it has just written, and is
+//! gone with the process; the page can name a path but cannot add one. And
+//! never an address -- `https://` and `http://` are `sso_open`'s and stay
+//! there, so the two doors keep their separate, narrow checks.
 //!
 //! And one list of kinds (review 2026-09-29, H3): the bytes are a remote
 //! sender's, and the platform's opener runs what it is given -- an `.hta`,
 //! `.bat` or `.js` on Windows, a `.command` or `.app` on macOS, a
 //! `.desktop` file's `Exec=` on Linux. So "Open" takes only a picture, a
 //! sound, a video or a document a viewer shows (`OPENABLE`, judged by the
-//! last extension, so `invoice.pdf.hta` is an `.hta`); anything else stays
+//! last extension, so `invoice.pdf.hta` is an `.hta`; for a saved file
+//! judged on the name asked for and on the name it resolves to, so a link
+//! called `.pdf` to a saved `.hta` is still an `.hta`); anything else stays
 //! saved and the page says where. Every file `file_save` writes is also
 //! marked as downloaded where the platform has a mark (`mark_downloaded`:
 //! `com.apple.quarantine` on macOS, the `Zone.Identifier` stream on
 //! Windows), so Gatekeeper and SmartScreen treat a file opened later from
 //! the file manager as the download it is.
 
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 /// The error `saved_file` gives for a file of a kind "Open" does not take;
 /// the page tells it from the others by this prefix and says the file was
@@ -169,10 +180,36 @@ fn mark(file: &Path) {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn mark(_file: &Path) {}
 
-/// `path` as a file the shell may open: an absolute path whose parent is
-/// `downloads` exactly, whose last component is a plain file name of a kind
-/// on `OPENABLE`, and which is a regular file on disk.
-pub fn saved_file(path: &str, downloads: &Path) -> Result<PathBuf, String> {
+/// The files this shell process wrote through `file_save`, each by its
+/// canonical path (`remember`), for `file_open` to take wherever the save
+/// dialog put them. Kept in Tauri's managed state; in memory only, so a
+/// restart forgets them and nothing the page or a file on disk says can add
+/// one.
+#[derive(Default)]
+pub struct Saved(Mutex<HashSet<PathBuf>>);
+
+impl Saved {
+    /// Note `file`, just written, as one the shell saved. A path that does
+    /// not resolve (gone already) is not noted.
+    pub fn remember(&self, file: &Path) {
+        if let Ok(real) = std::fs::canonicalize(file) {
+            self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(real);
+        }
+    }
+
+    /// `saved_file` against what this process saved so far.
+    pub fn check(&self, path: &str, downloads: &Path) -> Result<PathBuf, String> {
+        saved_file(path, downloads, &self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+/// `path` as a file the shell may open: an absolute path whose last
+/// component is a plain file name of a kind on `OPENABLE`, which is a
+/// regular file on disk, and whose parent is `downloads` exactly or which
+/// resolves to one of `saved` (canonical paths of the files the shell
+/// wrote; `Saved`). A saved file is answered with the path it resolves to,
+/// whose name must be openable too.
+pub fn saved_file(path: &str, downloads: &Path, saved: &HashSet<PathBuf>) -> Result<PathBuf, String> {
     let p = Path::new(path);
     if !p.is_absolute() {
         return Err("not an absolute path".into());
@@ -183,17 +220,29 @@ pub fn saved_file(path: &str, downloads: &Path) -> Result<PathBuf, String> {
         Some(Component::Normal(name)) => name.to_string_lossy().into_owned(),
         _ => return Err("not a file name".into()),
     };
-    if p.parent() != Some(downloads) {
-        return Err("not a file the shell saved".into());
-    }
+    let resolved = if p.parent() == Some(downloads) {
+        None
+    } else {
+        match std::fs::canonicalize(p) {
+            Ok(real) if saved.contains(&real) => Some(real),
+            _ => return Err("not a file the shell saved".into()),
+        }
+    };
     if !openable(&name) {
         return Err(format!("{NOT_OPENED}: {name} is not a kind of file the shell opens"));
     }
-    let meta = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    if let Some(real) = &resolved {
+        let real_name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !openable(&real_name) {
+            return Err(format!("{NOT_OPENED}: {real_name} is not a kind of file the shell opens"));
+        }
+    }
+    let file = resolved.unwrap_or_else(|| p.to_path_buf());
+    let meta = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     if !meta.is_file() {
         return Err("not a regular file".into());
     }
-    Ok(p.to_path_buf())
+    Ok(file)
 }
 
 /// Hand `file` to the platform's opener; the child is reaped on a thread
@@ -241,10 +290,15 @@ mod tests {
         (dir, file)
     }
 
+    /// No file saved through the dialog: the downloads folder alone.
+    fn none() -> HashSet<PathBuf> {
+        HashSet::new()
+    }
+
     #[test]
     fn a_file_the_shell_saved_is_openable() {
         let (dir, file) = downloads();
-        assert_eq!(saved_file(file.to_str().unwrap(), &dir).unwrap(), file);
+        assert_eq!(saved_file(file.to_str().unwrap(), &dir, &none()).unwrap(), file);
     }
 
     #[test]
@@ -253,20 +307,106 @@ mod tests {
         // A sibling folder, a file one level down, the folder itself.
         let elsewhere = std::env::temp_dir().join("elsewhere.pdf");
         std::fs::write(&elsewhere, b"x").unwrap();
-        assert!(saved_file(elsewhere.to_str().unwrap(), &dir).is_err());
-        assert!(saved_file(dir.join("sub").join("deeper.pdf").to_str().unwrap(), &dir).is_err());
-        assert!(saved_file(dir.to_str().unwrap(), &dir).is_err());
+        assert!(saved_file(elsewhere.to_str().unwrap(), &dir, &none()).is_err());
+        assert!(saved_file(dir.join("sub").join("deeper.pdf").to_str().unwrap(), &dir, &none()).is_err());
+        assert!(saved_file(dir.to_str().unwrap(), &dir, &none()).is_err());
         // A walk that ends in the folder, or out of it.
-        assert!(saved_file(dir.join("..").to_str().unwrap(), &dir).is_err());
-        assert!(saved_file(dir.join("sub").join("..").join("notes.pdf").to_str().unwrap(), &dir).is_err());
-        assert!(saved_file(dir.join("notes.pdf").join("..").to_str().unwrap(), &dir).is_err());
+        assert!(saved_file(dir.join("..").to_str().unwrap(), &dir, &none()).is_err());
+        assert!(saved_file(dir.join("sub").join("..").join("notes.pdf").to_str().unwrap(), &dir, &none()).is_err());
+        assert!(saved_file(dir.join("notes.pdf").join("..").to_str().unwrap(), &dir, &none()).is_err());
         // A relative name, an address, an empty string, a file that is not there.
-        assert!(saved_file("notes.pdf", &dir).is_err());
-        assert!(saved_file("https://example.org/notes.pdf", &dir).is_err());
-        assert!(saved_file("file:///etc/passwd", &dir).is_err());
-        assert!(saved_file("", &dir).is_err());
-        assert!(saved_file(dir.join("gone.pdf").to_str().unwrap(), &dir).is_err());
+        assert!(saved_file("notes.pdf", &dir, &none()).is_err());
+        assert!(saved_file("https://example.org/notes.pdf", &dir, &none()).is_err());
+        assert!(saved_file("file:///etc/passwd", &dir, &none()).is_err());
+        assert!(saved_file("", &dir, &none()).is_err());
+        assert!(saved_file(dir.join("gone.pdf").to_str().unwrap(), &dir, &none()).is_err());
         let _ = file;
+    }
+
+    /// A folder the reader chose in the save dialog, outside the downloads
+    /// folder, with one file the shell saved there and one it did not.
+    fn chosen() -> (PathBuf, PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("anotherim-open-chosen-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let saved = dir.join("report.pdf");
+        std::fs::write(&saved, b"%PDF").unwrap();
+        let other = dir.join("other.pdf");
+        std::fs::write(&other, b"%PDF").unwrap();
+        (dir, saved, other)
+    }
+
+    #[test]
+    fn a_file_saved_anywhere_through_the_dialog_is_openable_and_nothing_beside_it() {
+        let (downloads, _) = downloads();
+        let (dir, file, other) = chosen();
+        let set = Saved::default();
+        // Not before it is saved.
+        assert!(set.check(file.to_str().unwrap(), &downloads).is_err());
+        set.remember(&file);
+        let real = std::fs::canonicalize(&file).unwrap();
+        assert_eq!(set.check(file.to_str().unwrap(), &downloads).unwrap(), real);
+        // The same file by a walk through a subfolder is the same file.
+        assert_eq!(set.check(dir.join("sub").join("..").join("report.pdf").to_str().unwrap(), &downloads).unwrap(), real);
+        // A file beside it, the folder itself, a walk that ends in a folder: no.
+        assert!(set.check(other.to_str().unwrap(), &downloads).is_err());
+        assert!(set.check(dir.to_str().unwrap(), &downloads).is_err());
+        assert!(set.check(file.join("..").to_str().unwrap(), &downloads).is_err());
+        // Relative, an address, empty.
+        assert!(set.check("report.pdf", &downloads).is_err());
+        assert!(set.check(&format!("file://{}", file.display()), &downloads).is_err());
+        assert!(set.check("", &downloads).is_err());
+        // The downloads folder's own rule still holds beside the set.
+        assert!(set.check(downloads.join("notes.pdf").to_str().unwrap(), &downloads).is_ok());
+        // Removed since: not there, so not opened.
+        let gone = dir.join("gone.pdf");
+        std::fs::write(&gone, b"x").unwrap();
+        set.remember(&gone);
+        std::fs::remove_file(&gone).unwrap();
+        assert!(set.check(gone.to_str().unwrap(), &downloads).is_err());
+        // A path never written is not noted at all.
+        set.remember(&dir.join("never.pdf"));
+        assert!(set.check(dir.join("never.pdf").to_str().unwrap(), &downloads).is_err());
+    }
+
+    #[test]
+    fn a_saved_file_of_a_kind_the_shell_does_not_open_stays_unopened() {
+        let (downloads, _) = downloads();
+        let (dir, _, _) = chosen();
+        let mut set = HashSet::new();
+        for name in ["invoice.pdf.hta", "run.bat", "a.desktop", "noextension"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            set.insert(std::fs::canonicalize(&file).unwrap());
+            let err = saved_file(file.to_str().unwrap(), &downloads, &set).unwrap_err();
+            assert!(err.starts_with(NOT_OPENED), "{name}: {err}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_judged_by_the_file_it_resolves_to() {
+        let (downloads, _) = downloads();
+        let (dir, file, other) = chosen();
+        let mut set = HashSet::new();
+        set.insert(std::fs::canonicalize(&file).unwrap());
+        let program = dir.join("saved.hta");
+        std::fs::write(&program, b"x").unwrap();
+        set.insert(std::fs::canonicalize(&program).unwrap());
+        let link = |name: &str, to: &Path| {
+            let l = dir.join(name);
+            let _ = std::fs::remove_file(&l);
+            std::os::unix::fs::symlink(to, &l).unwrap();
+            l
+        };
+        // A link to a saved file opens that file, by its own path.
+        let to_saved = link("to-saved.pdf", &file);
+        assert_eq!(saved_file(to_saved.to_str().unwrap(), &downloads, &set).unwrap(), std::fs::canonicalize(&file).unwrap());
+        // A link to a file the shell did not save is not one it saved.
+        let to_other = link("to-other.pdf", &other);
+        assert!(saved_file(to_other.to_str().unwrap(), &downloads, &set).is_err());
+        // A link called .pdf to a saved .hta is an .hta.
+        let disguised = link("disguised.pdf", &program);
+        assert!(saved_file(disguised.to_str().unwrap(), &downloads, &set).unwrap_err().starts_with(NOT_OPENED));
     }
 
     #[test]
@@ -275,13 +415,13 @@ mod tests {
         for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
-            let err = saved_file(file.to_str().unwrap(), &dir).unwrap_err();
+            let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();
             assert!(err.starts_with(NOT_OPENED), "{name}: {err}");
         }
         for name in ["photo.JPG", "voice.opus", "clip.mp4", "report.pdf", "notes.txt"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
-            assert!(saved_file(file.to_str().unwrap(), &dir).is_ok(), "{name}");
+            assert!(saved_file(file.to_str().unwrap(), &dir, &none()).is_ok(), "{name}");
         }
     }
 
