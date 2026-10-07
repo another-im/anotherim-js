@@ -86,9 +86,9 @@ if x11:
     args.remove('--x11')
 
 here = pathlib.Path(__file__).resolve().parent.parent
-m = re.search(r'const TYPES = \[([^\]]*)\]', (here / 'ui/src/state/voice-recorder.ts').read_text())
+m = re.search(r'const AUDIO_TYPES = \[([^\]]*)\]', (here / 'ui/src/state/voice-recorder.ts').read_text())
 if not m:
-    sys.exit('no TYPES list in ui/src/state/voice-recorder.ts')
+    sys.exit('no AUDIO_TYPES list in ui/src/state/voice-recorder.ts')
 TYPES = re.findall(r"'([^']+)'", m.group(1))
 
 # Before GStreamer is loaded anywhere, in this process or the web process
