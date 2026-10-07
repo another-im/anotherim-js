@@ -488,8 +488,8 @@ export class AimMediaBrowser extends LitElement {
     }
 
     /**
-     * Save the file where the host puts files (the desktop shell's `file_save`)
-     * or as the page's own download (`Store.saveAttachment`, the bubble's Save
+     * Save the file through the host (the desktop shell's `file_save`, its
+     * save dialog) or as the page's own download (`Store.saveAttachment`, the bubble's Save
      * too). The bytes come from the page's cache, decrypted, or are fetched
      * once -- never capped, the reader asked.
      */

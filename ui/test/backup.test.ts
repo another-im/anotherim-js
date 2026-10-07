@@ -88,6 +88,28 @@ describe('the backup file', () => {
         await backend.stop();
     });
 
+    it('hands the bytes to the host\'s save, and a save dialog the reader closed is no error', async () => {
+        const { backend, backup } = await opened();
+        const files = backend.files as { save?: (name: string, bytes: Uint8Array) => Promise<string> };
+        files.save = async () => '/home/ann/Backups/b.aimbak';
+        expect(await backup.exportBackup('correct horse')).not.toBeNull();
+        expect(backup.savedTo).toBe('/home/ann/Backups/b.aimbak');
+        files.save = async () => {
+            throw 'cancelled';
+        };
+        expect(await backup.exportBackup('correct horse')).toBeNull();
+        expect(backup.error).toBe('');
+        expect(backup.busy).toBe(false);
+        files.save = async () => {
+            throw '/home/ann/Backups/b.aimbak: Permission denied';
+        };
+        expect(await backup.exportBackup('correct horse')).toBeNull();
+        expect(backup.error).not.toBe('');
+        expect(anchors).toHaveLength(0);
+        delete files.save;
+        await backend.stop();
+    });
+
     it('refuses an empty passphrase in the backend\'s words', async () => {
         const { backend, backup } = await opened();
         expect(await backup.exportBackup('')).toBeNull();

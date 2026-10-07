@@ -20,7 +20,7 @@ import './sheet.js';
  *
  * The file's name is dated (`defaultBackupName`); where it lands is the
  * host's business (`BackupControl.exportBackup`): the desktop shell's
- * downloads folder, a browser's own download. When it is done the sheet says
+ * save dialog, a browser's own download. When it is done the sheet says
  * what went in -- the size and the accounts -- since that is the reader's only
  * chance to notice a backup made before an account was added.
  */

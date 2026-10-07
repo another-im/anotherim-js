@@ -100,10 +100,15 @@ export interface TransportFiles {
     drop?(path: string): Promise<void>;
     /**
      * Hand a file to the user to keep, where the host has a better way than
-     * the page's own download (the desktop shell writes to the downloads
-     * folder). Resolves to where it went, for the notice.
+     * the page's own download: the desktop shell asks where with the
+     * platform's save dialog, starting in the downloads folder with `name`.
+     * Resolves to the path it went to, for the notice; rejects with
+     * `SAVE_CANCELLED` when the dialog was closed without a choice, which
+     * is nothing to report (`saveCancelled`). `quiet` skips the dialog and
+     * puts the file in the downloads folder under a fresh name: "Open",
+     * which only needs a copy to hand the opener.
      */
-    save?(name: string, bytes: Uint8Array): Promise<string>;
+    save?(name: string, bytes: Uint8Array, options?: { quiet?: boolean }): Promise<string>;
     /**
      * The picture on the host's clipboard as PNG bytes, or null when there
      * is none: the desktop shell's answer to a paste the webview handed
@@ -112,9 +117,22 @@ export interface TransportFiles {
     clipboardImage?(): Promise<Uint8Array | null>;
     /**
      * Open a file `save` put down, with the platform's own opener: the
-     * desktop shell's `file_open`, which takes a path under the downloads
-     * folder and nothing else. A webview gives the page no window of its
+     * desktop shell's `file_open`, which takes a file directly in the
+     * downloads folder or one this run of the shell saved wherever its
+     * dialog put it, and nothing else. A webview gives the page no window of its
      * own to open a blob in (review 2026-09-28, L3).
      */
     open?(path: string): Promise<void>;
+}
+
+/**
+ * What the desktop shell's `file_save` rejects with when its save dialog
+ * was closed without a choice (`files.rs` `CANCELLED`): nothing was saved,
+ * and the reader, who closed it, is told nothing.
+ */
+export const SAVE_CANCELLED = 'cancelled';
+
+/** Whether `err` is a save the reader cancelled (`SAVE_CANCELLED`). */
+export function saveCancelled(err: unknown): boolean {
+    return (err instanceof Error ? err.message : String(err)) === SAVE_CANCELLED;
 }

@@ -437,11 +437,16 @@ pub fn run() {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
-        }));
+        }))
+        // The save dialog behind `file_save` (files.rs), used from Rust
+        // alone: no capability grants the page any of its commands.
+        .plugin(tauri_plugin_dialog::init());
     builder
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())
+        // The files `file_save` wrote, for `file_open` (open.rs).
+        .manage(crate::open::Saved::default())
         .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback

@@ -25,6 +25,15 @@ describe('TauriTransport files', () => {
         expect(invoke).toHaveBeenCalledWith(cmd, bytes, { headers: { 'x-name': 'a.txt', 'x-size': '4' } });
     });
 
+    it('asks the shell to save without its dialog when told quiet (Open), and with it otherwise', async () => {
+        const files = new TauriTransport().files;
+        const bytes = new Uint8Array([1]);
+        await files.save!('a.pdf', bytes, { quiet: true });
+        expect(invoke).toHaveBeenLastCalledWith('file_save', bytes, { headers: { 'x-name': 'a.pdf', 'x-size': '1', 'x-quiet': '1' } });
+        await files.save!('a.pdf', bytes, { quiet: false });
+        expect(invoke).toHaveBeenLastCalledWith('file_save', bytes, { headers: { 'x-name': 'a.pdf', 'x-size': '1' } });
+    });
+
     it('says an empty file is empty, which is the only way the shell writes one', async () => {
         await new TauriTransport().files.put('empty.txt', new Uint8Array(0));
         expect(invoke).toHaveBeenCalledWith('file_put', new Uint8Array(0), { headers: { 'x-name': 'empty.txt', 'x-size': '0' } });

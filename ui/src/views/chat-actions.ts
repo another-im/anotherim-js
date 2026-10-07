@@ -178,9 +178,11 @@ const NOT_OPENED = 'not opened';
  * In the desktop shell there is no tab to be had: WebKitGTK answers
  * `window.open` with null unless the embedder handles its `create` signal,
  * and `app.rs` does not (Tauri 2's default; review 2026-09-28, L3). There
- * the file is put where "Save…" puts it and handed to the platform's
- * opener through the host's `files.open`, which takes nothing outside the
- * downloads folder; a browser with a blocker set the same way is told so.
+ * the file is put in the downloads folder without a dialog (`quiet`: Open
+ * needs a copy, not a place) and handed to the platform's opener through
+ * the host's `files.open`, which takes nothing but a file there or one
+ * the shell saved through its dialog; a browser with a blocker set the
+ * same way is told so.
  * The shell opens only a kind of file a viewer shows (`open.rs`'s
  * `OPENABLE`; review 2026-09-29, H3): a program a sender named is left in
  * the downloads folder, and the toast says it was saved rather than that
@@ -206,7 +208,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
     if (files?.open && files.save) {
         const open = files.open;
         store
-            .saveAttachment(url, name || t('file'))
+            .saveAttachment(url, name || t('file'), '', { quiet: true })
             .then((path) => open(path))
             .catch((err: unknown) => {
                 if ((err instanceof Error ? err.message : String(err)).startsWith(NOT_OPENED)) {

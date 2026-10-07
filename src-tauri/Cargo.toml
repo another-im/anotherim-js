@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni"]
 # The same application on Android ("desktop" means the Tauri app; the name
 # predates the apk). Only what builds there: no single-instance plugin, no
 # notify-rust, no D-Bus.
@@ -83,6 +83,9 @@ webkit2gtk = { version = "2.0", optional = true }
 # notifications, or nothing does).
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", optional = true }
+# The platform's save dialog for `file_save` (src/files.rs), called from Rust
+# alone; the page is granted none of its commands. Android keeps no dialog.
+tauri-plugin-dialog = { version = "2", optional = true }
 notify-rust = { version = "4", optional = true }
 # The tray icon is the monochrome glyph (icons/tray-template.png), decoded
 # at start: a template on macOS, tinted for the panel elsewhere (tray.rs).

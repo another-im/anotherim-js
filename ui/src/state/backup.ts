@@ -1,3 +1,4 @@
+import { saveCancelled } from '../protocol/transport.js';
 import type { BackupFormat, BackupInfo, BackupSummary } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
@@ -112,8 +113,10 @@ export class BackupControl extends Observable {
 
     /**
      * Write the backup and hand it to the user: through the host when it has
-     * a place for files (`files.save`), otherwise as the page's own download.
-     * Resolves to the summary, or null with `error` set.
+     * a place for files (`files.save`: the desktop shell's save dialog),
+     * otherwise as the page's own download. Resolves to the summary, or
+     * null with `error` set -- or with none, when the reader closed the
+     * save dialog (`SAVE_CANCELLED`).
      */
     async exportBackup(passphrase: string, options: ExportOptions = {}): Promise<BackupSummary | null> {
         const format = options.format ?? 'sealed';
@@ -151,7 +154,9 @@ export class BackupControl extends Observable {
         try {
             this.#result = await run();
         } catch (err) {
-            this.#error = errorText(err);
+            // A save dialog the reader closed is not a failure: no error,
+            // no result, and the sheet stays where it was.
+            if (!saveCancelled(err)) this.#error = errorText(err);
         }
         this.#busy = false;
         this.changed();

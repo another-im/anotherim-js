@@ -110,7 +110,7 @@ describe('viewing the log', () => {
         await backend.stop();
     });
 
-    it('on the desktop saves up to the backend line bound to the downloads folder', async () => {
+    it('on the desktop saves up to the backend line bound where the save dialog says', async () => {
         const calls = logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/cache/tacky.log' }));
         const { transport, backend, store, overlays, prefs } = await opened();
         const save = vi.fn(async (_name: string, _bytes: Uint8Array) => '/home/u/Downloads/log.txt');
@@ -126,6 +126,26 @@ describe('viewing the log', () => {
         expect(name).toMatch(/^another-im-log-\d{8}-\d{6}\.txt$/);
         expect(new TextDecoder().decode(bytes)).toBe(`${LINES.join('\n')}\n`);
         expect(toast).toHaveBeenCalledWith('Saved to /home/u/Downloads/log.txt.', 5000);
+        await backend.stop();
+    });
+
+    it('says nothing when the reader closes the save dialog, and that it failed otherwise', async () => {
+        logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/cache/tacky.log' }));
+        const { transport, backend, store, overlays, prefs } = await opened();
+        // Tauri rejects with the command's error string.
+        let answer: unknown = 'cancelled';
+        (transport.files as { save?: unknown }).save = async () => {
+            throw answer;
+        };
+        const toast = vi.spyOn(store.ui, 'toast');
+        const el = await viewLog(overlays, prefs);
+        button(el, 'save')!.click();
+        await wait(20);
+        expect(toast).not.toHaveBeenCalled();
+        answer = '/home/u/x: Permission denied';
+        button(el, 'save')!.click();
+        await wait(20);
+        expect(toast).toHaveBeenCalledWith('Could not save the file.', 5000);
         await backend.stop();
     });
 
