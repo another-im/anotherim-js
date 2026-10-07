@@ -54,9 +54,9 @@ await evalTcl(`
     file mkdir /seed/config /seed/data /seed/cache
     tacky_embed_init -transient 0 -config-dir /seed/config -data-dir /seed/data -cache-dir /seed/cache \
         -media remote -transfer none
-    ::tacky::wire::dispatch {["account","add",{"acc":"${ACC}"},1]}
+    ::tacky::core::wire::dispatch {["account","add",{"acc":"${ACC}"},1]}
     set ::tick 0; after 500 {set ::tick 1}; vwait ::tick
-    taco destroy
+    ::tacky::backend destroy
 `);
 
 /*
@@ -65,8 +65,8 @@ await evalTcl(`
  */
 const t0 = Date.now();
 await evalTcl(`
-    package require tacky::storage
-    set store [taco_store %AUTO% -path /seed/data/${ACC}.aps]
+    package require tacky::core::storage
+    set store [tacky_store %AUTO% -path /seed/data/${ACC}.aps]
     set acc [$store account_id ${ACC}]
     interp alias {} seed {} [$store db]
     set words {the a store message browser chat omemo reply room photo call tomorrow today evening

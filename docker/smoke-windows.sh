@@ -43,10 +43,10 @@ echo "==> 1. the contents of $(basename "$setup")"
 7z l "$setup" | tee "$S/contents.txt"
 7z x -y -o"$S/app" "$setup" >/dev/null
 for f in anotherim.exe WebView2Loader.dll libstdc++-6.dll libgcc_s_seh-1.dll \
-         libwinpthread-1.dll libtacky_webrtc.dll; do
+         libwinpthread-1.dll libtackymedia_webrtc.dll; do
     [ -f "$S/app/$f" ] || { echo "smoke-windows.sh: the installer has no $f" >&2; exit 1; }
 done
-echo "==> the installer carries anotherim.exe, WebView2Loader.dll, the MinGW runtime and libtacky_webrtc.dll"
+echo "==> the installer carries anotherim.exe, WebView2Loader.dll, the MinGW runtime and libtackymedia_webrtc.dll"
 
 echo "==> the embed test, cross-built"
 (cd "$app/src-tauri" && cargo test --locked --target $triple --test embed --no-run)

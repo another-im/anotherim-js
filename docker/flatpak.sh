@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Flatpak, inside docker/flatpak.Dockerfile (`make bundle-flatpak`, which
 # runs it with --privileged so flatpak-builder's bubblewrap has its user
-# namespaces). It needs build/backend/root/dist/libtacky_webrtc.so and an
+# namespaces). It needs build/backend/root/dist/libtackymedia_webrtc.so and an
 # installed ui/node_modules, which bundle-flatpak makes in the web image
 # first.
 #

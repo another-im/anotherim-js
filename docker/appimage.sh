@@ -3,7 +3,7 @@
 # which `make docker-build` runs). It assumes that image's webkit2gtk, node,
 # tauri CLI and pinned AppImage tools, and a backend root already built:
 # TACKY_ROOT (the Makefile passes build/backend/root) with embed/, and
-# dist/libtacky.a and dist/libtacky_webrtc.so from `make libtacky webrtc`.
+# dist/libtacky.a and dist/libtackymedia_webrtc.so from `make libtacky webrtc`.
 #
 # Leaves dist/another-im-tauri-<version>-x86_64.AppImage (the product name;
 # the version is tauri.conf.json's). The superproject's
@@ -113,9 +113,9 @@ version=$(node -p "require('$conf').version")
 # passes `-media-backend webrtc -webrtc-lib <beside the executable>` on every
 # start and tacky refuses to start without the file (ROBOTS.md §10.82) -- so
 # the AppImage carries it beside the binary, where linuxdeploy also finds it
-# and deploys what it links. This image has no Tcl prefix for webrtc.mk to
-# build against, so the file is required rather than made here.
-webrtc_so=$root/dist/libtacky_webrtc.so
+# and deploys what it links. `make webrtc` builds it (the appimage goal asks
+# for it first), so the file is required rather than made here.
+webrtc_so=$root/dist/libtackymedia_webrtc.so
 [ -f "$webrtc_so" ] || {
     echo "appimage.sh: no $webrtc_so; the shell runs calls on libwebrtc and" >&2
     echo "    nothing else. Build it first: make webrtc" >&2
@@ -126,7 +126,7 @@ echo "==> stage"
 appdir=$CARGO_TARGET_DIR/AppDir
 rm -rf "$appdir"
 install -Dm755 "$CARGO_TARGET_DIR/release/$binary" "$appdir/usr/bin/$binary"
-install -Dm755 "$webrtc_so" "$appdir/usr/bin/libtacky_webrtc.so"
+install -Dm755 "$webrtc_so" "$appdir/usr/bin/libtackymedia_webrtc.so"
 # The binary carries the debug information of the archive and of this crate
 # (`profile.release.debug = 1`): 251 MB, of which the program is a few
 # dozen. Stripped here rather than in the profile, so a host build keeps

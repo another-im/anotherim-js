@@ -1,18 +1,19 @@
 /*
  * Does the ratchet actually run under Emscripten?
  *
- * `tackyomemo` was the last stub in this build, and the only one that had to
- * become real rather than become a browser API: a page has WebRTC and it has
- * `fetch`, and it has nothing at all that is a double ratchet. Underneath this
- * file are LibreSSL's libcrypto, libomemo-c (libsignal-protocol-c) and
- * tacky-omemo, all compiled for wasm32 and linked into the same binary as
- * Tcl and SQLite.
+ * `tacky::omemo` was the last stub in this build, and the only one that had
+ * to become real rather than become a browser API: a page has WebRTC and it
+ * has `fetch`, and it has nothing at all that is a double ratchet.
+ * Underneath this file are the Rust tacky-omemo and tacky-crypto (no
+ * libomemo-c or LibreSSL since libtacky v1.0.0-alpha7), compiled for wasm32
+ * and linked into the same binary as Tcl and SQLite, under the extension's
+ * ratchet commands (tacky::omemo::ratchet).
  *
  * What is asserted is the whole X3DH handshake and one ratchet step, both ends
- * of it inside the one wasm heap: two identities with real keys, a bundle
- * published by one and consumed by the other, a message encrypted to it and
- * decrypted back. A stub could pass none of it, and neither could a build
- * whose crypto provider had quietly been linked against the host's libcrypto.
+ * of it inside the one wasm heap: two stores with real keys, a bundle
+ * published by one and consumed by the other, a payload sealed, its key
+ * wrapped to it and unwrapped back, and an answer the other way. A stub could
+ * pass none of it.
  */
 import createBoot from '../build/tclboot.mjs';
 
@@ -35,59 +36,44 @@ const evalTcl = async (script) => {
 check('the interpreter came up', Module.ccall('boot_init', 'number', [], []) === 0, log.at(-1));
 
 /*
- * 0.1 and not 0.0. The stand-in this replaced provided 0.0, and that number is
- * not cosmetic: `taco_omemo`'s constructor reads it to decide whether to
- * advertise the OMEMO feature and whether to encrypt at all, so a build that
- * got the stub is a build that tells the network it does not do OMEMO.
+ * Its own version and not 0.0. The stand-in this replaced provided 0.0, and
+ * that number is not cosmetic: the client's omemo module reads it to decide
+ * whether to advertise the OMEMO feature and whether to encrypt at all, so a
+ * build that got the stub is a build that tells the network it does not do
+ * OMEMO.
  */
-const version = await evalTcl('package require tackyomemo');
-check('tackyomemo is the real extension, not the stand-in', version === 'ok 0.1', version);
-
-const random = await evalTcl('string length [tacky::omemo::random 32]');
-check('the CSPRNG answers', random === 'ok 32', random);
-
-const profiles = await evalTcl(
-    'list [tacky::omemo::profile_namespace legacy] [tacky::omemo::profile_namespace v2]',
-);
-check(
-    'both deployed generations are named',
-    profiles === 'ok eu.siacs.conversations.axolotl urn:xmpp:omemo:2',
-    profiles,
-);
+const version = await evalTcl('package require tacky::omemo');
+check('tacky::omemo is the real extension, not the stand-in', version === 'ok 0.2', version);
 
 /*
- * The handshake. Alice learns Bob's bundle, encrypts to it, and Bob decrypts
- * with his own account -- so the session is established from a pre-key message
- * the way it is against a real contact, not replayed from a fixture.
- *
- * Alice's own device list is set as well as Bob's, and it has to be: an OMEMO
- * message fans out to every device of both parties, so an account that does not
- * know its own devices answers `not_ready` rather than encrypting.
+ * The handshake. Alice starts a session from Bob's bundle (one of its
+ * pre-keys), seals a payload and wraps its key; Bob accepts the pre-key
+ * message with his own store -- so the session is established the way it is
+ * against a real contact, not replayed from a fixture -- and opens the
+ * payload. Then Bob answers, and Alice unwraps that: one ratchet step.
  */
-const e2e = async (profile) =>
-    evalTcl(`
-    set A [tacky::omemo::new alice@example.test 1111 20 [clock seconds]]
-    set B [tacky::omemo::new bob@example.test   2222 20 [clock seconds]]
-    tacky::omemo::set_device_list $A alice@example.test ${profile} 1111
-    tacky::omemo::set_device_list $A bob@example.test   ${profile} 2222
-    tacky::omemo::set_bundle $A bob@example.test 2222 [tacky::omemo::bundle $B ${profile}]
-    set out [tacky::omemo::encrypt $A ${profile} bob@example.test "the ratchet runs in a browser"]
-    if {[dict get $out status] ne "ok"} { return "encrypt: $out" }
-    set in [tacky::omemo::decrypt $B alice@example.test [dict get $out enc]]
-    if {[dict get $in status] ne "ok"} { return "decrypt: $in" }
-    set r [list [dict get $in plaintext] [string length [tacky::omemo::fingerprint $A]]]
-    tacky::omemo::close $A; tacky::omemo::close $B
+const out = await evalTcl(`
+    interp alias {} ratchet {} ::tacky::omemo::ratchet
+    set A [ratchet store new]
+    set B [ratchet store new]
+    set bb [ratchet store bundle $B]
+    set a [ratchet session initiate $A -identity [dict get $bb identity] \\
+        -signed_prekey [dict get $bb signed_prekey] -prekey [lindex [dict get $bb prekeys] 0]]
+    set sealed [ratchet payload seal [encoding convertto utf-8 "the ratchet runs in a browser"]]
+    set wrapped [ratchet session encrypt_key $a $A [dict get $sealed key_material]]
+    if {![dict get $wrapped prekey]} { return "not a pre-key message: $wrapped" }
+    set accepted [ratchet session accept $B [dict get $wrapped bytes]]
+    set b [dict get $accepted session]
+    set plain [ratchet payload open [dict get $accepted key_material] [dict get $sealed iv] [dict get $sealed ciphertext]]
+    set answer [ratchet session encrypt_key $b $B [encoding convertto utf-8 answered]]
+    set back [ratchet session decrypt_key $a $A [dict get $answer bytes] [dict get $answer prekey]]
+    set r [list [encoding convertfrom utf-8 $plain] [encoding convertfrom utf-8 [dict get $back key_material]] \\
+        [string length [ratchet fingerprint [ratchet store identity $A]]]]
+    ratchet session free $a; ratchet session free $b
+    ratchet store free $A; ratchet store free $B
     set r
 `);
-
-for (const profile of ['legacy', 'v2']) {
-    const out = await e2e(profile);
-    check(
-        `a ${profile} message survives the round trip`,
-        out === 'ok {the ratchet runs in a browser} 64',
-        out,
-    );
-}
+check('a message survives the round trip, and its answer the way back', out === 'ok {the ratchet runs in a browser} answered 64', out);
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
 process.exit(failures ? 1 : 0);

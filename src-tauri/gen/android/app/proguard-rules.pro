@@ -21,7 +21,7 @@
 #-renamesourcefileattribute SourceFile
 
 # libwebrtc's Java side (libs/webrtc.jar) is reached from native code, not
-# from Kotlin: libtacky_webrtc.so's JNI_OnLoad resolves org.jni_zero and
+# from Kotlin: libtackymedia_webrtc.so's JNI_OnLoad resolves org.jni_zero and
 # org.webrtc classes by name (jni_zero::InitVM, then the audio and
 # PeerConnection glue), and MainActivity finds ContextUtils by reflection.
 # R8 sees no Java caller, so without these it removes the whole package and

@@ -6,7 +6,7 @@
 #   1. the backend cross-built for bionic from the nested libtacky/:
 #      build/backend/root/dist/libtacky-android.a (`make libtacky-android`,
 #      the backend's platforms/android.mk);
-#   2. its libwebrtc media backend for arm64: libtacky_webrtc-android.so and
+#   2. its libwebrtc media backend for arm64: libtackymedia_webrtc-android.so and
 #      webrtc-android.jar beside it (`make webrtc-android`, the backend's
 #      platforms/webrtc.mk);
 #   3. the UI and the Tauri shell as dist/another-im-tauri-<version>.apk,
@@ -34,7 +34,7 @@ step() { echo; echo "==> $*"; }
 step "the backend for bionic: libtacky-android.a"
 make libtacky-android
 
-step "the webrtc media backend for arm64: libtacky_webrtc-android.so, webrtc-android.jar"
+step "the webrtc media backend for arm64: libtackymedia_webrtc-android.so, webrtc-android.jar"
 make webrtc-android
 
 step "the Tauri shell: the apk"

@@ -172,7 +172,7 @@ endif
 
 # Where this clone builds the backend (`make backend`): every build tree of
 # the backend's own make moved under build/backend -- tcl.mk's
-# BUILDDIR and DEPSDIR, deps.mk's LibreSSL, OMEMO, a/v and cargo trees -- so
+# BUILDDIR and DEPSDIR, deps.mk's LibreSSL, SQLCipher and cargo trees -- so
 # the nested checkout is only read, and a root the shell links,
 # build/backend/root: embed/ (a link to the checkout's) and dist/, which holds
 # libtacky.a and the libwebrtc media backend beside it (webrtc.mk). The wasm
@@ -186,7 +186,7 @@ TACKY_ABS   := $(abspath $(TACKY))
 # backend checkout is only read.
 BACKEND_ROOT := $(BACKEND_ABS)/root
 ROOT_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky.a
-WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtacky_webrtc.so
+WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtackymedia_webrtc.so
 # The root build.rs links (TACKY_ROOT for cargo: make app, test-embed,
 # bundle): this clone's own for the nested backend, the checkout itself for
 # one beside or named, whose own make left a dist/ (build.mk's libtacky).
@@ -197,9 +197,7 @@ LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.
 BACKEND_VARS = BUILDDIR=$(BACKEND_ABS)/tacky DEPSDIR=$(BACKEND_ABS)/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
-    OMEMO_BUILD=$(BACKEND_ABS)/omemo \
-    LIBOMEMO_BUILD=$(BACKEND_ABS)/libomemo-c MEDIA_BUILD=$(BACKEND_ABS)/media \
-    MEDIA_DL=$(BACKEND_ABS)/dl \
+    TACKY_MEDIA_BUILD=$(BACKEND_ABS)/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
     CARGO_TARGET_DIR=$(BACKEND_ABS)/target LIBOUT=$(ROOT_LIBTACKY) \
     $(if $(JOBS),JOBS=$(JOBS))
 
@@ -251,11 +249,11 @@ all: web
 deps: tacky-checkout $(UI_MODULES)
 	$(WORKER_MAKE) deps
 
-# The nested backend, fetched when a clone was not recursive, and the one
-# submodule of its own a build here needs, libomemo-c (native/tacky-omemo's).
-# Not recursively: the backend's other submodule, another-rtc, the in-process
-# media stack, is for builds that ask MEDIA_BACKEND=another-rtc, and this client's
-# media is the webrtc backend. Only for the nested checkout: one beside this
+# The nested backend, fetched when a clone was not recursive. None of its own
+# submodules: OMEMO is the Rust tacky-omemo since libtacky v1.0.0-alpha7 (no
+# libomemo-c), and its one other submodule, tacky-media's libdatachannel, is
+# for builds that ask MEDIA_BACKEND=datachannel, while this client's media is
+# the webrtc backend. Only for the nested checkout: one beside this
 # repository or named by TACKY_ROOT/TACKY is the caller's.
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
@@ -266,10 +264,6 @@ tacky-checkout:
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
-	@if [ ! -f $(TACKY)/native/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
-	    echo "==> fetching the backend's libomemo-c ($(TACKY)/native/tacky-omemo/third_party/libomemo-c)"; \
-	    git -C $(TACKY) submodule update --init native/tacky-omemo/third_party/libomemo-c; \
-	fi
 
 # ---------------------------------------------------------------------------
 # The backend, from the nested checkout (or whichever TACKY resolved).
@@ -279,8 +273,9 @@ tacky-checkout:
 backend: libtacky webrtc backend-wasm
 
 ## libtacky: build/backend/root/dist/libtacky.a, through the backend's own make
-##   (its `lib`: LibreSSL, tacky-omemo, the Rust FFI, the a/v stack, the Tcl
-##   extensions, tcl.mk's static Tcl), every build tree under build/backend
+##   (its `lib`: LibreSSL, SQLCipher, the Rust crates tacky-core, tacky-crypto
+##   and tacky-omemo, the Tcl extensions, tcl.mk's static Tcl), every build
+##   tree under build/backend
 # MAKEOVERRIDES emptied, so this Makefile's command-line variables stay here:
 # a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) would
 # reach the backend's make, where the name means nothing of the kind.
@@ -290,12 +285,13 @@ libtacky: tacky-checkout
 	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
 
-## webrtc: build/backend/root/dist/libtacky_webrtc.so (webrtc.mk: the prebuilt
-##   libwebrtc, Chromium's clang and libc++, the wrapper in the backend's
-##   tacky-media/webrtc), built against the interpreter libtacky.a carries
-webrtc: libtacky
+## webrtc: build/backend/root/dist/libtackymedia_webrtc.so (webrtc.mk: the
+##   prebuilt libwebrtc, Chromium's clang and libc++, the backend's
+##   tacky-media/webrtc), a C library with no Tcl in it since libtacky
+##   v1.0.0-alpha7 (the binding is libtacky.a's), so it needs no libtacky first
+webrtc: tacky-checkout
 	$(MAKE) -f webrtc.mk linux-so TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
-	    WEBRTC_TCL_PREFIX=$(BACKEND_ABS)/tacky/local LINUX_SO=$(WEBRTC_SO) \
+	    LINUX_SO=$(WEBRTC_SO) \
 	    $(if $(JOBS),JOBS=$(JOBS)) $(if $(WEBRTC_LIBCXX_SEED),WEBRTC_LIBCXX_SEED=$(WEBRTC_LIBCXX_SEED))
 
 ## backend-wasm: the browser backend, worker/build/tacky.{mjs,wasm,data}
@@ -324,8 +320,8 @@ $(UI_MODULES): $(UI)/package.json $(UI)/package-lock.json
 #   inotify events (an engine in a VM). The UI itself is hot-reloaded either way.
 DEVPORT     ?= 5173
 DEV_BACKEND ?= worker
-DEV_WATCH    = $(TACKY_ABS)/lib $(TACKY_ABS)/ext $(TACKY_ABS)/native/tacky-core/src \
-               $(TACKY_ABS)/native/tacky-omemo/src $(abspath $(WORKER))/src $(abspath $(WORKER))/tcl
+DEV_WATCH    = $(TACKY_ABS)/tacky $(TACKY_ABS)/ext $(TACKY_ABS)/tacky-core/src \
+               $(TACKY_ABS)/tacky-omemo/src $(abspath $(WORKER))/src $(abspath $(WORKER))/tcl
 dev: $(UI_MODULES) $(if $(filter worker,$(DEV_BACKEND)),worker-host)
 	cd $(UI) && $(UIENV) VITE_BACKEND=$(DEV_BACKEND) $(if $(DEV_POLL),DEV_POLL=1) \
 	    $(if $(filter worker,$(DEV_BACKEND)),DEV_WORKER_DIRS='$(abspath $(WORKER))/web $(abspath $(WORKER))/build' \
@@ -683,9 +679,11 @@ bundle-flatpak:
 #                                android-lib (the bionic Tcl, the extensions,
 #                                the merge; no media natives, Android's media
 #                                is the webrtc library) -> libtacky-android.a
-#   libtacky/platforms/webrtc.mk    `android`: the wrapper over the prebuilt
-#                                arm64 libwebrtc, against that bionic Tcl ->
-#                                libtacky_webrtc-android.so, webrtc-android.jar
+#   libtacky/tacky-media            `webrtc-android` (its webrtc.mk): the
+#                                library over the prebuilt arm64 libwebrtc,
+#                                no Tcl in it -> libtackymedia_webrtc.so,
+#                                copied as libtackymedia_webrtc-android.so,
+#                                and webrtc.jar as webrtc-android.jar
 #
 # All three land in build/backend/root/dist beside the native archive, where
 # src-tauri/build.rs finds libtacky-android.a (TACKY_ROOT) and docker/apk.sh
@@ -694,7 +692,6 @@ bundle-flatpak:
 # file), the one thing the cross build writes there besides the wrapper's
 # third_party/ links, which the Linux webrtc build makes as well.
 ANDROID_BACKEND := $(BACKEND_ABS)/android
-ANDROID_TCL_PREFIX := $(ANDROID_BACKEND)/tacky/_build-android/local
 ANDROID_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky-android.a
 # On the command line, so the backend's := paths under its own _build/ give
 # way; the $$ ones are expanded there, against the backend's own pins.
@@ -725,12 +722,17 @@ ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
     'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
     'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
     $(if $(JOBS),JOBS=$(JOBS))
-WEBRTC_ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
-    'WEBRTC_PREBUILT=$(BACKEND_ABS)/webrtc/$$(WEBRTC_RELEASE)' \
-    WEBRTC_ANDROID_BUILD=$(BACKEND_ABS)/webrtc-android-build \
-    WEBRTC_ANDROID_TCL_PREFIX=$(ANDROID_TCL_PREFIX) \
-    DIST=$(BACKEND_ROOT)/dist \
+# The backend's tacky-media make, which builds the webrtc library for Android
+# and Windows (its webrtc.mk), with its trees under build/backend: BUILD_DIR
+# (webrtc-android/ in it; webrtc-win names its own WIN_BUILD_DIR under
+# build/backend/windows), its downloads, and the
+# libwebrtc prebuilt shared with this clone's webrtc.mk
+# (build/backend/webrtc/<release>, one release in both files). The release
+# is read from its webrtc.mk to name the Android archive as a goal.
+TACKY_MEDIA_MAKE = $(MAKE) -C $(TACKY_ABS)/tacky-media BUILD_DIR=$(BACKEND_ABS)/media \
+    DL_DIR=$(BACKEND_ABS)/dl 'WEBRTC_PREBUILT=$(BACKEND_ABS)/webrtc/$$(WEBRTC_RELEASE)' \
     $(if $(JOBS),JOBS=$(JOBS))
+TACKY_MEDIA_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' $(TACKY_ABS)/tacky-media/webrtc.mk)
 
 libtacky-android webrtc-android apk: MAKEOVERRIDES :=
 
@@ -745,19 +747,23 @@ libtacky-android: tacky-checkout
 	cp -f $(ANDROID_BACKEND)/tacky/libtacky.a $(ANDROID_LIBTACKY)
 	@ls -l $(ANDROID_LIBTACKY)
 
-## webrtc-android: libtacky_webrtc-android.so and webrtc-android.jar beside it,
-##   through the backend's platforms/webrtc.mk (in the android image)
-# The libc++ trees first, through this clone's webrtc.mk, which retries
-# gitiles and takes WEBRTC_LIBCXX_SEED (the backend's fetches once, with
-# neither), and leaves them newer than the archive's VERSIONS, so the
-# backend's make takes them as they are. Both read the Linux archive's
-# VERSIONS when it is unpacked (make docker-build ran) and the Android one's
-# otherwise: one release, one set of commits.
-webrtc-android: libtacky-android
-	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_ANDROID_VARS) fetch-android
+## webrtc-android: libtackymedia_webrtc-android.so and webrtc-android.jar
+##   beside it, through the backend's tacky-media webrtc-android (in the
+##   android image)
+# The Android archive first, then the libc++ trees through this clone's
+# webrtc.mk, which retries gitiles and takes WEBRTC_LIBCXX_SEED (the
+# backend's fetches once, with neither), and leaves them newer than the
+# archive's VERSIONS, so the backend's make takes them as they are. Both read
+# the Linux archive's VERSIONS when it is unpacked (make docker-build ran)
+# and the Android one's otherwise: one release, one set of commits.
+webrtc-android: tacky-checkout
+	$(TACKY_MEDIA_MAKE) $(BACKEND_ABS)/webrtc/$(TACKY_MEDIA_WEBRTC_RELEASE)/android/lib/arm64-v8a/libwebrtc.a
 	$(MAKE) -f webrtc.mk libcxx TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
 	    $(if $(WEBRTC_LIBCXX_SEED),WEBRTC_LIBCXX_SEED=$(WEBRTC_LIBCXX_SEED))
-	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_ANDROID_VARS) android
+	$(TACKY_MEDIA_MAKE) ANDROID_NDK=$(ANDROID_NDK) webrtc-android
+	mkdir -p $(BACKEND_ROOT)/dist
+	cp -f $(BACKEND_ABS)/media/webrtc-android/out/libtackymedia_webrtc.so $(BACKEND_ROOT)/dist/libtackymedia_webrtc-android.so
+	cp -f $(BACKEND_ABS)/media/webrtc-android/out/webrtc.jar $(BACKEND_ROOT)/dist/webrtc-android.jar
 
 ## apk: the Tauri shell as dist/another-im-tauri-<version>[-unsigned].apk over
 ##   this clone's Android backend (in the android image: docker/apk.sh). Signed
@@ -796,11 +802,13 @@ bundle-android:
 #                                win-lib (the MinGW Tcl, the extensions, the
 #                                merge; no media natives, the webrtc DLL is
 #                                the media) -> libtacky-win.a
-#   libtacky/platforms/webrtc.mk    `win-dll`: the wrapper over the prebuilt
-#                                libwebrtc, clang-cl over the MSVC CRT and
-#                                SDK xwin lays down (Microsoft's licence,
-#                                fetched into build/backend/webrtc at build
-#                                time) -> libtacky_webrtc-win.dll
+#   libtacky/tacky-media            `win-webrtc` (its webrtc.mk): the library
+#                                over the prebuilt libwebrtc, clang-cl over
+#                                the MSVC CRT and SDK xwin lays down
+#                                (Microsoft's licence, fetched into
+#                                build/backend/webrtc at build time), no Tcl
+#                                in it -> libtackymedia_webrtc.dll, copied as
+#                                libtackymedia_webrtc-win.dll
 #
 # Both land in build/backend/root/dist, where src-tauri/build.rs finds
 # libtacky-win.a (TACKY_ROOT) and docker/tauri-windows.sh the DLL. As on
@@ -808,10 +816,10 @@ bundle-android:
 # own dist/ (gitignored). A sibling ../libtacky (or TACKY_ROOT) is used
 # instead when there is one: it is mounted into the container, and its own
 # `make docker-windows` must have left dist/libtacky-win.a and
-# dist/libtacky_webrtc-win.dll there -- the same image, so the same Rust.
+# dist/libtackymedia_webrtc-win.dll there -- the same image, so the same Rust.
 WIN_BACKEND    := $(BACKEND_ABS)/windows
 WIN_LIBTACKY   := $(LINK_ROOT)/dist/libtacky-win.a
-WIN_WEBRTC_DLL := $(LINK_ROOT)/dist/libtacky_webrtc-win.dll
+WIN_WEBRTC_DLL := $(LINK_ROOT)/dist/libtackymedia_webrtc-win.dll
 WIN_VERSION     = $(shell $(NODE) -p "require('./$(TAURI)/tauri.conf.json').version")
 WIN_SETUP       = dist/another-im-tauri-$(WIN_VERSION)-x86_64-setup.exe
 # On the command line, so the backend's := paths under its own _build/ give
@@ -826,14 +834,6 @@ WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
     'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
     'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
     $(if $(JOBS),JOBS=$(JOBS))
-# The Tcl source tree the win-lib pass unpacked; the DLL compiles Tcl's stubs
-# library from it (expanded when webrtc-win runs, after libtacky-win).
-WIN_TCL_SRC = $(patsubst %/generic/tclStubLib.c,%,$(firstword $(wildcard $(WIN_BACKEND)/deps-src/tcl9*/generic/tclStubLib.c)))
-WEBRTC_WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
-    'WEBRTC_PREBUILT=$(BACKEND_ABS)/webrtc/$$(WEBRTC_RELEASE)' \
-    WEBRTC_WINDOWS_BUILD=$(WIN_BACKEND)/webrtc-build \
-    WEBRTC_TCL_SRC=$(WIN_TCL_SRC) DIST=$(BACKEND_ROOT)/dist \
-    $(if $(JOBS),JOBS=$(JOBS))
 
 libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
 
@@ -847,10 +847,14 @@ libtacky-win: tacky-checkout
 	cp -f $(TACKY_ABS)/dist/libtacky-win.a $(BACKEND_ROOT)/dist/libtacky-win.a
 	@ls -l $(BACKEND_ROOT)/dist/libtacky-win.a
 
-## webrtc-win: build/backend/root/dist/libtacky_webrtc-win.dll through the
-##   backend's platforms/webrtc.mk win-dll (in the windows image)
-webrtc-win: libtacky-win
-	$(MAKE) -f $(TACKY_ABS)/platforms/webrtc.mk $(WEBRTC_WIN_VARS) win-dll
+## webrtc-win: build/backend/root/dist/libtackymedia_webrtc-win.dll through
+##   the backend's tacky-media win-webrtc (in the windows image)
+# TACKY_MEDIA_MAKE is the Android section's; its Windows tree under
+# build/backend/windows.
+webrtc-win: tacky-checkout
+	$(TACKY_MEDIA_MAKE) WIN_BUILD_DIR=$(WIN_BACKEND)/media win-webrtc
+	mkdir -p $(BACKEND_ROOT)/dist
+	cp -f $(WIN_BACKEND)/media/webrtc/libtackymedia_webrtc.dll $(BACKEND_ROOT)/dist/libtackymedia_webrtc-win.dll
 
 ## windows-setup: the Tauri shell as dist/another-im-tauri-<version>-x86_64-setup.exe
 ##   over this clone's backend, or a sibling libtacky's (in the windows image:
@@ -921,23 +925,23 @@ bundle-windows:
 MACOS_TARGET ?= aarch64-apple-darwin
 #
 # The shell runs the backend with -media-backend webrtc and looks for
-# libtacky_webrtc.dylib beside the executable or in Contents/Resources, so the
-# bundle carries it (--config below: an absolute path, which
-# tauri.macos.conf.json cannot hold). It is the backend's platforms/webrtc.mk
-# `macos-dylib`, built against the interpreter in libtacky.a. CI=true makes
+# libtackymedia_webrtc.dylib beside the executable or in Contents/Resources,
+# so the bundle carries it (--config below: an absolute path, which
+# tauri.macos.conf.json cannot hold). It is the backend's `webrtc-macos`
+# (tacky-media's, into the checkout's dist/; no Tcl in it). CI=true makes
 # tauri's create-dmg skip the Finder styling, which fails (-10810) outside a
 # logged-in GUI session.
-MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtacky_webrtc.dylib
+MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtackymedia_webrtc.dylib
 
 ifeq ($(UNAME_S),Darwin)
 ## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
 bundle-macos: build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
-	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtacky_webrtc.dylib"}}}'
+	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtackymedia_webrtc.dylib"}}}'
 
 ifeq ($(LINK_ROOT),$(TACKY_ABS))
-$(MACOS_WEBRTC): $(LIBTACKY)
-	$(MAKE) -C $(TACKY_ABS) -f platforms/webrtc.mk TACKY_DIR=$(TACKY_ABS) macos-dylib
+$(MACOS_WEBRTC):
+	$(MAKE) -C $(TACKY_ABS) webrtc-macos
 else
 $(MACOS_WEBRTC):
 	@echo "$@ is missing. bundle-macos links a libtacky checkout beside this one"; \

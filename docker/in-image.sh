@@ -30,7 +30,7 @@ rm -rf dist/web
 
 step() { echo; echo "==> $*"; }
 
-step "the backend: libtacky.a and libtacky_webrtc.so"
+step "the backend: libtacky.a and libtackymedia_webrtc.so"
 # Not -j: the backend's Makefile names librtcma.a, librtcmv.a and the vendored
 # libopus.a/libvpx.a as inputs of the archive without a rule of their own
 # (each comes out of its binding's ninja run), so a parallel make asks for
