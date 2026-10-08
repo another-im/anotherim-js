@@ -66,6 +66,12 @@ export CARGO_TARGET_DIR=$app/src-tauri/target-android
 [ -d gen/android ] || { echo "apk.sh: src-tauri/gen/android is missing (it is committed)" >&2; exit 1; }
 
 echo "==> libtackymedia_webrtc.so + webrtc.jar into gen/android"
+# jniLibs is ignored by git and outlives a build, so a library put there by
+# an older build stays and gradle packages it: the libtacky_webrtc.so from
+# before libtacky v1.0.0-alpha7 rode along in the apk beside its successor.
+# Every plain file goes first; the Rust library is a symlink cargo-mobile2
+# makes again.
+find gen/android/app/src/main/jniLibs -type f -name '*.so' -delete 2>/dev/null || true
 install -Dm755 "$root/dist/libtackymedia_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtackymedia_webrtc.so
 install -Dm644 "$root/dist/webrtc-android.jar" gen/android/app/libs/webrtc.jar
 
