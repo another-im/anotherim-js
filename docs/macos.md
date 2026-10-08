@@ -25,7 +25,6 @@ libtacky is cloned beside this checkout (`../libtacky`), where
 
 ```sh
 git clone https://dev.another.im/another-im/libtacky.git
-git -C libtacky submodule update --init native/tacky-omemo/third_party/libomemo-c
 git clone https://dev.another.im/another-im/anotherim-js.git
 
 make -C libtacky -j$(sysctl -n hw.ncpu) dist   # dist/libtacky.a
@@ -35,10 +34,9 @@ make -C anotherim-js bundle-macos
 On macOS both Makefiles build everything on the Mac itself (`HOST=1` is the
 default there): there is no macOS build image, and no container engine is
 needed or started. `bundle-macos` depends on `build` (the UI), `libtacky.a` and
-`libtacky_webrtc.dylib`, the webrtc media backend. Make builds the dylib in
-`../libtacky/dist` when it is missing or older than `libtacky.a` (the backend's
-`platforms/webrtc.mk macos-dylib`, which fetches the prebuilt libwebrtc and
-Chromium's clang). Then it runs `cargo tauri build` with the dylib in
+`libtackymedia_webrtc.dylib`, the webrtc media backend. Make builds the dylib in
+`../libtacky/dist` when it is missing (the backend's `make webrtc-macos`,
+tacky-media's, which fetches the prebuilt libwebrtc and Chromium's clang). Then it runs `cargo tauri build` with the dylib in
 `Contents/Resources`, where the shell looks for it. Without the dylib the app
 has no calls.
 
@@ -102,7 +100,7 @@ VER=0.3.5
 #    hardened runtime and the entitlements). xattr -cr clears attributes
 #    codesign refuses.
 xattr -cr another.im.app
-codesign --force --options runtime --timestamp --sign "$ID"     another.im.app/Contents/Resources/libtacky_webrtc.dylib
+codesign --force --options runtime --timestamp --sign "$ID"     another.im.app/Contents/Resources/libtackymedia_webrtc.dylib
 codesign --force --options runtime --timestamp --entitlements Entitlements.plist     --sign "$ID" another.im.app
 codesign --verify --deep --strict --verbose=2 another.im.app
 
@@ -135,6 +133,6 @@ Notes:
   dragged to Applications carries its own ticket and opens offline too.
 - `hdiutil create` warns that it is deprecated in favour of
   `diskutil image create` on macOS 27. It still works.
-- The backend loads `libtacky_webrtc.dylib` lazily (for a call), not at
+- The backend loads `libtackymedia_webrtc.dylib` lazily (for a call), not at
   launch. Under the hardened runtime that is allowed because both are signed by
   the same team. A call has not been tried with a signed build yet.

@@ -3,7 +3,7 @@
 # disk -- the backend nested at libtacky/ cross-built for bionic
 # (libtacky/platforms/android.mk, libtacky-android.a), its libwebrtc media
 # backend for arm64 (libtacky/platforms/webrtc.mk's `android`,
-# libtacky_webrtc-android.so and webrtc-android.jar), and the Tauri shell
+# libtackymedia_webrtc-android.so and webrtc-android.jar), and the Tauri shell
 # packaged by gradle (`cargo tauri android build`). Driven by docker/run.sh,
 # which builds it as anotherim-js-build:android.
 #

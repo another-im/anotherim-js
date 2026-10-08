@@ -20,8 +20,9 @@ CARGO    ?= cargo
 PORT     ?= 8099
 
 # libtacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
-# inside it since 2026-09-24 (the crates in its Cargo workspace,
-# another-tacky/Cargo.toml). Resolved as the root Makefile resolves it, from
+# inside it since 2026-09-24 (the crates tacky-core, tacky-keyring,
+# tacky-crypto and tacky-omemo at its root, each its own Cargo workspace since
+# v1.0.0-alpha7). Resolved as the root Makefile resolves it, from
 # this directory: TACKY_ROOT, else the checkout beside this repository
 # (../libtacky, or ../another-tacky in the superproject's layout), else this
 # repository's nested submodule, ../libtacky.
@@ -38,11 +39,11 @@ else
 TACKY    ?= ../libtacky
 endif
 # The backend for wasm is the backend's own make since 2026-09-29:
-# another-tacky/platforms/wasm.mk compiles Tcl 9, our packages (the sqlite3
-# package without the codec among them), tacky-omemo with libomemo-c and
-# LibreSSL's libcrypto, the Emscripten notifier and the Rust core with its
-# browser driver, and stages the interpreter's filesystem (Tcl's library,
-# the tcllib modules, lib/ and bin/tacky-embed.tcl), all into one directory,
+# libtacky/platforms/wasm.mk compiles Tcl 9, our packages (the core,
+# omemo and crypto extensions and the sqlite3 package without the codec), the
+# Rust tacky-omemo and tacky-crypto, the Emscripten notifier and the Rust core
+# with its browser stream, and stages the interpreter's filesystem (Tcl's
+# library, the tcllib modules, tacky/ and bin/tacky-embed.tcl), all into one directory,
 # BACKEND_WASM (that file's WASM_OUT; its header lists the layout). This
 # Makefile compiles only what is the client's -- the three entry points in
 # src/, the stand-in packages in tcl/stubs, js/ -- and links. Before, it
@@ -85,8 +86,8 @@ BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TA
 
 # What the backend hands over (platforms/wasm.mk's header). Link order does
 # not matter to wasm-ld.
-BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libomemo-c.a \
-           $(BACKEND_WASM)/lib/libcrypto.a $(BACKEND_WASM)/lib/libtcl9.0.a \
+BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtacky_omemo.a \
+           $(BACKEND_WASM)/lib/libtacky_crypto.a $(BACKEND_WASM)/lib/libtcl9.0.a \
            $(BACKEND_WASM)/lib/libtacky_core.a
 BW_SPIKE_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtcl9.0.a
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
@@ -102,8 +103,8 @@ BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
 # `edition.workspace = true` is then inherited from the wrong root.
 PEER_DIR := $(BUILD)/peer
 PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/debug/fakepeer
-RUST_SRCS := $(shell find $(TACKY)/native/tacky-core/src $(TACKY)/native/tacky-xmpp/src $(TACKY)/native/tacky-keyring/src -name '*.rs' 2>/dev/null) \
-             $(TACKY)/native/tacky-core/Cargo.toml $(TACKY)/native/tacky-xmpp/Cargo.toml $(TACKY)/native/tacky-keyring/Cargo.toml
+RUST_SRCS := $(shell find $(TACKY)/tacky-core/src $(TACKY)/tacky-keyring/src -name '*.rs' 2>/dev/null) \
+             $(TACKY)/tacky-core/Cargo.toml $(TACKY)/tacky-keyring/Cargo.toml
 
 # The filesystem the interpreter sees: the backend's staged tree plus this
 # client's stand-in packages (tcl/stubs/pkgIndex.tcl says what they are),
@@ -163,7 +164,8 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #   js/pthread_stub.js  pthread_kill for Emscripten 3.1, which has no stub of
 #                 its own in a threadless build; Tcl's select notifier names it
 #   websocket.js  the JavaScript half of Emscripten's WebSocket API, which the
-#                 session driver in tacky-xmpp/src/browser binds
+#                 stream core's browser driver (tacky-core/src/stream/browser)
+#                 binds
 #   js/opfsfs.js  the store's filesystem: files in the Origin Private File
 #                 System, read and written in place through sync access
 #                 handles (that file says how); OPFSFS is exported for the
@@ -268,7 +270,7 @@ test-spike: $(BUILD)/spike.mjs
 test-boot: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/boot.mjs
 
-## test-omemo: the ratchet -- LibreSSL, libomemo-c and tacky-omemo under wasm
+## test-omemo: the ratchet -- the Rust tacky-omemo and tacky-crypto under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
 

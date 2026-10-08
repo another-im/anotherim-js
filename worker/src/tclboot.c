@@ -32,16 +32,15 @@
  * init function is simply called -- it ends in `Tcl_PkgProvide`, which is all
  * `package require sqlite3` needs to be satisfied. One fewer moving part, and
  * the failure mode is a link error instead of a runtime one. (The zipfs-only
- * `load {} Sqlite3` / `load {} Tackykeyring` in libtacky's lib/ indexes
- * are for the desktop's bundled image and never fire here: the staged tree
- * is MEMFS, not //zipfs:.)
+ * `load {} Sqlite3` in libtacky's tacky/ indexes is for the desktop's
+ * bundled image and never fires here: the staged tree is MEMFS, not
+ * //zipfs:.) The list is libtacky's embed/extensions.h less Tackymedia: the
+ * browser's calls are the page's.
  */
 extern int Sqlite3_Init(Tcl_Interp *);
-extern int Tackykeyring_Init(Tcl_Interp *);
-extern int Tackyxml_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
-extern int Tclcrypto_Init(Tcl_Interp *);
+extern int Tackycrypto_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
@@ -52,31 +51,29 @@ static const struct {
      * without the codec (the Makefile, "The sqlite3 Tcl package").
      */
     { "sqlite3", Sqlite3_Init },
-    /* The keyring (tacky_keyring_*), under `package require tacky::keyring`. */
-    { "tackykeyring", Tackykeyring_Init },
-    /* The XML boundary (tacky::xml::parse / write). */
-    { "tackyxml", Tackyxml_Init },
     /*
-     * The core: every XMPP session is an account on a tacky::core handle
-     * (lib/taco/modules/connection.tcl), over the browser driver here.
+     * The core, the package tacky::core: the stream core over the page's
+     * WebSocket (tacky::core::stream, what tacky::xmpp::session runs on),
+     * the XML boundary (tacky::core::xml), JSON and the keyring's commands
+     * (tacky::core::keyring::native, under `package require
+     * tacky::core::keyring`). No net or TLS here: the page has no sockets.
      */
-    { "tackycore", Tackycore_Init },
+    { "tacky::core", Tackycore_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an
      * answer for WebRTC and for HTTP and none at all for a double ratchet --
      * and because a client that cannot decrypt is a client half the network
-     * is invisible to. `package provide tackyomemo 0.1` from here is also what
-     * tells taco's omemo module it may advertise the feature and encrypt;
-     * the 0.0 the stand-in provided meant the opposite.
+     * is invisible to. The package tacky::omemo, over the Rust tacky-omemo.
      */
-    { "tackyomemo", Tackyomemo_Init },
+    { "tacky::omemo", Tackyomemo_Init },
     /*
-     * The push envelope and the registration hashcash, C over the same
-     * libcrypto (libtacky's tclcrypto/). Registering against a
-     * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
-     * Emscripten is far too slow to find a difficulty-5 stamp.
+     * The push envelope and the registration hashcash, the package
+     * tacky::crypto over the Rust tacky-crypto (libtacky's ext/crypto).
+     * Registering against a server that runs mod_registry_pow needs it: pure
+     * Tcl SHA-256 under Emscripten is far too slow to find a difficulty-5
+     * stamp.
      */
-    { "tclcrypto", Tclcrypto_Init },
+    { "tacky::crypto", Tackycrypto_Init },
 };
 
 static Tcl_Interp *interp = NULL;

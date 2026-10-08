@@ -6,14 +6,14 @@
 # The shell is built for the `webrtc` media backend and nothing else: its
 # app.rs passes `-media-backend webrtc -webrtc-lib <beside the executable>` on
 # every start and the backend refuses to start without the file, so the
-# AppImage carries libtacky_webrtc.so beside the binary (docker/appimage.sh).
-# This is the Linux half of the superproject's webrtc.mk, pointed at the
-# nested backend: the wrapper is the backend's native/tacky-media/webrtc (its
-# own framestream/ inside), the interpreter the one
-# tcl.mk built for libtacky.a, and everything fetched or built lands
-# under build/.
+# AppImage carries libtackymedia_webrtc.so beside the binary
+# (docker/appimage.sh). This is the Linux half of the superproject's
+# webrtc.mk, pointed at the nested backend: the library is the backend's
+# tacky-media/webrtc (its own framestream/ inside), tacky_media.h over
+# libwebrtc with no Tcl in it (libtacky.a carries the binding that opens it
+# by path), and everything fetched or built lands under build/.
 #
-# THE FOUR PIECES:
+# THE THREE PIECES:
 #
 #   1. libwebrtc itself: the prebuilt static archive of
 #      shiguredo-webrtc-build/webrtc-build (an unmodified upstream checkout,
@@ -26,15 +26,15 @@
 #      -nostdinc++ against the same headers by the same compiler and linked
 #      -nostdlib++. The image's gcc would not link, and another libc++ would
 #      link and then disagree about object layout at run time.
-#   3. the wrapper, native/tacky-media/webrtc, with the frame stream the
-#      video path writes into compiled from its own framestream/: the media API of the backend's
-#      lib/tackymedia/media.tcl over libwebrtc's PeerConnection API, a Tcl
-#      extension loaded by path.
+#   3. the library, tacky-media/webrtc, with the frame stream the video
+#      path writes into compiled from its own framestream/: tacky_media.h
+#      over libwebrtc's PeerConnection API, a C library the backend's
+#      binding (tacky::media::rtc, in libtacky.a) loads by path.
 #
 # The release, checksums and clang package are the backend's
-# platforms/webrtc.mk's (libtacky/platforms/webrtc.mk, which also builds the
-# Android library for `make webrtc-android`), where a new pin is taken
-# first, and the wrapper's README names the same release.
+# tacky-media/webrtc.mk's (which also builds the Android and Windows
+# libraries for `make webrtc-android` and `make webrtc-win`), where a new pin
+# is taken first, and the library's README names the same release.
 
 TACKY   ?= libtacky
 BACKEND ?= build/backend
@@ -60,14 +60,13 @@ WEBRTC_BTLIBCXX_DIR  := $(WEBRTC_PREBUILT)/buildtools-libcxx
 # The archive's VERSIONS, which names the libc++ commits: the Linux one's,
 # or the Android one's when only that is unpacked (make webrtc-android in
 # the android image, before any Linux build), as the backend's
-# platforms/webrtc.mk picks it.
+# tacky-media/webrtc.mk picks it.
 WEBRTC_VERSIONS      := $(firstword $(wildcard $(WEBRTC_LINUX_DIR)/VERSIONS \
                             $(WEBRTC_PREBUILT)/android/VERSIONS) $(WEBRTC_LINUX_DIR)/VERSIONS)
 
-WEBRTC_SRC        ?= $(TACKY)/native/tacky-media/webrtc
-WEBRTC_TCL_PREFIX ?= $(BACKEND)/tacky/local
+WEBRTC_SRC        ?= $(TACKY)/tacky-media/webrtc
 WEBRTC_BUILD      ?= $(BACKEND)/webrtc-build
-LINUX_SO          ?= $(BACKEND)/root/dist/libtacky_webrtc.so
+LINUX_SO          ?= $(BACKEND)/root/dist/libtackymedia_webrtc.so
 
 CMAKE ?= cmake
 JOBS  ?= $(shell nproc)
@@ -154,7 +153,7 @@ WEBRTC_LIBCXX_FILES := $(WEBRTC_LIBCXX_DIR)/include/__config \
                        $(WEBRTC_LIBCXXABI_DIR)/include/cxxabi.h \
                        $(WEBRTC_BTLIBCXX_DIR)/__config_site
 # Left newer than VERSIONS (a seed is copied with its own mtimes), so a make
-# that holds them to it -- the backend's platforms/webrtc.mk, which the
+# that holds them to it -- the backend's tacky-media/webrtc.mk, which the
 # android build runs over the same trees -- takes them as they are.
 libcxx: $(WEBRTC_LIBCXX_FILES)
 	@for f in $(WEBRTC_LIBCXX_FILES); do [ "$$f" -nt $(WEBRTC_VERSIONS) ] || touch "$$f"; done
@@ -176,18 +175,14 @@ stage-linux: $(WEBRTC_LINUX_LIB) $(WEBRTC_CLANG_DIR)/bin/clang++ $(WEBRTC_LIBCXX
 	ln -sfn $(abspath $(WEBRTC_BTLIBCXX_DIR)) $(WEBRTC_SRC)/third_party/buildtools-libcxx
 	ln -sfn $(abspath $(WEBRTC_LINUX_DIR)) $(WEBRTC_SRC)/third_party/webrtc
 
-# The library loads into the interpreter libtacky.a carries, so it is built
-# against that one's headers and stubs: another Tcl's is a stubs-table
-# mismatch that shows up as a crash on load.
+# No Tcl: the library is tacky_media.h's, and the binding that loads it is
+# libtacky.a's, so it builds without libtacky.a and before it.
 linux-so: check-wrapper stage-linux
-	@test -f $(WEBRTC_TCL_PREFIX)/include/tcl.h || { \
-	  echo "webrtc.mk: no Tcl headers at $(WEBRTC_TCL_PREFIX): build libtacky.a first (make libtacky)"; exit 1; }
 	$(CMAKE) -S $(WEBRTC_SRC) -B $(WEBRTC_BUILD) -G Ninja \
-	    -DCMAKE_BUILD_TYPE=Release \
-	    -DTCL_PREFIX=$(abspath $(WEBRTC_TCL_PREFIX))
+	    -DCMAKE_BUILD_TYPE=Release
 	$(CMAKE) --build $(WEBRTC_BUILD) -j $(JOBS)
 	mkdir -p $(dir $(LINUX_SO))
-	cp -f $(WEBRTC_BUILD)/libtacky_webrtc.so $(LINUX_SO)
+	cp -f $(WEBRTC_BUILD)/libtackymedia_webrtc.so $(LINUX_SO)
 	@ls -l $(LINUX_SO)
 
 clean-webrtc:

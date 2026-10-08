@@ -258,9 +258,9 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
 /// The media backend is `webrtc`, and it is not a choice: this shell is
 /// built for libwebrtc (ROBOTS.md §10.80), as the Qt client is, so the
 /// backend does a call's media itself and the page only draws the card.
-/// [`media_args`] names the backend and the library, `libtacky_webrtc`
+/// [`media_args`] names the backend and the library, `libtackymedia_webrtc`
 /// beside the executable (where the AppImage and the Windows bundle put it;
-/// `libtacky_webrtc.so` by bare name on Android, where the activity has
+/// `libtackymedia_webrtc.so` by bare name on Android, where the activity has
 /// already loaded it) or in Tauri's resource directory. tacky refuses to
 /// start when the file is not there: a bundle without it is broken and says
 /// so, rather than running calls on `rtc`. There is no setting and no flag
@@ -321,14 +321,14 @@ fn backend_args() -> Vec<String> {
 }
 
 /// The library's file name on this platform, as `webrtc.mk` and the
-/// packaging scripts stage it (`libtacky_webrtc-win.dll` is renamed on the
-/// way into the bundle).
+/// packaging scripts stage it (`libtackymedia_webrtc-win.dll` is renamed on
+/// the way into the bundle).
 #[cfg(target_os = "windows")]
-const WEBRTC_LIB: &str = "libtacky_webrtc.dll";
+const WEBRTC_LIB: &str = "libtackymedia_webrtc.dll";
 #[cfg(target_os = "macos")]
-const WEBRTC_LIB: &str = "libtacky_webrtc.dylib";
+const WEBRTC_LIB: &str = "libtackymedia_webrtc.dylib";
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-const WEBRTC_LIB: &str = "libtacky_webrtc.so";
+const WEBRTC_LIB: &str = "libtackymedia_webrtc.so";
 
 /// `-media-backend webrtc -webrtc-lib <path>`, ahead of the command line so
 /// a `--webrtc-lib` given there (a developer's copy elsewhere) still wins.

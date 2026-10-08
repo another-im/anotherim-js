@@ -36,16 +36,18 @@ check('Tcl_Init found its library', call('boot_init') === 0, log.at(-1));
 check('the linked-in extensions registered', log.at(-1)?.startsWith('ok extensions'), log.at(-1));
 
 check('the filesystem is mounted', evalTcl('file exists /tcl/library/init.tcl') === 'ok 1');
-check('Tacky’s scripts are mounted', evalTcl('file isdirectory /tcl/tacky/taco') === 'ok 1');
+check('Tacky’s scripts are mounted', evalTcl('file isdirectory /tcl/tacky/xmpp') === 'ok 1');
 
-// tcllib, which everything above it needs.
-for (const pkg of ['snit', 'json', 'json::write', 'base64', 'sha1', 'control']) {
+// tcllib, which everything above it needs (the modules libtacky's
+// platforms/wasm.mk stages: JSON is the core extension's since alpha7).
+for (const pkg of ['snit', 'base64', 'sha1', 'control']) {
     const out = evalTcl(`package require ${pkg}`);
     check(`package require ${pkg}`, out.startsWith('ok '), out);
 }
 
-// Tacky's own packages that need no C extension.
-for (const pkg of ['jid', 'lenpipe']) {
+// Tacky's own packages that need no C extension: the XMPP primitives (jid
+// and the node dicts, the packages jid and xmppnode until alpha7).
+for (const pkg of ['tacky::xmpp']) {
     const out = evalTcl(`package require ${pkg}`);
     check(`package require ${pkg}`, out.startsWith('ok '), out);
 }
@@ -99,7 +101,7 @@ check(
  * The guard that matters more than it looks. `PRAGMA key` against plain SQLite
  * is an unknown pragma, and SQLite ignores unknown pragmas *silently* -- so a
  * passphrase would look accepted and the database would be written in the
- * clear. tackystorage.tcl asks `PRAGMA cipher_version` first and refuses a key
+ * clear. tacky::core::storage asks `PRAGMA cipher_version` first and refuses a key
  * when it is empty (HasCodec); this build must answer empty, and must refuse.
  * There is no SQLCipher in this build and there is not meant to be one.
  */
@@ -108,46 +110,47 @@ evalTcl('bootdb close');
 check(
     'a keyed store is refused rather than quietly written in the clear',
     evalTcl(`
-        package require tacky::storage
-        catch {taco_store %AUTO% -path /tmp/keyed.db -rawkey [string repeat a 32]} e; set e
+        package require tacky::core::storage
+        catch {tacky_store %AUTO% -path /tmp/keyed.db -rawkey [string repeat a 32]} e; set e
     `).includes('SQLCipher'),
     log.at(-1),
 );
 check(
-    'taco_store opens a transient store and runs the schema',
+    'tacky_store opens a transient store and runs the schema',
     // At the schema version the store's code writes, whatever that is now
     // (2 since the store's first migration), and never 0.
     evalTcl(`
-        set s [taco_store %AUTO% -transient 1]
+        set s [tacky_store %AUTO% -transient 1]
         set v [[$s db] onecolumn {PRAGMA user_version}]
         $s destroy
-        expr {$v > 0 && $v == $::tacky::storage::SCHEMA_VERSION}
+        expr {$v > 0 && $v == $::tacky::core::storage::SCHEMA_VERSION}
     `) === 'ok 1',
     log.at(-1),
 );
 
 /*
- * The keyring, the storage side's one Rust-backed extension: the <store>.keys
- * file, Argon2id, XChaCha20-Poly1305 and random bytes over tacky_keyring_*
- * (LOCALSTORE.md §3), through the typed Tcl layer. A keyring written here
+ * The keyring, the core extension's commands on the storage side: the
+ * <store>.keys file, Argon2id, XChaCha20-Poly1305 and random bytes over
+ * tacky_keyring_* (LOCALSTORE.md §3), through the typed Tcl layer
+ * tacky::core::keyring (0.2: `unwrap` answers a dict with the DEK in it). A keyring written here
  * unwraps here; the KDF is the full one (64 MiB, three passes), so the timing
  * is printed -- it is the cost of unlocking a profile in a browser.
  */
 console.log('\n  keyring:');
-check('package require tacky::keyring', evalTcl('package require tacky::keyring') === 'ok 0.1', log.at(-1));
-check('random bytes come from the keyring', evalTcl('string length [tackykeyring::random 16]') === 'ok 16', log.at(-1));
-check('no keyring where none was written', evalTcl('tackykeyring::exists /tmp/none.keys') === 'ok 0', log.at(-1));
+check('package require tacky::core::keyring', evalTcl('package require tacky::core::keyring') === 'ok 0.2', log.at(-1));
+check('random bytes come from the keyring', evalTcl('string length [::tacky::core::keyring::random 16]') === 'ok 16', log.at(-1));
+check('no keyring where none was written', evalTcl('::tacky::core::keyring::exists /tmp/none.keys') === 'ok 0', log.at(-1));
 {
     const started = Date.now();
-    const dek = evalTcl('set dek [tackykeyring::new /tmp/boot.keys {kind passphrase secret hunter2}]; string length $dek');
+    const dek = evalTcl('set dek [::tacky::core::keyring::new /tmp/boot.keys {kind passphrase secret hunter2}]; string length $dek');
     check('a keyring is written with a fresh 32-byte DEK', dek === 'ok 32', `${dek} in ${Date.now() - started}ms`);
     check(
         'and the file it wrote reads back as one passphrase slot',
-        evalTcl('dict get [tackykeyring::info /tmp/boot.keys] slots') === 'ok passphrase',
+        evalTcl('dict get [::tacky::core::keyring::info /tmp/boot.keys] slots') === 'ok passphrase',
         log.at(-1),
     );
     /*
-     * Not asserted: `tackykeyring::exists` on that same file. It answers 0
+     * Not asserted: `::tacky::core::keyring::exists` on that same file. It answers 0
      * here while Tcl's `file exists` says 1 and `info` above reads the file:
      * the crate's `Keyring::exists` is `Path::is_file()`, and Rust 1.85.1's
      * std for wasm32-unknown-emscripten does not agree with Emscripten
@@ -155,15 +158,15 @@ check('no keyring where none was written', evalTcl('tackykeyring::exists /tmp/no
      * keyring's package on 2026-09-29). Printed so a fixed toolchain or
      * crate shows up here.
      */
-    console.log(`  --  tackykeyring::exists on the file just written: ${evalTcl('tackykeyring::exists /tmp/boot.keys')} (Tcl: ${evalTcl('file exists /tmp/boot.keys')})`);
+    console.log(`  --  ::tacky::core::keyring::exists on the file just written: ${evalTcl('::tacky::core::keyring::exists /tmp/boot.keys')} (Tcl: ${evalTcl('file exists /tmp/boot.keys')})`);
     check(
         'the passphrase unwraps the same DEK',
-        evalTcl('expr {[tackykeyring::unwrap /tmp/boot.keys {kind passphrase secret hunter2}] eq $dek}') === 'ok 1',
+        evalTcl('expr {[dict get [::tacky::core::keyring::unwrap /tmp/boot.keys {kind passphrase secret hunter2}] dek] eq $dek}') === 'ok 1',
         log.at(-1),
     );
     check(
         'a wrong passphrase is refused with its code',
-        evalTcl('catch {tackykeyring::unwrap /tmp/boot.keys {kind passphrase secret nope}} e; lindex $::errorCode 3')
+        evalTcl('catch {::tacky::core::keyring::unwrap /tmp/boot.keys {kind passphrase secret nope}} e; lindex $::errorCode 3')
             === 'ok WRONG_SECRET',
         log.at(-1),
     );
@@ -172,34 +175,34 @@ check('no keyring where none was written', evalTcl('tackykeyring::exists /tmp/no
 check(
     'seal and open round-trip (XChaCha20-Poly1305)',
     evalTcl(`
-        set key [tackykeyring::random 32]; set nonce [tackykeyring::random 24]
-        tackykeyring::open $key $nonce aad [tackykeyring::seal $key $nonce aad "sealed in a browser"]
+        set key [::tacky::core::keyring::random 32]; set nonce [::tacky::core::keyring::random 24]
+        ::tacky::core::keyring::open $key $nonce aad [::tacky::core::keyring::seal $key $nonce aad "sealed in a browser"]
     `) === 'ok sealed in a browser',
     log.at(-1),
 );
 
 /*
  * Every linked-in extension answers `package require` with its own version,
- * not a stand-in's 0.0: the bindings of libtacky's crates (ext/), the
- * OMEMO binding (tacky-omemo/tcl) and the standalone tclcrypto.
- * sqlite3 answered above with the amalgamation's version.
+ * not a stand-in's 0.0: the bindings of libtacky's crates (ext/core,
+ * ext/omemo, ext/crypto). sqlite3 answered above with the amalgamation's
+ * version.
  */
-for (const pkg of ['tackykeyring', 'tackyxml', 'tackycore', 'tackyomemo', 'tclcrypto']) {
-    check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === 'ok 0.1', log.at(-1));
+for (const [pkg, version] of [['tacky::core', '0.1'], ['tacky::omemo', '0.2'], ['tacky::crypto', '0.2']]) {
+    check(`${pkg} is the real extension`, evalTcl(`package require ${pkg}`) === `ok ${version}`, log.at(-1));
 }
 
 /*
- * tackyhttp is Tcl since 2026-09-29 (libtacky's lib/tackyhttp, staged
- * under /tcl/tacky), not a linked-in extension: transfer.tcl's `package
- * require tackyhttp` resolves to its 0.2 from source. Its https would load
- * tackytls, which the worker does not have and never needs: the page moves
- * the bytes (-transfer none), so nothing here asks for it.
+ * tacky::http is Tcl (libtacky's tacky/http, staged under /tcl/tacky), not
+ * a linked-in extension: `package require tacky::http` resolves to its 0.2
+ * from source. Its https would need tacky::core::net::tls, which the
+ * worker's core does not have and never needs: the page moves the bytes
+ * (-transfer none), so nothing here asks for it.
  */
-check('tackyhttp is the Tcl package', evalTcl('package require tackyhttp') === 'ok 0.2', log.at(-1));
-check('and brings no tackytls with it', evalTcl('package provide tackytls') === 'ok ', log.at(-1));
+check('tacky::http is the Tcl package', evalTcl('package require tacky::http') === 'ok 0.2', log.at(-1));
+check('and brings no TLS with it', evalTcl('package provide tacky::core::net::tls') === 'ok ', log.at(-1));
 
 /*
- * tclcrypto, compiled in: the registration hashcash (mod_registry_pow) is
+ * tacky::crypto, compiled in: the registration hashcash (mod_registry_pow) is
  * solved natively here as on the desktop. A counter it finds must hash, by
  * node's own SHA-256, to a digest ending in the label, and a difficulty-5
  * stamp -- about a million digests -- must take seconds, not the minutes
@@ -207,7 +210,7 @@ check('and brings no tackytls with it', evalTcl('package provide tackytls') === 
  */
 {
     const started = Date.now();
-    const out = evalTcl('set c [::tclcrypto::hashcash_solve example.org 5bd3a 0 5000000]');
+    const out = evalTcl('set c [::tacky::crypto::hashcash_solve example.org 5bd3a 0 5000000]');
     const counter = out.replace(/^ok /, '');
     const { createHash } = await import('node:crypto');
     const hex = createHash('sha256').update(`example.org${counter}`).digest('hex');
@@ -227,10 +230,10 @@ check('and brings no tackytls with it', evalTcl('package provide tackytls') === 
  * hosts' job), so it no longer appears here; the a/v extensions were
  * already stubbed upstream and are not ports at all -- a browser has WebRTC.
  */
-const EXTENSIONS = ['tdom', 'tackyomemo', 'sqlite3', 'tackykeyring', 'tackyxml', 'tackycore', 'tclcrypto', 'Thread'];
+const EXTENSIONS = ['tdom', 'tacky::omemo', 'sqlite3', 'tacky::core', 'tacky::crypto', 'Thread'];
 
 console.log('\n  the frontier -- what each package still needs:');
-for (const pkg of ['xmppnode', 'tacky::storage', 'taco']) {
+for (const pkg of ['tacky::xmpp', 'tacky::core::storage', 'tacky::xmpp::client']) {
     const out = evalTcl(`package require ${pkg}`);
     if (out.startsWith('ok ')) {
         check(`package require ${pkg}`, true, out);

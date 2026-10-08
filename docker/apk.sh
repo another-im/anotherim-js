@@ -3,7 +3,7 @@
 # apk`, which `make docker-android` runs). It assumes that image's NDK, SDK,
 # JDK, Rust Android targets and Tauri CLI, and a backend root already built:
 # TACKY_ROOT (the Makefile passes build/backend/root) with embed/ and
-# dist/libtacky-android.a, dist/libtacky_webrtc-android.so and
+# dist/libtacky-android.a, dist/libtackymedia_webrtc-android.so and
 # dist/webrtc-android.jar from `make libtacky-android webrtc-android`.
 #
 # Leaves dist/another-im-tauri-<version>.apk, aligned and signed with the
@@ -22,7 +22,7 @@
 #      of what the repository holds, launcher icons and R8 keep rules
 #      included (proguard-rules.pro keeps the org.webrtc classes the native
 #      library reaches by name, and the page bridge);
-#   3. libtacky_webrtc.so as a jniLib of the one ABI and webrtc.jar beside
+#   3. libtackymedia_webrtc.so as a jniLib of the one ABI and webrtc.jar beside
 #      build.gradle.kts, which names it;
 #   4. `cargo tauri android build` for aarch64: cargo-mobile2 cross-compiles
 #      the library crate as a cdylib with the NDK's clang (NDK_HOME), linking
@@ -34,7 +34,7 @@ set -euo pipefail
 
 app=$(cd "$(dirname "$0")/.." && pwd)
 root=${TACKY_ROOT:?the backend root: make apk sets it}
-for f in embed/tacky.h dist/libtacky-android.a dist/libtacky_webrtc-android.so dist/webrtc-android.jar; do
+for f in embed/tacky.h dist/libtacky-android.a dist/libtackymedia_webrtc-android.so dist/webrtc-android.jar; do
     [ -e "$root/$f" ] || {
         echo "apk.sh: no $root/$f (make libtacky-android webrtc-android)" >&2
         exit 1
@@ -65,8 +65,8 @@ export CARGO_TARGET_DIR=$app/src-tauri/target-android
 
 [ -d gen/android ] || { echo "apk.sh: src-tauri/gen/android is missing (it is committed)" >&2; exit 1; }
 
-echo "==> libtacky_webrtc.so + webrtc.jar into gen/android"
-install -Dm755 "$root/dist/libtacky_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtacky_webrtc.so
+echo "==> libtackymedia_webrtc.so + webrtc.jar into gen/android"
+install -Dm755 "$root/dist/libtackymedia_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtackymedia_webrtc.so
 install -Dm644 "$root/dist/webrtc-android.jar" gen/android/app/libs/webrtc.jar
 
 mode=release

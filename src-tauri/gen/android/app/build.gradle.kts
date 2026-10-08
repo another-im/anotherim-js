@@ -67,7 +67,7 @@ rust {
 }
 
 dependencies {
-    // libwebrtc's Java classes, beside libtacky_webrtc.so in jniLibs; both
+    // libwebrtc's Java classes, beside libtackymedia_webrtc.so in jniLibs; both
     // are staged from build/backend/root/dist by docker/apk.sh (`make
     // webrtc-android`, the backend's platforms/webrtc.mk, makes them).
     implementation(files("libs/webrtc.jar"))

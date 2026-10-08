@@ -16,7 +16,10 @@ without the superproject this script's namesake lived in:
                                  so no copy here can drift), and the libwebrtc
                                  media backend `make webrtc` left in
                                  build/backend/root/dist
-  another-im-cargo-sources.json  the backend's crates, from libtacky/Cargo.lock
+  another-im-cargo-sources.json  the backend's crates, from the Cargo.lock of
+                                 each crate its `make lib` builds
+                                 (libtacky/tacky-core, tacky-crypto and
+                                 tacky-omemo: no workspace since v1.0.0-alpha7)
   node-modules.tar.gz            ui/node_modules, for vite (the UI's lockfile
                                  installed: `npm ci` in ui/ first)
 
@@ -40,29 +43,40 @@ CARGO_CONFIG = ('[source.crates-io]\nreplace-with = "vendored-sources"\n\n'
                 '[source.vendored-sources]\ndirectory = "cargo/vendor"\n')
 
 
-def cargo_sources(lock_path):
+def cargo_sources(*lock_paths):
     """flatpak-cargo-generator's shape: a .crate archive and its checksum per
-    registry package, then cargo's config pointing at them."""
-    text = open(lock_path, encoding="utf-8").read()
+    registry package, then cargo's config pointing at them. Several lockfiles
+    go into one vendor directory, each package once."""
     out = []
-    for block in text.split("[[package]]")[1:]:
-        fields = dict(re.findall(r'^(\w+) = "([^"]*)"', block, re.M))
-        source = fields.get("source", "")
-        if not source:
-            continue  # a workspace member
-        if not source.startswith("registry+"):
-            sys.exit(f"flatpak-sources: {lock_path}: {fields['name']} comes from {source}, "
-                     "which this script does not stage")
-        name, version, sha = fields["name"], fields["version"], fields["checksum"]
-        dest = f"cargo/vendor/{name}-{version}"
-        out.append({"type": "archive", "archive-type": "tar-gzip",
-                    "url": CRATES.format(name, version), "sha256": sha, "dest": dest})
-        out.append({"type": "inline",
-                    "contents": json.dumps({"package": sha, "files": {}}),
-                    "dest": dest, "dest-filename": ".cargo-checksum.json"})
+    seen = set()
+    for lock_path in lock_paths:
+        text = open(lock_path, encoding="utf-8").read()
+        for block in text.split("[[package]]")[1:]:
+            fields = dict(re.findall(r'^(\w+) = "([^"]*)"', block, re.M))
+            source = fields.get("source", "")
+            if not source:
+                continue  # a workspace member, or a crate beside it by path
+            if not source.startswith("registry+"):
+                sys.exit(f"flatpak-sources: {lock_path}: {fields['name']} comes from {source}, "
+                         "which this script does not stage")
+            if (fields["name"], fields["version"]) in seen:
+                continue
+            seen.add((fields["name"], fields["version"]))
+            out.extend(crate_source(fields))
     out.append({"type": "inline", "contents": CARGO_CONFIG,
                 "dest": "cargo", "dest-filename": "config.toml"})
     return out
+
+
+def crate_source(fields):
+    """One registry package: its archive, and the checksum file cargo wants."""
+    name, version, sha = fields["name"], fields["version"], fields["checksum"]
+    dest = f"cargo/vendor/{name}-{version}"
+    return [{"type": "archive", "archive-type": "tar-gzip",
+             "url": CRATES.format(name, version), "sha256": sha, "dest": dest},
+            {"type": "inline",
+             "contents": json.dumps({"package": sha, "files": {}}),
+             "dest": dest, "dest-filename": ".cargo-checksum.json"}]
 
 
 def make_vars(tacky, names):
@@ -113,13 +127,12 @@ def backend_sources(root):
     # The libwebrtc media backend: Chromium's clang and libc++ over the
     # prebuilt libwebrtc, which a sandbox with no network cannot fetch, so
     # the one `make webrtc` built (make bundle-flatpak builds it first) goes
-    # in as a file. It links nothing but libc, libm and libgcc_s, and loads
-    # the interpreter through Tcl's stubs: the same Tcl the backend module
-    # builds.
-    so = os.path.join(root, "build/backend/root/dist/libtacky_webrtc.so")
+    # in as a file. It links nothing but libc, libm and libgcc_s, and has no
+    # Tcl in it: libtacky.a's binding opens it by path.
+    so = os.path.join(root, "build/backend/root/dist/libtackymedia_webrtc.so")
     if not os.path.isfile(so):
         sys.exit(f"flatpak-sources: no {so}; build it first (make webrtc, in the web image)")
-    srcs.append({"type": "file", "path": "../build/backend/root/dist/libtacky_webrtc.so"})
+    srcs.append({"type": "file", "path": "../build/backend/root/dist/libtackymedia_webrtc.so"})
     return srcs
 
 
@@ -151,7 +164,9 @@ def main(argv):
     fp = os.path.join(root, "flatpak")
     want = {
         "another-im-sources.json": dump(backend_sources(root)),
-        "another-im-cargo-sources.json": dump(cargo_sources(os.path.join(root, "libtacky", "Cargo.lock"))),
+        "another-im-cargo-sources.json": dump(cargo_sources(
+            *(os.path.join(root, "libtacky", crate, "Cargo.lock")
+              for crate in ("tacky-core", "tacky-crypto", "tacky-omemo")))),
         "cargo-sources.json": dump(cargo_sources(os.path.join(root, "src-tauri", "Cargo.lock"))),
     }
     stale = []

@@ -6,8 +6,8 @@
  * Tauri shell. Here the backend is Tcl 9 compiled to wasm, running in a Web
  * Worker, and the "pipe" to the client is `postMessage`.
  *
- * Nothing new is invented on the Tcl side. `another-tacky/bin/tacky-embed.tcl`
- * is sourced verbatim -- it is already the entry point for a host that carries
+ * Nothing new is invented on the Tcl side. `bin/tacky-embed.tcl`, which
+ * libtacky's platforms/wasm.mk writes into the staged tree, is sourced verbatim -- it is already the entry point for a host that carries
  * whole JSON messages across a native callback rather than over stdio, which is
  * exactly this situation. So the Tcl half of the browser backend is a file this
  * repository does not own and does not patch, and everything specific to a
@@ -16,7 +16,8 @@
  *   JS -> Tcl   the page posts lenpipe frames; they are queued on the JS side,
  *               drained by the pump (see tclemnotify.c for why it must be
  *               pulled and not pushed), reassembled here, and each complete
- *               message is handed to `::tacky::wire::dispatch` from a Tcl event.
+ *               message is handed to `::tacky::core::wire::dispatch` from a
+ *               Tcl event.
  *   Tcl -> JS   `tacky_native_emit` is a C command; it frames its argument and
  *               hands it to JavaScript, which posts it to the page.
  *
@@ -37,56 +38,51 @@
 
 /*
  * The extensions this build has, linked in rather than loaded -- see
- * tclboot.c, which says why at length. `tackycore` is the core, whose XMPP
- * accounts run the browser driver woken by the page's WebSocket callbacks;
- * `tackyxml` the XML boundary; `sqlite3` is
- * the store -- the sqlite3 Tcl package from the same amalgamation the desktop
- * builds, without the codec (LOCALSTORE.md §2) -- and `tackykeyring` the
- * keyring file beside it, the storage side's one Rust-backed extension.
+ * tclboot.c, which says why at length; libtacky's embed/extensions.h less
+ * Tackymedia. `tacky::core` is the core: the stream core whose XMPP streams
+ * run over the page's WebSocket, woken by its callbacks, the XML boundary,
+ * JSON, and the keyring file's commands beside the store; `sqlite3` is the
+ * store -- the sqlite3 Tcl package from the same amalgamation the desktop
+ * builds, without the codec (LOCALSTORE.md §2).
  */
 extern int Sqlite3_Init(Tcl_Interp *);
-extern int Tackykeyring_Init(Tcl_Interp *);
-extern int Tackyxml_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
-extern int Tclcrypto_Init(Tcl_Interp *);
+extern int Tackycrypto_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
 } EXTENSIONS[] = {
     /*
-     * The store: `package require sqlite3` is what tackystorage.tcl
-     * (taco_store) and the history SQL run on. Called rather than registered as a static package
-     * (tclboot.c says why), so lib/sqlite3/pkgIndex.tcl's zipfs-only
+     * The store: `package require sqlite3` is what tacky::core::storage and
+     * the history SQL run on. Called rather than registered as a static
+     * package (tclboot.c says why), so the image index's zipfs-only
      * `load {} Sqlite3` is never needed here.
      */
     { "sqlite3", Sqlite3_Init },
-    /* The keyring (tacky_keyring_*): what `package require tacky::keyring` sits on. */
-    { "tackykeyring", Tackykeyring_Init },
-    /* The XML boundary (tacky::xml::parse / write). */
-    { "tackyxml", Tackyxml_Init },
     /*
-     * The core: every XMPP session is an account on a tacky::core handle
-     * (lib/taco/modules/connection.tcl), over the browser driver here.
+     * The core, the package tacky::core: the stream every XMPP session
+     * (tacky::xmpp::session) runs on, over the page's WebSocket here; the XML
+     * boundary (tacky::core::xml), JSON, and the keyring's commands, what
+     * `package require tacky::core::keyring` sits on.
      */
-    { "tackycore", Tackycore_Init },
+    { "tacky::core", Tackycore_Init },
     /*
      * The ratchet. Compiled rather than stubbed, because a browser has an
      * answer for WebRTC and for HTTP and none at all for a double ratchet --
      * and because a client that cannot decrypt is a client half the network
-     * is invisible to. `package provide tackyomemo 0.1` from here is also what
-     * tells taco's omemo module it may advertise the feature and encrypt;
-     * the 0.0 the stand-in provided meant the opposite.
+     * is invisible to. The package tacky::omemo, over the Rust tacky-omemo.
      */
-    { "tackyomemo", Tackyomemo_Init },
+    { "tacky::omemo", Tackyomemo_Init },
     /*
-     * The push envelope and the registration hashcash, C over the same
-     * libcrypto (libtacky's tclcrypto/). Registering against a
-     * server that runs mod_registry_pow needs it: pure Tcl SHA-256 under
-     * Emscripten is far too slow to find a difficulty-5 stamp.
+     * The push envelope and the registration hashcash, the package
+     * tacky::crypto over the Rust tacky-crypto (libtacky's ext/crypto).
+     * Registering against a server that runs mod_registry_pow needs it: pure
+     * Tcl SHA-256 under Emscripten is far too slow to find a difficulty-5
+     * stamp.
      */
-    { "tclcrypto", Tclcrypto_Init },
+    { "tacky::crypto", Tackycrypto_Init },
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */
@@ -271,7 +267,7 @@ SyncCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
  * It has to be an event rather than a call: `Tcl_DoOneEvent` in blocking mode
  * does not return until it has processed something, and the pump runs from
  * inside it. Dispatching straight from the pump would re-enter the interpreter
- * from the notifier -- and `::tacky::wire::dispatch` can reach `vwait`, so that is not
+ * from the notifier -- and `::tacky::core::wire::dispatch` can reach `vwait`, so that is not
  * a theoretical objection. The spike in src/spike.c found the same thing from
  * the other direction and left a note saying the real worker would do this.
  */
@@ -288,7 +284,7 @@ typedef struct {
  * last pass.
  */
 static const char STOP_SCRIPT[] =
-    "catch {taco destroy}\n"
+    "catch {::tacky::backend destroy}\n"
     "catch {tacky_sync}\n"
     "set ::forever stopped";
 
@@ -307,15 +303,15 @@ DispatchProc(Tcl_Event *evPtr, int flags)
         }
         return 1;
     }
-    objv[0] = Tcl_NewStringObj("::tacky::wire::dispatch", -1);
+    objv[0] = Tcl_NewStringObj("::tacky::core::wire::dispatch", -1);
     objv[1] = Tcl_NewStringObj(ev->json, ev->len);
     Tcl_IncrRefCount(objv[0]);
     Tcl_IncrRefCount(objv[1]);
     /*
-     * A request that throws must not kill the worker. ::tacky::wire::dispatch already
+     * A request that throws must not kill the worker. ::tacky::core::wire::dispatch already
      * answers a token before it can throw, so anything arriving here is either
      * a malformed frame or a genuine bug; either way it belongs in bgerror,
-     * which tackywire routed to jlog, and the next frame still gets served.
+     * which tacky::core::wire routes to jlog, and the next frame still gets served.
      */
     if (Tcl_EvalObjv(interp, 2, objv, TCL_EVAL_GLOBAL) != TCL_OK) {
         Tcl_BackgroundException(interp, TCL_ERROR);
@@ -463,7 +459,8 @@ Pump(void *clientData)
 
 /*
  * Bring the interpreter up as far as the embed script: everything except
- * `taco` itself, which tacky_start creates once the page has said how.
+ * the backend itself (::tacky::backend), which tacky_start creates once the
+ * page has said how.
  */
 EMSCRIPTEN_KEEPALIVE
 int
@@ -500,7 +497,7 @@ tacky_boot(void)
 
     /*
      * Before the embed script, which installs it as the emit sink: the sink
-     * has to exist by the time `taco_type` is created, because the constructor
+     * has to exist by the time `tacky_type` is created, because the constructor
      * emits for every account it already knows about.
      */
     Tcl_CreateObjCommand(interp, "tacky_native_emit", EmitCmd, NULL, NULL);
@@ -518,7 +515,7 @@ tacky_boot(void)
 }
 
 /*
- * Create the backend. `args` is a Tcl list of taco_type options, e.g.
+ * Create the backend. `args` is a Tcl list of tacky_type options, e.g.
  * `-transient 1`, which is what a browser gets until the page has chosen a
  * directory to persist into.
  *
@@ -564,16 +561,15 @@ tacky_start(const char *args)
      *
      * The receipt: the core defers the <a/> for every inbound stanza until the
      * host says what it was handed is on disk, and here "on disk" means "in
-     * IndexedDB". So after a sync that *succeeded* every core connection.tcl
-     * has opened (its Core array: session handle -> core; taco opens one
-     * core for all its accounts) is told `tacky::core durable`, which
-     * releases the acks of every account on it. A sync that failed releases
+     * IndexedDB". So after a sync that *succeeded* every session
+     * (tacky::xmpp::session, one per account) is told it is durable
+     * (`durable_all`), which releases the acks of every account. A sync that failed releases
      * nothing -- a receipt, not a window -- and the stanzas stay unacked
      * until one succeeds, which is the honest answer when the tab may not
      * have kept them.
      *
      * A memory-only session (no IDBFS mount: a private window, node, site
-     * data blocked; the worker then starts taco with -transient 1) has
+     * data blocked; the worker then starts the backend with -transient 1) has
      * nothing to sync, and `tacky_sync` answers true at once, so the acks
      * are released on the same timer. That is the desktop's rule: there,
      * "on disk" is where the commit already put it and nothing later could
@@ -587,7 +583,7 @@ tacky_start(const char *args)
      */
     if (Tcl_Eval(interp,
             "proc tacky_durable {} {\n"
-            "    if {[catch {::tacky::session::durable_all} err]} {\n"
+            "    if {[catch {::tacky::xmpp::session::durable_all} err]} {\n"
             "        catch {jlog warn \"durable: $err\"}\n"
             "    }\n"
             "}\n"

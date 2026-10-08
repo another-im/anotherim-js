@@ -5,7 +5,7 @@
 # MinGW-w64, Rust with the x86_64-pc-windows-gnu std, node, makensis and
 # tauri CLI, and a backend root already built: TACKY_ROOT (the Makefile
 # passes build/backend/root, or a sibling libtacky's checkout) with embed/,
-# dist/libtacky-win.a and dist/libtacky_webrtc-win.dll.
+# dist/libtacky-win.a and dist/libtackymedia_webrtc-win.dll.
 #
 # Leaves dist/another-im-tauri-<version>-x86_64-setup.exe (the version is
 # tauri.conf.json's). The installer carries anotherim.exe, the
@@ -13,7 +13,7 @@
 # archive's C++ import (libstdc++-6, libgcc_s_seh-1, libwinpthread-1: the
 # image's own, the toolchain the archive was compiled with) and the webrtc
 # media backend under the name src-tauri/src/app.rs loads,
-# libtacky_webrtc.dll. The WebView2 runtime is not bundled: the installer
+# libtackymedia_webrtc.dll. The WebView2 runtime is not bundled: the installer
 # fetches Microsoft's bootstrapper when the machine lacks it (tauri's
 # default webviewInstallMode).
 #
@@ -25,7 +25,7 @@ set -euo pipefail
 
 app=$(cd "$(dirname "$0")/.." && pwd)
 root=${TACKY_ROOT:?the backend root: make windows-setup sets it}
-for f in embed/tacky.h dist/libtacky-win.a dist/libtacky_webrtc-win.dll; do
+for f in embed/tacky.h dist/libtacky-win.a dist/libtackymedia_webrtc-win.dll; do
     [ -f "$root/$f" ] || {
         echo "tauri-windows.sh: $root has no $f (make libtacky-win webrtc-win, or the sibling's make docker-windows)" >&2
         exit 1
@@ -85,7 +85,7 @@ rm -rf "$stage"; mkdir -p "$stage"
 for dll in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
     cp -f "$sysroot/bin/$dll" "$stage/"
 done
-cp -f "$root/dist/libtacky_webrtc-win.dll" "$stage/libtacky_webrtc.dll"
+cp -f "$root/dist/libtackymedia_webrtc-win.dll" "$stage/libtackymedia_webrtc.dll"
 res=$(cd "$stage" && for f in *.dll; do printf '"%s/%s":"%s",' "$stage" "$f" "$f"; done)
 res="{${res%,}}"
 

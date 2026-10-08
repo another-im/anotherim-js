@@ -68,7 +68,7 @@ modules:
   # ../tools/flatpak-sources.py and are not committed. The libwebrtc media
   # backend is the one `make webrtc` built in the web image (Chromium's
   # clang and libc++ cannot be fetched here); it links only libc, libm and
-  # libgcc_s and reaches Tcl through its stubs.
+  # libgcc_s and has no Tcl in it (libtacky.a's binding opens it by path).
   - name: libtacky
     buildsystem: simple
     build-options:
@@ -86,13 +86,12 @@ modules:
       - make -C libtacky JOBS="$FLATPAK_BUILDER_N_JOBS"
           BUILDDIR=/run/build/libtacky/b/tacky DEPSDIR=/run/build/libtacky/b/deps
           LIBRESSL_BUILD=/run/build/libtacky/b/libressl SQLCIPHER_BUILD=/run/build/libtacky/b/sqlcipher
-          OMEMO_BUILD=/run/build/libtacky/b/omemo LIBOMEMO_BUILD=/run/build/libtacky/b/libomemo-c
-          MEDIA_BUILD=/run/build/libtacky/b/media MEDIA_DL=/run/build/libtacky/b/dl
+          TACKY_MEDIA_BUILD=/run/build/libtacky/b/media TACKY_MEDIA_DL=/run/build/libtacky/b/dl
           CARGO_TARGET_DIR=/run/build/libtacky/b/target
           LIBOUT=/run/build/libtacky/b/libtacky.a lib
       - install -Dm644 b/libtacky.a /app/lib/tacky/dist/libtacky.a
       - install -Dm644 libtacky/embed/tacky.h /app/lib/tacky/embed/tacky.h
-      - install -Dm755 libtacky_webrtc.so /app/bin/libtacky_webrtc.so
+      - install -Dm755 libtackymedia_webrtc.so /app/bin/libtackymedia_webrtc.so
     sources:
       - another-im-sources.json
       - another-im-cargo-sources.json
@@ -106,7 +105,7 @@ modules:
   # has; built for the build only, as flathub's shared-modules do, and
   # cleaned out of the app.
   - name: intltool
-    # Its own files by name: a '*' here also took bin/libtacky_webrtc.so,
+    # Its own files by name: a '*' here also took bin/libtackymedia_webrtc.so,
     # which flatpak-builder counted as this module's.
     cleanup:
       - /bin/intltool*
