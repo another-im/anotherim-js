@@ -140,12 +140,12 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 130 | 1,644 | 2026-10-07, all passed |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-07, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 17 | 93 | 2026-10-07, all passed |
-| Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 20 | 95 | not run for this count |
+| UI (vitest, happy-dom) | `make test-ui` | 130 | 1,644 | 2026-10-08, all passed |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-08, passed |
+| Tauri shell, plain-std modules | `make test-shell` | 17 | 93 | 2026-10-08, all passed |
+| Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-08 against libtacky v1.0.0-alpha7, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
-| wasm worker, under node | `make test-worker` | 7 | 187 checks | 2026-10-05, all passed (spike 8, boot 40, omemo 6, connect 11, host 18, store 64, page 40) |
+| wasm worker, under node | `make test-worker` | 7 | 168 checks | 2026-10-08 against libtacky v1.0.0-alpha7: spike 8, boot 35, omemo 3, host 18, store 64 and page 40 passed; connect not ported (its fake peer was libtacky's tacky-xmpp crate, which libtacky removed), so `make test-worker` stops there |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-07, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
