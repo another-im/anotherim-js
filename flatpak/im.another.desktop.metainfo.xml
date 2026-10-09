@@ -37,6 +37,30 @@
   </developer>
 
   <releases>
+    <release version="0.3.7" date="2026-10-09">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha10. Signing up finds the server the way
+          signing in does, through its DNS records, so a server on another
+          port or behind direct TLS can be registered at. The chat on screen
+          is read as far as you have scrolled: messages below the fold stay
+          unread until you reach them, a chat behind another window, in the
+          background or under the lock is not read, and the chat you are
+          looking at raises no notification, on Android too.
+        </p>
+        <p>
+          A room's Encryption information shows how many keys each member has
+          and how many are trusted, puts first the members who need attention
+          and says why: a compromised key, no usable key, or undecided keys a
+          message is not encrypted to. A call the other side ends because its
+          connection failed shows as failed on both sides instead of as hung
+          up or unanswered. Messages without stream management are confirmed
+          as sent, a sign-up survives the server closing an idle connection,
+          and corrections, reactions and replies in rooms land on the right
+          message.
+        </p>
+      </description>
+    </release>
     <release version="0.3.6" date="2026-10-08">
       <description>
         <p>
