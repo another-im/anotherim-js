@@ -7,6 +7,7 @@ import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
+import { chatScreen } from '../src/state/chat-screen.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -788,7 +789,7 @@ describe('reading a chat in a window that says it has no focus', () => {
             expect(unread()).toBe(0);
             // Left for another window: a message arriving at the bottom is not read.
             window.dispatchEvent(new Event('blur'));
-            const marks = vi.spyOn(p.store.history, 'markRead');
+            const marks = vi.spyOn(p.store.api, 'chatView');
             await p.arrive();
             await p.toBottom();
             expect(marks).not.toHaveBeenCalled();
@@ -800,5 +801,55 @@ describe('reading a chat in a window that says it has no focus', () => {
         } finally {
             focus.mockRestore();
         }
+    });
+});
+
+/*
+ * libtacky reads the chat up to the newest message on screen (chats view,
+ * state/chat-screen.ts): at the bottom that is the newest of all, scrolled
+ * up the newest row whose top shows, so what is below the fold stays unread.
+ */
+describe('how far down the chat is read', () => {
+    it('views the newest row on screen, and the newest of all at the bottom', async () => {
+        const p = await page();
+        const rows = () => [...p.el.querySelectorAll<HTMLElement>('[data-ts]')];
+        const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
+        Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+            get(this: HTMLElement) {
+                const i = rows().indexOf(this);
+                return i < 0 ? 0 : i * ROW;
+            },
+            configurable: true,
+        });
+        try {
+            const views = vi.spyOn(p.store.api, 'chatView');
+            // Up in the history while four messages arrive: none of them is on screen.
+            await p.up();
+            for (let i = 0; i < 4; i++) await p.arrive();
+            expect(views).not.toHaveBeenCalled();
+            // Down far enough for the first two to show their tops, not to the bottom.
+            const n = rows().length;
+            p.el.scrollTop = (n - 2) * ROW - VIEW;
+            await p.scrolled();
+            const seen = Number(rows()[n - 3]!.dataset.ts);
+            expect(views.mock.calls).toEqual([[ACC, PAVEL, seen]]);
+            expect(seen).toBeLessThan(p.store.state.messages.at(-1)!.timestamp);
+            await p.toBottom();
+            expect(views.mock.calls.at(-1)).toEqual([ACC, PAVEL, p.store.state.messages.at(-1)!.timestamp]);
+            await p.done();
+        } finally {
+            if (offsetTop) Object.defineProperty(HTMLElement.prototype, 'offsetTop', offsetTop);
+        }
+    });
+
+    it('shows the open chat to libtacky while the view is on the page, and hides it when the view goes', async () => {
+        const p = await page();
+        const screen = chatScreen(p.store);
+        expect(screen.showing(ACC, PAVEL)).toBe(true);
+        const hides = vi.spyOn(p.store.api, 'chatHide');
+        p.view.remove();
+        expect(hides.mock.calls).toEqual([[ACC, PAVEL]]);
+        expect(screen.shown).toBeNull();
+        await p.done();
     });
 });

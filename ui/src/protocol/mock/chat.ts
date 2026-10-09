@@ -89,6 +89,43 @@ mockHandler('message.thread_id', (args, ctx) => {
 });
 
 mockHandler('message.cancel', () => null);
+
+/*
+ * `chats show`, `hide`, `looking` and `view`: the chats on screen, kept as
+ * libtacky keeps them (membership), and a view of a shown chat read as
+ * `message mark_own_read` reads one. The mock has no inactive app, so a
+ * shown chat is a looked-at one, and its scripted arrivals raise no alert.
+ */
+function shownSet(ctx: MockContext): Set<string> {
+    let set = ctx.state.get('chats.shown') as Set<string> | undefined;
+    if (!set) ctx.state.set('chats.shown', (set = new Set()));
+    return set;
+}
+
+/** Whether the mock's chat is on screen (`chats show`), for its own alerts. */
+export function mockLooking(state: Map<string, unknown>, acc: string, jid: string): boolean {
+    return (state.get('chats.shown') as Set<string> | undefined)?.has(`${acc}\n${jid}`) ?? false;
+}
+
+mockHandler('chats.show', (_args, ctx) => {
+    shownSet(ctx).add(`${ctx.acc}\n${ctx.jid}`);
+    return '';
+});
+mockHandler('chats.hide', (_args, ctx) => {
+    shownSet(ctx).delete(`${ctx.acc}\n${ctx.jid}`);
+    return '';
+});
+mockHandler('chats.looking', (_args, ctx) => shownSet(ctx).has(`${ctx.acc}\n${ctx.jid}`));
+mockHandler('chats.view', (_args, ctx) => {
+    if (!shownSet(ctx).has(`${ctx.acc}\n${ctx.jid}`)) return '';
+    const chat = ctx.chats.find((c) => c.jid === ctx.jid);
+    if (chat && (chat.unread || chat.unread_mentions)) {
+        chat.unread = 0;
+        chat.unread_mentions = 0;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    }
+    return '';
+});
 mockHandler('message.mark_displayed', () => null);
 mockHandler('message.clear_reactions', () => null);
 

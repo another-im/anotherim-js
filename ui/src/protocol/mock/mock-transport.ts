@@ -7,6 +7,7 @@ import { findMockHandler, mockHandler, mockStartups, type MockContext } from './
 import './features.js';
 import { mockPeerHasOmemo } from './omemo.js';
 import { mockRoomMembers } from './rooms.js';
+import { mockLooking } from './chat.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -1117,7 +1118,10 @@ export class MockTransport implements Transport {
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 1);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
-        this.#emit('notify', 'Notify', { acc: ACCOUNT, jid, timestamp, nick: 'Pavel', unread: 1, mention: false });
+        // libtacky raises no alert for a chat being looked at (`chats show`).
+        if (!mockLooking(this.#featureState, ACCOUNT, jid)) {
+            this.#emit('notify', 'Notify', { acc: ACCOUNT, jid, timestamp, nick: 'Pavel', unread: 1, mention: false });
+        }
     }
 
     // -- the loopback peer ---------------------------------------------

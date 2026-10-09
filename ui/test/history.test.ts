@@ -333,23 +333,3 @@ describe('ChatHistory jumps', () => {
         expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ tag: `${CHAT}/init` });
     });
 });
-
-describe('ChatHistory read markers', () => {
-    it('marks the newest row read, with markDisplayed in a 1:1, never twice for the same point', async () => {
-        const { transport, history } = await opened();
-        history.markRead();
-        history.markRead();
-        expect(transport.calls('message', 'mark_own_read')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
-        expect(transport.calls('message', 'mark_displayed')).toEqual([[{ acc: ACC, chat: CHAT, timestamp: 300 }, undefined]]);
-        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
-        history.markRead();
-        expect(transport.calls('message', 'mark_own_read').map((c) => c[0].timestamp)).toEqual([300, 400]);
-    });
-
-    it('sends no displayed marker in a room', async () => {
-        const { transport, history } = await opened(true);
-        history.markRead();
-        expect(transport.calls('message', 'mark_own_read')).toHaveLength(1);
-        expect(transport.calls('message', 'mark_displayed')).toHaveLength(0);
-    });
-});

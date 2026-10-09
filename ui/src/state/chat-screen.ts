@@ -1,0 +1,158 @@
+import type { Store } from './store.js';
+import { Observable } from './observable.js';
+import { appLock } from './app-lock.js';
+
+/**
+ * Which chat the user is looking at, told to libtacky (`chats show`,
+ * `hide`, `view`): with it, libtacky reads the chat as far as the screen
+ * shows it and never alerts for it, which this client used to do itself
+ * (the view marked the newest row read through `message mark_own_read` and
+ * `mark_displayed`).
+ *
+ * The open chat (`openChat` on the account in front) is shown while a chat
+ * view is on the page and the page is in front -- visible, and the window
+ * focused or pressed in since it last lost the focus (`#touched`: WebKitGTK
+ * can answer `document.hasFocus()` false in the window being clicked in) --
+ * and the app is not locked. Anything else hides it at once: another chat
+ * opened, the chat closed, the page hidden (a background tab, a minimised
+ * or tray-hidden window, Android's activity paused), the window left for
+ * another, the PIN gate down. libtacky's own "looking" also asks for an
+ * active app (`conn set_active`, which shell.ts says only after a delay), so
+ * hiding here at once is what keeps a chat behind another window from
+ * being read or silenced meanwhile.
+ *
+ * libtacky keeps this in memory, so the chat is shown again when its
+ * account's session comes up, should the backend have lost it.
+ *
+ * `view` sends only for the chat shown, forward only within one showing:
+ * a view of a chat not shown would be dropped by libtacky anyway, and
+ * showing a chat again sends the next view whatever it names, since what a
+ * hidden chat held was dropped. Subscribers hear every change of what is
+ * shown, so a view can say how far down it is straight away.
+ */
+export class ChatScreen extends Observable {
+    #store: Store;
+    #shown: { acc: string; jid: string } | null = null;
+    /** The newest stamp viewed in the chat shown, since it was shown. */
+    #viewed = 0;
+    #views = 0;
+    #touched = false;
+    #win: Window;
+    #doc: Document;
+
+    constructor(store: Store, win: Window = window, doc: Document = document) {
+        super();
+        this.#store = store;
+        this.#win = win;
+        this.#doc = doc;
+        store.subscribe(() => this.#sync());
+        appLock(store).subscribe(() => this.#sync());
+        store.onConnected((acc) => {
+            const s = this.#shown;
+            if (s && s.acc === acc) {
+                this.#viewed = 0;
+                this.#tell(() => store.api.chatShow(s.acc, s.jid));
+                this.changed();
+            }
+        });
+    }
+
+    // The page's own comings and goings, heard while a chat view is attached.
+    #onSync = () => this.#sync();
+    /** Focus and blur fire before the document's focus has settled in some engines; a turn later reads it right. */
+    #onFocus = () => void setTimeout(this.#onSync, 0);
+    #onBlur = () => {
+        this.#touched = false;
+        this.#sync();
+        this.#onFocus();
+    };
+    #onTouch = () => {
+        if (this.#touched) return;
+        this.#touched = true;
+        this.#sync();
+    };
+
+    #listen(on: boolean): void {
+        const win = this.#win;
+        const doc = this.#doc;
+        if (on) {
+            win.addEventListener('focus', this.#onFocus);
+            win.addEventListener('blur', this.#onBlur);
+            win.addEventListener('pointerdown', this.#onTouch, { capture: true, passive: true });
+            win.addEventListener('keydown', this.#onTouch, { capture: true, passive: true });
+            doc.addEventListener('visibilitychange', this.#onSync);
+        } else {
+            win.removeEventListener('focus', this.#onFocus);
+            win.removeEventListener('blur', this.#onBlur);
+            win.removeEventListener('pointerdown', this.#onTouch, { capture: true });
+            win.removeEventListener('keydown', this.#onTouch, { capture: true });
+            doc.removeEventListener('visibilitychange', this.#onSync);
+        }
+    }
+
+    /** A word to libtacky; a backend already stopped has nobody to tell. */
+    #tell(send: () => void): void {
+        try {
+            send();
+        } catch {
+            // Stopped: the chat views are going with it.
+        }
+    }
+
+    /** The chat shown, or null. */
+    get shown(): { acc: string; jid: string } | null {
+        return this.#shown;
+    }
+
+    /** Whether this chat is the one shown. */
+    showing(acc: string, jid: string): boolean {
+        return !!acc && !!jid && this.#shown?.acc === acc && this.#shown.jid === jid;
+    }
+
+    /** A chat view joins the page (connectedCallback) or leaves it. */
+    attach(): () => void {
+        if (this.#views++ === 0) this.#listen(true);
+        this.#sync();
+        let done = false;
+        return () => {
+            if (done) return;
+            done = true;
+            if (--this.#views === 0) this.#listen(false);
+            this.#sync();
+        };
+    }
+
+    /**
+     * The newest message on screen in the chat shown: libtacky reads up to
+     * it. Ignored for a chat not shown and for a stamp at or behind the
+     * last one sent since it was shown.
+     */
+    view(acc: string, jid: string, timestamp: number): void {
+        if (timestamp <= 0 || !this.showing(acc, jid) || timestamp <= this.#viewed) return;
+        this.#viewed = timestamp;
+        this.#tell(() => this.#store.api.chatView(acc, jid, timestamp));
+    }
+
+    /** The page is in front: visible, and the window focused or pressed in. */
+    inFront(): boolean {
+        const doc = this.#doc;
+        if (doc.visibilityState === 'hidden') return false;
+        return doc.hasFocus() || this.#touched;
+    }
+
+    #sync(): void {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        const want = this.#views > 0 && !!acc && !!jid && !appLock(this.#store).locked && this.inFront();
+        const was = this.#shown;
+        if (want ? was?.acc === acc && was.jid === jid : !was) return;
+        if (was) this.#tell(() => this.#store.api.chatHide(was.acc, was.jid));
+        this.#shown = want ? { acc, jid } : null;
+        this.#viewed = 0;
+        if (this.#shown) this.#tell(() => this.#store.api.chatShow(acc, jid));
+        this.changed();
+    }
+}
+
+export function chatScreen(store: Store): ChatScreen {
+    return store.feature('chat-screen', (s) => new ChatScreen(s));
+}

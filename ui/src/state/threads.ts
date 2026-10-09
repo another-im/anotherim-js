@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
 import { ChatHistory } from './history.js';
+import { chatScreen } from './chat-screen.js';
 import type { ReplyTarget } from './drafts.js';
 import { label } from './drafts.js';
 import type { Store } from './store.js';
@@ -214,9 +215,14 @@ export class Threads {
         this.#notify();
     }
 
-    /** The pane is being read: move the thread's read point. */
+    /**
+     * The pane is being read: its newest row is on screen, so libtacky reads
+     * the chat up to it while the chat is shown (`chats view`).
+     */
     markRead(): void {
-        if (this.#pane) this.history.markRead();
+        const pane = this.pane;
+        const ts = this.history.state.messages.at(-1)?.timestamp ?? 0;
+        if (pane && ts > 0) chatScreen(this.#store).view(pane.acc, pane.jid, ts);
     }
 
     #onNew(args: Record<string, JsonValue>): void {

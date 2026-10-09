@@ -105,8 +105,6 @@ export class ChatHistory {
      * here, not from a row that landed live mid-sync above the sync's rows.
      */
     #synced = 0;
-    /** The last watermark sent; `markRead` never sends one at or below it. */
-    #markedRead = 0;
     /**
      * Who stopped this room's last encrypted send, from `omemo
      * <MembersUnreachable>`, kept for the `<Status>` that fails the row
@@ -148,7 +146,7 @@ export class ChatHistory {
     /**
      * Show a chat from its newest page, as `ChatModel::reload` does: what was
      * out for the previous one is cancelled, and everything learnt about it
-     * -- the tail, the watermark, the failures -- goes with it.
+     * -- the tail, the failures -- goes with it.
      *
      * Resolves when the first page has landed (or failed).
      */
@@ -158,7 +156,6 @@ export class ChatHistory {
         this.#failed.clear();
         this.#tailTs = 0;
         this.#synced = 0;
-        this.#markedRead = 0;
         this.#unreachable = null;
         this.#heldTicks.clear();
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
@@ -234,22 +231,6 @@ export class ChatHistory {
     /** Mark one message's matched characters (a search hit); empty clears. */
     highlightMatches(ts: number, ranges: TextRange[]): void {
         this.#patch({ marks: ranges.length ? { ts, ranges } : { ts: 0, ranges: [] } });
-    }
-
-    /**
-     * Move the read point to the newest row, which the view calls whenever
-     * the chat is being read: on every new row, scroll and focus. Forward-only
-     * and deduplicated here, so those calls cost nothing when it has not
-     * moved. `mark_displayed` is the wire half, 1:1 only (XEP-0333).
-     */
-    markRead(): void {
-        const { acc, chat, groupchat, messages } = this.#state;
-        if (!acc || !chat) return;
-        const ts = messages.at(-1)?.timestamp ?? 0;
-        if (ts <= 0 || ts <= this.#markedRead) return;
-        this.#markedRead = ts;
-        this.#api.messageMarkOwnRead(acc, chat, ts);
-        if (!groupchat) this.#api.messageMarkDisplayed(acc, chat, ts);
     }
 
     /** Whether a direction has a request out (for tests and the pill). */

@@ -8,10 +8,13 @@ import { androidCallbacks } from './android-shell.js';
  * Notifications from the live session: `NotificationController.cpp`'s job.
  *
  * tacky decides what deserves an alert -- a message past the read watermark,
- * after a short delay in which a chat being read marks it read -- so every
- * `notify <Notify>` is shown, one notice per chat replaced as more arrive,
- * and `message <OwnRead>` withdraws a chat's notice wherever the watermark
- * moved (here, another tab, another device). A click opens that chat.
+ * after a short delay in which a chat being read marks it read, and never
+ * one for the chat the user is looking at (`chats looking`: the chat shown,
+ * state/chat-screen.ts, in an active app) -- so every `notify <Notify>` is
+ * shown while the window lacks the focus, one notice per chat replaced as
+ * more arrive, and `message <OwnRead>` withdraws a chat's notice wherever
+ * the watermark moved (here, another tab, another device). A click opens
+ * that chat.
  *
  * Where it is shown is the notifier's business: the service worker's
  * `showNotification` in a browser (the only kind Android Chrome allows, and
@@ -73,7 +76,8 @@ export class Notifications {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
-            // Looked at already: the message is on screen or a click away.
+            // The app in front: the message is a click away. The chat on
+            // screen tacky keeps quiet itself, on Android too.
             if (focused()) return;
             const mention = args.mention === true || args.mention === 1 || args.mention === '1';
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,

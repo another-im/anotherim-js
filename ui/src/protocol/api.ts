@@ -369,6 +369,31 @@ export class TackyApi {
         return this.wire.chats.pinned_messages<PinnedMessage[]>({ acc, jid });
     }
 
+    // -- the chat on screen (chats show, hide, view) ----------------------
+
+    /**
+     * The chat is on screen (`chats show`): membership, not a count. While
+     * it is shown and the app active (`conn set_active`), libtacky reads it
+     * through `chats view` and never alerts for it. Memory-only on its side.
+     */
+    chatShow(acc: string, jid: string): void {
+        this.wire.tell.chats.show({ acc, jid });
+    }
+
+    /** The chat is off screen (`chats hide`): it alerts again, and a held view is dropped. */
+    chatHide(acc: string, jid: string): void {
+        this.wire.tell.chats.hide({ acc, jid });
+    }
+
+    /**
+     * The newest message on screen in a shown chat (`chats view`): libtacky
+     * reads up to it (`mark_own_read`, and a 1:1's XEP-0333 marker or a
+     * room's XEP-0490 read point), forward only.
+     */
+    chatView(acc: string, jid: string, timestamp: number): void {
+        this.wire.tell.chats.view({ acc, jid, timestamp });
+    }
+
     // -- tags: the chat list's tags, Telegram's folders (tags.tcl) ---------
 
     /** Every tag in drawing order: the three built-in ones, then the custom ones as made. */
