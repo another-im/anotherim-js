@@ -444,6 +444,19 @@ describe('when the page cannot do its half', () => {
         expect(calls()[sid]).toMatchObject({ state: 'failed', endedReason: 'media path failed (ICE/DTLS)' });
         expect(FakePeerConnection.made[0]!.closed).toBe(true);
     });
+
+    it('a connected call the peer ends naming a fault is failed, with the reason, not hung up (libtacky v1.0.0-alpha8)', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        transport.emit('calls', 'Failed', { acc: ACC, sid, reason: 'the peer reported connectivity-error' });
+        transport.emit('calls', 'MediaClose', { acc: ACC, sid });
+        // An <Ended> behind it does not turn the failure into a hang-up.
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'failed', endedReason: 'the peer reported connectivity-error' });
+    });
 });
 
 describe('closing', () => {
