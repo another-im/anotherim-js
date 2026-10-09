@@ -35,7 +35,8 @@ function session(ctx: MockContext, token: string): SignUp {
  */
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
-    const host = String(args.host ?? '');
+    // `domain` since libtacky 1.0.0-alpha9; `host` alone is its old spelling.
+    const host = String(args.domain ?? args.host ?? '');
     signUps(ctx).set(token, { host });
     ctx.later(() => {
         if (!signUps(ctx).has(token)) return;

@@ -37,15 +37,15 @@ describe('Registration', () => {
         return { transport, store, reg };
     }
 
-    it('connects with the token and the host, and the URL only when given', async () => {
+    it('connects with the token and the domain (dialled by its SRV records), and the URL only when given', async () => {
         const { transport, reg } = await started();
         expect(reg.token).toMatch(/^another-im-js-/);
-        expect(transport.calls('register', 'connect')[0]).toEqual([{ token: reg.token, host: 'pond.example' }, undefined]);
+        expect(transport.calls('register', 'connect')[0]).toEqual([{ token: reg.token, domain: 'pond.example' }, undefined]);
         expect(reg.state).toBe('connecting');
         const other = await started('wss://pond.example/ws');
         expect(other.transport.calls('register', 'connect')[0]![0]).toEqual({
             token: other.reg.token,
-            host: 'pond.example',
+            domain: 'pond.example',
             url: 'wss://pond.example/ws',
         });
     });

@@ -921,16 +921,21 @@ export class TackyApi {
 
     /**
      * Open a registration session with a server. A notify: the outcome is a
-     * `<Form>` or an `<Error>`. `url` is an RFC 7395 endpoint to dial instead
-     * of the host's TCP port (the browser's only way in); `host` stays the
-     * domain the form is asked of. Sending it again with the same token
-     * replaces the session, which is what a retry is.
+     * `<Form>` or an `<Error>`. `domain` is the server registered at, which
+     * libtacky dials as an account on it would be: through its SRV records
+     * (`_xmpps-client`, then `_xmpp-client`), then the domain on 5222.
+     * `host`, `port` and `tls` (`starttls` or `direct`) override the dial as
+     * `account add`'s do; `url` is an RFC 7395 endpoint to dial instead (the
+     * browser's only way in). Sending it again with the same token replaces
+     * the session, which is what a retry is.
      */
-    registerConnect(token: string, host: string, opts: { port?: number; url?: string } = {}): void {
+    registerConnect(token: string, domain: string, opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string } = {}): void {
         this.wire.register.connect({
             token,
-            host,
+            domain,
+            ...(opts.host ? { host: opts.host } : {}),
             ...(opts.port ? { port: opts.port } : {}),
+            ...(opts.tls === 'direct' ? { tls: 'direct' } : {}),
             ...(opts.url ? { url: opts.url } : {}),
         });
     }
