@@ -2539,9 +2539,23 @@ export type ChatsDraftsArgs = {
     acc: Jid;
 };
 
+export type ChatsHideArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
+    jid: Jid;
+};
+
 export type ChatsLatestArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type ChatsLookingArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
+    jid: Jid;
 };
 
 export type ChatsMuteArgs = {
@@ -2569,6 +2583,13 @@ export type ChatsPinnedMessagesArgs = {
     jid: Jid;
 };
 
+export type ChatsShowArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
+    jid: Jid;
+};
+
 export type ChatsUnmuteArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -2582,6 +2603,15 @@ export type ChatsUnpinMessageArgs = {
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
     /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. */
+    timestamp: TimestampUs;
+};
+
+export type ChatsViewArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, or a room's with its ?join. */
+    jid: Jid;
+    /** The newest message on screen, its key within the chat. */
     timestamp: TimestampUs;
 };
 
@@ -4655,12 +4685,16 @@ export type RegisterCancelArgs = {
 };
 
 export type RegisterConnectArgs = {
-    /** The server's domain. */
-    host: string;
-    /** The port to dial. */
+    /** The server's domain, registered at (since 1.0.0-beta2; required, unless the deprecated host names it). */
+    domain?: string;
+    /** With domain, a host to dial in place of the domain (the certificate is still the domain's), as account add's. Without domain, deprecated: the old spelling of domain, accepted for one release. */
+    host?: string;
+    /** The TCP port to dial; 5222, or 5223 under direct TLS, when a host or direct TLS is named, and the SRV lookup when nothing is (until 1.0.0-beta2 it defaulted to 5222). */
     port?: number;
     /** An XEP-0445 invitation token (since 1.0.0-beta2): presented as <preauth xmlns='urn:xmpp:pars:0'/> before the form is asked for, when the server advertises the urn:xmpp:ibr-token:0 stream feature (a refused token is the <Error>, in the server's words); a server without it is asked without the token. Left out, the one `account add_from_uri` holds for the domain, if any. */
     preauth?: string;
+    /** `starttls` (the default) or `direct` (XEP-0368), as account add's (since 1.0.0-beta2). */
+    tls?: string;
     /** The session's token; the only session when left out. */
     token?: string;
     /** A WebSocket endpoint to dial instead. */
@@ -7445,7 +7479,7 @@ export class ChatlistWire {
     }
 }
 
-/** Per-chat mute policy, pinned messages and drafts, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under urn:tacky:sealed:1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. */
+/** Per-chat mute policy, pinned messages and drafts, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under urn:tacky:sealed:1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks. */
 export class ChatsWire {
     readonly #backend: WireBackend;
 
@@ -7463,9 +7497,19 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'drafts', args);
     }
 
+    /** The chat is off screen: its messages alert again and a view it held while the app was inactive is dropped. */
+    hide<T = string>(args: ChatsHideArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'hide', args);
+    }
+
     /** Chat JIDs, most recent message first. */
     latest<T = string[]>(args: ChatsLatestArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'latest', args);
+    }
+
+    /** Whether the user is looking at the chat: it is shown (chats show) and the app is active (conn set_active, active until the host says otherwise). */
+    looking<T = boolean>(args: ChatsLookingArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'looking', args);
     }
 
     /** Mute a chat until -until (`never`, or seconds from now), synced to our other devices. */
@@ -7483,6 +7527,11 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'pinned_messages', args);
     }
 
+    /** The chat is on screen. Membership, not a count: show a chat once however many windows show it. While shown and the app active (conn set_active) the chat is looked at: chats view reads it and notify never alerts for it. Memory-only, and only the host knows when the user cannot see the screen: hide every shown chat when the app goes to the background or the screen locks, else what arrives meanwhile is read by the next view and never alerts. */
+    show<T = string>(args: ChatsShowArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'show', args);
+    }
+
     /** Unmute a chat. */
     unmute<T = string>(args: ChatsUnmuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unmute', args);
@@ -7491,6 +7540,11 @@ export class ChatsWire {
     /** Unpin a message of the chat and answer the pins left. */
     unpin_message<T = PinnedMessage[]>(args: ChatsUnpinMessageArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unpin_message', args);
+    }
+
+    /** The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker, a room's XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly. */
+    view<T = string>(args: ChatsViewArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'view', args);
     }
 }
 
@@ -7555,7 +7609,7 @@ export class ConnWire {
         this.#backend.notify('conn', 'resume', args);
     }
 
-    /** XEP-0352: whether the user is looking; remembered for accounts built later. The fan-out form (no -acc) is what every host sends; it is remembered for accounts built later. */
+    /** XEP-0352: whether the user is looking; remembered for accounts built later. The fan-out form (no -acc) is what every host sends; it is remembered for accounts built later. It is also what chats looking means by an active app, and becoming active reads the views chats view held meanwhile. */
     set_active(args: ConnSetActiveArgs): void {
         this.#backend.notify('conn', 'set_active', args);
     }
@@ -8087,7 +8141,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'media_counts', args);
     }
 
-    /** Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0); fails when the room's disco#info shows neither. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason). */
+    /** Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0), naming it by the room's stanza-id; fails when the room's disco#info shows neither, or when the message is our own and the room's echo has not given it a stanza-id yet. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason). */
     moderate<T = string>(args: MessageModerateArgs): Promise<T> {
         return this.#backend.request<T>('message', 'moderate', args);
     }
@@ -8910,8 +8964,8 @@ export class RegisterWire {
         this.#backend.notify('register', 'cancel', args);
     }
 
-    /** Open a registration session with a server; events follow under -token. */
-    connect(args: RegisterConnectArgs): void {
+    /** Open a registration session with a server; events follow under -token. It dials as an account with the same host, port, tls and websocket_url does (`account add`): with none of host, port and direct TLS named, the domain's SRV records (_xmpps-client, then _xmpp-client), then the domain on 5222. */
+    connect(args: RegisterConnectArgs = {}): void {
         this.#backend.notify('register', 'connect', args);
     }
 
@@ -8930,7 +8984,7 @@ export class RegisterWire {
         return this.#backend.request<T>('register', 'media', args);
     }
 
-    /** Submit the registration form. */
+    /** Submit the registration form. A stream the server closed while the form was open (an idle timeout: nothing goes on the wire until now) is no <Error>: the submit dials again, asks for the form again and sends the answers in it, the new challenge and proof of work included, with no new <Form> unless the new form needs the user (a captcha image, a required field the answers leave empty). A close while waiting for the answer, or a dial again that fails, is the <Error> "The server closed the connection, try again". */
     submit(args: RegisterSubmitArgs): void {
         this.#backend.notify('register', 'submit', args);
     }
@@ -9911,8 +9965,16 @@ export class ChatsTell {
         this.#backend.notify('chats', 'drafts', args);
     }
 
+    hide(args: ChatsHideArgs): void {
+        this.#backend.notify('chats', 'hide', args);
+    }
+
     latest(args: ChatsLatestArgs): void {
         this.#backend.notify('chats', 'latest', args);
+    }
+
+    looking(args: ChatsLookingArgs): void {
+        this.#backend.notify('chats', 'looking', args);
     }
 
     mute(args: ChatsMuteArgs): void {
@@ -9927,12 +9989,20 @@ export class ChatsTell {
         this.#backend.notify('chats', 'pinned_messages', args);
     }
 
+    show(args: ChatsShowArgs): void {
+        this.#backend.notify('chats', 'show', args);
+    }
+
     unmute(args: ChatsUnmuteArgs): void {
         this.#backend.notify('chats', 'unmute', args);
     }
 
     unpin_message(args: ChatsUnpinMessageArgs): void {
         this.#backend.notify('chats', 'unpin_message', args);
+    }
+
+    view(args: ChatsViewArgs): void {
+        this.#backend.notify('chats', 'view', args);
     }
 }
 
@@ -11119,7 +11189,7 @@ export class RegisterTell {
         this.#backend.notify('register', 'cancel', args);
     }
 
-    connect(args: RegisterConnectArgs): void {
+    connect(args: RegisterConnectArgs = {}): void {
         this.#backend.notify('register', 'connect', args);
     }
 
@@ -11865,12 +11935,16 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chatlist.unpin': 'request',
     'chats.draft': 'request',
     'chats.drafts': 'request',
+    'chats.hide': 'request',
     'chats.latest': 'request',
+    'chats.looking': 'request',
     'chats.mute': 'request',
     'chats.pin_message': 'request',
     'chats.pinned_messages': 'request',
+    'chats.show': 'request',
     'chats.unmute': 'request',
     'chats.unpin_message': 'request',
+    'chats.view': 'request',
     'clients.list': 'request',
     'clients.revoke': 'request',
     'color.batch': 'request',
