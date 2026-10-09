@@ -5,7 +5,7 @@ import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
-import { mockPeerHasOmemo } from './omemo.js';
+import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockRoomMembers } from './rooms.js';
 import { mockLooking } from './chat.js';
 
@@ -89,12 +89,19 @@ export class MockTransport implements Transport {
         const room = bare(jid);
         const members = mockRoomMembers(room);
         const eligible = members !== null;
+        // Attention first, then by JID, as libtacky orders them.
+        const keyed = (members ?? [])
+            .filter((m) => m !== acc)
+            .map((m) => mockMemberKeys(this.#featureState, acc, m))
+            .sort((a, b) => Number(b.attention) - Number(a.attention) || String(a.jid).localeCompare(String(b.jid)));
         return {
             jid: room,
             eligible,
             enabled: this.#omemoOn(room),
             reasons: eligible ? [] : ['not_members_only'],
-            members: (members ?? []).filter((m) => m !== acc),
+            members: keyed,
+            attention: keyed.filter((m) => m.attention).length,
+            offered: eligible || this.#omemoOn(room),
             member_list: eligible ? 'complete' : 'none',
             profile: '',
             unreachable: [],

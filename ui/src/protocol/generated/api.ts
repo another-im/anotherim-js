@@ -928,6 +928,58 @@ export type MucMember = {
     nick?: string;
 };
 
+/** Who to show for a room, in the order to show them (muc people). */
+export type MucPeople = {
+    /** How many people each group has, groups with none left out. */
+    groups: Record<string, number>;
+    /** The member list's state, as OmemoRoomStatus.member_list: the absent are known only where it is `complete` or `partial`; `none` for a room we are not in or whose readers are not known (not members-only and non-anonymous). */
+    list: string;
+    /** What we may do about the room itself. */
+    me: MucRoomCaps;
+    /** Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then every member who is not, by JID. */
+    people: MucPerson[];
+};
+
+/** Someone to show for a room (muc people): an occupant, as `occupants` gives one, or a member not in the room. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings. */
+export type MucPerson = {
+    /** owner, admin, member, none (or "" where the room said none). */
+    affiliation: string;
+    /** What we may do to them, as for an occupant; all false for ourselves and the absent. */
+    caps: OccupantCaps;
+    /** `moderator`, `participant`, `visitor`, `other` (no role yet) or `absent` (a member not in the room). */
+    group: string;
+    /** Their bare real JID, "" where the room shows none. */
+    jid: Jid;
+    /** The same for one person across reads: their bare real JID, or `nick:<nick>` where the room shows none (or another of their nicks has it already). */
+    key: string;
+    /** Their OMEMO keys as room_status counts them, for a member of a room that can use OMEMO; {} for anyone else, ourselves included. */
+    keys?: OmemoMemberKeys;
+    /** Their nick, "" for the absent. */
+    nick: string;
+    /** room/nick, "" for the absent. */
+    occupant: Jid;
+    /** As Occupant.occupant_id; "" for the absent. */
+    occupant_id?: string;
+    /** Whether they are in the room. */
+    present: boolean;
+    /** moderator, participant, visitor, or none (the absent). */
+    role: string;
+    /** Whether this is us. */
+    self: boolean;
+    /** As Occupant.show; "" for the absent. */
+    show?: string;
+    /** As Occupant.status; "" for the absent. */
+    status?: string;
+};
+
+/** What we may do about a room itself (MucPeople.me), as OccupantCaps is about one occupant. */
+export type MucRoomCaps = {
+    /** We own the room: destroy_room. */
+    destroy: boolean;
+    /** We are a visitor: request_voice. */
+    request_voice: boolean;
+};
+
 /** What a room says it is and does: its disco#info (XEP-0045 §6.4), read into flags, with its muc#roominfo form. Asked on joining and again when the room reports a configuration change. Whether a room can carry OMEMO is members_only and non_anonymous, with `members` for who is in it. */
 export type MucRoomInfo = {
     /** urn:xmpp:mam:2: the room keeps its own archive. */
@@ -1058,6 +1110,26 @@ export type OmemoChatState = {
     reason: string;
 };
 
+/** One member's keys as a room message sees them (OmemoRoomStatus.members, MucPerson.keys): the keys of the devices still on their device list, counted by trust, and whether they need the user's attention. */
+export type OmemoMemberKeys = {
+    /** They stop a send or would hold one up, or a key of theirs changed: they stopped the last one (`reason`), none of their devices would be encrypted to (no key known, all distrusted, or undecided ones that blind trust does not cover), an undecided key would not be encrypted to (blind trust off, or beside a verified one), or a key is compromised. */
+    attention: boolean;
+    /** How many of the keys are compromised. */
+    compromised: number;
+    /** The member's bare JID. */
+    jid: Jid;
+    /** How many keys: devices on their list whose key is known. */
+    keys: number;
+    /** Why they stopped the last send that failed closed (OmemoUnreachableMember.reason), "" when they did not. */
+    reason: string;
+    /** How many of the keys are trusted. */
+    trusted: number;
+    /** How many of the keys are undecided. */
+    undecided: number;
+    /** How many of the keys are untrusted. */
+    untrusted: number;
+};
+
 /** Which OMEMO profiles a chat speaks (omemo set_mode; reserved at 0.9.9-alpha6): legacy is OMEMO 0.3 alone, modern OMEMO 2 with XEP-0420 alone, auto both as the peer's devices demand. */
 export type OmemoMode = 'legacy' | 'modern' | 'auto';
 export const OmemoModeValues = ['legacy', 'modern', 'auto'] as const;
@@ -1084,6 +1156,8 @@ export type OmemoOwnDevice = {
 
 /** What OMEMO can do in one room, and what it did last (omemo room_status, <RoomStatus>). A room can use OMEMO when it is members-only and non-anonymous (XEP-0384 §5.7): only then does the room tell us every reader's real JID. A message to it is encrypted to every device of every member and to our own devices, under one profile every member lists a device under, `v2` first; a member none of whose devices can be encrypted to stops the send (it fails closed, as Conversations does) rather than being left out of it. */
 export type OmemoRoomStatus = {
+    /** How many of `members` need attention (OmemoMemberKeys.attention). */
+    attention: number;
     /** Whether the room can use OMEMO: `reasons` is empty. */
     eligible: boolean;
     /** Whether messages to the room are encrypted: eligible, and not switched off (is_enabled with the room's JID answers the same). On by default, as a 1:1 chat is. */
@@ -1092,8 +1166,10 @@ export type OmemoRoomStatus = {
     jid: Jid;
     /** What the member list is made of: `complete` (the room's owner, admin and member lists, asked at the join, kept current by its presences and affiliation changes), `partial` (one or two of those lists refused: the members in them are missing unless seen in the room), `presence` (all refused: only the members seen in the room are known, and a member who never came in is not encrypted to), `pending` (being asked), `none` (not asked: not joined this connection, or not eligible). */
     member_list: string;
-    /** The bare JIDs a message is encrypted to besides our own devices: every owner, admin and member, sorted. Only the room's word makes someone a member; an occupant with no affiliation is never one. */
-    members: Jid[];
+    /** Each member a message is encrypted to besides our own devices -- every owner, admin and member -- with their keys counted: those needing attention first, then by JID. Only the room's word makes someone a member; an occupant with no affiliation is never one. Until 1.0.0-beta2 this was the members' bare JIDs (list<jid>); each JID is now the entry's `jid`. */
+    members: OmemoMemberKeys[];
+    /** Whether there is a switch to show: the room can use OMEMO, or it is on and can be switched off. */
+    offered: boolean;
     /** The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has. */
     profile: string;
     /** Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join. */
@@ -4005,6 +4081,13 @@ export type MucOccupantsArgs = {
     jid: Jid;
 };
 
+export type MucPeopleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+};
+
 export type MucPmArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6231,6 +6314,14 @@ export type MucNickChangedEvent = {
     self?: boolean;
 };
 
+/** What `people` answers for the room changed (someone came, left, changed nick, role or affiliation, a member's keys or the member list moved): read it again. Once per burst, so a join is one event. */
+export type MucPeopleChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid?: Jid;
+};
+
 /** An occupant's presence. */
 export type MucPresenceEvent = {
     /** The account the event is about. */
@@ -6431,7 +6522,7 @@ export type OmemoMembersUnreachableEvent = {
     members?: OmemoUnreachableMember[];
 };
 
-/** What room_status answers for a room changed: eligibility, the switch, the members, the version used, who stopped a send. Pullable. */
+/** What room_status answers for a room changed: eligibility, the switch, the members, their keys' trust (a trust change, a device list, blind trust switched), the version used, who stopped a send. Pullable. */
 export type OmemoRoomStatusEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -6852,6 +6943,7 @@ export interface TackyEvents {
     'muc.Kicked': MucKickedEvent;
     'muc.Left': MucLeftEvent;
     'muc.NickChanged': MucNickChangedEvent;
+    'muc.PeopleChanged': MucPeopleChangedEvent;
     'muc.Presence': MucPresenceEvent;
     'muc.RoomCreated': MucRoomCreatedEvent;
     'muc.RoomInfo': MucRoomInfoEvent;
@@ -8447,6 +8539,11 @@ export class MucWire {
     /** The occupants of a room. */
     occupants<T = Occupant[]>(args: MucOccupantsArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'occupants', args);
+    }
+
+    /** Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those OMEMO asks a members-only, non-anonymous room for (omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again. */
+    people<T = MucPeople>(args: MucPeopleArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'people', args);
     }
 
     /** Send a private message to an occupant. */
@@ -10759,6 +10856,10 @@ export class MucTell {
         this.#backend.notify('muc', 'occupants', args);
     }
 
+    people(args: MucPeopleArgs): void {
+        this.#backend.notify('muc', 'people', args);
+    }
+
     pm(args: MucPmArgs): void {
         this.#backend.notify('muc', 'pm', args);
     }
@@ -12093,6 +12194,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.nick': 'notify',
     'muc.occupant': 'request',
     'muc.occupants': 'request',
+    'muc.people': 'request',
     'muc.pm': 'notify',
     'muc.request_voice': 'notify',
     'muc.reserved_nick': 'request',

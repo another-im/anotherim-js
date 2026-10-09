@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
+import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
@@ -44,6 +45,19 @@ export function encryptionReason(s: OmemoChatState, name: string): string {
 }
 
 export { unreachableReason };
+
+/**
+ * Why a member needs attention (`OmemoMemberKeys.attention`), in words: who
+ * stopped the last send says why, else a compromised key, else no key a
+ * message would be encrypted to, else undecided keys held back.
+ */
+export function memberAttention(m: OmemoMemberKeys): string {
+    if (m.reason) return unreachableReason(m.reason);
+    if (m.compromised) return t('Compromised keys: {n}', { n: m.compromised });
+    if (!m.keys || m.keys === m.untrusted) return t('no usable OMEMO keys');
+    if (m.undecided) return t('Undecided keys are not encrypted to: trust or distrust them');
+    return t('no device that can be used: trust one of their keys');
+}
 
 /** The room's state line heading: what the next message to it will be. */
 export function roomEncryptionTitle(s: OmemoRoomState): string {
@@ -197,6 +211,17 @@ export class AimEncryptionInfo extends LitElement {
                 color: var(--text-dim);
             }
 
+            .key-counts {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .member-attention,
+            .attention-count {
+                color: var(--negative);
+                font-size: var(--font-size-small);
+            }
+
             .unreachable h3 {
                 margin: 0;
                 color: var(--negative);
@@ -332,24 +357,27 @@ export class AimEncryptionInfo extends LitElement {
             ${st.known && st.eligible
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
+                      ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
                       <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
                       ${st.members.length
                           ? st.members.map(
-                                (m) => html`<div class="member" data-jid=${m}>
+                                (m) => html`<div class="member ${m.attention ? 'attention' : ''}" data-jid=${m.jid}>
                                     <div class="card-head">
                                         <h4 class="member-name">
-                                            ${this.#memberName(m)}
-                                            ${this.#memberName(m) !== m ? html`<span class="member-jid">${m}</span>` : nothing}
+                                            ${this.#memberName(m.jid)}
+                                            ${this.#memberName(m.jid) !== m.jid ? html`<span class="member-jid">${m.jid}</span>` : nothing}
                                         </h4>
                                         <button
                                             class="tool verify"
                                             title=${t('Verify keys with a QR code')}
-                                            @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: m })}
+                                            @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: m.jid })}
                                         >
                                             ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
                                         </button>
                                     </div>
-                                    <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${m}></aim-trust-list>
+                                    <p class="caption key-counts">${t('Keys: {keys}, trusted: {trusted}', { keys: m.keys, trusted: m.trusted })}</p>
+                                    ${m.attention ? html`<p class="caption member-attention" role="status">${memberAttention(m)}</p>` : nothing}
+                                    <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${m.jid}></aim-trust-list>
                                 </div>`,
                             )
                           : html`<p class="caption no-members">${t('No other members are known yet.')}</p>`}

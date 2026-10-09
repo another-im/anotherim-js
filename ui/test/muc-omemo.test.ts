@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
-import type { OmemoRoomStatus } from '../src/protocol/generated/api.js';
+import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { omemoRooms, roomStateFrom } from '../src/state/omemo-room.js';
 import { Store } from '../src/state/store.js';
@@ -34,13 +34,20 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 type Shadowed = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
 
+/** One member's keys as room_status counts them: one trusted key by default. */
+function keys(jid: string, over: Partial<OmemoMemberKeys> = {}): OmemoMemberKeys {
+    return { jid, keys: 1, trusted: 1, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '', ...over };
+}
+
 function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
     return {
         jid: ROOM,
         eligible: true,
         enabled: true,
         reasons: [],
-        members: ['mira@example.org', 'pavel@another.im'],
+        members: [keys('mira@example.org'), keys('pavel@another.im')],
+        attention: 0,
+        offered: true,
         member_list: 'complete',
         profile: '',
         unreachable: [],
@@ -245,6 +252,43 @@ describe('the room\'s Encryption information window', () => {
         expect(root.querySelector('.toggle')).toBeNull();
         el.remove();
         await done();
+    });
+
+    it('counts each member\'s keys, and says why one needs attention (libtacky v1.0.0-alpha10)', async () => {
+        const { store, done } = await page(
+            status({
+                members: [
+                    keys('pavel@another.im', { keys: 2, trusted: 1, undecided: 1, attention: true }),
+                    keys('mira@example.org', { keys: 3, trusted: 2, compromised: 1, attention: true }),
+                    keys('zed@example.org', { keys: 2, trusted: 2 }),
+                ],
+                attention: 2,
+            }),
+        );
+        const el = await info(store);
+        const root = el.shadowRoot!;
+        // libtacky's order: attention first.
+        const members = [...root.querySelectorAll<HTMLElement>('.members .member')];
+        expect(members.map((m) => m.dataset.jid)).toEqual(['pavel@another.im', 'mira@example.org', 'zed@example.org']);
+        expect(members.map((m) => m.querySelector('.key-counts')!.textContent)).toEqual([
+            'Keys: 2, trusted: 1',
+            'Keys: 3, trusted: 2',
+            'Keys: 2, trusted: 2',
+        ]);
+        expect(members.map((m) => m.classList.contains('attention'))).toEqual([true, true, false]);
+        expect(members[0]!.querySelector('.member-attention')!.textContent).toBe('Undecided keys are not encrypted to: trust or distrust them');
+        expect(members[1]!.querySelector('.member-attention')!.textContent).toBe('Compromised keys: 1');
+        expect(members[2]!.querySelector('.member-attention')).toBeNull();
+        expect(root.querySelector('.attention-count')!.textContent).toBe('Need attention: 2');
+        el.remove();
+        await done();
+    });
+
+    it('reads a status from before alpha10, whose members are bare JIDs', () => {
+        const st = roomStateFrom({ ...status({}), members: ['mira@example.org'], attention: undefined, offered: undefined });
+        expect(st.members).toEqual([keys('mira@example.org', { keys: 0, trusted: 0 })]);
+        expect(st.attention).toBe(0);
+        expect(st.offered).toBe(true);
     });
 
     it('takes the chat list\'s ?join form of the room', async () => {

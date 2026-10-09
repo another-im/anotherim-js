@@ -1,5 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { OmemoUnreachableMember } from '../protocol/generated/api.js';
+import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/generated/api.js';
 import { roomOf } from './chat-actions.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
@@ -20,8 +20,16 @@ export interface OmemoRoomState {
     enabled: boolean;
     /** Why it cannot: `unknown`, `not_members_only`, `anonymous`. */
     reasons: string[];
-    /** The members a message is encrypted to besides our own devices, bare JIDs. */
-    members: string[];
+    /**
+     * The members a message is encrypted to besides our own devices, each
+     * with their keys counted by trust: those needing attention first, then
+     * by JID (libtacky 1.0.0-alpha10; until then bare JIDs, which still read).
+     */
+    members: OmemoMemberKeys[];
+    /** How many of `members` need attention. */
+    attention: number;
+    /** Whether there is a switch to show: the room can use OMEMO, or it is on. */
+    offered: boolean;
     /** `complete`, `partial`, `presence`, `pending` or `none`. */
     memberList: string;
     /** `v2`, `legacy`, or "" before a message went out. */
@@ -36,6 +44,8 @@ const UNKNOWN: OmemoRoomState = {
     enabled: false,
     reasons: [],
     members: [],
+    attention: 0,
+    offered: false,
     memberList: 'none',
     profile: '',
     unreachable: [],
@@ -46,16 +56,43 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     const r = (raw ?? {}) as Record<string, unknown>;
     const reasons = strings(r.reasons);
     const eligible = r.eligible === undefined ? reasons.length === 0 : truthy(r.eligible);
+    const members = membersFrom(r.members);
     return {
         known: true,
         eligible,
         enabled: eligible && truthy(r.enabled),
         reasons,
-        members: strings(r.members),
+        members,
+        attention: r.attention === undefined ? members.filter((m) => m.attention).length : Number(r.attention) || 0,
+        offered: r.offered === undefined ? eligible || truthy(r.enabled) : truthy(r.offered),
         memberList: typeof r.member_list === 'string' && r.member_list ? r.member_list : 'none',
         profile: typeof r.profile === 'string' ? r.profile : '',
         unreachable: unreachableFrom(r.unreachable),
     };
+}
+
+/** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or a bare JID as before 1.0.0-alpha10. */
+export function membersFrom(raw: unknown): OmemoMemberKeys[] {
+    if (!Array.isArray(raw)) return [];
+    const n = (v: unknown) => Number(v) || 0;
+    return raw
+        .map((m): OmemoMemberKeys => {
+            if (typeof m === 'string') {
+                return { jid: m, keys: 0, trusted: 0, undecided: 0, untrusted: 0, compromised: 0, attention: false, reason: '' };
+            }
+            const r = (m ?? {}) as Record<string, unknown>;
+            return {
+                jid: String(r.jid ?? ''),
+                keys: n(r.keys),
+                trusted: n(r.trusted),
+                undecided: n(r.undecided),
+                untrusted: n(r.untrusted),
+                compromised: n(r.compromised),
+                attention: truthy(r.attention),
+                reason: String(r.reason ?? ''),
+            };
+        })
+        .filter((m) => m.jid);
 }
 
 export function unreachableFrom(raw: unknown): OmemoUnreachableMember[] {

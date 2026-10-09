@@ -98,6 +98,23 @@ function listFor(ctx: MockContext, jid: string): OmemoTrust[] {
     return rows;
 }
 
+/**
+ * One room member's keys as `omemo room_status` counts them
+ * (OmemoMemberKeys): the active devices of their list by trust, and
+ * attention for none usable or a compromised key.
+ */
+export function mockMemberKeys(state: Map<string, unknown>, acc: string, jid: string): Record<string, JsonValue> {
+    const ctx = { acc, state } as MockContext;
+    const rows = listFor(ctx, jid).filter((r) => r.active);
+    const count = (trust: string) => rows.filter((r) => r.trust === trust).length;
+    const blind = (state.get(`blind:${acc}`) as boolean | undefined) ?? true;
+    const trusted = count('trusted');
+    const undecided = count('undecided');
+    const compromised = count('compromised');
+    const attention = compromised > 0 || trusted + (blind ? undecided : 0) === 0;
+    return { jid, keys: rows.length, trusted, undecided, untrusted: count('untrusted'), compromised, attention, reason: '' };
+}
+
 mockHandler('omemo.trust_list', (_args, ctx) => listFor(ctx, ctx.jid) as unknown as JsonValue);
 
 mockHandler('omemo.own_fingerprint', () => OWN_FINGERPRINT);
