@@ -1139,11 +1139,11 @@ export type OmemoMemberKeys = {
     untrusted: number;
 };
 
-/** Which OMEMO profiles a chat speaks (omemo set_mode; reserved at 0.9.9-alpha6): legacy is OMEMO 0.3 alone, modern OMEMO 2 with XEP-0420 alone, auto both as the peer's devices demand. */
+/** Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it. */
 export type OmemoMode = 'legacy' | 'modern' | 'auto';
 export const OmemoModeValues = ['legacy', 'modern', 'auto'] as const;
 
-/** One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove. */
+/** One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version. */
 export type OmemoOwnDevice = {
     /** The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`. */
     bundles: string[];
@@ -1193,19 +1193,19 @@ export type OmemoTrust = {
     active: boolean;
     /** The device id. */
     device: number;
-    /** The device is proven to speak `v2` but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it, so nothing reaches it until its OMEMO 2 keys are back. A server withholding them is the attack this refuses; show it as a warning. Always false while OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone), when such a device is written in 0.3 like any other. */
+    /** The device is proven to speak `v2` (a bundle that verified or a message that decrypted under it, kept for good) and is on a legacy list, but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it under the modes that allow OMEMO 2 (auto, modern), so nothing reaches it until its OMEMO 2 keys are back, and a send to a chat it alone would read fails with {TACKY_OMEMO_TERMINAL DOWNGRADE}. A server withholding them is the attack this refuses; show it as a warning. Mode legacy, the user's own choice, writes it in 0.3. */
     downgrade?: boolean;
     /** The identity key's fingerprint, lowercase hex; empty while no key has been seen. */
     fingerprint?: string;
     /** The bare JID the device belongs to: the peer asked about, or for a room's list (trust_list with a room's JID) the member it is a device of. */
     jid?: Jid;
-    /** The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise, and always empty while OMEMO 2 is switched off (as it is for now), since no OMEMO 2 list is read. */
+    /** The device's own name for itself (its OMEMO 2 device list's label), when its labelsig verifies under the device's pinned identity key; empty otherwise. For this device, the label set_device_label keeps. */
     label?: string;
     /** When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists. */
     last_active?: TimestampS;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
-    /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat. While OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone, both ways) this is `legacy` alone or empty, whatever the device was once proven to speak. */
+    /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
     profiles?: string[];
     /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it). */
     trust?: string;
@@ -6488,7 +6488,7 @@ export type OmemoDecryptFailedEvent = {
     device?: number;
     /** The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`). */
     jid?: Jid;
-    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale; also an OMEMO 2 message while OMEMO 2 is switched off, as it is for now, which tacky does not decrypt), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick). */
+    /** Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick). */
     reason?: string;
     /** For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat. */
     room?: Jid;
@@ -8775,7 +8775,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'device_id', args);
     }
 
-    /** The label of one device: a peer device's verified against the identity key pinned for it ("" when it has none, the signature fails or no key is known yet); this device's own, the one set_device_label keeps (the client's name when none was set), whether or not OMEMO 2 is on. */
+    /** The label of one device: a peer device's from its OMEMO 2 device list, verified against the identity key pinned for it ("" when it has none, the signature fails or no key is known yet); this device's own, the one set_device_label keeps (the client's name when none was set). */
     device_label<T = string>(args: OmemoDeviceLabelArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'device_label', args);
     }
@@ -8795,12 +8795,12 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'is_enabled', args);
     }
 
-    /** The chat's OMEMO mode: legacy, modern or auto (see set_mode). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken. */
+    /** The chat's OMEMO mode, auto until set_mode chose another: legacy, modern or auto (OmemoMode). A room's is kept under its bare JID. */
     mode<T = OmemoMode>(args: OmemoModeArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'mode', args);
     }
 
-    /** Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Both versions whether or not OMEMO 2 is switched off (it is for now), so that what 0.9.9-alpha1 published can be seen and wiped. Fails when a device list or bundle node cannot be read (anything but its absence). */
+    /** Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Fails when a device list or bundle node cannot be read (anything but its absence). */
     own_devices<T = OmemoOwnDevice[]>(args: OmemoOwnDevicesArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'own_devices', args);
     }
@@ -8840,7 +8840,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_blind_trust', args);
     }
 
-    /** Name this device in the device list; empty goes back to the client's name. Only the OMEMO 2 list carries labels, so while OMEMO 2 is switched off (as it is for now) the label is kept in the account's settings and published nowhere. */
+    /** Name this device in the device list; empty goes back to the client's name. Kept in the account's settings and published on our OMEMO 2 device list, signed with this device's identity key (only that list carries labels), once the list has been read this connection. */
     set_device_label<T = string>(args: OmemoSetDeviceLabelArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_device_label', args);
     }
@@ -8850,7 +8850,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
 
-    /** Choose the chat's OMEMO mode: legacy (OMEMO 0.3 only), modern (OMEMO 2 with XEP-0420, 0.3-only devices refused) or auto (both, as the peer's devices demand). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo set_mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken. */
+    /** Choose the chat's OMEMO mode (OmemoMode): auto (both versions, each device under the newest it speaks; the default), legacy (OMEMO 0.3 only) or modern (OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. */
     set_mode<T = string>(args: OmemoSetModeArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
@@ -8865,12 +8865,12 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'trust_list', args);
     }
 
-    /** Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both, OMEMO 2 included while it is switched off. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device under OMEMO 0.3, the version it speaks, is a reinstall: its identity is replaced by a fresh one under a new device id, published at once (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects. */
+    /** Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device (under either version, both of which it speaks) is a reinstall: its identity is replaced by a fresh one under a new device id, published at once on both lists, the old id taken off both (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects. */
     wipe_own_device<T = OmemoWipe>(args: OmemoWipeOwnDeviceArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'wipe_own_device', args);
     }
 
-    /** Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept under the version it speaks unless `include_self`, when it is renewed as wipe_own_device says; its OMEMO 2 publication, a version it does not speak while OMEMO 2 is switched off, goes like any other. */
+    /** Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept unless `include_self`, when it is renewed as wipe_own_device says. */
     wipe_own_devices<T = OmemoWipe>(args: OmemoWipeOwnDevicesArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'wipe_own_devices', args);
     }
