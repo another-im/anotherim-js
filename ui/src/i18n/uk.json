@@ -1,5 +1,11 @@
 {
     "(inactive)": "(неактивний)",
+    "({n} could not be decrypted)": {
+        "one": "({n} не вдалося розшифрувати)",
+        "few": "({n} не вдалося розшифрувати)",
+        "many": "({n} не вдалося розшифрувати)",
+        "other": "({n} не вдалося розшифрувати)"
+    },
     "1 MB": "1 МБ",
     "1 min ago": "1 хв тому",
     "1 minute": "1 хвилину",
@@ -71,6 +77,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Стосується цього облікового запису. Новим ключам довіряють, доки ви не вирішите інакше.",
     "Are you coming tonight?": "Ти прийдеш сьогодні ввечері?",
     "As the state's sign-in stated it. Your contacts see this name.": "Так, як його вказав державний вхід. Ваші контакти бачать це ім’я.",
+    "Ask the contact to trust this device in their app.": "Попросіть співрозмовника довіритися цьому пристрою у своєму застосунку.",
     "Ask the system again": "Запитати систему ще раз",
     "Ask to be a contact before messaging": "Запитувати дозвіл на контакт перед повідомленнями",
     "Ask to see their status": "Попросити доступ до їхнього статусу",
@@ -530,6 +537,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Повідомлення в {name} надсилатимуться без наскрізного шифрування, їх зможуть прочитати сервери, через які вони проходять. Шифрування можна знову ввімкнути в меню замка будь-коли.",
     "Messages may not arrive while another.im is closed.": "Поки another.im закрито, повідомлення можуть не надходити.",
     "Messages reach this device through push while another.im is closed.": "Повідомлення надходять на цей пристрій через push, поки another.im закрито.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Повідомлення, надіслані до додавання цього пристрою, тут так і лишаться нечитабельними; прочитайте їх на пристрої, який їх отримав.",
+    "Messages this device cannot read": "Повідомлення, які цей пристрій не може прочитати",
     "Messages to {name} are end-to-end encrypted.": "Повідомлення для {name} захищені наскрізним шифруванням.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Повідомлення для {name} захищені наскрізним шифруванням. Ключі співрозмовника завантажуються.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Повідомлення для {name} надсилатимуться без наскрізного шифрування, їх зможуть прочитати сервери, через які вони проходять. Шифрування можна знову ввімкнути в меню замка будь-коли.",
@@ -1053,6 +1062,7 @@
     "Their devices": "Їхні пристрої",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Файлу журналу ще немає. Увімкніть «Писати файл журналу», повторіть те, що не вдається, і загляньте сюди.",
     "There is no way to recover your data if you forget this passphrase.": "Якщо ви забудете цю парольну фразу, відновити дані буде неможливо.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Ці повідомлення захищено наскрізним шифруванням, але не для цього пристрою. Зазвичай їх надіслали до того, як цей пристрій додали до облікового запису, або застосунок відправника ще не довіряє цьому пристрою.",
     "They ask to see your status.": "Вони просять доступ до вашого статусу.",
     "They cannot message or call you, and are not told.": "Вони не зможуть вам писати чи телефонувати, і їм про це не повідомлять.",
     "They cannot message or call you.": "Цей контакт не може писати вам чи телефонувати.",
@@ -1158,6 +1168,7 @@
     "Verify keys": "Перевірити ключі",
     "Verify keys with a QR code": "Перевірити ключі QR-кодом",
     "Verify the keys of {jid}?": "Перевірити ключі {jid}?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Підтвердьте цей пристрій з іншого свого пристрою, щоб ваші власні повідомлення шифрувалися й для нього.",
     "Version": "Версія",
     "Version hash": "Хеш версії",
     "Video": "Відео",
@@ -1181,6 +1192,7 @@
     "WebSocket URL": "Адреса WebSocket",
     "Welcome": "Вітаємо",
     "What do these mean?": "Що це означає?",
+    "What helps": "Що допоможе",
     "What may be fetched without asking. Shared by every account.": "Що можна завантажувати без запиту. Спільне для всіх облікових записів.",
     "What the server announces (disco#info)": "Що оголошує сервер (disco#info)",
     "What this browser may show, and push while the page is closed.": "Що цей браузер може показувати і надсилати як push, коли сторінка закрита.",
@@ -1304,6 +1316,12 @@
         "many": "{n} вкладень",
         "other": "{n} вкладення"
     },
+    "{n} encrypted message can't be read on this device": {
+        "one": "{n} зашифроване повідомлення не можна прочитати на цьому пристрої",
+        "few": "{n} зашифровані повідомлення не можна прочитати на цьому пристрої",
+        "many": "{n} зашифрованих повідомлень не можна прочитати на цьому пристрої",
+        "other": "{n} зашифрованого повідомлення не можна прочитати на цьому пристрої"
+    },
     "{n} feature": {
         "one": "{n} функція",
         "few": "{n} функції",
@@ -1327,6 +1345,12 @@
         "few": "{n} ключі перевірено",
         "many": "{n} ключів перевірено",
         "other": "{n} ключів перевірено"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "one": "{n} повідомлення було зашифровано для цього пристрою, але не розшифрувалося. З’єднання відновиться саме, і нові повідомлення мають знову читатися.",
+        "few": "{n} повідомлення було зашифровано для цього пристрою, але не розшифрувалися. З’єднання відновиться саме, і нові повідомлення мають знову читатися.",
+        "many": "{n} повідомлень було зашифровано для цього пристрою, але не розшифрувалися. З’єднання відновиться саме, і нові повідомлення мають знову читатися.",
+        "other": "{n} повідомлення було зашифровано для цього пристрою, але не розшифрувалися. З’єднання відновиться саме, і нові повідомлення мають знову читатися."
     },
     "{n} mins ago": "{n} хв тому",
     "{n} more device waiting": {

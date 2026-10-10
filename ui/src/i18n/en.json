@@ -1,5 +1,9 @@
 {
   "(inactive)": "",
+  "({n} could not be decrypted)": {
+    "one": "({n} could not be decrypted)",
+    "other": "({n} could not be decrypted)"
+  },
   "1 MB": "",
   "1 min ago": "",
   "1 minute": "",
@@ -71,6 +75,7 @@
   "Applies to this account. New keys are trusted until you decide otherwise.": "",
   "Are you coming tonight?": "",
   "As the state's sign-in stated it. Your contacts see this name.": "",
+  "Ask the contact to trust this device in their app.": "",
   "Ask the system again": "",
   "Ask to be a contact before messaging": "",
   "Ask to see their status": "",
@@ -527,6 +532,8 @@
   "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "",
   "Messages may not arrive while another.im is closed.": "",
   "Messages reach this device through push while another.im is closed.": "",
+  "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "",
+  "Messages this device cannot read": "",
   "Messages to {name} are end-to-end encrypted.": "",
   "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "",
   "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "",
@@ -1051,6 +1058,7 @@
   "Their devices": "",
   "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "",
   "There is no way to recover your data if you forget this passphrase.": "",
+  "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "",
   "They ask to see your status.": "",
   "They cannot message or call you, and are not told.": "",
   "They cannot message or call you.": "",
@@ -1156,6 +1164,7 @@
   "Verify keys": "",
   "Verify keys with a QR code": "",
   "Verify the keys of {jid}?": "",
+  "Verify this device from another device of yours, so your own messages are encrypted for it.": "",
   "Version": "",
   "Version hash": "",
   "Version, where it runs, install": "",
@@ -1180,6 +1189,7 @@
   "WebSocket URL": "",
   "Welcome": "",
   "What do these mean?": "",
+  "What helps": "",
   "What may be fetched without asking. Shared by every account.": "",
   "What the server announces (disco#info)": "",
   "What this browser may show, and push while the page is closed.": "",
@@ -1299,6 +1309,10 @@
     "one": "{n} attachment",
     "other": "{n} attachments"
   },
+  "{n} encrypted message can't be read on this device": {
+    "one": "{n} encrypted message can't be read on this device",
+    "other": "{n} encrypted messages can't be read on this device"
+  },
   "{n} feature": {
     "one": "{n} feature",
     "other": "{n} features"
@@ -1314,6 +1328,10 @@
   "{n} key verified": {
     "one": "{n} key verified",
     "other": "{n} keys verified"
+  },
+  "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+    "one": "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.",
+    "other": "{n} messages were encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again."
   },
   "{n} mins ago": "",
   "{n} more device waiting": {

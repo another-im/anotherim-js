@@ -709,9 +709,9 @@ export const MediaEngineValues = ['native', 'remote'] as const;
 
 /** Which media backend runs (media status). */
 export type MediaStatus = {
-    /** The backend open, "" when none opened. */
+    /** The backend open, "" when none opened: the one asked for would not open at startup, the client started all the same, and calls are unavailable (`reason` says why; calls start and accept, groupcall start and join answer an error). */
     backend: string;
-    /** Always 0: one native backend per build, and a backend that will not open is an error, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it. */
+    /** Always 0: one native backend per build, and a backend that will not open leaves media unavailable, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it. */
     fallback: boolean;
     /** Why the backend would not initialise, "" when it did. */
     reason: string;
@@ -805,6 +805,8 @@ export type Message = {
     thread_parent?: string;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row: one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
+    unreadable?: string;
 };
 
 /** What a row carries besides the text: a call record, a room invite, a group-call invite, search matches, attachments. Switch on `type` and tolerate kinds you do not know. Other fields may arrive, as strings. */
@@ -815,20 +817,28 @@ export type MessageContent = {
     active?: boolean;
     /** `media` only. */
     attachments?: Attachment[];
-    /** `text`; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
+    /** `text`; on `unreadable` an English line saying how many messages cannot be read; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
     body?: string;
     /** `media` only. */
     caption?: string;
+    /** Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto`. */
+    count?: number;
+    /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
+    crypto?: number;
     /** `call` only. */
     direction?: string;
     /** `call` only: milliseconds connected, 0 unless `state` is `ended`. */
     duration_ms?: number;
+    /** Since 1.0.0-beta2. `unreadable` only: the stamp of the oldest message counted; the newest is `last_ts`, which is also the row's own timestamp (the run moves there as newer ones join it, told as `message <Removed>` and `<New>`). */
+    first_ts?: TimestampUs;
     /** `call_invite`: the XEP-0482 invite id the answers to it name. */
     id?: string;
     /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word. */
     inviter?: Jid;
     /** `contact` only (reserved): the shared contact's bare JID. */
     jid?: Jid;
+    /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
+    last_ts?: TimestampUs;
     /** `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84. */
     lat?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
@@ -839,6 +849,8 @@ export type MessageContent = {
     matches?: TextRange[];
     /** `contact` only (reserved): the name the sender gave the contact, '' for none. */
     name?: string;
+    /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device. */
+    not_for_us?: number;
     /** `poll` only (reserved): the poll as it stands, votes folded in. */
     poll?: Poll;
     /** `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty. */
@@ -851,7 +863,7 @@ export type MessageContent = {
     state?: string;
     /** `location` only (reserved, XEP-0080): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). A host shows an unknown type as its fallback body. */
     type: string;
     /** `call`; and `call_invite`: whether the inviter started it as a video call. */
     video?: boolean;
@@ -6135,6 +6147,16 @@ export type MessageReactionsEvent = {
     timestamp?: number;
 };
 
+/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. */
+export type MessageRemovedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat. */
+    jid: Jid;
+    /** The row that went. */
+    timestamp: TimestampUs;
+};
+
 /** A message was retracted. */
 export type MessageRetractedEvent = {
     /** The account the event is about. */
@@ -6951,6 +6973,7 @@ export interface TackyEvents {
     'message.New': MessageNewEvent;
     'message.OwnRead': MessageOwnReadEvent;
     'message.Reactions': MessageReactionsEvent;
+    'message.Removed': MessageRemovedEvent;
     'message.Retracted': MessageRetractedEvent;
     'message.Status': MessageStatusEvent;
     'message.Tail': MessageTailEvent;
@@ -8182,7 +8205,7 @@ export class MediaWire {
         return this.#backend.request<T>('media', 'list', args);
     }
 
-    /** The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. */
+    /** The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. A backend that would not open at startup does not stop the client: backend is "", reason says why, and calls are unavailable. */
     status<T = MediaStatus>(args: MediaStatusArgs = {}): Promise<T> {
         return this.#backend.request<T>('media', 'status', args);
     }

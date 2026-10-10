@@ -74,10 +74,11 @@ export class Typing extends Observable {
         // A message that arrives ends its sender's typing, whether or not
         // it carried a state of its own.
         store.backend.on('message', 'New', (args) => {
-            const m = args.message as { is_outgoing?: boolean; nick?: string } | undefined;
+            const m = args.message as { is_outgoing?: boolean; nick?: string; unreadable?: string } | undefined;
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? args.chat ?? '');
-            if (!acc || !jid || !m || m.is_outgoing || !this.#in.has(key(acc, jid))) return;
+            // A day's run of unreadable messages is nobody's message.
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || !this.#in.has(key(acc, jid))) return;
             if (jid.endsWith('?join')) this.#stop(acc, jid, String(m.nick ?? ''));
             else this.#stop(acc, jid, '');
         });

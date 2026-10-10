@@ -856,7 +856,9 @@ export class AimChatList extends LitElement {
         // A private message is the occupant's in the room they are in: "nick · Room".
         const name = self ? t('Saved messages') : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
-        const parts = c.last_message ? previewParts(c.last_message, c.groupchat) : { lead: '', kind: '' as PreviewKind, words: '' };
+        // A message this device could not read is never the preview (tacky
+        // keeps it out of last_message; an older backend did not).
+        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat) : { lead: '', kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.

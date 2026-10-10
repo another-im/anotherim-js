@@ -1,5 +1,11 @@
 {
     "(inactive)": "(neaktyvus)",
+    "({n} could not be decrypted)": {
+        "one": "({n} nepavyko iššifruoti)",
+        "few": "({n} nepavyko iššifruoti)",
+        "many": "({n} nepavyko iššifruoti)",
+        "other": "({n} nepavyko iššifruoti)"
+    },
     "1 MB": "1 MB",
     "1 min ago": "prieš 1 min.",
     "1 minute": "Po 1 minutės",
@@ -71,6 +77,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Galioja šiai paskyrai. Naujais raktais pasitikima, kol nenuspręsite kitaip.",
     "Are you coming tonight?": "Ateisi šįvakar?",
     "As the state's sign-in stated it. Your contacts see this name.": "Taip, kaip nurodė valstybinis prisijungimas. Jūsų kontaktai mato šį vardą.",
+    "Ask the contact to trust this device in their app.": "Paprašykite pašnekovo savo programoje pasitikėti šiuo įrenginiu.",
     "Ask the system again": "Paklausti sistemos dar kartą",
     "Ask to be a contact before messaging": "Prieš rašant paprašyti tapti kontaktu",
     "Ask to see their status": "Prašyti matyti jų būseną",
@@ -530,6 +537,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Žinutės į {name} bus siunčiamos be ištisinio šifravimo, jas galės perskaityti serveriai, per kuriuos jos eina. Šifravimą galite vėl įjungti spynos meniu bet kada.",
     "Messages may not arrive while another.im is closed.": "Kol another.im užvertas, žinutės gali neateiti.",
     "Messages reach this device through push while another.im is closed.": "Žinutės pasiekia šį įrenginį per push, kai another.im užvertas.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Žinutės, išsiųstos prieš pridedant šį įrenginį, čia liks neperskaitomos; perskaitykite jas įrenginyje, kuris jas gavo.",
+    "Messages this device cannot read": "Žinutės, kurių šis įrenginys negali perskaityti",
     "Messages to {name} are end-to-end encrypted.": "Žinutės, skirtos {name}, šifruojamos ištisai.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Žinutės, skirtos {name}, šifruojamos ištisai. Jų raktai gaunami.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Žinutės {name} bus siunčiamos be ištisinio šifravimo, jas galės perskaityti serveriai, per kuriuos jos eina. Šifravimą galite vėl įjungti spynos meniu bet kada.",
@@ -1053,6 +1062,7 @@
     "Their devices": "Jų įrenginiai",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Žurnalo failo dar nėra. Įjunkite „Rašyti žurnalo failą“, pakartokite tai, kas nepavyksta, tada žiūrėkite čia.",
     "There is no way to recover your data if you forget this passphrase.": "Pamiršus šią slaptafrazę, duomenų atkurti neįmanoma.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Šios žinutės užšifruotos ištisiniu šifravimu, bet ne šiam įrenginiui. Dažniausiai jos išsiųstos prieš pridedant šį įrenginį prie jūsų paskyros, arba siuntėjo programa dar nepasitiki šiuo įrenginiu.",
     "They ask to see your status.": "Jie prašo matyti jūsų būseną.",
     "They cannot message or call you, and are not told.": "Jie negali jums rašyti ar skambinti, ir jiems apie tai nepranešama.",
     "They cannot message or call you.": "Jis negali jums rašyti ar skambinti.",
@@ -1158,6 +1168,7 @@
     "Verify keys": "Patikrinti raktus",
     "Verify keys with a QR code": "Patikrinti raktus QR kodu",
     "Verify the keys of {jid}?": "Patikrinti {jid} raktus?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Patvirtinkite šį įrenginį iš kito savo įrenginio, kad jūsų pačių žinutės būtų šifruojamos ir jam.",
     "Version": "Versija",
     "Version hash": "Versijos maiša",
     "Video": "Vaizdo įrašas",
@@ -1181,6 +1192,7 @@
     "WebSocket URL": "WebSocket URL",
     "Welcome": "Sveiki",
     "What do these mean?": "Ką tai reiškia?",
+    "What helps": "Kas padeda",
     "What may be fetched without asking. Shared by every account.": "Kas gali būti atsiunčiama neklausiant. Bendra visoms paskyroms.",
     "What the server announces (disco#info)": "Ką serveris skelbia (disco#info)",
     "What this browser may show, and push while the page is closed.": "Ką ši naršyklė gali rodyti ir siųsti, kai puslapis užvertas.",
@@ -1304,6 +1316,12 @@
         "many": "{n} priedo",
         "other": "{n} priedų"
     },
+    "{n} encrypted message can't be read on this device": {
+        "one": "{n} užšifruotos žinutės negalima perskaityti šiame įrenginyje",
+        "few": "{n} užšifruotų žinučių negalima perskaityti šiame įrenginyje",
+        "many": "{n} užšifruotos žinutės negalima perskaityti šiame įrenginyje",
+        "other": "{n} užšifruotų žinučių negalima perskaityti šiame įrenginyje"
+    },
     "{n} feature": {
         "one": "{n} funkcija",
         "few": "{n} funkcijos",
@@ -1327,6 +1345,12 @@
         "few": "{n} raktai patikrinti",
         "many": "{n} raktų patikrinta",
         "other": "{n} raktų patikrinta"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "one": "{n} žinutė buvo užšifruota šiam įrenginiui, bet jos nepavyko iššifruoti. Ryšys atsistatys pats, ir naujos žinutės vėl turėtų būti skaitomos.",
+        "few": "{n} žinutės buvo užšifruotos šiam įrenginiui, bet jų nepavyko iššifruoti. Ryšys atsistatys pats, ir naujos žinutės vėl turėtų būti skaitomos.",
+        "many": "{n} žinutės buvo užšifruota šiam įrenginiui, bet jos nepavyko iššifruoti. Ryšys atsistatys pats, ir naujos žinutės vėl turėtų būti skaitomos.",
+        "other": "{n} žinučių buvo užšifruota šiam įrenginiui, bet jų nepavyko iššifruoti. Ryšys atsistatys pats, ir naujos žinutės vėl turėtų būti skaitomos."
     },
     "{n} mins ago": "prieš {n} min.",
     "{n} more device waiting": {

@@ -189,9 +189,9 @@ export function exportStamp(ts: number): string {
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
-/** A message a run picks up: anything but a call's line in the history. */
+/** A message a run picks up: anything but a call's line or an unreadable run's pill in the history. */
 export function selectable(m: Message): boolean {
-    return m.content?.type !== 'call';
+    return m.content?.type !== 'call' && m.content?.type !== 'unreadable';
 }
 
 function sameKeys(a: Map<number, unknown>, b: Map<number, unknown>): boolean {

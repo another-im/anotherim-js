@@ -1,5 +1,9 @@
 {
     "(inactive)": "(ei aktiivinen)",
+    "({n} could not be decrypted)": {
+        "one": "({n} ei voitu purkaa)",
+        "other": "({n} ei voitu purkaa)"
+    },
     "1 MB": "1 Mt",
     "1 min ago": "1 min sitten",
     "1 minute": "1 minuutin kuluttua",
@@ -71,6 +75,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Koskee tätä tiliä. Uusiin avaimiin luotetaan, kunnes päätät toisin.",
     "Are you coming tonight?": "Tuletko tänä iltana?",
     "As the state's sign-in stated it. Your contacts see this name.": "Sellaisena kuin valtion kirjautuminen sen ilmoitti. Yhteystietosi näkevät tämän nimen.",
+    "Ask the contact to trust this device in their app.": "Pyydä yhteyshenkilöä luottamaan tähän laitteeseen sovelluksessaan.",
     "Ask the system again": "Kysy järjestelmältä uudelleen",
     "Ask to be a contact before messaging": "Pyydä yhteystiedoksi ennen viestittelyä",
     "Ask to see their status": "Pyydä lupa nähdä hänen tilansa",
@@ -523,6 +528,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Viestit keskusteluun {name} lähetetään ilman päästä päähän -salausta, ja palvelimet, joiden kautta ne kulkevat, voivat lukea ne. Salauksen voi ottaa uudelleen käyttöön lukon valikosta milloin tahansa.",
     "Messages may not arrive while another.im is closed.": "Viestit eivät välttämättä saavu, kun another.im on suljettu.",
     "Messages reach this device through push while another.im is closed.": "Viestit saapuvat tähän laitteeseen push-ilmoituksina, kun another.im on suljettu.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Ennen tämän laitteen lisäämistä lähetetyt viestit jäävät tässä lukukelvottomiksi; lue ne laitteella, jolle ne tulivat.",
+    "Messages this device cannot read": "Viestit, joita tämä laite ei voi lukea",
     "Messages to {name} are end-to-end encrypted.": "Viestit käyttäjälle {name} on päästä päähän salattu.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Viestit käyttäjälle {name} on päästä päähän salattu. Hänen avaimiaan haetaan.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Viestit käyttäjälle {name} lähetetään ilman päästä päähän -salausta, ja palvelimet, joiden kautta ne kulkevat, voivat lukea ne. Salauksen voi ottaa uudelleen käyttöön lukon valikosta milloin tahansa.",
@@ -1038,6 +1045,7 @@
     "Their devices": "Hänen laitteensa",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Lokitiedostoa ei vielä ole. Ota käyttöön ”Kirjoita lokitiedosto”, toista se, mikä menee vikaan, ja katso sitten tänne.",
     "There is no way to recover your data if you forget this passphrase.": "Tietoja ei voi palauttaa, jos unohdat tämän salalauseen.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Nämä viestit on salattu päästä päähän, mutta ei tälle laitteelle. Yleensä ne lähetettiin ennen kuin tämä laite lisättiin tiliisi, tai lähettäjän sovellus ei vielä luota tähän laitteeseen.",
     "They ask to see your status.": "Hän pyytää nähdä tilasi.",
     "They cannot message or call you, and are not told.": "He eivät voi lähettää sinulle viestejä eivätkä soittaa, eikä heille kerrota siitä.",
     "They cannot message or call you.": "Hän ei voi lähettää sinulle viestejä eikä soittaa.",
@@ -1143,6 +1151,7 @@
     "Verify keys": "Vahvista avaimet",
     "Verify keys with a QR code": "Vahvista avaimet QR-koodilla",
     "Verify the keys of {jid}?": "Vahvistetaanko käyttäjän {jid} avaimet?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Vahvista tämä laite toiselta laitteeltasi, jotta omat viestisi salataan myös sille.",
     "Version": "Versio",
     "Version hash": "Version tiiviste",
     "Video": "Video",
@@ -1166,6 +1175,7 @@
     "WebSocket URL": "WebSocket-osoite",
     "Welcome": "Tervetuloa",
     "What do these mean?": "Mitä nämä tarkoittavat?",
+    "What helps": "Mikä auttaa",
     "What may be fetched without asking. Shared by every account.": "Mitä saa hakea kysymättä. Yhteinen kaikille tileille.",
     "What the server announces (disco#info)": "Mitä palvelin ilmoittaa (disco#info)",
     "What this browser may show, and push while the page is closed.": "Mitä tämä selain saa näyttää ja lähettää push-ilmoituksina, kun sivu on suljettu.",
@@ -1285,6 +1295,10 @@
         "one": "{n} liite",
         "other": "{n} liitettä"
     },
+    "{n} encrypted message can't be read on this device": {
+        "one": "{n} salattua viestiä ei voi lukea tällä laitteella",
+        "other": "{n} salattua viestiä ei voi lukea tällä laitteella"
+    },
     "{n} feature": {
         "one": "{n} ominaisuus",
         "other": "{n} ominaisuutta"
@@ -1300,6 +1314,10 @@
     "{n} key verified": {
         "one": "{n} avain vahvistettu",
         "other": "{n} avainta vahvistettu"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "one": "{n} viesti salattiin tälle laitteelle, mutta sitä ei voitu purkaa. Yhteys korjaa itsensä, ja uusien viestien pitäisi taas näkyä.",
+        "other": "{n} viestiä salattiin tälle laitteelle, mutta niitä ei voitu purkaa. Yhteys korjaa itsensä, ja uusien viestien pitäisi taas näkyä."
     },
     "{n} mins ago": "{n} min sitten",
     "{n} more device waiting": {
