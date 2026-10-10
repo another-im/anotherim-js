@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, svg } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { windowFrame, type ResizeDirection, type WindowButton, type WindowFrame } from '../state/window-frame.js';
@@ -20,18 +20,13 @@ import { installWindowDrag } from './window-drag.js';
  * is a focusable button with its name for a screen reader.
  */
 
-/** 16px glyphs on libadwaita's grid; the close button is the app's own cross. */
-const GLYPHS = {
-    minimize: svg`<rect x="4" y="10.5" width="8" height="1.5" rx="0.75"></rect>`,
-    maximize: svg`<path fill-rule="evenodd" d="M4.5 3.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zm.5 1.5v6h6V5z"></path>`,
-    restore: svg`<path fill-rule="evenodd" d="M6 3h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1v-1.5h.5v-5h-5V5H5V4a1 1 0 0 1 1-1zM4 5.5h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1zm.5 1.5v4.5H9V7z"></path>`,
-};
-
-function glyph(name: keyof typeof GLYPHS) {
-    return html`<svg class="glyph" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
-        ${GLYPHS[name]}
-    </svg>`;
-}
+/** Lucide's icons for the buttons (tools/icons-from-lucide.mjs), at 16px in the round face. */
+const FACES = {
+    minimize: 'windowMinimize',
+    maximize: 'windowMaximize',
+    restore: 'windowRestore',
+    close: 'close',
+} as const;
 
 const buttonStyles = css`
     :host {
@@ -129,7 +124,7 @@ function buttons(frame: WindowFrame, list: readonly WindowButton[]) {
                 aria-label=${label(b, max)}
                 @click=${() => press(frame, b)}
             >
-                <span class="face">${b === 'close' ? icon('close', 16) : glyph(b === 'maximize' ? (max ? 'restore' : 'maximize') : 'minimize')}</span>
+                <span class="face">${icon(FACES[b === 'maximize' && max ? 'restore' : b], 16)}</span>
             </button>`,
     );
 }
