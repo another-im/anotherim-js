@@ -24,6 +24,7 @@ import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
+import './window-controls.js';
 import './requests-card.js';
 import './room-invites-card.js';
 import './delivery-banner.js';
@@ -174,21 +175,41 @@ export class AimChatList extends LitElement {
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
+            /* The window buttons (window-controls.ts): the start's always
+               here, the leftmost bar; the end's only while the list fills
+               the window (one pane, app-shell.ts), else the chat's. */
+            header .find {
+                margin-inline-start: auto;
+            }
+
+            @media (min-width: 721px) {
+                aim-window-controls[side='end'] {
+                    display: none;
+                }
+            }
+
             /* Our avatar, name and presence as one button, then the burger
                and the pencil at the far end (ChatListHeader.qml). */
             /* Scoped to the header: a row's name line is a .title too
                (chat-row-styles.ts), and this rule once reached it -- an
                8px margin under every name, then, for a day, a 38px
                min-height that pushed each preview 30px down. */
+            /* Under macOS's overlay title bar the traffic lights float over
+               this row's start, the window's top left at every width: it
+               starts --traffic-lights in (window-frame.ts), none in full
+               screen. */
             header .title {
                 display: flex;
                 align-items: center;
                 gap: 4px;
                 min-height: calc(var(--header-height) - 14px);
+                padding-left: max(0px, calc(var(--traffic-lights, 0px) - var(--list-gutter)));
             }
 
+            /* With the app's own title bar the button keeps to its content
+               and the rest of the row drags the window (window-frame.ts). */
             .me {
-                flex: 1;
+                flex: var(--csd-flex, 1);
                 min-width: 0;
                 display: flex;
                 align-items: center;
@@ -645,7 +666,8 @@ export class AimChatList extends LitElement {
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.
         const others = store ? this.#othersUnread(store) : 0;
-        return html`<div class="title">
+        return html`<div class="title" data-window-drag>
+            <aim-window-controls side="start"></aim-window-controls>
             <button class="me" title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
@@ -676,6 +698,7 @@ export class AimChatList extends LitElement {
                       ${icon('compose', 22)}<span class="sr-only">${t('New chat')}</span>
                   </button>`
                 : nothing}
+            <aim-window-controls side="end"></aim-window-controls>
         </div>`;
     }
 
@@ -767,7 +790,7 @@ export class AimChatList extends LitElement {
         const rows = this.#filtered();
         const many = this.#accounts(rows) > 1;
         return html`
-            <header>
+            <header data-window-drag>
                 ${this.acc ? this.#title() : nothing}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div class="search-row" ?hidden=${!this.#searchShown}>

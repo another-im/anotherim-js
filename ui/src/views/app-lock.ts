@@ -7,6 +7,7 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { t, tn } from '../i18n/index.js';
 import type { AimPinPad } from './pin-pad.js';
+import { windowFrame } from '../state/window-frame.js';
 import './pin-pad.js';
 import './sheet.js';
 
@@ -124,6 +125,8 @@ export class AimAppLock extends LitElement {
 
     override updated() {
         const locked = !!this.#lock?.locked;
+        // Over the header bars: the window buttons float over its corner (window-controls.ts).
+        windowFrame()?.setBare('lock', locked);
         if (locked && !this.#wasLocked) {
             // A fresh lock starts on an empty pad with the keyboard on it.
             this.explaining = false;

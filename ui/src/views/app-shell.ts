@@ -42,6 +42,7 @@ import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
 import { shellLayers } from './shell-layers.js';
+import { windowFrame } from '../state/window-frame.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -383,12 +384,22 @@ export class AimAppShell extends LitElement {
      * The gate has already had its say above -- a locked store shows the gate,
      * not this. Every way in is an event; the shell does the signing in.
      */
-    #welcome(s: AppState) {
+    #welcomePhase(s: AppState) {
         // The same screen for both products (`views/welcome.ts`): the brand
         // while the backend boots, the sign-in card while there is no
         // account, and kept up while a sign-in the card sent is watched.
-        let phase = welcomePhase(s);
-        if (phase === 'done' && this.pendingSignIn && s.accountsKnown && !s.storageBlocked && !s.fatal) phase = 'signin';
+        const phase = welcomePhase(s);
+        return phase === 'done' && this.pendingSignIn && s.accountsKnown && !s.storageBlocked && !s.fatal ? 'signin' : phase;
+    }
+
+    override updated() {
+        // No header bar on screen: the window buttons float over its corner (window-controls.ts).
+        const s = this.snapshot;
+        if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
+    }
+
+    #welcome(s: AppState) {
+        const phase = this.#welcomePhase(s);
         if (phase === 'done') return nothing;
         const backup = this.#backup;
         return html`<aim-welcome

@@ -22,6 +22,8 @@ import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
+import { tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
+import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
@@ -140,6 +142,11 @@ export async function main(): Promise<void> {
     if (inTauri && !android) {
         useTrayShell(tauriTrayShell);
         trayOf(store);
+        // The window's own title bar on Linux, the overlay on macOS
+        // (state/window-frame.ts): asked before the shell is drawn, so the
+        // header bars come up as one.
+        useWindowShell(tauriWindowShell);
+        windowFrame();
     }
     let push: Push;
     if (inTauri) {
@@ -159,6 +166,8 @@ export async function main(): Promise<void> {
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);
+    // Its resize edges and drag listeners, where the page draws the title bar.
+    installWindowFrame();
     // A link goes out of the app, never into its window: the shell's
     // opener, the Android app's intent, or a new tab (state/links.ts); an
     // xmpp: one is the deep link's.

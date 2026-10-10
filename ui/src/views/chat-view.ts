@@ -50,6 +50,7 @@ import { icon } from './icon.js';
 import { canRecord, canRecordVideo } from '../state/voice-recorder.js';
 import { callDevices } from '../state/call-devices.js';
 import './avatar.js';
+import './window-controls.js';
 import './call-log-row.js';
 import './call-notice.js';
 import './chat-search-bar.js';
@@ -240,11 +241,37 @@ export class AimChatView extends LitElement {
                 .back {
                     display: grid;
                 }
+
+                /* The window's top left at phone width: room for macOS's
+                   traffic lights under the overlay title bar (window-frame.ts). */
+                header {
+                    padding-left: max(var(--gutter), var(--traffic-lights, 0px));
+                }
+            }
+
+            /* The window buttons at the start (window-controls.ts) are the
+               list's header's while the list is beside the chat. */
+            @media (min-width: 721px) {
+                aim-window-controls[side='start'] {
+                    display: none;
+                }
+            }
+
+            /* No chat open, with the app's own title bar: a bar of the
+               header's height for the window buttons and to drag by. */
+            header.bare-bar {
+                display: var(--csd-bar, none);
+                justify-content: flex-end;
+                background: none;
+                border-bottom: 0;
+                position: relative;
             }
 
             /* The name and the picture are one button: the contact's, or the room's, info. */
+            /* With the app's own title bar (window-frame.ts) the button keeps
+               to its content and the rest of the bar drags the window. */
             .who-button {
-                flex: 1;
+                flex: var(--csd-flex, 1);
                 min-width: 0;
                 display: flex;
                 align-items: center;
@@ -1172,13 +1199,17 @@ export class AimChatView extends LitElement {
 
     override render() {
         if (!this.chat) {
-            return html`${this.#wallpaper()}<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
+            return html`${this.#wallpaper()}
+                <header class="bare-bar" data-window-drag><aim-window-controls side="end"></aim-window-controls></header>
+                <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
         const name = self ? t('Saved messages') : isPm(this.chat) ? pmNick(this.chat) : this.chat.name || shortJid(this.chat.jid);
         return html`
             ${this.#wallpaper()}
-            <header>${this.#header(name, self)}</header>
+            <header data-window-drag>
+                <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
+            </header>
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
@@ -1275,7 +1306,7 @@ export class AimChatView extends LitElement {
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
-            <span class="tools">
+            <span class="tools" data-window-drag>
                 ${this.#callButtons()}
                 ${store
                     ? html`<button class="tool" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>

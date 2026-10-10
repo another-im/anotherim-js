@@ -25,7 +25,7 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, badge, clipboard, console_window, console_windows, files, notify, sso, tray, unifiedpush};
+use crate::{background, badge, clipboard, console_window, console_windows, files, notify, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event every backend frame arrives on in the webview.
@@ -404,6 +404,10 @@ fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On macOS the main window is made in setup rather than from the
+    // config, with the overlay title bar or not (window_frame.rs).
+    let mut context = tauri::generate_context!();
+    window_frame::prepare(&mut context);
     let builder = tauri::Builder::default();
     // One window, however many times the app is launched. Not on Android,
     // where the system runs one activity anyway and the plugin does not build.
@@ -447,7 +451,7 @@ pub fn run() {
         .manage(sso::Sso::default())
         // The files `file_save` wrote, for `file_open` (open.rs).
         .manage(crate::open::Saved::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -462,6 +466,11 @@ pub fn run() {
                 allow_own_capture(&w);
                 no_pinch_zoom(&w);
             }
+            // The app's own title bar on Linux (window_frame.rs): the
+            // frame comes off before the window is first drawn. On macOS
+            // this makes the main window (the overlay title bar), so it
+            // comes before anything below looks for it.
+            window_frame::setup(app.handle());
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
             // Before the connector serves: a push that started the app is
@@ -569,7 +578,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("anotherim: the Tauri app failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
