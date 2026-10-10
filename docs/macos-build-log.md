@@ -303,3 +303,56 @@ The user asked "How do we create script for signing?", pasting the 0.3.5 session
   identity and notarisation.**
 - Staged for the user in `/Users/Shared/another-im-sign/0.3.8/`: the 0.3.8 `another.im.app` (§12), `sign-macos.sh`, `Entitlements.plist`.
   The 0.3.5 files one level up are untouched.
+
+## 14. anotherim-swift (iOS app) builds on the Mac (2026-10-10)
+
+The user: "maybe try to build swift version?". Xcode is now installed: Xcode 27.0 (27A266a), iOS/simulator/macOS SDK 27.0,
+simulator runtime iOS 27.0. anotherim-swift at `8502cb6` (master), backend submodule `tacky` pinned at libtacky `9d05899f`.
+- Installs: `brew install xcodegen swiftlint tcl-tk` → xcodegen 2.46.0, swiftlint 0.65.1, tcl-tk **9.1.0** (gives `tclsh9.1`, no `tclsh9.0`);
+  `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`. PATH as in §0 (without it `cargo` is not found: `env: cargo: No such file`).
+- Submodule, only `tacky`, not recursive (libdatachannel is not read by the iOS build), using the local libtacky clone as reference
+  (the .gitmodules URL is ssh port 3022):
+  ```sh
+  cd anotherim-swift
+  git -c protocol.file.allow=always submodule update --init --reference ../libtacky tacky
+  ```
+- Workaround 1: the Makefile's `tacky-checkout` still runs `git -C tacky submodule update --init native/tacky-omemo/third_party/libomemo-c`,
+  a path the pinned backend no longer has (OMEMO is pure Rust in `tacky-omemo/` now) → `error: pathspec ... did not match`. Passing
+  `TACKY=./tacky` (same checkout, a different spelling) skips that branch. Not fixed in the repo.
+- Workaround 2: `HOST_TCLSH=/opt/homebrew/bin/tclsh9.1` (ios.mk looks for `tclsh9.0`). The tclsh only bundles the script image (`--tclver 9.0`
+  for the embedded Tcl 9.0 built from source), so 9.1 works.
+- Commands:
+  ```sh
+  gmake backend TACKY=./tacky HOST_TCLSH=/opt/homebrew/bin/tclsh9.1 -j$(sysctl -n hw.ncpu)   # ~3 min, fetches LibreSSL 4.3.2, tcl, tcllib
+  gmake app-ios TACKY=./tacky      # 59 s, ** BUILD SUCCEEDED **
+  gmake app-macos TACKY=./tacky    # 32 s, Designed for iPad, ** BUILD SUCCEEDED **
+  gmake test TACKY=./tacky 'TEST_DESTINATION=platform=iOS Simulator,name=iPhone 17'   # no "iPhone 16" in Xcode 27
+  ```
+- The app compiled first time (477 warnings, mostly swiftlint style: 292 vertical_whitespace_between_cases). A harmless
+  `xcodebuild: error: 'AnotherIM.xcodeproj' does not exist.` is printed during `xcodegen generate` on the first run; the build goes on.
+- Products: `build/DerivedData/Build/Products/Debug-iphonesimulator/AnotherIM.app` (84 MB) and `Debug-iphoneos/AnotherIM.app` (69 MB, the
+  Designed-for-iPad build). Unsigned (`CODE_SIGNING_ALLOWED=NO`). No dmg: this is an iOS app.
+- Smoke test: installed and launched on the iPhone 17 simulator (`im.narayana.anotherim.ios`); it shows the "Create PIN" screen.
+- Tests: the test target did not compile under Swift 6 / Xcode 27, two errors:
+  `PinGateTests.swift:110` `XCTAssertNil(await env.resetStore())` ('async' call in an autoclosure) and
+  `ChatScreenLayoutGroupTests.swift:66` (type-check timeout in a `map` closure). Both fixed locally in the working tree (await into a `let`;
+  an explicitly typed closure). Then **339 tests, 0 failures**. The fixes are not committed.
+- `gmake archive` (signed device archive) not run: needs a DEVELOPMENT_TEAM.
+
+## 15. anotherim-js develop as 0.3.9-pre (2026-10-10)
+
+The user: "also checkout the develop branch and compile for macos 0.3.9pre".
+- anotherim-js: `git fetch`, local develop was 2 ahead (the §12/§13 docs and sign script, not on origin) and 19 behind; `git rebase origin/develop`
+  → develop = origin/develop `0993eaf` + those two. Upstream adds Lucide icons, the settings rework, the macOS overlay title bar (c368626,
+  "Not run on a Mac" upstream), OMEMO 2 indicators, the typing row and unreadable-run rows. The libtacky pin is still `c644b183` = ../libtacky develop.
+- Upstream still says 0.3.8, so the version was set only in the working tree, then restored with `git checkout` after the build:
+  ```sh
+  sed -i '' 's/"version": "0.3.8"/"version": "0.3.9-pre"/' anotherim-js/ui/package.json anotherim-js/src-tauri/tauri.conf.json
+  make -C libtacky -j$(sysctl -n hw.ncpu) dist    # nothing to do
+  make -C anotherim-js bundle-macos               # 37 s
+  git -C anotherim-js checkout ui/package.json src-tauri/tauri.conf.json
+  ```
+- Output: `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/another.im_0.3.9-pre_aarch64.dmg`, 22,584,359 bytes,
+  sha256 `26184c5b1fae6a8fc41c632dd8b21f0767670c27bdb2ca4ff5b7d664781f05a6`, `hdiutil verify` VALID. CFBundleShortVersionString and
+  CFBundleVersion 0.3.9-pre, `libtackymedia_webrtc.dylib` in Resources, ad-hoc signed (not Developer ID).
+- Smoke test: `--transient 1` still alive after 15 s, only the expected `ClientCallsAuxiliary` XPC line. The overlay title bar needs a GUI look.
