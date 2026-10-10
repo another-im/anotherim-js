@@ -171,6 +171,36 @@ describe('ChatHistory live events', () => {
         expect(transport.calls('message', 'history')[2]![0]).toMatchObject({ after: 600, tag: `${CHAT}/catchup` });
     });
 
+    it('a sync that stored rows older than our own send starts the window over, so the replies show beneath it', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+        // Our send on a link that was silently dead, outside any catch-up.
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 400, message: row(400) as unknown as JsonValue });
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 400 });
+        const before = transport.calls('message', 'history').length;
+        // The reconnect's sync stores the replies the server held, under
+        // their archive stamps, beneath our row.
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 2 });
+        const calls = transport.calls('message', 'history');
+        expect(calls).toHaveLength(before + 1);
+        expect(calls.at(-1)![0]).not.toHaveProperty('after');
+        transport.answer('message', 'history', json([row(100), row(200), row(300), row(350), row(380), row(400)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 350, 380, 400]);
+        expect(history.state.atTail).toBe(true);
+    });
+
+    it('a sync that stored nothing leaves the window as it is', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+        const before = transport.calls('message', 'history').length;
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+        expect(transport.calls('message', 'history')).toHaveLength(before);
+        expect(ts(history)).toEqual([100, 200, 300]);
+    });
+
     it('reconciles after catch-up with a catchup page after the newest row; one that stops short of the tail restarts from the newest page', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 900 });
