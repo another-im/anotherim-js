@@ -37,6 +37,32 @@
   </developer>
 
   <releases>
+    <release version="0.4.0" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha11 and the fixes after it. A new
+          look: outline icons throughout, the settings in seven
+          categories with no page of a single row, and an About page that
+          says exactly which build you run. On Linux the app draws its own
+          title bar, with rounded corners and a shadow like other GNOME apps.
+          On macOS the window buttons sit inside the app's header, the chat
+          list's header has just search and a pencil for new chats, rooms and
+          saved messages, a picture in the viewer can be copied (Copy button,
+          Command-C or right-click), and the app has a proper Dock icon.
+        </p>
+        <p>
+          The padlock says which OMEMO version a chat uses, and OMEMO 2
+          messages carry a small mark. Messages this device cannot read no
+          longer fill a chat: a day's worth becomes one line, and in a room
+          that hides its members they are told apart. Typing shows as a faint
+          message at the end of the chat. A room without encryption no
+          longer warns about it over the composer. Push notifications now
+          speak the server's push service (mod_apush and apushd), so
+          notifications and calls reach the web, desktop and Android apps. Long history pages from slow servers are waited for instead
+          of given up after 30 seconds.
+        </p>
+      </description>
+    </release>
     <release version="0.3.8" date="2026-10-10">
       <description>
         <p>
