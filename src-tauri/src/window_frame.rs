@@ -32,6 +32,21 @@
 //! outside it; with no portal, or no such key (most desktops but GNOME's),
 //! the defaults in `frame_logic.rs` apply.
 //!
+//! On Linux the main window is made here too, with an alpha channel
+//! (`transparent`), so that while it floats the page can draw it as a
+//! libadwaita window: rounded corners, a soft shadow in a margin round it
+//! and a hairline edge, all gone while it is maximised, full screen or
+//! tiled (`frame_logic::draws_frame`). GDK tells the tiled state, which
+//! Tauri does not, so it is watched here and handed to the page
+//! (`FRAME_STATE_EVENT`, `Status::tiled`), and while the frame is drawn the
+//! window takes the pointer only over itself and its resize edges
+//! (`frame_logic::input_rect`), so a click on the rest of the shadow
+//! reaches what is behind. No window geometry is declared to the
+//! compositor (`gdk_window_set_shadow_width`): GDK adds it to every size
+//! the compositor asks for, which a maximised or tiled window, drawn
+//! without the margin, must not get. Without a compositor (X11 alone) the
+//! page draws no frame and the window is square, as GTK's are there.
+//!
 //! The setting is kept in `window.json` in the app's config directory.
 
 use std::path::PathBuf;
@@ -44,6 +59,12 @@ use crate::frame_logic;
 
 const MAIN_WINDOW: &str = "main";
 
+/// Told to the page when something only the shell sees changes whether it
+/// draws the frame (the window tiled or not, the compositor come or gone);
+/// it reads `window_frame` again.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+const FRAME_STATE_EVENT: &str = "window-frame-state";
+
 pub struct WindowFrame {
     path: PathBuf,
     system_title_bar: AtomicBool,
@@ -53,17 +74,37 @@ pub struct WindowFrame {
     /// (`unified_title_bar`); `None` without the overlay or where it could
     /// not be measured, and the page keeps its own.
     traffic_lights: Option<f64>,
+    /// The window was made with an alpha channel (Linux, fixed at start).
+    alpha: bool,
+    /// The screen composites, so what the alpha channel leaves out shows
+    /// what is behind (always on Wayland; X11 needs a compositing manager).
+    composited: AtomicBool,
+    /// GDK says the window is tiled (GNOME's half tiling and the like).
+    tiled: AtomicBool,
 }
 
 impl WindowFrame {
     fn load(app: &AppHandle) -> Self {
         let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("window.json");
         let on = std::fs::read_to_string(&path).map(|t| frame_logic::parse_settings(&t)).unwrap_or(false);
-        Self { path, system_title_bar: AtomicBool::new(on), overlay: frame_logic::use_overlay(MACOS, on), traffic_lights: None }
+        Self {
+            path,
+            system_title_bar: AtomicBool::new(on),
+            overlay: frame_logic::use_overlay(MACOS, on),
+            traffic_lights: None,
+            alpha: false,
+            composited: AtomicBool::new(false),
+            tiled: AtomicBool::new(false),
+        }
     }
 
     fn csd(&self) -> bool {
         frame_logic::use_csd(LINUX, self.system_title_bar.load(Ordering::SeqCst))
+    }
+
+    /// The window can show what is behind it where the page leaves it clear.
+    fn transparent(&self) -> bool {
+        self.alpha && self.composited.load(Ordering::SeqCst)
     }
 
     fn save(&self) {
@@ -77,10 +118,11 @@ impl WindowFrame {
 const LINUX: bool = cfg!(all(unix, not(target_os = "macos"), not(target_os = "android")));
 const MACOS: bool = cfg!(target_os = "macos");
 
-/// Before the app is built (`app.rs`'s `run`): on macOS the main window is
-/// not made from the config but by `setup`, which knows the setting.
+/// Before the app is built (`app.rs`'s `run`): on macOS and Linux the main
+/// window is not made from the config but by `setup`, which knows the
+/// setting (macOS) and gives it its alpha channel (Linux).
 pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
-    if !MACOS {
+    if !MACOS && !LINUX {
         return;
     }
     for w in context.config_mut().app.windows.iter_mut().filter(|w| w.label == MAIN_WINDOW) {
@@ -88,33 +130,37 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
     }
 }
 
-/// Loads the setting, then takes the frame off the main window when the app
-/// draws its own (Linux), or makes the main window, with the overlay title
-/// bar unless the setting is on (macOS). Called from `app.rs`'s setup,
-/// before the window is shown and before anything else looks for it.
+/// Loads the setting, then makes the main window: with the overlay title
+/// bar unless the setting is on (macOS); with an alpha channel, and without
+/// the window manager's frame when the app draws its own (Linux). Called
+/// from `app.rs`'s setup, before anything else looks for the window.
 pub fn setup(app: &AppHandle) {
     let mut frame = WindowFrame::load(app);
-    if MACOS {
-        match build_main(app, frame.overlay) {
+    frame.alpha = frame_logic::use_transparent(LINUX);
+    if MACOS || LINUX {
+        match build_main(app, frame.overlay, frame.alpha, frame.csd()) {
             Ok(inset) => frame.traffic_lights = inset,
-            Err(e) => eprintln!("anotherim: the main window could not be made: {e}"),
+            Err(e) => {
+                eprintln!("anotherim: the main window could not be made: {e}");
+                frame.alpha = false;
+            }
         }
     }
-    // Tauri has no window decorations on Android, where csd() is false.
-    #[cfg(desktop)]
-    if frame.csd() {
-        if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-            let _ = w.set_decorations(false);
-        }
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        linux::watch(app, &w, &frame);
     }
     app.manage(frame);
 }
 
 /// The main window from its config, with macOS's overlay title bar when
 /// asked: transparent and over the page, no title, the traffic lights where
-/// they sit centred in the page's header bars. Without the overlay it is the
-/// config's window as it stands (Tauri's visible title bar).
-fn build_main(app: &AppHandle, overlay: bool) -> tauri::Result<Option<f64>> {
+/// they sit centred in the page's header bars. On Linux with an alpha
+/// channel (`alpha`), the window and the webview transparent, and with no
+/// frame when the app draws its own (`csd`), from the first frame on.
+/// Otherwise it is the config's window as it stands (Tauri's visible title
+/// bar).
+fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::Result<Option<f64>> {
     let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).cloned() else {
         return Ok(None);
     };
@@ -122,6 +168,14 @@ fn build_main(app: &AppHandle, overlay: bool) -> tauri::Result<Option<f64>> {
     if overlay {
         config.title_bar_style = tauri::TitleBarStyle::Overlay;
         config.hidden_title = true;
+    }
+    // Never on macOS, where Tauri's `transparent` needs the private-API
+    // feature this crate does not enable; `alpha` is Linux's alone.
+    if alpha && !MACOS {
+        config.transparent = true;
+    }
+    if csd {
+        config.decorations = false;
     }
     let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
     #[cfg(target_os = "macos")]
@@ -190,6 +244,11 @@ pub struct Status {
     traffic_lights_inset: Option<f64>,
     /// The setting as kept (on macOS it is the next start's).
     system_title_bar: bool,
+    /// The window can show what is behind it: the page may draw rounded
+    /// corners and a shadow round it (Linux, with a compositor).
+    transparent: bool,
+    /// GDK says the window is tiled: square, no shadow, as when maximised.
+    tiled: bool,
 }
 
 fn status(frame: &WindowFrame) -> Status {
@@ -206,6 +265,8 @@ fn status(frame: &WindowFrame) -> Status {
         overlay: frame.overlay,
         traffic_lights_inset: frame.traffic_lights,
         system_title_bar: frame.system_title_bar.load(Ordering::SeqCst),
+        transparent: frame.transparent(),
+        tiled: frame.tiled.load(Ordering::SeqCst),
     }
 }
 
@@ -231,6 +292,16 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
     #[cfg(desktop)]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         w.set_decorations(!frame.csd()).map_err(|e| e.to_string())?;
+        // The pointer region follows: all of the window under the system's frame.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        {
+            let app = app.clone();
+            let _ = w.run_on_main_thread(move || {
+                if let (Some(w), Some(frame)) = (app.get_webview_window(MAIN_WINDOW), app.try_state::<WindowFrame>()) {
+                    linux::shape(&w, &frame, None);
+                }
+            });
+        }
     }
     Ok(status(&frame))
 }
@@ -305,6 +376,88 @@ mod portal {
             Value::Value(inner) => string_of(inner),
             _ => None,
         }
+    }
+}
+
+/// GTK's side of the frame on Linux: the tiled state and the compositor,
+/// which Tauri does not tell, and the window's pointer region.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+mod linux {
+    use std::sync::atomic::Ordering;
+
+    use gtk::prelude::*;
+    use tauri::{AppHandle, Emitter, Manager};
+
+    use super::{FRAME_STATE_EVENT, MAIN_WINDOW, WindowFrame};
+    use crate::frame_logic;
+
+    /// On the main thread, at start (`setup`): reads whether the screen
+    /// composites, and follows the window's state, its size and the
+    /// compositor from then on.
+    pub fn watch(app: &AppHandle, window: &tauri::WebviewWindow, frame: &WindowFrame) {
+        let Ok(gtk_window) = window.gtk_window() else {
+            return;
+        };
+        let screen = gtk::prelude::GtkWindowExt::screen(&gtk_window);
+        frame.composited.store(screen.as_ref().is_some_and(|s| s.is_composited()), Ordering::SeqCst);
+        if let Some(screen) = screen {
+            let app = app.clone();
+            screen.connect_composited_changed(move |screen| {
+                if let Some(frame) = app.try_state::<WindowFrame>() {
+                    frame.composited.store(screen.is_composited(), Ordering::SeqCst);
+                    reshape(&app, &frame);
+                    let _ = app.emit(FRAME_STATE_EVENT, ());
+                }
+            });
+        }
+        let app_state = app.clone();
+        gtk_window.connect_window_state_event(move |_, event| {
+            let state = event.new_window_state();
+            if let Some(frame) = app_state.try_state::<WindowFrame>() {
+                let tiled = frame_logic::tiled(state.bits());
+                let was = frame.tiled.swap(tiled, Ordering::SeqCst);
+                if let Some(w) = app_state.get_webview_window(MAIN_WINDOW) {
+                    shape(&w, &frame, Some(state));
+                }
+                if was != tiled {
+                    let _ = app_state.emit(FRAME_STATE_EVENT, ());
+                }
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        let app_size = app.clone();
+        gtk_window.connect_size_allocate(move |_, _| {
+            if let Some(frame) = app_size.try_state::<WindowFrame>() {
+                reshape(&app_size, &frame);
+            }
+        });
+    }
+
+    fn reshape(app: &AppHandle, frame: &WindowFrame) {
+        if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+            shape(&w, frame, None);
+        }
+    }
+
+    /// The window's pointer region (`frame_logic::input_rect`), for its
+    /// state as GDK has it or as a window-state event just said. On the
+    /// main thread.
+    pub fn shape(window: &tauri::WebviewWindow, frame: &WindowFrame, state: Option<gtk::gdk::WindowState>) {
+        let Some(gdk_window) = window.gtk_window().ok().and_then(|w| w.window()) else {
+            return;
+        };
+        use gtk::gdk::WindowState;
+        let state = state.unwrap_or_else(|| gdk_window.state());
+        let framed = frame_logic::draws_frame(
+            frame.csd(),
+            frame.transparent(),
+            state.contains(WindowState::MAXIMIZED),
+            state.contains(WindowState::FULLSCREEN),
+            frame_logic::tiled(state.bits()),
+        );
+        let (x, y, width, height) = frame_logic::input_rect(gdk_window.width(), gdk_window.height(), framed);
+        let region = gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x, y, width, height));
+        gdk_window.input_shape_combine_region(&region, 0, 0);
     }
 }
 

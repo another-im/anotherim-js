@@ -2,9 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { html, render } from 'lit';
 import {
+    CSD_RESIZE_GRIP,
+    CSD_SHADOW_INSET,
     TRAFFIC_LIGHTS_INSET,
     WindowFrame,
     doubleClickAction,
+    drawsFrame,
     parseButtonLayout,
     useWindowShell,
     windowFrame,
@@ -13,7 +16,7 @@ import {
     type WindowShell,
 } from '../src/state/window-frame.js';
 import { installWindowDrag, onDragRegion } from '../src/views/window-drag.js';
-import { windowFrameRows } from '../src/views/window-controls.js';
+import { installWindowFrame, windowFrameRows } from '../src/views/window-controls.js';
 import '../src/views/window-controls.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
@@ -31,6 +34,8 @@ function fakeShell(
         fullscreen?: boolean;
         refuse?: boolean;
         trafficLightsInset?: number;
+        transparent?: boolean;
+        tiled?: boolean;
     } = {},
 ) {
     const platform = opts.platform ?? 'linux';
@@ -39,9 +44,12 @@ function fakeShell(
         systemTitleBar: opts.systemTitleBar ?? false,
         maximized: opts.maximized ?? false,
         fullscreen: opts.fullscreen ?? false,
+        transparent: opts.transparent ?? false,
+        tiled: opts.tiled ?? false,
         calls: [] as string[],
         resizes: [] as ResizeDirection[],
         resized: () => {},
+        frameState: () => {},
     };
     // macOS: the overlay is as the window was made, the setting the next start's.
     const overlay = platform === 'macos' && st.available && !st.systemTitleBar;
@@ -52,6 +60,8 @@ function fakeShell(
         overlay,
         ...(opts.trafficLightsInset !== undefined ? { trafficLightsInset: opts.trafficLightsInset } : {}),
         systemTitleBar: st.systemTitleBar,
+        transparent: st.transparent,
+        tiled: st.tiled,
     });
     const shell: WindowShell = {
         status: async () => {
@@ -75,6 +85,7 @@ function fakeShell(
         startDragging: async () => void st.calls.push('drag'),
         startResizeDragging: async (d) => void st.resizes.push(d),
         onResized: (fn) => (st.resized = fn),
+        onFrameState: (fn) => (st.frameState = fn),
     };
     return { st, shell };
 }
@@ -106,6 +117,7 @@ beforeEach(() => document.body.replaceChildren());
 afterEach(() => {
     useWindowShell(null);
     document.documentElement.removeAttribute('data-csd');
+    document.documentElement.removeAttribute('data-csd-frame');
     document.documentElement.removeAttribute('style');
 });
 
@@ -605,5 +617,121 @@ describe('macOS: the overlay title bar', () => {
         await flush();
         expect(st.calls).toEqual([]);
         off();
+    });
+});
+
+/*
+ * The user, 2026-10-10: "compare with nautilus -- nautilus has shadows and
+ * rounded borders". While the page draws the title bar and the window
+ * floats, the page draws it as libadwaita does: rounded, a shadow in a
+ * margin round it, a hairline edge (styles/app.css, `data-csd-frame`);
+ * square and edge to edge maximised, full screen or tiled, and never with
+ * the system's title bar, without an alpha channel or off Linux.
+ */
+describe('the window as libadwaita draws it', () => {
+    const root = () => document.documentElement;
+
+    it('is drawn only round a floating, transparent window whose title bar the page draws', () => {
+        const floating = { csd: true, transparent: true, maximized: false, fullscreen: false, tiled: false };
+        expect(drawsFrame(floating)).toBe(true);
+        expect(drawsFrame({ ...floating, csd: false })).toBe(false);
+        expect(drawsFrame({ ...floating, transparent: false })).toBe(false);
+        expect(drawsFrame({ ...floating, maximized: true })).toBe(false);
+        expect(drawsFrame({ ...floating, fullscreen: true })).toBe(false);
+        expect(drawsFrame({ ...floating, tiled: true })).toBe(false);
+    });
+
+    it('marks the page with the margin the shell leaves for the shadow', async () => {
+        const { frame } = await frameOver({ transparent: true });
+        expect(frame.framed).toBe(true);
+        expect(root().hasAttribute('data-csd-frame')).toBe(true);
+        expect(root().style.getPropertyValue('--csd-inset')).toBe(`${CSD_SHADOW_INSET}px`);
+        expect(root().style.getPropertyValue('--csd-grip')).toBe(`${CSD_RESIZE_GRIP}px`);
+        expect(root().style.getPropertyValue('--csd-k')).toBe('1');
+        // The shell's own numbers (frame_logic.rs SHADOW_INSET, RESIZE_GRIP).
+        expect([CSD_SHADOW_INSET, CSD_RESIZE_GRIP]).toEqual([28, 10]);
+    });
+
+    it('goes square while maximised and comes back when restored', async () => {
+        const { st, frame } = await frameOver({ transparent: true });
+        await frame.toggleMaximize();
+        st.resized();
+        await flush();
+        expect(frame.framed).toBe(false);
+        expect(root().hasAttribute('data-csd-frame')).toBe(false);
+        expect(root().style.getPropertyValue('--csd-inset')).toBe('');
+        await frame.toggleMaximize();
+        st.resized();
+        await flush();
+        expect(frame.framed).toBe(true);
+        expect(root().hasAttribute('data-csd-frame')).toBe(true);
+    });
+
+    it('goes square in full screen, and while tiled as the shell tells', async () => {
+        const full = await frameOver({ transparent: true, fullscreen: true });
+        expect(full.frame.framed).toBe(false);
+        useWindowShell(null);
+        const { st, frame } = await frameOver({ transparent: true });
+        expect(frame.framed).toBe(true);
+        st.tiled = true;
+        st.frameState();
+        await flush();
+        expect(frame.framed).toBe(false);
+        expect(root().hasAttribute('data-csd-frame')).toBe(false);
+        st.tiled = false;
+        st.frameState();
+        await flush();
+        expect(frame.framed).toBe(true);
+    });
+
+    it('keeps the resize edges while tiled, where the free edges still resize', async () => {
+        const { st } = await frameOver({ transparent: true, tiled: true });
+        const el = await mount<Lit>('aim-window-frame');
+        expect(el.shadowRoot!.querySelectorAll('.edge')).toHaveLength(8);
+        st.tiled = false;
+        st.frameState();
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('.edge')).toHaveLength(8);
+    });
+
+    it('is not drawn with the system title bar, and goes at once when it is turned on', async () => {
+        const off = await frameOver({ transparent: true, systemTitleBar: true });
+        expect(off.frame.framed).toBe(false);
+        useWindowShell(null);
+        const { frame } = await frameOver({ transparent: true });
+        await frame.setSystemTitleBar(true);
+        expect(frame.framed).toBe(false);
+        expect(root().hasAttribute('data-csd-frame')).toBe(false);
+        await frame.setSystemTitleBar(false);
+        expect(frame.framed).toBe(true);
+    });
+
+    it('is not drawn where the window has no alpha channel, nor under the macOS overlay or elsewhere', async () => {
+        expect((await frameOver({ transparent: false })).frame.framed).toBe(false);
+        useWindowShell(null);
+        expect((await frameOver({ platform: 'macos', transparent: true })).frame.framed).toBe(false);
+        useWindowShell(null);
+        expect((await frameOver({ available: false, transparent: true })).frame.framed).toBe(false);
+        useWindowShell(null);
+        expect((await frameOver({ refuse: true })).frame.framed).toBe(false);
+        expect(root().hasAttribute('data-csd-frame')).toBe(false);
+    });
+
+    it('puts its layer beside the body, whose containment would clip the edges in the shadow', async () => {
+        await frameOver({ transparent: true });
+        installWindowFrame();
+        const layer = document.querySelector('aim-window-frame')!;
+        expect(layer.parentElement).toBe(document.documentElement);
+        layer.remove();
+    });
+
+    it('keeps the margin the same in window pixels under the interface scale', async () => {
+        root().style.setProperty('zoom', '1.25');
+        const { frame } = await frameOver({ transparent: true });
+        expect(frame.framed).toBe(true);
+        expect(root().style.getPropertyValue('--csd-inset')).toBe(`${CSD_SHADOW_INSET / 1.25}px`);
+        expect(root().style.getPropertyValue('--csd-grip')).toBe(`${CSD_RESIZE_GRIP / 1.25}px`);
+        expect(root().style.getPropertyValue('--csd-k')).toBe('0.8');
     });
 });

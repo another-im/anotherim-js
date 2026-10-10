@@ -404,8 +404,9 @@ fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // On macOS the main window is made in setup rather than from the
-    // config, with the overlay title bar or not (window_frame.rs).
+    // On macOS and Linux the main window is made in setup rather than from
+    // the config: with the overlay title bar or not, with an alpha channel
+    // (window_frame.rs).
     let mut context = tauri::generate_context!();
     window_frame::prepare(&mut context);
     let builder = tauri::Builder::default();
@@ -461,16 +462,16 @@ pub fn run() {
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
+            // The main window (window_frame.rs): on Linux with an alpha
+            // channel and, when the app draws its own title bar, no frame
+            // from its first drawing on; on macOS with the overlay title
+            // bar. Made here, so before anything below looks for it.
+            window_frame::setup(app.handle());
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
             if let Some(w) = app.get_webview_window("main") {
                 allow_own_capture(&w);
                 no_pinch_zoom(&w);
             }
-            // The app's own title bar on Linux (window_frame.rs): the
-            // frame comes off before the window is first drawn. On macOS
-            // this makes the main window (the overlay title bar), so it
-            // comes before anything below looks for it.
-            window_frame::setup(app.handle());
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
             // Before the connector serves: a push that started the app is
