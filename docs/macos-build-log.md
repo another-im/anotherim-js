@@ -680,3 +680,23 @@ that", "Wake-ups and re-registration -> Let's fix that too".
   drove the PIN pad with a throwaway UI-test project; simctl cannot tap.
 - Catalyst push: Xcode's DVTPortalCachedPortalCapabilities.json lists only `com.apple.developer.aps-environment` for MAC_OS; the Catalyst
   entitlements files (project.yml `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`) carry it beside `aps-environment`. Not yet signed by ann.
+
+## 26. Release 0.4.0, macOS Apple silicon (2026-10-10)
+
+The user: "Let's sign and release 0.4.0 anotherim-js for macos apple silicon"; chose the full path (bump, tag, release); token `/tmp/token` (user ann).
+- Pulled first: libtacky `d39d744a` (v1.0.0-alpha11-21), anotherim-js `8c0496f`; the submodule pin is the same `d39d744a`.
+- Checks on macOS: tsc + i18n check OK; vitest (no webstorage) 140 files, 1,783 passed; `cargo test --features desktop` 103 + 6 passed.
+- anotherim-js `e50d683` (pushed to develop): version files → 0.4.0 (ui/package.json + lock, tauri.conf.json, Cargo.toml + lock,
+  README, docs/macos.md VER), metainfo 0.4.0 entry (`xmllint` OK; no appstreamcli on the Mac), README UI/check rows.
+- Tag `v0.4.0` (annotated, **not** SSH-signed: v0.3.8's signer key SHA256:W5M34S… is not on this Mac) → e50d683, pushed.
+- `make -C libtacky dist && make -C anotherim-js bundle-macos`: `another.im_0.4.0_aarch64.dmg` 23,863,803 bytes, CFBundleShortVersionString
+  0.4.0, CFBundleIconName AppIcon. Smoke: `--transient 1` still up after 12 s (only the usual ClientCallsAuxiliary line).
+- Staged for signing in `/Users/Shared/another-im-sign/0.4.0/`: another.im.app, sign-macos.sh, Entitlements.plist.
+- Forge release id 35 created as a **draft** (prerelease), body = the metainfo notes + a Downloads line.
+- The user (ann) ran `./sign-macos.sh -o signed another.im.app` in `/Users/Shared/another-im-sign/0.4.0` (output dir made 1777).
+  Checked from the build user: dmg and app stapled, `spctl` accepted, source Notarized Developer ID, Narayana OU (K78H7BT98L);
+  `codesign --verify --deep --strict` OK; the dylib signed by the same team.
+- `another-im-tauri-0.4.0-aarch64.dmg`, 26,358,264 bytes, sha256 `866e7dc5b44653344f2e8f08141a0b9ea4baf4cc6c1e5dbf0c0c645a238d7d16`.
+- Release 35: uploaded the dmg (asset 70) and `SHA256SUMS` with its one line (asset 71), then published (draft false, prerelease
+  true), 2026-10-10T16:58:35Z. Downloaded both again from the public URLs: `shasum -c` OK, and with a quarantine flag `spctl` accepts it.
+- Other platforms (AppImage, Flatpak, Windows, APK) not built here: they go into release 35, their lines appended to its `SHA256SUMS`.
