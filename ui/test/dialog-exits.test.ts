@@ -300,6 +300,75 @@ describe('Esc and the back gesture', () => {
         await backend.stop();
     });
 
+    // The user, 2026-10-10: "open settings, open a sub-category, swipe left → settings closed".
+    it('take a settings category back to the list first, and close the settings only from the list', async () => {
+        const { backend, store, overlays } = await opened();
+        installShellBack(store);
+        const back = (globalThis as unknown as { __anotherBack: () => boolean }).__anotherBack;
+        const prefs = async () => {
+            await drawn(overlays);
+            const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+            await el.updateComplete;
+            return el;
+        };
+        const heading = (el: HTMLElement) => el.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading');
+        const into = async (el: HTMLElement & { updateComplete: Promise<unknown> }, id: string) => {
+            el.shadowRoot!.querySelector<HTMLButtonElement>(`.category[data-section="${id}"]`)!.click();
+            await el.updateComplete;
+            expect(heading(el)).not.toBe('Preferences');
+        };
+        const kinds = () => store.ui.state.sheets.map((s) => s.kind);
+
+        // The back gesture: the category's page, then the list, then nothing.
+        store.ui.open('preferences');
+        let el = await prefs();
+        await into(el, 'privacy');
+        expect(back()).toBe(true);
+        await el.updateComplete;
+        expect(kinds()).toEqual(['preferences']);
+        expect(heading(el)).toBe('Preferences');
+        expect(back()).toBe(true);
+        expect(kinds()).toEqual([]);
+        expect(back()).toBe(false);
+
+        // Esc in the sheet does the same, one level a press.
+        store.ui.open('preferences');
+        el = await prefs();
+        await into(el, 'appearance');
+        el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
+        await el.updateComplete;
+        expect(kinds()).toEqual(['preferences']);
+        expect(heading(el)).toBe('Preferences');
+        el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
+        await drawn(overlays);
+        expect(kinds()).toEqual([]);
+
+        // And Esc with the focus fallen to the body, also on a page the sheet opened on.
+        store.ui.open('preferences', { section: 'about' });
+        el = await prefs();
+        expect(heading(el)).toBe('About');
+        document.body.dispatchEvent(escape());
+        await el.updateComplete;
+        expect(kinds()).toEqual(['preferences']);
+        expect(heading(el)).toBe('Preferences');
+        document.body.dispatchEvent(escape());
+        expect(kinds()).toEqual([]);
+
+        // A sheet over a category's page goes first; the ✕ closes from any page.
+        store.ui.open('preferences');
+        el = await prefs();
+        await into(el, 'privacy');
+        store.ui.open('server-info', { acc: ACCOUNT });
+        await drawn(overlays);
+        expect(back()).toBe(true);
+        expect(kinds()).toEqual(['preferences']);
+        await el.updateComplete;
+        expect(heading(el)).not.toBe('Preferences');
+        el.shadowRoot!.querySelector('aim-sheet')!.shadowRoot!.querySelector<HTMLButtonElement>('header .x')!.click();
+        expect(kinds()).toEqual([]);
+        await backend.stop();
+    });
+
     it('closes the media viewer over the media browser, then the browser, also from a playing video', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('media-browser', { acc: ACCOUNT, jid: 'pavel@another.im', name: 'Pavel' });

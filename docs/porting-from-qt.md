@@ -30,7 +30,7 @@ written side by side:
 | window layers | `registerShellLayer(fn)` in `views/shell-layers.ts` | something over the whole shell, storage gate included (the Estonian welcome screen); `null` draws nothing |
 | composer gates | `registerComposerGate(fn)` in `views/composer-gates.ts` | a template in a chat's composer's place (`ChatPage.qml`'s `presenceGate`); `null` keeps the composer |
 | editions | none since 0.14 (docs/one-client.md): one client, `AUTH_SOURCES` and `SSO_BROKER_URL` as build knobs | asked when drawing or acting, never at import, so one bundle serves a test of either product |
-| icons | `icon(name)` from `views/icon.ts` | the Qt client's Material paths; add one in `Icons.qml`, run `tools/icons-from-qml.py` |
+| icons | `icon(name)` from `views/icon.ts` | Lucide's outline set under the Qt client's icon names; add one in `tools/icons-from-lucide.mjs`'s `NAMES` and run it |
 | avatars | `<aim-avatar .acc .jid .name>` | finds its own picture |
 | mock backend | `mockHandler('module.method', fn)` in `protocol/mock/<feature>.ts` | answers the feature's methods in `make dev` and the view tests |
 | registration | one import line in `views/features.ts` (and `protocol/mock/features.ts`) | the only shared files a feature touches |

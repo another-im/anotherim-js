@@ -12,6 +12,7 @@ import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
+import { SECTION_ALIASES, aboutText, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimPalettePicker } from '../src/views/palette-picker.js';
@@ -59,7 +60,7 @@ describe('the preferences sheet', () => {
         menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'chats');
+        await go(el, 'storage');
         // A segmented control for the short lists, a select for the log's six levels.
         const checked = (group: string) =>
             root.querySelector(`.seg[data-group="${group}"] [aria-checked="true"]`)?.getAttribute('data-value');
@@ -74,6 +75,7 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
         expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
 
+        await go(el, 'chats');
         const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
         expect(avatars().getAttribute('role')).toBe('switch');
         expect(avatars().getAttribute('aria-checked')).toBe('true');
@@ -84,8 +86,10 @@ describe('the preferences sheet', () => {
         expect(avatars().getAttribute('aria-checked')).toBe('false');
 
         // MEDIA.md §0.2, §5.3 and §5.4: the three switches, each at its
-        // default -- the foreign-server one on the Chats page, keeping
-        // attachments decrypted (off) and strangers on the Privacy page.
+        // default -- the foreign-server one and keeping attachments
+        // decrypted (off) in Data and storage's Media card, strangers on the
+        // Privacy and security page.
+        await go(el, 'storage');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
@@ -95,25 +99,28 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
 
-        await go(el, 'privacy');
-        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
-        const keep = () => root.querySelector<HTMLButtonElement>('.privacy .keep-attachments-decrypted')!;
+        const keep = () => root.querySelector<HTMLButtonElement>('.media .keep-attachments-decrypted')!;
         expect(keep().getAttribute('role')).toBe('switch');
         expect(keep().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.privacy')!.textContent).toContain('Keep attachments decrypted on disk');
-        sw('messages-from-strangers').click();
+        expect(root.querySelector('.media')!.textContent).toContain('Keep attachments decrypted on disk');
         keep().click();
         await wait(20);
         await el.updateComplete;
-        expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
         expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
-        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         expect(keep().getAttribute('aria-checked')).toBe('true');
         keep().click();
         await wait(20);
         await el.updateComplete;
         expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
         expect(keep().getAttribute('aria-checked')).toBe('false');
+
+        await go(el, 'privacy');
+        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
+        sw('messages-from-strangers').click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
 
         await go(el, 'advanced');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
@@ -157,34 +164,39 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
-        await go(el, 'calls');
-        expect(root.querySelector('.calls')).toBeTruthy();
-        // Not a choice: the shell is built for libwebrtc (ROBOTS.md §10.80).
-        expect(root.querySelector('.media-fixed')?.textContent).toContain('libwebrtc');
+        // Not a choice, so information on About (it was a Calls page of one
+        // row): the shell is built for libwebrtc (ROBOTS.md §10.80).
+        await go(el, 'about');
+        expect(root.querySelector('.about .media-fixed')?.textContent).toContain('libwebrtc');
         expect(root.querySelector('.media-running')).toBeFalsy();
-        expect(root.querySelectorAll('.calls .seg, .calls select').length).toBe(0);
-        // The categories, in the list's order, each page the cards the
-        // one-column page had (the app's certificates, CERTPIN, under
-        // Security beside the lock).
+        expect(root.querySelectorAll('.about .seg, .about select').length).toBe(0);
+        // The categories, in the list's order (most wanted first), each page
+        // its cards: the app's certificates (CERTPIN) under Advanced beside
+        // the log, the lock and the passphrase with the privacy rules.
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
-            'Appearance',
+            'Notifications',
             'Chats',
-            'Calls',
-            'Privacy',
-            'Security',
-            'Storage',
+            'Appearance',
+            'Privacy and security',
+            'Data and storage',
             'Advanced',
             'About',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
-        await go(el, 'security');
-        expect(labels()).toEqual(['Lock and encryption', 'Certificates']);
+        await go(el, 'notifications');
+        expect(labels()).toEqual(['Notifications']);
+        await go(el, 'chats');
+        expect(labels()).toEqual(['Chats']);
+        await go(el, 'appearance');
+        expect(labels()).toEqual(['Appearance']);
+        await go(el, 'privacy');
+        expect(labels()).toEqual(['Privacy', 'Lock and encryption']);
         await go(el, 'storage');
-        expect(labels()).toEqual(['Backup']);
+        expect(labels()).toEqual(['Media', 'Backup']);
         await go(el, 'advanced');
-        expect(labels()).toEqual(['Diagnostics']);
+        expect(labels()).toEqual(['Diagnostics', 'Certificates']);
         await go(el, 'about');
         expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
         await backend.stop();
@@ -198,7 +210,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(8);
+        expect(rows).toHaveLength(7);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -208,13 +220,13 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.card.appearance')).toBeNull();
         rows.find((r) => r.dataset.section === 'privacy')!.click();
         await el.updateComplete;
-        expect(heading()).toBe('Privacy');
+        expect(heading()).toBe('Privacy and security');
         expect(root.querySelector('.card.privacy')).toBeTruthy();
         expect(root.querySelector('.category')).toBeNull();
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(8);
+        expect(root.querySelectorAll('.category')).toHaveLength(7);
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -379,7 +391,7 @@ describe('the preferences sheet', () => {
         await wait(30);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'security');
+        await go(el, 'privacy');
         const pin = root.querySelector<HTMLElement>('.set-pin')!;
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
         expect(pin.textContent).toContain('Set a PIN');
@@ -392,7 +404,6 @@ describe('the preferences sheet', () => {
         expect(both.querySelector('header .desc')?.textContent).toContain('A PIN guards the screen; a passphrase encrypts the data on disk.');
         const rows = [...both.querySelectorAll('.row')];
         expect(rows.indexOf(pin.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
-        await go(el, 'privacy');
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         await go(el, 'storage');
@@ -405,7 +416,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'security');
+        await go(el, 'privacy');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(action().textContent).toContain('Encrypt local storage');
         action().click();
@@ -420,6 +431,231 @@ describe('the preferences sheet', () => {
         action().click();
         await wait(50);
         expect(store.state.storageStatus).toBe('plaintext');
+        await backend.stop();
+    });
+});
+
+/*
+ * The categories as reworked on 2026-10-10 (the user: "Media lib -- does it
+ * really require a separate section? it shows only one string ... it should
+ * be logical and intuitive"): seven pages, none of one row, every row the
+ * eight old pages had still on one of them, and the old page ids landing on
+ * the page that holds their rows.
+ */
+describe('the settings categories', () => {
+    afterEach(() => forgetPalette());
+
+    /** Every page in turn: its id, its heading and the rows on it. */
+    async function pages(el: Prefs) {
+        const root = el.shadowRoot!;
+        const ids = [...root.querySelectorAll<HTMLButtonElement>('.category')].map((c) => c.dataset.section!);
+        const out: Array<{ id: string; heading: string; rows: Element[] }> = [];
+        for (const id of ids) {
+            await go(el, id);
+            out.push({
+                id,
+                heading: root.querySelector('aim-sheet')!.getAttribute('heading')!,
+                rows: [...root.querySelectorAll('.card .row')],
+            });
+        }
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        return out;
+    }
+
+    it('keeps every row the old pages had on exactly one page, and no page of a single row', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const all = await pages(el);
+        expect(all.map((p) => p.id)).toEqual(['notifications', 'chats', 'appearance', 'privacy', 'storage', 'advanced', 'about']);
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(2);
+        // Each old row by its class (or its control's group), and the page it lives on now.
+        const where: Record<string, string> = {
+            'follow-system': 'appearance',
+            palette: 'appearance',
+            '[data-group="scale"]': 'appearance',
+            '[data-group="wallpaper"]': 'appearance',
+            'wallpaper-picture': 'appearance',
+            '[data-group="language"]': 'appearance',
+            'message-styling': 'chats',
+            'chat-avatars': 'chats',
+            '[data-group="details-pane"]': 'chats',
+            'contacts-first': 'chats',
+            notifications: 'notifications',
+            delivery: 'notifications',
+            '[data-group="autofetch"]': 'storage',
+            '[data-group="autofetch-max"]': 'storage',
+            'autofetch-foreign': 'storage',
+            'keep-attachments-decrypted': 'storage',
+            backup: 'storage',
+            'messages-from-strangers': 'privacy',
+            'send-chat-states': 'privacy',
+            'send-idle': 'privacy',
+            'blocked-contacts': 'privacy',
+            'set-pin': 'privacy',
+            'storage-action': 'privacy',
+            '[data-group="log-level"]': 'advanced',
+            'certs-browser': 'advanced',
+            version: 'about',
+            'runs-in': 'about',
+            'media-fixed': 'about',
+        };
+        const root = el.shadowRoot!;
+        for (const [what, page] of Object.entries(where)) {
+            const sel = what.startsWith('[') ? what : `.${what}`;
+            const found: string[] = [];
+            for (const p of all) {
+                await go(el, p.id);
+                if (root.querySelector(`.card ${sel}`)) found.push(p.id);
+            }
+            expect(found, what).toEqual([page]);
+        }
+        await backend.stop();
+    });
+
+    it('names in each subtitle what its page holds', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
+        // A browser tab: no tray, no sent-file copies.
+        expect(sub('notifications')).toBe('Alerts, delivery');
+        expect(sub('storage')).toBe('Auto-download, media on disk, backup');
+        expect(sub('advanced')).toBe('Log, certificates');
+        // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
+        expect(sub('about')).toBe('Version, libtacky, build, media engine');
+        await backend.stop();
+    });
+
+    it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
+        expect(SECTION_ALIASES).toEqual({ calls: 'about', security: 'privacy' });
+        expect(sectionId('security')).toBe('privacy');
+        expect(sectionId('calls')).toBe('about');
+        for (const id of ['notifications', 'chats', 'appearance', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        const { backend, store, overlays } = await opened();
+        const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
+        const cases: Array<[string, string, string]> = [
+            ['security', 'Privacy and security', '.lock.storage'],
+            ['calls', 'About', '.media-fixed'],
+            ['chats', 'Chats', '.chat-avatars'],
+            ['appearance', 'Appearance', '.follow-system'],
+            ['storage', 'Data and storage', '.backup'],
+            ['advanced', 'Advanced', '.app-certificates'],
+            ['about', 'About', '.version'],
+            ['privacy', 'Privacy and security', '.blocked-contacts'],
+            ['notifications', 'Notifications', '.delivery'],
+        ];
+        for (const [id, title, marker] of cases) {
+            store.ui.open('preferences', { section: id });
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            expect(heading(el), id).toBe(title);
+            expect(el.shadowRoot!.querySelector(marker), id).toBeTruthy();
+            // The step back from a page the sheet opened on is the list, then nothing.
+            expect(store.ui.back()).toBe(true);
+            await el.updateComplete;
+            expect(heading(el)).toBe('Preferences');
+            expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            expect(store.ui.back()).toBe(true);
+            expect(store.ui.state.sheets).toEqual([]);
+        }
+        // An id that names nothing opens the list.
+        store.ui.open('preferences', { section: 'calls-and-more' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        expect(heading(el)).toBe('Preferences');
+        await backend.stop();
+    });
+
+    it("shows what this build is on About, each line copied with a tap, and all of them as one text", async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const value = (cls: string) => root.querySelector(`.about .${cls} .value`)?.textContent?.trim();
+        const rows = [...root.querySelectorAll('.about .row.info')];
+        expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
+        expect(rows.every((r) => r.querySelector('.value.mono'))).toBe(true);
+        expect(value('version')).toMatch(/^\d+\.\d+/);
+        // A git describe, or "unknown" where the build could not say.
+        expect(value('commit')).toMatch(/^([0-9a-f]{7,}(-dirty)?|.+-g[0-9a-f]+(-dirty)?|unknown)$/);
+        expect(value('tacky-version')).toBeTruthy();
+        expect(value('build-date')).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\dZ$/);
+        // The mock answers `media status` as the desktop shell does.
+        expect(value('media-fixed')).toBe('webrtc (libwebrtc)');
+        expect(value('runs-in')).toBe('This browser');
+
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+        root.querySelector<HTMLButtonElement>('.about .commit')!.click();
+        expect(copy).toHaveBeenLastCalledWith(value('commit'));
+        root.querySelector<HTMLButtonElement>('.copy-about')!.click();
+        const text = copy.mock.lastCall![0];
+        expect(text.split('\n')).toEqual([
+            `another.im ${value('version')}`,
+            `Commit: ${value('commit')}`,
+            `libtacky: ${value('tacky-version')}`,
+            `Built: ${value('build-date')}`,
+            'Media engine: webrtc (libwebrtc)',
+            'Runs in: browser',
+        ]);
+        await backend.stop();
+    });
+
+    it("names the reason on About when the build's media backend would not open", async () => {
+        const { backend, store, overlays } = await opened();
+        vi.spyOn(store.api.wire.media, 'status').mockResolvedValue({
+            backend: '',
+            requested: 'webrtc',
+            reason: 'media backend webrtc would not open: its native binding is not in this build',
+            fallback: false,
+        } as never);
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.about .media-fixed .value')?.textContent?.trim()).toBe(
+            'unavailable: media backend webrtc would not open: its native binding is not in this build',
+        );
+        await backend.stop();
+    });
+
+    it('says why there is no media engine when none would open, and words the copy text in English', () => {
+        expect(
+            aboutText([
+                { key: 'version', label: 'Versioon', value: '0.3.7' },
+                { key: 'commit', label: 'Commit', value: '9cfca05-dirty' },
+                { key: 'tacky', label: 'libtacky', value: 'v1.0.0-alpha10-4-gb23ac55c' },
+                { key: 'built', label: 'Ehitatud', value: '2026-10-10 08:12Z' },
+                { key: 'engine', label: 'Meediamootor', value: 'pole saadaval: x', plain: 'unavailable: media backend webrtc would not open' },
+                { key: 'runs-in', label: 'Töötab', value: 'Androidi rakendus', plain: 'Android app' },
+            ]),
+        ).toBe(
+            [
+                'another.im 0.3.7',
+                'Commit: 9cfca05-dirty',
+                'libtacky: v1.0.0-alpha10-4-gb23ac55c',
+                'Built: 2026-10-10 08:12Z',
+                'Media engine: unavailable: media backend webrtc would not open',
+                'Runs in: Android app',
+            ].join('\n'),
+        );
+    });
+
+    it('draws a stroked outline glyph for each category', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['notifications', 'chatBubble', 'palette', 'shield', 'hardDrive', 'wrench', 'info']);
+        for (const g of glyphs) {
+            expect(g.getAttribute('fill')).toBe('none');
+            expect(g.getAttribute('stroke')).toBe('currentColor');
+        }
         await backend.stop();
     });
 });

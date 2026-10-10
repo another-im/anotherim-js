@@ -212,7 +212,8 @@ export class AimAppShell extends LitElement {
         // add-account sheet: the panel is the topmost layer of the window.
         this.#offLayer = onDismissLayer(() => {
             if (this.sheet !== 'none') {
-                this.#closeSheet();
+                // A way in's screen goes back to the menu first.
+                if (!this.renderRoot.querySelector('aim-add-account')?.back()) this.#closeSheet();
                 return true;
             }
             const d = details(this.store);

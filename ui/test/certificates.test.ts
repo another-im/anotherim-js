@@ -300,8 +300,9 @@ describe('the app-wide certificates card in preferences', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        // One page per category since 2026-10-05: straight to the one this looks at.
-        store.ui.open('preferences', { section: 'security' });
+        // One page per category since 2026-10-05: straight to the one this
+        // looks at, Advanced since 2026-10-10 (it was Security).
+        store.ui.open('preferences', { section: 'advanced' });
         await wait(50);
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };

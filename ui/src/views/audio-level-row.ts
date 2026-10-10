@@ -4,7 +4,7 @@ import type { DeviceOption } from '../state/call-devices.js';
 import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import type { IconName } from './icons.js';
+import type { IconName } from './icon.js';
 
 /**
  * One endpoint's controls -- mute, how loud, which device -- as

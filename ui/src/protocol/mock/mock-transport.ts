@@ -902,6 +902,14 @@ export class MockTransport implements Transport {
                 // connection. Where there is none to hold, say native, so the
                 // UI offers what would work.
                 return hasWebRtc() ? 'remote' : 'native';
+            case 'media.status':
+                // The desktop shell's answer where the mock says native: the
+                // webrtc backend open, as the About page shows it.
+                return (
+                    hasWebRtc()
+                        ? { backend: 'remote', requested: 'remote', reason: '', fallback: false }
+                        : { backend: 'webrtc', requested: 'auto', reason: '', fallback: false }
+                ) as unknown as JsonValue;
 
             /*
              * Calls. The signalling half is scripted -- propose, ringing,

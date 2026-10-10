@@ -57,8 +57,10 @@ export function onDismissLayer(step: () => boolean): () => void {
  * Close whatever floats on top, one layer, the way Esc and the Android back
  * gesture both do: the popup menu, the confirm or prompt dialog (answered
  * "cancel"), the certificate question (asked again on the next connect),
- * the topmost sheet, then a layer registered with `onDismissLayer`. False
- * when nothing floated. A call's sheet is minimized by its own close, never
+ * the topmost sheet's page back to its first (`Ui.back`: settings'
+ * category to the list), else the topmost sheet, then a layer registered
+ * with `onDismissLayer` (the add-account sheet's screen back to its menu
+ * first, `app-shell.ts`). False when nothing floated. A call's sheet is minimized by its own close, never
  * hung up.
  */
 export function dismissTopLayer(store: Store): boolean {
@@ -73,10 +75,7 @@ export function dismissTopLayer(store: Store): boolean {
         certs.dismiss();
         return true;
     }
-    if (ui.state.sheets.length) {
-        ui.close();
-        return true;
-    }
+    if (ui.back()) return true;
     for (const step of [...lowerLayers].reverse()) if (step()) return true;
     return false;
 }

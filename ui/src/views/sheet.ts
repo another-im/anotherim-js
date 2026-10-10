@@ -269,7 +269,7 @@ export class AimSheet extends LitElement {
     #x() {
         if (this.sticky) return nothing;
         const label = this.minimize ? t('Minimize') : t('Close');
-        return html`<button class="x tool" title=${label} @click=${this.#close}>
+        return html`<button class="x tool" title=${label} @click=${() => this.#close()}>
             ${icon(this.minimize ? 'keyboardArrowDown' : 'close', 18)}<span class="sr-only">${label}</span>
         </button>`;
     }
@@ -309,12 +309,17 @@ export class AimSheet extends LitElement {
     #onKey = (e: KeyboardEvent) => {
         if (e.key === 'Escape' && !this.sticky && !this.inline) {
             e.stopPropagation();
-            this.#close();
+            this.#close(true);
         }
     };
 
-    #close() {
-        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    /*
+     * `back` is set for Esc, a step back rather than a way out: the owner
+     * may take it to a page of its own first (`Ui.back`); the ✕ and the
+     * scrim close from any page.
+     */
+    #close(back = false) {
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back } }));
     }
 }
 

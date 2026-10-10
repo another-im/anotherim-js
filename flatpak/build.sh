@@ -59,7 +59,7 @@ version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.js
 # every tree that has ever built a Flatpak -- which is what it did until
 # 2026-09-27, when the Qt client's ctest case for it was dropped. With no set
 # present that check passes, and the next build writes a fresh one anyway.
-trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz' EXIT
+trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz ui/build-info.json' EXIT
 ./flatpak/check-runtime-pin.sh
 
 # The commit date, matching ../docker/appimage-qt.sh. An explicit value in the
@@ -72,6 +72,20 @@ fi
 export SOURCE_DATE_EPOCH
 printf '==> SOURCE_DATE_EPOCH=%s (%s)\n' \
     "$SOURCE_DATE_EPOCH" "$(date -u -d "@$SOURCE_DATE_EPOCH")" >&2
+
+# What the About page says the build is (ui/vite.config.ts, buildInfo): the
+# sandbox copies the tree without .git, so the commit, the nested libtacky's
+# version and the date go in as ui/build-info.json, removed again on exit.
+# docker/run.sh's values when it started this (git in the container cannot
+# always see the git directories), else git here.
+commit=${ANOTHER_IM_COMMIT:-$(git -C "$project" describe --always --dirty 2>/dev/null || echo unknown)}
+tacky=${ANOTHER_IM_TACKY_VERSION:-unknown}
+if [ -z "${ANOTHER_IM_TACKY_VERSION-}" ] && [ -e "$project/libtacky/.git" ]; then
+    tacky=$(git -C "$project/libtacky" describe --tags --always --dirty 2>/dev/null || echo unknown)
+fi
+built=$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%MZ')
+printf '{"commit": "%s", "tacky": "%s", "date": "%s"}\n' "$commit" "$tacky" "$built" > ui/build-info.json
+printf '==> build info: %s, libtacky %s, %s\n' "$commit" "$tacky" "$built" >&2
 
 if [ "$keep_repo" -eq 0 ]; then
     rm -rf flatpak/repo

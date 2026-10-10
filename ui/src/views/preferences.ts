@@ -48,7 +48,7 @@ import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
-import type { CertificateTrust } from '../protocol/generated/api.js';
+import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -166,20 +166,22 @@ const LEVEL_OPTIONS = [
 
 /**
  * The preferences that belong to the app rather than to an account:
- * `AppSettingsPage.qml`, as the `preferences` sheet. One column of cards
- * (`settings-rows.ts`): Appearance, Chats, Calls, Privacy, Lock and
- * encryption (the app lock's PIN beside the storage passphrase), Backup,
- * Certificates, Diagnostics, About. Certificates is the
- * app's own list (CERTPIN, `setting certificates`): what the user accepted
- * for the requests that belong to no account -- the sign-in broker, the
- * directory lookup -- beside each account's own in its settings. Each control writes as it is
- * picked, so there is no Save; a control follows the setting rather than
- * the click, so a write that never lands leaves the row where it was.
+ * `AppSettingsPage.qml`, as the `preferences` sheet. A list of categories,
+ * each a page of cards (`settings-rows.ts`): Notifications, Chats,
+ * Appearance, Privacy and security (the privacy rules, then the app lock's
+ * PIN beside the storage passphrase), Data and storage (auto-download, sent
+ * files, backup), Advanced (the log, the app's certificates), About.
+ * Certificates is the app's own list (CERTPIN, `setting certificates`): what
+ * the user accepted for the requests that belong to no account -- the
+ * sign-in broker, the directory lookup -- beside each account's own in its
+ * settings. Each control writes as it is picked, so there is no Save; a
+ * control follows the setting rather than the click, so a write that never
+ * lands leaves the row where it was.
  *
  * What does not apply in a browser is left out rather than shown dead: the
- * log file only in the desktop shell, the native WebRTC loggers only where
- * the backend has them, the media engine only where the backend does a
- * call's media itself.
+ * log file only in the desktop shell, the tray only where a tray host shows
+ * it, the native WebRTC loggers only where the backend has them, the media
+ * engine only where the backend does a call's media itself.
  */
 @customElement('aim-preferences')
 export class AimPreferences extends LitElement {
@@ -241,11 +243,16 @@ export class AimPreferences extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
+    /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
+    @property({ type: Number }) sheetId = 0;
+
     @state() private rev = 0;
     // Why the last picture was refused, in words; '' after one that was taken.
     @state() private wallpaperError = '';
     /** The app's pinned certificates and exceptions; null until read. */
     @state() private appCerts: CertificateTrust[] | null = null;
+    /** `media status`, for About's media engine row; null until read, 'error' when it could not be. */
+    @state() private mediaStatus: MediaStatus | 'error' | null = null;
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -283,13 +290,34 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
         );
+        // Esc and the back gesture on a category's page return to the list;
+        // only from the list do they close the sheet (the user, 2026-10-10:
+        // "open settings, open a sub-category, swipe left → settings closed").
+        if (this.sheetId) {
+            this.#off.push(
+                this.store.ui.onBack(this.sheetId, () => {
+                    if (!this.section) return false;
+                    this.section = '';
+                    return true;
+                }),
+            );
+        }
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
+        if (modules.calls) void this.#loadMediaStatus();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
             void this.#loadCerts();
+        }
+    }
+
+    async #loadMediaStatus() {
+        try {
+            this.mediaStatus = await this.store.api.wire.media.status<MediaStatus>();
+        } catch {
+            this.mediaStatus = 'error';
         }
     }
 
@@ -302,7 +330,7 @@ export class AimPreferences extends LitElement {
         }
     }
 
-    /** The two store fields the page reads (`#calls`, `#storage`), as one key. */
+    /** The two store fields the page reads (About's media engine, `#encryptionRows`), as one key. */
     #drawnState(): string {
         const st = this.store.state;
         return `${st.mediaEngine}\n${st.storageStatus}`;
@@ -314,69 +342,79 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * The pages, in the order the list shows them (the user, 2026-10-05:
-     * "Settings categories, like in Telegram -- Interface, Security, etc.
-     * Just like we currently have, but as sorted categories and the
-     * navigation"): each is the cards the one-column page had, grouped. A
-     * page whose cards all come out empty on this host (Calls in a browser
-     * tab) is left out of the list.
+     * The pages, in the order the list shows them: most often wanted first,
+     * About last (the user, 2026-10-05: "Settings categories, like in
+     * Telegram"; 2026-10-10: "it should be logical and intuitive" -- no page
+     * of one row, as Calls was with its media engine alone). Each subtitle
+     * names what that page holds on this host. A page whose cards all come
+     * out empty here is left out of the list.
      */
     #sections(p: Preferences): Section[] {
+        const tray = !!trayOf(this.store)?.available;
+        const sent = this.#outbox!.available;
+        const backup = modules.backup;
+        const install = !!installPrompt()?.available;
         return [
             {
-                id: 'appearance',
-                title: t('Appearance'),
-                subtitle: t('Palette, scale, language, wallpaper'),
-                icon: 'tune',
-                cards: () => [this.#appearance(p)],
+                id: 'notifications',
+                title: t('Notifications'),
+                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
+                icon: 'notifications',
+                cards: () => [this.#notifications()],
             },
             {
                 id: 'chats',
                 title: t('Chats'),
-                subtitle: t('Pictures, details, notifications, delivery'),
+                subtitle: t('Avatars, message styling, details, contact requests'),
                 icon: 'chatBubble',
                 cards: () => [this.#chats(p)],
             },
             {
-                id: 'calls',
-                title: t('Calls'),
-                subtitle: t('The media engine'),
-                icon: 'call',
-                cards: () => [modules.calls ? this.#calls() : nothing],
+                id: 'appearance',
+                title: t('Appearance'),
+                subtitle: t('Theme, scale, wallpaper, language'),
+                icon: 'palette',
+                cards: () => [this.#appearance()],
             },
             {
                 id: 'privacy',
-                title: t('Privacy'),
-                subtitle: t('Strangers, typing, last active, blocked contacts'),
+                title: t('Privacy and security'),
+                subtitle: modules.lock
+                    ? t('Strangers, typing, last active, blocked, PIN, encryption')
+                    : t('Strangers, typing, last active, blocked, encryption'),
                 icon: 'shield',
-                cards: () => [this.#privacy(p)],
-            },
-            {
-                id: 'security',
-                title: t('Security'),
-                subtitle: t('The PIN, the storage passphrase, certificates'),
-                icon: 'lock',
-                cards: () => [this.#lockAndEncryption(), this.#certificatesCard()],
+                cards: () => [this.#privacy(p), this.#lockAndEncryption()],
             },
             {
                 id: 'storage',
-                title: t('Storage'),
-                subtitle: t('Sent files, backups'),
-                icon: 'save',
-                cards: () => [this.#sentFiles(), this.#backup()],
+                title: t('Data and storage'),
+                subtitle:
+                    sent && backup
+                        ? t('Auto-download, media on disk, sent files, backup')
+                        : sent
+                          ? t('Auto-download, media on disk, sent files')
+                          : backup
+                            ? t('Auto-download, media on disk, backup')
+                            : t('Auto-download, media on disk'),
+                icon: 'hardDrive',
+                cards: () => [this.#media(p), this.#sentFiles(), this.#backup()],
             },
             {
                 id: 'advanced',
                 title: t('Advanced'),
-                subtitle: t('The system tray, the log'),
-                icon: 'terminal',
-                cards: () => [this.#tray(), this.#diagnostics(p)],
+                subtitle: t('Log, certificates'),
+                icon: 'wrench',
+                cards: () => [this.#diagnostics(p), this.#certificatesCard()],
             },
             {
                 id: 'about',
                 title: t('About'),
-                subtitle: t('Version, where it runs, install'),
-                icon: 'questionMark',
+                subtitle: install
+                    ? t('Version, libtacky, build, install')
+                    : modules.calls
+                      ? t('Version, libtacky, build, media engine')
+                      : t('Version, libtacky, build'),
+                icon: 'info',
                 cards: () => [this.#about()],
             },
         ];
@@ -386,7 +424,8 @@ export class AimPreferences extends LitElement {
         const p = this.#prefs;
         if (!p) return nothing;
         const sections = this.#sections(p).filter((s) => s.cards().some((c) => c !== nothing));
-        const open = sections.find((s) => s.id === this.section);
+        const want = sectionId(this.section);
+        const open = sections.find((s) => s.id === want);
         if (!open) {
             return html`<aim-sheet heading=${t('Preferences')}>
                 <div class="settings">
@@ -422,7 +461,7 @@ export class AimPreferences extends LitElement {
      * 2026-09-28 evening). Turning the switch off keeps the palette in force by
      * hand, so the pick that follows is the reader's, not the clock's.
      */
-    #appearance(p: Preferences) {
+    #appearance() {
         const follow = followsSystem();
         return card(
             {
@@ -460,15 +499,6 @@ export class AimPreferences extends LitElement {
                     value: storedLanguage() ?? '',
                     control: 'select',
                     onPick: (v) => this.#pickLanguage(v),
-                }),
-                toggleRow({
-                    title: t('Render message styling'),
-                    subtitle: t(
-                        'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
-                    ),
-                    checked: p.get(MESSAGE_STYLING) !== '0',
-                    cls: 'message-styling',
-                    onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
                 }),
             ],
         );
@@ -557,6 +587,7 @@ export class AimPreferences extends LitElement {
         location.reload();
     }
 
+    /** How a conversation looks and behaves: the pictures in it, its marks, its details, who may be written to. */
     #chats(p: Preferences) {
         return card({ title: t('Chats'), cls: 'chats' }, [
             toggleRow({
@@ -565,6 +596,15 @@ export class AimPreferences extends LitElement {
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Render message styling'),
+                subtitle: t(
+                    'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
+                ),
+                checked: p.get(MESSAGE_STYLING) !== '0',
+                cls: 'message-styling',
+                onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
             }),
             // Where the contact's or room's page opens (state/details.ts);
             // a phone-width window has no room beside the chat and takes the
@@ -579,46 +619,6 @@ export class AimPreferences extends LitElement {
                 ],
                 value: p.get(DETAILS_PANE),
                 onPick: (v) => p.set(DETAILS_PANE, v),
-            }),
-            choiceRow({
-                title: t('Fetch images from'),
-                subtitle: t('What may be fetched without asking. Shared by every account.'),
-                name: 'autofetch',
-                options: AUTOFETCH_OPTIONS,
-                value: p.get(AUTOFETCH),
-                onPick: (v) => p.set(AUTOFETCH, v),
-            }),
-            choiceRow({
-                title: t('Largest image fetched'),
-                subtitle: t('A picture over the limit waits for a tap instead.'),
-                name: 'autofetch-max',
-                options: MAX_OPTIONS,
-                value: p.get(AUTOFETCH_MAX),
-                onPick: (v) => p.set(AUTOFETCH_MAX, v),
-            }),
-            // MEDIA.md §5.3. Unset reads as on, the browser's default; `0` is
-            // the one value that means off.
-            toggleRow({
-                title: t('Auto-download from other servers'),
-                subtitle: t('Off: files are fetched automatically only from your own server.'),
-                checked: p.get(AUTOFETCH_FOREIGN) === '1',
-                cls: 'autofetch-foreign',
-                onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
-            }),
-            actionRow({
-                title: t('Notifications…'),
-                subtitle: t('What this browser may show, and push while the page is closed.'),
-                cls: 'notifications',
-                onClick: () => this.store.ui.open('notifications'),
-            }),
-            // Whether a message reaches this device while the app is closed
-            // (state/delivery.ts), and the same Fix the banner offers.
-            actionRow({
-                title: t('Delivery'),
-                subtitle: deliveryLine(deliveryOf(this.store).assessment),
-                cls: `delivery ${deliveryOf(this.store).assessment.warn ? 'delivery--warn' : ''}`,
-                trailing: { button: t('Fix…') },
-                onClick: () => this.store.ui.open('delivery'),
             }),
             // The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
             // what `presence-gate.ts` reads; unset, the deployment's default.
@@ -635,20 +635,81 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Not a choice. The shell is built for libwebrtc and names it on every
-     * start (src-tauri/src/app.rs); with the browser's `remote` engine the
-     * page holds the peer connection and there is nothing to say.
+     * What is said and how it gets here: the notifications sheet (what this
+     * device may show, push), the delivery check with its Fix, and in the
+     * desktop shell "Close to tray", which is what keeps the app running,
+     * connected and announcing messages, once the window is closed.
      */
-    #calls() {
-        if (this.store.state.mediaEngine !== 'native') return nothing;
-        return card({ title: t('Calls'), cls: 'calls' }, [
-            infoRow({
-                label: t('Media engine'),
-                subtitle: t('Calls run on libwebrtc.'),
-                value: 'libwebrtc',
-                cls: 'media-fixed',
+    #notifications() {
+        return card({ title: t('Notifications'), cls: 'alerts' }, [
+            actionRow({
+                title: t('Alerts and push…'),
+                subtitle: t('What this browser may show, and push while the page is closed.'),
+                cls: 'notifications',
+                onClick: () => this.store.ui.open('notifications'),
             }),
+            // Whether a message reaches this device while the app is closed
+            // (state/delivery.ts), and the same Fix the banner offers.
+            actionRow({
+                title: t('Delivery'),
+                subtitle: deliveryLine(deliveryOf(this.store).assessment),
+                cls: `delivery ${deliveryOf(this.store).assessment.warn ? 'delivery--warn' : ''}`,
+                trailing: { button: t('Fix…') },
+                onClick: () => this.store.ui.open('delivery'),
+            }),
+            this.#trayRow(),
         ]);
+    }
+
+    /*
+     * MEDIA.md §5.3 and §0.2: what is fetched without asking, and how what
+     * was fetched is kept. Every account shares these.
+     */
+    #media(p: Preferences) {
+        return card({ title: t('Media'), cls: 'media' }, [
+            choiceRow({
+                title: t('Fetch images from'),
+                subtitle: t('What may be fetched without asking. Shared by every account.'),
+                name: 'autofetch',
+                options: AUTOFETCH_OPTIONS,
+                value: p.get(AUTOFETCH),
+                onPick: (v) => p.set(AUTOFETCH, v),
+            }),
+            choiceRow({
+                title: t('Largest image fetched'),
+                subtitle: t('A picture over the limit waits for a tap instead.'),
+                name: 'autofetch-max',
+                options: MAX_OPTIONS,
+                value: p.get(AUTOFETCH_MAX),
+                onPick: (v) => p.set(AUTOFETCH_MAX, v),
+            }),
+            // Unset reads as on, the browser's default; `0` is the one value that means off.
+            toggleRow({
+                title: t('Auto-download from other servers'),
+                subtitle: t('Off: files are fetched automatically only from your own server.'),
+                checked: p.get(AUTOFETCH_FOREIGN) === '1',
+                cls: 'autofetch-foreign',
+                onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
+            }),
+            this.#keepDecrypted(p),
+        ]);
+    }
+
+    /*
+     * Not a choice, so information on the About page (it was a Calls page
+     * of one row): which side holds a call's media and, where the backend
+     * does, the backend `media status` says opened, or why none would (a
+     * build whose media binding is missing boots with calls unavailable).
+     */
+    #engineLine(): { value: string; plain: string } {
+        const both = (value: string, plain = value) => ({ value, plain });
+        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
+        const st = this.mediaStatus;
+        if (st === null) return both(t('Checking…'), 'checking');
+        if (st === 'error') return both('libwebrtc');
+        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
+        const reason = st.reason || 'no media backend in this build';
+        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
     }
 
     /**
@@ -723,20 +784,18 @@ export class AimPreferences extends LitElement {
      * with none (GNOME without the AppIndicator extension) a window hidden
      * on close could not be got back. Off by default.
      */
-    #tray() {
+    #trayRow() {
         const tray = trayOf(this.store);
         if (!tray?.available) return nothing;
-        return card({ title: t('System tray'), cls: 'tray' }, [
-            toggleRow({
-                title: t('Close to tray'),
-                subtitle: t(
-                    'Closing the window hides it in the tray, and another.im keeps running: connected, announcing messages. Quit from the tray’s menu or with Ctrl+Q.',
-                ),
-                checked: tray.closeToTray,
-                cls: 'close-to-tray',
-                onChange: (on) => void tray.setCloseToTray(on).catch(() => this.rev++),
-            }),
-        ]);
+        return toggleRow({
+            title: t('Close to tray'),
+            subtitle: t(
+                'Closing the window hides it in the tray, and another.im keeps running: connected, announcing messages. Quit from the tray’s menu or with Ctrl+Q.',
+            ),
+            checked: tray.closeToTray,
+            cls: 'close-to-tray',
+            onChange: (on) => void tray.setCloseToTray(on).catch(() => this.rev++),
+        });
     }
 
     #privacy(p: Preferences) {
@@ -744,7 +803,6 @@ export class AimPreferences extends LitElement {
             this.#strangers(p),
             this.#typingRow(),
             this.#idleRow(),
-            this.#keepDecrypted(p),
             this.#blocked(),
         ]);
     }
@@ -1087,13 +1145,57 @@ export class AimPreferences extends LitElement {
         );
     }
 
+    /** Where the page runs, in words. */
+    #runsIn(): { value: string; plain: string } {
+        if (androidShell()) return { value: t('The Android app'), plain: 'Android app' };
+        if (TauriTransport.available()) return { value: t('The desktop app'), plain: 'desktop app' };
+        return { value: t('This browser'), plain: 'browser' };
+    }
+
+    /** About's lines as label and value, in the order drawn; the media engine only where calls are built in. */
+    #aboutLines(): AboutLine[] {
+        return [
+            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
+            { key: 'commit', label: t('Commit'), value: __APP_COMMIT__ },
+            { key: 'tacky', label: 'libtacky', value: __TACKY_VERSION__ },
+            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
+            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
+            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
+        ];
+    }
+
+    /*
+     * What this build is, each line copied with a tap, and all of them at
+     * once as plain text for a bug report (the user, 2026-10-10: "put
+     * version in the About, client version etc.").
+     */
     #about() {
+        const lines = this.#aboutLines();
+        const cls: Record<AboutLine['key'], string> = {
+            version: 'version',
+            commit: 'commit',
+            tacky: 'tacky-version',
+            built: 'build-date',
+            engine: 'media-fixed',
+            'runs-in': 'runs-in',
+        };
         return card({ title: t('About'), cls: 'about' }, [
-            infoRow({ label: t('Version'), value: __APP_VERSION__, cls: 'version', mono: true }),
-            infoRow({
-                label: t('Runs in'),
-                value: androidShell() ? t('The Android app') : TauriTransport.available() ? t('The desktop app') : t('This browser'),
-                cls: 'runs-in',
+            ...lines.map((l) =>
+                infoRow({
+                    label: l.label,
+                    value: l.value,
+                    mono: true,
+                    cls: cls[l.key],
+                    title: t('Copy'),
+                    onClick: () => void this.store.ui.copy(l.value),
+                }),
+            ),
+            actionRow({
+                title: t('Copy all'),
+                subtitle: t('These lines as plain text, for a bug report.'),
+                cls: 'copy-about',
+                trailing: { button: t('Copy') },
+                onClick: () => void this.store.ui.copy(aboutText(this.#aboutLines()), t('Copied')),
             }),
             // Only while the browser offers it (`state/install.ts`).
             installPrompt()?.available
@@ -1109,8 +1211,57 @@ export class AimPreferences extends LitElement {
     }
 }
 
+/** One line of About: which, its label as drawn, its value. */
+export interface AboutLine {
+    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
+    label: string;
+    value: string;
+    /** The value in English, where the drawn one is in the interface's language. */
+    plain?: string;
+}
+
+/**
+ * About's "Copy all": the lines as plain text for a bug report, labelled in
+ * English whatever the interface speaks, since the one reading it is a
+ * developer and the values are what matter; the first line names the
+ * product and its version.
+ */
+export function aboutText(lines: readonly AboutLine[]): string {
+    const words: Record<AboutLine['key'], string> = {
+        version: 'Version',
+        commit: 'Commit',
+        tacky: 'libtacky',
+        built: 'Built',
+        engine: 'Media engine',
+        'runs-in': 'Runs in',
+    };
+    const out = [`another.im ${lines.find((l) => l.key === 'version')?.value ?? ''}`.trim()];
+    for (const l of lines) {
+        if (l.key === 'version') continue;
+        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
+    }
+    return out.join('\n');
+}
+
+/**
+ * The page ids the sheet had before 2026-10-10, to the page that holds their
+ * rows now: Calls' one row (the media engine) is on About, Security's lock
+ * and encryption under Privacy and security (its app certificates went to
+ * Advanced). A `section` from anywhere goes through this, so a shortcut
+ * written for the old pages still lands.
+ */
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { calls: 'about', security: 'privacy' };
+
+/** The page `id` names now: itself, or where an old id's rows went. */
+export function sectionId(id: string): string {
+    return SECTION_ALIASES[id] ?? id;
+}
+
 /** `section` opens the sheet on one category's page (a feature's shortcut to its setting). */
-registerSheet('preferences', (props, { store }) => html`<aim-preferences .store=${store} .section=${String(props.section ?? '')}></aim-preferences>`);
+registerSheet(
+    'preferences',
+    (props, { store, id }) => html`<aim-preferences .store=${store} .sheetId=${id} .section=${String(props.section ?? '')}></aim-preferences>`,
+);
 
 declare global {
     interface HTMLElementTagNameMap {

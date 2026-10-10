@@ -263,7 +263,7 @@ describe('Close to tray in Preferences', () => {
             await overlays.updateComplete;
             const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
             await prefs.updateComplete;
-            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="advanced"]')!.click();
+            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="notifications"]')!.click();
             await prefs.updateComplete;
         })();
         await overlays.updateComplete;
@@ -274,9 +274,11 @@ describe('Close to tray in Preferences', () => {
 
     it('is offered while a tray host shows the icon, off by default, and the switch tells the shell', async () => {
         const { st, el, root } = await prefs({ available: true });
-        const sw = () => root.querySelector<HTMLButtonElement>('.tray .close-to-tray');
+        const sw = () => root.querySelector<HTMLButtonElement>('.alerts .close-to-tray');
         expect(sw()).not.toBeNull();
-        expect(root.querySelector('.tray')!.textContent).toContain('System tray');
+        // On the Notifications page since 2026-10-10: it is what keeps messages announced with the window closed.
+        expect(root.querySelector('.alerts')!.textContent).toContain('Close to tray');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Notifications');
         expect(sw()!.getAttribute('aria-checked')).toBe('false');
         sw()!.click();
         await wait(10);
@@ -284,10 +286,10 @@ describe('Close to tray in Preferences', () => {
         expect(st.set).toEqual([true]);
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
 
-        // The host goes (the panel restarted, the extension switched off): the card goes.
+        // The host goes (the panel restarted, the extension switched off): the row goes.
         st.host(false);
         await el.updateComplete;
-        expect(root.querySelector('.tray')).toBeNull();
+        expect(root.querySelector('.close-to-tray')).toBeNull();
         st.host(true);
         await el.updateComplete;
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
