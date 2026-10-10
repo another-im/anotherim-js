@@ -115,6 +115,7 @@ const NAMES = {
     shieldCheck: 'shield-check',
     shieldQuestion: 'shield-question-mark',
     shieldCross: 'shield-x',
+    triangleAlert: 'triangle-alert',
     questionMark: 'circle-question-mark',
     info: 'info',
     palette: 'palette',

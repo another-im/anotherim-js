@@ -55,6 +55,7 @@ import './call-log-row.js';
 import './unreadable-row.js';
 import './call-notice.js';
 import './request-bar.js';
+import './key-review-bar.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -1287,6 +1288,9 @@ export class AimChatView extends LitElement {
             </header>
             ${this.store && !self && !this.chat.groupchat
                 ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
+                : nothing}
+            ${this.store && !self && !isPm(this.chat)
+                ? html`<aim-key-review-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} ?room=${!!this.chat.groupchat}></aim-key-review-bar>`
                 : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)

@@ -112,13 +112,15 @@ describe('<aim-message-row> for the chat page', () => {
         expect(asked).toEqual([12]);
     });
 
-    it('marks an OMEMO message by its key: verified, trusted blindly, undecided, untrusted', async () => {
+    it('marks an OMEMO message by its key with a padlock, never a shield: tinted when verified, plain otherwise', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ encryption: 'omemo', sender_fp: '05ab' });
         const mark = async (trust: string) => {
             el.senderTrust = trust;
             await el.updateComplete;
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
+            expect([...m.querySelectorAll('svg')].map((g) => g.getAttribute('data-icon'))).toEqual(['lock']);
+            expect(m.querySelector('sup')).toBeNull();
             return [m.className.replace('omemo', '').trim(), m.title];
         };
         expect(await mark('verified')).toEqual(['verified', 'Encrypted with OMEMO, with a key you verified']);
@@ -126,6 +128,12 @@ describe('<aim-message-row> for the chat page', () => {
         expect(await mark('undecided')).toEqual(['undecided', 'Encrypted with OMEMO, with a key you have not decided about']);
         expect(await mark('compromised')).toEqual(['untrusted', 'Encrypted with OMEMO, with a key you do not trust']);
         expect(await mark('')).toEqual(['', 'Encrypted with OMEMO']);
+        // Only the verified padlock takes a colour of its own (the palette's --positive).
+        const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
+            .map((x) => x.cssText)
+            .join('\n');
+        expect(css).toMatch(/\.meta \.omemo\.verified\s*\{\s*color:\s*var\(--positive\)/);
+        expect(css).not.toContain('omemo-v2');
     });
 
     it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
@@ -741,14 +749,14 @@ describe('the padlock carries no OMEMO version', () => {
         await done();
     });
 
-    it('marks our OMEMO 2 row with a small 2 and says the version in its details', async () => {
+    it('marks our OMEMO 2 row with the plain padlock and says the version in its details', async () => {
         const { store, rowOf, done } = await page();
         const own = HISTORY[PAVEL]!.find((m) => m.omemo_profiles?.includes('v2'))!;
         await settle();
         const row = rowOf(own.timestamp);
         await row.updateComplete;
         const mark = row.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
-        expect(mark.querySelector('.omemo-v2')?.textContent).toBe('2');
+        expect(mark.querySelector('.omemo-v2, sup')).toBeNull();
         expect(mark.title).toBe('Encrypted with OMEMO (OMEMO 2)');
         rightClick(row);
         store.ui.state.menu!.items.find((i) => i.label === 'View XML')!.run();

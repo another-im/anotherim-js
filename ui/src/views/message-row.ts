@@ -290,19 +290,18 @@ export class AimMessageRow extends LitElement {
                (#omemoMark) and pinned -- are monochrome, in the meta line's
                own colour like every other icon (the user, 2026-10-05: "The
                pin icon, the shield icon, they are colored. We need it to be
-               monochrome"): the shield's shape tells the key's state. */
+               monochrome"). The one exception is a key the user verified:
+               its padlock takes the palette's \`--positive\` (the user,
+               2026-10-10: "Keep only locks as 'encrypted' (blind trust and
+               verified -- different things)"). */
             .meta .plain,
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
             }
 
-            /* OMEMO 2's mark: a small 2 at the padlock's shoulder, nothing more. */
-            .meta .omemo-v2 {
-                align-self: flex-start;
-                font-size: 0.7em;
-                line-height: 1;
-                margin-left: 1px;
+            .meta .omemo.verified {
+                color: var(--positive);
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
@@ -1735,44 +1734,40 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The OMEMO mark in the meta line, by the sender's key (the user,
-     * 2026-10-05: "differentiate blind-trusted and manually-verified OMEMO
-     * keys in the chat bubble"): the ticked shield
-     * for a key the user verified, the padlock for one trusted blindly (and
-     * for our own rows and keys not looked up), the question shield for an
-     * undecided one and the crossed one for a key not trusted or changed --
-     * the trust list's shields (trust-list.ts), each with its words.
+     * The OMEMO mark in the meta line, by the sender's key: a padlock for
+     * every encrypted row (the user, 2026-10-10: "remove the OMEMO 2
+     * indicator as just ^2, and remove shields too. Keep only locks as
+     * 'encrypted'"), tinted in the palette's positive colour for a key the
+     * user verified and plain for every other -- trusted blindly, undecided,
+     * not trusted, our own rows, keys not looked up. The title says which,
+     * with the exact OMEMO version; keys that want a decision are the
+     * chat's "Review encryption keys" bar's to say (key-review-bar.ts).
      */
     #omemoMark(m: Message) {
-        // OMEMO 2 gets a small "2" on its mark (the user: "I think we also
-        // need OMEMO 2 indication"); 0.3 and a row with no version recorded
-        // get none. The exact version is in the title and the message's XML
-        // sheet.
-        const profiles = m.omemo_profiles ?? [];
-        const v2 = profiles.includes('v2') ? html`<sup class="omemo-v2">2</sup>` : nothing;
-        const version = omemoVersionLabel(profiles);
+        const version = omemoVersionLabel(m.omemo_profiles ?? []);
         const said = (what: string) => (version ? t('{what} ({version})', { what, version }) : what);
+        let cls = '';
+        let what = t('Encrypted with OMEMO');
         switch (this.senderTrust) {
             case 'verified':
-                return html`<span class="omemo verified" title=${said(t('Encrypted with OMEMO, with a key you verified'))}
-                    >${icon('shieldCheck', 12)}${v2}</span
-                >`;
+                cls = 'verified';
+                what = t('Encrypted with OMEMO, with a key you verified');
+                break;
             case 'undecided':
-                return html`<span class="omemo undecided" title=${said(t('Encrypted with OMEMO, with a key you have not decided about'))}
-                    >${icon('shieldQuestion', 12)}${v2}</span
-                >`;
+                cls = 'undecided';
+                what = t('Encrypted with OMEMO, with a key you have not decided about');
+                break;
             case 'untrusted':
             case 'compromised':
-                return html`<span class="omemo untrusted" title=${said(t('Encrypted with OMEMO, with a key you do not trust'))}
-                    >${icon('shieldCross', 12)}${v2}</span
-                >`;
+                cls = 'untrusted';
+                what = t('Encrypted with OMEMO, with a key you do not trust');
+                break;
             case 'trusted':
-                return html`<span class="omemo blind" title=${said(t('Encrypted with OMEMO, with a key trusted without verification'))}
-                    >${icon('lock', 12)}${v2}</span
-                >`;
-            default:
-                return html`<span class="omemo" title=${said(t('Encrypted with OMEMO'))}>${icon('lock', 12)}${v2}</span>`;
+                cls = 'blind';
+                what = t('Encrypted with OMEMO, with a key trusted without verification');
+                break;
         }
+        return html`<span class="omemo ${cls}" title=${said(what)}>${icon('lock', 12)}</span>`;
     }
 
     /**

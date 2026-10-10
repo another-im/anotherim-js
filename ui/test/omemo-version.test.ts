@@ -56,23 +56,22 @@ describe('chatStateFrom', () => {
 });
 
 describe('<aim-message-row> OMEMO version mark', () => {
-    it('puts a small 2 on an OMEMO 2 row\'s mark, none on 0.3 or an unknown version, and the version in the title', async () => {
+    it('draws the padlock alone -- no small 2 -- and says the exact version in the title', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         const mark = async (over: Partial<Message>, trust = '') => {
             el.message = row({ encryption: 'omemo', ...over });
             el.senderTrust = trust;
             await el.updateComplete;
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
-            return [m.querySelector('.omemo-v2')?.textContent ?? null, m.title];
+            expect(m.querySelector('sup, .omemo-v2')).toBeNull();
+            expect(m.textContent!.trim()).toBe('');
+            return m.title;
         };
-        expect(await mark({ omemo_profiles: ['v2'] })).toEqual(['2', 'Encrypted with OMEMO (OMEMO 2)']);
-        expect(await mark({ omemo_profiles: ['v2', 'legacy'], is_outgoing: true })).toEqual(['2', 'Encrypted with OMEMO (OMEMO 2 + 0.3)']);
-        expect(await mark({ omemo_profiles: ['legacy'] })).toEqual([null, 'Encrypted with OMEMO (OMEMO 0.3)']);
-        expect(await mark({})).toEqual([null, 'Encrypted with OMEMO']);
-        expect(await mark({ omemo_profiles: ['v2'], sender_fp: '05ab' }, 'verified')).toEqual([
-            '2',
-            'Encrypted with OMEMO, with a key you verified (OMEMO 2)',
-        ]);
+        expect(await mark({ omemo_profiles: ['v2'] })).toBe('Encrypted with OMEMO (OMEMO 2)');
+        expect(await mark({ omemo_profiles: ['v2', 'legacy'], is_outgoing: true })).toBe('Encrypted with OMEMO (OMEMO 2 + 0.3)');
+        expect(await mark({ omemo_profiles: ['legacy'] })).toBe('Encrypted with OMEMO (OMEMO 0.3)');
+        expect(await mark({})).toBe('Encrypted with OMEMO');
+        expect(await mark({ omemo_profiles: ['v2'], sender_fp: '05ab' }, 'verified')).toBe('Encrypted with OMEMO, with a key you verified (OMEMO 2)');
         // Not OMEMO: no mark at all.
         el.message = row({ omemo_profiles: [] });
         await el.updateComplete;

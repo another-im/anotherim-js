@@ -21,6 +21,8 @@ export interface OmemoDevice {
      * scanned code), not by blind trust; false once the key changed.
      */
     verified: boolean;
+    /** The key the device claims now when it differs from the one on record (hex); "" when it does not. */
+    newFingerprint: string;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -81,6 +83,20 @@ export class OmemoDevices extends Observable {
             if (args.acc !== acc || args.jid !== jid) return;
             this.#applyList(args.trustList);
         });
+        // A device that appeared or changed trust is read again quietly,
+        // the rows on screen kept until the new list lands.
+        const reread = (args: Record<string, JsonValue>) => {
+            if (args.acc !== acc || args.jid !== jid) return;
+            const epoch = this.#epoch;
+            store.api.omemoTrustList(acc, jid).then(
+                (rows) => {
+                    if (epoch === this.#epoch) this.#applyList(rows as unknown as JsonValue);
+                },
+                () => undefined,
+            );
+        };
+        store.backend.on('omemo', 'NewDevice', reread);
+        store.backend.on('omemo', 'TrustChanged', reread);
         store.backend.on('omemo', 'BlindTrust', (args) => {
             if (args.acc !== acc) return;
             this.#applyBlind(truthy(args.value));
@@ -273,6 +289,7 @@ export class OmemoDevices extends Observable {
             profiles: Array.isArray(m.profiles) ? m.profiles.map(String) : [],
             lastActive: Number(m.last_active) || 0,
             verified: truthy(m.verified as unknown as JsonValue),
+            newFingerprint: String(m.new_fingerprint ?? ''),
         }));
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();
@@ -296,6 +313,15 @@ export class OmemoDevices extends Observable {
         if (!this.isOwn || !this.#ownDevice) return all;
         return all.filter((d) => d.device !== this.#ownDevice);
     }
+}
+
+/**
+ * Whether a subject's keys want the user's look (anotherim-swift's
+ * `ChatSecurityState.review`): an active device whose trust is undecided or
+ * compromised, or whose key changed (`new_fingerprint`).
+ */
+export function wantsReview(rows: readonly OmemoDevice[]): boolean {
+    return rows.some((d) => d.active && (d.trust === 'undecided' || d.trust === 'compromised' || d.newFingerprint !== ''));
 }
 
 /** The shared controller for one (account, subject) pair. */
