@@ -38,6 +38,9 @@ Built on libtacky 1.0.0-beta1.
 - Replies that arrive while you're away show up in the right place and
   keep the time they were sent.
 - A message you sent just before closing the app is no longer sent twice.
+- Copy a picture from the picture viewer: the Copy button, Ctrl+C (⌘C on
+  a Mac), or right-click on the picture.
+- Pinned chats are the same on all your devices.
 
 **Look and feel**
 - New icons everywhere: a cleaner, lighter set (Lucide).
