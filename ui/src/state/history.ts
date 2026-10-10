@@ -409,7 +409,7 @@ export class ChatHistory {
             if (!this.#mine(jid)) return;
             this.#releaseTicks();
             this.#patch({ catchupBusy: false });
-            this.#reconcile();
+            this.#reconcile(num(args.count));
             return;
         }
 
@@ -518,8 +518,19 @@ export class ChatHistory {
      * sync brought in, and is not where the gap ends. A window off the tail
      * needs nothing: its forward paging reads the freshly synced store anyway.
      */
-    #reconcile(): void {
+    #reconcile(stored = 0): void {
         if (!this.#state.atTail) return;
+        // What the sync stored carries the archive's stamps, which may be
+        // older than a row already on screen -- our own send while the link
+        // was silently dead, stamped by this device's clock, above the
+        // replies the server held meanwhile. A read after `#synced` would
+        // never reach them (the user: only our own messages showed, theirs
+        // turned up above them on the next open), so a sync that stored
+        // anything starts the window over from the newest page.
+        if (stored > 0 && this.#state.messages.length) {
+            this.resetToBottom();
+            return;
+        }
         if (this.#inflight.has('new') || this.#inflight.has('catchup')) return;
         if (!this.#state.messages.length || !this.#synced) {
             void this.#issue('init'); // upserts over rows that landed live
