@@ -12,7 +12,7 @@ import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, aboutText, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimPalettePicker } from '../src/views/palette-picker.js';
@@ -528,7 +528,7 @@ describe('the settings categories', () => {
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
         expect(sub('advanced')).toBe('Log, certificates');
         // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
-        expect(sub('about')).toBe('Version, platform, calls engine');
+        expect(sub('about')).toBe('Version, libtacky, build, media engine');
         await backend.stop();
     });
 
@@ -568,6 +568,82 @@ describe('the settings categories', () => {
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         expect(heading(el)).toBe('Preferences');
         await backend.stop();
+    });
+
+    it("shows what this build is on About, each line copied with a tap, and all of them as one text", async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const value = (cls: string) => root.querySelector(`.about .${cls} .value`)?.textContent?.trim();
+        const rows = [...root.querySelectorAll('.about .row.info')];
+        expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
+        expect(rows.every((r) => r.querySelector('.value.mono'))).toBe(true);
+        expect(value('version')).toMatch(/^\d+\.\d+/);
+        // A git describe, or "unknown" where the build could not say.
+        expect(value('commit')).toMatch(/^([0-9a-f]{7,}(-dirty)?|.+-g[0-9a-f]+(-dirty)?|unknown)$/);
+        expect(value('tacky-version')).toBeTruthy();
+        expect(value('build-date')).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\dZ$/);
+        // The mock answers `media status` as the desktop shell does.
+        expect(value('media-fixed')).toBe('webrtc (libwebrtc)');
+        expect(value('runs-in')).toBe('This browser');
+
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+        root.querySelector<HTMLButtonElement>('.about .commit')!.click();
+        expect(copy).toHaveBeenLastCalledWith(value('commit'));
+        root.querySelector<HTMLButtonElement>('.copy-about')!.click();
+        const text = copy.mock.lastCall![0];
+        expect(text.split('\n')).toEqual([
+            `another.im ${value('version')}`,
+            `Commit: ${value('commit')}`,
+            `libtacky: ${value('tacky-version')}`,
+            `Built: ${value('build-date')}`,
+            'Media engine: webrtc (libwebrtc)',
+            'Runs in: browser',
+        ]);
+        await backend.stop();
+    });
+
+    it("names the reason on About when the build's media backend would not open", async () => {
+        const { backend, store, overlays } = await opened();
+        vi.spyOn(store.api.wire.media, 'status').mockResolvedValue({
+            backend: '',
+            requested: 'webrtc',
+            reason: 'media backend webrtc would not open: its native binding is not in this build',
+            fallback: false,
+        } as never);
+        store.ui.open('preferences', { section: 'about' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.about .media-fixed .value')?.textContent?.trim()).toBe(
+            'unavailable: media backend webrtc would not open: its native binding is not in this build',
+        );
+        await backend.stop();
+    });
+
+    it('says why there is no media engine when none would open, and words the copy text in English', () => {
+        expect(
+            aboutText([
+                { key: 'version', label: 'Versioon', value: '0.3.7' },
+                { key: 'commit', label: 'Commit', value: '9cfca05-dirty' },
+                { key: 'tacky', label: 'libtacky', value: 'v1.0.0-alpha10-4-gb23ac55c' },
+                { key: 'built', label: 'Ehitatud', value: '2026-10-10 08:12Z' },
+                { key: 'engine', label: 'Meediamootor', value: 'pole saadaval: x', plain: 'unavailable: media backend webrtc would not open' },
+                { key: 'runs-in', label: 'Töötab', value: 'Androidi rakendus', plain: 'Android app' },
+            ]),
+        ).toBe(
+            [
+                'another.im 0.3.7',
+                'Commit: 9cfca05-dirty',
+                'libtacky: v1.0.0-alpha10-4-gb23ac55c',
+                'Built: 2026-10-10 08:12Z',
+                'Media engine: unavailable: media backend webrtc would not open',
+                'Runs in: Android app',
+            ].join('\n'),
+        );
     });
 
     it('draws a stroked outline glyph for each category', async () => {

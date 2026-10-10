@@ -170,6 +170,22 @@ else
 TACKY ?= libtacky
 endif
 
+# What the About page says the build is (ui/vite.config.ts, buildInfo): the
+# commit, and the libtacky of the TACKY above, the tree that is built. Inside
+# the container docker/run.sh has set both from the host, where git can see
+# a worktree's or a submodule's git directory. A make on the host that hands
+# its goals to a container leaves them to docker/run.sh, since its TACKY can
+# resolve to another tree than the container's (../libtacky beside the clone
+# is not mounted there); only a build on the host itself (HOST=1) works
+# them out here.
+ifneq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
+ANOTHER_IM_COMMIT ?= $(shell git describe --always --dirty 2>/dev/null || echo unknown)
+# (Only a tree with its own .git: git -C in one not checked out would
+# describe the superproject.)
+ANOTHER_IM_TACKY_VERSION ?= $(if $(wildcard $(TACKY)/.git),$(shell git -C $(TACKY) describe --tags --always --dirty 2>/dev/null || echo unknown),unknown)
+export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION
+endif
+
 # Where this clone builds the backend (`make backend`): every build tree of
 # the backend's own make moved under build/backend -- tcl.mk's
 # BUILDDIR and DEPSDIR, deps.mk's LibreSSL, SQLCipher and cargo trees -- so

@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 
 /**
@@ -297,6 +297,58 @@ function devBackend(): Plugin {
     };
 }
 
+/**
+ * What the About page says this build is, besides package.json's version:
+ * the commit it was built from, the libtacky it embeds and when. Each comes
+ * from the first of
+ *
+ *   - the environment: ANOTHER_IM_COMMIT, ANOTHER_IM_TACKY_VERSION and
+ *     ANOTHER_IM_BUILD_DATE, which docker/run.sh works out on the host (git
+ *     in the container cannot always see a worktree's or a submodule's git
+ *     directory) and the Makefile for a build on the host, from the TACKY
+ *     it builds;
+ *   - ui/build-info.json, which flatpak/build.sh writes beside the tree it
+ *     hands to flatpak-builder, whose sandbox has no .git;
+ *   - git here, for a plain `npm run build`: this checkout, and the nested
+ *     libtacky/ or TACKY_ROOT;
+ *
+ * and "unknown" when none says. The date is SOURCE_DATE_EPOCH's where a
+ * build sets it (every container build does, to the commit's time, so one
+ * commit gives one bundle), else now.
+ */
+function buildInfo(): { commit: string; tacky: string; date: string } {
+    let file: Record<string, string> = {};
+    try {
+        file = JSON.parse(readFileSync(resolve(__dirname, 'build-info.json'), 'utf8')) as Record<string, string>;
+    } catch {
+        // Only flatpak/build.sh writes one.
+    }
+    // Only a tree with its own .git: git -C in a libtacky/ that is not
+    // checked out would describe this checkout instead.
+    const git = (dir: string, ...args: string[]) => {
+        if (!existsSync(join(dir, '.git'))) return '';
+        try {
+            return execFileSync('git', ['-C', dir, 'describe', ...args, '--always', '--dirty'], {
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'ignore'],
+            }).trim();
+        } catch {
+            return '';
+        }
+    };
+    const root = resolve(__dirname, '..');
+    const tackyDir = process.env.TACKY_ROOT ? resolve(root, process.env.TACKY_ROOT) : resolve(root, 'libtacky');
+    const sde = Number(process.env.SOURCE_DATE_EPOCH);
+    const when = new Date(Number.isFinite(sde) && sde > 0 ? sde * 1000 : Date.now());
+    return {
+        commit: process.env.ANOTHER_IM_COMMIT || file.commit || git(root) || 'unknown',
+        tacky: process.env.ANOTHER_IM_TACKY_VERSION || file.tacky || git(tackyDir, '--tags') || 'unknown',
+        date: process.env.ANOTHER_IM_BUILD_DATE || file.date || when.toISOString().replace(/:\d\d\.\d+Z$/, 'Z').replace('T', ' '),
+    };
+}
+
+const BUILD = buildInfo();
+
 export default defineConfig({
     // Relative, so the same build serves at the root of a host and under a
     // path such as the rig's /app (index.html, the manifest and the worker
@@ -308,6 +360,9 @@ export default defineConfig({
         __APP_VERSION__: JSON.stringify(
             (JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }).version,
         ),
+        __APP_COMMIT__: JSON.stringify(BUILD.commit),
+        __TACKY_VERSION__: JSON.stringify(BUILD.tacky),
+        __BUILD_DATE__: JSON.stringify(BUILD.date),
         ...moduleDefines(process.env.VITE_MODULES),
     },
     plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend()],

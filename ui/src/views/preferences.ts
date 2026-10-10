@@ -48,7 +48,7 @@ import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
-import type { CertificateTrust } from '../protocol/generated/api.js';
+import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -251,6 +251,8 @@ export class AimPreferences extends LitElement {
     @state() private wallpaperError = '';
     /** The app's pinned certificates and exceptions; null until read. */
     @state() private appCerts: CertificateTrust[] | null = null;
+    /** `media status`, for About's media engine row; null until read, 'error' when it could not be. */
+    @state() private mediaStatus: MediaStatus | 'error' | null = null;
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -303,10 +305,19 @@ export class AimPreferences extends LitElement {
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
+        if (modules.calls) void this.#loadMediaStatus();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
             void this.#loadCerts();
+        }
+    }
+
+    async #loadMediaStatus() {
+        try {
+            this.mediaStatus = await this.store.api.wire.media.status<MediaStatus>();
+        } catch {
+            this.mediaStatus = 'error';
         }
     }
 
@@ -319,7 +330,7 @@ export class AimPreferences extends LitElement {
         }
     }
 
-    /** The two store fields the page reads (`#calls`, `#storage`), as one key. */
+    /** The two store fields the page reads (About's media engine, `#encryptionRows`), as one key. */
     #drawnState(): string {
         const st = this.store.state;
         return `${st.mediaEngine}\n${st.storageStatus}`;
@@ -399,10 +410,10 @@ export class AimPreferences extends LitElement {
                 id: 'about',
                 title: t('About'),
                 subtitle: install
-                    ? t('Version, platform, install')
-                    : this.#engineShown()
-                      ? t('Version, platform, calls engine')
-                      : t('Version, platform'),
+                    ? t('Version, libtacky, build, install')
+                    : modules.calls
+                      ? t('Version, libtacky, build, media engine')
+                      : t('Version, libtacky, build'),
                 icon: 'info',
                 cards: () => [this.#about()],
             },
@@ -686,12 +697,19 @@ export class AimPreferences extends LitElement {
 
     /*
      * Not a choice, so information on the About page (it was a Calls page
-     * of one row). The shell is built for libwebrtc and names it on every
-     * start (src-tauri/src/app.rs); with the browser's `remote` engine the
-     * page holds the peer connection and there is nothing to say.
+     * of one row): which side holds a call's media and, where the backend
+     * does, the backend `media status` says opened, or why none would (a
+     * build whose media binding is missing boots with calls unavailable).
      */
-    #engineShown(): boolean {
-        return modules.calls && this.store.state.mediaEngine === 'native';
+    #engineLine(): { value: string; plain: string } {
+        const both = (value: string, plain = value) => ({ value, plain });
+        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
+        const st = this.mediaStatus;
+        if (st === null) return both(t('Checking…'), 'checking');
+        if (st === 'error') return both('libwebrtc');
+        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
+        const reason = st.reason || 'no media backend in this build';
+        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
     }
 
     /**
@@ -1127,22 +1145,58 @@ export class AimPreferences extends LitElement {
         );
     }
 
+    /** Where the page runs, in words. */
+    #runsIn(): { value: string; plain: string } {
+        if (androidShell()) return { value: t('The Android app'), plain: 'Android app' };
+        if (TauriTransport.available()) return { value: t('The desktop app'), plain: 'desktop app' };
+        return { value: t('This browser'), plain: 'browser' };
+    }
+
+    /** About's lines as label and value, in the order drawn; the media engine only where calls are built in. */
+    #aboutLines(): AboutLine[] {
+        return [
+            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
+            { key: 'commit', label: t('Commit'), value: __APP_COMMIT__ },
+            { key: 'tacky', label: 'libtacky', value: __TACKY_VERSION__ },
+            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
+            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
+            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
+        ];
+    }
+
+    /*
+     * What this build is, each line copied with a tap, and all of them at
+     * once as plain text for a bug report (the user, 2026-10-10: "put
+     * version in the About, client version etc.").
+     */
     #about() {
+        const lines = this.#aboutLines();
+        const cls: Record<AboutLine['key'], string> = {
+            version: 'version',
+            commit: 'commit',
+            tacky: 'tacky-version',
+            built: 'build-date',
+            engine: 'media-fixed',
+            'runs-in': 'runs-in',
+        };
         return card({ title: t('About'), cls: 'about' }, [
-            infoRow({ label: t('Version'), value: __APP_VERSION__, cls: 'version', mono: true }),
-            infoRow({
-                label: t('Runs in'),
-                value: androidShell() ? t('The Android app') : TauriTransport.available() ? t('The desktop app') : t('This browser'),
-                cls: 'runs-in',
+            ...lines.map((l) =>
+                infoRow({
+                    label: l.label,
+                    value: l.value,
+                    mono: true,
+                    cls: cls[l.key],
+                    title: t('Copy'),
+                    onClick: () => void this.store.ui.copy(l.value),
+                }),
+            ),
+            actionRow({
+                title: t('Copy all'),
+                subtitle: t('These lines as plain text, for a bug report.'),
+                cls: 'copy-about',
+                trailing: { button: t('Copy') },
+                onClick: () => void this.store.ui.copy(aboutText(this.#aboutLines()), t('Copied')),
             }),
-            this.#engineShown()
-                ? infoRow({
-                      label: t('Media engine'),
-                      subtitle: t('Calls run on libwebrtc.'),
-                      value: 'libwebrtc',
-                      cls: 'media-fixed',
-                  })
-                : nothing,
             // Only while the browser offers it (`state/install.ts`).
             installPrompt()?.available
                 ? actionRow({
@@ -1155,6 +1209,38 @@ export class AimPreferences extends LitElement {
                 : nothing,
         ]);
     }
+}
+
+/** One line of About: which, its label as drawn, its value. */
+export interface AboutLine {
+    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
+    label: string;
+    value: string;
+    /** The value in English, where the drawn one is in the interface's language. */
+    plain?: string;
+}
+
+/**
+ * About's "Copy all": the lines as plain text for a bug report, labelled in
+ * English whatever the interface speaks, since the one reading it is a
+ * developer and the values are what matter; the first line names the
+ * product and its version.
+ */
+export function aboutText(lines: readonly AboutLine[]): string {
+    const words: Record<AboutLine['key'], string> = {
+        version: 'Version',
+        commit: 'Commit',
+        tacky: 'libtacky',
+        built: 'Built',
+        engine: 'Media engine',
+        'runs-in': 'Runs in',
+    };
+    const out = [`another.im ${lines.find((l) => l.key === 'version')?.value ?? ''}`.trim()];
+    for (const l of lines) {
+        if (l.key === 'version') continue;
+        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
+    }
+    return out.join('\n');
 }
 
 /**

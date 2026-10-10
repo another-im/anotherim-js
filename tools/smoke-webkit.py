@@ -808,7 +808,7 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['chats', 'privacy'])
+SCREENS += settings_shots(['chats', 'privacy', 'about'])
 
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:

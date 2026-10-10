@@ -2,6 +2,8 @@
 ui/dist/
 ui/dist-eesti/
 ui/node_modules/
+# What flatpak/build.sh hands the sandbox in place of git (vite.config.ts buildInfo).
+ui/build-info.json
 # Tauri's generated schemas are per build; the Android project under gen/android
 # is committed (cargo tauri android init made it once; docker/apk.sh builds
 # it), all but gradle's own output and caches.
