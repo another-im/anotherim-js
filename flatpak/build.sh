@@ -43,7 +43,7 @@ die() { printf 'flatpak/build.sh: %s\n' "$*" >&2; exit 1; }
 command -v flatpak-builder >/dev/null || die "flatpak-builder is not on PATH"
 command -v flatpak >/dev/null || die "flatpak is not on PATH"
 
-version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
+version=$(sed -n 's/^ *"version": *"\([0-9][0-9A-Za-z.+-]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
 [ -n "$version" ] || die "no version in src-tauri/tauri.conf.json"
 
 # The backend sources the manifest reads are written here, from the nested
