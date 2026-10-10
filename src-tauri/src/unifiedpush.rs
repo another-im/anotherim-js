@@ -34,8 +34,12 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::push_crypto::{Keys, Public, decrypt_push, notice, open_envelope, summary_of};
-use crate::push_mutes::{Decision, PushMutes, Rule, now_ms};
+use crate::push_crypto::{Keys, Public};
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+use crate::push_crypto::{decrypt_push, notice, open_envelope, summary_of};
+use crate::push_mutes::{PushMutes, Rule, now_ms};
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+use crate::push_mutes::Decision;
 
 /// The event the page hears an endpoint on (a distributor answers
 /// `Register` at once and sends the endpoint later, by `NewEndpoint`).
@@ -191,6 +195,7 @@ pub fn serve(app: AppHandle) {
 
 /// A distributor's `Message`: announce it, unless the window is in front and
 /// the live session is doing that already.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let up = app.state::<UnifiedPush>();
     let keys = match up.keys.lock() {
@@ -237,6 +242,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || repeat);
 }
 
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
     let up = app.state::<UnifiedPush>();
     let matched = up.with(|k| {
@@ -253,6 +259,7 @@ fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
     }
 }
 
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_unregistered(app: &AppHandle, token: &str) {
     let up = app.state::<UnifiedPush>();
     up.with(|k| {

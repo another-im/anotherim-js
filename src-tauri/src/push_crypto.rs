@@ -3,9 +3,10 @@
 //! notice's words). No Tauri in
 //! here, so its tests run without the app (and without libtacky.a).
 
-// Android has no D-Bus connector and shows no notices itself, so the code
-// behind them is unused there and says so once rather than per item.
-#![cfg_attr(target_os = "android", allow(dead_code))]
+// A push is opened and worded on Linux (the D-Bus connector) and Android
+// (push_android.rs, which uses only part of it); macOS and Windows receive
+// none, so the code is unused there and says so once rather than per item.
+#![cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
 
 use std::collections::HashMap;
 
@@ -108,7 +109,10 @@ pub struct PushBody {
     pub enc: Option<String>,
 }
 
-pub use crate::push_notice::{notice, Summary};
+pub use crate::push_notice::Summary;
+// The notice's words, for the two shells that open a push.
+#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), target_os = "android"))]
+pub use crate::push_notice::notice;
 
 /// Take the RFC 8291 layer off.
 pub fn decrypt_push(bytes: &[u8], keys: &Keys) -> Result<PushBody, String> {

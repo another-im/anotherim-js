@@ -73,6 +73,9 @@ export class TauriTransport implements Transport {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;
         },
+        putClipboardImage: async (bytes, mime) => {
+            await this.#call<null>('clipboard_put_image', bytes, { ...bodyHeaders('image', bytes), 'x-mime': mime });
+        },
         open: async (path) => {
             await this.#call<null>('file_open', { path });
         },

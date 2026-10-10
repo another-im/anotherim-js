@@ -57,6 +57,7 @@ function fakeStore(messages: Message[] = []) {
             saved.push(url);
             return '';
         }),
+        copyImage: vi.fn(async (_src: string, _mime?: string) => undefined),
     };
     return { store: store as unknown as Store & typeof store, opened, closed, saved };
 }
@@ -474,5 +475,45 @@ describe('the media viewer in the Android app: Save and Share', () => {
         notice.querySelector<HTMLButtonElement>('.btn.share')!.click();
         await settle();
         expect(shared).toEqual([['https://x/e.svg', 'e.svg', 'image/svg+xml']]);
+    });
+});
+
+describe('the media viewer: Copy', () => {
+    it('copies the picture shown from its button, ⌘C and Ctrl+C, but not a video or a sound', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([PHOTO, CLIP, SONG], CHAT), 0);
+        const root = el.shadowRoot!;
+        const src = root.querySelector<HTMLImageElement>('img.photo')!.getAttribute('src');
+        root.querySelector<HTMLButtonElement>('.tool.copy')!.click();
+        key(el, 'c', { metaKey: true });
+        key(el, 'c', { ctrlKey: true });
+        expect(store.copyImage.mock.calls).toEqual([
+            [src, 'image/jpeg'],
+            [src, 'image/jpeg'],
+            [src, 'image/jpeg'],
+        ]);
+        // A plain c is no copy.
+        key(el, 'c');
+        expect(store.copyImage).toHaveBeenCalledTimes(3);
+        for (const at of [1, 2]) {
+            el.go(at);
+            await settle();
+            await el.updateComplete;
+            expect(root.querySelector('.tool.copy')).toBeNull();
+            key(el, 'c', { metaKey: true });
+        }
+        expect(store.copyImage).toHaveBeenCalledTimes(3);
+    });
+
+    it('gives the picture a menu of its own, Copy image and Save, in place of the webview\'s', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([PHOTO], CHAT), 0);
+        const ev = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 6 });
+        el.shadowRoot!.querySelector('img.photo')!.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(true);
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Copy image', 'Save']);
+        menu.items[0]!.run();
+        expect(store.copyImage).toHaveBeenCalledWith(expect.stringMatching(/^blob:/), 'image/jpeg');
     });
 });

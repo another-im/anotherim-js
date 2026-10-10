@@ -11,8 +11,16 @@
 //! GTK's clipboard is touched on the main thread only, the way GTK wants it;
 //! the command waits on a channel for that hop. Elsewhere (macOS, Windows,
 //! Android) the webview pastes pictures itself, and this answers empty.
+//!
+//! The other way, `clipboard_put_image`: the media viewer's Copy. WKWebView
+//! gives the page no way to put a picture on the pasteboard that works (the
+//! user, 2026-10-10: "its impossible in mac copy image in a viewer"), so on
+//! macOS the page hands the picture's bytes here and they go onto the
+//! general pasteboard as they are, as PNG and as TIFF ("in clipboard maybe
+//! not only png?"). Elsewhere this refuses, and the page puts a PNG on the
+//! async clipboard (`state/clipboard.ts` `copyImage`).
 
-use tauri::ipc::Response;
+use tauri::ipc::{Request, Response};
 use tauri::AppHandle;
 
 /// Async, and the reading on a blocking thread: a sync command runs on the
@@ -80,4 +88,77 @@ fn read_png(app: &AppHandle) -> Result<Vec<u8>, String> {
 #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
 fn read_png(_app: &AppHandle) -> Result<Vec<u8>, String> {
     Ok(Vec::new())
+}
+
+/// Put the request's picture on the clipboard: its bytes as they are, with
+/// their type in `x-mime`. Sync, so on the main thread, where AppKit wants
+/// the pasteboard touched.
+#[tauri::command]
+pub fn clipboard_put_image(request: Request<'_>) -> Result<(), String> {
+    let bytes = crate::files::body(&request)?;
+    let mime = request.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or("");
+    put_image(&bytes, mime)
+}
+
+/// The pasteboard type a picture's own bytes go under, beside the PNG and
+/// TIFF made from them: a JPEG stays the camera's JPEG, a GIF keeps its
+/// frames. None for a PNG (it is the PNG) or a type no app would read.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn own_type(mime: &str) -> Option<&'static str> {
+    match mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "image/jpeg" | "image/jpg" => Some("public.jpeg"),
+        "image/gif" => Some("com.compuserve.gif"),
+        "image/webp" => Some("org.webmproject.webp"),
+        "image/heic" => Some("public.heic"),
+        "image/heif" => Some("public.heif"),
+        "image/bmp" => Some("com.microsoft.bmp"),
+        _ => None,
+    }
+}
+
+/// macOS: the picture decoded by AppKit, then offered three ways, best
+/// first -- its own bytes (`own_type`), PNG, TIFF -- so each app pastes
+/// the richest it reads (Office and older apps look for TIFF).
+#[cfg(target_os = "macos")]
+fn put_image(bytes: &[u8], mime: &str) -> Result<(), String> {
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
+    use objc2_foundation::{NSData, NSDictionary, NSString};
+    let data = NSData::with_bytes(bytes);
+    let rep = NSBitmapImageRep::imageRepWithData(&data).ok_or("not a picture AppKit can read")?;
+    // SAFETY: an empty dictionary is a valid properties argument.
+    let png = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) };
+    let tiff = rep.TIFFRepresentation();
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    let mut put = false;
+    if let Some(own) = own_type(mime) {
+        put |= board.setData_forType(Some(&data), &NSString::from_str(own));
+    }
+    // SAFETY: AppKit constants, there for the process's whole life.
+    let (png_type, tiff_type) = unsafe { (NSPasteboardTypePNG, NSPasteboardTypeTIFF) };
+    if let Some(png) = png {
+        put |= board.setData_forType(Some(&png), png_type);
+    }
+    if let Some(tiff) = tiff {
+        put |= board.setData_forType(Some(&tiff), tiff_type);
+    }
+    if put { Ok(()) } else { Err("the pasteboard refused the picture".into()) }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn put_image(_bytes: &[u8], _mime: &str) -> Result<(), String> {
+    Err("unsupported".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_type;
+
+    #[test]
+    fn own_type_keeps_a_jpeg_and_a_gif_and_leaves_png_to_the_png() {
+        assert_eq!(own_type("image/jpeg"), Some("public.jpeg"));
+        assert_eq!(own_type("IMAGE/GIF; foo=bar"), Some("com.compuserve.gif"));
+        assert_eq!(own_type("image/png"), None);
+        assert_eq!(own_type(""), None);
+    }
 }
