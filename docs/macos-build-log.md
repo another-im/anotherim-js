@@ -306,37 +306,45 @@ The user asked "How do we create script for signing?", pasting the 0.3.5 session
 
 ## 14. anotherim-swift (iOS app) builds on the Mac (2026-10-10)
 
-The user: "maybe try to build swift version?". Xcode is now installed: Xcode 27.0 (27A266a), iOS/simulator/macOS SDK 27.0,
-simulator runtime iOS 27.0. anotherim-swift at `8502cb6` (master), backend submodule `tacky` pinned at libtacky `9d05899f`.
-- Installs: `brew install xcodegen swiftlint tcl-tk` → xcodegen 2.46.0, swiftlint 0.65.1, tcl-tk **9.1.0** (gives `tclsh9.1`, no `tclsh9.0`);
+The user: "maybe try to build swift version?", then "tclsh - why not 9.0? its stable. libomemo - bye." Xcode is now installed: Xcode 27.0
+(27A266a), iOS/simulator/macOS SDK 27.0, simulator runtime iOS 27.0. anotherim-swift at `8502cb6` (master), backend submodule `tacky`
+pinned at libtacky `9d05899f`.
+- Installs: `brew install xcodegen swiftlint` → xcodegen 2.46.0, swiftlint 0.65.1;
   `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`. PATH as in §0 (without it `cargo` is not found: `env: cargo: No such file`).
+  (`brew install tcl-tk` was tried first: Homebrew's tcl-tk is **9.1.0**, `tclsh9.1`, and there is no 9.0 formula. It was uninstalled
+  again, with its libtommath dependency. No Homebrew Tcl is needed now.)
 - Submodule, only `tacky`, not recursive (libdatachannel is not read by the iOS build), using the local libtacky clone as reference
   (the .gitmodules URL is ssh port 3022):
   ```sh
   cd anotherim-swift
   git -c protocol.file.allow=always submodule update --init --reference ../libtacky tacky
   ```
-- Workaround 1: the Makefile's `tacky-checkout` still runs `git -C tacky submodule update --init native/tacky-omemo/third_party/libomemo-c`,
-  a path the pinned backend no longer has (OMEMO is pure Rust in `tacky-omemo/` now) → `error: pathspec ... did not match`. Passing
-  `TACKY=./tacky` (same checkout, a different spelling) skips that branch. Not fixed in the repo.
-- Workaround 2: `HOST_TCLSH=/opt/homebrew/bin/tclsh9.1` (ios.mk looks for `tclsh9.0`). The tclsh only bundles the script image (`--tclver 9.0`
-  for the embedded Tcl 9.0 built from source), so 9.1 works.
-- Commands:
+- Changes in the anotherim-swift working tree (not committed yet):
+  - `Makefile`: `tacky-checkout` no longer fetches `native/tacky-omemo/third_party/libomemo-c` (gone from the backend since 2026-10-07,
+    OMEMO is the Rust `tacky-omemo/`; it failed with `error: pathspec ... did not match`), and `deps` inits `tacky` without `--recursive`.
+    `HOST_TCLSH` is a `tclsh9.0` on PATH or else `build/backend/host/_build/local/bin/tclsh9.0`, which `backend` builds first from the
+    backend's pinned Tcl 9.0.3 with its own tcl.mk (`make -C tacky BASEDIR=build/backend/host DEPSDIR=build/backend/host/deps <tclsh>`).
+    It is passed to ios.mk as `HOST_TCLSH=`.
+  - `.gitmodules` comment, `README.md` (no `tcl-tk` in the brew line) and `TACKY-MIGRATION.md`: libomemo-c gone, where the tclsh9.0 comes from.
+  - `AnotherIMTests/PinGateTests.swift:110` (`XCTAssertNil(await ...)`: 'async' call in an autoclosure, a Swift 6 error) and
+    `AnotherIMTests/ChatScreenLayoutGroupTests.swift:66` (type-check timeout in a `map` closure): the test target did not compile.
+- Commands, the README's as they are now, from a clean `build/backend`:
   ```sh
-  gmake backend TACKY=./tacky HOST_TCLSH=/opt/homebrew/bin/tclsh9.1 -j$(sysctl -n hw.ncpu)   # ~3 min, fetches LibreSSL 4.3.2, tcl, tcllib
-  gmake app-ios TACKY=./tacky      # 59 s, ** BUILD SUCCEEDED **
-  gmake app-macos TACKY=./tacky    # 32 s, Designed for iPad, ** BUILD SUCCEEDED **
-  gmake test TACKY=./tacky 'TEST_DESTINATION=platform=iOS Simulator,name=iPhone 17'   # no "iPhone 16" in Xcode 27
+  gmake backend -j$(sysctl -n hw.ncpu)    # ~4 min: Tcl 9.0.3 for the host, then both slices (LibreSSL 4.3.2, Tcl, tcllib, SQLCipher, Rust)
+  gmake app-ios                           # ** BUILD SUCCEEDED **
+  gmake app-macos                         # Designed for iPad, ** BUILD SUCCEEDED **
+  gmake test 'TEST_DESTINATION=platform=iOS Simulator,name=iPhone 17'   # no "iPhone 16" in Xcode 27 → 339 tests, 0 failures
   ```
-- The app compiled first time (477 warnings, mostly swiftlint style: 292 vertical_whitespace_between_cases). A harmless
-  `xcodebuild: error: 'AnotherIM.xcodeproj' does not exist.` is printed during `xcodegen generate` on the first run; the build goes on.
+- **Race in libtacky's `platforms/ios.mk` with `-j`:** both slices' `ios-lib` make the one shared SQLCipher amalgamation
+  (`build/backend/sqlcipher/sqlcipher-4.14.0/sqlite3.c`, deps.mk's `rm -rf` + `tar xzf` + `make sqlite3.c`) at the same time. In the
+  clean rebuild the simulator slice deleted the tree while the device slice ran `mksqlite3h.tcl` → `couldn't open .../ext/fts5/fts5.h`.
+  Running `gmake backend` again finishes it (the amalgamation is then present; 14 s). The first clean build got through on timing. Not fixed:
+  it is libtacky's (the amalgamation would need to be made once, before the slices).
+- The app compiles first time (477 warnings, mostly swiftlint style: 292 vertical_whitespace_between_cases). A harmless
+  `xcodebuild: error: 'AnotherIM.xcodeproj' does not exist.` is printed during the first `xcodegen generate`; the build goes on.
 - Products: `build/DerivedData/Build/Products/Debug-iphonesimulator/AnotherIM.app` (84 MB) and `Debug-iphoneos/AnotherIM.app` (69 MB, the
   Designed-for-iPad build). Unsigned (`CODE_SIGNING_ALLOWED=NO`). No dmg: this is an iOS app.
 - Smoke test: installed and launched on the iPhone 17 simulator (`im.narayana.anotherim.ios`); it shows the "Create PIN" screen.
-- Tests: the test target did not compile under Swift 6 / Xcode 27, two errors:
-  `PinGateTests.swift:110` `XCTAssertNil(await env.resetStore())` ('async' call in an autoclosure) and
-  `ChatScreenLayoutGroupTests.swift:66` (type-check timeout in a `map` closure). Both fixed locally in the working tree (await into a `let`;
-  an explicitly typed closure). Then **339 tests, 0 failures**. The fixes are not committed.
 - `gmake archive` (signed device archive) not run: needs a DEVELOPMENT_TEAM.
 
 ## 15. anotherim-js develop as 0.3.9-pre (2026-10-10)
