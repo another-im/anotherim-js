@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
+import { isPm } from '../state/muc-pm.js';
 import { MUTE_CHOICES, isMuted, mutes } from '../state/mute.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -74,8 +75,9 @@ export async function confirmBlock(store: Store, acc: string, jid: string, name:
     if (ok) blocking(store).block(acc, jid);
 }
 
-contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
-contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+// A contact's only: not a room, nor one of its occupants in a private message.
+contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 contribute('contact-details', 200, ({ acc, jid }, store) => {
     blocking(store).ensure(acc);
     return [blockEntry(acc, jid, store, jid)];

@@ -226,8 +226,9 @@ describe('<aim-muc-details>', () => {
         expect(reed.querySelector('.dot--hollow')).toBeTruthy();
         expect(reed.querySelector('.dot')!.getAttribute('aria-label')).toBe('Away for a while');
         expect(root.querySelector('[data-nick=Bob] .l2')!.textContent).toBe('bob@x');
-        // Only an occupant the account can act on is offered a menu.
-        expect(root.querySelector('[data-nick=Bob] .occupant-menu')).toBeNull();
+        // Everyone but ourselves has a menu (a private message, at least).
+        expect(root.querySelector('[data-nick=ann] .occupant-menu')).toBeNull();
+        expect(root.querySelector('[data-nick=Bob] .occupant-menu')).toBeTruthy();
         expect(root.querySelector('[data-nick=alice] .occupant-menu')).toBeTruthy();
         const avatar = root.querySelector('[data-nick=alice] aim-avatar') as HTMLElement & { jid: string };
         expect(avatar.jid).toBe(`${ROOM}/alice`);
@@ -281,7 +282,13 @@ describe('<aim-muc-details>', () => {
         const { transport, store, el, root } = await mounted();
         root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
         expect(store.ui.state.menu!.title).toBe('alice');
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Kick…', 'Ban…', 'Revoke voice', 'Copy address']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
+            'Private message',
+            'Kick…',
+            'Ban…',
+            'Revoke voice',
+            'Copy address',
+        ]);
         store.ui.state.menu!.items.find((i) => i.label === 'Revoke voice')!.run();
         expect(transport.calls('muc', 'role').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, nick: 'alice', role: 'visitor' });
 
@@ -314,6 +321,23 @@ describe('<aim-muc-details>', () => {
         if (c?.type === 'confirm') c.resolve(true);
         await flush();
         expect(transport.calls('muc', 'destroy_room')).toHaveLength(1);
+        el.remove();
+    });
+
+    it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
+        const { store, el, root } = await mounted();
+        store.ui.open('muc-details', { acc: ACC, jid: `${ROOM}?join` });
+        // Bob: no moderation for us to do to him, and still a private message.
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Copy address']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
+        await flush();
+        expect(store.state.openChat).toBe(`${ROOM}/Bob`);
+        expect(store.ui.state.sheets.some((s) => s.kind === 'muc-details')).toBe(false);
+        // Our own row has no menu, so no private message to ourselves.
+        store.ui.closeMenu();
+        root.querySelector<HTMLElement>('[data-nick=ann]')!.click();
+        expect(store.ui.state.menu).toBeNull();
         el.remove();
     });
 

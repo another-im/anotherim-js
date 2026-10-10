@@ -319,7 +319,10 @@ export type ChatEntry = {
     /** The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history. */
     last_message?: Message;
     muted_until?: string;
+    /** The contact's roster name or the room's bookmark name; for a MUC PM the nick when nothing else names it. */
     name?: string;
+    /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
+    nick?: string;
     notify?: string;
     /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet. */
     otr_state?: OtrState;
@@ -327,8 +330,14 @@ export type ChatEntry = {
     otr_trust?: OtrTrust;
     /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). */
     pinned?: number;
+    /** Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where. */
+    pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
+    room?: Jid;
+    /** A MUC PM's (`pm`): the room's bookmark name, `""` for a room without one (a front end falls back to the room's address); absent on other rows. */
+    room_name?: string;
     room_reason?: string;
     /** Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`, and when it is `error`, the server's words for why. */
     room_state?: string;

@@ -20,6 +20,7 @@ import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
+import { openPm } from '../state/muc-pm.js';
 import './avatar.js';
 import './media-browser.js';
 import './sheet.js';
@@ -75,6 +76,11 @@ export function showLabel(show = ''): string {
         default:
             return t('Available');
     }
+}
+
+/** The presence dot's colour for a show: amber away, red busy, green otherwise. */
+export function showTone(show = ''): string {
+    return show === 'away' || show === 'xa' ? 'var(--warning)' : show === 'dnd' ? 'var(--negative)' : 'var(--positive)';
 }
 
 /**
@@ -613,16 +619,14 @@ export class AimMucDetails extends LitElement {
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
         const second = o.jid || (o.status ? `“${o.status}”` : '');
-        const tone =
-            o.show === 'away' || o.show === 'xa'
-                ? 'var(--warning)'
-                : o.show === 'dnd'
-                  ? 'var(--negative)'
-                  : 'var(--positive)';
+        const tone = showTone(o.show);
+        // Anyone but oneself can be written to privately, so everyone else
+        // has a menu; what moderation it offers is still the caps'.
+        const menu = can || !self;
         return html`<div
-            class="occupant ${can ? 'can' : ''}"
+            class="occupant ${menu ? 'can' : ''}"
             data-nick=${o.nick}
-            @click=${(e: MouseEvent) => can && this.#occupantMenu(o, { x: e.clientX, y: e.clientY })}
+            @click=${(e: MouseEvent) => menu && this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self)}
         >
             <span class="pic">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
@@ -644,13 +648,13 @@ export class AimMucDetails extends LitElement {
                 </span>
                 ${second ? html`<span class="l2">${second}</span>` : nothing}
             </span>
-            ${can
+            ${menu
                 ? html`<button
                       class="head-button occupant-menu"
                       title=${t('Actions for this person')}
                       @click=${(e: MouseEvent) => {
                           e.stopPropagation();
-                          this.#occupantMenu(o, below(e.currentTarget as Element));
+                          this.#occupantMenu(o, below(e.currentTarget as Element), self);
                       }}
                   >
                       ${icon('moreHoriz', 18)}
@@ -829,13 +833,27 @@ export class AimMucDetails extends LitElement {
         });
     };
 
-    /** What may be done to one occupant, straight off the caps tacky stamped the row with. */
-    #occupantMenu(o: Occupant, at: { x: number; y: number }) {
+    /**
+     * What may be done to one occupant: a private message to anyone but
+     * oneself, then the moderation straight off the caps tacky stamped the
+     * row with.
+     */
+    #occupantMenu(o: Occupant, at: { x: number; y: number }, self: boolean) {
         const muc = this.#muc!;
         const can = (k: keyof Occupant['caps']) => o.caps?.[k] === true;
         const real = o.jid ?? '';
         const items: Array<MenuItem | false> = [
+            !self && {
+                label: t('Private message'),
+                icon: 'chatBubble',
+                run: () => {
+                    // Off to the chat, as a search hit is: the page goes.
+                    this.store.ui.closeKind('muc-details');
+                    void openPm(this.store, this.acc, muc.room, o.nick);
+                },
+            },
             can('kick') && {
+                separator: !self,
                 label: t('Kick…'),
                 icon: 'personRemove',
                 run: () =>

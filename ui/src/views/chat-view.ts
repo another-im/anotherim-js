@@ -24,6 +24,7 @@ import { formIcon, peerPresence, showText, type PeerPresenceState } from '../sta
 import { presenceTone, roomOf } from '../state/chat-actions.js';
 import { seenShow, seenText } from '../state/idle.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import {
@@ -289,6 +290,17 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* A private message's room, in its subtitle: the way to the room. */
+            .room-link {
+                color: var(--accent);
+                cursor: pointer;
+            }
+
+            .room-link:hover,
+            .room-link:focus-visible {
+                text-decoration: underline;
             }
 
             /* A contact's presence line takes the dot's colour when online. */
@@ -1163,7 +1175,7 @@ export class AimChatView extends LitElement {
             return html`${this.#wallpaper()}<div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
-        const name = self ? t('Saved messages') : this.chat.name || shortJid(this.chat.jid);
+        const name = self ? t('Saved messages') : isPm(this.chat) ? pmNick(this.chat) : this.chat.name || shortJid(this.chat.jid);
         return html`
             ${this.#wallpaper()}
             <header>${this.#header(name, self)}</header>
@@ -1192,6 +1204,7 @@ export class AimChatView extends LitElement {
                         const m = this.#find(e.detail.ts);
                         if (this.store && m) void threads(this.store).open(m);
                     }}
+                    @open-occupant=${this.#onOpenOccupant}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
@@ -1230,20 +1243,37 @@ export class AimChatView extends LitElement {
         if (store && sel?.count) return this.#selectionHeader(store);
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
-        const info = chat.groupchat ? t('Room info') : t('Contact info');
+        // A room's private message is with an occupant, not a contact: no
+        // presence line or devices, the room it is in under the nick instead.
+        const pm = isPm(chat);
+        const info = chat.groupchat ? t('Room info') : pm ? t('Room member') : t('Contact info');
+        const plain = self || chat.groupchat || pm;
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
-            <button class="who-button" title=${self || chat.groupchat ? info : nothing} @click=${this.#openInfo}>
-                <aim-avatar .acc=${this.acc} .jid=${chat.jid} .name=${name} ?room=${chat.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
+            <button class="who-button" title=${plain ? info : nothing} @click=${this.#openInfo}>
+                <aim-avatar
+                    .acc=${this.acc}
+                    .jid=${chat.jid}
+                    .nick=${pm ? name : ''}
+                    .name=${name}
+                    ?room=${chat.groupchat}
+                    .mark=${self ? 'bookmark' : ''}
+                ></aim-avatar>
                 <span class="who">
                     <span class="title">
                         <span class="name">${name}</span>
                     </span>
-                    ${self ? nothing : chat.groupchat ? html`<span class="subject">${chat.jid}</span>` : this.#presenceLine(chat)}
+                    ${self
+                        ? nothing
+                        : chat.groupchat
+                          ? html`<span class="subject">${chat.jid}</span>`
+                          : pm
+                            ? this.#pmLine(chat)
+                            : this.#presenceLine(chat)}
                 </span>
                 <span class="sr-only">${info}</span>
-                ${self || chat.groupchat ? nothing : this.#presencePop(chat)}
+                ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools">
                 ${this.#callButtons()}
@@ -1256,6 +1286,30 @@ export class AimChatView extends LitElement {
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
                 </button>
             </span>`;
+    }
+
+    /**
+     * Under a private message's nick: "Private message in {room}", the room
+     * a link to its chat. Inside the header's button, so not a button of its
+     * own: a click on it goes to the room and not to the occupant's page.
+     */
+    #pmLine(chat: ChatEntry) {
+        const [before, after] = t('Private message in {room}').split('{room}');
+        const go = (e: Event) => {
+            e.stopPropagation();
+            e.preventDefault();
+            void this.store?.openChat(pmRoom(chat), this.acc);
+        };
+        return html`<span class="subject pm-line"
+            >${before}<span
+                class="room-link"
+                role="link"
+                tabindex="0"
+                @click=${go}
+                @keydown=${(e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && go(e)}
+                >${pmRoomName(chat)}</span
+            >${after}</span
+        >`;
     }
 
     /**
@@ -1664,6 +1718,14 @@ export class AimChatView extends LitElement {
         passive: true,
     };
 
+    /** A room-mate's picture, tapped: their card, in a room only (a 1:1's pictures do nothing). */
+    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat?.groupchat || !e.detail.nick) return;
+        store.ui.open('muc-occupant', { acc: this.acc, jid: chat.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+    };
+
     /**
      * The contact's page for a 1:1 (the vCard, the keys, the media), the
      * room's for a room: `ContactDetailsPage`
@@ -1922,7 +1984,8 @@ export class AimChatView extends LitElement {
     #plainNotice() {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isSelfChat(chat, this.acc)) return nothing;
+        // A private message goes in the clear, OMEMO being off for them in tacky.
+        if (!store || !chat || isSelfChat(chat, this.acc) || isPm(chat)) return nothing;
         const link = html`<button type="button" class="link" @click=${() => this.#openEncryption()}>
             ${t('Encryption information')}
         </button>`;
@@ -1991,7 +2054,7 @@ export class AimChatView extends LitElement {
     #lock(): ComposerLock | null {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat) return null;
+        if (!store || !chat || isPm(chat)) return null;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known ? { on: r.enabled } : null;
@@ -2013,7 +2076,7 @@ export class AimChatView extends LitElement {
     #lockMenu(at: { x: number; y: number }) {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat) return;
+        if (!store || !chat || isPm(chat)) return;
         let on = false;
         let canOn = false;
         let set: (on: boolean) => void;
@@ -2139,7 +2202,8 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Call buttons, for a contact only: a room has no one to ring, and nor
+     * Call buttons, for a contact only: a room has no one to ring, nor has a
+     * private message with one of its occupants, and nor
      * has a contact whose online resources advertise no call features
      * (`callable`) -- a call to them would ring out for a minute and end
      * unanswered, so none is offered. Disabled while a call with this
@@ -2149,7 +2213,7 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || !this.chat.callable) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button class="tool" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
                 ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>

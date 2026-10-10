@@ -281,6 +281,17 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('The pond froze over last night.'),
         }),
     ],
+    // A private message with an occupant of the tacky room (XEP-0045 PM):
+    // its chat JID is the occupant's `room/nick`.
+    'tacky@conference.another.im/Kalev': [
+        msg({
+            timestamp: NOW - 30 * HOUR,
+            is_outgoing: false,
+            nick: 'Kalev',
+            from_jid: 'tacky@conference.another.im/Kalev',
+            content: text('Quick question off the room: is stage 5 on a branch yet?'),
+        }),
+    ],
     'mira@example.org': [
         msg({
             timestamp: NOW - 26 * HOUR,
@@ -451,6 +462,27 @@ export const CHATS: ChatEntry[] = [
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 48 * HOUR,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        callable: false,
+    },
+    // A private message with Kalev in the tacky room: tacky's row names the
+    // room and the nick, and the list draws it "Kalev · tacky".
+    {
+        jid: 'tacky@conference.another.im/Kalev',
+        name: 'Kalev',
+        source: 'free',
+        groupchat: false,
+        pm: true,
+        room: 'tacky@conference.another.im',
+        nick: 'Kalev',
+        room_name: 'tacky',
+        autojoin: false,
+        last_activity: NOW - 30 * HOUR,
+        last_message: tail('tacky@conference.another.im/Kalev'),
         unread: 0,
         unread_mentions: 0,
         approved: true,
