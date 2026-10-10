@@ -17,7 +17,9 @@
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
 //! again after 90 s when no notice is clicked.
 
-use std::path::{Path, PathBuf};
+#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -123,6 +125,7 @@ pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> boo
 }
 
 /// The XDG autostart entry's text: the app, started hidden.
+#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
 pub fn autostart_entry(exec: &Path) -> String {
     // A path with a space or a quote is quoted as the Desktop Entry spec
     // wants (backslash-escaped inside double quotes).

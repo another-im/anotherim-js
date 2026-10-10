@@ -1,4 +1,5 @@
 import { Observable } from './observable.js';
+import { onScaleChange } from './scale.js';
 
 /**
  * The desktop window's title bar (src-tauri/src/window_frame.rs), the page's
@@ -20,6 +21,16 @@ import { Observable } from './observable.js';
  * double-click zooms or minimises as System Settings says -- and the
  * leftmost one leaves the traffic lights `TRAFFIC_LIGHTS_INSET` at its start
  * (`--traffic-lights`), dropped in full screen, where macOS hides them.
+ *
+ * While the page draws the title bar on Linux and the window floats (not
+ * maximised, full screen or tiled), it draws the window as libadwaita does,
+ * as Nautilus looks (the user, 2026-10-10): rounded corners, a soft shadow
+ * and a hairline edge (`data-csd-frame`, styles/app.css), in a margin of
+ * `CSD_SHADOW_INSET` window pixels that the shell's transparent window
+ * leaves clear and in which the resize edges reach out `CSD_RESIZE_GRIP`
+ * (`views/window-controls.ts`). The shell says whether the window can show
+ * what is behind it (`transparent`: an alpha channel and a compositor) and
+ * whether it is tiled, which only GTK knows (`drawsFrame`).
  *
  * Nowhere else: in a browser tab, on Android, on Windows there is no shell
  * to ask, or it answers `available: false`, and nothing here draws.
@@ -45,6 +56,25 @@ export type DoubleClickAction = 'toggle-maximize' | 'minimize' | 'none';
  * 20px apart, and a little air after the last.
  */
 export const TRAFFIC_LIGHTS_INSET = '78px';
+
+/**
+ * The margin round a floating window for its shadow, and how far into it
+ * the resize edges reach, in window pixels: the shell's `SHADOW_INSET` and
+ * `RESIZE_GRIP` (src-tauri/src/frame_logic.rs), which keeps the pointer off
+ * the rest of the margin.
+ */
+export const CSD_SHADOW_INSET = 28;
+export const CSD_RESIZE_GRIP = 10;
+
+/**
+ * Whether the page draws the window's rounded corners and shadow: it draws
+ * the title bar, the window can show what is behind it, and the window
+ * floats. The shell decides the same for the pointer's region
+ * (`frame_logic::draws_frame`).
+ */
+export function drawsFrame(s: { csd: boolean; transparent: boolean; maximized: boolean; fullscreen: boolean; tiled: boolean }): boolean {
+    return s.csd && s.transparent && !s.maximized && !s.fullscreen && !s.tiled;
+}
 
 /** When the desktop says nothing: three buttons at the right. */
 export const DEFAULT_BUTTON_LAYOUT = ':minimize,maximize,close';
@@ -104,6 +134,10 @@ export interface FrameStatus {
     trafficLightsInset?: number;
     /** The setting as kept; on macOS it is the next start's. */
     systemTitleBar: boolean;
+    /** The window can show what is behind it (Linux: an alpha channel and a compositor). */
+    transparent?: boolean;
+    /** GTK says the window is tiled: square and edge to edge, as maximised. */
+    tiled?: boolean;
 }
 
 /** What the page asks of the shell and the window; the Tauri commands, or a test's fake. */
@@ -123,11 +157,22 @@ export interface WindowShell {
     startResizeDragging(direction: ResizeDirection): Promise<void>;
     /** The window was resized, maximised, brought back, or went in or out of full screen. */
     onResized(fn: () => void): void;
+    /** Something only the shell sees changed `status()` (tiled, the compositor); absent where nothing does. */
+    onFrameState?(fn: () => void): void;
 }
 
 export class WindowFrame extends Observable {
     #shell: WindowShell;
-    #status: Required<FrameStatus> = { available: false, platform: '', csd: false, overlay: false, trafficLightsInset: 0, systemTitleBar: false };
+    #status: Required<FrameStatus> = {
+        available: false,
+        platform: '',
+        csd: false,
+        overlay: false,
+        trafficLightsInset: 0,
+        systemTitleBar: false,
+        transparent: false,
+        tiled: false,
+    };
     #layout: ButtonLayout = parseButtonLayout(DEFAULT_BUTTON_LAYOUT);
     #doubleClick: DoubleClickAction = 'toggle-maximize';
     #maximized = false;
@@ -140,6 +185,9 @@ export class WindowFrame extends Observable {
         this.#shell = shell;
         this.#root = root;
         shell.onResized(() => void this.#readWindow());
+        shell.onFrameState?.(() => void this.#readStatus());
+        // The margin is window pixels: its CSS length follows the zoom.
+        onScaleChange(() => this.#mark());
     }
 
     /** The page draws the title bar now. */
@@ -182,6 +230,17 @@ export class WindowFrame extends Observable {
         return this.#fullscreen;
     }
 
+    /** The page draws the window's rounded corners and shadow now (`drawsFrame`). */
+    get framed(): boolean {
+        return drawsFrame({
+            csd: this.#status.csd,
+            transparent: this.#status.transparent,
+            maximized: this.#maximized,
+            fullscreen: this.#fullscreen,
+            tiled: this.#status.tiled,
+        });
+    }
+
     /**
      * No header bar is on screen (the welcome screen, the storage gate, the
      * PIN gate): the buttons float over the window's corner instead
@@ -215,6 +274,15 @@ export class WindowFrame extends Observable {
             // No portal: the default layout stays.
         }
         this.changed();
+    }
+
+    /** The shell's word again, when it says something changed (`onFrameState`). */
+    async #readStatus(): Promise<void> {
+        try {
+            this.#apply(await this.#shell.status());
+        } catch {
+            // The shell went quiet: the last word stands.
+        }
     }
 
     async setSystemTitleBar(on: boolean): Promise<void> {
@@ -263,6 +331,8 @@ export class WindowFrame extends Observable {
             overlay: available && !!s.overlay && !s.csd,
             trafficLightsInset: s.trafficLightsInset && s.trafficLightsInset > 0 ? s.trafficLightsInset : 0,
             systemTitleBar: !!s.systemTitleBar,
+            transparent: available && !!s.transparent,
+            tiled: !!s.tiled,
         };
         this.#mark();
         this.changed();
@@ -274,18 +344,28 @@ export class WindowFrame extends Observable {
      * content (--csd-flex), leaving the rest of the bar to drag by; an empty
      * chat pane gets a bar of its own for the buttons (--csd-bar, Linux);
      * the leftmost bar leaves the traffic lights their room
-     * (--traffic-lights, macOS, not in full screen).
+     * (--traffic-lights, macOS, not in full screen); and while the window
+     * is drawn as libadwaita's, the margin for its shadow and the resize
+     * edges' reach into it, and one over the zoom for the frame's lengths
+     * (--csd-inset, --csd-grip, --csd-k: window pixels at every interface
+     * scale, the zoom being on this same element).
      */
     #mark(): void {
         const root = this.#root;
         if (!root) return;
         const { csd, overlay, trafficLightsInset } = this.#status;
+        const framed = this.framed;
+        const zoom = zoomOf(root);
         root.toggleAttribute('data-csd', csd);
         root.toggleAttribute('data-overlay', overlay);
+        root.toggleAttribute('data-csd-frame', framed);
         const props: Array<[string, string, boolean]> = [
             ['--csd-flex', '0 1 auto', csd || overlay],
             ['--csd-bar', 'flex', csd],
             ['--traffic-lights', trafficLightsInset ? `${trafficLightsInset}px` : TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
+            ['--csd-inset', `${CSD_SHADOW_INSET / zoom}px`, framed],
+            ['--csd-grip', `${CSD_RESIZE_GRIP / zoom}px`, framed],
+            ['--csd-k', String(1 / zoom), framed],
         ];
         for (const [prop, value, on] of props) {
             if (on) root.style.setProperty(prop, value);
@@ -309,6 +389,13 @@ export class WindowFrame extends Observable {
     }
 }
 
+/** The interface scale's zoom on the root (state/scale.ts), 1 when none. */
+function zoomOf(root: HTMLElement): number {
+    const style = root.style as CSSStyleDeclaration & { zoom?: string };
+    const z = parseFloat(style.zoom || style.getPropertyValue('zoom'));
+    return z > 0 ? z : 1;
+}
+
 let shellMaker: (() => WindowShell | null) | null = null;
 let made: WindowFrame | null | undefined;
 
@@ -329,7 +416,16 @@ export function windowFrame(): WindowFrame | null {
 
 /** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
 export function tauriWindowShell(): WindowShell {
-    type Wire = { available: boolean; platform?: string; csd: boolean; overlay?: boolean; traffic_lights_inset?: number; system_title_bar: boolean };
+    type Wire = {
+        available: boolean;
+        platform?: string;
+        csd: boolean;
+        overlay?: boolean;
+        traffic_lights_inset?: number;
+        system_title_bar: boolean;
+        transparent?: boolean;
+        tiled?: boolean;
+    };
     const read = (w: Wire): FrameStatus => ({
         available: !!w.available,
         platform: w.platform === 'linux' || w.platform === 'macos' ? w.platform : '',
@@ -337,6 +433,8 @@ export function tauriWindowShell(): WindowShell {
         overlay: !!w.overlay,
         ...(typeof w.traffic_lights_inset === 'number' ? { trafficLightsInset: w.traffic_lights_inset } : {}),
         systemTitleBar: !!w.system_title_bar,
+        transparent: !!w.transparent,
+        tiled: !!w.tiled,
     });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
@@ -358,5 +456,7 @@ export function tauriWindowShell(): WindowShell {
         startDragging: async () => (await win()).startDragging(),
         startResizeDragging: async (direction) => (await win()).startResizeDragging(direction as never),
         onResized: (fn) => void win().then((w) => w.onResized(() => fn())),
+        // The shell's word that the tiled state or the compositor changed (window_frame.rs FRAME_STATE_EVENT).
+        onFrameState: (fn) => void import('@tauri-apps/api/event').then(({ listen }) => listen('window-frame-state', () => fn())),
     };
 }

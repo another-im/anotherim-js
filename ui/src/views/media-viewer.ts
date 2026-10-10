@@ -479,8 +479,16 @@ export class AimMediaViewer extends LitElement {
     }
 
     #key(e: KeyboardEvent) {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const item = this.items[this.at];
+        // ⌘C / Ctrl+C copies the picture, unless text is selected (the caption, a name): that is copied as text.
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
+            if (!item || !this.#canCopy(item) || !(document.getSelection()?.isCollapsed ?? true)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            void this.#copy(item);
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         switch (e.key) {
             case 'ArrowLeft':
                 this.go(this.at - 1);
@@ -682,6 +690,33 @@ export class AimMediaViewer extends LitElement {
         return saveAttachment(this.store, item);
     }
 
+    /**
+     * Copy: a picture shown, onto the clipboard (`Store.copyImage`: on the Mac
+     * as it is, PNG and TIFF; a PNG on the async clipboard elsewhere). Not a
+     * video or a sound: a clipboard takes no such file from a page.
+     */
+    #canCopy(item: ViewerItem): boolean {
+        return item.kind === 'image' && !!this.srcs[item.key];
+    }
+
+    #copy(item: ViewerItem) {
+        const src = this.srcs[item.key];
+        return src ? this.store.copyImage(src, item.mime) : Promise.resolve();
+    }
+
+    /** The picture's own menu (Copy, Save), not the webview's: WKWebView's "Copy Image" does not reach the clipboard. */
+    #menu(e: MouseEvent, item: ViewerItem) {
+        e.preventDefault();
+        this.store.ui.menu({
+            x: e.clientX,
+            y: e.clientY,
+            items: [
+                { label: t('Copy image'), icon: 'contentCopy', run: () => void this.#copy(item) },
+                this.#canSave ? { label: t('Save'), icon: 'save', run: () => void this.#save(item) } : null,
+            ],
+        });
+    }
+
     #share(item: ViewerItem) {
         return shareAttachment(this.store, item);
     }
@@ -708,6 +743,11 @@ export class AimMediaViewer extends LitElement {
                 ${item && this.#canShare
                     ? html`<button class="tool share" title=${t('Share')} @click=${() => void this.#share(item)}>
                           ${icon('share', 18)}<span class="sr-only">${t('Share')}</span>
+                      </button>`
+                    : nothing}
+                ${item && this.#canCopy(item)
+                    ? html`<button class="tool copy" title=${t('Copy image')} @click=${() => void this.#copy(item)}>
+                          ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy image')}</span>
                       </button>`
                     : nothing}
                 ${item && this.#canSave
@@ -773,6 +813,7 @@ export class AimMediaViewer extends LitElement {
                     src=${src}
                     alt=${item.name || t('Photo')}
                     draggable="false"
+                    @contextmenu=${(e: MouseEvent) => this.#menu(e, item)}
                     style="transform: translate(${this.tx}px, ${this.ty}px) scale(${this.zoom})"
                     @error=${() => this.#undecodable(item)}
                 />`;

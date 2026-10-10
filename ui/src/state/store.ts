@@ -20,6 +20,7 @@ import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
 import { Ui } from './ui.js';
+import { copyImage } from './clipboard.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
@@ -932,6 +933,13 @@ export class Store {
     clipboardImage(): (() => Promise<Uint8Array | null>) | null {
         const files = this.backend.files;
         return files?.clipboardImage ? () => files.clipboardImage!() : null;
+    }
+
+    /** The picture at `src` (an attachment's object URL, of type `mime`) to the clipboard, and say so: the media viewer's Copy. */
+    async copyImage(src: string, mime = ''): Promise<void> {
+        const files = this.backend.files;
+        const host = files?.putClipboardImage ? (bytes: Uint8Array, type: string) => files.putClipboardImage!(bytes, type) : undefined;
+        this.ui.toast((await copyImage(src, mime, host)) ? t('Copied') : t('Could not copy'));
     }
 
     /**

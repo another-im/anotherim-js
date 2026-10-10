@@ -39,7 +39,7 @@ fn header<'a>(req: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
 /// The file's bytes in `req`: raw on the desktops, a JSON array of numbers
 /// on Android, anything else (or an empty body the page did not declare
 /// empty with `x-size: 0`) refused -- `ipc_body.rs`.
-fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
+pub(crate) fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
     use serde_json::Value;
     let shape = match req.body() {
         InvokeBody::Raw(bytes) => Body::Raw(bytes.clone()),

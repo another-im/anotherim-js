@@ -2,7 +2,9 @@
 //! front): whether the app draws its own title bar (client-side
 //! decorations, Linux) or lays its header bars under macOS's overlay title
 //! bar, and what the desktop's title-bar settings read as when the XDG
-//! Settings portal (Linux) or the global defaults (macOS) have no answer.
+//! Settings portal (Linux) or the global defaults (macOS) have no answer;
+//! and, on Linux, when the page draws the window's rounded corners and
+//! shadow and which part of the window then takes the pointer.
 //!
 //! Plain `std`, so `make test-shell` runs its tests without a webview. The
 //! button layout itself is parsed by the page (`ui/src/state/window-frame.ts`),
@@ -81,6 +83,55 @@ pub fn double_click(read: Option<&str>) -> String {
     }
 }
 
+/// The room the page leaves round the window for its shadow while it draws
+/// the frame (`--csd-inset` in `ui/src/state/window-frame.ts`, which keeps
+/// the same number): window pixels, whatever the interface scale.
+pub const SHADOW_INSET: i32 = 28;
+
+/// How far the resize edges reach out of the window into the shadow, in
+/// window pixels (`--csd-grip`): libadwaita's are outside the window too.
+pub const RESIZE_GRIP: i32 = 10;
+
+/// Whether the main window is made with an alpha channel (window and
+/// webview transparent), which the frame's rounded corners and shadow need:
+/// on Linux only. macOS's would need Tauri's private-API flag and Windows
+/// keeps its own frame.
+pub fn use_transparent(linux: bool) -> bool {
+    linux
+}
+
+/// GDK's tiled bits (`GDK_WINDOW_STATE_TILED` and the four per-edge ones
+/// GTK 3.22.23 added), as the window-state event carries them.
+pub const GDK_TILED_BITS: u32 = (1 << 8) | (1 << 9) | (1 << 11) | (1 << 13) | (1 << 15);
+
+/// Whether a GDK window state says the window is tiled against any edge.
+pub fn tiled(gdk_state_bits: u32) -> bool {
+    gdk_state_bits & GDK_TILED_BITS != 0
+}
+
+/// Whether the page draws the window's rounded corners and shadow now: it
+/// draws the title bar, the window can show what is behind it, and the
+/// window floats -- not maximised, full screen or tiled, where a GTK window
+/// has square edges and no shadow either. The page decides the same
+/// (`drawsFrame` in `ui/src/state/window-frame.ts`).
+pub fn draws_frame(csd: bool, transparent: bool, maximized: bool, fullscreen: bool, tiled: bool) -> bool {
+    csd && transparent && !maximized && !fullscreen && !tiled
+}
+
+/// The part of a `width`×`height` window that takes the pointer, as
+/// `(x, y, width, height)`: while the frame is drawn, the window and its
+/// resize edges, so a click on the rest of the shadow reaches what is
+/// behind, as with a GTK window; otherwise all of it.
+pub fn input_rect(width: i32, height: i32, frame: bool) -> (i32, i32, i32, i32) {
+    let width = width.max(0);
+    let height = height.max(0);
+    if !frame {
+        return (0, 0, width, height);
+    }
+    let edge = (SHADOW_INSET - RESIZE_GRIP).max(0).min(width / 2).min(height / 2);
+    (edge, edge, width - 2 * edge, height - 2 * edge)
+}
+
 /// `{"system_title_bar":true}`: the one setting, as kept in `window.json`.
 pub fn settings_text(system_title_bar: bool) -> String {
     format!("{{\"system_title_bar\":{system_title_bar}}}\n")
@@ -153,6 +204,47 @@ mod tests {
         assert_eq!(double_click(Some("none")), "none");
         assert_eq!(double_click(Some("lower")), "lower");
         assert_eq!(double_click(Some("something-new")), "toggle-maximize");
+    }
+
+    #[test]
+    fn transparent_on_linux_only() {
+        assert!(use_transparent(true));
+        assert!(!use_transparent(false));
+    }
+
+    #[test]
+    fn tiled_reads_any_of_gdks_tiled_bits() {
+        assert!(!tiled(0));
+        // GDK_WINDOW_STATE_MAXIMIZED, FOCUSED: not tiled.
+        assert!(!tiled((1 << 2) | (1 << 7)));
+        assert!(tiled(1 << 8));
+        // GNOME's half tiling: left-tiled alone (with its resizable bits).
+        assert!(tiled((1 << 13) | (1 << 14)));
+        assert!(tiled(1 << 9));
+        assert!(tiled(1 << 11));
+        assert!(tiled(1 << 15));
+        // The *_RESIZABLE bits alone are not tiling.
+        assert!(!tiled((1 << 10) | (1 << 12) | (1 << 14) | (1 << 16)));
+    }
+
+    #[test]
+    fn the_frame_is_drawn_only_round_a_floating_transparent_csd_window() {
+        assert!(draws_frame(true, true, false, false, false));
+        assert!(!draws_frame(false, true, false, false, false), "system title bar");
+        assert!(!draws_frame(true, false, false, false, false), "no alpha channel");
+        assert!(!draws_frame(true, true, true, false, false), "maximised");
+        assert!(!draws_frame(true, true, false, true, false), "full screen");
+        assert!(!draws_frame(true, true, false, false, true), "tiled");
+    }
+
+    #[test]
+    fn input_takes_the_window_and_its_resize_edges_while_framed() {
+        assert_eq!(input_rect(800, 600, false), (0, 0, 800, 600));
+        let e = SHADOW_INSET - RESIZE_GRIP;
+        assert_eq!(input_rect(800, 600, true), (e, e, 800 - 2 * e, 600 - 2 * e));
+        // Never inside out, however small.
+        assert_eq!(input_rect(10, 30, true), (5, 5, 0, 20));
+        assert_eq!(input_rect(-1, 5, false), (0, 0, 0, 5));
     }
 
     #[test]

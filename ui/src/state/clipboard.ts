@@ -22,3 +22,43 @@ export async function copyText(text: string): Promise<boolean> {
         return ok;
     }
 }
+
+/**
+ * The picture at `src` (an object URL the page holds) to the clipboard:
+ * true when it got there. `host` is the desktop shell's own door (macOS,
+ * where WKWebView's clipboard takes no picture): it gets the bytes as they
+ * are and offers them in several types. Without it, or when it refuses,
+ * the async clipboard, which takes a PNG only: the picture is drawn on a
+ * canvas and given as a promise, so the press that asked still counts as
+ * the gesture.
+ */
+export async function copyImage(src: string, mime = '', host?: (bytes: Uint8Array, mime: string) => Promise<void>): Promise<boolean> {
+    if (host) {
+        try {
+            const blob = await (await fetch(src)).blob();
+            await host(new Uint8Array(await blob.arrayBuffer()), mime || blob.type);
+            return true;
+        } catch {
+            // Not this host's (Linux, Windows): the page's own clipboard below.
+        }
+    }
+    try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(src) })]);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function toPng(src: string): Promise<Blob> {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no 2d canvas');
+    ctx.drawImage(img, 0, 0);
+    return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('not encoded'))), 'image/png'));
+}

@@ -30,6 +30,8 @@ pub struct Notices {
     /// UI key (acc\x1fjid) -> the server's notification id.
     ids: Mutex<HashMap<String, u32>>,
     /// UI key -> when a push for that chat last rang (ms), for `push_alerts`.
+    /// Read by `push_rings` only, on the Linux connector's pushes.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     rang: Mutex<HashMap<String, i64>>,
 }
 
@@ -40,6 +42,7 @@ impl Notices {
 
     /// Whether a push for `key` arriving at `now` rings (and, when it does,
     /// that it rang now), rather than only replacing the notice silently.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     pub fn push_rings(&self, key: &str, now: i64) -> bool {
         let showing = self.ids.lock().map(|m| m.contains_key(key)).unwrap_or(false);
         let Ok(mut rang) = self.rang.lock() else { return true };
@@ -84,6 +87,7 @@ fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
 /// `silent`: without sound and at low urgency (a push for a chat muted with
 /// mentions getting through, push_mutes.rs).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
     show_with(notices, key, title, body, silent, None)
 }
@@ -162,6 +166,7 @@ pub fn listen(app: AppHandle) {
 }
 
 /// Freedesktop body text is markup on most servers.
+#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
 pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }

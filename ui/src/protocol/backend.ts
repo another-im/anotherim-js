@@ -48,6 +48,21 @@ export class Backend {
      */
     static readonly UNTIMED: ReadonlySet<string> = new Set(['http.upload', 'http.download']);
 
+    /**
+     * How long an archive page may take: libtacky gives the server 60 s for
+     * one MAM page and may ask again from another cursor before it answers,
+     * so the default 30 s gave up on a slow archive that was still coming
+     * (the chat's history then never filled in). A call cancelled meanwhile
+     * is answered `cancelled` by `message cancel`.
+     */
+    static readonly ARCHIVE_TIMEOUT_MS = 180_000;
+    static readonly ARCHIVE: ReadonlySet<string> = new Set([
+        'message.history',
+        'message.goto',
+        'message.goto_reply',
+        'message.search',
+    ]);
+
     #transport: Transport;
     #pending = new Map<number, Pending>();
     #handlers = new Set<{ module: string | null; name: string | null; fn: EventHandler }>();
@@ -150,7 +165,12 @@ export class Backend {
             return Promise.reject(new BackendError(module, method, `the backend stopped: ${this.#closed}`));
         }
         const token = this.#nextToken++;
-        const limit = Backend.UNTIMED.has(`${module}.${method}`) ? 0 : this.#timeoutMs;
+        const name = `${module}.${method}`;
+        const limit = Backend.UNTIMED.has(name)
+            ? 0
+            : Backend.ARCHIVE.has(name) && this.#timeoutMs > 0
+              ? Math.max(this.#timeoutMs, Backend.ARCHIVE_TIMEOUT_MS)
+              : this.#timeoutMs;
         return new Promise<T>((resolve, reject) => {
             const timer =
                 limit > 0

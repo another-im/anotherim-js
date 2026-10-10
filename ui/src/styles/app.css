@@ -36,6 +36,49 @@ body {
     overflow: hidden;
 }
 
+/*
+ * The Linux window as libadwaita draws one (state/window-frame.ts sets
+ * `data-csd-frame` while the page draws the title bar and the window
+ * floats; never maximised, full screen or tiled, never with the system's
+ * title bar, never on another platform). The window is transparent there
+ * (src-tauri/src/window_frame.rs), the page leaves `--csd-inset` round it
+ * clear, and the body is the window: rounded, a soft shadow in that margin,
+ * a hairline inside its edge.
+ *
+ * `contain: layout paint` makes the body the containing block of every
+ * fixed box -- the sheets' scrims, the menus, the toasts, the lock screen --
+ * so they fill the window and not the margin, and clips them to its round
+ * corners. The shadow is the body's own and drawn once per size, no filter
+ * and nothing animated; its two layers are libadwaita's nearer two, cut to
+ * fit the margin. Every length is times `--csd-k`, one over the interface
+ * scale's zoom, so the frame is the same in window pixels at every scale.
+ */
+html[data-csd-frame] {
+    box-sizing: border-box;
+    padding: var(--csd-inset);
+    background: transparent;
+}
+
+html[data-csd-frame] body {
+    position: relative;
+    contain: layout paint;
+    border-radius: calc(var(--window-radius) * var(--csd-k, 1));
+    box-shadow:
+        0 calc(2px * var(--csd-k, 1)) calc(8px * var(--csd-k, 1)) calc(2px * var(--csd-k, 1)) rgb(0 0 6 / 13%),
+        0 calc(3px * var(--csd-k, 1)) calc(20px * var(--csd-k, 1)) calc(4px * var(--csd-k, 1)) rgb(0 0 6 / 9%);
+}
+
+/* The hairline over everything at the edge, not under the header bars. */
+html[data-csd-frame] body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 calc(1px * var(--csd-k, 1)) var(--window-outline);
+    pointer-events: none;
+}
+
 /* Before the shell's first render there is nothing to look at, so say so
    rather than showing a white page. */
 body:empty::after {

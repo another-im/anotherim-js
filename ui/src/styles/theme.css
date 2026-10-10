@@ -378,6 +378,15 @@
        radius, the scrim and the card's own radius, and stack in this order. */
     --radius-sheet: 6px;
     --radius-card: 6px;
+    /* The Linux window's own frame while it floats (styles/app.css,
+       `data-csd-frame`): libadwaita's window radius, as Nautilus has it in
+       GNOME 47 and later, and a hairline just inside the edge -- the words'
+       colour at 7%, which on a dark palette is the faint light outline
+       libadwaita draws round a dark window and on a light one a faint
+       edge -- so a window keeps its outline on a background of its own
+       colour. */
+    --window-radius: 12px;
+    --window-outline: color-mix(in srgb, var(--text-primary) 7%, transparent);
     --scrim: rgb(0 0 0 / 36%);
     --z-welcome: 5;
     --z-account: 10;

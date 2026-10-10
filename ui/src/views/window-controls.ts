@@ -182,10 +182,11 @@ const EDGES: ReadonlyArray<[string, ResizeDirection]> = [
 ];
 
 /**
- * Over the whole window, on the document's body (`installWindowFrame`): the
- * resize edges, 6px inside each side and 10px at each corner, while the
- * window is neither maximised nor full screen (an undecorated window has
- * no frame to resize by on some desktops); and, while no header bar is on
+ * Over the whole window, on the document's root beside the body
+ * (`installWindowFrame`): the resize edges, 6px inside each side and 10px
+ * at each corner, while the window is neither maximised nor full screen (an
+ * undecorated window has no frame to resize by on some desktops), reaching
+ * out into the shadow while the window is drawn as libadwaita's; and, while no header bar is on
  * screen (`WindowFrame.bare`), a strip across the top to drag by with the
  * buttons at its ends. Under macOS's overlay title bar only the strip, with
  * room at its start for the traffic lights (`--traffic-lights`).
@@ -195,8 +196,20 @@ export class WindowFrameLayer extends LitElement {
     static override styles = [
         buttonStyles,
         css`
+            /*
+             * Where the window is drawn as libadwaita's (data-csd-frame),
+             * it sits --csd-inset in from the viewport's edges, and the
+             * edges reach --csd-grip out of it into the shadow and 6px in,
+             * the corners as far out and further in, round the radius; the
+             * shell takes the pointer from there in (frame_logic.rs
+             * input_rect). Otherwise both are absent and the edges are 6px
+             * inside the viewport, the corners 10px.
+             */
             :host {
                 display: contents;
+                --edge-at: calc(var(--csd-inset, 0px) - var(--csd-grip, 0px));
+                --edge: calc(var(--csd-grip, 0px) + 6px);
+                --corner: calc(var(--csd-grip, 0px) * 2.6 + 10px);
             }
 
             .edge {
@@ -206,35 +219,35 @@ export class WindowFrameLayer extends LitElement {
 
             .n,
             .s {
-                left: 10px;
-                right: 10px;
-                height: 6px;
+                left: calc(var(--edge-at) + var(--corner));
+                right: calc(var(--edge-at) + var(--corner));
+                height: var(--edge);
             }
 
             .e,
             .w {
-                top: 10px;
-                bottom: 10px;
-                width: 6px;
+                top: calc(var(--edge-at) + var(--corner));
+                bottom: calc(var(--edge-at) + var(--corner));
+                width: var(--edge);
             }
 
             .n {
-                top: 0;
+                top: var(--edge-at);
                 cursor: n-resize;
             }
 
             .s {
-                bottom: 0;
+                bottom: var(--edge-at);
                 cursor: s-resize;
             }
 
             .e {
-                right: 0;
+                right: var(--edge-at);
                 cursor: e-resize;
             }
 
             .w {
-                left: 0;
+                left: var(--edge-at);
                 cursor: w-resize;
             }
 
@@ -242,40 +255,40 @@ export class WindowFrameLayer extends LitElement {
             .nw,
             .se,
             .sw {
-                width: 10px;
-                height: 10px;
+                width: var(--corner);
+                height: var(--corner);
             }
 
             .ne {
-                top: 0;
-                right: 0;
+                top: var(--edge-at);
+                right: var(--edge-at);
                 cursor: ne-resize;
             }
 
             .nw {
-                top: 0;
-                left: 0;
+                top: var(--edge-at);
+                left: var(--edge-at);
                 cursor: nw-resize;
             }
 
             .se {
-                bottom: 0;
-                right: 0;
+                bottom: var(--edge-at);
+                right: var(--edge-at);
                 cursor: se-resize;
             }
 
             .sw {
-                bottom: 0;
-                left: 0;
+                bottom: var(--edge-at);
+                left: var(--edge-at);
                 cursor: sw-resize;
             }
 
             .bare {
                 position: fixed;
                 z-index: 79;
-                top: 0;
-                left: 0;
-                right: 0;
+                top: var(--csd-inset, 0px);
+                left: var(--csd-inset, 0px);
+                right: var(--csd-inset, 0px);
                 height: 46px;
                 display: flex;
                 align-items: center;
@@ -350,13 +363,18 @@ export class WindowFrameLayer extends LitElement {
 
 let installed = false;
 
-/** The frame's layer on the body and the drag listeners, once; a no-op where the page has no window of its own. */
+/**
+ * The frame's layer and the drag listeners, once; a no-op where the page has
+ * no window of its own. The layer goes on the root beside the body, not in
+ * it: while the window is drawn as libadwaita's the body is the window, and
+ * its containment (styles/app.css) would clip the edges that reach out of it.
+ */
 export function installWindowFrame(doc: Document = document): void {
     const frame = windowFrame();
     if (!frame || installed) return;
     installed = true;
     installWindowDrag(doc, frame);
-    doc.body.append(doc.createElement('aim-window-frame'));
+    doc.documentElement.append(doc.createElement('aim-window-frame'));
 }
 
 /**

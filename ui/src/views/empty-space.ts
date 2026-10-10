@@ -22,9 +22,9 @@
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
  * menu of this app's. A `contextmenu` that reaches the window with nobody
  * having cancelled it is cancelled there, except in a field (Cut, Copy,
- * Paste), while text is selected (Copy) and over a picture (Copy Image: the
- * media viewer has no copy of its own); a message's bubble, a chat row
- * and the media browser show menus of their own and cancel it first. In a
+ * Paste), while text is selected (Copy) and over a picture (Copy Image); a
+ * message's bubble, a chat row, the media browser and the media viewer's
+ * picture show menus of their own and cancel it first. In a
  * dev build Shift keeps the native menu, for Inspect Element. A browser tab
  * keeps the browser's menu: it is the browser's page as much as ours.
  */

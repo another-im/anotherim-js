@@ -6,6 +6,12 @@
         "many": "({n} nepavyko iššifruoti)",
         "other": "({n} nepavyko iššifruoti)"
     },
+    "({n} from a member the room doesn't name)": {
+        "one": "({n} nuo nario, kurio kambarys neįvardija)",
+        "few": "({n} nuo narių, kurių kambarys neįvardija)",
+        "many": "({n} nuo narių, kurių kambarys neįvardija)",
+        "other": "({n} nuo narių, kurių kambarys neįvardija)"
+    },
     "1 MB": "1 MB",
     "1 min ago": "prieš 1 min.",
     "1 minute": "Po 1 minutės",
@@ -81,6 +87,7 @@
     "Are you coming tonight?": "Ateisi šįvakar?",
     "As the state's sign-in stated it. Your contacts see this name.": "Taip, kaip nurodė valstybinis prisijungimas. Jūsų kontaktai mato šį vardą.",
     "Ask the contact to trust this device in their app.": "Paprašykite pašnekovo savo programoje pasitikėti šiuo įrenginiu.",
+    "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Paprašykite kambario administratoriaus padaryti jį tik nariams skirtu ir neanoniminiu, kaip reikalauja OMEMO grupiniuose pokalbiuose. Iki tol išsiųstos žinutės liks neperskaitomos.",
     "Ask the system again": "Paklausti sistemos dar kartą",
     "Ask to be a contact before messaging": "Prieš rašant paprašyti tapti kontaktu",
     "Ask to see their status": "Prašyti matyti jų būseną",
@@ -1383,6 +1390,12 @@
         "few": "{n} raktai patikrinti",
         "many": "{n} raktų patikrinta",
         "other": "{n} raktų patikrinta"
+    },
+    "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
+        "one": "{n} žinutė atėjo nuo nario, kurio kambarys neįvardija. Šis kambarys slepia savo narių adresus, todėl OMEMO jame veikti negali: be siuntėjo adreso nėra raktų iššifruoti, ir niekas negali užšifruoti kitiems.",
+        "few": "{n} žinutės atėjo nuo narių, kurių kambarys neįvardija. Šis kambarys slepia savo narių adresus, todėl OMEMO jame veikti negali: be siuntėjo adreso nėra raktų iššifruoti, ir niekas negali užšifruoti kitiems.",
+        "many": "{n} žinutės atėjo nuo narių, kurių kambarys neįvardija. Šis kambarys slepia savo narių adresus, todėl OMEMO jame veikti negali: be siuntėjo adreso nėra raktų iššifruoti, ir niekas negali užšifruoti kitiems.",
+        "other": "{n} žinučių atėjo nuo narių, kurių kambarys neįvardija. Šis kambarys slepia savo narių adresus, todėl OMEMO jame veikti negali: be siuntėjo adreso nėra raktų iššifruoti, ir niekas negali užšifruoti kitiems."
     },
     "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
         "one": "{n} žinutė buvo užšifruota šiam įrenginiui, bet jos nepavyko iššifruoti. Ryšys atsistatys pats, ir naujos žinutės vėl turėtų būti skaitomos.",

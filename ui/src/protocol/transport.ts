@@ -116,6 +116,13 @@ export interface TransportFiles {
      */
     clipboardImage?(): Promise<Uint8Array | null>;
     /**
+     * Put a picture, its bytes as they are and their type, on the host's
+     * clipboard: the desktop shell's `clipboard_put_image`, which does it
+     * on macOS (the bytes, a PNG and a TIFF), where the webview's own
+     * clipboard takes no picture, and rejects elsewhere.
+     */
+    putClipboardImage?(bytes: Uint8Array, mime: string): Promise<void>;
+    /**
      * Open a file `save` put down, with the platform's own opener: the
      * desktop shell's `file_open`, which takes a file directly in the
      * downloads folder or one this run of the shell saved wherever its

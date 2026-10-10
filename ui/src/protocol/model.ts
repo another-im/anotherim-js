@@ -48,9 +48,10 @@ export interface Message {
     error?: string;
     encryption?: string;
     /**
-     * OMEMO messages this device cannot read. `not_for_us` or `crypto` on a
-     * placeholder row (one such message that came live, drawn as a bubble
-     * with tacky's notice); `run` on the chat's run row for a day, whose
+     * OMEMO messages this device cannot read. `not_for_us`, `crypto` or
+     * `unknown_sender` (a room that hides its members' real JIDs did not say
+     * who sent it) on a placeholder row (one such message that came live,
+     * drawn as a bubble with tacky's notice); `run` on the chat's run row for a day, whose
      * `content` is of type `unreadable` with the counts. Neither is ever a
      * chat list preview. Absent on every other row.
      */
@@ -240,6 +241,8 @@ export interface MessageContent {
     not_for_us?: number;
     /** `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
     crypto?: number;
+    /** `unreadable` only: how many of `count` came from senders the room did not name (it hides members' real JIDs). */
+    unknown_sender?: number;
     /** `unreadable` only: the oldest and newest message counted, microseconds. */
     first_ts?: number;
     last_ts?: number;
@@ -250,6 +253,8 @@ export interface UnreadableRun {
     count: number;
     notForUs: number;
     crypto: number;
+    /** From senders a room that hides its members' real JIDs did not name. */
+    unknownSender: number;
 }
 
 /** The run a row stands for (`unreadable: run`), or null for every other row. */
@@ -258,8 +263,9 @@ export function unreadableRun(m: Message): UnreadableRun | null {
     if (m.unreadable !== 'run' && c?.type !== 'unreadable') return null;
     const notForUs = Number(c?.not_for_us ?? 0) || 0;
     const crypto = Number(c?.crypto ?? 0) || 0;
-    const count = Number(c?.count ?? notForUs + crypto) || 0;
-    return { count, notForUs, crypto };
+    const unknownSender = Number(c?.unknown_sender ?? 0) || 0;
+    const count = Number(c?.count ?? notForUs + crypto + unknownSender) || 0;
+    return { count, notForUs, crypto, unknownSender };
 }
 
 /**

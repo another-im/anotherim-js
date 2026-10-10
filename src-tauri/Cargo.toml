@@ -92,12 +92,13 @@ notify-rust = { version = "4", optional = true }
 tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
 
 # The overlay's traffic lights, centred in the page's header bars by an
-# empty unified toolbar (src/window_frame.rs): the AppKit binding tao and
-# wry already link.
+# empty unified toolbar (src/window_frame.rs), and the media viewer's Copy
+# onto the pasteboard (src/clipboard.rs): the AppKit binding tao and wry
+# already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar"] }
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).

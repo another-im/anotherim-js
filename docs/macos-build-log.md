@@ -564,3 +564,119 @@ icon after a message showed "strange window ... with system apps".
   the app is linker-signed only, as in all local builds (see §11 for real signing). Not caused by the icon.
 - Restaged in `/Users/Shared/another-im-js/0.3.9-pre-header-lock/` (app + dmg, 16:17). Not yet seen in the Dock or with a real
   notification by the build user.
+
+## 24. Swift: web fonts and metrics, Enter sends, Dock badge, desktop/mobile split (2026-10-10, uncommitted)
+
+The user: "achieve look similar to anotherim-js - fonts, margins, header (but keep 'review encryption keys'), monospace fonts in roster are
+UGLY we need system beautiful apple fonts", with a screenshot of both apps (`/tmp/lol.png`), then "Enter does not send message in desktop",
+"anotherim-js shows unread badges. we want too!" (`/tmp/badge.png`, the Dock), "Please physically separate desktop's UI code and mobile UI
+code" and "even on iPad (in horizontal mode) to use this desktop layout (but in vertical mode - mobile, phone layout)".
+anotherim-swift `experimental/catalyst` on `8aeed0e`:
+- **Catalyst scale**: TARGETED_DEVICE_FAMILY "1,2" makes the Catalyst build "Scaled to match iPad", drawn at 77%. The screenshot's avatars
+  confirm it (44 pt drawn as ~34). So a web px is px/0.77 pt (`SharedStyle.Platform.web`). `MacWindowChrome` mixed units: it gave the AppKit
+  title bar container 52 real pt while the SwiftUI header was 52 × 0.77 ≈ 40. It now converts both ways (`Platform.scale`), and the
+  header (`TopBar.height`) is the web's 52px.
+- **Fonts**: `SharedStyle.Fonts` uses SF Pro (`.default`) on the Mac at the web sizes (16/14/12/11 px), SF Rounded at the old sizes on iOS.
+  The two literal `.rounded` fonts (profile header, PIN pad) follow it.
+- **Enter**: `ChatScreenInputBox` `.onKeyPress(.return)` sends, Shift-Return breaks the line (the web's composer `#onKeydown`).
+  Hardware keyboards only. Composition (IME) not checked.
+- **Dock badge**: `ChatsListViewModel.updateDockBadge` (Catalyst only) calls `UNUserNotificationCenter.setBadgeCount` with the web's rule
+  (state/unread.ts: rows' unread, muted chats left out). Needs the notification permission with `.badge`, which the app already asks for.
+- **Layouts**: `AppLayout` (`Screens/Main/AppLayout.swift`) picks at run time: iPhone mobile; iPad desktop when landscape and ≥ 720 pt;
+  Mac desktop when ≥ 720 pt. It goes down the environment (`\.appLayout`). Desktop-only views in `AnotherIM/Desktop/` (DesktopScreen,
+  DesktopChatsListHeader, DesktopChatHeader with padlock/call/⋯ and the keys line kept under it, DesktopHeaderTool, DesktopChatListRowStyle
+  with the web's 6/12/2 px row and no hairlines), phone-only in `AnotherIM/Mobile/` (MobileTabsScreen, MobileChatsListHeader,
+  MobileChatHeader, MobileChatListRowStyle). Shared screens hand over through `ChatHeader`, `ChatsListTopBar`, `ChatListRowStyle`.
+  `isChatPaneRoot` is gone. `project.yml` adds `UISupportedInterfaceOrientations~ipad` (all four). README "Layouts" section.
+  `AppLayoutTests` (4).
+- `gmake app-catalyst`, `gmake app-ios` BUILD SUCCEEDED; `gmake test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro'`
+  359 tests, 0 failures. SwiftLint clean on the new files (ChatScreen.swift's file_length warning was there before; the file is shorter now).
+- Restaged `/Users/Shared/another-im-swift-catalyst/`: `AnotherIM/` (ann's `Localizable.xcstrings` kept), tests, the regenerated
+  `AnotherIM.xcodeproj` (ann's `xcuserdata` kept: not deletable by the build user, and harmless), `project.yml`, `Info.plist`, README,
+  `prebuilt/AnotherIM.app`. The staged copy builds unsigned (`-clonedSourcePackagesDirPath` pointed at this checkout's SourcePackages;
+  without it, package resolution fails offline). Not seen on screen by the build user. iPad not run (no iPad simulator run done).
+- Follow-up (the user: "yes, they should" — the badge on iPhone/iPad too): `updateDockBadge` → `updateAppBadge`, no longer Catalyst-only,
+  so `setBadgeCount` sets the Home Screen icon on iOS as well. Only while the app runs: a push that arrives while it is closed does not change it.
+  `gmake app-catalyst` and `app-ios` BUILD SUCCEEDED; restaged (ChatsListViewModel, README, prebuilt app); the staged copy builds unsigned.
+
+## 25. Chat state sync: pinned messages (Swift), pinned chats (libtacky), pin order (2026-10-10, uncommitted)
+
+The user: "we need to implement chat state sync, such as drafts, mute state, pinned etc - just like in anotherim-js, using libtacky."
+What libtacky syncs and what the Swift app already used: drafts (`DraftSync.swift`, `chats draft`), mute (`chatMute`/`chatUnmute`,
+`notifySettings` event), tags (`tags *`), read markers (`message markOwnRead`/`markDisplayed`) were already wired. Missing were:
+- **Pinned messages (Swift)**: `chatPinMessage`/`chatUnpinMessage`/`chatPinnedMessages`, the `chats <PinnedMessages>` event, Pin/Unpin in
+  the message menu, a pin mark by the time, `ChatPinnedBar` under the header (the web's state/pins.ts, pinned-bar.ts). `PinnedMessagesTests`.
+- **Pinned chats (libtacky, develop working tree)**: they were device-local. New `tacky/xmpp/modules/chatpinsync.tcl`, a sealed private
+  PEP node `urn:tacky:chatpins:0` shaped like tagsync; `chatlist.tcl` stamps the order (`chatlist_pinned_ts`, µs) and publishes on a real
+  change, a newer remote list replaces it whole. Closed chats stay local. `tests/client/test_chatpins.tcl` 23/23; full client run 4687
+  passed, 3 failed (test_bgerror, test_https, test_jlog, failing before too), 33 skipped. Tests ran with the four extensions built as
+  dylibs into a scratch dir: `TACKY_EXT_DIR=<scratch>/ext _build/local/bin/tclsh9.0 tests/run.tcl -j 8 client`. Container gate not run.
+- **Pin order (Swift)**: `ChatsListViewModel.sorted` put the highest place on top; the web's `byPin` puts place 1 on top. Flipped, so a
+  synced order reads the same on both; `sorted` moved to the internal extension. `ChatListOrderTests` (2).
+Backend for the Mac app: libtacky develop has no Catalyst slice (that is libtacky `experimental/catalyst`, `d68972dc`), so a scratch
+worktree of that branch with the pin-sync diff applied:
+```sh
+cd libtacky && git diff > <scratch>/chatpins.patch
+git worktree add --detach <scratch>/libtacky-catalyst-pins experimental/catalyst
+cd <scratch>/libtacky-catalyst-pins && git apply --3way <scratch>/chatpins.patch
+cp ~/another-im/libtacky/tacky/xmpp/modules/chatpinsync.tcl tacky/xmpp/modules/
+export PATH=/opt/homebrew/opt/make/libexec/gnubin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH   # without rustup: "ios.mk: no cargo"
+gmake -C anotherim-swift backend TACKY=<scratch>/libtacky-catalyst-pins IOS_SDKS='iphoneos iphonesimulator maccatalyst' -j   # 33 s
+python3 tools/api/api.py gen --swift ~/another-im/anotherim-swift/AnotherIM/Tacky/Generated/TackyWire.swift   # 3 doc comments
+```
+All three slices hold `lib/xmpp/modules/chatpinsync.tcl` (the Tcl is zipped in the archive: `strings -a lib.a | grep chatpinsync.tcl`).
+`gmake app-catalyst`, `app-ios` BUILD SUCCEEDED; `gmake test` 365 tests, 0 failures; SwiftLint clean on the touched files.
+Restaged `/Users/Shared/another-im-swift-catalyst/` (sources, tests, xcodeproj, `build/backend/AnotherTacky` xcframework + Package.swift,
+`prebuilt/AnotherIM.app`); it builds unsigned. Not seen on screen, and the sync not tried between two real devices.
+
+## 26. Mac hang fixed, warnings to zero, committed and pushed (2026-10-10)
+
+The user: "there is too many warnings", "the app hangs Observation tracking feedback loop detected! ... <UIFieldEditor ... 242.5 21.5; text = ''>",
+then "it still hangs, with 100% cpu usage, now without errors", with `sample AnotherIM 5 -file /Users/Shared/anotherim-hang.txt` run as ann.
+- The build user cannot sample ann's process (no sudo) or open a window; the iPad simulator (`xcrun simctl boot/install/launch`, own
+  DerivedData under the scratchpad) stays idle on the first screen, so the hang needed ann's sample.
+- Hang 1, the field editor: the sidebar's hidden pull-down SharedSearchBar (320 pt column less paddings and glass = 242.5). Fixed in
+  `3073364`: SharedRevealScrollView is a plain list under a fixed field on the desktop; the chat list uses the header's search.
+- Hang 2, the sample: `_UIHostingView.layoutSubviews` spinning on SharedTopBarView.body with its `frameInWindow` setter (onGeometryChange)
+  each round: the bar's window-button room is padding on itself, and the content-sized desktop list bar, wider than 320 pt, was centred,
+  so room and position chased each other. Fixed in `472d2f1` (`.frame(maxWidth: .infinity)`, frame in whole points).
+- Warnings, 85 -> 0 (clean build into a fresh DerivedData, test target, `swiftlint lint`): `903528d`; generator fixes in libtacky.
+- Pushed: libtacky develop `fd091f00` (pin sync), `006504d0` (generator); libtacky experimental/catalyst `e993f8c8`, `fc0bf407` (develop
+  merged in, not rebased: d68972dc was already on the remote); anotherim-swift experimental/catalyst `0a219ad`, `3073364`, `472d2f1`,
+  `903528d` (tacky at fc0bf407). Restaged `/Users/Shared/another-im-swift-catalyst` with the regenerated xcodeproj; it builds unsigned.
+
+## 25. Copy a picture from the media viewer; shell warnings fixed (2026-10-10, uncommitted)
+
+The user: "its impossible in mac copy image in a viewer", then "in clipboard maybe not only png?", then "fix the warnings".
+- The viewer had no Copy: it left the webview's own "Copy Image" (fine on WebKitGTK), which on WKWebView does not reach the clipboard.
+  Now: a Copy button in the viewer's header (pictures only), ⌘C / Ctrl+C (unless text is selected), and a menu of its own on
+  the picture (Copy image, Save).
+- New shell command `clipboard_put_image` (`src-tauri/src/clipboard.rs`; raw body + `x-mime`). macOS: `NSBitmapImageRep` decodes
+  the bytes and the general pasteboard gets, best first, the original (public.jpeg / com.compuserve.gif / org.webmproject.webp /
+  public.heic / com.microsoft.bmp), PNG and TIFF. objc2-app-kit features + NSPasteboard, NSImageRep, NSBitmapImageRep;
+  objc2-foundation + NSData, NSDictionary. Elsewhere it refuses, and the page puts a canvas-drawn PNG on the async clipboard
+  (`ui/src/state/clipboard.ts` `copyImage`, `Store.copyImage`).
+- Warnings: all 18 on macOS were the push receive path (Linux D-Bus connector, Android), unused on macOS/Windows. The D-Bus
+  receivers, `notify::show_for` / `push_rings` / `escape`, `background::autostart_entry` and their imports are now
+  `cfg`-gated to Linux (+ test); push_crypto.rs and push_notice.rs say `allow(dead_code)` once off Linux (was Android only).
+  `cargo check --features desktop --all-targets`: 0 warnings on macOS. Linux and Android builds not rerun from this Mac.
+- `cargo test --features desktop`: 105 pass. UI: tsc clean; vitest (no webstorage) 140 files, 1765 tests pass (new
+  `test/copy-image.test.ts`, 2 Copy tests in media-viewer.test.ts).
+- `make bundle-macos`, restaged in `/Users/Shared/another-im-js/0.3.9-pre-header-lock/` (17:58). Not tried on screen yet.
+
+## 27. Swift: presence line, Signal look, Enter/paste composer, resizable list, sign-in + SF Pro, push and Mac calls (2026-10-10)
+
+The user: "Replace the 'Inactive' in status bar with statuses with same logic as anotherim-js. Resizable roster. Enter should send a
+message. For UI margins etc ... we are looking at Signal" (appgefahren.de signal-1.jpg), "Enter for send still does not work. Ctrl+V for
+image paste still does not work", "please create elegant way to log in ... iPad build looks like horror because of fonts", "Please
+implement push notifications working with apushd and mod_apush ... for iOS (and macOS too)", then "The Mac can't get calls -> Let's fix
+that", "Wake-ups and re-registration -> Let's fix that too".
+- Work split over parallel agents, each with its own DerivedData (`xcodebuild -derivedDataPath <scratchpad>/<name>-dd
+  -clonedSourcePackagesDirPath $PWD/build/DerivedData/SourcePackages CODE_SIGNING_ALLOWED=NO`), so builds never shared a folder.
+  Forked agents (which carry the whole conversation, the reference image in it) dropped with ECONNRESET again and again; fresh agents with
+  short briefs and screenshots shrunk with `sips -Z 800` before reading did not.
+- Unsigned test runs fail DeviceKeyTests and PushEnvelopeTests (Keychain -34018); `gmake test` signs and passes them.
+- Sign-in screenshots: a simulator app with signing off stops at PIN setup (AppDeviceKey.KeyError), so the agent ad-hoc signed a copy and
+  drove the PIN pad with a throwaway UI-test project; simctl cannot tap.
+- Catalyst push: Xcode's DVTPortalCachedPortalCapabilities.json lists only `com.apple.developer.aps-environment` for MAC_OS; the Catalyst
+  entitlements files (project.yml `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`) carry it beside `aps-environment`. Not yet signed by ann.

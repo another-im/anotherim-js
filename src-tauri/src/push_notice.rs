@@ -11,6 +11,11 @@
 //! something came, for which account. English, as the shells' notices are:
 //! the page mirrors them no language.
 
+// A push is opened and worded on Linux (the D-Bus connector) and Android
+// (push_android.rs, which uses only part of it); macOS and Windows receive
+// none, so the code is unused there and says so once rather than per item.
+#![cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+
 /// The summary inside a sealed push.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Summary {

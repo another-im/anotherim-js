@@ -810,6 +810,32 @@ def settings_shots(pages):
 
 SCREENS += settings_shots(['chats', 'privacy', 'about'])
 
+# The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame;
+# the user, 2026-10-10: "compare with nautilus -- nautilus has shadows and
+# rounded borders"). The mock has no shell to say the window floats, so the
+# root is marked as state/window-frame.ts marks it; then the body is the
+# window, inset for the shadow, rounded, and WebKitGTK makes it the
+# containing block of the overlays' fixed boxes inside their shadow roots,
+# so a menu's scrim is the window and not the margin.
+CSD_FRAME = ("(() => { const r = document.documentElement; r.setAttribute('data-csd-frame', ''); "
+             "r.style.setProperty('--csd-inset', '28px'); r.style.setProperty('--csd-grip', '10px'); r.style.setProperty('--csd-k', '1'); })()")
+BODY_RECT = "document.body.getBoundingClientRect()"
+SCREENS += [
+    ('csd frame', 1100, 720, [
+        CSD_FRAME,
+        ('the body is the window, 28px in from every edge',
+         f"(() => {{ const b = {BODY_RECT}; return b.left === 28 && b.top === 28 && b.right === innerWidth - 28 && b.bottom === innerHeight - 28; }})()"),
+        ('rounded at 12px', "getComputedStyle(document.body).borderTopLeftRadius === '12px' && getComputedStyle(document.body).borderBottomRightRadius === '12px'"),
+        ('with a shadow, on a clear page', "getComputedStyle(document.body).boxShadow.includes('rgba') && getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'"),
+        ('and a hairline inside the edge', "getComputedStyle(document.body, '::before').boxShadow.includes('inset')"),
+        f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1060, clientY: 690}}))",
+        ('a fixed scrim fills the window, not the margin',
+         f"(() => {{ const s = [...{OVERLAYS}.querySelectorAll('*')].find((e) => getComputedStyle(e).position === 'fixed'); if (!s) return false; const r = s.getBoundingClientRect(), b = {BODY_RECT}; return Math.abs(r.left - b.left) < 1 && Math.abs(r.top - b.top) < 1 && Math.abs(r.right - b.right) < 1 && Math.abs(r.bottom - b.bottom) < 1; }})()"),
+        ('the menu opened at the corner stays inside the window',
+         f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(), b = {BODY_RECT}; return m.left >= b.left && m.top >= b.top && m.right <= b.right && m.bottom <= b.bottom; }})()"),
+    ]),
+]
+
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
 # by removing it.

@@ -4,6 +4,10 @@
         "one": "({n} ei voitu purkaa)",
         "other": "({n} ei voitu purkaa)"
     },
+    "({n} from a member the room doesn't name)": {
+        "one": "({n} jäseneltä, jota huone ei nimeä)",
+        "other": "({n} jäseniltä, joita huone ei nimeä)"
+    },
     "1 MB": "1 Mt",
     "1 min ago": "1 min sitten",
     "1 minute": "1 minuutin kuluttua",
@@ -79,6 +83,7 @@
     "Are you coming tonight?": "Tuletko tänä iltana?",
     "As the state's sign-in stated it. Your contacts see this name.": "Sellaisena kuin valtion kirjautuminen sen ilmoitti. Yhteystietosi näkevät tämän nimen.",
     "Ask the contact to trust this device in their app.": "Pyydä yhteyshenkilöä luottamaan tähän laitteeseen sovelluksessaan.",
+    "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Pyydä huoneen ylläpitäjää muuttamaan se vain jäsenille tarkoitetuksi ja ei-anonyymiksi, kuten OMEMO ryhmäkeskusteluissa vaatii. Sitä ennen lähetetyt viestit jäävät lukukelvottomiksi.",
     "Ask the system again": "Kysy järjestelmältä uudelleen",
     "Ask to be a contact before messaging": "Pyydä yhteystiedoksi ennen viestittelyä",
     "Ask to see their status": "Pyydä lupa nähdä hänen tilansa",
@@ -1350,6 +1355,10 @@
     "{n} key verified": {
         "one": "{n} avain vahvistettu",
         "other": "{n} avainta vahvistettu"
+    },
+    "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
+        "one": "{n} viesti tuli jäseneltä, jota huone ei nimeä. Tämä huone piilottaa jäsentensä osoitteet, eikä OMEMO voi toimia siinä: ilman lähettäjän osoitetta ei ole avaimia, joilla purkaa, eikä kukaan voi myöskään salata muille.",
+        "other": "{n} viestiä tuli jäseniltä, joita huone ei nimeä. Tämä huone piilottaa jäsentensä osoitteet, eikä OMEMO voi toimia siinä: ilman lähettäjän osoitetta ei ole avaimia, joilla purkaa, eikä kukaan voi myöskään salata muille."
     },
     "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
         "one": "{n} viesti salattiin tälle laitteelle, mutta sitä ei voitu purkaa. Yhteys korjaa itsensä, ja uusien viestien pitäisi taas näkyä.",
