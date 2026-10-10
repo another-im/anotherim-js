@@ -294,6 +294,27 @@ export const HISTORY: Record<string, Message[]> = {
         }),
     ],
     'mira@example.org': [
+        /*
+         * A day's run of OMEMO messages this device could not read, as
+         * libtacky keeps it: one row standing for them all, stamped with the
+         * newest of them, never the chat list's preview.
+         */
+        msg({
+            timestamp: NOW - 27 * HOUR,
+            is_outgoing: false,
+            from_jid: '',
+            encryption: 'omemo',
+            unreadable: 'run',
+            content: {
+                type: 'unreadable',
+                count: 358,
+                not_for_us: 346,
+                crypto: 12,
+                first_ts: NOW - 30 * HOUR,
+                last_ts: NOW - 27 * HOUR,
+                body: "358 encrypted messages can't be read on this device",
+            },
+        }),
         msg({
             timestamp: NOW - 26 * HOUR,
             is_outgoing: false,

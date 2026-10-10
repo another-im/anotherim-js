@@ -1,5 +1,10 @@
 {
     "(inactive)": "(neaktīva)",
+    "({n} could not be decrypted)": {
+        "zero": "({n} neizdevās atšifrēt)",
+        "one": "({n} neizdevās atšifrēt)",
+        "other": "({n} neizdevās atšifrēt)"
+    },
     "1 MB": "1 MB",
     "1 min ago": "pirms 1 min",
     "1 minute": "1 minūtes",
@@ -74,6 +79,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Attiecas uz šo kontu. Jaunām atslēgām tiek uzticēts, kamēr jūs neizlemjat citādi.",
     "Are you coming tonight?": "Vai nāksi šovakar?",
     "As the state's sign-in stated it. Your contacts see this name.": "Tā, kā to norādīja valsts pierakstīšanās. Jūsu kontakti redz šo vārdu.",
+    "Ask the contact to trust this device in their app.": "Palūdziet sarunu biedram savā lietotnē uzticēties šai ierīcei.",
     "Ask the system again": "Jautāt sistēmai vēlreiz",
     "Ask to be a contact before messaging": "Pirms rakstīšanas lūgt pievienot kontaktos",
     "Ask to see their status": "Lūgt redzēt statusu",
@@ -540,6 +546,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Ziņas sarunā {name} tiks sūtītas bez pilnīgas šifrēšanas, un tās varēs lasīt serveri, caur kuriem tās iet. Šifrēšanu var atkal ieslēgt slēdzenes izvēlnē jebkurā laikā.",
     "Messages may not arrive while another.im is closed.": "Kamēr another.im ir aizvērts, ziņas var nepienākt.",
     "Messages reach this device through push while another.im is closed.": "Ziņas sasniedz šo ierīci caur push, kamēr another.im ir aizvērts.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Ziņas, kas nosūtītas pirms šīs ierīces pievienošanas, šeit paliks nelasāmas; izlasiet tās ierīcē, kas tās saņēma.",
+    "Messages this device cannot read": "Ziņas, kuras šī ierīce nevar izlasīt",
     "Messages to {name} are end-to-end encrypted.": "Ziņas kontaktam {name} ir pilnībā šifrētas.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Ziņas kontaktam {name} ir pilnībā šifrētas. Kontakta atslēgas tiek ielādētas.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Ziņas lietotājam {name} tiks sūtītas bez pilnīgas šifrēšanas, un tās varēs lasīt serveri, caur kuriem tās iet. Šifrēšanu var atkal ieslēgt slēdzenes izvēlnē jebkurā laikā.",
@@ -1066,6 +1074,7 @@
     "Theme, scale, wallpaper, language": "Motīvs, mērogs, fons, valoda",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Žurnāla faila vēl nav. Ieslēdziet “Rakstīt žurnāla failu”, atkārtojiet to, kas nenotiek pareizi, un tad skatieties šeit.",
     "There is no way to recover your data if you forget this passphrase.": "Ja aizmirsīsiet šo paroles frāzi, datus atgūt nebūs iespējams.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Šīs ziņas ir šifrētas no gala līdz galam, bet ne šai ierīcei. Parasti tās nosūtītas, pirms šī ierīce tika pievienota jūsu kontam, vai sūtītāja lietotne vēl neuzticas šai ierīcei.",
     "These lines as plain text, for a bug report.": "Šīs rindas kā vienkāršs teksts kļūdas ziņojumam.",
     "They ask to see your status.": "Kontakts lūdz redzēt jūsu statusu.",
     "They cannot message or call you, and are not told.": "Viņi nevar jums rakstīt vai zvanīt, un viņiem par to nepaziņo.",
@@ -1173,6 +1182,7 @@
     "Verify keys": "Pārbaudīt atslēgas",
     "Verify keys with a QR code": "Pārbaudīt atslēgas ar QR kodu",
     "Verify the keys of {jid}?": "Pārbaudīt {jid} atslēgas?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Apstipriniet šo ierīci no citas savas ierīces, lai jūsu pašu ziņas tiktu šifrētas arī tai.",
     "Version": "Versija",
     "Version hash": "Versijas jaucējkods",
     "Version: {version}": "Versija: {version}",
@@ -1200,6 +1210,7 @@
     "WebSocket URL": "WebSocket URL",
     "Welcome": "Laipni lūdzam",
     "What do these mean?": "Ko tas nozīmē?",
+    "What helps": "Kas palīdz",
     "What may be fetched without asking. Shared by every account.": "Ko drīkst ielādēt bez jautāšanas. Kopīgs visiem kontiem.",
     "What the server announces (disco#info)": "Ko serveris paziņo (disco#info)",
     "What this browser may show, and push while the page is closed.": "Ko šī pārlūkprogramma drīkst rādīt un sūtīt, kamēr lapa ir aizvērta.",
@@ -1327,6 +1338,11 @@
         "one": "{n} pielikums",
         "other": "{n} pielikumi"
     },
+    "{n} encrypted message can't be read on this device": {
+        "zero": "{n} šifrētu ziņu nevar izlasīt šajā ierīcē",
+        "one": "{n} šifrētu ziņu nevar izlasīt šajā ierīcē",
+        "other": "{n} šifrētas ziņas nevar izlasīt šajā ierīcē"
+    },
     "{n} feature": {
         "zero": "{n} funkciju",
         "one": "{n} funkcija",
@@ -1346,6 +1362,11 @@
         "zero": "{n} atslēgu pārbaudīts",
         "one": "{n} atslēga pārbaudīta",
         "other": "{n} atslēgas pārbaudītas"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "zero": "{n} ziņas bija šifrētas šai ierīcei, bet tās neizdevās atšifrēt. Savienojums atjaunosies pats, un jaunajām ziņām atkal vajadzētu būt lasāmām.",
+        "one": "{n} ziņa bija šifrēta šai ierīcei, bet to neizdevās atšifrēt. Savienojums atjaunosies pats, un jaunajām ziņām atkal vajadzētu būt lasāmām.",
+        "other": "{n} ziņas bija šifrētas šai ierīcei, bet tās neizdevās atšifrēt. Savienojums atjaunosies pats, un jaunajām ziņām atkal vajadzētu būt lasāmām."
     },
     "{n} mins ago": "pirms {n} min",
     "{n} more device waiting": {

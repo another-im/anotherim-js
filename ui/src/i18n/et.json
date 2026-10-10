@@ -1,5 +1,9 @@
 {
     "(inactive)": "(passiivne)",
+    "({n} could not be decrypted)": {
+        "one": "({n} ei õnnestunud dekrüptida)",
+        "other": "({n} ei õnnestunud dekrüptida)"
+    },
     "1 MB": "1 MB",
     "1 min ago": "1 min tagasi",
     "1 minute": "1 minutit",
@@ -74,6 +78,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Kehtib sellele kontole. Uusi võtmeid usaldatakse, kuni te otsustate teisiti.",
     "Are you coming tonight?": "Kas tuled täna õhtul?",
     "As the state's sign-in stated it. Your contacts see this name.": "Nii, nagu riigi sisselogimine selle andis. Sinu kontaktid näevad seda nime.",
+    "Ask the contact to trust this device in their app.": "Palu vestluskaaslasel see seade oma rakenduses usaldusväärseks märkida.",
     "Ask the system again": "Küsi süsteemilt uuesti",
     "Ask to be a contact before messaging": "Küsi enne sõnumite saatmist kontaktiks võtmist",
     "Ask to see their status": "Küsi luba tema olekut näha",
@@ -537,6 +542,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Sõnumid vestlusesse {name} saadetakse otspunktkrüpteerimiseta ja neid saavad lugeda serverid, mille kaudu need liiguvad. Krüpteerimise saab igal ajal tabaluku menüüst uuesti sisse lülitada.",
     "Messages may not arrive while another.im is closed.": "Sõnumid ei pruugi kohale jõuda, kui another.im on suletud.",
     "Messages reach this device through push while another.im is closed.": "Sõnumid jõuavad sellesse seadmesse tõuketeavitustena ka siis, kui another.im on suletud.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Enne selle seadme lisamist saadetud sõnumid jäävad siin loetamatuks; loe neid seadmes, kuhu need saabusid.",
+    "Messages this device cannot read": "Sõnumid, mida see seade lugeda ei saa",
     "Messages to {name} are end-to-end encrypted.": "Sõnumid kasutajale {name} on otspunktkrüpteeritud.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Sõnumid kasutajale {name} on otspunktkrüpteeritud. Tema võtmeid laaditakse.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Sõnumid kasutajale {name} saadetakse otspunktkrüpteerimiseta ja neid saavad lugeda serverid, mille kaudu need liiguvad. Krüpteerimise saab igal ajal tabaluku menüüst uuesti sisse lülitada.",
@@ -1061,6 +1068,7 @@
     "Theme, scale, wallpaper, language": "Teema, suurus, taustapilt, keel",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Logifaili veel pole. Lülitage sisse „Kirjuta logifail“, korrake seda, mis valesti läheb, ja vaadake siis siia.",
     "There is no way to recover your data if you forget this passphrase.": "Kui te selle paroolifraasi unustate, pole andmeid võimalik taastada.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Need sõnumid on otspunktkrüpteeritud, kuid mitte selle seadme jaoks. Tavaliselt saadeti need enne, kui see seade sinu kontole lisati, või ei usalda saatja rakendus seda seadet veel.",
     "These lines as plain text, for a bug report.": "Need read lihttekstina, veateate jaoks.",
     "They ask to see your status.": "Ta soovib näha teie olekut.",
     "They cannot message or call you, and are not told.": "Nad ei saa sulle kirjutada ega helistada ning neile sellest ei öelda.",
@@ -1169,6 +1177,7 @@
     "Verify keys": "Kinnita võtmed",
     "Verify keys with a QR code": "Kinnita võtmed QR-koodiga",
     "Verify the keys of {jid}?": "Kontrollida kasutaja {jid} võtmeid?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Kinnita see seade oma teisest seadmest, et sinu enda sõnumid krüpteeritaks ka selle jaoks.",
     "Version": "Versioon",
     "Version hash": "Versiooni räsi",
     "Version: {version}": "Versioon: {version}",
@@ -1196,6 +1205,7 @@
     "WebSocket URL": "WebSocketi URL",
     "Welcome": "Tere tulemast",
     "What do these mean?": "Mida need tähendavad?",
+    "What helps": "Mis aitab",
     "What may be fetched without asking. Shared by every account.": "Mida võib küsimata alla laadida. Ühine kõigile kontodele.",
     "What the server announces (disco#info)": "Mida server teatab (disco#info)",
     "What this browser may show, and push while the page is closed.": "Mida see brauser võib näidata ja tõugata, kui leht on suletud.",
@@ -1320,6 +1330,10 @@
         "one": "{n} manus",
         "other": "{n} manust"
     },
+    "{n} encrypted message can't be read on this device": {
+        "one": "{n} krüpteeritud sõnumit ei saa selles seadmes lugeda",
+        "other": "{n} krüpteeritud sõnumit ei saa selles seadmes lugeda"
+    },
     "{n} feature": {
         "one": "{n} funktsioon",
         "other": "{n} funktsiooni"
@@ -1335,6 +1349,10 @@
     "{n} key verified": {
         "one": "{n} võti kinnitatud",
         "other": "{n} võtit kinnitatud"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "one": "{n} sõnum oli krüpteeritud selle seadme jaoks, kuid seda ei õnnestunud dekrüptida. Ühendus parandab end ise ja uued sõnumid peaksid taas loetavad olema.",
+        "other": "{n} sõnumit olid krüpteeritud selle seadme jaoks, kuid neid ei õnnestunud dekrüptida. Ühendus parandab end ise ja uued sõnumid peaksid taas loetavad olema."
     },
     "{n} mins ago": "{n} min tagasi",
     "{n} more device waiting": {

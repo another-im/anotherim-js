@@ -48,6 +48,14 @@ export interface Message {
     error?: string;
     encryption?: string;
     /**
+     * OMEMO messages this device cannot read. `not_for_us` or `crypto` on a
+     * placeholder row (one such message that came live, drawn as a bubble
+     * with tacky's notice); `run` on the chat's run row for a day, whose
+     * `content` is of type `unreadable` with the counts. Neither is ever a
+     * chat list preview. Absent on every other row.
+     */
+    unreadable?: string;
+    /**
      * The fingerprint of the OMEMO key an incoming message was sealed with,
      * lowercase hex; "" for our own rows and anything not OMEMO. What the
      * bubble's shield looks up in the sender's trust list.
@@ -200,8 +208,12 @@ export interface SearchPage {
  * than reaching in.
  */
 export interface MessageContent {
-    /** `text`, `media`, or `call` for a call that ended (see {@link messageCall}). */
-    type: 'text' | 'media' | 'call';
+    /**
+     * `text`, `media`, `call` for a call that ended (see {@link messageCall}),
+     * or `unreadable` for a day's run of OMEMO messages this device could
+     * not read (see {@link unreadableRun}).
+     */
+    type: 'text' | 'media' | 'call' | 'unreadable';
     /** `text` only. */
     body?: string;
     /** `media` only. */
@@ -222,6 +234,32 @@ export interface MessageContent {
     sid?: string;
     /** `call` only: the backend's reason text, often empty. */
     reason?: string;
+    /** `unreadable` only: how many messages of the day could not be read here. */
+    count?: number;
+    /** `unreadable` only: how many of `count` were not encrypted for this device. */
+    not_for_us?: number;
+    /** `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
+    crypto?: number;
+    /** `unreadable` only: the oldest and newest message counted, microseconds. */
+    first_ts?: number;
+    last_ts?: number;
+}
+
+/** The counts of a day's run of unreadable OMEMO messages. */
+export interface UnreadableRun {
+    count: number;
+    notForUs: number;
+    crypto: number;
+}
+
+/** The run a row stands for (`unreadable: run`), or null for every other row. */
+export function unreadableRun(m: Message): UnreadableRun | null {
+    const c = m.content;
+    if (m.unreadable !== 'run' && c?.type !== 'unreadable') return null;
+    const notForUs = Number(c?.not_for_us ?? 0) || 0;
+    const crypto = Number(c?.crypto ?? 0) || 0;
+    const count = Number(c?.count ?? notForUs + crypto) || 0;
+    return { count, notForUs, crypto };
 }
 
 /**
@@ -280,7 +318,7 @@ export function messageCall(m: Message): CallLog | null {
 export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
-    if (!c || c.type === 'call') return '';
+    if (!c || c.type === 'call' || c.type === 'unreadable') return '';
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     return isReply(m) ? withoutQuote(text) : text;
 }

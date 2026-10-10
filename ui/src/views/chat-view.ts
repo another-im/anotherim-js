@@ -16,7 +16,7 @@ import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { canEnable } from './encryption-info.js';
-import { selection } from '../state/selection.js';
+import { selectable, selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
@@ -53,6 +53,7 @@ import { callDevices } from '../state/call-devices.js';
 import './avatar.js';
 import './window-controls.js';
 import './call-log-row.js';
+import './unreadable-row.js';
 import './call-notice.js';
 import './chat-search-bar.js';
 import './composer.js';
@@ -1202,7 +1203,7 @@ export class AimChatView extends LitElement {
         do {
             if (this.isUpdatePending) await this.updateComplete;
             seen = this.#updates;
-            const rows = [...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row')];
+            const rows = [...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row')];
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
         this.#place = null;
@@ -1528,7 +1529,7 @@ export class AimChatView extends LitElement {
 
     /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
     #forwardable(rows: readonly Message[]): Message[] {
-        return rows.filter((m) => !m.retracted && m.content?.type !== 'call').sort((a, b) => a.timestamp - b.timestamp);
+        return rows.filter((m) => !m.retracted && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
     }
 
     // -- the feed --------------------------------------------------------
@@ -1582,12 +1583,27 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A day's run of messages this device could not read: one muted
+            // pill, like the day heading, that says why when tapped.
+            if (m.unreadable === 'run' || m.content?.type === 'unreadable') {
+                out.push(
+                    html`<aim-unreadable-row
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .store=${store ?? null}
+                        .acc=${this.acc}
+                        .chat=${chat.jid}
+                        ?room=${chat.groupchat}
+                    ></aim-unreadable-row>`,
+                );
+                continue;
+            }
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The foot of a run of one sender's messages carries the picture.
             // A pending upload of ours comes after the last row and continues its run.
             const runEnd = next
-                ? next.content?.type === 'call' || (next.from_jid ?? '') !== from
+                ? next.content?.type === 'call' || next.content?.type === 'unreadable' || (next.from_jid ?? '') !== from
                 : !(uploading.length && m.is_outgoing && from === ownFrom);
             out.push(
                 html`<aim-message-row

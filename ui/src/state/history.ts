@@ -433,6 +433,7 @@ export class ChatHistory {
                 // `#reconcile` fills in beneath it, since a row that lands
                 // during a bracket does not move `#synced`.
                 if (!this.#state.atTail) return;
+                if (m && !this.#runFits(m)) return;
                 if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;
             }
@@ -440,7 +441,16 @@ export class ChatHistory {
                 // An edit re-sends the whole row; the upsert redraws it.
                 const m = args.message as unknown as Message | undefined;
                 if (m && !this.#inScope(m)) return;
+                if (m && !this.#runFits(m)) return;
                 if (m) this.#apply([m], !this.#state.catchupBusy);
+                return;
+            }
+            case 'Removed': {
+                // A day's unreadable run moved to a newer stamp (its <New>
+                // comes next), or a placeholder folded into that run: the row
+                // goes, with no tombstone.
+                const messages = this.#state.messages.filter((m) => m.timestamp !== ts);
+                if (messages.length !== this.#state.messages.length) this.#patch({ messages }, true);
                 return;
             }
             case 'Status': {
@@ -488,6 +498,24 @@ export class ChatHistory {
             default:
                 return;
         }
+    }
+
+    /**
+     * A day's run of unreadable messages comes as `<New>`/`<Edited>` whenever
+     * a catch-up or a page back counts more into it, wherever it sits. Only
+     * one inside the window -- between its oldest and newest rows, or newer
+     * than all of them while the window holds the tail -- is drawn: one above
+     * the oldest row would become the cursor of the next older page and skip
+     * every row between. One already shown is always updated. Every other
+     * row passes.
+     */
+    #runFits(m: Message): boolean {
+        if (m.unreadable !== 'run' && m.content?.type !== 'unreadable') return true;
+        const rows = this.#state.messages;
+        if (rows.some((x) => x.timestamp === m.timestamp)) return true;
+        if (!rows.length) return this.#state.atTail;
+        if (m.timestamp < rows[0]!.timestamp) return false;
+        return m.timestamp <= this.#newest() || this.#state.atTail;
     }
 
     /** A row belongs in this window when its thread is the window's; absent reads as the timeline. */

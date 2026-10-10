@@ -1,5 +1,11 @@
 {
     "(inactive)": "(неактивно)",
+    "({n} could not be decrypted)": {
+        "one": "({n} не удалось расшифровать)",
+        "few": "({n} не удалось расшифровать)",
+        "many": "({n} не удалось расшифровать)",
+        "other": "({n} не удалось расшифровать)"
+    },
     "1 MB": "1 МБ",
     "1 min ago": "1 мин. назад",
     "1 minute": "1 минуту",
@@ -74,6 +80,7 @@
     "Applies to this account. New keys are trusted until you decide otherwise.": "Действует для этой учётной записи. Новым ключам доверяют, пока вы не решите иначе.",
     "Are you coming tonight?": "Придёшь сегодня вечером?",
     "As the state's sign-in stated it. Your contacts see this name.": "Так, как его указал государственный вход. Ваши контакты видят это имя.",
+    "Ask the contact to trust this device in their app.": "Попросите собеседника доверить это устройство в своём приложении.",
     "Ask the system again": "Спросить систему ещё раз",
     "Ask to be a contact before messaging": "Спрашивать разрешение на контакт перед сообщениями",
     "Ask to see their status": "Запросить доступ к статусу",
@@ -544,6 +551,8 @@
     "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Сообщения в {name} будут отправляться без сквозного шифрования, их смогут прочитать серверы, через которые они проходят. Шифрование можно снова включить в меню замка в любой момент.",
     "Messages may not arrive while another.im is closed.": "Пока another.im закрыт, сообщения могут не приходить.",
     "Messages reach this device through push while another.im is closed.": "Сообщения приходят на это устройство через push, пока another.im закрыт.",
+    "Messages sent before this device was added stay unreadable here; read them on a device that had them.": "Сообщения, отправленные до добавления этого устройства, здесь так и останутся нечитаемыми; прочитайте их на устройстве, которое их получило.",
+    "Messages this device cannot read": "Сообщения, которые это устройство не может прочитать",
     "Messages to {name} are end-to-end encrypted.": "Сообщения для {name} защищены сквозным шифрованием.",
     "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Сообщения для {name} защищены сквозным шифрованием. Ключи собеседника загружаются.",
     "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.": "Сообщения для {name} будут отправляться без сквозного шифрования, их смогут прочитать серверы, через которые они проходят. Шифрование можно снова включить в меню замка в любой момент.",
@@ -1076,6 +1085,7 @@
     "Theme, scale, wallpaper, language": "Тема, масштаб, обои, язык",
     "There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.": "Файла журнала пока нет. Включите «Писать файл журнала», повторите то, что не получается, и загляните сюда.",
     "There is no way to recover your data if you forget this passphrase.": "Если вы забудете эту парольную фразу, восстановить данные будет невозможно.",
+    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Эти сообщения зашифрованы сквозным шифрованием, но не для этого устройства. Обычно их отправили до того, как это устройство добавили в учётную запись, или приложение отправителя ещё не доверяет этому устройству.",
     "These lines as plain text, for a bug report.": "Эти строки простым текстом, для отчёта об ошибке.",
     "They ask to see your status.": "Собеседник просит доступ к вашему статусу.",
     "They cannot message or call you, and are not told.": "Они не смогут вам писать или звонить, и им об этом не сообщат.",
@@ -1184,6 +1194,7 @@
     "Verify keys": "Проверить ключи",
     "Verify keys with a QR code": "Проверить ключи QR-кодом",
     "Verify the keys of {jid}?": "Проверить ключи {jid}?",
+    "Verify this device from another device of yours, so your own messages are encrypted for it.": "Подтвердите это устройство с другого своего устройства, чтобы ваши собственные сообщения шифровались и для него.",
     "Version": "Версия",
     "Version hash": "Хеш версии",
     "Version: {version}": "Версия: {version}",
@@ -1211,6 +1222,7 @@
     "WebSocket URL": "Адрес WebSocket",
     "Welcome": "Добро пожаловать",
     "What do these mean?": "Что это значит?",
+    "What helps": "Что поможет",
     "What may be fetched without asking. Shared by every account.": "Что можно загружать без запроса. Общее для всех учётных записей.",
     "What the server announces (disco#info)": "Что объявляет сервер (disco#info)",
     "What this browser may show, and push while the page is closed.": "Что этот браузер может показывать и присылать, когда страница закрыта.",
@@ -1341,6 +1353,12 @@
         "many": "{n} вложений",
         "other": "{n} вложений"
     },
+    "{n} encrypted message can't be read on this device": {
+        "one": "{n} зашифрованное сообщение нельзя прочитать на этом устройстве",
+        "few": "{n} зашифрованных сообщения нельзя прочитать на этом устройстве",
+        "many": "{n} зашифрованных сообщений нельзя прочитать на этом устройстве",
+        "other": "{n} зашифрованного сообщения нельзя прочитать на этом устройстве"
+    },
     "{n} feature": {
         "one": "{n} функция",
         "few": "{n} функции",
@@ -1364,6 +1382,12 @@
         "few": "{n} ключа проверено",
         "many": "{n} ключей проверено",
         "other": "{n} ключей проверено"
+    },
+    "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
+        "one": "{n} сообщение было зашифровано для этого устройства, но не расшифровалось. Соединение восстановится само, и новые сообщения должны снова читаться.",
+        "few": "{n} сообщения были зашифрованы для этого устройства, но не расшифровались. Соединение восстановится само, и новые сообщения должны снова читаться.",
+        "many": "{n} сообщений были зашифрованы для этого устройства, но не расшифровались. Соединение восстановится само, и новые сообщения должны снова читаться.",
+        "other": "{n} сообщения были зашифрованы для этого устройства, но не расшифровались. Соединение восстановится само, и новые сообщения должны снова читаться."
     },
     "{n} mins ago": "{n} мин. назад",
     "{n} more device waiting": {
