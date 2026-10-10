@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
@@ -35,26 +35,6 @@ import { typing } from '../state/typing.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
-
-/*
- * The three Material shapes the row needs that `icons.ts` does not carry:
- * `star` for a pinned chat, `notifications` for a room that rings on every
- * message, `insert_drive_file` for a file (CHATLIST.md §4). Same source and
- * licence as the rest; drawn as `icon()` draws them, `data-icon` included,
- * so a test can name them.
- */
-const EXTRA_PATHS = {
-    star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
-    notifications:
-        'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
-    insertDriveFile: 'M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z',
-} as const;
-
-function extraIcon(name: keyof typeof EXTRA_PATHS, size = 14): TemplateResult {
-    return html`<svg class="icon" data-icon=${name} width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
-        ${svg`<path d=${EXTRA_PATHS[name]}></path>`}
-    </svg>`;
-}
 
 /**
  * The corner of a chat-list row, in the old app's words (CHATLIST.md §4):
@@ -880,7 +860,7 @@ export class AimChatList extends LitElement {
                   : parts.kind === 'voice'
                     ? icon('mic', 14)
                     : parts.kind === 'file'
-                      ? extraIcon('insertDriveFile')
+                      ? icon('insertDriveFile', 14)
                       : nothing;
         return html`<li aria-current=${open ? 'true' : 'false'}>
             <button
@@ -941,11 +921,11 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned
-                                ? html`<span class="state pin" title=${t('Pinned')}>${extraIcon('star', 15)}</span>`
+                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('star', 15)}</span>`
                                 : muted
                                   ? mutedMark(c)
                                   : c.groupchat && c.notify === 'all'
-                                    ? html`<span class="state bell" title=${t('Notifies on every message')}>${extraIcon('notifications')}</span>`
+                                    ? html`<span class="state bell" title=${t('Notifies on every message')}>${icon('notifications', 14)}</span>`
                                     : nothing}
                             ${c.unread
                                 ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"

@@ -322,6 +322,10 @@ anotherim-js is MPL-2.0 (`LICENSE`). libtacky, which every build embeds
 under the GPL-3.0 terms as a whole; MPL-2.0 is compatible with that. The
 bundled typeface, Fira Sans Condensed (`ui/public/fonts/`), is © 2012-2015
 the Mozilla Foundation and Telefonica S.A. under the SIL Open Font License
-1.1 (`ui/public/fonts/OFL.txt`). The AppImage carries FFmpeg's decoders
+1.1 (`ui/public/fonts/OFL.txt`). The icons are Lucide's (https://lucide.dev),
+© Lucide Icons and Contributors under the ISC licence, some derived from
+Feather (© Cole Bemis, MIT); both texts ship as `ui/public/licenses/lucide.txt`,
+and `tools/icons-from-lucide.mjs` regenerates `ui/src/views/icons.ts` from the
+pinned release. The AppImage carries FFmpeg's decoders
 (LGPL-2.1+) for H.264, HEVC and AAC, which are subject to patents in some
 jurisdictions.

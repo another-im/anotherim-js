@@ -1,4 +1,5 @@
-import { css, html, nothing, svg, type TemplateResult } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
+import { iconElements, strokeFor } from './icon.js';
 
 /**
  * The settings pages' vocabulary, drawn once: a card with a title and a
@@ -319,9 +320,13 @@ export function chevron(open?: boolean): TemplateResult {
         viewBox="0 0 24 24"
         aria-hidden="true"
         focusable="false"
-        fill="currentColor"
+        fill="none"
+        stroke="currentColor"
+        stroke-width=${strokeFor(20)}
+        stroke-linecap="round"
+        stroke-linejoin="round"
     >
-        ${svg`<path d="M9.3 6.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 1 1-1.4-1.4L13.2 12 9.3 8.1a1 1 0 0 1 0-1.4z"></path>`}
+        ${iconElements('chevronRight')}
     </svg>`;
 }
 

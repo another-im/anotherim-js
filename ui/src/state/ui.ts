@@ -24,7 +24,7 @@ export interface SheetSpec {
 
 export interface MenuItem {
     label: string;
-    /** An icon name from views/icons.ts or icons-extra.ts; every item has one. */
+    /** An icon name from views/icon.ts (icons.ts, icons-extra.ts); every item has one. */
     icon?: IconName;
     danger?: boolean;
     disabled?: boolean;

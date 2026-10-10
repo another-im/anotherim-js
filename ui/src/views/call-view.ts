@@ -8,7 +8,7 @@ import { t } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import type { IconName } from './icons.js';
+import type { IconName } from './icon.js';
 import { adoptVideo, parkVideo } from './call-media.js';
 import './audio-level-row.js';
 import './avatar.js';
