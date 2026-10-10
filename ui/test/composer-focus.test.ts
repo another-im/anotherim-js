@@ -172,17 +172,16 @@ describe('the caret after a send', () => {
         expect(deepActiveElement()).not.toBe(area(el));
     });
 
-    it('the paperclip, the padlock, the mic, the banner and the tray leave the caret in the field too', async () => {
+    it('the paperclip, the mic, the banner and the tray leave the caret in the field too', async () => {
         const el = await composer({
             voice: true,
-            lock: { on: true },
             banner: { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' },
             tray: [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }],
         });
         const a = area(el);
         a.focus();
         const root = el.shadowRoot!;
-        for (const sel of ['.attach', '.lock', '.banner .x', '.tile .x']) {
+        for (const sel of ['.attach', '.banner .x', '.tile .x']) {
             const down = tap(root.querySelector<HTMLElement>(sel)!);
             expect(down.defaultPrevented, sel).toBe(true);
             expect(deepActiveElement(), sel).toBe(a);

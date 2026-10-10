@@ -57,7 +57,7 @@ describe('the preferences sheet', () => {
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
         await wait(30);
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'storage');
@@ -136,7 +136,7 @@ describe('the preferences sheet', () => {
     it('offers the conversation details in a window or a side panel, the window by default', async () => {
         const { store, overlays } = await opened();
         await wait(30);
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');

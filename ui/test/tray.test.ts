@@ -257,7 +257,7 @@ describe('Close to tray in Preferences', () => {
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
         await wait(30);
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;

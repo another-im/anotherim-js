@@ -30,6 +30,7 @@ function fakeShell(
         maximized?: boolean;
         fullscreen?: boolean;
         refuse?: boolean;
+        trafficLightsInset?: number;
     } = {},
 ) {
     const platform = opts.platform ?? 'linux';
@@ -49,6 +50,7 @@ function fakeShell(
         platform,
         csd: platform === 'linux' && st.available && !st.systemTitleBar,
         overlay,
+        ...(opts.trafficLightsInset !== undefined ? { trafficLightsInset: opts.trafficLightsInset } : {}),
         systemTitleBar: st.systemTitleBar,
     });
     const shell: WindowShell = {
@@ -484,6 +486,11 @@ describe('macOS: the overlay title bar', () => {
         st.resized();
         await flush();
         expect(root().style.getPropertyValue('--traffic-lights')).toBe('78px');
+    });
+
+    it('leaves the room the shell measured the traffic lights to take, where it did', async () => {
+        await mac({ trafficLightsInset: 95 });
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('95px');
     });
 
     it('starts without the room when the window opens in full screen', async () => {

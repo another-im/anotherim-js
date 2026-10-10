@@ -5,7 +5,7 @@ import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 
 /**
- * What OMEMO can do in one room, as the composer's padlock, the room's "not
+ * What OMEMO can do in one room, as the header's padlock, the room's "not
  * encrypted" line and its Encryption information window draw it: libtacky's
  * `OmemoRoomStatus` (XEP-0384 §5.7). A room can use OMEMO when it is
  * members-only and non-anonymous, and it is then on by default, as a 1:1

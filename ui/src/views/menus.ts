@@ -16,8 +16,10 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 
 /** What each menu is opened about. */
 export interface MenuContexts {
-    /** The rail's overflow button. */
-    app: Record<string, never>;
+    /** The list header's pencil (chat-list.ts): New chat, then the ways to find or make one. */
+    compose: Record<string, never>;
+    /** The app's own settings, at the end of the account menu (chat-list.ts). */
+    settings: Record<string, never>;
     /** An account badge on the rail. */
     account: { acc: string };
     /** A row of the chat list. */

@@ -29,12 +29,17 @@ pub fn use_overlay(macos: bool, system_title_bar: bool) -> bool {
     macos && !system_title_bar
 }
 
-/// Where the overlay's traffic lights sit (`trafficLightPosition`, logical
-/// pixels from the window's top left): the close button 20px in, as in a
-/// window with a unified toolbar, and low enough to be centred in the page's
-/// 52px header bars (`--header-height`). The page leaves them 78px
-/// (`ui/src/state/window-frame.ts`).
-pub const TRAFFIC_LIGHTS: (f64, f64) = (20.0, 24.0);
+/// The room the page's leftmost header bar leaves the overlay's traffic
+/// lights (`window_frame.rs` measures them; `--traffic-lights` in
+/// `ui/src/state/window-frame.ts`): up to the zoom button's right edge and
+/// as much air again as macOS leaves before the close button, so the
+/// buttons sit apart from the avatar as they do from the window's edge.
+pub fn traffic_lights_inset(zoom_right: f64) -> f64 {
+    (zoom_right + TRAFFIC_LIGHTS_AIR).ceil()
+}
+
+/// The air after the zoom button (`traffic_lights_inset`).
+pub const TRAFFIC_LIGHTS_AIR: f64 = 14.0;
 
 /// macOS's "double-click a window's title bar to" (System Settings,
 /// Desktop & Dock) as one of the words the page knows: the global
@@ -97,6 +102,13 @@ mod tests {
         assert!(!use_csd(true, true));
         assert!(!use_csd(false, false));
         assert!(!use_csd(false, true));
+    }
+
+    #[test]
+    fn traffic_lights_inset_is_the_buttons_and_some_air() {
+        assert_eq!(traffic_lights_inset(74.0), 88.0);
+        // Whole pixels, rounded up, so the avatar never overlaps.
+        assert_eq!(traffic_lights_inset(80.3), 95.0);
     }
 
     #[test]

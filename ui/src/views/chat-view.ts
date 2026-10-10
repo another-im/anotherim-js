@@ -9,8 +9,7 @@ import { chatSearch } from '../state/chat-search.js';
 import { chatScreen } from '../state/chat-screen.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
-import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
-import { omemoVersionLabel } from './omemo-version.js';
+import { omemoChats } from '../state/omemo-chat.js';
 import { omemoDevices } from '../state/omemo.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
@@ -42,7 +41,7 @@ import {
     saveAttachment,
     viewXml,
 } from './chat-actions.js';
-import type { AimComposer, ComposerBanner, ComposerLock } from './composer.js';
+import type { AimComposer, ComposerBanner } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
@@ -267,6 +266,13 @@ export class AimChatView extends LitElement {
                 background: none;
                 border-bottom: 0;
                 position: relative;
+            }
+
+            /* The padlock among the tools: open is the setting that gives
+               something up, so it wears the warning, hovered or not. */
+            .tool.lock--off,
+            .tool.lock--off:hover {
+                color: var(--warning);
             }
 
             /* The name and the picture are one button: the contact's, or the room's, info. */
@@ -1375,7 +1381,7 @@ export class AimChatView extends LitElement {
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools" data-window-drag>
-                ${this.#callButtons()}
+                ${this.#lockButton()} ${this.#callButtons()}
                 ${store
                     ? html`<button class="tool" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
@@ -2049,7 +2055,6 @@ export class AimChatView extends LitElement {
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
             .tray=${d.tray}
-            .lock=${this.#lock()}
             ?voice=${canRecord()}
             ?video=${canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
@@ -2073,8 +2078,6 @@ export class AimChatView extends LitElement {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-            @toggle-lock=${() => this.#openEncryption()}
-            @lock-menu=${(e: CustomEvent<{ x: number; y: number }>) => this.#lockMenu(e.detail)}
         ></aim-composer>`;
     }
 
@@ -2201,31 +2204,52 @@ export class AimChatView extends LitElement {
      * The padlock, drawn only once the chat's state is known: a 1:1's from
      * `chat_state`, a room's from `room_status` -- closed while its
      * messages are encrypted, open when switched off or when the room
-     * cannot use OMEMO; either way a tap opens the Encryption information
-     * window, which says why and holds the switch.
+     * cannot use OMEMO. In the header before the call button (the user,
+     * 2026-10-10: "Move the encryption lock icon to the top, before the
+     * call button"), with no version beside it: which OMEMO a send uses is
+     * the Encryption information window's to say. A tap opens that window,
+     * which says why and holds the switch; right-click or a long press asks
+     * for its menu.
      */
-    #lock(): ComposerLock | null {
+    #lockButton() {
+        const on = this.#lockOn();
+        if (on === null) return nothing;
+        const title = on ? t('Encrypted with OMEMO; tap for encryption information') : t('Not encrypted; tap for encryption information');
+        return html`<button
+            class="tool lock ${on ? '' : 'lock--off'}"
+            title=${title}
+            aria-pressed=${on ? 'true' : 'false'}
+            @click=${() => this.#openEncryption()}
+            @contextmenu=${(e: MouseEvent) => {
+                e.preventDefault();
+                this.#lockMenu({ x: e.clientX, y: e.clientY });
+            }}
+            @pointerdown=${(e: PointerEvent) => {
+                if (e.pointerType !== 'touch') return;
+                const { clientX: x, clientY: y } = e;
+                clearTimeout(this.#lockPress);
+                this.#lockPress = setTimeout(() => this.#lockMenu({ x, y }), 500);
+            }}
+            @pointerup=${() => clearTimeout(this.#lockPress)}
+            @pointercancel=${() => clearTimeout(this.#lockPress)}
+        >
+            ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+        </button>`;
+    }
+
+    #lockPress: ReturnType<typeof setTimeout> | undefined;
+
+    /** Whether the chat is encrypted, or null while that is not known (and for a private message, which has no padlock). */
+    #lockOn(): boolean | null {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return null;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
-            if (!r.known) return null;
-            return { on: r.enabled, ...(r.enabled ? this.#lockVersion(omemoChats(store).getRoom(this.acc, roomOf(chat.jid))) : {}) };
+            return r.known ? r.enabled : null;
         }
         const s = omemoChats(store).get(this.acc, chat.jid);
-        return s.known ? { on: s.enabled, ...(s.enabled ? this.#lockVersion(s) : {}) } : null;
-    }
-
-    /**
-     * The padlock's version label (the user: "I think we also need OMEMO 2
-     * indication"): OMEMO 2, OMEMO 0.3 or OMEMO 2 + 0.3, from what tacky says
-     * a send would use now; for the last, who still speaks only 0.3.
-     */
-    #lockVersion(s: OmemoChatState): Pick<ComposerLock, 'version' | 'legacy'> {
-        const version = omemoVersionLabel(s.profiles);
-        const mixed = s.profiles.includes('v2') && s.profiles.includes('legacy');
-        return { version, legacy: mixed ? s.legacyJids.map((j) => this.#memberName(j)) : [] };
+        return s.known ? s.enabled : null;
     }
 
     /**

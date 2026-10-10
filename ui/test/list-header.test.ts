@@ -9,7 +9,7 @@ import { fakeBackend, flush } from './fake-transport.js';
 /*
  * The conversations header, ChatListHeader.qml's: our avatar with the
  * connection's dot, our name over our presence (the connection's words
- * while the link is down), the burger and the pencil.
+ * while the link is down), the search glass and the pencil.
  */
 describe('the chat list header', () => {
     async function mounted() {
@@ -66,14 +66,25 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account's menu from the name: the account's own items, then add an account last", async () => {
+    it("opens the account's menu from the name: the account's own items, add an account, then the app's settings", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         expect(store.ui.state.menu?.title).toBe('ann@another.im');
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // Our presence comes first (the Qt header's tap); Add an account is
-        // last, and Disable is not offered (the account page keeps it).
-        expect(labels).toEqual(['Set status…', 'My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…', 'Add an account…']);
+        // Our presence comes first (the Qt header's tap); Add an account after
+        // the account's items, then the app's settings that were the burger's;
+        // Disable is not offered (the account page keeps it).
+        expect(labels).toEqual([
+            'Set status…',
+            'My OMEMO keys',
+            'Account details…',
+            'Connection info',
+            'XML console',
+            'Remove…',
+            'Add an account…',
+            'Notifications…',
+            'Preferences…',
+        ]);
         expect(labels).not.toContain('Disable');
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
@@ -81,7 +92,7 @@ describe('the chat list header', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         let asked = 0;
         el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items.at(-1)!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
         expect(asked).toBe(1);
         store.ui.closeAll();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
@@ -100,21 +111,33 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('opens the app menu from the burger beside the pencil', async () => {
-        const { store, el } = await mounted();
-        const burger = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .burger')!;
-        expect(burger.nextElementSibling!.classList.contains('compose')).toBe(true);
-        burger.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Preferences…');
+    it('has the glass and the pencil, at the chat header tools\' size, and no burger', async () => {
+        const { el } = await mounted();
+        const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
+        expect(tools.map((b) => b.classList.contains('find') ? 'find' : b.classList.contains('compose') ? 'compose' : 'other')).toEqual(['find', 'compose']);
+        for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
         el.remove();
     });
 
-    it('starts a new chat from the pencil and from the floating button, in the picker', async () => {
+    it('ends the account menu with Notifications and Preferences, under Add an account', async () => {
+        const { store, el } = await mounted();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
+        const labels = store.ui.state.menu!.items.map((i) => i.label);
+        expect(labels.slice(-3)).toEqual(['Add an account…', 'Notifications…', 'Preferences…']);
+        expect(store.ui.state.menu!.items.find((i) => i.label === 'Notifications…')!.separator).toBe(true);
+        el.remove();
+    });
+
+    it('starts a new chat from the pencil\'s menu and from the floating button, in the picker', async () => {
         const { store, el } = await mounted();
         const compose = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .compose')!;
         expect(compose.getAttribute('title')).toBe('New chat');
         expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('compose');
+        // The pencil is a menu now: New chat first, then the ways to find or make a chat.
         compose.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toEqual(['New chat…', 'Saved messages', 'Join room…', 'Find people…', 'Invite a contact…']);
+        items[0]!.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);
         store.ui.closeAll();
         const fab = el.shadowRoot!.querySelector<HTMLButtonElement>('.fab')!;

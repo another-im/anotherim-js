@@ -414,3 +414,153 @@ The user: "how do we run swift version on mac?". The build user cannot (no signi
 - As ann: open `AnotherIM.xcodeproj` in Xcode → Settings → Accounts signed in to the K78H7BT98L team → scheme AnotherIM, destination
   **My Mac (Designed for iPad)** → Run. Xcode makes the Apple Development certificate and the profile itself (automatic signing).
 - Not run yet.
+
+## 20. Mac Catalyst (experimental), lint, chat list, OMEMO runs (2026-10-10)
+
+The user's screenshot (in ann's temp dir) could not be read by the build user. ann's staged copy showed Xcode had turned on Mac Catalyst
+(SUPPORTS_MACCATALYST, App Sandbox, device family 1,2 in `/Users/Shared/another-im-swift/AnotherIM.xcodeproj`).
+- **Catalyst** on branches `experimental/catalyst` (libtacky `d68972dc`, anotherim-swift `588a272`, not pushed):
+  `rustup target add aarch64-apple-ios-macabi`; libtacky's `platforms/ios.mk`, `Makefile` and `tcl.mk` know a pseudo-SDK `maccatalyst`
+  (xcrun `macosx` SDK, `-target arm64-apple-ios18.1-macabi`, Rust `aarch64-apple-ios-macabi`; LibreSSL via cmake `Darwin` + the target in
+  `CMAKE_C_FLAGS`). The first build failed with `While building for Mac Catalyst, no library for this platform was found in AnotherTacky.xcframework`.
+  ```sh
+  cd anotherim-swift && git switch experimental/catalyst && git submodule update tacky
+  gmake backend -j$(sysctl -n hw.ncpu)   # 3 slices incl. ios-arm64-maccatalyst, 1:45
+  gmake app-catalyst                     # ** BUILD SUCCEEDED **, Debug-maccatalyst/AnotherIM.app, platform MACCATALYST, minos 18.1
+  ```
+  Unsigned, not run (no GUI session for the build user).
+- **master** (anotherim-swift, not pushed): `0e98439` SwiftLint 433 warnings → 61 (0 errors); `2c4f4fb` chat list shows conversations only
+  (web's isListed); `631c8cd` OMEMO unreadable run rows. `gmake test` (iPhone 17): 344 tests, 0 failures.
+- Lesson: `swiftlint --fix` with every rule joined an `else if` ladder into a 334-char line (statement_position); use `--only-rule`.
+- `8a81469` (master): the store opens on Answer, not on ring; the device key (same bytes) sealed under a Secure Enclave P-256 key,
+  moved from the plain Keychain item on first read; PIN strength and the miss waits of anotherim-js. `gmake test` now signs the
+  test host ad hoc (`TEST_SIGNING`): unsigned, the Keychain answers -34018. 349 tests, 0 failures. Enclave path not run on a phone.
+- Found, not fixed: both clients still speak fpush's push format (`fpushEncryptionPublicKey`, `fpushEncrypted`, XML summary,
+  label `anotherim-fpush-encrypted-v1`); apushd sends `apushEncrypted`, and libtacky's push module expects `apushEncryptionPublicKey`,
+  label `apush-v2` and a JSON summary (since 2026-10-07). apushd itself needs no change.
+- Push moved to mod_apush/apushd (the server runs apush; apushd and anotherim-server cloned read-only, unchanged):
+  anotherim-swift `f74f670` (registration `apushEncryptionPublicKey` + `apushCalls: only` on PushKit, `apushEncrypted`,
+  label `apush-v2`, JSON summary; 355 tests) and anotherim-js `e735a28` (`apushCalls: also`, service worker and shell Rust;
+  tsc clean, Rust push tests pass, UI suite: same 48 environment failures before and after). Test vectors sealed with node:crypto
+  following mod_apush.erl seal/2. Not run against the live server. Nothing pushed.
+- Pushed 2026-10-10: anotherim-swift master bd56044..f74f670, anotherim-js develop cad9d9b..e735a28. The experimental/catalyst branches (swift, libtacky) stay local.
+- anotherim-js develop `e735a28` built for the Mac (`make -C libtacky dist` + `make -C anotherim-js bundle-macos`, 44 s), 0.3.9-pre,
+  ad hoc signed, dylib in Resources; staged for ann in `/Users/Shared/another-im-js/0.3.9-pre-e735a28/` (app + dmg). Not launched here.
+
+## 21. Catalyst rebuilt on current master (2026-10-10)
+
+The user: "build catalyst".
+- anotherim-swift `experimental/catalyst` was one behind master (no `f74f670`, the apush change): `git switch experimental/catalyst &&
+  git rebase master && git submodule update tacky` → `00db5d9` on `f74f670`, `tacky` at libtacky `d68972dc` (contains `ab3ef635`). Local, not pushed.
+  The rebase needed no conflict resolution.
+- `gmake backend -j` (2 s, nothing to do; xcframework already has ios-arm64, ios-arm64-simulator, ios-arm64-maccatalyst), then
+  `gmake app-catalyst` (35 s) → `** BUILD SUCCEEDED **`.
+- Product: **`build/DerivedData/Build/Products/Debug-maccatalyst/AnotherIM.app`** (85 MB, platform MACCATALYST, minos 18.1, arm64,
+  im.narayana.anotherim.ios 1.0.2 (85), notification service appex inside, linker-signed ad hoc). Its debug dylib has the apush strings, not fpush.
+- `build/DD-catalyst/` is a stale tree from an earlier try (14:29, still fpush). Ignore it; it can be deleted.
+- Not launched (the build user has no GUI session). To run as ann: Xcode → scheme AnotherIM → destination **My Mac (Mac Catalyst)** → Run,
+  or `gmake app-catalyst BUILD_SIGNING= XCODEBUILD_FLAGS=-allowProvisioningUpdates` signed for team K78H7BT98L, then `open` the app.
+- Staged for ann (who cannot read /Users/claude) in **`/Users/Shared/another-im-swift-catalyst/`** (515 MB, world-writable): `git archive` of
+  `00db5d9` without `tacky/`, the generated `AnotherIM.xcodeproj`, `build/backend/AnotherTacky` (3 slices; the project's path to it is relative),
+  and the unsigned build in `prebuilt/AnotherIM.app`. The older `/Users/Shared/another-im-swift/` (§19, ann's Xcode edits in it) left untouched.
+- Fix: ann's Xcode said `AnotherIM/AnotherIM.entitlements could not be opened`. `git archive` leaves out ignored files, and xcodegen writes
+  four ignored ones (`.gitignore` `*.entitlements`, Info.plist): `AnotherIM/AnotherIM.entitlements`,
+  `AnotherIMNotificationService/AnotherIMNotificationService.entitlements`, `AnotherIMNotificationService/Info.plist`, `Info.plist`. Copied in.
+  Checked by building the staged copy unsigned as the build user (`xcodebuild ... -destination 'platform=macOS,variant=Mac Catalyst'
+  CODE_SIGNING_ALLOWED=NO`, DerivedData outside the copy) → BUILD SUCCEEDED. Lesson: stage with the generated files, not only `git archive`.
+
+## 22. Header padlock, no OMEMO version label, traffic lights centred (2026-10-10, uncommitted)
+
+The user: "We don't need OMEMO version in text in the interface ... Move the encryption lock icon to the top, before the call
+button. And header and window buttons. They're asymmetrical."
+- anotherim-js UI: the padlock left the composer (`composer.ts`: `ComposerLock`, `.lock`, the version label gone) and is a `.tool`
+  in the chat header before Call (`chat-view.ts` `#lockButton`; tap = Encryption information, right-click/long press = its menu).
+  The version is said only in the Encryption information window ("Version: …") and on a message (the small 2, View XML).
+  `npm run i18n:extract` (en.json: the two "Encrypted with {version}…" keys dropped). `tsc` clean; vitest: the same environment
+  failures as before the change (localStorage etc.), nothing new.
+- anotherim-js shell: the traffic lights sat at the system's place on macOS 27 (centre ~15 pt down, the headers' middle is 26):
+  Tauri's `trafficLightPosition` is applied by tao/wry from `drawRect:`, which never ran. Now `window_frame.rs`
+  `place_traffic_lights` (objc2-app-kit, new macOS-only deps `objc2-app-kit`/`objc2-foundation` 0.3, already in the lock) sets the
+  title bar container to 52 pt and centres the buttons (`frame_logic::traffic_light_origin`), after the window is made and on
+  Resized/Focused/ScaleFactorChanged/ThemeChanged; skipped in full screen. `cargo test --lib frame_logic`: 7 passed.
+- `make -C anotherim-js bundle-macos` (57 s) → staged in `/Users/Shared/another-im-js/0.3.9-pre-header-lock/` (app + dmg, ad hoc).
+  Not launched here (no GUI session): the traffic-light placement is unverified on screen.
+- Second try (the user: buttons crowded the avatar, and "while resizing/moving it goes up and down right and left"): the
+  re-placement after each resize/focus is gone. Instead `window_frame.rs` `unified_title_bar` gives the window an empty
+  `NSToolbar` with `NSWindowToolbarStyle::Unified` and no title-bar separator (new dep `objc2` 0.6; `NSToolbar`/`NSString`
+  features), so macOS itself lays the buttons out centred in a ~52 pt bar. It measures the zoom button's right edge and reports
+  `traffic_lights_inset` (edge + 14, `frame_logic::traffic_lights_inset`) in `window_frame` status; the page sets
+  `--traffic-lights` from it (78px fallback). Rebuilt (`make -C anotherim-js bundle-macos`) and restaged in the same folder.
+  Unverified on screen: clicks on the header's buttons under the toolbar band need checking.
+
+## 22. Swift desktop layout on the Mac (2026-10-10)
+
+The user, with a screenshot of anotherim-js on the Mac: "I'll show you how the anotherim-swift should look on the Mac ... anotherim-js works on
+both desktop and Android. Same should be for Swift version"; chose "Full desktop layout" and "Centre via AppKit" for the window buttons.
+- anotherim-swift `experimental/catalyst` (on `00db5d9`), uncommitted:
+  - `App/MacWindowChrome.swift` (new): Catalyst only. `UITitlebar` hidden (titleVisibility .hidden, toolbar nil); the traffic lights moved through
+    the ObjC runtime (`NSApplication.sharedApplication.windows`, `standardWindowButton:`, KVC `frame`): title bar container 52pt (the header's
+    height), buttons centred in it, close at x=16; redone on window resize/key/full-screen notifications. Publishes `leadingInset` (end of zoom + 14).
+  - `SharedTopBar`: a bar whose global frame starts under the buttons (window top left) pads its leading side by the inset; others unchanged.
+    A bar with no title lets leading/trailing keep to their content.
+  - `Screens/MainTabs/MainScreen.swift` (new): owns the list models; regular width ≥ 720pt (anotherim-js's breakpoint) → `DesktopScreen`,
+    else the phone tabs (MainTabScreen now takes the shared models).
+  - `Screens/Desktop/` (new): `DesktopScreen` (list 320pt | chat pane, a RouterView each), `ChatPane` (`AnyRouter.showChat(in:)`: the 7 places
+    that opened a ChatScreen now fill the pane on a desk, push on the phone; open row highlighted), `DesktopListHeader` (avatar + connection dot,
+    nick over connection state; search ⌘F, burger: Saved messages, Contacts, Calls, Settings; pencil).
+  - Contacts/Calls get an optional back button, Settings a `.pane` presentation; the pane-root chat has no back button.
+- `gmake app-catalyst`, `gmake app-ios` BUILD SUCCEEDED; `gmake test` (iPhone 17) 355 tests, 0 failures. Staged copy updated (rsync, prebuilt app
+  replaced) and builds unsigned. **Not seen on screen yet**: the AppKit button move and whether the 52pt title bar container lets clicks through
+  to the header under it are untested (no GUI for the build user).
+- Third build (the user: dragging the divider left "instantly goes over-minimized", and "impossible to restore it from 1st
+  try"): `pane-divider.ts` minimum is now `minListWidth` = 220 + (measured traffic-light room − 78), so the header fits beside
+  macOS 27's larger buttons; and a drag past a limit re-anchors at the pointer, so turning back moves the line at once.
+- The UI suite's "environment failures" were Node 26's own `localStorage` global shadowing the test DOM's:
+  `NODE_OPTIONS=--no-experimental-webstorage npx vitest run` → 139 files, 1760 tests, all pass.
+- Rebuilt and restaged in `/Users/Shared/another-im-js/0.3.9-pre-header-lock/`.
+- Fourth build (the user: "there should be two icons, search and write.. saved messages, join room, etc goes to write message
+  (this will be popup menu like now burger) - and preferneces and notifications go from burger to account menu - and icons
+  should be smaller (like in chat)"): the list header's burger is gone; the pencil opens a menu (New chat…, then the new
+  `compose` menu: Saved messages, Join room…, Find people…, Invite a contact…); the account menu ends with the new `settings`
+  menu (Notifications…, Preferences…, Install app where offered) under Add an account…; the glass and pencil are 18px as in the
+  chat header. `menus.ts` `app` menu split into `compose` + `settings`. i18n:extract; tsc clean; vitest (no webstorage)
+  139 files, 1761 tests pass. Rebuilt and restaged in the same folder.
+
+## 23. Swift desktop polish: top gap, header menus, image bubbles (2026-10-10, uncommitted)
+
+The user, with a screenshot of the Catalyst app: fix "chat bubbles, header placement (too much space from top), the account name and
+action buttons ... two icons, search and write .. saved messages, join room, etc goes to write message ... preferences and notifications
+go from burger to account menu - and icons should be smaller (like in chat)".
+- Top gap: the traffic lights were already centred in the 52pt row, but every header sat ~28pt lower: Catalyst keeps the hidden title bar's
+  height as the window's top safe area. `MacWindowChrome.dropTitlebarInset()` sets the root controller's `additionalSafeAreaInsets.top` to
+  minus the window's, on each placement pass.
+- Desktop list header: burger removed. The avatar/name is now a `Menu` (Account details…, Contacts, Calls | Notifications… (system
+  notification settings via `openNotificationSettingsURLString`), Preferences… (Settings pane)). Tools are search + pencil, 17pt glyph in a
+  32pt box (was 20pt/44pt). Pencil menu gains Saved messages on the desk. Name font 18 → 16 semibold.
+- Image bubble: media box had a loose frame/aspectRatio chain, so a wide screenshot sat in a tall empty bubble. Now an explicit size
+  (`mediaSize`: ≤260 wide, ≤320 tall, keeping the ratio). Bubble max width `min(70% of screen, 560)`, not 70% of the Mac's display.
+- `gmake app-catalyst`, `gmake app-ios` BUILD SUCCEEDED; `gmake test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 18 Pro'`
+  355 tests, 0 failures (the Makefile's default iPhone 17 simulator is gone from this Mac).
+- Restaged: the six changed .swift files and `prebuilt/AnotherIM.app` in `/Users/Shared/another-im-swift-catalyst/`. Its
+  `Localizable.xcstrings` (ann's Xcode string extraction) was left as is. Not seen on screen by the build user.
+- Committed and pushed (the user: "push to experimental"): anotherim-swift `8aeed0e` on `experimental/catalyst` (the §22 desktop layout
+  and this polish, one commit), and libtacky `experimental/catalyst` `d68972dc`, which the swift branch's `tacky` submodule points at.
+  Both are new branches on dev.another.im; master/develop untouched.
+
+## 24. Tauri Mac: Dock icon and the "use_default" app chooser (2026-10-10, uncommitted)
+
+The user: the Dock icon of the JS build sat shrunk on a grey tile next to the Catalyst app's ("it's shame"), and clicking the Dock
+icon after a message showed "strange window ... with system apps".
+- Chooser: notify-rust, told no app, asks AppleScript for `id of application "use_default"`, so macOS asked "Where is use_default?".
+  `src-tauri/src/notify.rs` `listen()` now calls `notify_rust::set_application(<bundle identifier>)` once at startup (macOS only).
+- Icon: macOS 26+ tiles any app without an asset-catalog icon; `icons/icon.png` is round. New Icon Composer icon
+  `src-tauri/icons/AppIcon.icon` (slate fill + white figure layer cut from anotherim-swift's `aim_logo_2.png` by
+  `tools/macos-icon-glyph.py`, pure Python: brightness → alpha). `make icon-macos` (Xcode's `actool`, needs full Xcode 26+, absolute
+  paths because actool's daemon resolves relative ones against its own cwd) compiles it into committed `src-tauri/icons/macos/Assets.car`
+  + `AppIcon.icns` (light/dark/tinted). `tauri.macos.conf.json`: icon `icons/macos/AppIcon.icns`, `files` copies `Resources/Assets.car`;
+  `Info.plist`: `CFBundleIconName = AppIcon`.
+- `make -C anotherim-js bundle-macos`: Finished 2 bundles. Bundle has `AppIcon.icns`, `Assets.car`, both plist keys; the icns renders
+  as a full-size masked squircle. `codesign -v` still fails ("code has no resources but signature indicates they must be present"):
+  the app is linker-signed only, as in all local builds (see §11 for real signing). Not caused by the icon.
+- Restaged in `/Users/Shared/another-im-js/0.3.9-pre-header-lock/` (app + dmg, 16:17). Not yet seen in the Dock or with a real
+  notification by the build user.

@@ -2,15 +2,28 @@ import { LitElement, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx } from '../state/scale.js';
+import { TRAFFIC_LIGHTS_INSET, windowFrame } from '../state/window-frame.js';
 
 const KEY = 'anotherim.listWidth';
 export const MIN_LIST = 220;
 /** The list may take at most this share of the window, as `AppShell.qml` has it. */
 export const MAX_SHARE = 0.5;
 
-/** A list width kept within 220px and half the window. */
-export function clampListWidth(px: number, windowWidth: number): number {
-    return Math.round(Math.max(MIN_LIST, Math.min(px, windowWidth * MAX_SHARE)));
+/** A list width kept within `min` (220px) and half the window. */
+export function clampListWidth(px: number, windowWidth: number, min = MIN_LIST): number {
+    return Math.round(Math.max(min, Math.min(px, windowWidth * MAX_SHARE)));
+}
+
+/**
+ * The narrowest list whose header still fits: 220px when the traffic lights
+ * take the room `MIN_LIST` was set with (78px) or none at all, and wider by
+ * as much as they take more -- macOS 27's are larger and further apart
+ * (`trafficLightsInset`), and at 220px the account's picture ran into the
+ * search tool (the user, 2026-10-10: "the roster instantly goes
+ * over-minimized").
+ */
+export function minListWidth(trafficLights: number): number {
+    return MIN_LIST + Math.max(0, Math.ceil(trafficLights) - parseFloat(TRAFFIC_LIGHTS_INSET));
 }
 
 function remembered(): number {
@@ -76,21 +89,34 @@ export class AimPaneDivider extends LitElement {
         this.addEventListener('pointerdown', this.#down);
         this.addEventListener('keydown', this.#key);
         window.addEventListener('resize', this.#resized);
+        // The traffic lights' room is known once the shell has answered.
+        this.#offFrame = windowFrame()?.subscribe(this.#resized);
         this.#resized();
     }
+
+    #offFrame: (() => void) | undefined;
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.removeEventListener('pointerdown', this.#down);
         this.removeEventListener('keydown', this.#key);
         window.removeEventListener('resize', this.#resized);
+        this.#offFrame?.();
+        this.#offFrame = undefined;
     }
 
-    /** A narrower window pulls a remembered width back under half of it. */
+    /** A narrower window pulls a remembered width back under half of it; wider traffic lights push it over their minimum. */
     #resized = () => {
         const w = remembered();
         if (w) this.#apply(w);
     };
+
+    /** `minListWidth` for the room the leftmost header leaves the traffic lights (--traffic-lights), if any. */
+    #min(): number {
+        const el = this.#shell() ?? this;
+        const lights = parseFloat(getComputedStyle(el).getPropertyValue('--traffic-lights'));
+        return Number.isFinite(lights) ? minListWidth(lights) : MIN_LIST;
+    }
 
     /** The list beside this divider, whose left edge the width is measured from. */
     #list(): HTMLElement | null {
@@ -110,7 +136,7 @@ export class AimPaneDivider extends LitElement {
      */
     #apply(px: number): number {
         const shell = this.#shell();
-        const w = clampListWidth(px, shell?.offsetWidth || window.innerWidth);
+        const w = clampListWidth(px, shell?.offsetWidth || window.innerWidth, this.#min());
         shell?.style.setProperty('--list-width', `${w}px`);
         this.setAttribute('aria-valuenow', String(w));
         return w;
@@ -129,8 +155,19 @@ export class AimPaneDivider extends LitElement {
         this.addEventListener('pointercancel', this.#up);
     };
 
+    /*
+     * At a limit the drag starts over from where the pointer is, so turning
+     * back moves the line at once rather than only once the pointer has come
+     * all the way back to it (the user: "it is impossible to restore it from
+     * 1st try").
+     */
     #move = (e: PointerEvent) => {
-        this.#apply(this.#startWidth + (e.clientX - this.#startX) * this.#k);
+        const want = this.#startWidth + (e.clientX - this.#startX) * this.#k;
+        const w = this.#apply(want);
+        if (Math.abs(w - want) >= 1) {
+            this.#startX = e.clientX;
+            this.#startWidth = w;
+        }
     };
 
     #up = (e: PointerEvent) => {

@@ -142,8 +142,7 @@ describe('the header of a private message', () => {
         expect(root.querySelector('.presence-pop')).toBeNull();
         expect(root.querySelector('.tools [title="Call"]')).toBeNull();
         expect(root.querySelector('.plain-notice')).toBeNull();
-        const composer = root.querySelector('aim-composer') as HTMLElement & { lock: unknown };
-        expect(composer.lock).toBeNull();
+        expect(root.querySelector('header .lock')).toBeNull();
         root.querySelector<HTMLElement>('.room-link')!.click();
         await settle();
         expect(store.state.openChat).toBe(ROOM);

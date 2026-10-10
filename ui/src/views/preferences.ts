@@ -83,14 +83,14 @@ shortcut('Ctrl+Q', (_e, store) => {
     void tray.quit();
 });
 
-contribute('app', 810, (_ctx, store) => [
+contribute('settings', 810, (_ctx, store) => [
     { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
 ]);
 
 // "Install app", last on the menu, only while the browser has offered to
 // install the page (`state/install.ts`): never in the Tauri shells, never
 // once installed or when running as the installed app.
-contribute('app', 900, () => {
+contribute('settings', 900, () => {
     const p = installPrompt();
     return [p?.available && { label: t('Install app'), icon: 'download', separator: true, run: () => void p.install() }];
 });

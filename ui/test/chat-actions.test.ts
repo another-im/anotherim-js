@@ -250,9 +250,9 @@ describe('the row menu', () => {
 });
 
 describe('the sort button', () => {
-    it('ticks the sort in force and switches it, where the burger has neither the sort nor Refresh', async () => {
+    it('ticks the sort in force and switches it, where the header menus have neither the sort nor Refresh', async () => {
         const { el, store } = await list([]);
-        const app = menuItems('app', {}, store).map((i) => i.label);
+        const app = [...menuItems('compose', {}, store), ...menuItems('settings', {}, store)].map((i) => i.label);
         expect(app).not.toContain('Sort by activity');
         expect(app).not.toContain('Refresh');
         const open = () => {

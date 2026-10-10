@@ -29,7 +29,7 @@ NODE   ?= node
 # and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android \
-                 docker-windows bundle-windows bundle-macos \
+                 docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
 ANDROID_GOALS := libtacky-android webrtc-android apk
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
@@ -242,7 +242,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
-        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos clean distclean \
+        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
 
@@ -966,9 +966,32 @@ $(MACOS_WEBRTC):
 	 echo "(../libtacky, or TACKY_ROOT=): make dist there, and it builds the dylib itself."; \
 	 exit 1
 endif
+
+# The Dock's icon (the user, 2026-10-10: "look at dock icon on the catalyst
+# anotherim (down) and our js (up) - it's shame"). macOS 26 draws an app
+# without an asset-catalog icon shrunk on a grey tile, and the round
+# icons/icon.png is not one; anotherim-swift's square AppIcon is. So the Mac
+# bundle carries an Icon Composer icon, icons/AppIcon.icon (the slate fill
+# and the figure, cut from anotherim-swift's art by tools/macos-icon-glyph.py),
+# compiled by actool into icons/macos/Assets.car (CFBundleIconName, in
+# Info.plist) and AppIcon.icns (older macOS); tauri.macos.conf.json copies
+# both. The output is committed, since actool needs a full Xcode (26 or
+# later), not the Command Line Tools; this goal remakes it after the icon
+# changes.
+## icon-macos: recompile icons/AppIcon.icon into icons/macos/ (Xcode's actool, on macOS)
+# Absolute paths: actool's daemon (ibtoold) reads relative ones against its
+# own working directory, which is whichever one first started it.
+MACOS_ICON_OUT = $(abspath $(TAURI)/icons/macos)
+icon-macos:
+	rm -rf $(MACOS_ICON_OUT)/.actool && mkdir -p $(MACOS_ICON_OUT)/.actool
+	xcrun actool $(abspath $(TAURI)/icons/AppIcon.icon) --compile $(MACOS_ICON_OUT)/.actool --platform macosx \
+	    --minimum-deployment-target 11.0 --app-icon AppIcon \
+	    --output-partial-info-plist $(MACOS_ICON_OUT)/.actool/partial.plist --output-format human-readable-text
+	mv $(MACOS_ICON_OUT)/.actool/Assets.car $(MACOS_ICON_OUT)/.actool/AppIcon.icns $(MACOS_ICON_OUT)/
+	rm -rf $(MACOS_ICON_OUT)/.actool
 else
-bundle-macos:
-	@echo "bundle-macos runs on macOS only (the macOS SDK and codesign)."; exit 1
+bundle-macos icon-macos:
+	@echo "$@ runs on macOS only (the macOS SDK and codesign, Xcode's actool)."; exit 1
 endif
 
 # The window loads ui/dist and the shell links the archive, so say which is

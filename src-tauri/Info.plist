@@ -8,6 +8,10 @@
   the call, the app is simply gone, and a call is the first thing that
   opens the microphone. NSLocalNetworkUsageDescription is the same for the
   ICE candidates a call gathers on the local network (macOS 15 and later).
+
+  CFBundleIconName is the icon in Contents/Resources/Assets.car (the
+  Makefile's icon-macos), which macOS 26 draws as its own, tinted with the
+  Dock; CFBundleIconFile, Tauri's, stays for older macOS.
 -->
 <plist version="1.0">
 <dict>
@@ -17,6 +21,8 @@
     <string>another.im uses the camera for video calls.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>another.im connects calls directly to people on your local network when it can.</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.social-networking</string>
 </dict>

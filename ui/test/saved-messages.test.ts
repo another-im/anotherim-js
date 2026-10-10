@@ -84,21 +84,21 @@ describe('the self chat rule', () => {
     });
 });
 
-describe('the app menu', () => {
+describe('the pencil\'s menu', () => {
     it('offers Saved messages first, and it opens the chat with oneself', async () => {
         const { store } = await seeded();
-        const labels = menuItems('app', {}, store).map((i) => i.label);
+        const labels = menuItems('compose', {}, store).map((i) => i.label);
         expect(labels[0]).toBe('Saved messages');
         expect(labels).not.toContain('New chat…');
         const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
-        menuItems('app', {}, store).find((i) => i.label === 'Saved messages')!.run();
+        menuItems('compose', {}, store).find((i) => i.label === 'Saved messages')!.run();
         expect(opened).toHaveBeenCalledWith(ACC, ACC);
     });
 
     it('is disabled without an account', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
-        const item = menuItems('app', {}, store).find((i) => i.label === 'Saved messages')!;
+        const item = menuItems('compose', {}, store).find((i) => i.label === 'Saved messages')!;
         expect(item.disabled).toBe(true);
     });
 });

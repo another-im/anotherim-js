@@ -40,8 +40,9 @@ export type DoubleClickAction = 'toggle-maximize' | 'minimize' | 'none';
 
 /**
  * The room the leftmost header bar leaves the overlay's traffic lights on
- * macOS: the close button 20px in, the three 20px apart
- * (`frame_logic::TRAFFIC_LIGHTS`), and a little air after the last.
+ * macOS when the shell has not measured them (`trafficLightsInset`, from
+ * `frame_logic::traffic_lights_inset`): the close button 20px in, the three
+ * 20px apart, and a little air after the last.
  */
 export const TRAFFIC_LIGHTS_INSET = '78px';
 
@@ -99,6 +100,8 @@ export interface FrameStatus {
     csd: boolean;
     /** The window has macOS's overlay title bar (as it was made at start). */
     overlay?: boolean;
+    /** The room the overlay's traffic lights take, in px, as the shell measured it; absent when not known. */
+    trafficLightsInset?: number;
     /** The setting as kept; on macOS it is the next start's. */
     systemTitleBar: boolean;
 }
@@ -124,7 +127,7 @@ export interface WindowShell {
 
 export class WindowFrame extends Observable {
     #shell: WindowShell;
-    #status: Required<FrameStatus> = { available: false, platform: '', csd: false, overlay: false, systemTitleBar: false };
+    #status: Required<FrameStatus> = { available: false, platform: '', csd: false, overlay: false, trafficLightsInset: 0, systemTitleBar: false };
     #layout: ButtonLayout = parseButtonLayout(DEFAULT_BUTTON_LAYOUT);
     #doubleClick: DoubleClickAction = 'toggle-maximize';
     #maximized = false;
@@ -258,6 +261,7 @@ export class WindowFrame extends Observable {
             platform,
             csd: available && !!s.csd,
             overlay: available && !!s.overlay && !s.csd,
+            trafficLightsInset: s.trafficLightsInset && s.trafficLightsInset > 0 ? s.trafficLightsInset : 0,
             systemTitleBar: !!s.systemTitleBar,
         };
         this.#mark();
@@ -275,13 +279,13 @@ export class WindowFrame extends Observable {
     #mark(): void {
         const root = this.#root;
         if (!root) return;
-        const { csd, overlay } = this.#status;
+        const { csd, overlay, trafficLightsInset } = this.#status;
         root.toggleAttribute('data-csd', csd);
         root.toggleAttribute('data-overlay', overlay);
         const props: Array<[string, string, boolean]> = [
             ['--csd-flex', '0 1 auto', csd || overlay],
             ['--csd-bar', 'flex', csd],
-            ['--traffic-lights', TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
+            ['--traffic-lights', trafficLightsInset ? `${trafficLightsInset}px` : TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
         ];
         for (const [prop, value, on] of props) {
             if (on) root.style.setProperty(prop, value);
@@ -325,12 +329,13 @@ export function windowFrame(): WindowFrame | null {
 
 /** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
 export function tauriWindowShell(): WindowShell {
-    type Wire = { available: boolean; platform?: string; csd: boolean; overlay?: boolean; system_title_bar: boolean };
+    type Wire = { available: boolean; platform?: string; csd: boolean; overlay?: boolean; traffic_lights_inset?: number; system_title_bar: boolean };
     const read = (w: Wire): FrameStatus => ({
         available: !!w.available,
         platform: w.platform === 'linux' || w.platform === 'macos' ? w.platform : '',
         csd: !!w.csd,
         overlay: !!w.overlay,
+        ...(typeof w.traffic_lights_inset === 'number' ? { trafficLightsInset: w.traffic_lights_inset } : {}),
         systemTitleBar: !!w.system_title_bar,
     });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {

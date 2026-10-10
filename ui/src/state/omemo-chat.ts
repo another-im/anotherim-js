@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
- * `OmemoChat`, which the composer's padlock, the chat's "not encrypted" line
+ * `OmemoChat`, which the header's padlock, the chat's "not encrypted" line
  * and the Encryption information window draw.
  *
  * Read with `omemo chat_state` (is_enabled with its reason): with no choice

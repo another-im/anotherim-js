@@ -650,8 +650,10 @@ export class AimChatList extends LitElement {
      * connection's dot, our nickname or JID over our presence -- the status
      * text while connected, else the show in words, else the connection in
      * words -- as one button that opens the account menu (the other
-     * accounts to switch to, the account's own items, then Add an account);
-     * then the burger that was the rail's, and the pencil.
+     * accounts to switch to, the account's own items, Add an account, and
+     * the app's settings); then the search glass and the pencil, whose menu
+     * starts a chat or finds one (the user, 2026-10-10: "there should be two
+     * icons, search and write"), the size of the chat header's tools.
      */
     #title() {
         const acc = this.acc;
@@ -688,14 +690,11 @@ export class AimChatList extends LitElement {
                 <span class="sr-only">${t('Accounts')}</span>
             </button>
             <button class="tool find" title=${t('Search')} aria-expanded=${this.#searchShown ? 'true' : 'false'} @click=${this.#openSearch}>
-                ${icon('find', 22)}<span class="sr-only">${t('Search')}</span>
-            </button>
-            <button class="tool burger" title=${t('Settings')} @click=${this.#appMenu}>
-                ${icon('burger', 22)}<span class="sr-only">${t('Settings')}</span>
+                ${icon('find', 18)}<span class="sr-only">${t('Search')}</span>
             </button>
             ${acc
-                ? html`<button class="tool compose" title=${t('New chat')} @click=${this.#newChat}>
-                      ${icon('compose', 22)}<span class="sr-only">${t('New chat')}</span>
+                ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
+                      ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
                   </button>`
                 : nothing}
             <aim-window-controls side="end"></aim-window-controls>
@@ -706,8 +705,9 @@ export class AimChatList extends LitElement {
      * The account menu from the name: our presence first (what a tap on
      * ChatListHeader.qml's own line opens, the PresencePopover), then a
      * switch to another account, then the account's own items (details,
-     * connection info, XML console, remove), and last add one (the shell's
-     * sheet, asked for by event as the rail asked).
+     * connection info, XML console, remove), then add one (the shell's
+     * sheet, asked for by event as the rail asked), and last the app's
+     * settings: Notifications and Preferences (the `settings` menu).
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
@@ -742,16 +742,18 @@ export class AimChatList extends LitElement {
                 separator: true,
                 run: () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true })),
             },
+            ...menuItems('settings', {}, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)),
         ];
         const line = a.connState(acc) === 'connected' ? ownPresence(store).line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
         store.ui.menu({ x: r.left, y: r.bottom + 4, items, title: acc, subtitle: line });
     };
 
-    /** The app menu, from the burger: what the rail's "…" opened. */
-    #appMenu = (e: MouseEvent) => {
-        if (!this.store) return;
+    /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */
+    #composeMenu = (e: MouseEvent) => {
+        if (!this.store) return this.#newChat();
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        this.store.ui.menu({ x: r.right, y: r.bottom + 4, items: menuItems('app', {}, this.store) });
+        const items: MenuItem[] = [{ label: t('New chat…'), icon: 'compose', run: this.#newChat }, ...menuItems('compose', {}, this.store)];
+        this.store.ui.menu({ x: r.right, y: r.bottom + 4, items });
     };
 
     /** The unread messages of every account but the one in front. */

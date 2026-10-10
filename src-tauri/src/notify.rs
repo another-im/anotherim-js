@@ -124,6 +124,21 @@ pub fn withdraw_where(notices: &Notices, pick: impl FnOnce(&[String]) -> Vec<Str
 
 /// Start listening for clicks; called once from setup.
 pub fn listen(app: AppHandle) {
+    // macOS: notify-rust sends as whichever app it is told to, and when told
+    // none it asks AppleScript for `get id of application "use_default"`,
+    // which no app is, so macOS put up its "Where is use_default?" chooser
+    // of every app on the disk the first time a message came in (the user,
+    // 2026-10-10: "it was strange window ... with system apps"), and the
+    // notices went out as Finder's. Ours is the bundle's identifier. Set
+    // once, before any notice; when the app runs unbundled (no app has
+    // that identifier) it fails, is not retried, and the notices go out
+    // as Finder's without a dialog.
+    #[cfg(target_os = "macos")]
+    {
+        if let Err(e) = notify_rust::set_application(&app.config().identifier) {
+            eprintln!("anotherim: notices will not carry the app's name: {e}");
+        }
+    }
     platform::listen(move |id, closed| {
         use tauri::Manager;
         let notices = app.state::<Notices>();

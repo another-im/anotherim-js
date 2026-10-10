@@ -237,7 +237,7 @@ describe('the Sent files card in Preferences', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;

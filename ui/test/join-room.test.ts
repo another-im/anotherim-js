@@ -160,23 +160,15 @@ describe('<aim-join-room-sheet>', () => {
     });
 });
 
-describe('the app menu', () => {
-    // The user, 2026-10-05: "New chat should be removed from burger because
-    // there is separate button for it. Saved messages should be first popup
-    // menu entry. Notifications and Settings should be last."
-    it('starts with Saved messages, has no New chat, and ends with Notifications and Preferences', async () => {
+describe('the pencil\'s and the settings menus', () => {
+    // The user, 2026-10-10: "saved messages, join room, etc goes to write
+    // message ... and preferneces and notifications go from burger to
+    // account menu".
+    it('puts Saved messages first among the ways to a chat, and Notifications and Preferences in the settings', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
-        const items = menuItems('app', {}, store);
-        expect(items.map((i) => i.label)).toEqual([
-            'Saved messages',
-            'Join room…',
-            'Find people…',
-            'Invite a contact…',
-            'Notifications…',
-            'Preferences…',
-        ]);
-        expect(items.find((i) => i.label === 'Notifications…')!.separator).toBe(true);
+        expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Saved messages', 'Join room…', 'Find people…', 'Invite a contact…']);
+        expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual(['Notifications…', 'Preferences…']);
     });
 });

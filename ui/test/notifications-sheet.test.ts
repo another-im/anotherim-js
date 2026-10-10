@@ -140,7 +140,7 @@ describe('the Notifications sheet in a browser', () => {
 
     it('is opened from the app menu', async () => {
         const { store } = await seededStore({ [ANN]: [] });
-        const item = menuItems('app', undefined as never, store).find((i) => i.label === 'Notifications…');
+        const item = menuItems('settings', undefined as never, store).find((i) => i.label === 'Notifications…');
         expect(item).toBeDefined();
         item!.run();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('notifications');

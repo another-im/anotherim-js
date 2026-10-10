@@ -95,7 +95,7 @@ async function page(stub?: OmemoRoomStatus) {
     await view.updateComplete;
     const composer = view.shadowRoot!.querySelector('aim-composer') as Shadowed;
     await composer.updateComplete;
-    const lock = () => composer.shadowRoot.querySelector<HTMLButtonElement>('.lock');
+    const lock = () => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock');
     const notice = () => view.shadowRoot!.querySelector<HTMLElement>('.plain-notice');
     const event = (name: string, args: Record<string, JsonValue>) => inject(['event', 'omemo', name, args]);
     const redraw = async () => {

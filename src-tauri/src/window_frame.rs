@@ -10,7 +10,7 @@
 //! On macOS the main window is built here at start (`prepare` takes it out
 //! of the config's start-up windows) with `TitleBarStyle::Overlay`, the
 //! title hidden and the traffic lights placed to sit centred in the page's
-//! header bars (`frame_logic::TRAFFIC_LIGHTS`): the native buttons stay,
+//! header bars (`unified_title_bar`): the native buttons stay,
 //! over the page, which leaves them room and makes its header bars' empty
 //! space the title bar as on Linux, the double-click following the user's
 //! "double-click a window's title bar to" (`defaults read -g`).
@@ -49,13 +49,17 @@ pub struct WindowFrame {
     system_title_bar: AtomicBool,
     /// The window was made with macOS's overlay title bar (fixed at start).
     overlay: bool,
+    /// The room the traffic lights take, measured once they were laid out
+    /// (`unified_title_bar`); `None` without the overlay or where it could
+    /// not be measured, and the page keeps its own.
+    traffic_lights: Option<f64>,
 }
 
 impl WindowFrame {
     fn load(app: &AppHandle) -> Self {
         let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("window.json");
         let on = std::fs::read_to_string(&path).map(|t| frame_logic::parse_settings(&t)).unwrap_or(false);
-        Self { path, system_title_bar: AtomicBool::new(on), overlay: frame_logic::use_overlay(MACOS, on) }
+        Self { path, system_title_bar: AtomicBool::new(on), overlay: frame_logic::use_overlay(MACOS, on), traffic_lights: None }
     }
 
     fn csd(&self) -> bool {
@@ -89,10 +93,11 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// bar unless the setting is on (macOS). Called from `app.rs`'s setup,
 /// before the window is shown and before anything else looks for it.
 pub fn setup(app: &AppHandle) {
-    let frame = WindowFrame::load(app);
+    let mut frame = WindowFrame::load(app);
     if MACOS {
-        if let Err(e) = build_main(app, frame.overlay) {
-            eprintln!("anotherim: the main window could not be made: {e}");
+        match build_main(app, frame.overlay) {
+            Ok(inset) => frame.traffic_lights = inset,
+            Err(e) => eprintln!("anotherim: the main window could not be made: {e}"),
         }
     }
     // Tauri has no window decorations on Android, where csd() is false.
@@ -109,19 +114,62 @@ pub fn setup(app: &AppHandle) {
 /// asked: transparent and over the page, no title, the traffic lights where
 /// they sit centred in the page's header bars. Without the overlay it is the
 /// config's window as it stands (Tauri's visible title bar).
-fn build_main(app: &AppHandle, overlay: bool) -> tauri::Result<()> {
+fn build_main(app: &AppHandle, overlay: bool) -> tauri::Result<Option<f64>> {
     let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).cloned() else {
-        return Ok(());
+        return Ok(None);
     };
     config.create = true;
     if overlay {
-        let (x, y) = frame_logic::TRAFFIC_LIGHTS;
         config.title_bar_style = tauri::TitleBarStyle::Overlay;
         config.hidden_title = true;
-        config.traffic_light_position = Some(tauri::utils::config::LogicalPosition { x, y });
     }
-    tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
-    Ok(())
+    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    #[cfg(target_os = "macos")]
+    if overlay {
+        return Ok(unified_title_bar(&window));
+    }
+    let _ = window;
+    Ok(None)
+}
+
+/// The overlay's traffic lights, as macOS lays them out in a window with a
+/// unified toolbar: an empty `NSToolbar` (no items, no separator, the title
+/// hidden) makes the title bar the page's 52px header bars' height, and
+/// macOS itself puts the buttons in its middle and 20-odd px in, on every
+/// layout, so nothing moves while the window is resized or dragged. (Tauri's
+/// `trafficLightPosition` is applied by tao and wry from a view's
+/// `drawRect:`, which macOS 27 no longer calls for them, and moving the
+/// buttons after macOS has laid them out made them jump; the user,
+/// 2026-10-10: "while resizing/moving it goes up and down right and left".)
+///
+/// Answers the room the page's leftmost header bar leaves them: up to the
+/// zoom button's right edge, measured, and some air
+/// (`frame_logic::traffic_lights_inset`), since the buttons' size and
+/// spacing are the system's and differ between macOS versions.
+#[cfg(target_os = "macos")]
+fn unified_title_bar(window: &tauri::WebviewWindow) -> Option<f64> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSTitlebarSeparatorStyle, NSToolbar, NSView, NSWindow, NSWindowButton, NSWindowToolbarStyle};
+    use objc2_foundation::NSString;
+
+    // `setup` runs on the main thread, before the event loop shows the window.
+    let mtm = MainThreadMarker::new()?;
+    let ptr = window.ns_window().ok()?;
+    // SAFETY: Tauri's NSWindow for this window, alive while `window` is.
+    let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    let toolbar = NSToolbar::initWithIdentifier(mtm.alloc(), &NSString::from_str("anotherim.main"));
+    ns.setToolbar(Some(&toolbar));
+    ns.setToolbarStyle(NSWindowToolbarStyle::Unified);
+    ns.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
+    let zoom = ns.standardWindowButton(NSWindowButton::ZoomButton)?;
+    // SAFETY: view hierarchy reads and a layout pass, on the main thread.
+    unsafe {
+        if let Some(frame) = ns.contentView().and_then(|v| v.superview()) {
+            frame.layoutSubtreeIfNeeded();
+        }
+    }
+    let r = zoom.convertRect_toView(NSView::bounds(&zoom), None);
+    Some(frame_logic::traffic_lights_inset(r.origin.x + r.size.width))
 }
 
 /// What the page reads: whether it draws the title bar or lies under the
@@ -136,6 +184,10 @@ pub struct Status {
     csd: bool,
     /// The window has macOS's overlay title bar (from the start on).
     overlay: bool,
+    /// The room the overlay's traffic lights take at the window's left, in
+    /// CSS px; absent when not known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    traffic_lights_inset: Option<f64>,
     /// The setting as kept (on macOS it is the next start's).
     system_title_bar: bool,
 }
@@ -152,6 +204,7 @@ fn status(frame: &WindowFrame) -> Status {
         },
         csd: frame.csd(),
         overlay: frame.overlay,
+        traffic_lights_inset: frame.traffic_lights,
         system_title_bar: frame.system_title_bar.load(Ordering::SeqCst),
     }
 }

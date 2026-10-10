@@ -10,7 +10,7 @@ import './muc-details.js';
  * Tk list that menu comes from puts rooms and contacts in one list.
  */
 
-contribute('app', 110, (_ctx, store) => {
+contribute('compose', 110, (_ctx, store) => {
     const acc = store.state.activeAccount;
     return [{ label: t('Join room…'), icon: 'group', disabled: !acc, run: () => store.ui.open('join-room', { acc }) }];
 });

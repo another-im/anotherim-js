@@ -44,7 +44,7 @@ function offer(outcome: 'accepted' | 'dismissed' = 'accepted') {
     return { e, prompt };
 }
 
-const install = (store: Store) => menuItems('app', {}, store).find((i) => i.label === 'Install app');
+const install = (store: Store) => menuItems('settings', {}, store).find((i) => i.label === 'Install app');
 
 async function opened() {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });

@@ -604,7 +604,7 @@ describe('the delivery step', () => {
 
     it('is reachable from the app menu\'s Preferences as a Delivery row with the same Fix', async () => {
         const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
-        menuItems('app', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;

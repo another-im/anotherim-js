@@ -218,29 +218,26 @@ describe('<aim-message-row> for the chat page', () => {
 });
 
 describe('<aim-composer> for the chat page', () => {
-    it('draws the banner, the tray and the padlock, and reports each of them', async () => {
+    it('draws the banner and the tray, and reports each of them, with no padlock (the header has it)', async () => {
         const el = await mount(document.createElement('aim-composer'));
         el.banner = { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' };
         el.tray = [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }];
-        el.lock = { on: false };
         el.value = 'seeded';
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
         expect(root.querySelector('textarea')!.value).toBe('seeded');
-        expect(root.querySelector('.lock--off')).not.toBeNull();
+        expect(root.querySelector('.lock')).toBeNull();
         const got: string[] = [];
-        for (const name of ['cancel-banner', 'unattach', 'toggle-lock', 'lock-menu', 'draft-input']) {
+        for (const name of ['cancel-banner', 'unattach', 'draft-input']) {
             el.addEventListener(name, () => got.push(name));
         }
         root.querySelector<HTMLButtonElement>('.banner .x')!.click();
         root.querySelector<HTMLButtonElement>('.tile .x')!.click();
-        root.querySelector<HTMLButtonElement>('.lock')!.click();
-        root.querySelector('.lock')!.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
         const area = root.querySelector('textarea')!;
         area.value = 'typed';
         area.dispatchEvent(new Event('input'));
-        expect(got).toEqual(['cancel-banner', 'unattach', 'toggle-lock', 'lock-menu', 'draft-input']);
+        expect(got).toEqual(['cancel-banner', 'unattach', 'draft-input']);
     });
 
     it('sends with only a file queued, but not while editing', async () => {
@@ -478,10 +475,10 @@ describe('<aim-chat-view> with the store', () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
-        const composer = view.shadowRoot!.querySelector('aim-composer')!;
-        await composer.updateComplete;
-        const lock = composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
+        const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock).not.toBeNull();
+        // Before the call button, in the header (the user, 2026-10-10).
+        expect(lock.nextElementSibling?.getAttribute('title')).toBe('Call');
         // Pavel announces OMEMO devices in the mock: encrypted by default.
         expect(lock.classList.contains('lock--off')).toBe(false);
         lock.click();
@@ -518,9 +515,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(line.textContent).toContain('Messages in this chat are not encrypted');
         line.querySelector<HTMLButtonElement>('button.link')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
-        const composer = view.shadowRoot!.querySelector('aim-composer')!;
-        await composer.updateComplete;
-        expect(composer.shadowRoot!.querySelector('.lock')!.classList.contains('lock--off')).toBe(true);
+        expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(true);
         store.api.omemoSetEnabled(ACC, PAVEL, true);
         await settle();
         await view.updateComplete;
@@ -532,10 +527,8 @@ describe('<aim-chat-view> with the store', () => {
         const { view, done } = await page(ROOM);
         await settle();
         await view.updateComplete;
-        const composer = view.shadowRoot!.querySelector('aim-composer')!;
-        await composer.updateComplete;
         // The mock's room is members-only and non-anonymous: encrypted by default.
-        expect(composer.shadowRoot!.querySelector('.lock')!.classList.contains('lock--off')).toBe(false);
+        expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(false);
         expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
         await done();
     });
@@ -713,50 +706,38 @@ describe('the chat wallpaper behind <aim-chat-view>', () => {
     });
 });
 
-describe('the OMEMO version on the padlock', () => {
+describe('the padlock carries no OMEMO version', () => {
     const lockOf = async (view: AimChatView) => {
         await settle();
         await view.updateComplete;
-        const composer = view.shadowRoot!.querySelector('aim-composer')!;
-        await composer.updateComplete;
-        return composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
+        return view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
     };
 
-    it('labels a 1:1 chat\'s padlock with the version a send would use, and follows <ChatState>', async () => {
+    // The user, 2026-10-10: "We don't need OMEMO version in text in the
+    // interface. Omemo version should be in extra info window."
+    it('says only encrypted or not on a 1:1 chat\'s padlock, whichever version a send would use', async () => {
         const { store, view, event, done } = await page();
         let lock = await lockOf(view);
         // Pavel's devices speak OMEMO 2 in the mock.
-        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2');
-        expect(lock.title).toBe('Encrypted with OMEMO 2; tap for encryption information');
+        expect(lock.textContent).not.toContain('OMEMO 2');
+        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
         const emit = (state: Record<string, JsonValue>) => event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state });
-        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['legacy'], legacy_jids: [PAVEL] });
-        lock = await lockOf(view);
-        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 0.3');
-        expect(lock.title).toBe('Encrypted with OMEMO 0.3; tap for encryption information');
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
-        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2 + 0.3');
-        expect(lock.title).toBe('Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Pavel. Tap for encryption information');
-        // No version known yet: the padlock as before, no label.
-        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] });
-        lock = await lockOf(view);
-        expect(lock.querySelector('.lock-label')).toBeNull();
+        expect(lock.textContent).not.toContain('0.3');
         expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
-        // Off: no version, whatever the devices speak.
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
-        expect(lock.querySelector('.lock-label')).toBeNull();
+        expect(lock.title).toBe('Not encrypted; tap for encryption information');
         await done();
     });
 
-    it('labels a mixed room OMEMO 2 + 0.3 and names who is still on 0.3, asking chat_state for the room without preparing it', async () => {
-        const { view, frames, done } = await page(ROOM);
+    it('labels nothing on a mixed room\'s padlock', async () => {
+        const { view, done } = await page(ROOM);
         const lock = await lockOf(view);
-        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2 + 0.3');
-        expect(lock.title).toBe('Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Pavel. Tap for encryption information');
-        expect(frames('omemo', 'chat_state')).toContainEqual({ acc: ACC, jid: ROOM });
-        expect(frames('omemo', 'prepare_chat').filter((a) => a.jid === ROOM)).toEqual([]);
+        expect(lock.textContent).not.toContain('OMEMO 2');
+        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
         await done();
     });
 
@@ -775,4 +756,3 @@ describe('the OMEMO version on the padlock', () => {
         await done();
     });
 });
-

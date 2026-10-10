@@ -55,36 +55,6 @@ describe('chatStateFrom', () => {
     });
 });
 
-describe('<aim-composer> padlock', () => {
-    it('labels the padlock with the version, names who is still on 0.3 in a mixed chat, and labels nothing while off', async () => {
-        const el = await mount(document.createElement('aim-composer'));
-        const lock = async (l: typeof el.lock) => {
-            el.lock = l;
-            await el.updateComplete;
-            const b = el.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
-            return [b.querySelector('.lock-label')?.textContent ?? null, b.title, b.querySelector('.sr-only')?.textContent];
-        };
-        expect(await lock({ on: true, version: 'OMEMO 2' })).toEqual([
-            'OMEMO 2',
-            'Encrypted with OMEMO 2; tap for encryption information',
-            'Encrypted with OMEMO 2; tap for encryption information',
-        ]);
-        expect((await lock({ on: true, version: 'OMEMO 0.3' }))[0]).toBe('OMEMO 0.3');
-        expect(await lock({ on: true, version: 'OMEMO 2 + 0.3', legacy: ['Reed', 'Mira'] })).toEqual([
-            'OMEMO 2 + 0.3',
-            'Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Reed, Mira. Tap for encryption information',
-            'Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Reed, Mira. Tap for encryption information',
-        ]);
-        expect((await lock({ on: true }))[0]).toBeNull();
-        expect(await lock({ on: false, version: 'OMEMO 2' })).toEqual([
-            null,
-            'Not encrypted; tap for encryption information',
-            'Not encrypted; tap for encryption information',
-        ]);
-        el.remove();
-    });
-});
-
 describe('<aim-message-row> OMEMO version mark', () => {
     it('puts a small 2 on an OMEMO 2 row\'s mark, none on 0.3 or an unknown version, and the version in the title', async () => {
         const el = await mount(document.createElement('aim-message-row'));

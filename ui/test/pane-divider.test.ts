@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clampListWidth, MAX_SHARE, MIN_LIST } from '../src/views/pane-divider.js';
+import { clampListWidth, MAX_SHARE, MIN_LIST, minListWidth } from '../src/views/pane-divider.js';
 import type { AimPaneDivider } from '../src/views/pane-divider.js';
 import '../src/views/pane-divider.js';
 
@@ -89,6 +89,28 @@ describe('<aim-pane-divider>', () => {
         expect(localStorage.getItem(KEY)).toBe('500');
     });
 
+    it('moves back at once after a drag past a limit, rather than once the pointer is back there', async () => {
+        const { divider, listWidthVar } = await inShell(300, 1000);
+        divider.dispatchEvent(pointer('pointerdown', 500));
+        // 280px to the left: the list stops at its narrowest, 200px further on than the pointer.
+        divider.dispatchEvent(pointer('pointermove', 220));
+        expect(listWidthVar()).toBe(`${MIN_LIST}px`);
+        // 30px back to the right: 30px wider, not still pinned.
+        divider.dispatchEvent(pointer('pointermove', 250));
+        expect(listWidthVar()).toBe(`${MIN_LIST + 30}px`);
+        divider.dispatchEvent(pointer('pointerup', 260));
+        expect(localStorage.getItem(KEY)).toBe(String(MIN_LIST + 40));
+    });
+
+    it('keeps the list wide enough for its header beside larger traffic lights', async () => {
+        const { shell, divider, listWidthVar } = await inShell(300, 1000);
+        shell.style.setProperty('--traffic-lights', '95px');
+        divider.dispatchEvent(pointer('pointerdown', 500));
+        divider.dispatchEvent(pointer('pointermove', 100));
+        expect(listWidthVar()).toBe(`${MIN_LIST + 17}px`);
+        divider.dispatchEvent(pointer('pointerup', 100));
+    });
+
     it('starts no drag on a button other than the main one', async () => {
         const { divider, listWidthVar } = await inShell(300);
         divider.dispatchEvent(pointer('pointerdown', 500, 2));
@@ -151,5 +173,15 @@ describe('clampListWidth', () => {
     it('rounds to whole pixels and lets the floor win over a window too narrow for it', () => {
         expect(clampListWidth(300.6, 1200)).toBe(301);
         expect(clampListWidth(300, 400)).toBe(MIN_LIST);
+        expect(clampListWidth(100, 1200, 240)).toBe(240);
+    });
+});
+
+describe('minListWidth', () => {
+    it('is 220px with the room the list was made for or none, and wider by what larger traffic lights take more', () => {
+        expect(minListWidth(78)).toBe(MIN_LIST);
+        expect(minListWidth(0)).toBe(MIN_LIST);
+        expect(minListWidth(95)).toBe(MIN_LIST + 17);
+        expect(minListWidth(94.2)).toBe(MIN_LIST + 17);
     });
 });

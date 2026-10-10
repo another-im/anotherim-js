@@ -15,15 +15,6 @@ export interface ComposerBanner {
     cancel: string;
 }
 
-/** The padlock beside the field, once the chat's OMEMO switch is known. */
-export interface ComposerLock {
-    on: boolean;
-    /** The OMEMO version a message would go out in (`omemoVersionLabel`), "" when not known. */
-    version?: string;
-    /** In a chat that is OMEMO 2 + 0.3: who still speaks 0.3 alone, by name. */
-    legacy?: string[];
-}
-
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
  * with the text up to a cap -- the same bargain every chat client makes and the
@@ -36,9 +27,8 @@ export interface ComposerLock {
  * The draft itself lives with the chat (`state/drafts.ts`), so `value` seeds
  * the field and `draft-input` reports every change back -- seeded rather than
  * bound, as `ChatPage.qml` does it, so typing never fights a binding. Over the
- * field sit the reply-or-edit banner and the tray of queued files; beside it,
- * for a 1:1, the OMEMO padlock (a tap opens the Encryption information
- * window, where the switch is; right-click or long press asks for its menu).
+ * field sit the reply-or-edit banner and the tray of queued files. The OMEMO
+ * padlock is the chat header's (chat-view.ts), before the call button.
  *
  * Files arrive three ways, and all three end in the same `attach` event:
  *
@@ -439,46 +429,6 @@ export class AimComposer extends LitElement {
                 box-shadow: var(--shadow-raised);
             }
 
-            .lock {
-                width: 32px;
-                height: 40px;
-                display: grid;
-                place-items: center;
-                flex: 0 0 auto;
-                border-radius: var(--radius-control);
-            }
-
-            .lock:hover {
-                background: var(--menu-hover);
-            }
-
-            /* The version beside the padlock: small, in the padlock's colour. */
-            .lock--labelled {
-                width: auto;
-                min-width: 32px;
-                padding: 0 4px;
-                grid-auto-flow: column;
-                gap: 2px;
-            }
-
-            .lock-label {
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-            }
-
-            /* On a phone the field needs the room: the tooltip and the
-               Encryption information window still say it. */
-            @media (max-width: 420px) {
-                .lock-label {
-                    display: none;
-                }
-            }
-
-            /* Open is the setting that gives something up, so it wears the warning. */
-            .lock--off {
-                color: var(--warning);
-            }
-
             /* A drop anywhere on the composer counts, so the whole of it says so. */
             :host([dragging]) {
                 outline: 2px dashed var(--accent);
@@ -502,8 +452,6 @@ export class AimComposer extends LitElement {
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
 
-    /** The OMEMO padlock, or null where there is none to draw (not known yet). */
-    @property({ attribute: false }) lock: ComposerLock | null = null;
 
     /** Offer the mic when there is nothing to send and a recorder exists. */
     @property({ type: Boolean }) voice = false;
@@ -537,8 +485,6 @@ export class AimComposer extends LitElement {
     #holdTimer: ReturnType<typeof setTimeout> | undefined;
 
     @state() private draft = '';
-
-    #pressTimer: ReturnType<typeof setTimeout> | undefined;
 
     @query('textarea') private area!: HTMLTextAreaElement;
 
@@ -594,7 +540,7 @@ export class AimComposer extends LitElement {
      * the page altogether. The focus moves in `pointerdown`'s default
      * action (`mousedown`'s in an engine that still derives one), and
      * cancelling it leaves the caret where it is; the click comes all the
-     * same. The same for the paperclip, the padlock, the mic and the
+     * same. The same for the paperclip, the mic and the
      * crosses on the banner and the tray, each a tap mid-sentence.
      */
     #keepCaret = (e: Event) => {
@@ -656,7 +602,6 @@ export class AimComposer extends LitElement {
         >
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
-            ${this.lock ? this.#lock(this.lock) : nothing}
             <button
                 class="attach"
                 type="button"
@@ -1017,47 +962,6 @@ export class AimComposer extends LitElement {
                 </div>`,
             )}
         </div>`;
-    }
-
-    /** Beside the box, because it says how what is typed will go out. */
-    #lock(lock: ComposerLock) {
-        const version = lock.on ? (lock.version ?? '') : '';
-        const title = !lock.on
-            ? t('Not encrypted; tap for encryption information')
-            : !version
-              ? t('Encrypted with OMEMO; tap for encryption information')
-              : lock.legacy?.length
-                ? t('Encrypted with {version}. Still on OMEMO 0.3: {names}. Tap for encryption information', {
-                      version,
-                      names: lock.legacy.join(', '),
-                  })
-                : t('Encrypted with {version}; tap for encryption information', { version });
-        return html`<button
-            class="lock ${lock.on ? '' : 'lock--off'} ${version ? 'lock--labelled' : ''}"
-            type="button"
-            title=${title}
-            aria-pressed=${lock.on ? 'true' : 'false'}
-            @click=${() => this.#fire('toggle-lock', {})}
-            @contextmenu=${(e: MouseEvent) => {
-                e.preventDefault();
-                this.#fire('lock-menu', { x: e.clientX, y: e.clientY });
-            }}
-            @mousedown=${this.#keepCaret}
-            @pointerdown=${(e: PointerEvent) => {
-                this.#keepCaret(e);
-                if (e.pointerType !== 'touch') return;
-                const { clientX: x, clientY: y } = e;
-                clearTimeout(this.#pressTimer);
-                this.#pressTimer = setTimeout(() => this.#fire('lock-menu', { x, y }), 500);
-            }}
-            @pointerup=${() => clearTimeout(this.#pressTimer)}
-            @pointercancel=${() => clearTimeout(this.#pressTimer)}
-        >
-            ${icon(lock.on ? 'lock' : 'lockOpen')}${version ? html`<span class="lock-label" aria-hidden="true">${version}</span>` : nothing}<span
-                class="sr-only"
-                >${title}</span
-            >
-        </button>`;
     }
 
     #onInput(e: Event) {

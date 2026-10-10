@@ -104,7 +104,7 @@ export function canEnable(s: OmemoChatState): boolean {
 
 /**
  * The Encryption information window, opened from the contact's page, the
- * composer's padlock and the chat's "not encrypted" line: everything OMEMO
+ * header's padlock and the chat's "not encrypted" line: everything OMEMO
  * about one conversation in one place, where Contact info used to carry the
  * device list. The state line says how the next message goes out and why
  * (`omemo chat_state`). Under it their devices -- key, trust, when each was
@@ -323,8 +323,8 @@ export class AimEncryptionInfo extends LitElement {
 
     /**
      * Which OMEMO version a message goes out in now and, when that is both,
-     * who still speaks only 0.3: what the composer's padlock is labelled,
-     * said here for a screen too narrow to show the label.
+     * who still speaks only 0.3. Said here alone: the header's padlock
+     * says only encrypted or not (the user, 2026-10-10).
      */
     #version(s: OmemoChatState) {
         const version = omemoVersionLabel(s.profiles);
