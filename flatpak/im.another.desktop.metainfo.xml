@@ -37,6 +37,41 @@
   </developer>
 
   <releases>
+    <release version="0.3.8" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha11. OMEMO 2 is spoken beside OMEMO 0.3
+          under one identity: each device of a contact gets the newest version
+          it lists, and a chat or room mixing both sends one message both can
+          read, so contacts on OMEMO 2 alone, such as Kaidan's users, now get
+          encrypted messages (before, they received them unencrypted). A
+          device seen speaking OMEMO 2 is never silently written to in 0.3.
+          When a contact or your own account gets a new device, you are asked
+          whether to trust it, trust it blindly or decline it.
+        </p>
+        <p>
+          A room's private messages open as chats of their own, named after
+          the person and the room, started from the room's member list;
+          clicking someone's picture in a room shows who they are. A chat is
+          marked read the first time you open it. Replies that arrived while
+          you were away show in their place instead of above your own later
+          messages, and keep the time they were sent. Catching up after an
+          absence is two to four times faster, a connection the system
+          interrupts is retried instead of dropped, and after a reconnect the
+          server again holds presences while the app is in the background.
+          Messages you sent now carry the server's id, so replies and read
+          markers from other clients find them, and your other devices see a
+          chat as read even when your reply is the last message.
+        </p>
+        <p>
+          The 0.3.7 Android app carried an older libtacky by mistake; this
+          release carries the current one, and the Android app starts even
+          when its call engine cannot be loaded, with calls shown as
+          unavailable. The account menu no longer offers keeping the last 300
+          stanzas in memory.
+        </p>
+      </description>
+    </release>
     <release version="0.3.7" date="2026-10-09">
       <description>
         <p>
