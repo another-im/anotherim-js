@@ -10,6 +10,7 @@ import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
+import { omemoVersionLabel } from './omemo-version.js';
 import './sheets/message-xml.js';
 
 /*
@@ -95,7 +96,9 @@ export function react(store: Store, acc: string, chat: string, ts: number, emoji
 }
 
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {
-    store.ui.open('message-xml', { acc, chat, timestamp: m.timestamp });
+    // The OMEMO version(s) the row is in go with it: the sheet reads the
+    // stanza from the store, which keeps the readable form, not the wire's.
+    store.ui.open('message-xml', { acc, chat, timestamp: m.timestamp, version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
 }
 
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {

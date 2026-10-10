@@ -53,6 +53,13 @@ export interface Message {
      * bubble's shield looks up in the sender's trust list.
      */
     sender_fp?: string;
+    /**
+     * The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) and/or
+     * `legacy` (OMEMO 0.3) -- the one that decrypted a message received, the
+     * ones ours went out in (both for a chat whose devices are mixed). Absent
+     * or empty when not known (an older row, a send still waiting for keys).
+     */
+    omemo_profiles?: string[];
     jid?: string;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: string;

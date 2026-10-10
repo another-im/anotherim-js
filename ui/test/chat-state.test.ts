@@ -185,7 +185,7 @@ describe('OmemoChats', () => {
         expect(transport.calls('omemo', 'chat_state')[0]![0]).toEqual({ acc: ACC, jid: PAVEL });
         transport.answer('omemo', 'chat_state', { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' });
         await flush();
-        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true, explicit: false, peerSupports: 'yes', reason: 'default' });
+        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true, explicit: false, peerSupports: 'yes', reason: 'default', profiles: [], legacyJids: [] });
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
         omemo.setEnabled(ACC, PAVEL, false);
         expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
@@ -197,7 +197,15 @@ describe('OmemoChats', () => {
             jid: PAVEL,
             state: { jid: PAVEL, enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' },
         });
-        expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: false, explicit: false, peerSupports: 'no', reason: 'peer_unsupported' });
+        expect(omemo.get(ACC, PAVEL)).toEqual({
+            known: true,
+            enabled: false,
+            explicit: false,
+            peerSupports: 'no',
+            reason: 'peer_unsupported',
+            profiles: [],
+            legacyJids: [],
+        });
         // Once per chat per session: no second warm-up.
         expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });

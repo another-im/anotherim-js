@@ -45,6 +45,8 @@ describe('MockTransport', () => {
             explicit: false,
             peer_supports: 'no',
             reason: 'peer_unsupported',
+            profiles: [],
+            legacy_jids: [],
         });
         api.omemoSetEnabled(ACCOUNT, ROOM, false);
         await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(false);

@@ -709,9 +709,9 @@ export const MediaEngineValues = ['native', 'remote'] as const;
 
 /** Which media backend runs (media status). */
 export type MediaStatus = {
-    /** The backend open, "" when none opened. */
+    /** The backend open, "" when none opened: the one asked for would not open at startup, the client started all the same, and calls are unavailable (`reason` says why; calls start and accept, groupcall start and join answer an error). */
     backend: string;
-    /** Always 0: one native backend per build, and a backend that will not open is an error, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it. */
+    /** Always 0: one native backend per build, and a backend that will not open leaves media unavailable, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it. */
     fallback: boolean;
     /** Why the backend would not initialise, "" when it did. */
     reason: string;
@@ -747,7 +747,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
     encryption?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
@@ -782,6 +782,8 @@ export type Message = {
     nick?: string;
     /** XEP-0421 occupant id, the stable key a nick change does not move. */
     occupant_id?: string;
+    /** Since 1.0.0-beta2. The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) or `legacy` (OMEMO 0.3). A message received has the one that decrypted it; one of ours the ones it went out in -- one, or both when the chat's devices are mixed (the double envelope) -- recorded when its stanza is built and again when a retry or a finished upload builds it anew (then `message <Status>` carries it), and a correction's on the message it corrected. Empty or absent when unknown: a row stored before it was recorded, one still waiting for keys, a placeholder for a message that did not open, or a row of no OMEMO. */
+    omemo_profiles?: string[];
     origin_id?: string;
     own_id?: string;
     reactions?: Record<string, Reaction>;
@@ -1105,7 +1107,7 @@ export type OccupantCaps = {
     revoke_voice: boolean;
 };
 
-/** Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, and what the peer (or the room) allows. */
+/** Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, what the peer (or the room) allows, and which OMEMO versions its recipients speak. */
 export type OmemoChatState = {
     /** What is_enabled answers: a message to the chat goes out encrypted. */
     enabled: boolean;
@@ -1113,8 +1115,12 @@ export type OmemoChatState = {
     explicit: boolean;
     /** The chat's bare JID, or the room's. */
     jid: Jid;
+    /** Since 1.0.0-beta2. The recipients (the peer, or members of a room) with a usable device that speaks OMEMO 0.3 alone (on a 0.3 device list and not on their OMEMO 2 one), sorted; whatever the mode, so under `modern` these are the ones not reached. Empty when there are none. */
+    legacy_jids: Jid[];
     /** `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them). For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise. */
     peer_supports: string;
+    /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
+    profiles: string[];
     /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible`, `unavailable` (this build has no OMEMO). */
     reason: string;
 };
@@ -6154,6 +6160,8 @@ export type MessageStatusEvent = {
     encryption?: string;
     fail_reason?: string;
     jid?: Jid;
+    /** Since 1.0.0-beta2. The row's new `omemo_profiles` (Message), when a retry or a finished upload sent it in other OMEMO versions than were recorded. */
+    omemo_profiles?: string[];
     remote_status?: string;
     server_status?: string;
     timestamp?: number;
@@ -6470,7 +6478,7 @@ export type OmemoBlindTrustEvent = {
     value?: boolean;
 };
 
-/** What chat_state answers for a chat changed: the user switched it, or a peer's device list changed the default (it arrived, or was found empty). Pullable. */
+/** What chat_state answers for a chat changed: the user switched it, a peer's device list changed the default (it arrived, or was found empty), or the versions a send would use (`profiles`, `legacy_jids`) moved -- a device list, a trust decision, a room's member, the chat's mode. Pullable. */
 export type OmemoChatStateEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -8182,7 +8190,7 @@ export class MediaWire {
         return this.#backend.request<T>('media', 'list', args);
     }
 
-    /** The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. */
+    /** The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. A backend that would not open at startup does not stop the client: backend is "", reason says why, and calls are unavailable. */
     status<T = MediaStatus>(args: MediaStatusArgs = {}): Promise<T> {
         return this.#backend.request<T>('media', 'status', args);
     }

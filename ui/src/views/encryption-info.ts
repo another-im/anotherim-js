@@ -9,6 +9,7 @@ import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
+import { omemoVersionLabel } from './omemo-version.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -294,6 +295,7 @@ export class AimEncryptionInfo extends LitElement {
                 <div>
                     <h3 class="title">${encryptionTitle(st)}</h3>
                     <p class="why">${encryptionReason(st, name)}</p>
+                    ${st.enabled ? this.#version(st) : nothing}
                 </div>
             </section>
 
@@ -319,6 +321,23 @@ export class AimEncryptionInfo extends LitElement {
         return item?.name || jid;
     }
 
+    /**
+     * Which OMEMO version a message goes out in now and, when that is both,
+     * who still speaks only 0.3: what the composer's padlock is labelled,
+     * said here for a screen too narrow to show the label.
+     */
+    #version(s: OmemoChatState) {
+        const version = omemoVersionLabel(s.profiles);
+        if (!version) return nothing;
+        const mixed = s.profiles.includes('v2') && s.profiles.includes('legacy');
+        return html`<p class="why version">${t('Version: {version}', { version })}</p>
+            ${mixed && s.legacyJids.length
+                ? html`<p class="why legacy">
+                      ${t('Still on OMEMO 0.3: {names}', { names: s.legacyJids.map((j) => this.#memberName(j)).join(', ') })}
+                  </p>`
+                : nothing}`;
+    }
+
     #renderRoom() {
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
@@ -331,6 +350,7 @@ export class AimEncryptionInfo extends LitElement {
                 <div>
                     <h3 class="title">${roomEncryptionTitle(st)}</h3>
                     <p class="why">${roomEncryptionReason(st)}</p>
+                    ${st.enabled ? this.#version(omemoChats(this.store).getRoom(this.acc, this.jid)) : nothing}
                     ${st.enabled && partial
                         ? html`<p class="why partial">
                               ${t("Not all of this room's member lists could be read: only the members seen in it are encrypted to.")}

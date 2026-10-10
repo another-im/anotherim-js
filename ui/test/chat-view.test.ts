@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import type { Args } from '../src/protocol/frames.js';
+import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
@@ -271,7 +271,16 @@ describe('the chat search counter', () => {
 
 /** The chat page on the mock, as the shell draws it, with every frame kept. */
 async function page(jid = PAVEL) {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    const mock = new MockTransport({ autoScript: false });
+    // What the backend hears from the mock, so a test can say what tacky would.
+    let hear: (frame: InboundFrame) => void = () => undefined;
+    const start = mock.start.bind(mock);
+    mock.start = (onFrame) => {
+        hear = onFrame;
+        return start(onFrame);
+    };
+    const event = (module: string, name: string, args: Record<string, JsonValue>) => hear(['event', module, name, args]);
+    const backend = new Backend(mock, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -313,7 +322,7 @@ async function page(jid = PAVEL) {
         view.remove();
         overlays.remove();
     };
-    return { store, view, overlays, frames, rows, rowOf, done };
+    return { store, view, overlays, frames, rows, rowOf, event, done };
 }
 
 function rightClick(el: Element) {
@@ -703,3 +712,67 @@ describe('the chat wallpaper behind <aim-chat-view>', () => {
         expect(view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!.getAttribute('data-kind')).toBe(before);
     });
 });
+
+describe('the OMEMO version on the padlock', () => {
+    const lockOf = async (view: AimChatView) => {
+        await settle();
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        return composer.shadowRoot!.querySelector<HTMLButtonElement>('.lock')!;
+    };
+
+    it('labels a 1:1 chat\'s padlock with the version a send would use, and follows <ChatState>', async () => {
+        const { store, view, event, done } = await page();
+        let lock = await lockOf(view);
+        // Pavel's devices speak OMEMO 2 in the mock.
+        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2');
+        expect(lock.title).toBe('Encrypted with OMEMO 2; tap for encryption information');
+        const emit = (state: Record<string, JsonValue>) => event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state });
+        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['legacy'], legacy_jids: [PAVEL] });
+        lock = await lockOf(view);
+        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 0.3');
+        expect(lock.title).toBe('Encrypted with OMEMO 0.3; tap for encryption information');
+        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
+        lock = await lockOf(view);
+        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2 + 0.3');
+        expect(lock.title).toBe('Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Pavel. Tap for encryption information');
+        // No version known yet: the padlock as before, no label.
+        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] });
+        lock = await lockOf(view);
+        expect(lock.querySelector('.lock-label')).toBeNull();
+        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
+        // Off: no version, whatever the devices speak.
+        store.api.omemoSetEnabled(ACC, PAVEL, false);
+        lock = await lockOf(view);
+        expect(lock.classList.contains('lock--off')).toBe(true);
+        expect(lock.querySelector('.lock-label')).toBeNull();
+        await done();
+    });
+
+    it('labels a mixed room OMEMO 2 + 0.3 and names who is still on 0.3, asking chat_state for the room without preparing it', async () => {
+        const { view, frames, done } = await page(ROOM);
+        const lock = await lockOf(view);
+        expect(lock.querySelector('.lock-label')?.textContent).toBe('OMEMO 2 + 0.3');
+        expect(lock.title).toBe('Encrypted with OMEMO 2 + 0.3. Still on OMEMO 0.3: Pavel. Tap for encryption information');
+        expect(frames('omemo', 'chat_state')).toContainEqual({ acc: ACC, jid: ROOM });
+        expect(frames('omemo', 'prepare_chat').filter((a) => a.jid === ROOM)).toEqual([]);
+        await done();
+    });
+
+    it('marks our OMEMO 2 row with a small 2 and says the version in its details', async () => {
+        const { store, rowOf, done } = await page();
+        const own = HISTORY[PAVEL]!.find((m) => m.omemo_profiles?.includes('v2'))!;
+        await settle();
+        const row = rowOf(own.timestamp);
+        await row.updateComplete;
+        const mark = row.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
+        expect(mark.querySelector('.omemo-v2')?.textContent).toBe('2');
+        expect(mark.title).toBe('Encrypted with OMEMO (OMEMO 2)');
+        rightClick(row);
+        store.ui.state.menu!.items.find((i) => i.label === 'View XML')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { version: 'OMEMO 2' } });
+        await done();
+    });
+});
+

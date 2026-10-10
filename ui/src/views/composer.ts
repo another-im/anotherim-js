@@ -18,6 +18,10 @@ export interface ComposerBanner {
 /** The padlock beside the field, once the chat's OMEMO switch is known. */
 export interface ComposerLock {
     on: boolean;
+    /** The OMEMO version a message would go out in (`omemoVersionLabel`), "" when not known. */
+    version?: string;
+    /** In a chat that is OMEMO 2 + 0.3: who still speaks 0.3 alone, by name. */
+    legacy?: string[];
 }
 
 /**
@@ -446,6 +450,28 @@ export class AimComposer extends LitElement {
 
             .lock:hover {
                 background: var(--menu-hover);
+            }
+
+            /* The version beside the padlock: small, in the padlock's colour. */
+            .lock--labelled {
+                width: auto;
+                min-width: 32px;
+                padding: 0 4px;
+                grid-auto-flow: column;
+                gap: 2px;
+            }
+
+            .lock-label {
+                font-size: var(--font-size-small);
+                white-space: nowrap;
+            }
+
+            /* On a phone the field needs the room: the tooltip and the
+               Encryption information window still say it. */
+            @media (max-width: 420px) {
+                .lock-label {
+                    display: none;
+                }
             }
 
             /* Open is the setting that gives something up, so it wears the warning. */
@@ -995,9 +1021,19 @@ export class AimComposer extends LitElement {
 
     /** Beside the box, because it says how what is typed will go out. */
     #lock(lock: ComposerLock) {
-        const title = lock.on ? t('Encrypted with OMEMO; tap for encryption information') : t('Not encrypted; tap for encryption information');
+        const version = lock.on ? (lock.version ?? '') : '';
+        const title = !lock.on
+            ? t('Not encrypted; tap for encryption information')
+            : !version
+              ? t('Encrypted with OMEMO; tap for encryption information')
+              : lock.legacy?.length
+                ? t('Encrypted with {version}. Still on OMEMO 0.3: {names}. Tap for encryption information', {
+                      version,
+                      names: lock.legacy.join(', '),
+                  })
+                : t('Encrypted with {version}; tap for encryption information', { version });
         return html`<button
-            class="lock ${lock.on ? '' : 'lock--off'}"
+            class="lock ${lock.on ? '' : 'lock--off'} ${version ? 'lock--labelled' : ''}"
             type="button"
             title=${title}
             aria-pressed=${lock.on ? 'true' : 'false'}
@@ -1017,7 +1053,10 @@ export class AimComposer extends LitElement {
             @pointerup=${() => clearTimeout(this.#pressTimer)}
             @pointercancel=${() => clearTimeout(this.#pressTimer)}
         >
-            ${icon(lock.on ? 'lock' : 'lockOpen')}<span class="sr-only">${title}</span>
+            ${icon(lock.on ? 'lock' : 'lockOpen')}${version ? html`<span class="lock-label" aria-hidden="true">${version}</span>` : nothing}<span
+                class="sr-only"
+                >${title}</span
+            >
         </button>`;
     }
 

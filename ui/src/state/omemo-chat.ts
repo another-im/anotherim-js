@@ -30,9 +30,24 @@ export interface OmemoChatState {
      * `peer_unsupported`, `room_not_eligible` or `unavailable`; "" until known.
      */
     reason: string;
+    /**
+     * The OMEMO versions a message would be written in now, best first:
+     * `v2`, `legacy`, both (a chat whose devices are mixed), or none yet.
+     */
+    profiles: string[];
+    /** Who has a device that speaks OMEMO 0.3 alone, by bare JID. */
+    legacyJids: string[];
 }
 
-const UNKNOWN: OmemoChatState = { known: false, enabled: false, explicit: false, peerSupports: 'unknown', reason: '' };
+const UNKNOWN: OmemoChatState = {
+    known: false,
+    enabled: false,
+    explicit: false,
+    peerSupports: 'unknown',
+    reason: '',
+    profiles: [],
+    legacyJids: [],
+};
 
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
@@ -50,7 +65,11 @@ export function chatStateFrom(raw: unknown): OmemoChatState {
               : explicit
                 ? 'off_by_user'
                 : 'peer_unsupported';
-    return { known: true, enabled, explicit, peerSupports, reason };
+    return { known: true, enabled, explicit, peerSupports, reason, profiles: strings(r.profiles), legacyJids: strings(r.legacy_jids) };
+}
+
+function strings(v: unknown): string[] {
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
 export class OmemoChats {
@@ -60,6 +79,8 @@ export class OmemoChats {
     #reading = new Map<string, number>();
     #gen = 0;
     #prepared = new Set<string>();
+    /** Chats read for a room, whose keys are the room module's to fetch. */
+    #rooms = new Set<string>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -102,6 +123,15 @@ export class OmemoChats {
         return () => this.#listeners.delete(fn);
     }
 
+    /**
+     * A room's state by its bare JID, for the versions its members speak
+     * (the switch and the rest are `omemoRooms`'); nothing is prepared for it.
+     */
+    getRoom(acc: string, room: string): OmemoChatState {
+        if (acc && room) this.#rooms.add(key(acc, room));
+        return this.get(acc, room);
+    }
+
     /** The chat's state, asked for on first use. */
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
@@ -141,7 +171,7 @@ export class OmemoChats {
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = key(acc, jid);
         this.#state.set(k, s);
-        if ((s.enabled || s.peerSupports === 'unknown') && !this.#prepared.has(k)) {
+        if ((s.enabled || s.peerSupports === 'unknown') && !this.#prepared.has(k) && !this.#rooms.has(k)) {
             this.#prepared.add(k);
             this.#store.api.omemoPrepareChat(acc, jid);
         }

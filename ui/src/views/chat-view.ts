@@ -9,7 +9,8 @@ import { chatSearch } from '../state/chat-search.js';
 import { chatScreen } from '../state/chat-screen.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
-import { omemoChats } from '../state/omemo-chat.js';
+import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
+import { omemoVersionLabel } from './omemo-version.js';
 import { omemoDevices } from '../state/omemo.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
@@ -2193,10 +2194,22 @@ export class AimChatView extends LitElement {
         if (!store || !chat || isPm(chat)) return null;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
-            return r.known ? { on: r.enabled } : null;
+            if (!r.known) return null;
+            return { on: r.enabled, ...(r.enabled ? this.#lockVersion(omemoChats(store).getRoom(this.acc, roomOf(chat.jid))) : {}) };
         }
         const s = omemoChats(store).get(this.acc, chat.jid);
-        return s.known ? { on: s.enabled } : null;
+        return s.known ? { on: s.enabled, ...(s.enabled ? this.#lockVersion(s) : {}) } : null;
+    }
+
+    /**
+     * The padlock's version label (the user: "I think we also need OMEMO 2
+     * indication"): OMEMO 2, OMEMO 0.3 or OMEMO 2 + 0.3, from what tacky says
+     * a send would use now; for the last, who still speaks only 0.3.
+     */
+    #lockVersion(s: OmemoChatState): Pick<ComposerLock, 'version' | 'legacy'> {
+        const version = omemoVersionLabel(s.profiles);
+        const mixed = s.profiles.includes('v2') && s.profiles.includes('legacy');
+        return { version, legacy: mixed ? s.legacyJids.map((j) => this.#memberName(j)) : [] };
     }
 
     /**

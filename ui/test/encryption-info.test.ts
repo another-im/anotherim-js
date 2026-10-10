@@ -94,6 +94,8 @@ describe('the state line', () => {
         explicit: false,
         peerSupports: 'yes',
         reason: 'default',
+        profiles: [],
+        legacyJids: [],
         ...over,
     });
 
