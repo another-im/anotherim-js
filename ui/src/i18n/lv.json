@@ -5,6 +5,11 @@
         "one": "({n} neizdevās atšifrēt)",
         "other": "({n} neizdevās atšifrēt)"
     },
+    "({n} from a member the room doesn't name)": {
+        "zero": "({n} no dalībniekiem, kurus istaba nenosauc)",
+        "one": "({n} no dalībnieka, kuru istaba nenosauc)",
+        "other": "({n} no dalībniekiem, kurus istaba nenosauc)"
+    },
     "1 MB": "1 MB",
     "1 min ago": "pirms 1 min",
     "1 minute": "1 minūtes",
@@ -80,6 +85,7 @@
     "Are you coming tonight?": "Vai nāksi šovakar?",
     "As the state's sign-in stated it. Your contacts see this name.": "Tā, kā to norādīja valsts pierakstīšanās. Jūsu kontakti redz šo vārdu.",
     "Ask the contact to trust this device in their app.": "Palūdziet sarunu biedram savā lietotnē uzticēties šai ierīcei.",
+    "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Palūdziet istabas administratoram padarīt to tikai dalībniekiem paredzētu un neanonīmu, kā to prasa OMEMO grupu tērzēšanās. Pirms tam sūtītās ziņas paliks nelasāmas.",
     "Ask the system again": "Jautāt sistēmai vēlreiz",
     "Ask to be a contact before messaging": "Pirms rakstīšanas lūgt pievienot kontaktos",
     "Ask to see their status": "Lūgt redzēt statusu",
@@ -1362,6 +1368,11 @@
         "zero": "{n} atslēgu pārbaudīts",
         "one": "{n} atslēga pārbaudīta",
         "other": "{n} atslēgas pārbaudītas"
+    },
+    "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
+        "zero": "{n} ziņas pienāca no dalībniekiem, kurus istaba nenosauc. Šī istaba slēpj savu dalībnieku adreses, un OMEMO tajā nevar darboties: bez sūtītāja adreses nav atslēgu, ar ko atšifrēt, un neviens nevar arī šifrēt pārējiem.",
+        "one": "{n} ziņa pienāca no dalībnieka, kuru istaba nenosauc. Šī istaba slēpj savu dalībnieku adreses, un OMEMO tajā nevar darboties: bez sūtītāja adreses nav atslēgu, ar ko atšifrēt, un neviens nevar arī šifrēt pārējiem.",
+        "other": "{n} ziņas pienāca no dalībniekiem, kurus istaba nenosauc. Šī istaba slēpj savu dalībnieku adreses, un OMEMO tajā nevar darboties: bez sūtītāja adreses nav atslēgu, ar ko atšifrēt, un neviens nevar arī šifrēt pārējiem."
     },
     "{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.": {
         "zero": "{n} ziņas bija šifrētas šai ierīcei, bet tās neizdevās atšifrēt. Savienojums atjaunosies pats, un jaunajām ziņām atkal vajadzētu būt lasāmām.",

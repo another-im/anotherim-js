@@ -18,7 +18,10 @@ import './sheet.js';
  * hundreds of them; libtacky now counts them into one row per chat and day,
  * and this draws it as a pill like the day heading's, muted and with a lock,
  * so it reads as a fact about the chat rather than something said. A tap
- * opens `unreadable-info`, which says why and what helps.
+ * opens `unreadable-info`, which says why and what helps. Its suffixes say
+ * how many would not decrypt and how many came from members a room that
+ * hides their real JIDs did not name (`unknown_sender`), where OMEMO cannot
+ * work at all.
  */
 @customElement('aim-unreadable-row')
 export class AimUnreadableRow extends LitElement {
@@ -59,7 +62,8 @@ export class AimUnreadableRow extends LitElement {
                 opacity: 0.8;
             }
 
-            .failed {
+            .failed,
+            .unknown {
                 opacity: 0.85;
             }
         `,
@@ -79,6 +83,7 @@ export class AimUnreadableRow extends LitElement {
             ${icon('lock', 14)}
             <span class="what">${unreadableText(run)}</span>
             ${run.crypto > 0 ? html`<span class="failed">${unreadableFailedText(run)}</span>` : nothing}
+            ${run.unknownSender > 0 ? html`<span class="unknown">${unreadableUnknownText(run)}</span>` : nothing}
         </button>`;
     }
 
@@ -89,6 +94,7 @@ export class AimUnreadableRow extends LitElement {
             room: this.room,
             count: run.count,
             crypto: run.crypto,
+            unknown_sender: run.unknownSender,
         });
     }
 }
@@ -101,6 +107,11 @@ export function unreadableText(run: UnreadableRun): string {
 /** The pill's suffix when some of them were for this device but would not open. */
 export function unreadableFailedText(run: UnreadableRun): string {
     return tn('({n} could not be decrypted)', '({n} could not be decrypted)', run.crypto);
+}
+
+/** The pill's suffix when some came from members a room that hides their real JIDs did not name. */
+export function unreadableUnknownText(run: UnreadableRun): string {
+    return tn("({n} from a member the room doesn't name)", "({n} from members the room doesn't name)", run.unknownSender);
 }
 
 /** Why the messages cannot be read, and what helps: the pill's sheet. */
@@ -135,14 +146,31 @@ export class AimUnreadableInfo extends LitElement {
     @property({ type: Boolean }) room = false;
     @property({ type: Number }) count = 0;
     @property({ type: Number }) crypto = 0;
+    /** How many of `count` came from members a room that hides their real JIDs did not name. */
+    @property({ type: Number }) unknownSender = 0;
 
     override render() {
+        // A run of nothing but unnamed senders is the room's doing: the
+        // reasons about this device and its keys would only mislead.
+        const unknown = Math.max(0, this.unknownSender);
+        const device = unknown === 0 || this.count > unknown;
         return html`<aim-sheet heading=${t('Messages this device cannot read')}>
-            <p class="why">
-                ${t(
-                    "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.",
-                )}
-            </p>
+            ${device
+                ? html`<p class="why">
+                      ${t(
+                          "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.",
+                      )}
+                  </p>`
+                : nothing}
+            ${unknown > 0
+                ? html`<p class="unknown">
+                      ${tn(
+                          "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
+                          "{n} messages came from members the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
+                          unknown,
+                      )}
+                  </p>`
+                : nothing}
             ${this.crypto > 0
                 ? html`<p class="crypto">
                       ${tn(
@@ -154,9 +182,18 @@ export class AimUnreadableInfo extends LitElement {
                 : nothing}
             <h3>${t('What helps')}</h3>
             <ul>
-                <li>${t('Verify this device from another device of yours, so your own messages are encrypted for it.')}</li>
-                <li>${t('Ask the contact to trust this device in their app.')}</li>
-                <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>
+                ${unknown > 0
+                    ? html`<li class="admin">
+                          ${t(
+                              "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.",
+                          )}
+                      </li>`
+                    : nothing}
+                ${device
+                    ? html`<li>${t('Verify this device from another device of yours, so your own messages are encrypted for it.')}</li>
+                          <li>${t('Ask the contact to trust this device in their app.')}</li>
+                          <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>`
+                    : nothing}
             </ul>
             <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('my-omemo-keys', { acc: this.acc })}>
                 ${t('My OMEMO keys')}
@@ -189,6 +226,7 @@ registerSheet(
         ?room=${props.room === true}
         .count=${Number(props.count ?? 0)}
         .crypto=${Number(props.crypto ?? 0)}
+        .unknownSender=${Number(props.unknown_sender ?? 0)}
     ></aim-unreadable-info>`,
 );
 
