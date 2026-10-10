@@ -258,3 +258,33 @@ the steps now in `docs/macos.md` → "Signing and notarising":
   sha256 `1f5784deacd3f28e30f9aaf50c205f467c042017b0d31be8f649cee8975e99ce`). `SHA256SUMS` replaced (asset 56). The unsigned dmg
   (53) was deleted. The notes now say signed and notarised (no xattr step).
 - Not yet tested: a call with the signed build. The webrtc dylib is loaded lazily, not at launch.
+
+## 12. Pull from upstream and rebuild (2026-10-10)
+
+- `git fetch` + `git merge --ff-only` in all three repos. Working trees were clean, no local commits, so fast-forward only:
+  libtacky → `c644b183` (v1.0.0-alpha11 + 7, 414 commits), anotherim-js → `aae0508` (tag v0.3.8, 36 commits),
+  anotherim-swift → `8502cb6` (7 commits).
+- Upstream changed the layout: `native/tacky-omemo` and `platforms/webrtc.mk` are gone (now top-level `tacky-omemo/`,
+  `tacky-media/`), the dylib is now `libtackymedia_webrtc.dylib` built by libtacky's `make webrtc-macos`, and the
+  libomemo-c submodule step is no longer in the recipe. The only submodule now is `tacky-media/third_party/libdatachannel`, left uninitialised
+  (not needed for the webrtc backend, so it was not fetched).
+- Leftovers of the old layout remain untracked in libtacky (`native/`, `target/`, `libtacky.a`). They were left alone.
+- Toolchain unchanged from §0 (GNU make 4.4.1, rustc 1.99.0, node 26.10.0, tauri-cli 2.9.1, which is still the images' pin).
+- Build, the recipe in `docs/macos.md` as is:
+  ```sh
+  make -C libtacky -j$(sysctl -n hw.ncpu) dist
+  make -C anotherim-js bundle-macos
+  ```
+- Result: both exit 0, nothing extra needed and no workaround. libtacky `dist` took 25 s (deps from §2 were already in `_build`),
+  `bundle-macos` took 52 s. `bundle-macos` built the webrtc dylib itself (`make -C libtacky webrtc-macos` → tacky-media,
+  prebuilt libwebrtc m154.8037.1.1, sha OK) → `libtacky/dist/libtackymedia_webrtc.dylib` (18.9 MB, 53 `tacky_media_*` exports,
+  system frameworks only). The old `dist/libtacky_webrtc.dylib` from §3a is still there but unused.
+- Output: `another.im.app` (`Contents/Resources/libtackymedia_webrtc.dylib`, the name `src-tauri/src/app.rs` looks for) and
+  `another.im_0.3.8_aarch64.dmg`, 22,527,993 bytes, sha256 `43e2e1c5a847c4c0079cf97914437d8aa5795b08da27c09a538ad82a4265e072`.
+  `CFBundleShortVersionString` 0.3.8, `hdiutil verify` VALID, ad-hoc signed (not Developer ID; signing per `docs/macos.md` not done).
+- Smoke test: `another.im.app/Contents/MacOS/anotherim --transient 1` still running after 15 s, then killed. The only log line is an
+  `NSXPCSharedListener … 'ClientCallsAuxiliary': Connection interrupted` message, which is expected for a process without a GUI login session.
+- Noted, not changed: libtacky's `CARGO_PROFILE` defaults to `debug` (deps.mk: "release for a shippable … libtacky.a"), and no recipe
+  sets it, so `dist/libtacky.a` links tacky-core from `_build/target/debug` (tacky-crypto is always release). The same goes for every
+  desktop build, not only the Mac. `make -C libtacky CARGO_PROFILE=release dist` would give a release core.
+- Working trees after the build: anotherim-js and anotherim-swift clean, libtacky only has the §12 untracked leftovers.
