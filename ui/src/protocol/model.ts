@@ -621,6 +621,17 @@ export interface ChatEntry {
      * `groupchat ? 'muc' : 'chat'`.
      */
     kind?: 'chat' | 'muc';
+    /**
+     * A XEP-0045 private message with one of a room's occupants: the row's
+     * `jid` is `room@muc/nick`, the only chat JID with a resource, and
+     * `groupchat` is false. `room` is the room's chat JID (`room@muc?join`),
+     * `nick` the occupant's, `room_name` the room's bookmark name ('' for
+     * none). On a room's own row `nick` is our nick there, from its bookmark.
+     */
+    pm?: boolean;
+    room?: string;
+    nick?: string;
+    room_name?: string;
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -757,6 +768,8 @@ export interface Occupant {
     show?: string;
     /** Their own presence text. */
     status?: string;
+    /** XEP-0421: stable across nick changes; '' unless the room vouches for occupant ids. */
+    occupant_id?: string;
     caps: OccupantCaps;
 }
 

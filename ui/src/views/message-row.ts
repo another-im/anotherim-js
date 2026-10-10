@@ -155,6 +155,14 @@ export class AimMessageRow extends LitElement {
                 --size: 28px;
             }
 
+            /* A room-mate's picture is a button, to their card. */
+            .gutter .face {
+                display: block;
+                padding: 0;
+                border-radius: 50%;
+                cursor: pointer;
+            }
+
             .bubble {
                 max-width: min(72ch, 78%);
                 /* The browser keeps the vertical pan; a sideways one is the
@@ -938,6 +946,15 @@ export class AimMessageRow extends LitElement {
      * nick's (the resource of `room/nick`), so it matches the avatar beside
      * it and the same nick in any other client. Absent, the accent.
      */
+    /** A room-mate's picture, tapped: `open-occupant` with whom, for the chat to open their card. */
+    #openOccupant = (e: Event) => {
+        e.stopPropagation();
+        const m = this.message;
+        if (!m) return;
+        const nick = nickOf(this.avatarJid) || m.nick || '';
+        this.#fire('open-occupant', { nick, occupantId: m.occupant_id ?? '' });
+    };
+
     #nickLine(m: Message, author: string) {
         const tint = tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author);
         return html`<div class="nick" style=${tint ? `--tint:${tint}` : nothing}>${author}</div>`;
@@ -952,15 +969,19 @@ export class AimMessageRow extends LitElement {
         if (!m) return nothing;
         const own = m.is_outgoing;
         const author = this.author || m.nick || '';
+        const face = html`<aim-avatar
+            .acc=${this.avatarAcc}
+            .jid=${this.avatarJid}
+            .nick=${this.showNick ? nickOf(this.avatarJid) : ''}
+            .name=${author}
+        ></aim-avatar>`;
+        // In a room, someone else's picture opens their card (muc-occupant.ts).
         const gutter = this.avatarJid
             ? html`<span class="gutter"
                   >${this.showAvatar
-                      ? html`<aim-avatar
-                            .acc=${this.avatarAcc}
-                            .jid=${this.avatarJid}
-                            .nick=${this.showNick ? nickOf(this.avatarJid) : ''}
-                            .name=${author}
-                        ></aim-avatar>`
+                      ? this.showNick && !own
+                          ? html`<button class="face" title=${author} @click=${this.#openOccupant}>${face}</button>`
+                          : face
                       : nothing}</span
               >`
             : nothing;

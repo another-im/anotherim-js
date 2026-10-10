@@ -4,6 +4,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { openSavedMessages } from '../state/self-chat.js';
+import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
 import { contribute } from './menus.js';
@@ -71,8 +72,9 @@ contribute('chat-row', 300, ({ acc, chat }, store) => {
     const title = chat.name || roomOf(chat.jid);
     const items: MenuItem[] = [];
     // Only a chat in neither the roster nor the bookmarks: the rest are
-    // already somewhere this would put them.
-    if (!chat.groupchat && chat.source === 'free') {
+    // already somewhere this would put them. Not a room's private message,
+    // whose JID is the occupant's in the room and nobody's address.
+    if (!chat.groupchat && !isPm(chat) && chat.source === 'free') {
         items.push({ label: t('Add to contacts'), icon: 'personAdd', run: () => actions.addContact(acc, chat.jid) });
     }
     if (chat.groupchat || chat.source === 'roster') {

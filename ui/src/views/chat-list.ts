@@ -9,6 +9,7 @@ import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, shortJid } from './format.js';
 import { formatLocale, t, tn } from '../i18n/index.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
 import { stampMs } from '../state/draft-sync.js';
@@ -851,7 +852,9 @@ export class AimChatList extends LitElement {
     #row(c: ChatEntry, many: boolean) {
         const acc = chatAcc(c, this.acc);
         const self = isSelfChat(c, acc);
-        const name = self ? t('Saved messages') : c.name || shortJid(c.jid);
+        const pm = isPm(c);
+        // A private message is the occupant's in the room they are in: "nick · Room".
+        const name = self ? t('Saved messages') : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         const parts = c.last_message ? previewParts(c.last_message, c.groupchat) : { lead: '', kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.kind || parts.words);
@@ -868,7 +871,7 @@ export class AimChatList extends LitElement {
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        const dot = c.groupchat || self || pm ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
         const media =
             parts.kind === 'image'
                 ? icon('image', 14)
@@ -900,7 +903,14 @@ export class AimChatList extends LitElement {
                 @pointercancel=${() => this.#cancelPress()}
             >
                 <span class="face">
-                    <aim-avatar .acc=${acc} .jid=${c.jid} .name=${name} ?room=${c.groupchat} .mark=${self ? 'bookmark' : ''}></aim-avatar>
+                    <aim-avatar
+                        .acc=${acc}
+                        .jid=${c.jid}
+                        .nick=${pm ? pmNick(c) : ''}
+                        .name=${pm ? pmNick(c) : name}
+                        ?room=${c.groupchat}
+                        .mark=${self ? 'bookmark' : ''}
+                    ></aim-avatar>
                     ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
                 </span>
                 <span class="who">
@@ -908,6 +918,9 @@ export class AimChatList extends LitElement {
                         <span class="title">
                             <span class="name ${tone}">${name}</span>
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
+                            ${pm
+                                ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
+                                : nothing}
                             ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                         </span>

@@ -10,6 +10,7 @@ import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
+import { isPm, withPmRow } from '../state/muc-pm.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { details } from '../state/details.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
@@ -30,6 +31,7 @@ import './chat-list.js';
 import './chat-view.js';
 import './contact-details.js';
 import './muc-details.js';
+import './muc-occupant.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
@@ -263,9 +265,10 @@ export class AimAppShell extends LitElement {
         // A refused sign-in, across the top: the one connection trouble the
         // user has to act on. Everything else is the corner bubble's.
         const error = s.connError[s.activeAccount];
-        // Saved messages before its first message: a row the backend has not
-        // made yet (state/self-chat.ts).
-        const chats = withSelfRow(s.chats, s.activeAccount, s.openChat);
+        // Saved messages, or a room's private message, before its first
+        // message: a row the backend has not made yet (state/self-chat.ts,
+        // state/muc-pm.ts).
+        const chats = withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat);
         // The open chat is always the account in front's (`Store.openChat`).
         const chat = chats.find((c) => sameChat(c, s.activeAccount, s.openChat)) ?? null;
         // The call with the open chat's contact, for the header's buttons:
@@ -344,7 +347,9 @@ export class AimAppShell extends LitElement {
      */
     #detailsPane(s: AppState, chat: ChatEntry | null) {
         const d = details(this.store);
-        if (!d.shown || !chat) return nothing;
+        // A private message has no page of its own to put there: its
+        // occupant's card is a sheet (muc-occupant.ts).
+        if (!d.shown || !chat || isPm(chat)) return nothing;
         const acc = s.activeAccount;
         return html`<aside class="details" @close=${() => d.close()}>
             ${keyed(
