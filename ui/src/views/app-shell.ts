@@ -10,6 +10,7 @@ import { InviteCode } from '../state/invite.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
+import { subscriptionRequests, withRequestRows } from '../state/requests.js';
 import { isPm, withPmRow } from '../state/muc-pm.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { details } from '../state/details.js';
@@ -205,6 +206,7 @@ export class AimAppShell extends LitElement {
 
     #offLayer: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
+    #offRequests: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -223,6 +225,7 @@ export class AimAppShell extends LitElement {
             return true;
         });
         this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
+        this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -248,6 +251,7 @@ export class AimAppShell extends LitElement {
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
         this.#offDetails?.();
+        this.#offRequests?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -271,7 +275,14 @@ export class AimAppShell extends LitElement {
         // Saved messages, or a room's private message, before its first
         // message: a row the backend has not made yet (state/self-chat.ts,
         // state/muc-pm.ts).
-        const chats = withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat);
+        // A contact request is a row too, the asker's chat (state/requests.ts).
+        const requests = subscriptionRequests(this.store);
+        const chats = withRequestRows(
+            withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+            s.activeAccount,
+            requests.rows(s.activeAccount),
+            requests.accepted(s.activeAccount),
+        );
         // The open chat is always the account in front's (`Store.openChat`).
         const chat = chats.find((c) => sameChat(c, s.activeAccount, s.openChat)) ?? null;
         // The call with the open chat's contact, for the header's buttons:

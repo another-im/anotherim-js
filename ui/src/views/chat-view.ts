@@ -54,6 +54,7 @@ import './window-controls.js';
 import './call-log-row.js';
 import './unreadable-row.js';
 import './call-notice.js';
+import './request-bar.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -1284,6 +1285,9 @@ export class AimChatView extends LitElement {
             <header data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
+            ${this.store && !self && !this.chat.groupchat
+                ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
+                : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`

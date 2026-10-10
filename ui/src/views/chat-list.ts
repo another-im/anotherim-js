@@ -25,7 +25,6 @@ import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './window-controls.js';
-import './requests-card.js';
 import './room-invites-card.js';
 import './delivery-banner.js';
 import './message-hits.js';
@@ -33,6 +32,7 @@ import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
 import { unreadTotal } from '../state/unread.js';
 import { typing } from '../state/typing.js';
+import { subscriptionRequests } from '../state/requests.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -399,7 +399,7 @@ export class AimChatList extends LitElement {
                 cursor: pointer;
             }
 
-            /* One scroller for the requests, the rows and the message hits,
+            /* One scroller for the invitations, the rows and the message hits,
                so one flick carries them all (ConversationsPage.qml's
                header and footer). */
             .scroll {
@@ -511,6 +511,18 @@ export class AimChatList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A contact request's row (state/requests.ts): what it is
+               about in the accent, where a message would be; a request
+               from someone who also wrote is only a small mark. */
+            .preview .asking {
+                color: var(--accent);
+            }
+
+            .marks .asking {
+                display: inline-flex;
+                color: var(--text-dim);
+            }
+
             .preview .media {
                 display: inline-flex;
                 vertical-align: -2px;
@@ -588,6 +600,7 @@ export class AimChatList extends LitElement {
     /** The other accounts' unread counts, on the header and in its menu. */
     #offUnread: (() => void) | undefined;
     #offTyping: (() => void) | undefined;
+    #offRequests: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -618,6 +631,8 @@ export class AimChatList extends LitElement {
             // A contact typing or in the chat is online: the dot follows (state/idle.ts).
             this.#offTyping?.();
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offRequests?.();
+            this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -635,6 +650,8 @@ export class AimChatList extends LitElement {
         this.#offUnread = undefined;
         this.#offTyping?.();
         this.#offTyping = undefined;
+        this.#offRequests?.();
+        this.#offRequests = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -818,7 +835,6 @@ export class AimChatList extends LitElement {
             </header>
             <div class="scroll">
                 ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
-                ${this.store ? html`<aim-requests-card .store=${this.store} .acc=${this.acc}></aim-requests-card>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
@@ -877,6 +893,8 @@ export class AimChatList extends LitElement {
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
+        // Asking to be a contact: answered from the bar in their chat, never here.
+        const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
         const dot = c.groupchat || self || pm ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
         const media =
@@ -939,9 +957,14 @@ export class AimChatList extends LitElement {
                                 ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                 : hasPreview
                                   ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
-                                  : c.jid}
+                                  : asking
+                                    ? html`<span class="asking">${t('wants to be a contact')}</span>`
+                                    : c.jid}
                         </span>
                         <span class="marks">
+                            ${asking && (hasPreview || draft)
+                                ? html`<span class="asking" title=${t('wants to be a contact')}>${icon('personAdd', 14)}</span>`
+                                : nothing}
                             ${tick
                                 ? html`<span class="tick tick--${tick}" title=${tickTitle(tick)}
                                       >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'sent' ? icon('check', 14) : icon('doneAll', 14)}</span

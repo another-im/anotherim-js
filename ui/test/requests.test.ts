@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { subscriptionRequests } from '../src/state/requests.js';
-import '../src/views/requests-card.js';
+import { subscriptionRequests, withRequestRows } from '../src/state/requests.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { CHATS } from '../src/protocol/mock/fixtures.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import '../src/views/chat-list.js';
+import '../src/views/chat-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -28,7 +33,7 @@ describe('SubscriptionRequests', () => {
     it('adds a row on a subscribe and asks for the asker\'s vCard', async () => {
         const { transport, requests } = await setup();
         transport.event('roster', 'Subscribe', knock());
-        expect(requests.rows(ACC)).toEqual([{ jid: 'lena@example.org', nick: 'lena', status: '', name: 'lena' }]);
+        expect(requests.rows(ACC)).toEqual([{ jid: 'lena@example.org', nick: 'lena', status: '', name: 'lena', at: expect.any(Number) }]);
         expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'lena@example.org' }, expect.any(Number)]]);
         transport.answer('vcard', 'fetch', { fn: '', given: 'Lena', family: 'Kask', nickname: 'l' });
         await flush();
@@ -98,42 +103,166 @@ describe('SubscriptionRequests', () => {
     });
 });
 
-describe('<aim-requests-card>', () => {
-    it('draws nothing until someone asks, then a row with Accept and Decline', async () => {
-        const { transport, store } = await setup();
-        const el = document.createElement('aim-requests-card');
+function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
+    return {
+        acc: ACC,
+        name: over.jid.split('@')[0],
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        ...over,
+    };
+}
+
+describe('withRequestRows', () => {
+    it('gives an asker without a chat a row at the request\'s time, and lists an asker\'s empty or closed chat', async () => {
+        const { transport, requests } = await setup();
+        transport.event('roster', 'Subscribe', knock());
+        transport.event('roster', 'Subscribe', knock({ jid: 'kalev@x', nick: 'Kalev' }));
+        transport.event('roster', 'Subscribe', knock({ jid: 'mari@x', nick: 'Mari' }));
+        const at = requests.rows(ACC)[0]!.at;
+        const chats = [
+            chat({ jid: 'new@x', last_activity: at + 1 }),
+            chat({ jid: 'kalev@x' }),
+            chat({ jid: 'mari@x', last_activity: 5, closed: true }),
+            chat({ jid: 'old@x', last_activity: 10 }),
+        ];
+        const rows = withRequestRows(chats, ACC, requests.rows(ACC));
+        expect(rows.map((c) => c.jid)).toEqual(['new@x', 'lena@example.org', 'kalev@x', 'mari@x', 'old@x']);
+        expect(rows[1]).toMatchObject({ acc: ACC, name: 'lena', last_activity: at, groupchat: false });
+        expect(rows[2]!.last_activity).toBe(requests.rows(ACC)[1]!.at);
+        expect(rows[3]).toMatchObject({ last_activity: 5, closed: false });
+        expect(withRequestRows(chats, ACC, [])).toBe(chats);
+    });
+
+    it('keeps an accepted request a row for the session, and drops a declined one', async () => {
+        const { transport, requests } = await setup();
+        transport.event('roster', 'Subscribe', knock());
+        transport.event('roster', 'Subscribe', knock({ jid: 'b@x' }));
+        requests.accept(ACC, 'lena@example.org', 'Lena');
+        requests.decline(ACC, 'b@x');
+        const rows = withRequestRows([chat({ jid: 'lena@example.org' })], ACC, requests.rows(ACC), requests.accepted(ACC));
+        expect(rows.map((c) => c.jid)).toEqual(['lena@example.org']);
+        expect(rows[0]!.last_activity).toBeGreaterThan(0);
+        expect(withRequestRows([], ACC, requests.rows(ACC), requests.accepted(ACC)).map((c) => c.jid)).toEqual(['lena@example.org']);
+    });
+});
+
+describe('a contact request in the chat list', () => {
+    it('is an ordinary row saying "wants to be a contact", with no card and no buttons', async () => {
+        const { transport, store, requests } = await setup();
+        transport.event('roster', 'Subscribe', knock({ nick: 'Lena' }));
+        const el = document.createElement('aim-chat-list') as AimChatList;
         el.store = store;
         el.acc = ACC;
+        el.chats = withRequestRows([chat({ jid: 'mira@x', last_activity: 10, last_message: undefined })], ACC, requests.rows(ACC));
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.row')).toBeNull();
+        const root = el.shadowRoot!;
+        expect(root.querySelector('aim-requests-card')).toBeNull();
+        expect(root.textContent).not.toContain('Contact requests');
+        const li = [...root.querySelectorAll('li')];
+        expect(li.map((l) => l.querySelector('.name')!.textContent)).toEqual(['Lena', 'mira']);
+        expect(li[0]!.querySelector('.preview .asking')!.textContent).toBe('wants to be a contact');
+        expect(li[0]!.querySelector('.accept, .decline')).toBeNull();
+        expect(li[1]!.querySelector('.asking')).toBeNull();
 
-        transport.event('roster', 'Subscribe', knock({ status: 'hi' }));
+        // Answered: the row goes with the request.
+        requests.decline(ACC, 'lena@example.org');
+        el.chats = withRequestRows(el.chats.filter((c) => c.jid !== 'lena@example.org'), ACC, requests.rows(ACC));
         await el.updateComplete;
-        const row = el.shadowRoot!.querySelector('.row')!;
-        expect(row.querySelector('.name')!.textContent).toBe('lena');
-        expect(row.querySelector('.sub')!.textContent).toBe('hi');
-        expect(el.shadowRoot!.querySelector('.label')!.textContent).toBe('Contact requests');
-
-        transport.sent = [];
-        row.querySelector<HTMLButtonElement>('.accept')!.click();
-        await el.updateComplete;
-        expect(transport.sent[0]).toEqual(['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }]);
-        expect(el.shadowRoot!.querySelector('.row')).toBeNull();
+        expect([...root.querySelectorAll('li .name')].map((n) => n.textContent)).toEqual(['mira']);
         el.remove();
     });
 
-    it('tells a gateway\'s knock apart: the network\'s icon and name, and that it is the one you linked', async () => {
-        const { transport, store } = await setup();
-        const el = document.createElement('aim-requests-card');
+    it('shows the last message of an asker who also wrote, with only a small mark', async () => {
+        const { transport, store, requests } = await setup();
+        transport.event('roster', 'Subscribe', knock());
+        const el = document.createElement('aim-chat-list') as AimChatList;
         el.store = store;
         el.acc = ACC;
+        el.chats = withRequestRows(
+            [
+                chat({
+                    jid: 'lena@example.org',
+                    last_activity: 10,
+                    last_message: { ...CHATS[0]!.last_message!, is_outgoing: false, retracted: false, content: { type: 'text', body: 'hello there' } },
+                }),
+            ],
+            ACC,
+            requests.rows(ACC),
+        );
         document.body.appendChild(el);
-        transport.event('roster', 'Subscribe', knock({ jid: 'telegram.another.im', nick: '' }));
         await el.updateComplete;
-        // Nobody has listed the services: the card asks once.
+        const li = el.shadowRoot!.querySelector('li')!;
+        expect(li.querySelector('.preview')!.textContent).toContain('hello there');
+        expect(li.querySelector('.preview .asking')).toBeNull();
+        expect(li.querySelector('.marks .asking')!.getAttribute('title')).toBe('wants to be a contact');
+        el.remove();
+    });
+});
+
+describe('the request bar in the chat', () => {
+    async function view() {
+        const s = await setup();
+        const v = document.createElement('aim-chat-view') as AimChatView;
+        v.store = s.store;
+        v.acc = ACC;
+        v.chat = chat({ jid: 'lena@example.org', name: 'Lena Kask' });
+        v.messages = [];
+        document.body.appendChild(v);
+        await v.updateComplete;
+        const bar = () => v.shadowRoot!.querySelector('aim-request-bar')!.shadowRoot!.querySelector('.bar');
+        const draw = async () => {
+            await v.updateComplete;
+            await v.shadowRoot!.querySelector('aim-request-bar')!.updateComplete;
+        };
+        return { ...s, v, bar, draw };
+    }
+
+    it('sits right under the header while they ask, and Accept sends approve then add', async () => {
+        const { transport, v, bar, draw } = await view();
+        expect(bar()).toBeNull();
+        transport.event('roster', 'Subscribe', knock({ nick: 'Lena', status: 'from the meetup' }));
+        await draw();
+        expect(v.shadowRoot!.querySelector('header')!.nextElementSibling!.tagName).toBe('AIM-REQUEST-BAR');
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena wants to be your contact');
+        expect(bar()!.querySelector('.status')!.textContent).toBe('from the meetup');
+        transport.sent = [];
+        bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
+        await draw();
+        expect(transport.sent).toEqual([
+            ['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }],
+            ['roster', 'add', { acc: ACC, jid: 'lena@example.org', name: 'Lena' }],
+        ]);
+        expect(bar()).toBeNull();
+        v.remove();
+    });
+
+    it('Decline sends deny and the bar goes', async () => {
+        const { transport, bar, draw, v } = await view();
+        transport.event('roster', 'Subscribe', knock({ nick: '' }));
+        await draw();
+        // A request that names nobody goes by what the header calls them.
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena Kask wants to be your contact');
+        transport.sent = [];
+        bar()!.querySelector<HTMLButtonElement>('.decline')!.click();
+        await draw();
+        expect(transport.sent).toEqual([['roster', 'deny', { acc: ACC, jid: 'lena@example.org' }]]);
+        expect(bar()).toBeNull();
+        v.remove();
+    });
+
+    it('tells a gateway\'s knock apart and accepts it under the gateway\'s name', async () => {
+        const { transport, v, bar, draw } = await view();
+        v.chat = chat({ jid: 'telegram.another.im', name: '' });
+        transport.event('roster', 'Subscribe', knock({ jid: 'telegram.another.im', nick: '' }));
+        await draw();
         expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
-        expect(el.shadowRoot!.querySelector('.row.gateway')).toBeNull();
         transport.answer('search', 'services', [
             {
                 jid: 'telegram.another.im',
@@ -145,32 +274,24 @@ describe('<aim-requests-card>', () => {
             },
         ]);
         await flush();
-        await el.updateComplete;
-        const row = el.shadowRoot!.querySelector('.row.gateway')!;
-        expect(row.getAttribute('data-kind')).toBe('telegram');
-        expect(row.querySelector('[data-icon]')!.getAttribute('data-icon')).toBe('telegram');
-        expect(row.querySelector('.name')!.textContent).toBe('Telegram');
-        expect(row.querySelector('.sub')!.textContent).toBe('The Telegram gateway you linked asks to see your status.');
-        expect(row.querySelector('aim-avatar')).toBeNull();
+        await draw();
+        expect(bar()!.getAttribute('data-kind')).toBe('telegram');
+        expect(bar()!.querySelector('.line')!.textContent).toBe('The Telegram gateway you linked asks to see your status.');
         transport.sent = [];
-        row.querySelector<HTMLButtonElement>('.accept')!.click();
+        bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
         expect(transport.sent).toEqual([
             ['roster', 'approve', { acc: ACC, jid: 'telegram.another.im' }],
             ['roster', 'add', { acc: ACC, jid: 'telegram.another.im', name: 'Telegram' }],
         ]);
-        el.remove();
+        v.remove();
     });
 
-    it('says what the row is about when the asker gave no name', async () => {
-        const { transport, store } = await setup();
-        const el = document.createElement('aim-requests-card');
-        el.store = store;
-        el.acc = ACC;
-        document.body.appendChild(el);
-        transport.event('roster', 'Subscribe', knock({ nick: '' }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.name')!.textContent).toBe('lena@example.org');
-        expect(el.shadowRoot!.querySelector('.sub')!.textContent).toBe('wants to be a contact');
-        el.remove();
+    it('is not drawn in a room', async () => {
+        const { transport, v } = await view();
+        v.chat = chat({ jid: 'lena@example.org', groupchat: true });
+        transport.event('roster', 'Subscribe', knock());
+        await v.updateComplete;
+        expect(v.shadowRoot!.querySelector('aim-request-bar')).toBeNull();
+        v.remove();
     });
 });

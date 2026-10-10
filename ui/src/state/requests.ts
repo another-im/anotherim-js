@@ -1,5 +1,7 @@
 import type { VcardCard } from '../protocol/generated/api.js';
+import { sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { isListed } from './chat-actions.js';
 
 /** One person asking to be a contact. */
 export interface SubscriptionRequest {
@@ -10,6 +12,8 @@ export interface SubscriptionRequest {
     status: string;
     /** Their public vCard's name once it is in, else the nick. */
     name: string;
+    /** When the request first came, in the chat list's microseconds: the row's place and stamp. */
+    at: number;
 }
 
 /**
@@ -24,10 +28,15 @@ export interface SubscriptionRequest {
  *
  * Kept per account, so switching accounts on the rail shows that account's
  * requests without waiting for a login that would repeat them.
+ *
+ * A request is an ordinary row of the chat list (`withRequestRows`), answered
+ * from the bar under the chat's header (`views/request-bar.ts`); one accepted
+ * here stays a row for the session, the contact's chat, even with no history.
  */
 export class SubscriptionRequests {
     #store: Store;
     #rows = new Map<string, SubscriptionRequest[]>();
+    #accepted = new Map<string, SubscriptionRequest[]>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -52,6 +61,11 @@ export class SubscriptionRequests {
         return this.#rows.get(acc) ?? [];
     }
 
+    /** The requests accepted here this session, which keep their row once the contact's chat is empty. */
+    accepted(acc: string): SubscriptionRequest[] {
+        return this.#accepted.get(acc) ?? [];
+    }
+
     subscribe(fn: () => void): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
@@ -62,6 +76,8 @@ export class SubscriptionRequests {
         if (!jid) return;
         this.#store.backend.notify('roster', 'approve', { acc, jid });
         this.#store.backend.notify('roster', 'add', name ? { acc, jid, name } : { acc, jid });
+        const r = this.rows(acc).find((x) => x.jid === jid);
+        if (r) this.#accepted.set(acc, [...this.accepted(acc).filter((x) => x.jid !== jid), r]);
         this.#remove(acc, jid);
     }
 
@@ -92,7 +108,7 @@ export class SubscriptionRequests {
             this.#set(acc, rows.with(at, { ...old, nick, status, name: old.name || nick }));
             return;
         }
-        this.#set(acc, [...rows, { jid, nick, status, name: nick }]);
+        this.#set(acc, [...rows, { jid, nick, status, name: nick, at: Date.now() * 1000 }]);
         void this.#fetchName(acc, jid);
     }
 
@@ -121,6 +137,49 @@ export class SubscriptionRequests {
         this.#rows.set(acc, rows);
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/**
+ * `chats` with each of `acc`'s requests a row of the list: the asker's chat
+ * when there is one -- listed even with no history, or closed -- else a row
+ * of their own, at the request's time in the list's order. The accepted ones
+ * of `accepted` stay so, the contact's chat now. The same list when nobody
+ * asks.
+ */
+export function withRequestRows(
+    chats: ChatEntry[],
+    acc: string,
+    asking: readonly SubscriptionRequest[],
+    accepted: readonly SubscriptionRequest[] = [],
+): ChatEntry[] {
+    if (!acc || (!asking.length && !accepted.length)) return chats;
+    let out = chats;
+    for (const r of [...asking, ...accepted]) {
+        const at = out.findIndex((c) => sameChat(c, acc, r.jid));
+        if (at >= 0) {
+            const c = out[at]!;
+            if (!isListed(c)) out = out.with(at, { ...c, last_activity: c.last_activity || r.at, closed: false });
+            continue;
+        }
+        const row: ChatEntry = {
+            acc,
+            jid: r.jid,
+            name: r.name,
+            groupchat: false,
+            autojoin: false,
+            last_activity: r.at,
+            unread: 0,
+            unread_mentions: 0,
+            approved: false,
+            groups: [],
+            source: 'free',
+            pinned: 0,
+        };
+        // The backend's rows are newest first: in before the first older one.
+        const before = out.findIndex((c) => (c.acc || acc) === acc && c.last_activity < r.at);
+        out = before < 0 ? [...out, row] : [...out.slice(0, before), row, ...out.slice(before)];
+    }
+    return out;
 }
 
 export function subscriptionRequests(store: Store): SubscriptionRequests {
