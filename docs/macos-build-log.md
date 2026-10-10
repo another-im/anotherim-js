@@ -394,3 +394,13 @@ The user: "yes please make this change" (commit, push, and move anotherim-swift'
   all exit 0, `gmake test` (iPhone 17) 339 tests, 0 failures, the app opens on its PIN screen in the simulator. README "What has run" rewritten.
 - Pushed over ssh (`ssh://git@dev.another.im:3022/another-im/<repo>.git`): libtacky `c644b183..ab3ef635`, anotherim-swift
   `8502cb6..bd56044`, anotherim-js `0993eaf..bd8279f` (the build log and tools/sign-macos.sh).
+
+## 18. Version 0.3.9-pre (2026-10-10)
+
+The user: "bump version to 0.3.9-pre and push".
+- anotherim-js: `ui/package.json`, `ui/package-lock.json` (2), `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`
+  → 0.3.9-pre; README's "Version …, alpha" and "Alpha (…)" lines and `docs/macos.md`'s example `VER=` too. The README's test table and
+  the Flatpak metainfo `<release>` list were left alone (no suites rerun, no release).
+- `cargo metadata --locked` and `npm ls` are consistent. `make -C anotherim-js bundle-macos` (50 s) from the committed tree:
+  `another.im_0.3.9-pre_aarch64.dmg`, 22,584,429 bytes, sha256 `7497d2b4c4199bea9a6e9ec1433d007a2987f233fa40283ba9fe34e6f1e9f0db`,
+  `hdiutil verify` VALID, CFBundleShortVersionString 0.3.9-pre, ad-hoc signed. It replaces the §15 dmg of the same name.
