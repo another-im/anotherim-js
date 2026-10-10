@@ -382,3 +382,15 @@ The user: "please also change libtacky needed" (the §14 race).
   Apple Development signature and profile for team K78H7BT98L (the one in project.yml and ann's Developer ID), so as ann:
   `gmake app-macos BUILD_SIGNING= XCODEBUILD_FLAGS=-allowProvisioningUpdates`, then `open build/DerivedData/Build/Products/Debug-iphoneos/AnotherIM.app`,
   or Xcode → My Mac (Designed for iPad) → Run. Not done yet.
+
+## 17. Committed and pushed (2026-10-10)
+
+The user: "yes please make this change" (commit, push, and move anotherim-swift's backend to the fixed libtacky).
+- libtacky `ab3ef635` (develop): the §16 ios.mk fix.
+- anotherim-swift (master): `9bf60df` the §14 Makefile/README/.gitmodules/TACKY-MIGRATION.md changes and the two Swift 6 test fixes;
+  `bd56044` `tacky` 9d05899f → ab3ef635 (v1.0.0-alpha11-8), `AnotherIM/Tacky/Generated/TackyWire.swift` regenerated
+  (`cd tacky && python3 tools/api/api.py gen --swift <file>`). The app compiled unchanged; two test helpers needed the new
+  OmemoRoomStatus (`members: [OmemoMemberKeys]`, `attention`, `offered`). Then on the Mac: `gmake backend -j`, `app-ios`, `app-macos`
+  all exit 0, `gmake test` (iPhone 17) 339 tests, 0 failures, the app opens on its PIN screen in the simulator. README "What has run" rewritten.
+- Pushed over ssh (`ssh://git@dev.another.im:3022/another-im/<repo>.git`): libtacky `c644b183..ab3ef635`, anotherim-swift
+  `8502cb6..bd56044`, anotherim-js `0993eaf..bd8279f` (the build log and tools/sign-macos.sh).
