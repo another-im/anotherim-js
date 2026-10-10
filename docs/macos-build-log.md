@@ -700,3 +700,18 @@ The user: "Let's sign and release 0.4.0 anotherim-js for macos apple silicon"; c
 - Release 35: uploaded the dmg (asset 70) and `SHA256SUMS` with its one line (asset 71), then published (draft false, prerelease
   true), 2026-10-10T16:58:35Z. Downloaded both again from the public URLs: `shasum -c` OK, and with a quarantine flag `spctl` accepts it.
 - Other platforms (AppImage, Flatpak, Windows, APK) not built here: they go into release 35, their lines appended to its `SHA256SUMS`.
+
+## 28. 0.4.0 rebuilt for macOS from the moved tag (2026-10-10)
+
+The user: "please rebuild the 0.4.0 and re-publish 0.4.0 with changes like no -^2 etc", then "re-release 0.4.0 with new changes pulled from upstream".
+- Upstream (other machine) had moved `v0.4.0` to anotherim-js `a399b7a` (merge of `972ecb9` "Back to 0.4.0 for every platform"):
+  libtacky pin `bcb14f1c` (v1.0.0-beta1), locks only + "Review encryption keys" bar (no OMEMO 2 "^2", no shields).
+- `git merge --ff-only origin/develop` in libtacky (→ bcb14f1c) and anotherim-js (→ a399b7a); `git fetch --tags --force` to get the moved tag.
+- `make -C libtacky dist`, `make -C anotherim-js bundle-macos`: About reads Commit v0.4.0, libtacky v1.0.0-beta1; 12 s launch test OK.
+- `/Users/Shared/another-im-sign/0.4.0`: first build's app and signed/ moved to `first-build/`; new app staged, empty `signed/` (1777).
+- Next: ann runs `./sign-macos.sh -o signed another.im.app` there; then the dmg and SHA256SUMS on release 35 are replaced.
+- ann signed it (`./sign-macos.sh -o signed another.im.app`); checked: dmg and app stapled, `spctl` accepted (Notarized Developer ID,
+  K78H7BT98L), `codesign --verify --deep --strict` OK, the dmg's binary identical to the staged build.
+- Release 35 (v0.4.0): old assets 70 (dmg 866e7dc5…) and 71 deleted; new `another-im-tauri-0.4.0-aarch64.dmg` (sha256 b7971b0d…b6ef)
+  and `SHA256SUMS` uploaded; notes replaced with the v0.4.0 tag message (= CHANGELOG 0.4.0) plus the downloads line; still a prerelease.
+- Downloaded again from the public links: checksum OK, quarantined dmg accepted by Gatekeeper.
