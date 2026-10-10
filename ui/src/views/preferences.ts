@@ -241,6 +241,9 @@ export class AimPreferences extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
+    /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
+    @property({ type: Number }) sheetId = 0;
+
     @state() private rev = 0;
     // Why the last picture was refused, in words; '' after one that was taken.
     @state() private wallpaperError = '';
@@ -283,6 +286,18 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
         );
+        // Esc and the back gesture on a category's page return to the list;
+        // only from the list do they close the sheet (the user, 2026-10-10:
+        // "open settings, open a sub-category, swipe left → settings closed").
+        if (this.sheetId) {
+            this.#off.push(
+                this.store.ui.onBack(this.sheetId, () => {
+                    if (!this.section) return false;
+                    this.section = '';
+                    return true;
+                }),
+            );
+        }
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
@@ -1110,7 +1125,10 @@ export class AimPreferences extends LitElement {
 }
 
 /** `section` opens the sheet on one category's page (a feature's shortcut to its setting). */
-registerSheet('preferences', (props, { store }) => html`<aim-preferences .store=${store} .section=${String(props.section ?? '')}></aim-preferences>`);
+registerSheet(
+    'preferences',
+    (props, { store, id }) => html`<aim-preferences .store=${store} .sheetId=${id} .section=${String(props.section ?? '')}></aim-preferences>`,
+);
 
 declare global {
     interface HTMLElementTagNameMap {

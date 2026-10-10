@@ -331,7 +331,9 @@ export class AimOverlays extends LitElement {
                         console.warn(`anotherim: no sheet registered as "${s.kind}"`);
                         return nothing;
                     }
-                    return html`<div class="sheet-slot" data-kind=${s.kind} @close=${close}>
+                    // Esc is a step back (`detail.back`): a page of the sheet's own first.
+                    const onClose = (e: Event) => ((e as CustomEvent<{ back?: boolean } | null>).detail?.back ? this.store.ui.back(s.id) : close());
+                    return html`<div class="sheet-slot" data-kind=${s.kind} @close=${onClose}>
                         ${render(s.props, { store: this.store, close, id: s.id })}
                     </div>`;
                 },

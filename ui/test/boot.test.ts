@@ -7,6 +7,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { stopOnPageHide } from '../src/boot.js';
+import { dismissTopLayer } from '../src/state/shell.js';
 
 /**
  * The whole client, booted the way `main.ts` boots it: a backend over the mock
@@ -142,6 +143,43 @@ describe('boot', () => {
         expect(sent).toEqual(['added:new@example.org', 'enabled:new@example.org']);
         // The sheet closes once the account connected (the mock says so at the first pull).
         expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();
+        await backend.stop();
+    });
+
+    it('takes the add-account sheet from a way in back to its menu on Esc and the back gesture, and closes it from the menu', async () => {
+        const { shell, backend, store } = await boot();
+        await addAccountFromHeader(shell);
+        // A tap on the item closes the menu in the app; run here, it stays.
+        store.ui.closeMenu();
+        const sheet = () => shell.shadowRoot!.querySelector('aim-add-account');
+        const card = sheet()!.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        await card.updateComplete;
+        expect(card.stage).toBe('jabber');
+        expect(dismissTopLayer(store)).toBe(true);
+        await shell.updateComplete;
+        expect(sheet()).toBeTruthy();
+        expect(card.stage).toBe('menu');
+        expect(dismissTopLayer(store)).toBe(true);
+        await shell.updateComplete;
+        expect(sheet()).toBeFalsy();
+
+        await addAccountFromHeader(shell);
+        store.ui.closeMenu();
+        const again = sheet()!.shadowRoot!.querySelector('aim-signin-card')!;
+        await again.updateComplete;
+        again.shadowRoot!.querySelector<HTMLElement>('.register')!.click();
+        await again.updateComplete;
+        escape();
+        await shell.updateComplete;
+        expect(sheet()).toBeTruthy();
+        expect(again.stage).toBe('menu');
+        escape();
+        await shell.updateComplete;
+        expect(sheet()).toBeFalsy();
         await backend.stop();
     });
 

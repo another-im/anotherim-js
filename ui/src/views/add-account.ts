@@ -11,9 +11,10 @@ import './signin-card.js';
  * Adding an account after the first: the same sign-in flow the welcome
  * screen has (`<aim-signin-card>`, README.md "Build-time knobs"), as a sheet over the
  * shell. The card's menu gets a Back arrow that closes the sheet; every
- * process screen's Back returns to the menu; the ✕ in the corner, Esc and
- * the Android back gesture close it from any screen (`state/shell.ts`
- * `onDismissLayer`). A tap on the scrim does not: a half-typed password
+ * process screen's Back returns to the menu, and so do Esc and the Android
+ * back gesture, which close it from the menu (`back`, `state/shell.ts`
+ * `onDismissLayer`); the ✕ in the corner closes it from any screen. A tap
+ * on the scrim does not: a half-typed password
  * would go with it. The sheet closes by itself
  * when the account connected (`signed-in`) or a broker sign-in left for
  * the browser (`sso-started`: the broker hands back a JID and a password
@@ -82,6 +83,11 @@ export class AimAddAccount extends LitElement {
                 @sso-started=${this.#close}
             ></aim-signin-card>
         </div>`;
+    }
+
+    /** A step back: the screen to the menu first (`<aim-signin-card>.back`); false on the menu. */
+    back(): boolean {
+        return this.renderRoot.querySelector('aim-signin-card')?.back() ?? false;
     }
 
     #close = () => {

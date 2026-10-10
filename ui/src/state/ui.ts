@@ -95,6 +95,7 @@ export class Ui {
     #state: UiState = { sheets: [], menu: null, dialog: null, toast: '' };
     #listeners = new Set<Listener>();
     #seq = 0;
+    #backSteps = new Map<number, () => boolean>();
     #toastTimer: ReturnType<typeof setTimeout> | undefined;
 
     get state(): UiState {
@@ -124,6 +125,33 @@ export class Ui {
         if (!sheets.length) return;
         const drop = id ?? sheets[sheets.length - 1]!.id;
         this.#patch({ sheets: sheets.filter((s) => s.id !== drop) });
+    }
+
+    /**
+     * A sheet with pages of its own (the preferences' categories) answers a
+     * step back with its page before it is closed: `step` goes back one page
+     * and says so, or returns false on its first page. Registered by the
+     * sheet's element under its id; returns the unregistration.
+     */
+    onBack(id: number, step: () => boolean): () => void {
+        this.#backSteps.set(id, step);
+        return () => {
+            if (this.#backSteps.get(id) === step) this.#backSteps.delete(id);
+        };
+    }
+
+    /**
+     * One step back in the top sheet, or the one with this id -- what Esc and
+     * the Android back gesture do: a page of its own back if it has one,
+     * else the sheet closes. False when there was no such sheet.
+     */
+    back(id?: number): boolean {
+        const sheets = this.#state.sheets;
+        const target = id ?? sheets[sheets.length - 1]?.id;
+        if (target === undefined || !sheets.some((s) => s.id === target)) return false;
+        if (this.#backSteps.get(target)?.()) return true;
+        this.close(target);
+        return true;
     }
 
     /** Close every sheet of one kind (a flow that finished, say). */

@@ -357,6 +357,17 @@ export class AimSignInCard extends LitElement {
         this.#dropRegistration();
     }
 
+    /**
+     * A step back from the host (Esc, the Android back gesture): a way in's
+     * screen goes back to the menu, as its Back arrow does. False on the
+     * menu, or while a sign-in is under way -- the host closes then.
+     */
+    back(): boolean {
+        if (this.stage === 'menu' || this.pending) return false;
+        this.#back();
+        return true;
+    }
+
     /** Open a screen; the host hears of it. */
     open(stage: SignInStage): void {
         if (this.stage === stage) return;
