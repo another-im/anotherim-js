@@ -610,7 +610,7 @@ describe('the delivery step', () => {
             await overlays.updateComplete;
             const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
             await prefs.updateComplete;
-            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
+            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="notifications"]')!.click();
             await prefs.updateComplete;
         })();
         const prefs = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');

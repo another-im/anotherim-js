@@ -744,18 +744,18 @@ SCREENS = [
         ('the swatches are 36px squares', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
         ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
         ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'advanced' })",
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        ('the list names eight categories, each with its glyph', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8"),
-        f"{PREFS}.querySelector('.category[data-section=\"security\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage')"),
+        ('the list names seven categories, each with its glyph', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7"),
+        f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
@@ -781,6 +781,34 @@ SCREENS = [
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
 ]
+
+# The settings for a picture of them (SHOTS=...): the list and two of its
+# pages, in the light default and in the dark one. Each ends on what it
+# shows, so the snapshot taken after the probe is that page.
+NIGHT = "document.documentElement.dataset.theme = 'twilight'"
+DAY = "document.documentElement.dataset.theme = 'day'"
+
+
+def settings_shots(pages):
+    out = []
+    for night in (False, True):
+        theme = NIGHT if night else DAY
+        suffix = ' night' if night else ''
+        out.append((f'settings list{suffix}', 1100, 860, [
+            theme,
+            "anotherim.store.ui.open('preferences')",
+            ('the list is drawn', f"{PREFS}.querySelectorAll('.category').length > 3"),
+        ]))
+        for page in pages:
+            out.append((f'settings {page}{suffix}', 1100, 860, [
+                theme,
+                f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
+                ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
+            ]))
+    return out
+
+
+SCREENS += settings_shots(['chats', 'privacy'])
 
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
