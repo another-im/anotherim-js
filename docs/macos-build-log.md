@@ -404,3 +404,13 @@ The user: "bump version to 0.3.9-pre and push".
 - `cargo metadata --locked` and `npm ls` are consistent. `make -C anotherim-js bundle-macos` (50 s) from the committed tree:
   `another.im_0.3.9-pre_aarch64.dmg`, 22,584,429 bytes, sha256 `7497d2b4c4199bea9a6e9ec1433d007a2987f233fa40283ba9fe34e6f1e9f0db`,
   `hdiutil verify` VALID, CFBundleShortVersionString 0.3.9-pre, ad-hoc signed. It replaces the §15 dmg of the same name.
+
+## 19. The Swift app staged for running on the Mac as ann (2026-10-10)
+
+The user: "how do we run swift version on mac?". The build user cannot (no signing identity, no GUI session, §16).
+- Staged `/Users/Shared/another-im-swift/` (288 MB, world-writable): anotherim-swift `bd56044` without `.git` and `tacky/`, the generated
+  `AnotherIM.xcodeproj`, and the built backend package `build/backend/AnotherTacky` (xcframework + Package.swift). Every path in the
+  project is relative, so it opens from there; nothing else is needed (no rustup, make or Tcl for ann).
+- As ann: open `AnotherIM.xcodeproj` in Xcode → Settings → Accounts signed in to the K78H7BT98L team → scheme AnotherIM, destination
+  **My Mac (Designed for iPad)** → Run. Xcode makes the Apple Development certificate and the profile itself (automatic signing).
+- Not run yet.
