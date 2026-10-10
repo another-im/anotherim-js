@@ -144,7 +144,7 @@ describe('Push.register, the other roads', () => {
             { var: 'vapid-public-key', value: [VAPID] },
             { var: 'push-module', value: ['webpush-fcm'] },
         ]);
-        expect(transport.calls('push', 'set_target')[0]![0].options).toEqual({ pushModule: 'webpush-fcm' });
+        expect(transport.calls('push', 'set_target')[0]![0].options).toEqual({ pushModule: 'webpush-fcm', apushCalls: 'also' });
         transport.answer('push', 'set_target', '');
         await done;
     });
@@ -154,7 +154,7 @@ describe('Push.register, the other roads', () => {
         const done = push.register(ACC);
         await throughKey(transport, [{ var: 'vapid-public-key', value: [VAPID] }]);
         const [args] = transport.calls('push', 'set_target')[0]!;
-        expect(args.options).toEqual({ pushModule: 'webpush' });
+        expect(args.options).toEqual({ pushModule: 'webpush', apushCalls: 'also' });
         transport.answer('push', 'set_target', '');
         await done;
         expect(status()?.status).toBe('on');

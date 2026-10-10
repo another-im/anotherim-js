@@ -1,10 +1,10 @@
 import type { Summary } from './envelope.js';
 import type { PushRecord } from './keystore.js';
 
-/** What fpush-webpush sends: see another-push-server's README, "What the service worker receives". */
+/** What apushd sends a browser (apushd's README, "What it sends"): `{v: 2, kind, t, enc}`. */
 export interface PushBody {
     v?: number;
-    kind?: 'alert' | 'voip';
+    kind?: 'message' | 'call';
     t?: string;
     enc?: string;
 }
@@ -25,11 +25,11 @@ export function newMessages(count: number): string {
 
 /**
  * What a push's notification says. A push never carries a message's text
- * (mod_another_fpush sends none, and a body an older server still sends is
- * dropped by `summaryOf`), only who, how many and what. With a sealed summary
+ * (mod_apush sends none), only who, how many and what. With a sealed summary
  * it names the sender -- by the roster name the page mirrored, else the
- * address's local part -- and counts: "3 new messages"; a call is "Call from
- * ...". Without one (a browser with no X25519, a keyless registration, a
+ * server's (the roster's, or a room's bookmark), else the address's local
+ * part; in a room "nick · room" -- and counts: "3 new messages"; a call is
+ * "Call from ...". Without one (a browser with no X25519, a keyless registration, a
  * server that sealed nothing) it can only say that something came, and for
  * which account. The words are English: the worker has no session and the
  * page mirrors it no language, as the desktop and Android shells' push
@@ -45,8 +45,9 @@ export function notice(
 ): { title: string; options: NotificationOptions & { renotify?: boolean; silent?: boolean } } {
     const acc = rec?.acc ?? '';
     const sender = summary?.sender ?? '';
-    const call = body.kind === 'voip' || summary?.kind === 'call';
-    const who = sender ? ctx.name || sender.split('@')[0] || sender : '';
+    const call = body.kind === 'call' || summary?.kind === 'call';
+    const named = ctx.name || summary?.name || sender.split('@')[0] || sender;
+    const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const text = call ? 'Open another.im to answer.' : sender ? newMessages(summary?.count ?? 1) : 'New message';
     return {

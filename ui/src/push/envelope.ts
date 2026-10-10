@@ -1,36 +1,38 @@
 /**
- * Opening mod_another_fpush's sealed summary, in the service worker.
+ * Opening mod_apush's sealed summary, in the service worker.
  *
- * mod_another_fpush (another-fpush, formerly mod_fpush) encrypts a push's
- * summary to the key the device registered as `fpushEncryptionPublicKey`
- * (`mod_another_fpush_crypto.erl`), and fpush forwards the envelope untouched as the
- * Web Push body's `enc`. Envelope v1 is
+ * mod_apush (anotherim-server) seals a push's summary to the key the device
+ * registered as `apushEncryptionPublicKey`, and apushd forwards the
+ * envelope untouched as the Web Push body's `enc`. The envelope is
  *
  *     version(1) || ephemeral X25519 public(32) || nonce(12) || tag(16) || ciphertext
  *
  * keyed by HKDF-SHA256 over the X25519 shared secret -- salt 32 zero bytes,
- * info `anotherim-fpush-encrypted-v1` -- into AES-256-GCM with that same
- * string as associated data. WebCrypto has every piece. It wants the tag
+ * info `apush-v2` -- into AES-256-GCM with that same string as associated
+ * data (mod_apush.erl `seal/2`). WebCrypto has every piece. It wants the tag
  * after the ciphertext, where the envelope puts it before.
  *
- * The plaintext is the XEP-0357 summary form, as XML. A service worker has no
- * DOMParser, so the few fields it needs are read by hand (`summaryFields`).
+ * The plaintext is JSON: `{"v":2,"kind":"message"|"call"|"wake","account",
+ * "chat","name"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?}`.
  */
 
-const INFO = new TextEncoder().encode('anotherim-fpush-encrypted-v1');
+const INFO = new TextEncoder().encode('apush-v2');
 
 /**
- * What a sealed summary says (mod_another_fpush): who, how many, what. Never
- * the text -- the server stopped sending it, and a `last-message-body` an
- * older server still sends is not read, so it cannot reach a notice.
+ * What a sealed summary says (mod_apush): who, how many, what. Never the
+ * text -- the server does not send it.
  */
 export interface Summary {
-    /** `last-message-sender`: the sender's bare JID (a room's for a groupchat), or empty. */
+    /** `chat`: the contact's or the room's bare JID, `room@service/nick` for a room's private message, or empty. */
     sender: string;
-    /** `message-count`: messages from that sender pushed since the device was last online; 1 when absent (an older server). */
+    /** `count`: messages from that chat pushed since the user last read or wrote there; 1 when absent. */
     count: number;
-    /** `kind`: `call` for a XEP-0353 propose, otherwise `message`. */
+    /** `kind`: `call` for a XEP-0353 propose, otherwise `message` (a wake reads as one with no sender). */
     kind: 'message' | 'call';
+    /** `name`: the roster's name for the contact, or the room's in the bookmarks. */
+    name?: string;
+    /** `nick`: in a room, who wrote. */
+    nick?: string;
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -58,38 +60,25 @@ export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<
     return new TextDecoder().decode(plain);
 }
 
-/** The summary form's values by `var`, from its XML text. */
-export function summaryFields(xml: string): Record<string, string> {
-    const out: Record<string, string> = {};
-    const field = /<field\b([^>]*?)(?:\/>|>([\s\S]*?)<\/field>)/g;
-    for (const m of xml.matchAll(field)) {
-        const v = /\bvar=(["'])(.*?)\1/.exec(m[1] ?? '');
-        if (!v) continue;
-        const value = /<value>([\s\S]*?)<\/value>/.exec(m[2] ?? '');
-        out[unescape(v[2] ?? '')] = value ? unescape(value[1] ?? '') : '';
+/** The summary from its JSON text; a summary that is not JSON says nothing. */
+export function summaryOf(json: string): Summary {
+    let f: Record<string, unknown> = {};
+    try {
+        const parsed: unknown = JSON.parse(json);
+        if (parsed && typeof parsed === 'object') f = parsed as Record<string, unknown>;
+    } catch {
+        // Nothing to read: no sender, one message.
     }
-    return out;
-}
-
-export function summaryOf(xml: string): Summary {
-    const f = summaryFields(xml);
-    const count = Math.floor(Number(f['message-count'] ?? 1));
-    return {
-        sender: f['last-message-sender'] ?? '',
+    const str = (v: unknown) => (typeof v === 'string' ? v : '');
+    const count = Math.floor(Number(f['count'] ?? 1));
+    const out: Summary = {
+        sender: str(f['chat']),
         count: Number.isFinite(count) && count >= 1 ? count : 1,
         kind: f['kind'] === 'call' ? 'call' : 'message',
     };
-}
-
-function unescape(s: string): string {
-    return s
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-        .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-        .replace(/&amp;/g, '&');
+    if (str(f['name'])) out.name = str(f['name']);
+    if (str(f['nick'])) out.nick = str(f['nick']);
+    return out;
 }
 
 export function fromBase64(b64: string): Uint8Array<ArrayBuffer> {

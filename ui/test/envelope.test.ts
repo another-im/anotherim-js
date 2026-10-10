@@ -1,29 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { fromBase64, openEnvelope, summaryFields, summaryOf, toBase64 } from '../src/push/envelope.js';
+import { fromBase64, openEnvelope, summaryOf, toBase64 } from '../src/push/envelope.js';
 
 /*
- * A vector sealed outside WebCrypto -- Python's `cryptography`, following
- * mod_fpush_crypto:seal/2 line by line, with fixed recipient and ephemeral
- * keys -- so the opener is checked against the server's construction rather
- * than against itself.
+ * Vectors sealed outside WebCrypto -- node:crypto, following mod_apush.erl
+ * seal/2 line by line (HMAC extract and one expand block, AES-256-GCM under
+ * `apush-v2`), with fixed recipient and ephemeral keys -- so the opener is
+ * checked against the server's construction rather than against itself.
+ * src-tauri/src/push_crypto.rs opens the same three.
  */
 const RECIPIENT_PKCS8 = 'MC4CAQAwBQYDK2VuBCIEIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g';
 const RECIPIENT_PUBLIC = 'B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=';
-const ENVELOPE =
-    'AVhpr/RQVJcyy6rtXl35swptoxyw5XQrrVrUoado8aZ7ZGVmZ2hpamtsbW5vS8kVuyfPQPnFFkFcMQRNjQvFZrr8DQ2m9ErsrTxC5IMI5t2PJMqsAEBs7lgF1VVxWJExyPVVACkTG63xedcrmw5CORLzs8RABG0yjDOdjQp/VXdi0WQM8kaa4vmxszhYXbKdZoVattEodO+tGc6pEk07mXD1mPzb3g70qx/Gpbobq7mP4NwzuyxMfDACcgFfn4B4+rPVv4fVK9VAkTCHBRfPuXW6CATHrethU2i9Vx0DHOfR5hkP3rAcn4HekMwa0wjl8Wtg6agUMm0c9HRKg5TIb2ctpijwwDYchOoOIruU/L+85Ml7sF2VOU57YLNeqy4IhjNAYTGohnl7QKEQ7znQZnsxxch1sU0a4z9QupiIzFWT5QeHDPqjltuAUw==';
+const ENVELOPE = 'AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoLMX8yI590gzTARBxQVA9FWSrKPlP9k3wjYbpB1goYtW5dUHni7uaWy0CGGouySZLKlpgMDUJsKvX4K6kGP2Jh/Cyoq7uauZ1Q5Q2SXmh60ttG30IxjlSLH2+ksum0XF9fW+Tu5daZZGSWRxDmbSwY0uYamZb2KG+l+HvXqn3gT04=';
+const CALL = 'AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoLGqFXeeX0f5NgMV4tUPj+JyrKPlP9k3wjYbpB1goYtWBZT2ahpaHVhAGIDIapHsac1cxALE1sBeD+Ia9AM31tuWPp7/iN88YGql7CT0lpz9ZrzkA71FOcCmPh/aL8XAscReio8sXrKTCeTlajLm1N/KoPzsisa2/gvi+E7HW+T24GuWwgQVC6bHHmCNh4wx8=';
+const ROOM = 'AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoL9QbLvovTBF8gMws6DxjpwirKPlP9k3wjYbpB1goYtW5dUHni7uaWy0CGGouySZLKlpgMDUJsKvX4K6kGP2Jh/Cyoq7uauZ1Q5Q2SWmxt2vdl0UI41F2AAjWlurm2F1wcGqOivpmsJyjRf1erIm1bheYH2MfnPm+v/SuC5DL9T1BF7mw1Dg+pKw==';
 
 async function recipient(): Promise<CryptoKey> {
     return crypto.subtle.importKey('pkcs8', fromBase64(RECIPIENT_PKCS8), { name: 'X25519' }, false, ['deriveBits']);
 }
 
 describe('openEnvelope', () => {
-    it("opens mod_fpush's v1 envelope into the summary form, and leaves its body out", async () => {
-        const xml = await openEnvelope(ENVELOPE, await recipient());
-        // An older server's summary: a body and no count. The text is in the
-        // form, and is not read; the missing count is one message.
-        expect(xml).toContain('Tea &amp; cake at 5?');
-        expect(summaryOf(xml)).toEqual({ sender: 'pavel@another.im', count: 1, kind: 'message' });
-        expect(JSON.stringify(summaryOf(xml))).not.toContain('Tea');
+    it("opens mod_apush's envelopes into the JSON summary", async () => {
+        expect(summaryOf(await openEnvelope(ENVELOPE, await recipient()))).toEqual({ sender: 'pavel@another.im', count: 3, kind: 'message', name: 'Pavel' });
+        expect(summaryOf(await openEnvelope(CALL, await recipient()))).toEqual({ sender: 'mira@example.org', count: 1, kind: 'call', name: 'Mira' });
+        expect(summaryOf(await openEnvelope(ROOM, await recipient()))).toEqual({
+            sender: 'team@conf.another.im',
+            count: 1,
+            kind: 'message',
+            name: 'Team',
+            nick: 'carol',
+        });
     });
 
     it('refuses a tampered envelope', async () => {
@@ -46,35 +51,14 @@ describe('openEnvelope', () => {
     });
 });
 
-describe('summaryFields', () => {
-    it('reads values by var, unescaped, and a field with no value as empty', () => {
-        const xml =
-            "<x xmlns='jabber:x:data'><field var=\"message-count\"><value>3</value></field>" +
-            "<field var='last-message-body'><value>&lt;b&gt; &#233;t&#xE9;</value></field><field var='empty'/></x>";
-        expect(summaryFields(xml)).toEqual({ 'message-count': '3', 'last-message-body': '<b> été', empty: '' });
-        expect(summaryOf(xml)).toEqual({ sender: '', count: 3, kind: 'message' });
-    });
-
-    it("reads mod_another_fpush's who, how many and what", () => {
-        const form = (fields: string) =>
-            "<x xmlns='jabber:x:data' type='submit'><field var='FORM_TYPE' type='hidden'><value>urn:xmpp:push:summary</value></field>" +
-            fields +
-            '</x>';
-        expect(
-            summaryOf(
-                form(
-                    "<field var='message-count'><value>4</value></field><field var='last-message-sender'><value>alice@example.org</value></field><field var='kind'><value>message</value></field>",
-                ),
-            ),
-        ).toEqual({ sender: 'alice@example.org', count: 4, kind: 'message' });
-        expect(summaryOf(form("<field var='last-message-sender'><value>bob@example.org</value></field><field var='kind'><value>call</value></field>"))).toEqual({
-            sender: 'bob@example.org',
-            count: 1,
-            kind: 'call',
-        });
+describe('summaryOf', () => {
+    it('reads who, how many and what, and nothing from what is not JSON', () => {
+        expect(summaryOf('{"v":2,"kind":"message","chat":"alice@example.org","count":4}')).toEqual({ sender: 'alice@example.org', count: 4, kind: 'message' });
+        expect(summaryOf('{"v":2,"kind":"wake","account":"ann@example.org"}')).toEqual({ sender: '', count: 1, kind: 'message' });
         // a count that is no count reads as one message
-        expect(summaryOf(form("<field var='message-count'><value>x</value></field>")).count).toBe(1);
-        expect(summaryOf(form("<field var='message-count'><value>0</value></field>")).count).toBe(1);
+        expect(summaryOf('{"kind":"message","chat":"a@b","count":"x"}').count).toBe(1);
+        expect(summaryOf('{"kind":"message","chat":"a@b","count":0}').count).toBe(1);
+        expect(summaryOf("<x xmlns='jabber:x:data'/>")).toEqual({ sender: '', count: 1, kind: 'message' });
     });
 });
 

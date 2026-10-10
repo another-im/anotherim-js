@@ -96,7 +96,7 @@ describe('Push', () => {
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
-            options: { pushModule: 'webpush', fpushEncryptionPublicKey: rec.publicKey },
+            options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: rec.publicKey },
         });
         // The key tacky is given is the raw 32-byte X25519 public key.
         expect(fromBase64(rec.publicKey)).toHaveLength(32);
@@ -204,7 +204,7 @@ describe('Push', () => {
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag),
-            options: { pushModule: 'webpush', fpushEncryptionPublicKey: 'X25519PUB=' },
+            options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
         });
         transport.answer('push', 'set_target', '');
         await done;
@@ -222,7 +222,7 @@ describe('Push', () => {
 
 describe('notice (the service worker)', () => {
     it('names the sender and counts, from a sealed summary, never quoting', () => {
-        const n = notice({ kind: 'alert', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 1, kind: 'message' });
+        const n = notice({ kind: 'message', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 1, kind: 'message' });
         expect(n.title).toBe('pavel');
         expect(n.options.body).toBe('1 new message');
         expect(n.options.tag).toBe('ann@another.im\u001fpavel@another.im');
@@ -230,13 +230,13 @@ describe('notice (the service worker)', () => {
         // this summary once the session has the message itself.
         expect(n.options.tag).toBe(keyFor('ann@another.im', 'pavel@another.im'));
         expect(n.options.data).toEqual({ acc: 'ann@another.im', jid: 'pavel@another.im' });
-        const three = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 3, kind: 'message' }, { name: 'Pavel' });
+        const three = notice({ kind: 'message' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 3, kind: 'message' }, { name: 'Pavel' });
         expect([three.title, three.options.body]).toEqual(['Pavel', '3 new messages']);
     });
 
     it('shows no text even when an older summary object carries one', () => {
         const old = { sender: 'pavel@another.im', count: 2, kind: 'message', body: 'Tea?' } as Summary;
-        const n = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, old);
+        const n = notice({ kind: 'message' }, { acc: 'ann@another.im' }, old);
         expect(n.options.body).toBe('2 new messages');
         expect(JSON.stringify(n)).not.toContain('Tea');
     });
@@ -246,19 +246,19 @@ describe('notice (the service worker)', () => {
     });
 
     it('says only that something came, and for whom, without one', () => {
-        const n = notice({ kind: 'alert' }, { acc: 'ann@another.im' }, null);
+        const n = notice({ kind: 'message' }, { acc: 'ann@another.im' }, null);
         expect(n.title).toBe('another.im');
         expect(n.options.body).toBe('New message (ann@another.im)');
     });
 
     it('rings for a call until it is answered or dismissed', () => {
-        const n = notice({ kind: 'voip' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
+        const n = notice({ kind: 'call' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
         expect(n.title).toBe('Call from mira');
         expect(n.options.requireInteraction).toBe(true);
         // the summary's kind alone is a call too
-        const k = notice({ kind: 'alert' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
+        const k = notice({ kind: 'message' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
         expect([k.title, k.options.body]).toEqual(['Call from mira', 'Open another.im to answer.']);
-        expect(notice({ kind: 'voip' }, undefined, null).title).toBe('Incoming call');
+        expect(notice({ kind: 'call' }, undefined, null).title).toBe('Incoming call');
     });
 });
 

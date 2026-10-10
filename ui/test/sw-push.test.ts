@@ -6,11 +6,11 @@ import type { PushRecord } from '../src/push/keystore.js';
 
 /*
  * The service worker's push handling (push/handle.ts, which sw.ts calls):
- * a summary sealed here as mod_another_fpush_crypto:seal/2 does, opened with
- * the account's key and worded. Whatever the summary holds, the notice
- * carries who and how many, never a message's text.
+ * a summary sealed here as mod_apush.erl seal/2 does, opened with the
+ * account's key and worded. The notice carries who and how many, never a
+ * message's text.
  */
-const INFO = new TextEncoder().encode('anotherim-fpush-encrypted-v1');
+const INFO = new TextEncoder().encode('apush-v2');
 
 async function seal(recipientRaw: ArrayBuffer, plain: string): Promise<string> {
     const eph = (await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])) as CryptoKeyPair;
@@ -34,11 +34,9 @@ async function seal(recipientRaw: ArrayBuffer, plain: string): Promise<string> {
     return toBase64(env);
 }
 
-function form(fields: Record<string, string>): string {
-    const f = Object.entries(fields)
-        .map(([k, v]) => `<field var='${k}'><value>${v}</value></field>`)
-        .join('');
-    return `<x xmlns='jabber:x:data' type='submit'><field var='FORM_TYPE' type='hidden'><value>urn:xmpp:push:summary</value></field>${f}</x>`;
+/** mod_apush's summary for the account ann@another.im. */
+function summary(fields: Record<string, string | number>): string {
+    return JSON.stringify({ v: 2, kind: 'message', account: 'ann@another.im', ...fields });
 }
 
 async function account(): Promise<{ rec: PushRecord; pub: ArrayBuffer }> {
@@ -57,27 +55,27 @@ function mirror(names: Record<string, string> = {}, muted: string[] = []): Mirro
 describe('the service worker on a push', () => {
     it('says how many came from whom, by the mirrored name', async () => {
         const { rec, pub } = await account();
-        const enc = await seal(pub, form({ 'message-count': '3', 'last-message-sender': 'alice@example.org', kind: 'message' }));
-        const n = await pushNotice({ v: 1, kind: 'alert', t: 'T', enc }, rec, mirror({ 'alice@example.org': 'Alice' }));
+        const enc = await seal(pub, summary({ count: 3, chat: 'alice@example.org' }));
+        const n = await pushNotice({ v: 2, kind: 'message', t: 'T', enc }, rec, mirror({ 'alice@example.org': 'Alice' }));
         expect(n.title).toBe('Alice');
         expect(n.options.body).toBe('3 new messages');
         expect(n.options.tag).toBe('ann@another.im\u001falice@example.org');
-        const one = await pushNotice({ kind: 'alert', t: 'T', enc: await seal(pub, form({ 'message-count': '1', 'last-message-sender': 'bob@example.org', kind: 'message' })) }, rec, mirror());
+        const one = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ count: 1, chat: 'bob@example.org' })) }, rec, mirror());
         expect([one.title, one.options.body]).toEqual(['bob', '1 new message']);
     });
 
-    it("never shows an older server's body, and reads its missing count as one", async () => {
+    it("names as the server does when the page mirrored no name, a room's writer first, and reads a missing count as one", async () => {
         const { rec, pub } = await account();
-        const enc = await seal(pub, form({ 'last-message-sender': 'alice@example.org', 'last-message-body': 'the secret plan' }));
-        const n = await pushNotice({ kind: 'alert', t: 'T', enc }, rec, mirror());
-        expect([n.title, n.options.body]).toEqual(['alice', '1 new message']);
-        expect(JSON.stringify(n)).not.toContain('secret');
+        const n = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'alice@example.org', name: 'Alice A.' })) }, rec, mirror());
+        expect([n.title, n.options.body]).toEqual(['Alice A.', '1 new message']);
+        const room = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'team@conf.example.org', name: 'Team', nick: 'carol', count: 2 })) }, rec, mirror());
+        expect([room.title, room.options.body]).toEqual(['carol · Team', '2 new messages']);
     });
 
-    it('rings for a call, by the summary kind or the outer voip', async () => {
+    it("rings for a call, by the summary kind or apushd's", async () => {
         const { rec, pub } = await account();
-        const enc = await seal(pub, form({ 'last-message-sender': 'mira@example.org', kind: 'call' }));
-        for (const kind of ['voip', 'alert'] as const) {
+        const enc = await seal(pub, summary({ kind: 'call', chat: 'mira@example.org', id: 'sid-1' }));
+        for (const kind of ['call', 'message'] as const) {
             const n = await pushNotice({ kind, t: 'T', enc }, rec, mirror());
             expect(n.title).toBe('Call from mira');
             expect(n.options.requireInteraction).toBe(true);
@@ -87,12 +85,12 @@ describe('the service worker on a push', () => {
     it('says only that something came when the envelope does not open, and keeps a muted chat silent', async () => {
         const { rec, pub } = await account();
         const other = await account();
-        const enc = await seal(other.pub, form({ 'message-count': '2', 'last-message-sender': 'alice@example.org' }));
-        const n = await pushNotice({ kind: 'alert', t: 'T', enc }, rec, mirror());
+        const enc = await seal(other.pub, summary({ count: 2, chat: 'alice@example.org' }));
+        const n = await pushNotice({ kind: 'message', t: 'T', enc }, rec, mirror());
         expect([n.title, n.options.body]).toEqual(['another.im', 'New message (ann@another.im)']);
-        const bare = await pushNotice({ kind: 'alert', t: 'T' }, rec, mirror());
+        const bare = await pushNotice({ kind: 'message', t: 'T' }, rec, mirror());
         expect(bare.options.body).toBe('New message (ann@another.im)');
-        const m = await pushNotice({ kind: 'alert', t: 'T', enc: await seal(pub, form({ 'message-count': '2', 'last-message-sender': 'alice@example.org' })) }, rec, mirror({}, ['alice@example.org']));
+        const m = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ count: 2, chat: 'alice@example.org' })) }, rec, mirror({}, ['alice@example.org']));
         expect(m.options.silent).toBe(true);
         expect(m.options.body).toBe('2 new messages');
         expect(fromBase64(enc)[0]).toBe(1);

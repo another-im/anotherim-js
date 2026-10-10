@@ -8,8 +8,8 @@
  * the whole app must be in it, and as one classic script, because module
  * service workers are not everywhere yet.
  *
- * A push (see `state/push.ts` and another-fpush's fpush-webpush) is JSON:
- * `{v: 1, kind: "alert"|"voip", t: tag, enc?: envelope}`. The tag says which
+ * A push (see `state/push.ts` and apushd's README) is JSON:
+ * `{v: 2, kind: "message"|"call", t: tag, enc?: envelope}`. The tag says which
  * account, through the record the page keeps in IndexedDB; the envelope,
  * when there is one, is opened with that account's private key.
  */

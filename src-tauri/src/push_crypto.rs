@@ -1,5 +1,5 @@
 //! The part of the UnifiedPush connector that is only bytes: the keys, the
-//! RFC 8291 layer, mod_fpush's envelope (and, from push_notice.rs, the
+//! RFC 8291 layer, mod_apush's envelope (and, from push_notice.rs, the
 //! notice's words). No Tauri in
 //! here, so its tests run without the app (and without libtacky.a).
 
@@ -19,7 +19,7 @@ pub struct Keys {
     pub p256_secret: String,
     /// RFC 8291 auth secret, 16 bytes, base64url.
     pub auth: String,
-    /// X25519 secret for mod_fpush's envelope, base64url.
+    /// X25519 secret for mod_apush's envelope, base64url.
     pub x25519_secret: String,
     pub token: String,
     pub endpoint: String,
@@ -73,7 +73,7 @@ impl Keys {
 
     /// What the page needs to declare the target: the subscription's public
     /// half (`k`, `a` of the node) and the envelope key, in the encodings
-    /// fpush-webpush and mod_fpush read.
+    /// apushd and mod_apush read.
     pub fn public(&self) -> Result<Public, String> {
         use p256::elliptic_curve::sec1::ToEncodedPoint;
         let point = self.p256()?.public_key().to_encoded_point(false);
@@ -92,12 +92,12 @@ pub struct Public {
     pub endpoint: String,
     pub p256dh: String,
     pub auth: String,
-    /// `fpushEncryptionPublicKey`: raw X25519, standard base64.
+    /// `apushEncryptionPublicKey`: raw X25519, standard base64.
     pub envelope_key: String,
 }
 
-/// What fpush-webpush sends (another-fpush README, "What the service worker
-/// receives").
+/// What apushd sends a Web Push subscription (its README, "What it sends"):
+/// `{"v":2,"kind":"message"|"call","t":tag,"enc":envelope}`.
 #[derive(Deserialize, Default, Debug, PartialEq)]
 pub struct PushBody {
     #[serde(default)]
@@ -108,23 +108,23 @@ pub struct PushBody {
     pub enc: Option<String>,
 }
 
-pub use crate::push_notice::{notice, summary_fields};
+pub use crate::push_notice::{notice, Summary};
 
 /// Take the RFC 8291 layer off.
 pub fn decrypt_push(bytes: &[u8], keys: &Keys) -> Result<PushBody, String> {
     let auth = keys.auth()?;
     let plain = web_push_native::decrypt(bytes.to_vec(), &keys.p256()?, web_push_native::Auth::from_slice(&auth))
         .map_err(|e| format!("not a push for this subscription: {e}"))?;
-    serde_json::from_slice(&plain).map_err(|e| format!("not an fpush body: {e}"))
+    serde_json::from_slice(&plain).map_err(|e| format!("not an apushd body: {e}"))
 }
 
-/// Open mod_fpush's envelope v1 (mod_fpush_crypto.erl): version(1) ||
+/// Open mod_apush's envelope (mod_apush.erl `seal/2`): version(1) ||
 /// ephemeral X25519 public(32) || nonce(12) || tag(16) || ciphertext, keyed by
 /// HKDF-SHA256(salt 32 zero bytes, info = AAD) into AES-256-GCM with AAD
-/// `anotherim-fpush-encrypted-v1`. The plaintext is the summary form's XML.
+/// `apush-v2`. The plaintext is the summary's JSON (`summary_of`).
 pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<String, String> {
     use aes_gcm::aead::{Aead, KeyInit, Payload};
-    const AAD: &[u8] = b"anotherim-fpush-encrypted-v1";
+    const AAD: &[u8] = b"apush-v2";
     let env = STANDARD.decode(b64.trim()).map_err(|_| "envelope is not base64")?;
     if env.len() < 61 || env[0] != 1 {
         return Err("not a v1 envelope".into());
@@ -146,6 +146,16 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
     String::from_utf8(plain).map_err(|_| "the summary is not text".into())
 }
 
+/// What the summary's JSON says: the chat, how many, a call or not, the
+/// server's names. A summary that is not JSON says nothing (one message,
+/// no sender); nothing else in it is read.
+pub fn summary_of(json: &str) -> Summary {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
+    let count = v.get("count").and_then(|c| c.as_u64()).filter(|&c| c >= 1).map(|c| c.min(u32::MAX as u64) as u32).unwrap_or(1);
+    Summary { sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick") }
+}
+
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -154,9 +164,12 @@ fn hex(b: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    /// The vector ui/test/envelope.test.ts opens: sealed outside this code,
-    /// following mod_fpush_crypto.erl, to the X25519 key with bytes 1..=32.
-    const ENVELOPE: &str = "AVhpr/RQVJcyy6rtXl35swptoxyw5XQrrVrUoado8aZ7ZGVmZ2hpamtsbW5vS8kVuyfPQPnFFkFcMQRNjQvFZrr8DQ2m9ErsrTxC5IMI5t2PJMqsAEBs7lgF1VVxWJExyPVVACkTG63xedcrmw5CORLzs8RABG0yjDOdjQp/VXdi0WQM8kaa4vmxszhYXbKdZoVattEodO+tGc6pEk07mXD1mPzb3g70qx/Gpbobq7mP4NwzuyxMfDACcgFfn4B4+rPVv4fVK9VAkTCHBRfPuXW6CATHrethU2i9Vx0DHOfR5hkP3rAcn4HekMwa0wjl8Wtg6agUMm0c9HRKg5TIb2ctpijwwDYchOoOIruU/L+85Ml7sF2VOU57YLNeqy4IhjNAYTGohnl7QKEQ7znQZnsxxch1sU0a4z9QupiIzFWT5QeHDPqjltuAUw==";
+    /// The vectors ui/test/envelope.test.ts opens: sealed outside this code,
+    /// with node:crypto following mod_apush.erl `seal/2` line by line, to the
+    /// X25519 key with bytes 1..=32.
+    const MESSAGE: &str = "AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoLMX8yI590gzTARBxQVA9FWSrKPlP9k3wjYbpB1goYtW5dUHni7uaWy0CGGouySZLKlpgMDUJsKvX4K6kGP2Jh/Cyoq7uauZ1Q5Q2SXmh60ttG30IxjlSLH2+ksum0XF9fW+Tu5daZZGSWRxDmbSwY0uYamZb2KG+l+HvXqn3gT04=";
+    const CALL: &str = "AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoLGqFXeeX0f5NgMV4tUPj+JyrKPlP9k3wjYbpB1goYtWBZT2ahpaHVhAGIDIapHsac1cxALE1sBeD+Ia9AM31tuWPp7/iN88YGql7CT0lpz9ZrzkA71FOcCmPh/aL8XAscReio8sXrKTCeTlajLm1N/KoPzsisa2/gvi+E7HW+T24GuWwgQVC6bHHmCNh4wx8=";
+    const ROOM: &str = "AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoL9QbLvovTBF8gMws6DxjpwirKPlP9k3wjYbpB1goYtW5dUHni7uaWy0CGGouySZLKlpgMDUJsKvX4K6kGP2Jh/Cyoq7uauZ1Q5Q2SWmxt2vdl0UI41F2AAjWlurm2F1wcGqOivpmsJyjRf1erIm1bheYH2MfnPm+v/SuC5DL9T1BF7mw1Dg+pKw==";
 
     fn recipient() -> x25519_dalek::StaticSecret {
         let mut raw = [0u8; 32];
@@ -167,24 +180,30 @@ mod tests {
     }
 
     #[test]
-    fn opens_mod_fpush_envelope() {
-        let xml = open_envelope(ENVELOPE, &recipient()).unwrap();
-        // an older server's summary: the body is in it, and is not read
-        assert!(xml.contains("Tea &amp; cake at 5?"));
-        assert_eq!(summary_fields(&xml), crate::push_notice::Summary { sender: "pavel@another.im".into(), count: 1, call: false });
+    fn opens_mod_apush_envelopes() {
+        let open = |e| summary_of(&open_envelope(e, &recipient()).unwrap());
+        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), ..Default::default() });
+        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), ..Default::default() });
+        assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), ..Default::default() });
     }
 
     #[test]
     fn refuses_a_tampered_envelope() {
-        let mut raw = STANDARD.decode(ENVELOPE).unwrap();
+        let mut raw = STANDARD.decode(MESSAGE).unwrap();
         *raw.last_mut().unwrap() ^= 1;
         assert!(open_envelope(&STANDARD.encode(raw), &recipient()).is_err());
     }
 
     #[test]
-    fn takes_the_web_push_layer_off_what_fpush_would_send() {
+    fn a_summary_that_is_not_json_says_nothing() {
+        assert_eq!(summary_of("<x/>"), Summary { count: 1, ..Default::default() });
+        assert_eq!(summary_of(r#"{"kind":"message","chat":"a@b","count":0}"#).count, 1);
+    }
+
+    #[test]
+    fn takes_the_web_push_layer_off_what_apushd_would_send() {
         let keys = Keys::fresh();
-        let body = br#"{"v":1,"kind":"alert","t":"T1","enc":"AQID"}"#.to_vec();
+        let body = br#"{"v":2,"kind":"message","t":"T1","enc":"AQID"}"#.to_vec();
         let sealed = web_push_native::encrypt(
             body,
             &keys.p256().unwrap().public_key(),
@@ -192,13 +211,13 @@ mod tests {
         )
         .unwrap();
         let got = decrypt_push(&sealed, &keys).unwrap();
-        assert_eq!(got, PushBody { kind: "alert".into(), t: "T1".into(), enc: Some("AQID".into()) });
+        assert_eq!(got, PushBody { kind: "message".into(), t: "T1".into(), enc: Some("AQID".into()) });
         // Another subscription's keys do not open it.
         assert!(decrypt_push(&sealed, &Keys::fresh()).is_err());
     }
 
     #[test]
-    fn the_public_half_is_what_the_node_and_mod_fpush_read() {
+    fn the_public_half_is_what_the_node_and_mod_apush_read() {
         let p = Keys::fresh().public().unwrap();
         assert_eq!(URL_SAFE_NO_PAD.decode(&p.p256dh).unwrap().len(), 65);
         assert_eq!(URL_SAFE_NO_PAD.decode(&p.auth).unwrap().len(), 16);

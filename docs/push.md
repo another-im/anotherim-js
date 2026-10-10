@@ -4,8 +4,8 @@ Three situations, three mechanisms, one UI:
 
 | where | while the app runs | while it does not |
 |---|---|---|
-| browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → fpush → the browser's push service → `sw.js` |
-| desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → fpush → the distributor → the shell's connector, which the distributor starts |
+| browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → apushd → the browser's push service → `sw.js` |
+| desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → apushd → the distributor → the shell's connector, which the distributor starts |
 
 Whether a message reaches a device at all while the app is closed -- push,
 a background mode, or neither -- is assessed on the first run and in
@@ -21,28 +21,29 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 ## Web Push, end to end
 
 ```
- page                       tacky            ejabberd + mod_fpush        fpush (webpush module)     browser push service     sw.js
+ page                       tacky            ejabberd + mod_apush        apushd (webpush module)    browser push service     sw.js
   | search services ------->  | disco#items/info on the domain
   |   finds pubsub/push with urn:another-im:webpush:0
   | adhoc execute #key ---->  | XEP-0050 -------------------------------> vapid-public-key, push-module
   | PushManager.subscribe(applicationServerKey = VAPID)  ------------------------------------------>  endpoint, p256dh, auth
   | X25519 pair (WebCrypto, private key non-extractable, IndexedDB)
   | push set_target ------->  | XEP-0357 enable: node = base64url{e,k,a,t},
-  |                           |   pushModule, fpushEncryptionPublicKey
+  |                           |   pushModule, apushCalls, apushEncryptionPublicKey
                                             message for an offline session:
                                             summary sealed to the device key --> publish -->  RFC 8291 + VAPID POST --> push --> open envelope,
                                                                                                                               showNotification
 ```
 
 - **Nothing is configured in the client.** The service and its key are found
-  over XMPP: fpush answers disco#info as `pubsub/push` with the feature
+  over XMPP: apushd answers disco#info as `pubsub/push` with the feature
   `urn:another-im:webpush:0`, and the command `urn:another-im:webpush:0#key`
   returns the VAPID key (another-push-server README, "Finding the key").
-- **fpush stays stateless**: the node is the subscription (endpoint, p256dh,
+- **apushd stays stateless**: the node is the subscription (endpoint, p256dh,
   auth) plus a per-account tag, so it needs no database, as for APNs and FCM.
-- **Nobody in the middle reads a message.** mod_fpush seals the summary to
-  the X25519 key this browser registered (`fpushEncryptionPublicKey`,
-  envelope v1: X25519 + HKDF-SHA256 + AES-256-GCM); fpush and the browser
+- **Nobody in the middle reads a message.** mod_apush seals the summary (JSON:
+  who, how many, a call's id and media) to the X25519 key this browser
+  registered (`apushEncryptionPublicKey`, envelope v1: X25519 + HKDF-SHA256 +
+  AES-256-GCM under `apush-v2`); apushd and the browser
   vendor's push service carry only that envelope, and `push/envelope.ts`
   opens it in the service worker. A browser without X25519 in WebCrypto
   registers no key and gets a notice that says only "New message".
@@ -69,19 +70,19 @@ envelope, IndexedDB store, notice text), `ui/src/state/notifications.ts`
 (live notices, web and Tauri notifiers), `ui/src/views/notifications-sheet.ts`,
 `src-tauri/src/notify.rs`. Tests: `ui/test/push.test.ts`,
 `ui/test/sw-push.test.ts`, `ui/test/envelope.test.ts` (against a vector sealed outside WebCrypto, the way
-`mod_fpush_crypto.erl` seals), another-push-server's `fpush-webpush` tests.
+mod_apush.erl's `seal/2` does), apushd's `push/webpush` tests.
 
 ## The desktop, through UnifiedPush
 
 A UnifiedPush distributor (KUnifiedPush, ntfy, …) gives an RFC 8030
-endpoint, which is all fpush's webpush module needs, so the desktop
+endpoint, which is all apushd's webpush module needs, so the desktop
 registers exactly like a browser -- only the subscription is the shell's:
 
 - `src-tauri/src/unifiedpush.rs` serves `org.unifiedpush.Connector2`
   (D-Bus spec DBUS_0.3.0) on the app's identifier, registers with the
   distributor (`Register {service, token, vapid}`), and reports the endpoint
   (`NewEndpoint`) as `unifiedpush://endpoint` to the page, with its P-256 and
-  auth keys and an X25519 key of its own for mod_fpush's envelope; all kept
+  auth keys and an X25519 key of its own for mod_apush's envelope; all kept
   in `unifiedpush.json` (0600) in the app's config directory.
 - The page (`shellEnv` in `state/push.ts`) makes the node from them and
   declares the target with `pushModule` and that X25519 key, as in a browser.
@@ -129,7 +130,7 @@ the pushes:
   distributor, or the first installed one, giving it the VAPID key; the
   connector then holds the RFC 8291 keys and delivers each push decrypted.
   The endpoint and the key set come back as `__anotherPushEndpoint`, with
-  the shell's X25519 key for mod_fpush's envelope (`src/push_android.rs`,
+  the shell's X25519 key for mod_apush's envelope (`src/push_android.rs`,
   the desktop's `unifiedpush.json` shape at `filesDir/unifiedpush.json`),
   and the page makes the node and declares the target as everywhere else.
 - A push reaches `PushServiceImpl.onMessage` whether the app is up or the
@@ -217,9 +218,9 @@ scheme no workers); in `make dev` only with `?sw`.
 
 ## What a deployment needs
 
-1. **mod_fpush** instead of mod_push on the XMPP server
-   (another-xmpp-server/ejabberd_modules/mod_fpush).
-2. **another-push-server** as a component, with a `webpush` module and a VAPID key
+1. **mod_apush** beside ejabberd's mod_push on the XMPP server
+   (anotherim-server, `ejabberd/modules/mod_apush`; until 2026-10-07 mod_fpush).
+2. **apushd** as a component, with a `webpush` module and a VAPID key
    kept for good (a new key strands every subscription). The rig does this by
    itself since 2026-09-25: `make another-xmpp-server DOMAIN=…` makes the key
    once into `state*/push-server/vapid.pem` unless `FPUSH_VAPID_KEY_FILE`

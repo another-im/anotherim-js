@@ -3,7 +3,7 @@
 //!
 //! A UnifiedPush distributor (KUnifiedPush, ntfy's, …) hands out an RFC 8030
 //! endpoint and delivers what is POSTed to it as RFC 8291-encrypted bytes --
-//! exactly what another-fpush's webpush module sends a browser. So the desktop
+//! exactly what apushd's Web Push module sends a browser. So the desktop
 //! registers the way a browser does (ui/src/state/push.ts): the page learns
 //! the service and its VAPID key over XMPP, this module registers with the
 //! distributor and reports the endpoint and the keys, and the page declares
@@ -11,7 +11,7 @@
 //!
 //! When a push arrives this module does what the service worker does in a
 //! browser (ui/src/push/sw.ts): takes the RFC 8291 layer off with the
-//! subscription's P-256 key, opens mod_fpush's sealed summary with the X25519
+//! subscription's P-256 key, opens mod_apush's sealed summary with the X25519
 //! key, and shows the notice through `notify.rs` -- unless the chat is muted
 //! (`push_mutes.rs`: nothing for one muted outright, a silent notice for one
 //! muted but for mentions), by the list the page keeps the shell told of
@@ -34,7 +34,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::push_crypto::{Keys, Public, decrypt_push, notice, open_envelope, summary_fields};
+use crate::push_crypto::{Keys, Public, decrypt_push, notice, open_envelope, summary_of};
 use crate::push_mutes::{Decision, PushMutes, Rule, now_ms};
 
 /// The event the page hears an endpoint on (a distributor answers
@@ -217,10 +217,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         .enc
         .as_deref()
         .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
-        .map(|xml| summary_fields(&xml));
+        .map(|json| summary_of(&json));
     // Who and how many, never what was said (push_notice.rs).
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
-    let call = body.kind == "voip" || summary.as_ref().is_some_and(|s| s.call);
+    let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, a silent notice where a mention would still get through,

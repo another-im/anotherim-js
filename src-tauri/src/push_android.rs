@@ -5,7 +5,7 @@
 //! The UnifiedPush Android connector holds the registration and the RFC 8291
 //! keys itself (it registers with a VAPID key, hands the page its P-256 key
 //! set for the XEP-0357 node, and delivers each push decrypted), so of the
-//! two layers the desktop takes off only mod_fpush's sealed summary is left
+//! two layers the desktop takes off only mod_apush's sealed summary is left
 //! here: the X25519 key it is sealed to, and the tag → account map that says
 //! whose push it is. Both live in the same `unifiedpush.json` shape as the
 //! desktop's (`push_crypto::Keys`), at a path Kotlin names, because the
@@ -19,7 +19,7 @@ use jni::objects::{JByteArray, JObject, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 
-use crate::push_crypto::{notice, open_envelope, summary_fields, Keys, PushBody};
+use crate::push_crypto::{notice, open_envelope, summary_of, Keys, PushBody};
 
 fn load(path: &Path) -> Keys {
     std::fs::read(path)
@@ -46,7 +46,7 @@ fn ret(env: &JNIEnv, s: String) -> jstring {
     env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
-/// `fpushEncryptionPublicKey` for the registration: the X25519 public key,
+/// `apushEncryptionPublicKey` for the registration: the X25519 public key,
 /// standard base64; made on first use and kept.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_desktop_PushCrypto_envelopeKey(mut env: JNIEnv, _this: JObject, path: JString) -> jstring {
@@ -67,7 +67,7 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_map(mut env: JNIEnv, _
     save(&path, &keys);
 }
 
-/// A push the connector decrypted (fpush-webpush's JSON body): the notice it
+/// A push the connector decrypted (apushd's JSON body): the notice it
 /// becomes, as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
 /// `body` is push_notice.rs's "3 new messages", never a message's text.
 #[unsafe(no_mangle)]
@@ -75,7 +75,7 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_open(mut env: JNIEnv, 
     let path = PathBuf::from(string(&mut env, &path));
     let bytes = env.convert_byte_array(&content).unwrap_or_default();
     let out = match serde_json::from_slice::<PushBody>(&bytes) {
-        Err(e) => serde_json::json!({ "error": format!("not an fpush body: {e}") }),
+        Err(e) => serde_json::json!({ "error": format!("not an apushd body: {e}") }),
         Ok(body) => {
             let keys = load(&path);
             let acc = keys.tags.get(&body.t).cloned().unwrap_or_default();
@@ -83,14 +83,14 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_open(mut env: JNIEnv, 
                 .enc
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
-                .map(|xml| summary_fields(&xml));
-            // Who and how many, never what was said (push_notice.rs); a
-            // summary's kind=call rings as fpushKind=voip does.
+                .map(|json| summary_of(&json));
+            // Who and how many, never what was said (push_notice.rs). A call
+            // goes to Kotlin as `voip`, the word PushNotices.kt rings for.
             let (title, text) = notice(&body.kind, &acc, summary.as_ref());
-            let call = body.kind == "voip" || summary.as_ref().is_some_and(|s| s.call);
+            let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
             let count = summary.as_ref().map(|s| s.count).unwrap_or(1);
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            let kind = if call { "voip" } else { body.kind.as_str() };
+            let kind = if call { "voip" } else { "alert" };
             serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count })
         }
     };

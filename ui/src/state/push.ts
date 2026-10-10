@@ -16,17 +16,17 @@ import { androidCallbacks, androidNotificationPermission, androidShell, type And
  * 1. **tacky's `push` module** registers XEP-0357 targets. `set_target`
  *    persists one and re-sends it on every fresh session, so a registration
  *    made once holds across restarts and reconnects.
- * 2. **fpush** (another-fpush), the App Server, answers disco#info as
+ * 2. **apushd**, the App Server, answers disco#info as
  *    `pubsub/push` with the feature `urn:another-im:webpush:0` when it has a
  *    Web Push module, and gives out its VAPID key through the command
  *    `urn:another-im:webpush:0#key` -- found here with `search services` and
  *    `adhoc execute`, so nothing about the deployment is configured in the
  *    client.
- * 3. **mod_fpush**, on the XMPP server, seals each summary to the X25519 key
- *    the registration names (`fpushEncryptionPublicKey`), so fpush and the
+ * 3. **mod_apush**, on the XMPP server, seals each summary to the X25519 key
+ *    the registration names (`apushEncryptionPublicKey`), so apushd and the
  *    browser vendor's push service carry an envelope they cannot open.
  * 4. **The browser**: `PushManager.subscribe` with the VAPID key, the
- *    subscription encoded as the XEP-0357 node (fpush is stateless: the node
+ *    subscription encoded as the XEP-0357 node (apushd is stateless: the node
  *    is the token), and a service worker (`push/sw.ts`) that opens the
  *    envelope with the private key kept in IndexedDB.
  *
@@ -225,8 +225,10 @@ export class Push {
                 // the old registration would push into nothing.
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
-            const options: Record<string, JsonValue> = { pushModule: module };
-            if (rec.publicKey) options.fpushEncryptionPublicKey = rec.publicKey;
+            // `apushCalls: also`: messages and calls, as mod_apush gives a
+            // Web Push (and UnifiedPush) registration; without it, messages only.
+            const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
+            if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options });
             await this.#env.keystore.put({ ...rec, node, service, stale: false });
             this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
@@ -308,7 +310,7 @@ export class Push {
 }
 
 /**
- * The node fpush reads back as the subscription (fpush-webpush's `token.rs`):
+ * The node apushd reads back as the subscription (its `push/webpush`):
  * base64url, unpadded, of `{"e","k","a","t"}`.
  */
 export function encodeNode(endpoint: string, p256dh: string, auth: string, tag: string): string {

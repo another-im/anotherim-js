@@ -5,7 +5,7 @@
  *
  * `accounts`: one record per account: the tag its pushes carry (so a push
  * can be traced to an account without the push saying which), the X25519
- * key pair mod_fpush seals summaries to (the private half made
+ * key pair mod_apush seals summaries to (the private half made
  * non-extractable), the registration last sent, so a changed subscription
  * can withdraw it, and `stale` once the browser rotated the subscription
  * under it (`pushsubscriptionchange`), so the page re-registers.
@@ -17,10 +17,10 @@
 
 export interface PushRecord {
     acc: string;
-    /** Opaque, per account; fpush returns it as `t` in every push. */
+    /** Opaque, per account; apushd returns it as `t` in every push. */
     tag: string;
     privateKey: CryptoKey | null;
-    /** Raw X25519 public key, standard base64, as `fpushEncryptionPublicKey`. */
+    /** Raw X25519 public key, standard base64, as `apushEncryptionPublicKey`. */
     publicKey: string;
     /** The XEP-0357 node registered (the encoded subscription), '' for none. */
     node: string;
