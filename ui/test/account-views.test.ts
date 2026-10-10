@@ -44,7 +44,7 @@ describe('the account menu', () => {
         accountsState(store);
         await wait(50);
         const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
-        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Keep the last 300 stanzas in memory', 'Remove…']);
+        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…']);
 
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
@@ -59,19 +59,12 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it("switches the backend's XML console backlog, for the installation, and shows it as it is", async () => {
+    it('has no switch for the XML console backlog (gone 2026-10-10)', async () => {
         const { backend, store } = await opened();
         accountsState(store);
         await wait(30);
-        const item = () => menuItems('account', { acc: ACCOUNT }, store).find((i) => i.label === 'Keep the last 300 stanzas in memory')!;
-        expect(item().checked).toBe(false);
-        item().run();
-        expect(item().checked).toBe(true);
-        // Written to the backend's setting table with no account: the installation's.
-        expect(await store.api.settingGet('xml_console_backlog')).toBe('300');
-        item().run();
-        expect(item().checked).toBe(false);
-        expect(await store.api.settingGet('xml_console_backlog')).toBe('0');
+        const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
+        expect(labels.some((l) => /stanzas in memory/.test(l))).toBe(false);
         await backend.stop();
     });
 

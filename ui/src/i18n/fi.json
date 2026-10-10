@@ -442,7 +442,6 @@
     "Keep attachments decrypted on disk": "Säilytä liitteet levyllä salaamattomina",
     "Keep copies of sent files up to": "Säilytä lähetettyjen tiedostojen kopioita enintään",
     "Keep running in the background": "Jatka toimintaa taustalla",
-    "Keep the last 300 stanzas in memory": "Pidä viimeiset 300 stanzaa muistissa",
     "Kept in this browser.": "Säilytetään tässä selaimessa.",
     "Keys: {keys}, trusted: {trusted}": "Avaimia: {keys}, luotettuja: {trusted}",
     "Kick": "Poista huoneesta",
