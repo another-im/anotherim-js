@@ -5,7 +5,13 @@ import type { WindowFrame } from '../state/window-frame.js';
  * press on an element marked `data-window-drag` -- a header, its title row,
  * its row of tools -- that is not on a control inside it moves the window
  * once the pointer has gone a few pixels, and a double-click there does
- * what the desktop's title bar does (maximise, as a rule).
+ * what the desktop's title bar does (maximise, as a rule; on macOS zoom or
+ * minimise, as System Settings has it).
+ *
+ * The same on Linux, where the page draws the title bar, and on macOS under
+ * the overlay title bar (`WindowFrame.titleBar`), threshold and all; the
+ * double-click acts on the `dblclick` after the second release, which is
+ * when macOS's own title bar zooms.
  *
  * One pair of listeners on the document, reading each event's composed
  * path, so the marks work inside every shadow root. Not Tauri's own
@@ -32,12 +38,12 @@ export function onDragRegion(e: Event): boolean {
     return false;
 }
 
-/** Listens on `doc` while the frame draws the title bar; returns the remover. */
+/** Listens on `doc` while the header bars are the title bar; returns the remover. */
 export function installWindowDrag(doc: Document, frame: WindowFrame): () => void {
     let pressed: { x: number; y: number } | null = null;
     const down = (e: MouseEvent) => {
         pressed = null;
-        if (!frame.csd || e.button !== 0 || e.detail > 1 || !onDragRegion(e)) return;
+        if (!frame.titleBar || e.button !== 0 || e.detail > 1 || !onDragRegion(e)) return;
         pressed = { x: e.clientX, y: e.clientY };
     };
     const move = (e: MouseEvent) => {
@@ -54,7 +60,7 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
         pressed = null;
     };
     const dbl = (e: MouseEvent) => {
-        if (!frame.csd || e.button !== 0 || !onDragRegion(e)) return;
+        if (!frame.titleBar || e.button !== 0 || !onDragRegion(e)) return;
         e.preventDefault();
         void frame.doubleClick().catch(() => undefined);
     };

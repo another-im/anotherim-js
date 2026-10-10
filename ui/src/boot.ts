@@ -142,8 +142,9 @@ export async function main(): Promise<void> {
     if (inTauri && !android) {
         useTrayShell(tauriTrayShell);
         trayOf(store);
-        // The window's own title bar on Linux (state/window-frame.ts): asked
-        // before the shell is drawn, so the header bars come up as one.
+        // The window's own title bar on Linux, the overlay on macOS
+        // (state/window-frame.ts): asked before the shell is drawn, so the
+        // header bars come up as one.
         useWindowShell(tauriWindowShell);
         windowFrame();
     }

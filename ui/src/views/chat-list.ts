@@ -214,11 +214,16 @@ export class AimChatList extends LitElement {
                (chat-row-styles.ts), and this rule once reached it -- an
                8px margin under every name, then, for a day, a 38px
                min-height that pushed each preview 30px down. */
+            /* Under macOS's overlay title bar the traffic lights float over
+               this row's start, the window's top left at every width: it
+               starts --traffic-lights in (window-frame.ts), none in full
+               screen. */
             header .title {
                 display: flex;
                 align-items: center;
                 gap: 4px;
                 min-height: calc(var(--header-height) - 14px);
+                padding-left: max(0px, calc(var(--traffic-lights, 0px) - var(--list-gutter)));
             }
 
             /* With the app's own title bar the button keeps to its content

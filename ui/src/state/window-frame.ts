@@ -1,8 +1,8 @@
 import { Observable } from './observable.js';
 
 /**
- * The desktop window's own title bar on Linux (src-tauri/src/window_frame.rs),
- * the page's half.
+ * The desktop window's title bar (src-tauri/src/window_frame.rs), the page's
+ * half: the app's own on Linux, macOS's overlay title bar on macOS.
  *
  * Where the shell has taken the window manager's frame off (client-side
  * decorations: Linux, unless "Use the system title bar" is on), the page's
@@ -13,8 +13,16 @@ import { Observable } from './observable.js';
  * which the shell hears as the window manager's close, so close to tray and
  * keep running in the background apply to it as they do to that one.
  *
- * Nowhere else: in a browser tab, on Android, on Windows and macOS there is
- * no shell to ask, or it answers `available: false`, and nothing here draws.
+ * On macOS the window has the overlay title bar instead (unless "Use the
+ * system title bar" was on when the app started): the native traffic lights
+ * float over the page's top left, so nothing here draws buttons, but the
+ * header bars are the title bar all the same -- their empty space drags, a
+ * double-click zooms or minimises as System Settings says -- and the
+ * leftmost one leaves the traffic lights `TRAFFIC_LIGHTS_INSET` at its start
+ * (`--traffic-lights`), dropped in full screen, where macOS hides them.
+ *
+ * Nowhere else: in a browser tab, on Android, on Windows there is no shell
+ * to ask, or it answers `available: false`, and nothing here draws.
  */
 
 export type WindowButton = 'minimize' | 'maximize' | 'close';
@@ -29,6 +37,13 @@ export type ResizeDirection = 'East' | 'North' | 'NorthEast' | 'NorthWest' | 'So
 
 /** GNOME's `action-double-click-titlebar`, as far as the page acts on it. */
 export type DoubleClickAction = 'toggle-maximize' | 'minimize' | 'none';
+
+/**
+ * The room the leftmost header bar leaves the overlay's traffic lights on
+ * macOS: the close button 20px in, the three 20px apart
+ * (`frame_logic::TRAFFIC_LIGHTS`), and a little air after the last.
+ */
+export const TRAFFIC_LIGHTS_INSET = '78px';
 
 /** When the desktop says nothing: three buttons at the right. */
 export const DEFAULT_BUTTON_LAYOUT = ':minimize,maximize,close';
@@ -73,11 +88,18 @@ export function doubleClickAction(raw: string): DoubleClickAction {
     }
 }
 
+export type FramePlatform = 'linux' | 'macos' | '';
+
 export interface FrameStatus {
-    /** The setting exists here (Linux). */
+    /** The setting exists here (Linux, macOS). */
     available: boolean;
-    /** The page draws the title bar now. */
+    /** Which shell answers: the setting's wording. Optional for a shell that predates macOS's. */
+    platform?: FramePlatform;
+    /** The page draws the title bar now (Linux). */
     csd: boolean;
+    /** The window has macOS's overlay title bar (as it was made at start). */
+    overlay?: boolean;
+    /** The setting as kept; on macOS it is the next start's. */
     systemTitleBar: boolean;
 }
 
@@ -92,18 +114,21 @@ export interface WindowShell {
     /** The window manager's close, as far as the shell can tell: close to tray and background apply. */
     close(): Promise<void>;
     isMaximized(): Promise<boolean>;
+    /** In full screen (macOS's own, the green button's): the traffic lights are hidden there. */
+    isFullscreen(): Promise<boolean>;
     startDragging(): Promise<void>;
     startResizeDragging(direction: ResizeDirection): Promise<void>;
-    /** The window was resized, maximised or brought back. */
+    /** The window was resized, maximised, brought back, or went in or out of full screen. */
     onResized(fn: () => void): void;
 }
 
 export class WindowFrame extends Observable {
     #shell: WindowShell;
-    #status: FrameStatus = { available: false, csd: false, systemTitleBar: false };
+    #status: Required<FrameStatus> = { available: false, platform: '', csd: false, overlay: false, systemTitleBar: false };
     #layout: ButtonLayout = parseButtonLayout(DEFAULT_BUTTON_LAYOUT);
     #doubleClick: DoubleClickAction = 'toggle-maximize';
     #maximized = false;
+    #fullscreen = false;
     #bare = new Set<string>();
     #root: HTMLElement | null;
 
@@ -111,7 +136,7 @@ export class WindowFrame extends Observable {
         super();
         this.#shell = shell;
         this.#root = root;
-        shell.onResized(() => void this.#readMaximized());
+        shell.onResized(() => void this.#readWindow());
     }
 
     /** The page draws the title bar now. */
@@ -119,9 +144,23 @@ export class WindowFrame extends Observable {
         return this.#status.csd;
     }
 
-    /** "Use the system title bar" can be offered (Linux). */
+    /** The window has macOS's overlay title bar: the traffic lights over the page, no buttons of ours. */
+    get overlay(): boolean {
+        return this.#status.overlay;
+    }
+
+    /** The header bars are the title bar (drag, double-click): the page's own (Linux) or under the overlay (macOS). */
+    get titleBar(): boolean {
+        return this.#status.csd || this.#status.overlay;
+    }
+
+    /** "Use the system title bar" can be offered (Linux, macOS). */
     get available(): boolean {
         return this.#status.available;
+    }
+
+    get platform(): FramePlatform {
+        return this.#status.platform;
     }
 
     get systemTitleBar(): boolean {
@@ -134,6 +173,10 @@ export class WindowFrame extends Observable {
 
     get maximized(): boolean {
         return this.#maximized;
+    }
+
+    get fullscreen(): boolean {
+        return this.#fullscreen;
     }
 
     /**
@@ -160,7 +203,7 @@ export class WindowFrame extends Observable {
             return;
         }
         if (!this.#status.available) return;
-        await this.#readMaximized();
+        await this.#readWindow();
         try {
             const d = await this.#shell.desktop();
             this.#layout = parseButtonLayout(d.buttonLayout || DEFAULT_BUTTON_LAYOUT);
@@ -208,34 +251,56 @@ export class WindowFrame extends Observable {
     }
 
     #apply(s: FrameStatus): void {
-        this.#status = { available: !!s.available, csd: !!s.available && !!s.csd, systemTitleBar: !!s.systemTitleBar };
-        // For the header bars' CSS inside their shadow roots, which a
-        // custom property reaches: the account and contact buttons shrink
-        // to their content (--csd-flex), leaving the rest of the bar to drag
-        // by, and an empty chat pane gets a bar of its own for the buttons
-        // (--csd-bar).
-        if (this.#root) {
-            this.#root.toggleAttribute('data-csd', this.#status.csd);
-            for (const [prop, value] of [
-                ['--csd-flex', '0 1 auto'],
-                ['--csd-bar', 'flex'],
-            ]) {
-                if (this.#status.csd) this.#root.style.setProperty(prop, value);
-                else this.#root.style.removeProperty(prop);
-            }
-        }
+        const available = !!s.available;
+        const platform: FramePlatform = s.platform === 'linux' || s.platform === 'macos' ? s.platform : '';
+        this.#status = {
+            available,
+            platform,
+            csd: available && !!s.csd,
+            overlay: available && !!s.overlay && !s.csd,
+            systemTitleBar: !!s.systemTitleBar,
+        };
+        this.#mark();
         this.changed();
     }
 
-    async #readMaximized(): Promise<void> {
-        let now: boolean;
+    /**
+     * For the header bars' CSS inside their shadow roots, which a custom
+     * property reaches: the account and contact buttons shrink to their
+     * content (--csd-flex), leaving the rest of the bar to drag by; an empty
+     * chat pane gets a bar of its own for the buttons (--csd-bar, Linux);
+     * the leftmost bar leaves the traffic lights their room
+     * (--traffic-lights, macOS, not in full screen).
+     */
+    #mark(): void {
+        const root = this.#root;
+        if (!root) return;
+        const { csd, overlay } = this.#status;
+        root.toggleAttribute('data-csd', csd);
+        root.toggleAttribute('data-overlay', overlay);
+        const props: Array<[string, string, boolean]> = [
+            ['--csd-flex', '0 1 auto', csd || overlay],
+            ['--csd-bar', 'flex', csd],
+            ['--traffic-lights', TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
+        ];
+        for (const [prop, value, on] of props) {
+            if (on) root.style.setProperty(prop, value);
+            else root.style.removeProperty(prop);
+        }
+    }
+
+    async #readWindow(): Promise<void> {
+        let maximized: boolean;
+        let fullscreen: boolean;
         try {
-            now = await this.#shell.isMaximized();
+            [maximized, fullscreen] = await Promise.all([this.#shell.isMaximized(), this.#shell.isFullscreen()]);
         } catch {
             return;
         }
-        if (now === this.#maximized) return;
-        this.#maximized = now;
+        if (maximized === this.#maximized && fullscreen === this.#fullscreen) return;
+        this.#maximized = maximized;
+        this.#fullscreen = fullscreen;
+        this.#mark();
         this.changed();
     }
 }
@@ -260,8 +325,14 @@ export function windowFrame(): WindowFrame | null {
 
 /** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
 export function tauriWindowShell(): WindowShell {
-    type Wire = { available: boolean; csd: boolean; system_title_bar: boolean };
-    const read = (w: Wire): FrameStatus => ({ available: !!w.available, csd: !!w.csd, systemTitleBar: !!w.system_title_bar });
+    type Wire = { available: boolean; platform?: string; csd: boolean; overlay?: boolean; system_title_bar: boolean };
+    const read = (w: Wire): FrameStatus => ({
+        available: !!w.available,
+        platform: w.platform === 'linux' || w.platform === 'macos' ? w.platform : '',
+        csd: !!w.csd,
+        overlay: !!w.overlay,
+        systemTitleBar: !!w.system_title_bar,
+    });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
         return call<T>(cmd, args);
@@ -278,6 +349,7 @@ export function tauriWindowShell(): WindowShell {
         toggleMaximize: async () => (await win()).toggleMaximize(),
         close: async () => (await win()).close(),
         isMaximized: async () => (await win()).isMaximized(),
+        isFullscreen: async () => (await win()).isFullscreen(),
         startDragging: async () => (await win()).startDragging(),
         startResizeDragging: async (direction) => (await win()).startResizeDragging(direction as never),
         onResized: (fn) => void win().then((w) => w.onResized(() => fn())),

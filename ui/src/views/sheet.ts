@@ -121,6 +121,7 @@ export class AimSheet extends LitElement {
 
             :host([stage]) header {
                 border-bottom-color: rgb(255 255 255 / 12%);
+                padding-left: max(var(--gutter), var(--traffic-lights, 0px));
             }
 
             :host([stage]) .x {
@@ -150,6 +151,12 @@ export class AimSheet extends LitElement {
                     height: 100%;
                     border-radius: 0;
                     border: 0;
+                }
+
+                /* The whole window: room for macOS's traffic lights under
+                   the overlay title bar (state/window-frame.ts). */
+                header {
+                    padding-left: max(var(--gutter), var(--traffic-lights, 0px));
                 }
             }
 

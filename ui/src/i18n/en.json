@@ -1043,6 +1043,7 @@
   "The sign-in service answered {status}.": "",
   "The sign-in service could not be reached.": "",
   "The sign-in service returned a {type} credential, which this build cannot use yet.": "",
+  "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "",
   "The system tray, the log": "",
   "The two codes do not match. Start again.": "",
   "The two do not match yet.": "",

@@ -241,6 +241,12 @@ export class AimChatView extends LitElement {
                 .back {
                     display: grid;
                 }
+
+                /* The window's top left at phone width: room for macOS's
+                   traffic lights under the overlay title bar (window-frame.ts). */
+                header {
+                    padding-left: max(var(--gutter), var(--traffic-lights, 0px));
+                }
             }
 
             /* The window buttons at the start (window-controls.ts) are the

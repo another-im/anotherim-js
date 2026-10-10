@@ -70,6 +70,9 @@ export class AimCallDock extends LitElement {
                 gap: 6px;
                 min-height: 40px;
                 padding: 3px var(--gutter) 3px 10px;
+                /* Across the window's top: room for macOS's traffic lights
+                   under the overlay title bar (state/window-frame.ts). */
+                padding-left: max(10px, var(--traffic-lights, 0px));
                 border-left: 4px solid var(--positive);
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 background: var(--surface);

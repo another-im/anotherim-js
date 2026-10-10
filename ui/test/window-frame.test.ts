@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { html, render } from 'lit';
 import {
+    TRAFFIC_LIGHTS_INSET,
     WindowFrame,
     doubleClickAction,
     parseButtonLayout,
@@ -19,16 +20,37 @@ import '../src/views/chat-view.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 
 /** The shell and the window, kept: every call the page made. */
-function fakeShell(opts: { available?: boolean; systemTitleBar?: boolean; layout?: string; doubleClick?: string; maximized?: boolean; refuse?: boolean } = {}) {
+function fakeShell(
+    opts: {
+        available?: boolean;
+        platform?: 'linux' | 'macos';
+        systemTitleBar?: boolean;
+        layout?: string;
+        doubleClick?: string;
+        maximized?: boolean;
+        fullscreen?: boolean;
+        refuse?: boolean;
+    } = {},
+) {
+    const platform = opts.platform ?? 'linux';
     const st = {
         available: opts.available ?? true,
         systemTitleBar: opts.systemTitleBar ?? false,
         maximized: opts.maximized ?? false,
+        fullscreen: opts.fullscreen ?? false,
         calls: [] as string[],
         resizes: [] as ResizeDirection[],
         resized: () => {},
     };
-    const status = (): FrameStatus => ({ available: st.available, csd: st.available && !st.systemTitleBar, systemTitleBar: st.systemTitleBar });
+    // macOS: the overlay is as the window was made, the setting the next start's.
+    const overlay = platform === 'macos' && st.available && !st.systemTitleBar;
+    const status = (): FrameStatus => ({
+        available: st.available,
+        platform,
+        csd: platform === 'linux' && st.available && !st.systemTitleBar,
+        overlay,
+        systemTitleBar: st.systemTitleBar,
+    });
     const shell: WindowShell = {
         status: async () => {
             if (opts.refuse) throw new Error('no such command');
@@ -47,6 +69,7 @@ function fakeShell(opts: { available?: boolean; systemTitleBar?: boolean; layout
         },
         close: async () => void st.calls.push('close'),
         isMaximized: async () => st.maximized,
+        isFullscreen: async () => st.fullscreen,
         startDragging: async () => void st.calls.push('drag'),
         startResizeDragging: async (d) => void st.resizes.push(d),
         onResized: (fn) => (st.resized = fn),
@@ -420,5 +443,160 @@ describe('"Use the system title bar"', () => {
     it('is not offered where the shell keeps its own frame', async () => {
         await frameOver({ available: false });
         expect(windowFrameRows(() => {})).toEqual([]);
+    });
+});
+
+describe('macOS: the overlay title bar', () => {
+    const mac = (opts: Parameters<typeof fakeShell>[0] = {}) => frameOver({ platform: 'macos', ...opts });
+    const root = () => document.documentElement;
+
+    it('draws no window buttons: the traffic lights are the system\'s', async () => {
+        const { frame } = await mac();
+        expect(frame.overlay).toBe(true);
+        expect(frame.csd).toBe(false);
+        expect(frame.titleBar).toBe(true);
+        const end = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'end'));
+        const start = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'start'));
+        expect(buttonsOf(end)).toHaveLength(0);
+        expect(buttonsOf(start)).toHaveLength(0);
+        expect(end.hidden).toBe(true);
+        expect(root().hasAttribute('data-overlay')).toBe(true);
+        expect(root().hasAttribute('data-csd')).toBe(false);
+        // The header buttons keep to their content, leaving the bar to drag by; no bar over an empty chat pane.
+        expect(root().style.getPropertyValue('--csd-flex')).toBe('0 1 auto');
+        expect(root().style.getPropertyValue('--csd-bar')).toBe('');
+    });
+
+    it('leaves the traffic lights their room, but not in full screen', async () => {
+        const { st, frame } = await mac();
+        expect(TRAFFIC_LIGHTS_INSET).toBe('78px');
+        expect(frame.fullscreen).toBe(false);
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('78px');
+        let told = 0;
+        frame.subscribe(() => told++);
+        st.fullscreen = true;
+        st.resized();
+        await flush();
+        expect(frame.fullscreen).toBe(true);
+        expect(told).toBe(1);
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('');
+        st.fullscreen = false;
+        st.resized();
+        await flush();
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('78px');
+    });
+
+    it('starts without the room when the window opens in full screen', async () => {
+        await mac({ fullscreen: true });
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('');
+        expect(root().hasAttribute('data-overlay')).toBe(true);
+    });
+
+    it('pads the leftmost header bar by it: the list\'s title row, the chat\'s at phone width', async () => {
+        await mac();
+        const list = await mount<Lit & { acc: string; chats: ChatEntry[] }>('aim-chat-list', (e) => {
+            e.acc = 'ann@another.im';
+            e.chats = [];
+        });
+        const listCss = (list.constructor as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles.map((x) => x.cssText).join('\n');
+        expect(listCss).toMatch(/header \.title\s*\{[^}]*padding-left:\s*max\(0px, calc\(var\(--traffic-lights, 0px\) - var\(--list-gutter\)\)\)/);
+        const view = await mount<Lit>('aim-chat-view');
+        const viewCss = (view.constructor as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles.map((x) => x.cssText).join('\n');
+        expect(viewCss).toMatch(/@media \(max-width: 720px\)[\s\S]*header\s*\{\s*padding-left:\s*max\(var\(--gutter\), var\(--traffic-lights, 0px\)\)/);
+    });
+
+    it('floats a strip to drag by, buttonless and clear of the traffic lights, while no header bar is up', async () => {
+        const { frame } = await mac();
+        const el = await mount<Lit>('aim-window-frame');
+        // The window's edges are the system's.
+        expect(el.shadowRoot!.querySelectorAll('.edge')).toHaveLength(0);
+        expect(el.shadowRoot!.querySelector('.bare')).toBeNull();
+        frame.setBare('shell', true);
+        await el.updateComplete;
+        const strip = el.shadowRoot!.querySelector('.bare')!;
+        expect(strip.querySelector('.grab')!.hasAttribute('data-window-drag')).toBe(true);
+        expect(buttonsOf(el)).toHaveLength(0);
+        const layerCss = (el.constructor as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles.map((x) => x.cssText).join('\n');
+        expect(layerCss).toMatch(/\.bare\s*\{[^}]*padding-left:\s*var\(--traffic-lights, 6px\)/);
+    });
+
+    it('drags by the header bars and zooms on a double-click, or minimises as System Settings says', async () => {
+        const { st, frame } = await mac();
+        const header = document.createElement('header');
+        header.setAttribute('data-window-drag', '');
+        header.innerHTML = '<button class="tool"></button>';
+        document.body.append(header);
+        const off = installWindowDrag(document, frame);
+        const mouse = (type: string, init: MouseEventInit = {}) => new MouseEvent(type, { bubbles: true, composed: true, button: 0, buttons: 1, detail: 1, ...init });
+        header.dispatchEvent(mouse('mousedown', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(mouse('mousemove', { clientX: 102, clientY: 10 }));
+        await flush();
+        expect(st.calls).toEqual([]);
+        header.dispatchEvent(mouse('mousemove', { clientX: 120, clientY: 10 }));
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        header.querySelector('button')!.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(st.calls).toEqual(['drag', 'toggle-maximize']);
+        off();
+
+        const min = await mac({ doubleClick: 'minimize' });
+        const off2 = installWindowDrag(document, min.frame);
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(min.st.calls).toEqual(['minimize']);
+        off2();
+    });
+
+    it('marks the header bars as on Linux, without the buttons drawn', async () => {
+        await mac();
+        const el = await mount<Lit & { acc: string; chats: ChatEntry[] }>('aim-chat-list', (e) => {
+            e.acc = 'ann@another.im';
+            e.chats = [];
+        });
+        const title = el.shadowRoot!.querySelector('header .title')!;
+        expect(title.hasAttribute('data-window-drag')).toBe(true);
+        await Promise.all([...title.querySelectorAll<Lit>('aim-window-controls')].map((c) => c.updateComplete));
+        expect([...title.querySelectorAll('aim-window-controls')].flatMap((c) => buttonsOf(c))).toHaveLength(0);
+    });
+
+    it('offers "Use the system title bar", kept for the next start', async () => {
+        const { st, frame } = await mac();
+        const host = document.createElement('div');
+        document.body.append(host);
+        const draw = () => render(html`${windowFrameRows(() => draw())}`, host);
+        draw();
+        expect(host.textContent).toContain('Use the system title bar');
+        expect(host.textContent).toContain('From the next start.');
+        const sw = () => host.querySelector<HTMLButtonElement>('button.switch.system-title-bar')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await flush();
+        expect(st.calls).toEqual(['system-title-bar:true']);
+        expect(frame.systemTitleBar).toBe(true);
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        // The window keeps the overlay it was made with until the app starts again.
+        expect(frame.overlay).toBe(true);
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('78px');
+    });
+
+    it('is the standard title bar when the setting was on at start: nothing to drag or pad', async () => {
+        const { st, frame } = await mac({ systemTitleBar: true });
+        expect(frame.overlay).toBe(false);
+        expect(frame.titleBar).toBe(false);
+        expect(frame.available).toBe(true);
+        expect(root().hasAttribute('data-overlay')).toBe(false);
+        expect(root().style.getPropertyValue('--traffic-lights')).toBe('');
+        const el = await mount<Lit>('aim-window-frame');
+        frame.setBare('shell', true);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bare')).toBeNull();
+        const header = document.createElement('header');
+        header.setAttribute('data-window-drag', '');
+        document.body.append(header);
+        const off = installWindowDrag(document, frame);
+        header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0, detail: 2 }));
+        await flush();
+        expect(st.calls).toEqual([]);
+        off();
     });
 });

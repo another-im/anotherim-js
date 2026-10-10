@@ -9,7 +9,10 @@ import { installWindowDrag } from './window-drag.js';
 /*
  * The window's own title bar on Linux (`state/window-frame.ts`): the window
  * buttons at the ends of the header bars, the invisible resize edges an
- * undecorated window needs, and the one row in Preferences.
+ * undecorated window needs, and the one row in Preferences. Under macOS's
+ * overlay title bar only the drag strip of a screen with no header bar and
+ * the row are drawn: the traffic lights and the window's edges are the
+ * system's.
  *
  * The buttons are libadwaita's: a 24px round, faintly filled face in a 34px
  * target, the desktop's buttons in the desktop's order on the desktop's side
@@ -189,7 +192,8 @@ const EDGES: ReadonlyArray<[string, ResizeDirection]> = [
  * window is neither maximised nor full screen (an undecorated window has
  * no frame to resize by on some desktops); and, while no header bar is on
  * screen (`WindowFrame.bare`), a strip across the top to drag by with the
- * buttons at its ends.
+ * buttons at its ends. Under macOS's overlay title bar only the strip, with
+ * room at its start for the traffic lights (`--traffic-lights`).
  */
 @customElement('aim-window-frame')
 export class WindowFrameLayer extends LitElement {
@@ -281,6 +285,7 @@ export class WindowFrameLayer extends LitElement {
                 display: flex;
                 align-items: center;
                 padding: 0 6px;
+                padding-left: var(--traffic-lights, 6px);
                 pointer-events: none;
             }
 
@@ -317,9 +322,9 @@ export class WindowFrameLayer extends LitElement {
 
     override render() {
         const frame = windowFrame();
-        if (!frame?.csd) return nothing;
+        if (!frame?.titleBar) return nothing;
         const edges =
-            frame.maximized || document.fullscreenElement
+            !frame.csd || frame.maximized || frame.fullscreen || document.fullscreenElement
                 ? nothing
                 : EDGES.map(
                       ([cls, dir]) =>
@@ -335,11 +340,13 @@ export class WindowFrameLayer extends LitElement {
                               }}
                           ></div>`,
                   );
+        // No buttons of ours under the overlay: the traffic lights are there.
+        const layout = frame.csd ? frame.layout : { start: [], end: [] };
         const bare = frame.bare
             ? html`<div class="bare">
-                  <span class="side">${buttons(frame, frame.layout.start)}</span>
+                  <span class="side">${buttons(frame, layout.start)}</span>
                   <span class="grab" data-window-drag></span>
-                  <span class="side">${buttons(frame, frame.layout.end)}</span>
+                  <span class="side">${buttons(frame, layout.end)}</span>
               </div>`
             : nothing;
         return html`${bare}${edges}`;
@@ -358,9 +365,11 @@ export function installWindowFrame(doc: Document = document): void {
 }
 
 /**
- * Preferences, Appearance: "Use the system title bar", on Linux only. Off
- * (the default) the app draws its own; on, the window manager's frame comes
- * back, at once. `rerender` redraws the page after the switch.
+ * Preferences, Appearance: "Use the system title bar", on Linux and macOS.
+ * Off (the default) the app draws its own (Linux) or has the overlay title
+ * bar (macOS); on, the window manager's frame comes back at once (Linux), or
+ * macOS's standard title bar from the next start. `rerender` redraws the
+ * page after the switch.
  */
 export function windowFrameRows(rerender: () => void): unknown[] {
     const frame = windowFrame();
@@ -368,7 +377,10 @@ export function windowFrameRows(rerender: () => void): unknown[] {
     return [
         toggleRow({
             title: t('Use the system title bar'),
-            subtitle: t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.'),
+            subtitle:
+                frame.platform === 'macos'
+                    ? t('The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.')
+                    : t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.'),
             checked: frame.systemTitleBar,
             cls: 'system-title-bar',
             onChange: (on) => void frame.setSystemTitleBar(on).then(rerender, rerender),

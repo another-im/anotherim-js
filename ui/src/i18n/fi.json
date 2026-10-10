@@ -1033,6 +1033,7 @@
     "The sign-in service returned a {type} credential, which this build cannot use yet.": "Kirjautumispalvelu palautti {type}-tyyppisen tunnisteen, jota tämä versio ei vielä osaa käyttää.",
     "The two codes do not match. Start again.": "Koodit eivät täsmää. Aloita alusta.",
     "The two do not match yet.": "Ne eivät vielä täsmää.",
+    "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Tavallinen otsikkopalkki ikkunan yllä ikkunapainikkeiden sijaan sovelluksen otsakepalkkien päällä. Seuraavasta käynnistyksestä alkaen.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Ikkunanhallinnan kehys ja painikkeet ikkunan yllä sovelluksen omien otsakepalkkien painikkeiden sijaan.",
     "The window that opened this console is not answering.": "Ikkuna, josta tämä konsoli avattiin, ei vastaa.",
     "The {network} gateway you linked asks to see your status.": "Linkittämäsi {network}-yhdyskäytävä pyytää lupaa nähdä tilasi.",

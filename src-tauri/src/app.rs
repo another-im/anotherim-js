@@ -404,6 +404,10 @@ fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // On macOS the main window is made in setup rather than from the
+    // config, with the overlay title bar or not (window_frame.rs).
+    let mut context = tauri::generate_context!();
+    window_frame::prepare(&mut context);
     let builder = tauri::Builder::default();
     // One window, however many times the app is launched. Not on Android,
     // where the system runs one activity anyway and the plugin does not build.
@@ -463,7 +467,9 @@ pub fn run() {
                 no_pinch_zoom(&w);
             }
             // The app's own title bar on Linux (window_frame.rs): the
-            // frame comes off before the window is first drawn.
+            // frame comes off before the window is first drawn. On macOS
+            // this makes the main window (the overlay title bar), so it
+            // comes before anything below looks for it.
             window_frame::setup(app.handle());
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
@@ -572,7 +578,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("anotherim: the Tauri app failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
