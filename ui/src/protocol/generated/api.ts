@@ -4414,8 +4414,8 @@ export type OmemoPullArgs = {
     acc: Jid;
     /** An event name, without the angle brackets. */
     event: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says). */
-    jid: Jid;
+    /** The JID the call is about (a contact, a room or a service, as the method says); needed by every event but <BlindTrust> and <NewDevice>. */
+    jid?: Jid;
 };
 
 export type OmemoResetSessionsArgs = {
@@ -4474,6 +4474,8 @@ export type OmemoSetModeArgs = {
 export type OmemoTrustArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** With state trusted only: trust the device without marking it verified. Any other state with blind 1 is refused (TRUST_TRANSITION). */
+    blind?: boolean | 0 | 1;
     /** The device id. */
     device: number;
     /** The peer's bare JID. */
@@ -6522,6 +6524,22 @@ export type OmemoMembersUnreachableEvent = {
     members?: OmemoUnreachableMember[];
 };
 
+/** A device appeared that waits for the user's word: a contact's new device, or a new device of our own account, whose identity key has come in (a bundle that verified, or a key exchange from a listed device), whose trust is `undecided`, and which blind trust does not take on its own (blind trust is off, or a device of that JID is verified, so the device is not encrypted to until the user decides). Sent once per device, when its key first comes in (or when a device list first names a device whose key came before the list), never for a list fetched again; `pull` with event NewDevice tells every device still waiting, for a host that was not there to ask. The host asks the user: trust (trust with state trusted: verified), trust blind (state trusted with blind 1) or decline (state untrusted). Pullable. */
+export type OmemoNewDeviceEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: number;
+    /** Its identity key's fingerprint, lowercase hex, as OmemoTrust's. */
+    fingerprint: string;
+    /** The device's bare JID: the contact's, or the account's own for one of our own devices. */
+    jid: Jid;
+    /** 1 for a new device of our own account ("a new device signed in to your account"), 0 for a contact's. */
+    own: boolean;
+    /** The OMEMO versions it speaks, newest first, as OmemoTrust's profiles: `v2` (OMEMO 2) and `legacy` (OMEMO 0.3). */
+    profiles: string[];
+};
+
 /** What room_status answers for a room changed: eligibility, the switch, the members, their keys' trust (a trust change, a device list, blind trust switched), the version used, who stopped a send. Pullable. */
 export type OmemoRoomStatusEvent = {
     /** The account the event is about. */
@@ -6964,6 +6982,7 @@ export interface TackyEvents {
     'omemo.FingerprintChanged': OmemoFingerprintChangedEvent;
     'omemo.IdentityReady': OmemoIdentityReadyEvent;
     'omemo.MembersUnreachable': OmemoMembersUnreachableEvent;
+    'omemo.NewDevice': OmemoNewDeviceEvent;
     'omemo.RoomStatus': OmemoRoomStatusEvent;
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
@@ -8787,7 +8806,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
@@ -8827,7 +8846,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
 
-    /** Set a device's trust: undecided, trusted or untrusted. */
+    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". */
     trust<T = string>(args: OmemoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust', args);
     }

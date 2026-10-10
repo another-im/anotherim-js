@@ -31,7 +31,7 @@ const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef01234
 function seed(acc: string, jid: string): OmemoTrust[] {
     if (jid === acc) {
         return [
-            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '', last_active: 0 },
+            { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '', last_active: 0, profiles: ['v2', 'legacy'] },
             {
                 device: 771001,
                 active: true,
@@ -39,6 +39,7 @@ function seed(acc: string, jid: string): OmemoTrust[] {
                 fingerprint: '05aa11bb22cc33dd44ee55ff66007711882299aa33bb44cc55dd66ee77ff8800',
                 label: 'another.im (Qt)',
                 last_active: ago(3 * 3600),
+                profiles: ['v2', 'legacy'],
             },
             {
                 device: 771002,
@@ -59,6 +60,7 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             label: 'Conversations on the phone',
             last_active: ago(1200),
             verified: true,
+            profiles: ['legacy'],
         },
         {
             device: 993311,
@@ -66,6 +68,7 @@ function seed(acc: string, jid: string): OmemoTrust[] {
             trust: 'undecided',
             fingerprint: '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211',
             last_active: ago(2 * 86_400),
+            profiles: ['v2'],
         },
         {
             device: 550033,
@@ -147,12 +150,15 @@ mockHandler('omemo.set_device_label', (args, ctx) => {
 mockHandler('omemo.trust', (args, ctx) => {
     const state = String(args.state ?? '');
     if (!['trusted', 'untrusted', 'undecided'].includes(state)) throw new Error(`bad trust state "${state}"`);
+    const blind = args.blind === 1 || args.blind === true || args.blind === '1';
+    if (blind && state !== 'trusted') throw new Error('-blind 1 goes with -state trusted alone');
     const rows = listFor(ctx, ctx.jid);
     const row = rows.find((r) => r.device === Number(args.device));
     if (!row || row.trust === 'compromised') return;
     row.trust = state;
-    // The user's own word: a key they trusted is verified, any other choice undoes it.
-    row.verified = state === 'trusted';
+    // The user's own word: a key they trusted is verified, any other choice
+    // undoes it; trusted blind (the new-device prompt's) is not verified.
+    row.verified = state === 'trusted' && !blind;
     ctx.emit('omemo', 'TrustList', {
         acc: ctx.acc,
         jid: ctx.jid,
@@ -197,4 +203,35 @@ mockHandler('omemo.forget_inactive', (_args, ctx) => {
         trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
     });
     return n;
+});
+
+/**
+ * The new-device prompt's pull (`omemo pull -event NewDevice`): every active
+ * undecided device that blind trust does not take -- blind trust off, or a
+ * device of that JID verified -- told as `<NewDevice>`, of the account's own
+ * list and of every list read so far (tacky's own rule, PromptWaiting).
+ * Other pulls are answered and tell nothing here.
+ */
+mockHandler('omemo.pull', (args, ctx) => {
+    if (String(args.event ?? '') !== 'NewDevice') return '';
+    const blind = (ctx.state.get(`blind:${ctx.acc}`) as boolean | undefined) ?? true;
+    listFor(ctx, ctx.acc);
+    const only = typeof args.jid === 'string' && args.jid ? args.jid : '';
+    for (const [key, rows] of lists(ctx)) {
+        const [acc, jid] = key.split('\n') as [string, string];
+        if (acc !== ctx.acc || (only && jid !== only)) continue;
+        if (blind && !rows.some((r) => r.trust === 'trusted' && r.verified)) continue;
+        for (const r of rows) {
+            if (!r.active || r.trust !== 'undecided' || (jid === acc && r.device === OWN_DEVICE)) continue;
+            ctx.emit('omemo', 'NewDevice', {
+                acc,
+                jid,
+                device: r.device,
+                fingerprint: r.fingerprint ?? '',
+                profiles: (r.profiles ?? ['legacy']) as unknown as JsonValue,
+                own: jid === acc,
+            });
+        }
+    }
+    return '';
 });

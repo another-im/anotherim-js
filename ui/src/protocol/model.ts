@@ -819,6 +819,8 @@ export interface OmemoTrust {
     last_active?: number;
     /** Trusted by the user themselves, this very key, rather than by blind trust. */
     verified?: boolean;
+    /** The OMEMO versions it speaks, newest first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3). */
+    profiles?: string[];
 }
 
 /** `audio_device` */
