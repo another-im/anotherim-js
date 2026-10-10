@@ -367,7 +367,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick
+SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -400,7 +400,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, a pasted picture's clipboard target), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, a pasted picture's clipboard target, the window frame's defaults), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.
@@ -438,6 +438,8 @@ test-shell:
 	$(TAURI)/target/console-windows-test
 	rustc --edition 2024 --test $(TAURI)/src/launcher.rs -o $(TAURI)/target/launcher-test
 	$(TAURI)/target/launcher-test
+	rustc --edition 2024 --test $(TAURI)/src/frame_logic.rs -o $(TAURI)/target/frame-logic-test
+	$(TAURI)/target/frame-logic-test
 	rustc --edition 2024 --test $(TAURI)/src/clipboard_pick.rs -o $(TAURI)/target/clipboard-pick-test
 	$(TAURI)/target/clipboard-pick-test
 

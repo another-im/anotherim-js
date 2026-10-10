@@ -1,0 +1,424 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { html, render } from 'lit';
+import {
+    WindowFrame,
+    doubleClickAction,
+    parseButtonLayout,
+    useWindowShell,
+    windowFrame,
+    type FrameStatus,
+    type ResizeDirection,
+    type WindowShell,
+} from '../src/state/window-frame.js';
+import { installWindowDrag, onDragRegion } from '../src/views/window-drag.js';
+import { windowFrameRows } from '../src/views/window-controls.js';
+import '../src/views/window-controls.js';
+import '../src/views/chat-list.js';
+import '../src/views/chat-view.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+
+/** The shell and the window, kept: every call the page made. */
+function fakeShell(opts: { available?: boolean; systemTitleBar?: boolean; layout?: string; doubleClick?: string; maximized?: boolean; refuse?: boolean } = {}) {
+    const st = {
+        available: opts.available ?? true,
+        systemTitleBar: opts.systemTitleBar ?? false,
+        maximized: opts.maximized ?? false,
+        calls: [] as string[],
+        resizes: [] as ResizeDirection[],
+        resized: () => {},
+    };
+    const status = (): FrameStatus => ({ available: st.available, csd: st.available && !st.systemTitleBar, systemTitleBar: st.systemTitleBar });
+    const shell: WindowShell = {
+        status: async () => {
+            if (opts.refuse) throw new Error('no such command');
+            return status();
+        },
+        desktop: async () => ({ buttonLayout: opts.layout ?? ':minimize,maximize,close', doubleClick: opts.doubleClick ?? 'toggle-maximize' }),
+        setSystemTitleBar: async (on) => {
+            st.calls.push(`system-title-bar:${on}`);
+            st.systemTitleBar = on;
+            return status();
+        },
+        minimize: async () => void st.calls.push('minimize'),
+        toggleMaximize: async () => {
+            st.calls.push('toggle-maximize');
+            st.maximized = !st.maximized;
+        },
+        close: async () => void st.calls.push('close'),
+        isMaximized: async () => st.maximized,
+        startDragging: async () => void st.calls.push('drag'),
+        startResizeDragging: async (d) => void st.resizes.push(d),
+        onResized: (fn) => (st.resized = fn),
+    };
+    return { st, shell };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** The frame over a fake shell, read once, as boot.ts makes it. */
+async function frameOver(opts: Parameters<typeof fakeShell>[0] = {}) {
+    const { st, shell } = fakeShell(opts);
+    useWindowShell(() => shell);
+    const frame = windowFrame()!;
+    await frame.refresh();
+    return { st, frame };
+}
+
+type Lit = HTMLElement & { updateComplete: Promise<unknown> };
+
+async function mount<T extends Lit>(tag: string, set: (el: T) => void = () => {}): Promise<T> {
+    const el = document.createElement(tag) as T;
+    set(el);
+    document.body.append(el);
+    await el.updateComplete;
+    return el;
+}
+
+const buttonsOf = (el: Element) => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.window-button')];
+
+beforeEach(() => document.body.replaceChildren());
+afterEach(() => {
+    useWindowShell(null);
+    document.documentElement.removeAttribute('data-csd');
+    document.documentElement.removeAttribute('style');
+});
+
+describe('the desktop button layout', () => {
+    it('reads GNOME button-layout as GTK does', () => {
+        expect(parseButtonLayout('appmenu:close')).toEqual({ start: [], end: ['close'] });
+        expect(parseButtonLayout('appmenu:minimize,maximize,close')).toEqual({ start: [], end: ['minimize', 'maximize', 'close'] });
+        expect(parseButtonLayout(':minimize,maximize,close')).toEqual({ start: [], end: ['minimize', 'maximize', 'close'] });
+        // No colon: every button at the start.
+        expect(parseButtonLayout('close')).toEqual({ start: ['close'], end: [] });
+        expect(parseButtonLayout('close,minimize:')).toEqual({ start: ['close', 'minimize'], end: [] });
+        expect(parseButtonLayout('close,maximize,minimize:menu')).toEqual({ start: ['close', 'maximize', 'minimize'], end: [] });
+    });
+
+    it('passes over what it draws no button for, blanks and repeats', () => {
+        expect(parseButtonLayout('icon,spacer:appmenu, minimize ,close')).toEqual({ start: [], end: ['minimize', 'close'] });
+        expect(parseButtonLayout('close:close,maximize')).toEqual({ start: ['close'], end: ['maximize'] });
+        expect(parseButtonLayout('')).toEqual({ start: [], end: [] });
+        expect(parseButtonLayout('a:b:close')).toEqual({ start: [], end: [] });
+    });
+
+    it('maps the double-click action', () => {
+        expect(doubleClickAction('toggle-maximize')).toBe('toggle-maximize');
+        expect(doubleClickAction('toggle-maximize-vertically')).toBe('toggle-maximize');
+        expect(doubleClickAction('minimize')).toBe('minimize');
+        expect(doubleClickAction('none')).toBe('none');
+        expect(doubleClickAction('menu')).toBe('none');
+        expect(doubleClickAction('')).toBe('toggle-maximize');
+    });
+});
+
+describe('the window frame', () => {
+    it('is nowhere without a shell', () => {
+        useWindowShell(null);
+        expect(windowFrame()).toBeNull();
+        expect(windowFrameRows(() => {})).toEqual([]);
+    });
+
+    it('reads the shell and the desktop, and marks the page for the header bars', async () => {
+        const { frame } = await frameOver({ layout: 'appmenu:close', maximized: true });
+        expect(frame.csd).toBe(true);
+        expect(frame.available).toBe(true);
+        expect(frame.layout).toEqual({ start: [], end: ['close'] });
+        expect(frame.maximized).toBe(true);
+        const root = document.documentElement;
+        expect(root.hasAttribute('data-csd')).toBe(true);
+        expect(root.style.getPropertyValue('--csd-flex')).toBe('0 1 auto');
+        expect(root.style.getPropertyValue('--csd-bar')).toBe('flex');
+    });
+
+    it('draws nothing with the system title bar, or where the shell has no frame to give', async () => {
+        const { frame } = await frameOver({ systemTitleBar: true });
+        expect(frame.csd).toBe(false);
+        expect(document.documentElement.hasAttribute('data-csd')).toBe(false);
+        const el = await mount<Lit>('aim-window-controls');
+        expect(buttonsOf(el)).toHaveLength(0);
+        expect(el.hidden).toBe(true);
+
+        const off = new WindowFrame(fakeShell({ refuse: true }).shell, null);
+        await off.refresh();
+        expect(off.csd).toBe(false);
+        expect(off.available).toBe(false);
+    });
+
+    it('keeps the default layout when the portal does not answer', async () => {
+        const { shell } = fakeShell();
+        shell.desktop = async () => {
+            throw new Error('no portal');
+        };
+        const frame = new WindowFrame(shell, null);
+        await frame.refresh();
+        expect(frame.layout).toEqual({ start: [], end: ['minimize', 'maximize', 'close'] });
+    });
+});
+
+describe('<aim-window-controls>', () => {
+    it('draws the end buttons in order, labelled, and calls the window for each', async () => {
+        const { st } = await frameOver();
+        const end = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'end'));
+        const start = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'start'));
+        expect(buttonsOf(start)).toHaveLength(0);
+        const bs = buttonsOf(end);
+        expect(bs.map((b) => b.dataset.button)).toEqual(['minimize', 'maximize', 'close']);
+        expect(bs.map((b) => b.getAttribute('aria-label'))).toEqual(['Minimize', 'Maximize', 'Close']);
+        expect(bs.every((b) => b.type === 'button' && b.tabIndex >= 0)).toBe(true);
+        for (const b of bs) b.click();
+        await flush();
+        // Close is the window's own close: the shell hears CloseRequested, as from the window manager.
+        expect(st.calls).toEqual(['minimize', 'toggle-maximize', 'close']);
+    });
+
+    it('shows Restore while maximised, following the window', async () => {
+        const { st } = await frameOver();
+        const el = await mount<Lit>('aim-window-controls');
+        const max = () => el.shadowRoot!.querySelector<HTMLButtonElement>('[data-button="maximize"]')!;
+        expect(max().getAttribute('aria-label')).toBe('Maximize');
+        st.maximized = true;
+        st.resized();
+        await flush();
+        await el.updateComplete;
+        expect(max().getAttribute('aria-label')).toBe('Restore');
+        expect(max().title).toBe('Restore');
+    });
+
+    it('puts the buttons on the side the desktop names', async () => {
+        await frameOver({ layout: 'close,minimize:' });
+        const start = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'start'));
+        const end = await mount<Lit>('aim-window-controls', (el) => el.setAttribute('side', 'end'));
+        expect(buttonsOf(start).map((b) => b.dataset.button)).toEqual(['close', 'minimize']);
+        expect(buttonsOf(end)).toHaveLength(0);
+        expect(end.hidden).toBe(true);
+    });
+});
+
+describe('dragging by the header bars', () => {
+    function bar() {
+        const header = document.createElement('header');
+        header.setAttribute('data-window-drag', '');
+        header.innerHTML = '<span class="space"></span><button class="tool"><svg class="icon"></svg></button><span class="tools" data-window-drag><span class="gap"></span></span>';
+        document.body.append(header);
+        return header;
+    }
+
+    const mouse = (type: string, init: MouseEventInit = {}) => new MouseEvent(type, { bubbles: true, composed: true, button: 0, buttons: 1, detail: 1, ...init });
+
+    it('knows the empty space from a control in it', () => {
+        const header = bar();
+        const on = (el: Element) => {
+            let hit = false;
+            el.addEventListener('mousedown', (e) => (hit = onDragRegion(e)), { once: true });
+            el.dispatchEvent(mouse('mousedown'));
+            return hit;
+        };
+        expect(on(header)).toBe(true);
+        expect(on(header.querySelector('.space')!)).toBe(true);
+        expect(on(header.querySelector('.gap')!)).toBe(true);
+        expect(on(header.querySelector('button')!)).toBe(false);
+        expect(on(header.querySelector('svg')!)).toBe(false);
+        const outside = document.createElement('div');
+        document.body.append(outside);
+        expect(on(outside)).toBe(false);
+    });
+
+    it('moves the window once the pointer has gone a few pixels, never from a button', async () => {
+        const { st, frame } = await frameOver();
+        const header = bar();
+        const off = installWindowDrag(document, frame);
+        header.dispatchEvent(mouse('mousedown', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(mouse('mousemove', { clientX: 102, clientY: 11 }));
+        expect(st.calls).toEqual([]);
+        header.dispatchEvent(mouse('mousemove', { clientX: 110, clientY: 11 }));
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        // Once per press.
+        header.dispatchEvent(mouse('mousemove', { clientX: 130, clientY: 11 }));
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+
+        const button = header.querySelector('button')!;
+        button.dispatchEvent(mouse('mousedown', { clientX: 50, clientY: 10 }));
+        button.dispatchEvent(mouse('mousemove', { clientX: 90, clientY: 10 }));
+        // Released before moving: a click, not a drag.
+        header.dispatchEvent(mouse('mousedown', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(mouse('mouseup', { clientX: 100, clientY: 10, buttons: 0 }));
+        header.dispatchEvent(mouse('mousemove', { clientX: 140, clientY: 10, buttons: 0 }));
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        off();
+    });
+
+    it('maximises on a double-click, or does what the desktop says', async () => {
+        const { st, frame } = await frameOver();
+        const header = bar();
+        const off = installWindowDrag(document, frame);
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        header.querySelector('button')!.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(st.calls).toEqual(['toggle-maximize']);
+        off();
+
+        const other = await frameOver({ doubleClick: 'minimize' });
+        const off2 = installWindowDrag(document, other.frame);
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(other.st.calls).toEqual(['minimize']);
+        off2();
+
+        const none = await frameOver({ doubleClick: 'none' });
+        const off3 = installWindowDrag(document, none.frame);
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(none.st.calls).toEqual([]);
+        off3();
+    });
+
+    it('does nothing with the system title bar', async () => {
+        const { st, frame } = await frameOver({ systemTitleBar: true });
+        const header = bar();
+        const off = installWindowDrag(document, frame);
+        header.dispatchEvent(mouse('mousedown', { clientX: 0, clientY: 0 }));
+        header.dispatchEvent(mouse('mousemove', { clientX: 40, clientY: 0 }));
+        header.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        await flush();
+        expect(st.calls).toEqual([]);
+        off();
+    });
+});
+
+describe('<aim-window-frame>', () => {
+    it('resizes from its edges while the window is not maximised', async () => {
+        const { st, frame } = await frameOver();
+        const el = await mount<Lit>('aim-window-frame');
+        const edges = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.edge')];
+        expect(edges.map((e) => e.dataset.edge).sort()).toEqual(['East', 'North', 'NorthEast', 'NorthWest', 'South', 'SouthEast', 'SouthWest', 'West']);
+        el.shadowRoot!.querySelector('[data-edge="NorthEast"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+        el.shadowRoot!.querySelector('[data-edge="West"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2 }));
+        await flush();
+        expect(st.resizes).toEqual(['NorthEast']);
+
+        await frame.toggleMaximize();
+        st.resized();
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('.edge')).toHaveLength(0);
+    });
+
+    it('floats the buttons over the corner while no header bar is on screen', async () => {
+        const { st, frame } = await frameOver();
+        const el = await mount<Lit>('aim-window-frame');
+        expect(el.shadowRoot!.querySelector('.bare')).toBeNull();
+        frame.setBare('lock', true);
+        frame.setBare('shell', true);
+        await el.updateComplete;
+        const strip = el.shadowRoot!.querySelector('.bare')!;
+        expect(strip.querySelector('.grab')!.hasAttribute('data-window-drag')).toBe(true);
+        const bs = buttonsOf(el);
+        expect(bs.map((b) => b.dataset.button)).toEqual(['minimize', 'maximize', 'close']);
+        bs[2]!.click();
+        await flush();
+        expect(st.calls).toEqual(['close']);
+        frame.setBare('lock', false);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bare')).not.toBeNull();
+        frame.setBare('shell', false);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bare')).toBeNull();
+    });
+
+    it('draws nothing with the system title bar', async () => {
+        await frameOver({ systemTitleBar: true });
+        const el = await mount<Lit>('aim-window-frame');
+        expect(el.shadowRoot!.querySelectorAll('.edge, .bare')).toHaveLength(0);
+    });
+});
+
+describe('the header bars as the title bar', () => {
+    const chat: ChatEntry = {
+        jid: 'owl@example.net',
+        name: 'owl',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 1,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+    };
+
+    it('marks the chat list header and its title row, with the buttons at both ends', async () => {
+        await frameOver();
+        const el = await mount<Lit & { acc: string; chats: ChatEntry[] }>('aim-chat-list', (e) => {
+            e.acc = 'ann@another.im';
+            e.chats = [];
+        });
+        const root = el.shadowRoot!;
+        expect(root.querySelector('header')!.hasAttribute('data-window-drag')).toBe(true);
+        const title = root.querySelector('header .title')!;
+        expect(title.hasAttribute('data-window-drag')).toBe(true);
+        expect([...title.querySelectorAll('aim-window-controls')].map((c) => c.getAttribute('side'))).toEqual(['start', 'end']);
+        // The account button stays a control: a press on it is not a drag.
+        expect(root.querySelector('.me')!.hasAttribute('data-window-drag')).toBe(false);
+    });
+
+    it('marks the chat header and its tools, with the buttons at both ends', async () => {
+        await frameOver();
+        const el = await mount<Lit & { acc: string; chat: ChatEntry | null; messages: unknown[] }>('aim-chat-view', (e) => {
+            e.acc = 'ann@another.im';
+            e.chat = chat;
+            e.messages = [];
+        });
+        const header = el.shadowRoot!.querySelector('header')!;
+        expect(header.hasAttribute('data-window-drag')).toBe(true);
+        expect(header.querySelector('.tools')!.hasAttribute('data-window-drag')).toBe(true);
+        const controls = [...header.querySelectorAll(':scope > aim-window-controls')];
+        expect(controls.map((c) => c.getAttribute('side'))).toEqual(['start', 'end']);
+        expect(header.firstElementChild!.tagName).toBe('AIM-WINDOW-CONTROLS');
+        expect(header.lastElementChild!.tagName).toBe('AIM-WINDOW-CONTROLS');
+    });
+
+    it('gives an empty chat pane a bar for the buttons', async () => {
+        await frameOver();
+        const el = await mount<Lit & { acc: string; chat: ChatEntry | null }>('aim-chat-view', (e) => {
+            e.acc = 'ann@another.im';
+            e.chat = null;
+        });
+        const bar = el.shadowRoot!.querySelector('header.bare-bar')!;
+        expect(bar.hasAttribute('data-window-drag')).toBe(true);
+        expect(bar.querySelector('aim-window-controls')!.getAttribute('side')).toBe('end');
+    });
+});
+
+describe('"Use the system title bar"', () => {
+    it('is one switch on Linux that sets the frame at once', async () => {
+        const { st, frame } = await frameOver();
+        let redrawn = 0;
+        const host = document.createElement('div');
+        document.body.append(host);
+        const draw = () => render(html`${windowFrameRows(() => (redrawn++, draw()))}`, host);
+        draw();
+        const sw = () => host.querySelector<HTMLButtonElement>('button.switch.system-title-bar')!;
+        expect(host.textContent).toContain('Use the system title bar');
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await flush();
+        expect(st.calls).toEqual(['system-title-bar:true']);
+        expect(frame.csd).toBe(false);
+        expect(frame.systemTitleBar).toBe(true);
+        expect(redrawn).toBe(1);
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(document.documentElement.hasAttribute('data-csd')).toBe(false);
+        sw().click();
+        await flush();
+        expect(st.calls).toEqual(['system-title-bar:true', 'system-title-bar:false']);
+        expect(frame.csd).toBe(true);
+    });
+
+    it('is not offered where the shell keeps its own frame', async () => {
+        await frameOver({ available: false });
+        expect(windowFrameRows(() => {})).toEqual([]);
+    });
+});

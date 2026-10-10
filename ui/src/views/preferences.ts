@@ -41,6 +41,7 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
+import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerSheet } from './sheets/registry.js';
 import { modules } from '../edition.js';
@@ -450,6 +451,7 @@ export class AimPreferences extends LitElement {
                     onPick: (v) => chooseScale(v),
                 }),
                 ...this.#wallpaper(),
+                ...windowFrameRows(() => this.rev++),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
