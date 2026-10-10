@@ -37,27 +37,44 @@
   </developer>
 
   <releases>
+    <release version="0.4.1" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta1. The first 0.4 release for Linux,
+          Android and Windows, with everything 0.4.0 brought to the Mac.
+          Contact requests are no longer a big card at the top of the chat
+          list: the person shows up as a normal chat, and the chat has a small
+          bar with Accept and Decline. An encrypted message now shows just a
+          lock, in the accent colour when you checked the key yourself, and a
+          yellow bar says "Review encryption keys" when a key in the chat needs
+          your attention. A message sent just before closing the app is no
+          longer sent twice, and pinned chats are the same on all your devices.
+        </p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-10-10">
       <description>
         <p>
-          Built on libtacky 1.0.0-beta1. Messages to people who use OMEMO 2
-          only, for example Kaidan, are now encrypted, and in chats where some
-          people use the old OMEMO and some the new one everyone can read you.
-          When a contact or your own account gets a new device, the app asks
-          whether to trust it. A yellow bar says "Review encryption keys" when
-          a key needs your attention, and old messages this device can't read
-          shrink to one line per day.
+          Built on libtacky 1.0.0-alpha11 and the fixes after it. A new
+          look: outline icons throughout, the settings in seven
+          categories with no page of a single row, and an About page that
+          says exactly which build you run. On Linux the app draws its own
+          title bar, with rounded corners and a shadow like other GNOME apps.
+          On macOS the window buttons sit inside the app's header, the chat
+          list's header has just search and a pencil for new chats, rooms and
+          saved messages, a picture in the viewer can be copied (Copy button,
+          Command-C or right-click), and the app has a proper Dock icon.
         </p>
         <p>
-          Private messages in a group chat open as their own chat, contact
-          requests appear as a small bar inside the chat instead of a card at
-          the top of the list, typing looks like in Dino, and a chat is marked
-          read the first time you open it. Pictures can be copied from the viewer,
-          and pinned chats are the same on all your devices. New icons, tidier settings, an About
-          page with the versions for bug reports, and on Linux the app draws
-          its own title bar. Catching up after being offline is two to four
-          times faster, and a message sent just before closing the app is no
-          longer sent twice.
+          The padlock says which OMEMO version a chat uses, and OMEMO 2
+          messages carry a small mark. Messages this device cannot read no
+          longer fill a chat: a day's worth becomes one line, and in a room
+          that hides its members they are told apart. Typing shows as a faint
+          message at the end of the chat. A room without encryption no
+          longer warns about it over the composer. Push notifications now
+          speak the server's push service (mod_apush and apushd), so
+          notifications and calls reach the web, desktop and Android apps. Long history pages from slow servers are waited for instead
+          of given up after 30 seconds.
         </p>
       </description>
     </release>

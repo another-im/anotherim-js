@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.4.0, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.4.1, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -128,7 +128,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.4.0): breaking changes may still be made. Every feature above has
+Alpha (0.4.1): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -141,8 +141,8 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 134 | 1,684 | 2026-10-10, all passed |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-10, passed |
+| UI (vitest, happy-dom) | `make test-ui` | 140 | 1,783 | 2026-10-10, all passed (on macOS, outside the image) |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-10, passed (on macOS) |
 | Tauri shell, plain-std modules | `make test-shell` | 17 | 93 | 2026-10-10, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
 | Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
