@@ -364,3 +364,21 @@ The user: "also checkout the develop branch and compile for macos 0.3.9pre".
   sha256 `26184c5b1fae6a8fc41c632dd8b21f0767670c27bdb2ca4ff5b7d664781f05a6`, `hdiutil verify` VALID. CFBundleShortVersionString and
   CFBundleVersion 0.3.9-pre, `libtackymedia_webrtc.dylib` in Resources, ad-hoc signed (not Developer ID).
 - Smoke test: `--transient 1` still alive after 15 s, only the expected `ClientCallsAuxiliary` XPC line. The overlay title bar needs a GUI look.
+
+## 16. libtacky: the iOS SQLCipher race fixed (2026-10-10)
+
+The user: "please also change libtacky needed" (the §14 race).
+- `libtacky/platforms/ios.mk` (develop `c644b183`, same file as the anotherim-swift pin `9d05899f`): the amalgamation
+  (`$(SQLCIPHER_BUILD)/sqlcipher-<ver>/sqlite3.c`) is now a rule of ios.mk itself, `make -C $(TACKY_DIR) sqlcipher-sources
+  SQLCIPHER_BUILD=... TCLSH9=$(HOST_TCLSH)`, run once; each slice's `libtacky-<sdk>.a` and `ios-deps` depend on it instead of on the
+  tarball, so the slices' `ios-lib` sub-makes find it made and never run deps.mk's `rm -rf` + regenerate. Uncommitted.
+- Test, a clean `-j` build of libtacky develop into a separate tree:
+  ```sh
+  gmake -C anotherim-swift backend TACKY=../libtacky BACKEND=build/backend-dev -j$(sysctl -n hw.ncpu)
+  ```
+  exit 0 in 245 s (this also built its own host tclsh 9.0.3 under `build/backend-dev/host`); one `rm -rf` of the SQLCipher tree in the log,
+  `sqlcipher-sources` before both `ios-lib`; xcframework with `ios-arm64` and `ios-arm64-simulator`.
+- Running the Designed-for-iPad app on the Mac: not possible as the build user (no signing identity, no GUI session). It needs an
+  Apple Development signature and profile for team K78H7BT98L (the one in project.yml and ann's Developer ID), so as ann:
+  `gmake app-macos BUILD_SIGNING= XCODEBUILD_FLAGS=-allowProvisioningUpdates`, then `open build/DerivedData/Build/Products/Debug-iphoneos/AnotherIM.app`,
+  or Xcode → My Mac (Designed for iPad) → Run. Not done yet.
