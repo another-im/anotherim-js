@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { omemoDevices, settable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
+import { omemoDevices, profileNames, settable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
 import { lastSeen } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -322,7 +322,8 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
-            .name .id {
+            .name .id,
+            .name .versions {
                 flex: 0 0 auto;
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
@@ -571,6 +572,9 @@ export class AimTrustList extends LitElement {
             <div class="name">
                 <span class="label ${row.label ? '' : 'unnamed'}">${row.label || t('Unnamed device')}</span>
                 <span class="id">#${row.device}</span>
+                ${row.profiles.length
+                    ? html`<span class="versions" title=${t('Encryption versions')}>${profileNames(row.profiles).join(' · ')}</span>`
+                    : nothing}
             </div>
             <div class="text">
                 <span class="state ${row.trust === 'compromised' ? 'compromised' : ''}"

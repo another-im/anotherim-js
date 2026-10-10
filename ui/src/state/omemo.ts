@@ -12,6 +12,8 @@ export interface OmemoDevice {
     active: boolean;
     /** The device's published name (OMEMO 2's label); "" when it has none. */
     label: string;
+    /** The OMEMO versions it speaks, newest first: `v2`, `legacy` (`profileNames` words them). */
+    profiles: string[];
     /** When a message of its last decrypted here, unix seconds (to within an hour); 0 for never. */
     lastActive: number;
     /**
@@ -28,6 +30,14 @@ export const CLIENT_NAME = 'another.im (Js)';
 export type TrustChoice = 'trusted' | 'undecided' | 'untrusted';
 
 const CHOICES: readonly string[] = ['trusted', 'undecided', 'untrusted'];
+
+/** The OMEMO versions a device speaks, as words: "OMEMO 2", "OMEMO 0.3". */
+export function profileNames(profiles: readonly string[]): string[] {
+    const out: string[] = [];
+    if (profiles.includes('v2')) out.push('OMEMO 2');
+    if (profiles.includes('legacy')) out.push('OMEMO 0.3');
+    return out;
+}
 
 /** Whether a row's trust can be changed from here (`OmemoDevicesModel::Device::settable`). */
 export function settable(d: OmemoDevice): boolean {
@@ -260,6 +270,7 @@ export class OmemoDevices extends Observable {
             fingerprint: String(m.fingerprint ?? ''),
             active: truthy(m.active as unknown as JsonValue),
             label: String(m.label ?? ''),
+            profiles: Array.isArray(m.profiles) ? m.profiles.map(String) : [],
             lastActive: Number(m.last_active) || 0,
             verified: truthy(m.verified as unknown as JsonValue),
         }));

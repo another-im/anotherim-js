@@ -1,0 +1,151 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { Store } from './store.js';
+import { Observable } from './observable.js';
+import { appLock } from './app-lock.js';
+
+/*
+ * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
+ * OMEMO 2 plan; the user: "when a new unknown client goes online -- we need
+ * to pop up and ask about it: trust, or blind trust, or decline?").
+ *
+ * libtacky says `<NewDevice>` once for a device whose key has come in and
+ * that waits for the user's word: undecided, and not taken by blind trust
+ * (blind trust is off, or a device of that contact is verified). This
+ * queues those, one question at a time, and carries the answer back:
+ *
+ *   trust        `omemo trust -state trusted`: the user verified it
+ *   blind trust  `omemo trust -state trusted -blind 1`: trusted, not verified
+ *   decline      `omemo trust -state untrusted`
+ *   later        nothing is sent; the next start asks again
+ *
+ * Nothing is asked while the app lock is down (or not yet known, so a
+ * stored PIN's startup lock cannot be beaten to the screen): the queue keeps
+ * filling and the questions come after the unlock. On each account's first
+ * connect in this page the queue is filled from `pull -event NewDevice`,
+ * which re-tells every device still waiting, so a question nobody answered
+ * before the app closed is asked again. A device the trust list shows
+ * decided in the meantime (`<TrustList>`) leaves the queue unasked.
+ */
+
+/** One device to ask about, as `<NewDevice>` tells it. */
+export interface NewDevice {
+    acc: string;
+    /** The contact's bare JID, or the account's own for a device of ours. */
+    jid: string;
+    device: number;
+    /** Hex, as the trust list shows it. */
+    fingerprint: string;
+    /** `v2` and/or `legacy`, newest first. */
+    profiles: string[];
+    /** A new device of our own account rather than a contact's. */
+    own: boolean;
+}
+
+function bool(v: JsonValue | undefined): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+function sameDevice(a: { acc: string; jid: string; device: number }, b: { acc: string; jid: string; device: number }): boolean {
+    return a.acc === b.acc && a.jid === b.jid && a.device === b.device;
+}
+
+export class NewDevicePrompts extends Observable {
+    #store: Store;
+    #queue: NewDevice[] = [];
+    /** The accounts whose waiting devices were asked for in this page. */
+    #pulled = new Set<string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        store.backend.on('omemo', 'NewDevice', (a) => {
+            const d: NewDevice = {
+                acc: String(a.acc ?? ''),
+                jid: String(a.jid ?? ''),
+                device: Number(a.device) || 0,
+                fingerprint: String(a.fingerprint ?? ''),
+                profiles: Array.isArray(a.profiles) ? a.profiles.map(String) : [],
+                own: bool(a.own),
+            };
+            if (!d.acc || !d.jid || !d.device) return;
+            // Told again (a pull) is the same question, its newer facts kept.
+            const at = this.#queue.findIndex((q) => sameDevice(q, d));
+            if (at >= 0) this.#queue[at] = d;
+            else this.#queue.push(d);
+            this.changed();
+        });
+        store.backend.on('omemo', 'TrustList', (a) => {
+            const acc = String(a.acc ?? '');
+            const jid = String(a.jid ?? '');
+            const rows = Array.isArray(a.trustList) ? (a.trustList as Array<Record<string, JsonValue>>) : [];
+            // A room's list names each row's member in `jid`.
+            const decided = new Set(
+                rows
+                    .filter((r) => r && String(r.trust ?? '') !== 'undecided')
+                    .map((r) => `${String(r.jid ?? jid)}\n${Number(r.device)}`),
+            );
+            this.#drop((q) => q.acc === acc && decided.has(`${q.jid}\n${q.device}`));
+        });
+        store.backend.on('account', 'Removed', (a) => {
+            const acc = String(a.acc ?? '');
+            this.#pulled.delete(acc);
+            this.#drop((q) => q.acc === acc);
+        });
+        store.onConnected((acc) => {
+            if (this.#pulled.has(acc)) return;
+            this.#pulled.add(acc);
+            void this.#store.api.wire.omemo.pull({ acc, event: 'NewDevice' }).catch(() => undefined);
+        });
+        appLock(store).subscribe(() => this.changed());
+    }
+
+    /** The question to show now, or null: none waiting, or the app is locked. */
+    get pending(): NewDevice | null {
+        const lock = appLock(this.#store);
+        if (!lock.known || lock.locked) return null;
+        return this.#queue[0] ?? null;
+    }
+
+    /** How many questions wait, the one shown included. */
+    get waiting(): number {
+        return this.#queue.length;
+    }
+
+    /** Trust the device shown: the user checked its key. */
+    trust(): void {
+        this.#answer('trusted', false);
+    }
+
+    /** Trust the device shown without verifying it. */
+    blindTrust(): void {
+        this.#answer('trusted', true);
+    }
+
+    /** Refuse the device shown: nothing is encrypted to it. */
+    decline(): void {
+        this.#answer('untrusted', false);
+    }
+
+    /** Put the question away unanswered; the next start asks again. */
+    later(): void {
+        const d = this.pending;
+        if (d) this.#drop((q) => q === d);
+    }
+
+    #answer(state: 'trusted' | 'untrusted', blind: boolean): void {
+        const d = this.pending;
+        if (!d) return;
+        this.#store.api.omemoTrust(d.acc, d.jid, d.device, state, blind);
+        this.#drop((q) => q === d);
+    }
+
+    #drop(gone: (q: NewDevice) => boolean): void {
+        const before = this.#queue.length;
+        this.#queue = this.#queue.filter((q) => !gone(q));
+        if (this.#queue.length !== before) this.changed();
+    }
+}
+
+export function newDevicePrompts(store: Store): NewDevicePrompts {
+    return store.feature('omemo-new-device', (s) => new NewDevicePrompts(s));
+}

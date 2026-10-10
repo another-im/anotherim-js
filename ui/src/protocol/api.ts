@@ -1051,8 +1051,9 @@ export class TackyApi {
         return this.wire.omemo.device_id<number>({ acc });
     }
 
-    omemoTrust(acc: string, jid: string, device: number, trust: string): void {
-        this.wire.tell.omemo.trust({ acc, jid, device, state: trust });
+    /** `blind` (with `trusted` only): trusted without being verified, the new-device prompt's "Blind trust". */
+    omemoTrust(acc: string, jid: string, device: number, trust: string, blind = false): void {
+        this.wire.tell.omemo.trust(blind ? { acc, jid, device, state: trust, blind: 1 } : { acc, jid, device, state: trust });
     }
 
     omemoPrepareChat(acc: string, jid: string): void {
