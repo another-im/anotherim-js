@@ -716,6 +716,7 @@ ANDROID_LIBTACKY := $(BACKEND_ROOT)/dist/libtacky-android.a
 ANDROID_HOST_TCLSH ?= $(or $(ANOTHER_IM_TCLSH9),$(shell command -v tclsh9.0))
 ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
     ANDROID_OUT=$(ANDROID_BACKEND)/deps ANDROID_BUILD=$(ANDROID_BACKEND)/tacky \
+    ANDROID_LIB_OUT=$(BACKEND_ROOT)/dist \
     MEDIA_DL=$(BACKEND_ABS)/dl \
     HOST_TCLSH=$(ANDROID_HOST_TCLSH) \
     'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
@@ -744,7 +745,6 @@ libtacky-android: tacky-checkout
 	mkdir -p $(ANDROID_BACKEND)/pkgconfig-none
 	PKG_CONFIG_LIBDIR=$(ANDROID_BACKEND)/pkgconfig-none ac_cv_path_tclsh=$(ANDROID_HOST_TCLSH) \
 	    $(MAKE) -f $(TACKY_ABS)/platforms/android.mk $(ANDROID_VARS) libtacky-android
-	cp -f $(ANDROID_BACKEND)/tacky/libtacky.a $(ANDROID_LIBTACKY)
 	@ls -l $(ANDROID_LIBTACKY)
 
 ## webrtc-android: libtackymedia_webrtc-android.so and webrtc-android.jar
