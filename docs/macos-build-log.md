@@ -288,3 +288,18 @@ the steps now in `docs/macos.md` → "Signing and notarising":
   sets it, so `dist/libtacky.a` links tacky-core from `_build/target/debug` (tacky-crypto is always release). The same goes for every
   desktop build, not only the Mac. `make -C libtacky CARGO_PROFILE=release dist` would give a release core.
 - Working trees after the build: anotherim-js and anotherim-swift clean, libtacky only has the §12 untracked leftovers.
+
+## 13. Signing script (2026-10-10)
+
+The user asked "How do we create script for signing?", pasting the 0.3.5 session from §11.
+- Added `anotherim-js/tools/sign-macos.sh`: §11's steps as one script, run as the keychain user (`ann`).
+  `tools/sign-macos.sh [-o DIR] [-i ID] [-p PROFILE] [-e PLIST] [-n] another.im.app`. It copies the app to DIR, signs every dylib
+  in the bundle and then the app (runtime + entitlements), notarises and staples it, builds and signs `another-im-tauri-<ver>-<arch>.dmg`,
+  notarises and staples that, and prints the sha256. The identity is auto-picked when the keychain has exactly one Developer ID
+  Application identity. It checks that the notary profile works before it starts and stops on any status other than Accepted, printing `notarytool log`.
+  It refuses an output dir that holds the input app (otherwise it would `rm -rf` its own source). `docs/macos.md` → "Each release" now points to it.
+- Tested as the build user only, ad hoc (`-n -i -`): app and dylib `flags=adhoc,runtime`, both entitlements present, dmg `hdiutil verify`
+  VALID. The error paths were checked too: no identity, `-i -` without `-n`, a path that is not a bundle, output = input. **Not yet run with the real
+  identity and notarisation.**
+- Staged for the user in `/Users/Shared/another-im-sign/0.3.8/`: the 0.3.8 `another.im.app` (§12), `sign-macos.sh`, `Entitlements.plist`.
+  The 0.3.5 files one level up are untouched.

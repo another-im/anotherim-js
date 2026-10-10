@@ -89,12 +89,31 @@ whose login keychain holds the certificate and the notary credentials.
 
 ### Each release
 
-From a directory holding a copy of the built `another.im.app` and
-`src-tauri/Entitlements.plist`:
+`tools/sign-macos.sh` does it all, as the user with the keychain:
+
+```sh
+tools/sign-macos.sh -o ~/sign path/to/another.im.app
+```
+
+It copies the app to the output directory (`-o`, default the current one)
+and signs it there: the dylib, then the app with the hardened runtime and
+`src-tauri/Entitlements.plist`. Then it notarises and staples the app, builds
+`another-im-tauri-<version>-<arch>.dmg` around it, and signs, notarises and
+staples that too. Finally it prints the dmg's sha256. The version comes from
+the app's `Info.plist`. The identity is the keychain's only Developer ID
+Application one (`-i` to name another) and the notary profile is
+`another-im` (`-p`). It stops at the first failure. When Apple does not
+accept a submission, it prints Apple's log. If this checkout is not readable
+by that user, copy the script and `Entitlements.plist` beside the app (or
+pass `-e`). `-n -i -` is a trial run that anyone can do: ad hoc signatures,
+no notarising.
+
+By hand, the steps are as follows. Run them from a directory holding a copy
+of the built `another.im.app` and `src-tauri/Entitlements.plist`:
 
 ```sh
 ID="Developer ID Application: <name> (<TEAMID>)"
-VER=0.3.5
+VER=0.3.8
 
 # 1. Sign: the inner code first, then the bundle (the executable gets the
 #    hardened runtime and the entitlements). xattr -cr clears attributes
