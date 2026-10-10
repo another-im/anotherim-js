@@ -4,26 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## 0.4.1 — 2026-10-10
-
-Built on libtacky 1.0.0-beta1. The first 0.4 release for Linux, Android
-and Windows: it has everything listed under 0.4.0, plus:
-
-- Contact requests are no longer a big card at the top of the list. The
-  person shows up as a normal chat, and the chat has a small bar with
-  Accept and Decline.
-- An encrypted message shows just a lock. A lock in the accent colour means
-  you checked that key yourself; a plain lock means it was trusted without
-  checking. The little "2" and the shields are gone.
-- A yellow bar under the chat header says "Review encryption keys" when a
-  key in the chat needs your attention. Tap it to see the keys.
-- A message you sent just before closing the app is no longer sent twice.
-- Pinned chats are the same on all your devices.
-
 ## 0.4.0 — 2026-10-10
 
-Released for macOS only (Apple silicon). Built on libtacky 1.0.0-alpha11
-and the fixes after it.
+Built on libtacky 1.0.0-beta1, for Linux, Android, Windows and macOS.
 
 **Encryption**
 - Messages to people who use OMEMO 2 only (for example Kaidan) are
@@ -32,6 +15,11 @@ and the fixes after it.
 - When a contact or your own account gets a new device, the app asks you:
   trust it, trust it without checking, or decline.
 - The padlock says which OMEMO version a chat uses.
+- A message shows a lock when it is encrypted. A lock in the accent colour
+  means you checked that key yourself; a plain lock means it was trusted
+  without checking.
+- A yellow bar under the chat header says "Review encryption keys" when a
+  key in the chat needs your attention. Tap it to see the keys.
 - Old encrypted messages this device can't read no longer fill the chat.
   You see one line per day instead, such as "358 encrypted messages can't
   be read on this device", and tapping it explains why.
@@ -41,11 +29,16 @@ and the fixes after it.
 - Private messages in a group chat open as their own chat, named after the
   person and the group. Start one from the group's member list.
 - Click someone's picture in a group chat to see who they are.
+- Contact requests are no longer a big card at the top of the list. The
+  person shows up as a normal chat, and the chat has a small bar with
+  Accept and Decline.
 - Someone typing now looks like in Dino: a faint "… is typing" line at the
   bottom of the chat.
 - A chat is marked as read the first time you open it.
 - Replies that arrive while you're away show up in the right place and
   keep the time they were sent.
+- A message you sent just before closing the app is no longer sent twice.
+- Pinned chats are the same on all your devices.
 - Copy a picture from the picture viewer: the Copy button, Ctrl+C (⌘C on
   a Mac), or right-click on the picture.
 

@@ -37,25 +37,10 @@
   </developer>
 
   <releases>
-    <release version="0.4.1" date="2026-10-10">
-      <description>
-        <p>
-          Built on libtacky 1.0.0-beta1. The first 0.4 release for Linux,
-          Android and Windows, with everything 0.4.0 brought to the Mac.
-          Contact requests are no longer a big card at the top of the chat
-          list: the person shows up as a normal chat, and the chat has a small
-          bar with Accept and Decline. An encrypted message now shows just a
-          lock, in the accent colour when you checked the key yourself, and a
-          yellow bar says "Review encryption keys" when a key in the chat needs
-          your attention. A message sent just before closing the app is no
-          longer sent twice, and pinned chats are the same on all your devices.
-        </p>
-      </description>
-    </release>
     <release version="0.4.0" date="2026-10-10">
       <description>
         <p>
-          Built on libtacky 1.0.0-alpha11 and the fixes after it. A new
+          Built on libtacky 1.0.0-beta1. A new
           look: outline icons throughout, the settings in seven
           categories with no page of a single row, and an About page that
           says exactly which build you run. On Linux the app draws its own
@@ -75,6 +60,10 @@
           speak the server's push service (mod_apush and apushd), so
           notifications and calls reach the web, desktop and Android apps. Long history pages from slow servers are waited for instead
           of given up after 30 seconds.
+                  Contact requests show up as a normal chat with a small Accept and
+          Decline bar instead of a card at the top of the list, a message sent
+          just before closing the app is no longer sent twice, and pinned chats
+          are the same on all your devices.
         </p>
       </description>
     </release>
