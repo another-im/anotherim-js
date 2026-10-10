@@ -135,6 +135,7 @@ export const HISTORY: Record<string, Message[]> = {
             server_status: '',
             remote_status: 'read',
             encryption: 'omemo',
+            omemo_profiles: ['v2'],
             content: text('It did, once I deleted the old one. Five megabytes smaller.'),
         }),
         msg({

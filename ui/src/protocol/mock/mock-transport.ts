@@ -77,11 +77,22 @@ export class MockTransport implements Transport {
         if (room) {
             const eligible = this.#roomEligible(jid);
             const reason = !eligible ? 'room_not_eligible' : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
-            return { jid: bare(jid), enabled, explicit, peer_supports: eligible ? 'yes' : 'no', reason };
+            // A mixed room, to show OMEMO 2 + 0.3: its last member is on 0.3 alone.
+            const members = mockRoomMembers(bare(jid)) ?? [];
+            const legacy = members.slice(-1);
+            return {
+                jid: bare(jid),
+                enabled,
+                explicit,
+                peer_supports: eligible ? 'yes' : 'no',
+                reason,
+                profiles: members.length ? ['v2', ...(legacy.length ? ['legacy'] : [])] : [],
+                legacy_jids: legacy,
+            };
         }
         const supports = mockPeerHasOmemo(jid) ? 'yes' : 'no';
         const reason = enabled ? (explicit ? 'explicit' : 'default') : explicit ? 'off_by_user' : 'peer_unsupported';
-        return { jid, enabled, explicit, peer_supports: supports, reason };
+        return { jid, enabled, explicit, peer_supports: supports, reason, profiles: supports === 'yes' ? ['v2'] : [], legacy_jids: [] };
     }
 
     /** `omemo room_status`, as tacky answers it for the mock's rooms. */
@@ -1115,6 +1126,7 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             encryption: 'omemo',
+            omemo_profiles: ['v2'],
             // A `text` content and nothing else: `messagestore` sends the
             // keys its shape has, so a mock that filled in an empty
             // `attachments` would be answering a question the real backend

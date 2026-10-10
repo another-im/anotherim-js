@@ -15,6 +15,7 @@ import { styled, styledStyles } from './styled.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { omemoVersionLabel } from './omemo-version.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -294,6 +295,14 @@ export class AimMessageRow extends LitElement {
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
+            }
+
+            /* OMEMO 2's mark: a small 2 at the padlock's shoulder, nothing more. */
+            .meta .omemo-v2 {
+                align-self: flex-start;
+                font-size: 0.7em;
+                line-height: 1;
+                margin-left: 1px;
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
@@ -1023,7 +1032,7 @@ export class AimMessageRow extends LitElement {
                     : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
-                        ? this.#omemoMark()
+                        ? this.#omemoMark(m)
                         : plainFile(m)
                           ? html`<span class="plain" title=${t('Not encrypted')}>${icon('lockOpen', 12)}</span>`
                           : nothing}
@@ -1734,27 +1743,35 @@ export class AimMessageRow extends LitElement {
      * undecided one and the crossed one for a key not trusted or changed --
      * the trust list's shields (trust-list.ts), each with its words.
      */
-    #omemoMark() {
+    #omemoMark(m: Message) {
+        // OMEMO 2 gets a small "2" on its mark (the user: "I think we also
+        // need OMEMO 2 indication"); 0.3 and a row with no version recorded
+        // get none. The exact version is in the title and the message's XML
+        // sheet.
+        const profiles = m.omemo_profiles ?? [];
+        const v2 = profiles.includes('v2') ? html`<sup class="omemo-v2">2</sup>` : nothing;
+        const version = omemoVersionLabel(profiles);
+        const said = (what: string) => (version ? t('{what} ({version})', { what, version }) : what);
         switch (this.senderTrust) {
             case 'verified':
-                return html`<span class="omemo verified" title=${t('Encrypted with OMEMO, with a key you verified')}
-                    >${icon('shieldCheck', 12)}</span
+                return html`<span class="omemo verified" title=${said(t('Encrypted with OMEMO, with a key you verified'))}
+                    >${icon('shieldCheck', 12)}${v2}</span
                 >`;
             case 'undecided':
-                return html`<span class="omemo undecided" title=${t('Encrypted with OMEMO, with a key you have not decided about')}
-                    >${icon('shieldQuestion', 12)}</span
+                return html`<span class="omemo undecided" title=${said(t('Encrypted with OMEMO, with a key you have not decided about'))}
+                    >${icon('shieldQuestion', 12)}${v2}</span
                 >`;
             case 'untrusted':
             case 'compromised':
-                return html`<span class="omemo untrusted" title=${t('Encrypted with OMEMO, with a key you do not trust')}
-                    >${icon('shieldCross', 12)}</span
+                return html`<span class="omemo untrusted" title=${said(t('Encrypted with OMEMO, with a key you do not trust'))}
+                    >${icon('shieldCross', 12)}${v2}</span
                 >`;
             case 'trusted':
-                return html`<span class="omemo blind" title=${t('Encrypted with OMEMO, with a key trusted without verification')}
-                    >${icon('lock', 12)}</span
+                return html`<span class="omemo blind" title=${said(t('Encrypted with OMEMO, with a key trusted without verification'))}
+                    >${icon('lock', 12)}${v2}</span
                 >`;
             default:
-                return html`<span class="omemo" title=${t('Encrypted with OMEMO')}>${icon('lock', 12)}</span>`;
+                return html`<span class="omemo" title=${said(t('Encrypted with OMEMO'))}>${icon('lock', 12)}${v2}</span>`;
         }
     }
 

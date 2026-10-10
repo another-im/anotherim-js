@@ -70,6 +70,10 @@ export class AimMessageXml extends LitElement {
                 display: contents;
             }
 
+            .version {
+                margin: 0 0 4px;
+            }
+
             .note {
                 margin: 0 0 8px;
                 color: var(--text-dim);
@@ -94,6 +98,8 @@ export class AimMessageXml extends LitElement {
     @property({ type: String }) acc = '';
     @property({ type: String }) chat = '';
     @property({ type: Number }) timestamp = 0;
+    /** The OMEMO version(s) the message is in (`omemoVersionLabel`), "" when none is known. */
+    @property({ type: String }) version = '';
 
     /** null while the read is out. */
     @state() private xml: string | null = null;
@@ -110,6 +116,7 @@ export class AimMessageXml extends LitElement {
 
     override render() {
         return html`<aim-sheet heading=${t('Message XML')}>
+            ${this.version ? html`<p class="version">${t('Encrypted with {version}', { version: this.version })}</p>` : nothing}
             <p class="note">${t("tacky's stored record, not the wire")}</p>
             ${this.xml === null
                 ? html`<p class="dim">${t('Reading…')}</p>`
@@ -132,6 +139,7 @@ registerSheet(
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
         .timestamp=${Number(props.timestamp ?? 0)}
+        .version=${String(props.version ?? '')}
     ></aim-message-xml>`,
 );
 
