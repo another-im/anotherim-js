@@ -1339,8 +1339,13 @@ export class Store {
         this.#backend.on('conn', 'State', (args) => {
             const acc = str(args.acc);
             const state = str(args.state) as ConnState;
+            const was = this.#state.connState[acc];
             this.#patch({ connState: { ...this.#state.connState, [acc]: state } });
-            if (state === 'connected') {
+            // Only a session that came up is re-read. `conn pull State`
+            // (every chat opened, `history.ts`) fires `connected` again for
+            // a session that never went down; re-reading on each raced the
+            // chat being read (a room's 60 unread back from the stale list).
+            if (state === 'connected' && was !== 'connected') {
                 const { [acc]: _gone, ...rest } = this.#state.connError;
                 this.#patch({ connError: rest });
                 detach(this.#reseed(acc), 'reseed');
@@ -1515,11 +1520,17 @@ export class Store {
      */
     async #reseed(acc: string): Promise<void> {
         const front = acc === this.#state.activeAccount;
-        const [chats] = await Promise.all([
-            this.api.chatList(acc).catch(() => [] as ChatEntry[]),
+        // The chats land as soon as they are answered, not when the roster
+        // and calls are too: replies and events come in the backend's order,
+        // so a `chatlist <Item>` after this answer is newer and has to win
+        // over it (a chat read meanwhile would otherwise get its unread back).
+        await Promise.all([
+            this.api
+                .chatList(acc)
+                .catch(() => [] as ChatEntry[])
+                .then((chats) => this.#takeChats(acc, chats)),
             front ? this.#reseedFront(acc) : undefined,
         ]);
-        this.#takeChats(acc, chats);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
         // reader is reading (`ChatModel::handleEvent`).

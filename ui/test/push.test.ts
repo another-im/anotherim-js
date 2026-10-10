@@ -156,6 +156,7 @@ describe('Push', () => {
         await settle();
         expect(transport.calls('search', 'services')).toHaveLength(0);
         await push.enable([]);
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connecting' });
         transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
         await settle();
         expect(transport.calls('search', 'services')).toHaveLength(1);

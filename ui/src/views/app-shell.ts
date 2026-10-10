@@ -220,7 +220,11 @@ export class AimAppShell extends LitElement {
         this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
-            if (this.#deepLink && s.accountsKnown) this.#followDeepLink(null);
+            // An account may have come up before the accounts were known:
+            // its `connected` is not heard again, so it is named here.
+            if (this.#deepLink && s.accountsKnown) {
+                this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
+            }
             this.snapshot = s;
             this.dataset.pane = s.openChat ? 'chat' : 'list';
             shellBottom(s.openChat ? '--surface' : '--background');
