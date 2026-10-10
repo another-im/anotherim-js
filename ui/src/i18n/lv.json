@@ -1289,6 +1289,11 @@
     "{acc} could not connect securely to {host}.": "{acc} nevarēja droši izveidot savienojumu ar {host}.",
     "{action} failed: {message}": "{action} neizdevās: {message}",
     "{a} and {b} are typing…": "{a} un {b} raksta…",
+    "{a}, {b} and {n} other are typing…": {
+        "zero": "{a}, {b} un vēl {n} raksta…",
+        "one": "{a}, {b} un vēl {n} raksta…",
+        "other": "{a}, {b} un vēl {n} raksta…"
+    },
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} tiks noņemta no jūsu ierīču sarakstiem un tās atslēgas izdzēstas: tā vairs nevarēs lasīt jaunas šifrētas ziņas. Ja tā vēl tiek lietota, tā pievienos sevi atpakaļ nākamajā savienojuma reizē.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} h {m} min",

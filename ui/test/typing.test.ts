@@ -116,7 +116,7 @@ describe('on screen', () => {
     const entry = (over: Partial<ChatEntry>): ChatEntry =>
         ({ jid: PAVEL, name: 'Pavel', groupchat: false, unread: 0, last_activity: 1, ...over }) as ChatEntry;
 
-    it("the chat says so in a pill at the foot of its history, not in the header, and stops; the chat list's row never does", async () => {
+    it("the chat says so in a phantom row at its tail, not in the header, and stops; the chat list's row never does", async () => {
         vi.useRealTimers();
         const { transport, store } = await setup();
         const listEl = document.createElement('aim-chat-list');
@@ -132,6 +132,9 @@ describe('on screen', () => {
         await view.updateComplete;
         const rowTyping = () => [...listEl.shadowRoot!.querySelectorAll('.preview .typing')].map((n) => n.textContent?.trim());
         const pillTyping = () => view.shadowRoot!.querySelector('.typing .why')?.textContent?.trim();
+        // Dino's phantom message (typing-phantom.test.ts has the rest); the
+        // pill is for a reader up in the history, which this one is not.
+        const rowWords = () => view.shadowRoot!.querySelector('.phantom .what')?.textContent?.trim();
         // The user, 2026-10-06: the header's "typing…" ran into the presence line as it went.
         const headerLine = () => view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
         expect(rowTyping()).toEqual([]);
@@ -145,11 +148,13 @@ describe('on screen', () => {
         // The user, 2026-10-05: "Typing indicator in chat list (left panel)
         // should not happen".
         expect(rowTyping()).toEqual([]);
-        expect(pillTyping()).toBe('typing…');
+        expect(rowWords()).toBe('Pavel is typing…');
+        expect(pillTyping()).toBeUndefined();
         expect(headerLine()).toBe(before);
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'active' });
         await flush();
         await view.updateComplete;
+        expect(rowWords()).toBeUndefined();
         expect(pillTyping()).toBeUndefined();
         listEl.remove();
         view.remove();

@@ -1301,6 +1301,12 @@
     "{acc} could not connect securely to {host}.": "{acc} nepavyko saugiai prisijungti prie {host}.",
     "{action} failed: {message}": "{action} nepavyko: {message}",
     "{a} and {b} are typing…": "{a} ir {b} rašo…",
+    "{a}, {b} and {n} other are typing…": {
+        "one": "{a}, {b} ir dar {n} rašo…",
+        "few": "{a}, {b} ir dar {n} rašo…",
+        "many": "{a}, {b} ir dar {n} rašo…",
+        "other": "{a}, {b} ir dar {n} rašo…"
+    },
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} bus pašalintas iš jūsų įrenginių sąrašų, o jo raktai ištrinti: jis nebegalės skaityti naujų šifruotų žinučių. Jei jis dar naudojamas, kitą kartą prisijungęs jis vėl save pridės.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} val. {m} min.",
