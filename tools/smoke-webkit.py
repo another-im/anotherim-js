@@ -190,9 +190,12 @@ MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.s-bold:not(.marke
 MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
                 ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 DRAFTS = "anotherim.store.feature('drafts')"
-REQUESTS = f"{LIST}.querySelector('aim-requests-card').shadowRoot"
+REQUEST_BAR = f"{CHAT}.querySelector('aim-request-bar').shadowRoot"
 HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
 COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+# The OMEMO padlock, in the chat header before the call button since
+# 2026-10-10 (the user: "Move the encryption lock icon to the top").
+LOCK = f"{CHAT}.querySelector('header .tool.lock')"
 # The focused element through the shadow roots on the way to it (sheet.ts's deepActiveElement).
 DEEP_ACTIVE = "(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; })()"
 
@@ -267,10 +270,11 @@ SCREENS = [
         ('its row has nothing unread after', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 0"),
         ('and no badge on its row', f"![...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Pavel')).querySelector('.badge')"),
     ]),
-    # Signal's header (the user, 2026-10-05): the burger and the compose
-    # square as thin outlines, the sort button at the search field's right.
+    # Signal's header (the user, 2026-10-05), two tools since 2026-10-10
+    # ("there should be two icons, search and write"): the glass and the
+    # pencil as Lucide outlines, stroked and unfilled, with no burger.
     ('list header', 1100, 720, [
-        ('the glass, the burger and the compose tool are outline icons', f"['find', 'burger', 'compose'].every((n) => {LIST}.querySelector(`.title svg[data-icon=${{n}}]`)?.getAttribute('stroke') === 'currentColor')"),
+        ('the glass and the compose tool are outline icons, and no burger', f"['find', 'compose'].every((n) => {{ const i = {LIST}.querySelector(`.title svg[data-icon=${{n}}]`); return i?.getAttribute('stroke') === 'currentColor' && i.getAttribute('fill') === 'none' && i.children.length > 0; }}) && !{LIST}.querySelector('.title svg[data-icon=burger]')"),
         # Hidden until the glass is pressed (the user, 2026-10-05: "the
         # search bar, should be hidden by default"); the header is then the
         # chat header's height.
@@ -464,7 +468,7 @@ SCREENS = [
         OPEN_PAVEL,
         f"{DRAFTS}.attach('ann@another.im', 'pavel@another.im', [new File(['x'], 'a-rather-long-file-name.pdf', {{type: 'application/pdf'}})])",
         ('the queued file sits over the field', f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelectorAll('.tray .tile').length === 1"),
-        ('the padlock is drawn for a 1:1', f"!!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
+        ('the padlock is drawn for a 1:1, in the header', f"!!{LOCK} && !{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
@@ -501,9 +505,14 @@ SCREENS = [
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
         ('the stanza is laid out one element a line', f"{OVERLAYS}.querySelector('aim-message-xml').shadowRoot.querySelector('pre').textContent.split('\\n').length > 3"),
     ]),
-    ('requests card', 1100, 720, [
-        ('a contact request sits over the list', f"{REQUESTS}.querySelectorAll('.row:not(.gateway)').length === 1"),
-        ('with Accept and Decline beside the name, or under it when they are wide', f"(() => {{ const r = {REQUESTS}.querySelector('.row'); const n = r.querySelector('.name').getBoundingClientRect(); const a = r.querySelector('.accept').getBoundingClientRect(); return (a.left >= n.right || a.top >= n.bottom - 1) && a.width > 0; }})()"),
+    # A contact request is a row of the list and a bar under the asker's
+    # chat header (the user, 2026-10-10: "contact requests should be below
+    # the header bar in the chat window"); the card over the list is gone.
+    ('requests', 1100, 720, [
+        ('a contact request is a row of the list, and no card over it', f"[...{LIST}.querySelectorAll('li')].filter((l) => l.querySelector('.preview .asking')).length === 1 && !{LIST}.querySelector('aim-requests-card')"),
+        "anotherim.store.openChat('lena@example.org')",
+        "void 0",
+        ('its chat has the bar under the header, Accept and Decline beside the words or under them', f"(() => {{ const b = {REQUEST_BAR}.querySelector('.bar'); const w = b.querySelector('.what').getBoundingClientRect(); const a = b.querySelector('.accept').getBoundingClientRect(); return {CHAT}.querySelector('aim-request-bar').previousElementSibling?.tagName === 'HEADER' && !!b.querySelector('.decline') && (a.left >= w.right || a.top >= w.bottom - 1) && a.width > 0; }})()"),
     ]),
     ('message search', 1100, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
@@ -637,7 +646,7 @@ SCREENS = [
     ('padlock menu', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
-        f"(() => {{ const l = {COMPOSER}.querySelector('.lock'); const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
+        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
         ('OMEMO checked, No encryption not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 3 && items[0].getAttribute('aria-checked') === 'true' && items[1].getAttribute('aria-checked') === 'false' && !!items[0].querySelector('.checked') && items[2].textContent.includes('Encryption information'); }})()"),
     ]),
     ('contact encryption row', 1100, 720, [
@@ -649,12 +658,12 @@ SCREENS = [
     # default; a room joined here is open to anyone and cannot be.
     ('room padlock', 1100, 720, [
         OPEN_ROOM,
-        ('the composer draws the padlock, closed', f"!!{COMPOSER}.querySelector('.lock') && !{COMPOSER}.querySelector('.lock--off')"),
+        ('the header draws the padlock, closed', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off')"),
         ('no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice')"),
     ]),
     ('room encryption info', 1100, 720, [
         OPEN_ROOM,
-        f"{COMPOSER}.querySelector('.lock').click()",
+        f"{LOCK}.click()",
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
@@ -668,13 +677,16 @@ SCREENS = [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
-        ('the padlock is open', f"!!{COMPOSER}.querySelector('.lock--off')"),
-        ('the "not encrypted" line is under the header bar', f"(() => {{ const n = {CHAT}.querySelector('.plain-notice'); return !!n && n.previousElementSibling?.tagName === 'HEADER' && n.getBoundingClientRect().top < {CHAT}.querySelector('aim-composer').getBoundingClientRect().top; }})()"),
+        ('the padlock is open', f"!!{LOCK}?.classList.contains('lock--off')"),
+        # A room in the clear says nothing more (the user: no "not
+        # encrypted" in rooms): the open padlock is the whole of it.
+        ('and no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice')"),
     ]),
     ('open room encryption info', 1100, 720, [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
         "anotherim.store.openChat('lobby@conference.another.im?join')",
-        f"{CHAT}.querySelector('.plain-notice .link').click()",
+        "void 0",
+        f"{LOCK}.click()",
         ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
     ]),
@@ -1127,7 +1139,7 @@ SCREENS.append(('upload bubble', 1100, 720, [
     ('the progress lies over the picture, the cancel in it', f"(() => {{ const v = {UP_ROW}.querySelector('.veil').getBoundingClientRect(); const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const r = {UP_ROW}.querySelector('.ring').getBoundingClientRect(); return Math.abs(v.width - i.width) < 1 && Math.abs(v.height - i.height) < 1 && r.left >= i.left && r.right <= i.right && r.top >= i.top && r.bottom <= i.bottom; }})()"),
     ('and nothing but the footer line under it', f"(() => {{ const i = {UP_ROW}.querySelector('img.shot').getBoundingClientRect(); const m = {UP_ROW}.querySelector('.meta').getBoundingClientRect(); return !{UP_ROW}.querySelector('.bubble > progress') && m.top - i.bottom < 8; }})()"),
     ('the picture is not dimmed to grey', f"getComputedStyle({UP_ROW}.querySelector('img.shot')).opacity === '1'"),
-    ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).fill !== 'none'; }})()"),
+    ('the cancel draws its cross', f"(() => {{ const i = {UP_ROW}.querySelector('.ring-cancel svg'); const r = i.getBoundingClientRect(); return r.width >= 16 && getComputedStyle(i).stroke !== 'none' && i.children.length > 0; }})()"),
 ]))
 
 # Albums (anotherim-desktop 7db7a0b): several pictures in one message, as a
