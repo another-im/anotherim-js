@@ -151,6 +151,28 @@ describe('Backend', () => {
         vi.useRealTimers();
     });
 
+    it('waits longer for an archive page than the backend waits for the server', async () => {
+        vi.useFakeTimers();
+        const transport = new FakeTransport();
+        const backend = new Backend(transport, { timeoutMs: 100 });
+        await backend.start();
+        const calls = [
+            backend.request('message', 'history', { acc: 'a', chat: 'b' }),
+            backend.request('message', 'goto', { acc: 'a', chat: 'b' }),
+            backend.request('message', 'goto_reply', { acc: 'a', chat: 'b' }),
+            backend.request('message', 'search', { acc: 'a', chat: 'b' }),
+        ];
+        // libtacky gives the server 60 s for a page and may ask again from
+        // another cursor: a slow archive is answered, not lost.
+        vi.advanceTimersByTime(90_000);
+        calls.forEach((_, i) => transport.deliver(['result', transport.token(i), []]));
+        for (const c of calls) await expect(c).resolves.toEqual([]);
+        const late = backend.request('message', 'history', { acc: 'a', chat: 'b' });
+        vi.advanceTimersByTime(Backend.ARCHIVE_TIMEOUT_MS + 1);
+        await expect(late).rejects.toThrow(/must answer every token/);
+        vi.useRealTimers();
+    });
+
     it('fans an event out to matching subscribers only', async () => {
         const { transport, backend } = await started();
         const all: string[] = [];

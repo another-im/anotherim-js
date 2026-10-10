@@ -8229,7 +8229,7 @@ export class MessageWire {
         this.#backend = backend;
     }
 
-    /** Cancel a query (history, search) started under -tag. */
+    /** Cancel the queries (history, goto, search) started under -tag: each one still in flight answers at once with the error `cancelled`, and what the archive brings for it later is stored but answers nothing more. */
     cancel(args: MessageCancelArgs): void {
         this.#backend.notify('message', 'cancel', args);
     }
