@@ -157,14 +157,12 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('opens, with the "not encrypted" line, once the room is switched off, and closes again when it is back on', async () => {
+    it('shows no "not encrypted" line in a room switched off, only the open padlock', async () => {
         const { store, lock, notice, redraw, done } = await page();
         omemoRooms(store).setEnabled(ACC, ROOM, false);
         await redraw();
         expect(lock()!.classList.contains('lock--off')).toBe(true);
-        expect(notice()!.textContent).toContain('Messages in this chat are not encrypted');
-        notice()!.querySelector<HTMLButtonElement>('button.link')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: ROOM, room: true } });
+        expect(notice()).toBeNull();
         omemoRooms(store).setEnabled(ACC, ROOM, true);
         await redraw();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
@@ -172,10 +170,10 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('is open in a room that cannot use OMEMO, with the line over the composer', async () => {
+    it('is open in a room that cannot use OMEMO, with no line over the composer', async () => {
         const { lock, notice, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
         expect(lock()!.classList.contains('lock--off')).toBe(true);
-        expect(notice()!.textContent).toContain('Messages in this chat are not encrypted');
+        expect(notice()).toBeNull();
         await done();
     });
 

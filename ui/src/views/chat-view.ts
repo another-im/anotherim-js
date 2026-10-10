@@ -2002,7 +2002,9 @@ export class AimChatView extends LitElement {
                     ${link}
                 </div>`;
             }
-            if (r.enabled) return nothing;
+            // A room in the clear says nothing (the user: no "not encrypted"
+            // in rooms): most rooms are, and the banner was only noise there.
+            return nothing;
         } else {
             const s = omemoChats(store).get(this.acc, chat.jid);
             if (!s.known || s.enabled) return nothing;
