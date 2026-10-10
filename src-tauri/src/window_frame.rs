@@ -95,6 +95,8 @@ pub fn setup(app: &AppHandle) {
             eprintln!("anotherim: the main window could not be made: {e}");
         }
     }
+    // Tauri has no window decorations on Android, where csd() is false.
+    #[cfg(desktop)]
     if frame.csd() {
         if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
             let _ = w.set_decorations(false);
@@ -171,6 +173,9 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
     if MACOS {
         return Ok(status(&frame));
     }
+    #[cfg(mobile)]
+    let _ = app;
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         w.set_decorations(!frame.csd()).map_err(|e| e.to_string())?;
     }
