@@ -37,6 +37,29 @@
   </developer>
 
   <releases>
+    <release version="0.4.0" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta1. Messages to people who use OMEMO 2
+          only, for example Kaidan, are now encrypted, and in chats where some
+          people use the old OMEMO and some the new one everyone can read you.
+          When a contact or your own account gets a new device, the app asks
+          whether to trust it. A yellow bar says "Review encryption keys" when
+          a key needs your attention, and old messages this device can't read
+          shrink to one line per day.
+        </p>
+        <p>
+          Private messages in a group chat open as their own chat, contact
+          requests appear as a small bar inside the chat instead of a card at
+          the top of the list, typing looks like in Dino, and a chat is marked
+          read the first time you open it. New icons, tidier settings, an About
+          page with the versions for bug reports, and on Linux the app draws
+          its own title bar. Catching up after being offline is two to four
+          times faster, and a message sent just before closing the app is no
+          longer sent twice.
+        </p>
+      </description>
+    </release>
     <release version="0.3.8" date="2026-10-10">
       <description>
         <p>

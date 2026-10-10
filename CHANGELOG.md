@@ -1,0 +1,135 @@
+# Changelog
+
+What changed in another.im, newest first, in plain words. Each version
+names the libtacky it is built on: that is the library underneath that
+talks to the server.
+
+## 0.4.0 — 2026-10-10
+
+Built on libtacky 1.0.0-beta1.
+
+**Encryption**
+- Messages to people who use OMEMO 2 only (for example Kaidan) are now
+  encrypted. Before, they were sent unencrypted without a warning.
+- In a chat or room where some people use the old OMEMO and some the new
+  one, everyone can read your messages.
+- When a contact or your own account gets a new device, the app asks you:
+  trust it, trust it without checking, or decline.
+- A yellow bar under the chat header says "Review encryption keys" when a
+  key in the chat needs your attention. Tap it to see the keys.
+- A message shows a lock when it is encrypted. A lock in the accent colour
+  means you checked that key yourself; a plain lock means it was trusted
+  without checking.
+- Old encrypted messages this device can't read no longer fill the chat.
+  You see one line per day instead, such as "358 encrypted messages can't
+  be read on this device", and tapping it explains why.
+- Group chats that aren't encrypted no longer show a "not encrypted" line.
+
+**Chats**
+- Private messages in a group chat open as their own chat, named after the
+  person and the group. Start one from the group's member list.
+- Click someone's picture in a group chat to see who they are.
+- Contact requests are no longer a big card at the top of the list. The
+  person shows up as a normal chat, and the chat has a small bar with
+  Accept and Decline.
+- Someone typing now looks like in Dino: a faint "… is typing" line at the
+  bottom of the chat.
+- A chat is marked as read the first time you open it.
+- Replies that arrive while you're away show up in the right place and
+  keep the time they were sent.
+- A message you sent just before closing the app is no longer sent twice.
+
+**Look and feel**
+- New icons everywhere: a cleaner, lighter set (Lucide).
+- Settings are tidier: seven groups instead of eight, the most used first.
+  "Back" inside settings goes back one step instead of closing everything.
+- About shows the app version, the libtacky version, the build date and the
+  call engine, with a "Copy all" button for bug reports.
+- On Linux the app draws its own title bar, so there is no extra empty bar
+  on top. You can switch back to the system title bar in Settings.
+- On macOS the window buttons sit inside the app's header.
+
+**Under the hood**
+- Notifications on a phone now go through the new push server (apushd).
+- Catching up after being offline is two to four times faster.
+- A connection that the system interrupts is tried again instead of
+  dropped.
+- On Android the app starts even when calls can't be set up; calls then
+  show as unavailable.
+- Your other devices see a chat as read even when your reply is the last
+  message.
+
+## 0.3.8 — 2026-10-10
+
+Built on libtacky 1.0.0-alpha11. The first version with OMEMO 2, private
+messages in group chats, the new-device question and the faster catch-up
+described above. The Android app of 0.3.7 had an older libtacky inside by
+mistake; 0.3.8 fixed that.
+
+## 0.3.7 — 2026-10-09
+
+Built on libtacky 1.0.0-alpha10.
+- Signing up works with servers on another port or behind direct TLS.
+- A chat is only marked as read as far as you have scrolled, and never
+  while it is hidden behind another window or the app is locked.
+- A group's encryption info shows who needs attention and why.
+- A call that drops because of the connection shows as failed.
+- Corrections, reactions and replies in groups land on the right message.
+
+## 0.3.6 — 2026-10-08
+
+Built on libtacky 1.0.0-alpha7.
+- Saving a file asks where, and tells you where it went.
+- OMEMO runs on libtacky's own code now. After updating, your contacts see
+  one new device of yours to trust.
+- A message too big for the server is refused before sending instead of
+  breaking the connection.
+- "Typing" moved from the header to a small note at the bottom of the chat.
+- Thousands of status updates at once (for example from a gateway) no
+  longer freeze the app.
+
+## 0.3.5 — 2026-10-05
+
+- Search in the chat list opens with the magnifying glass.
+- New chat moved to the button next to it.
+- Linux: pasting pictures under Wayland works again, and the unread count
+  on the launcher comes back after unlocking.
+
+## 0.3.4 — 2026-10-05
+
+- Desktop notifications look like in Gajim and Dino: picture, name and
+  message, and none while the window is in front.
+- A contact's status follows when they were last active: online, away
+  since a time, or last seen on a date.
+
+## 0.3.3 — 2026-10-05
+
+- Several accounts, switched like in Telegram, all of them still notifying.
+- A new layout: Settings as a list of groups, chat details in a window or
+  a side panel.
+- Pinned messages, several files sent as one album, forwarding several
+  messages at once, xmpp: links, and a warning before opening web links.
+
+## 0.3.2 — 2026-10-05
+
+- Typing notifications both ways, with a setting to stop sending yours.
+- Encrypted group chats get the padlock and their own encryption info.
+- Two grey ticks when delivered, two coloured ticks when read.
+- A simpler tray icon with a red dot for unread messages.
+
+## 0.3.1 — 2026-10-02
+
+- A tray icon on the desktop, with an option to close to the tray.
+- Chats can be closed (Ctrl+W) and come back with their next message.
+- Contact info lists each device and lets you change who sees whose status.
+- Pictures show again faster, from saved thumbnails.
+- Android follows the network and stops retrying when there is none.
+
+## 0.3.0 — 2026-10-02
+
+- Voice messages and round video messages: hold the button to record.
+- Connection info and an XML console in the account menu.
+- Encryption info for each chat: devices, fingerprints, trust, and when
+  each device was last seen.
+- Muted chats no longer send push notifications.
+- One tap opens a picture, and Saved messages stays at the top.
