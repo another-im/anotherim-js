@@ -74,12 +74,16 @@ export class Typing extends Observable {
         // A message that arrives ends its sender's typing, whether or not
         // it carried a state of its own.
         store.backend.on('message', 'New', (args) => {
-            const m = args.message as { is_outgoing?: boolean; nick?: string } | undefined;
+            const m = args.message as { is_outgoing?: boolean; nick?: string; from_jid?: string } | undefined;
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? args.chat ?? '');
             if (!acc || !jid || !m || m.is_outgoing || !this.#in.has(key(acc, jid))) return;
-            if (jid.endsWith('?join')) this.#stop(acc, jid, String(m.nick ?? ''));
-            else this.#stop(acc, jid, '');
+            // A 1:1 or a PM keys its typer as '', a room by nick: a room's
+            // chat JID need not carry the chat list's `?join`, so both go --
+            // the key that is not this chat's is never there.
+            const nick = String(m.nick || (m.from_jid ?? '').split('/')[1] || '');
+            this.#stop(acc, jid, '');
+            if (nick) this.#stop(acc, jid, nick);
         });
         // A chat left with words half typed: say so, once.
         store.subscribe(() => {
@@ -176,6 +180,22 @@ export function typingText(who: readonly string[], room: boolean): string {
     if (who.length === 1) return t('{name} is typing…', { name: who[0]! });
     if (who.length === 2) return t('{a} and {b} are typing…', { a: who[0]!, b: who[1]! });
     return tn('{n} person is typing…', '{n} people are typing…', who.length);
+}
+
+/**
+ * The words of the phantom row at the foot of the timeline (Dino's "owl is
+ * typing…"): always a name -- the contact's or the PM partner's in a 1:1,
+ * the nicks in a room, the first two named and the rest counted.
+ */
+export function phantomText(who: readonly string[], room: boolean, name: string): string {
+    if (!who.length) return '';
+    if (!room) return t('{name} is typing…', { name });
+    if (who.length === 1) return t('{name} is typing…', { name: who[0]! });
+    if (who.length === 2) return t('{a} and {b} are typing…', { a: who[0]!, b: who[1]! });
+    return tn('{a}, {b} and {n} other are typing…', '{a}, {b} and {n} others are typing…', who.length - 2, {
+        a: who[0]!,
+        b: who[1]!,
+    });
 }
 
 export function typing(store: Store): Typing {

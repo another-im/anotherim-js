@@ -1278,6 +1278,12 @@
     "{acc} could not connect securely to {host}.": "{acc} не вдалося безпечно підключитися до {host}.",
     "{action} failed: {message}": "{action} не вдалося: {message}",
     "{a} and {b} are typing…": "{a} і {b} пишуть…",
+    "{a}, {b} and {n} other are typing…": {
+        "one": "{a}, {b} і ще {n} особа пишуть…",
+        "few": "{a}, {b} і ще {n} особи пишуть…",
+        "many": "{a}, {b} і ще {n} осіб пишуть…",
+        "other": "{a}, {b} і ще {n} особи пишуть…"
+    },
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} буде вилучено з ваших списків пристроїв, а його ключі видалено: він більше не зможе читати нові зашифровані повідомлення. Якщо він ще використовується, то додасть себе знову під час наступного підключення.",
     "{from} to {until}": "з {from} до {until}",
     "{h} h {m} min": "{h} год {m} хв",

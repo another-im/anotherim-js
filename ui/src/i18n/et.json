@@ -1261,6 +1261,10 @@
     "{acc} could not connect securely to {host}.": "Konto {acc} ei saanud luua turvalist ühendust serveriga {host}.",
     "{action} failed: {message}": "Toiming „{action}“ nurjus: {message}",
     "{a} and {b} are typing…": "{a} ja {b} kirjutavad…",
+    "{a}, {b} and {n} other are typing…": {
+        "one": "{a}, {b} ja veel {n} kirjutavad…",
+        "other": "{a}, {b} ja veel {n} kirjutavad…"
+    },
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} eemaldatakse sinu seadmeloenditest ja selle võtmed kustutatakse: see ei saa enam uusi krüpteeritud sõnumeid lugeda. Kui see on veel kasutusel, lisab see end järgmisel ühendumisel tagasi.",
     "{from} to {until}": "{from} kuni {until}",
     "{h} h {m} min": "{h} h {m} min",

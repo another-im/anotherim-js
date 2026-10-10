@@ -1275,6 +1275,10 @@
   "{acc} could not connect securely to {host}.": "",
   "{action} failed: {message}": "",
   "{a} and {b} are typing…": "",
+  "{a}, {b} and {n} other are typing…": {
+    "one": "{a}, {b} and {n} other are typing…",
+    "other": "{a}, {b} and {n} others are typing…"
+  },
   "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "",
   "{from} to {until}": "",
   "{h} h {m} min": "",

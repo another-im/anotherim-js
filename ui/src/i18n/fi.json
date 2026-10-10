@@ -1261,6 +1261,10 @@
     "{acc} could not connect securely to {host}.": "{acc} ei voinut muodostaa suojattua yhteyttä palvelimeen {host}.",
     "{action} failed: {message}": "{action} epäonnistui: {message}",
     "{a} and {b} are typing…": "{a} ja {b} kirjoittavat…",
+    "{a}, {b} and {n} other are typing…": {
+        "one": "{a}, {b} ja {n} muu kirjoittavat…",
+        "other": "{a}, {b} ja {n} muuta kirjoittavat…"
+    },
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} poistetaan laiteluetteloistasi ja sen avaimet poistetaan: se ei voi enää lukea uusia salattuja viestejä. Jos se on vielä käytössä, se lisää itsensä takaisin seuraavalla yhdistämiskerralla.",
     "{from} to {until}": "{from} – {until}",
     "{h} h {m} min": "{h} h {m} min",
