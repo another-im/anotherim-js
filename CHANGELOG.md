@@ -4,6 +4,24 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.3 — 2026-10-12
+
+Built on libtacky 1.0.0-beta3, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+- Encryption: when a contact reinstalls their app and their device comes
+  back with a new key, it keeps working instead of being marked
+  "compromised" for good, as long as you have not verified any of their
+  devices (blind trust; Conversations does the same). If you have, the
+  change waits for you, and the device's row in Encryption information now
+  shows the new fingerprint with an "Accept new key" button.
+- The yellow "Review encryption keys" bar goes away once you have decided
+  about the contact's keys. It also counted your own other devices, which
+  that window does not show, so with two devices of your own it never went.
+- Phone: tapping empty space in a chat no longer takes the cursor out of
+  the message field, which left a physical keyboard typing nowhere. The
+  on-screen keyboard now closes with its own key or Back.
+
 ## 0.4.2 — 2026-10-12
 
 Built on libtacky 1.0.0-beta2, for Linux, Android and Windows (macOS stays

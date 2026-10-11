@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.4.3" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta3. A contact's device that comes back
+          with a new key after a reinstall keeps working under blind trust;
+          otherwise its new key can be accepted from Encryption
+          information. The "Review encryption keys" bar goes once the
+          contact's keys are decided, and on a phone a tap on empty space
+          no longer takes the cursor out of the message field.
+        </p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-10-12">
       <description>
         <p>

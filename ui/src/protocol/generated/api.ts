@@ -2137,6 +2137,18 @@ export type AuthorGetArgs = {
     chat: Jid;
 };
 
+export type AutofetchAddArgs = {
+    /** The host name as a URL carries it (`files.example.org`, `192.0.2.7`), any case, a trailing dot dropped. */
+    host: string;
+};
+
+export type AutofetchHostsArgs = Record<string, never>;
+
+export type AutofetchRemoveArgs = {
+    /** The host name as a URL carries it (`files.example.org`, `192.0.2.7`), any case, a trailing dot dropped. */
+    host: string;
+};
+
 export type AvatarCancelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5459,6 +5471,12 @@ export type AuthorChangedEvent = {
     name?: string;
 };
 
+/** The list changed, here or on another device: the whole list, so a host needs nothing else. */
+export type AutofetchChangedEvent = {
+    /** Every listed host, as `autofetch hosts` answers. */
+    hosts: string[];
+};
+
 /** Progress of our own avatar publish. */
 export type AvatarProgressEvent = {
     acc?: Jid;
@@ -6913,6 +6931,7 @@ export interface TackyEvents {
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
     'author.Changed': AuthorChangedEvent;
+    'autofetch.Changed': AutofetchChangedEvent;
     'avatar.Progress': AvatarProgressEvent;
     'avatar.Update': AvatarUpdateEvent;
     'blocking.Changed': BlockingChangedEvent;
@@ -7261,6 +7280,30 @@ export class AuthorWire {
     /** Every author of a chat as from_jid to display name. */
     get<T = Dict>(args: AuthorGetArgs): Promise<T> {
         return this.#backend.request<T>('author', 'get', args);
+    }
+}
+
+/** The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A host fetches a file whose URL names a listed host, exactly, without asking, as long as it is no larger than its own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (autofetchsync.tcl, chatsync.tcl), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
+export class AutofetchWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Add a host to the list (nothing changes when it is there already); `<Changed>` says so when it was not. Refused for what is no host name: letters, digits, hyphens and dots, no empty label, at most 253 characters. */
+    add<T = string[]>(args: AutofetchAddArgs): Promise<T> {
+        return this.#backend.request<T>('autofetch', 'add', args);
+    }
+
+    /** The listed hosts, lowercase, in the order added. */
+    hosts<T = string[]>(args: AutofetchHostsArgs = {}): Promise<T> {
+        return this.#backend.request<T>('autofetch', 'hosts', args);
+    }
+
+    /** Take a host off the list (nothing changes when it is not there); `<Changed>` says so when it was. */
+    remove<T = string[]>(args: AutofetchRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('autofetch', 'remove', args);
     }
 }
 
@@ -9800,6 +9843,27 @@ export class AuthorTell {
     }
 }
 
+/** `autofetch` with every method sent as a notify (no token, no reply). */
+export class AutofetchTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    add(args: AutofetchAddArgs): void {
+        this.#backend.notify('autofetch', 'add', args);
+    }
+
+    hosts(args: AutofetchHostsArgs = {}): void {
+        this.#backend.notify('autofetch', 'hosts', args);
+    }
+
+    remove(args: AutofetchRemoveArgs): void {
+        this.#backend.notify('autofetch', 'remove', args);
+    }
+}
+
 /** `avatar` with every method sent as a notify (no token, no reply). */
 export class AvatarTell {
     readonly #backend: WireBackend;
@@ -11785,6 +11849,7 @@ export class TackyTell {
     readonly adhoc: AdhocTell;
     readonly audio: AudioTell;
     readonly author: AuthorTell;
+    readonly autofetch: AutofetchTell;
     readonly avatar: AvatarTell;
     readonly blocking: BlockingTell;
     readonly bookmarks: BookmarksTell;
@@ -11838,6 +11903,7 @@ export class TackyTell {
         this.adhoc = new AdhocTell(backend);
         this.audio = new AudioTell(backend);
         this.author = new AuthorTell(backend);
+        this.autofetch = new AutofetchTell(backend);
         this.avatar = new AvatarTell(backend);
         this.blocking = new BlockingTell(backend);
         this.bookmarks = new BookmarksTell(backend);
@@ -11895,6 +11961,7 @@ export class TackyWire {
     readonly adhoc: AdhocWire;
     readonly audio: AudioWire;
     readonly author: AuthorWire;
+    readonly autofetch: AutofetchWire;
     readonly avatar: AvatarWire;
     readonly blocking: BlockingWire;
     readonly bookmarks: BookmarksWire;
@@ -11949,6 +12016,7 @@ export class TackyWire {
         this.adhoc = new AdhocWire(backend);
         this.audio = new AudioWire(backend);
         this.author = new AuthorWire(backend);
+        this.autofetch = new AutofetchWire(backend);
         this.avatar = new AvatarWire(backend);
         this.blocking = new BlockingWire(backend);
         this.bookmarks = new BookmarksWire(backend);
@@ -12034,6 +12102,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'audio.set_preferred_device': 'request',
     'audio.set_volume': 'request',
     'author.get': 'request',
+    'autofetch.add': 'request',
+    'autofetch.hosts': 'request',
+    'autofetch.remove': 'request',
     'avatar.cancel': 'notify',
     'avatar.data': 'request',
     'avatar.disable': 'request',
