@@ -1472,5 +1472,26 @@
     "Sent from a device you don't trust": "Надіслано з пристрою, якому ви не довіряєте",
     "Your device {device} uses the older OMEMO 0.3": "Ваш пристрій {device} використовує застарілий OMEMO 0.3",
     "{name}'s device {device} uses the older OMEMO 0.3": "{name}: пристрій {device} використовує застарілий OMEMO 0.3",
-    "New messages": "Нові повідомлення"
+    "New messages": "Нові повідомлення",
+    "That code is for {jid}, not {account}.": "Цей код призначений для {jid}, а не для {account}.",
+    "Last seen recently": "Востаннє в мережі нещодавно",
+    "Last seen {date}": "Востаннє в мережі {date}",
+    "{n} unread in your other accounts": {
+        "one": "{n} непрочитане в інших ваших облікових записах",
+        "few": "{n} непрочитані в інших ваших облікових записах",
+        "many": "{n} непрочитаних в інших ваших облікових записах",
+        "other": "{n} непрочитаного в інших ваших облікових записах"
+    },
+    "Sort chats": "Сортувати чати",
+    "This device needs to be linked again": "Цей пристрій потрібно прив’язати знову",
+    "Link this device again": "Прив’язати цей пристрій знову",
+    "Copy image": "Копіювати зображення",
+    "Categories": "Категорії",
+    "Over the chat, or beside it. A narrow window always shows it over the chat.": "Над чатом або поряд із ним. У вузькому вікні — завжди над чатом.",
+    "In a window": "У вікні",
+    "In a side panel": "У бічній панелі",
+    "The server no longer accepts the sign-in this device was linked with. On a device where {account} is signed in, open the account and choose Link a device, then scan the code it shows or paste its link here.": "Сервер більше не приймає вхід, яким було прив’язано цей пристрій. На пристрої, де виконано вхід до {account}, відкрийте обліковий запис і виберіть «Прив’язати пристрій», а тоді зіскануйте показаний код або вставте його посилання тут.",
+    "Paste the link": "Вставте посилання",
+    "That is not a sign-in code.": "Це не код входу.",
+    "This device is linked again; connecting…": "Цей пристрій знову прив’язано; з’єднання…"
 }

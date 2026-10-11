@@ -1442,5 +1442,25 @@
     "Sent from a device you don't trust": "Nosūtīts no ierīces, kurai jūs neuzticaties",
     "Your device {device} uses the older OMEMO 0.3": "Jūsu ierīce {device} izmanto vecāko OMEMO 0.3",
     "{name}'s device {device} uses the older OMEMO 0.3": "Lietotāja {name} ierīce {device} izmanto vecāko OMEMO 0.3",
-    "New messages": "Jaunas ziņas"
+    "New messages": "Jaunas ziņas",
+    "That code is for {jid}, not {account}.": "Šis kods ir paredzēts {jid}, nevis {account}.",
+    "Last seen recently": "Pēdējo reizi redzēts nesen",
+    "Last seen {date}": "Pēdējo reizi redzēts {date}",
+    "{n} unread in your other accounts": {
+        "zero": "{n} nelasītas ziņas citos jūsu kontos",
+        "one": "{n} nelasīta ziņa citos jūsu kontos",
+        "other": "{n} nelasītas ziņas citos jūsu kontos"
+    },
+    "Sort chats": "Kārtot tērzēšanas",
+    "This device needs to be linked again": "Šī ierīce atkal jāsaista",
+    "Link this device again": "Saistīt šo ierīci atkal",
+    "Copy image": "Kopēt attēlu",
+    "Categories": "Kategorijas",
+    "Over the chat, or beside it. A narrow window always shows it over the chat.": "Pāri tērzēšanai vai tai blakus. Šaurā logā tas vienmēr rādās pāri tērzēšanai.",
+    "In a window": "Logā",
+    "In a side panel": "Sānu panelī",
+    "The server no longer accepts the sign-in this device was linked with. On a device where {account} is signed in, open the account and choose Link a device, then scan the code it shows or paste its link here.": "Serveris vairs nepieņem pierakstīšanos, ar kuru šī ierīce tika saistīta. Ierīcē, kurā konts {account} ir pierakstījies, atveriet kontu un izvēlieties Saistīt ierīci, tad noskenējiet parādīto kodu vai ielīmējiet tā saiti šeit.",
+    "Paste the link": "Ielīmējiet saiti",
+    "That is not a sign-in code.": "Tas nav pierakstīšanās kods.",
+    "This device is linked again; connecting…": "Ierīce atkal saistīta; savienojas…"
 }

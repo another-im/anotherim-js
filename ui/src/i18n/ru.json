@@ -1472,5 +1472,26 @@
     "Sent from a device you don't trust": "Отправлено с устройства, которому вы не доверяете",
     "Your device {device} uses the older OMEMO 0.3": "Ваше устройство {device} использует устаревший OMEMO 0.3",
     "{name}'s device {device} uses the older OMEMO 0.3": "{name}: устройство {device} использует устаревший OMEMO 0.3",
-    "New messages": "Новые сообщения"
+    "New messages": "Новые сообщения",
+    "That code is for {jid}, not {account}.": "Этот код для {jid}, а не для {account}.",
+    "Last seen recently": "В последний раз в сети недавно",
+    "Last seen {date}": "В последний раз в сети {date}",
+    "{n} unread in your other accounts": {
+        "one": "Непрочитанных в других учётных записях: {n}",
+        "few": "Непрочитанных в других учётных записях: {n}",
+        "many": "Непрочитанных в других учётных записях: {n}",
+        "other": "Непрочитанных в других учётных записях: {n}"
+    },
+    "Sort chats": "Сортировать чаты",
+    "This device needs to be linked again": "Это устройство нужно привязать снова",
+    "Link this device again": "Привязать это устройство снова",
+    "Copy image": "Копировать изображение",
+    "Categories": "Категории",
+    "Over the chat, or beside it. A narrow window always shows it over the chat.": "Поверх чата или рядом с ним. В узком окне — всегда поверх чата.",
+    "In a window": "В окне",
+    "In a side panel": "В боковой панели",
+    "The server no longer accepts the sign-in this device was linked with. On a device where {account} is signed in, open the account and choose Link a device, then scan the code it shows or paste its link here.": "Сервер больше не принимает вход, с которым было привязано это устройство. На устройстве, где выполнен вход в {account}, откройте учётную запись и выберите «Привязать устройство», затем отсканируйте показанный код или вставьте его ссылку сюда.",
+    "Paste the link": "Вставьте ссылку",
+    "That is not a sign-in code.": "Это не код входа.",
+    "This device is linked again; connecting…": "Это устройство снова привязано; подключение…"
 }

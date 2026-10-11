@@ -1419,5 +1419,17 @@
     "Sent from a device you don't trust": "Saadetud seadmest, mida te ei usalda",
     "Your device {device} uses the older OMEMO 0.3": "Teie seade {device} kasutab vanemat OMEMO 0.3",
     "{name}'s device {device} uses the older OMEMO 0.3": "Kasutaja {name} seade {device} kasutab vanemat OMEMO 0.3",
-    "New messages": "Uued sõnumid"
+    "New messages": "Uued sõnumid",
+    "Last seen recently": "Viimati nähtud hiljuti",
+    "Last seen {date}": "Viimati nähtud {date}",
+    "{n} unread in your other accounts": {
+        "one": "{n} lugemata sõnum teie teistes kontodes",
+        "other": "{n} lugemata sõnumit teie teistes kontodes"
+    },
+    "Sort chats": "Järjesta vestlused",
+    "Copy image": "Kopeeri pilt",
+    "Categories": "Kategooriad",
+    "Over the chat, or beside it. A narrow window always shows it over the chat.": "Vestluse kohal või selle kõrval. Kitsas aken näitab seda alati vestluse kohal.",
+    "In a window": "Aknas",
+    "In a side panel": "Külgpaneelis"
 }

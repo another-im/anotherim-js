@@ -1419,5 +1419,17 @@
     "Sent from a device you don't trust": "Lähetetty laitteelta, johon et luota",
     "Your device {device} uses the older OMEMO 0.3": "Laitteesi {device} käyttää vanhempaa OMEMO 0.3:a",
     "{name}'s device {device} uses the older OMEMO 0.3": "Käyttäjän {name} laite {device} käyttää vanhempaa OMEMO 0.3:a",
-    "New messages": "Uudet viestit"
+    "New messages": "Uudet viestit",
+    "Last seen recently": "Nähty viimeksi äskettäin",
+    "Last seen {date}": "Nähty viimeksi {date}",
+    "{n} unread in your other accounts": {
+        "one": "{n} lukematon viesti muilla tileilläsi",
+        "other": "{n} lukematonta viestiä muilla tileilläsi"
+    },
+    "Sort chats": "Järjestä keskustelut",
+    "Copy image": "Kopioi kuva",
+    "Categories": "Kategoriat",
+    "Over the chat, or beside it. A narrow window always shows it over the chat.": "Keskustelun päällä tai sen vieressä. Kapea ikkuna näyttää sen aina keskustelun päällä.",
+    "In a window": "Ikkunassa",
+    "In a side panel": "Sivupaneelissa"
 }
