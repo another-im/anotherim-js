@@ -1462,5 +1462,11 @@
     "Auto-download from these servers": "Автозагрузка с этих серверов",
     "Auto-download from {host}": "Автозагрузка с {host}",
     "Could not change the auto-download list: {reason}": "Не удалось изменить список автозагрузки: {reason}",
-    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Файлы с этих серверов загружаются без спроса, кто бы их ни прислал, в пределах размера, указанного выше. Сервер добавляется из меню файла. Список общий для всех ваших устройств."
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Файлы с этих серверов загружаются без спроса, кто бы их ни прислал, в пределах размера, указанного выше. Сервер добавляется из меню файла. Список общий для всех ваших устройств.",
+    "Could not change the encryption: {reason}": "Не удалось изменить шифрование: {reason}",
+    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Зашифровано OMEMO; нажмите, чтобы выбрать шифрование, удерживайте, чтобы открыть сведения о шифровании",
+    "Not encrypted; tap to choose the encryption, hold for encryption information": "Не зашифровано; нажмите, чтобы выбрать шифрование, удерживайте, чтобы открыть сведения о шифровании",
+    "OMEMO 0.3 only (for debugging)": "Только OMEMO 0.3 (для отладки)",
+    "Prefer OMEMO 2": "Предпочитать OMEMO 2",
+    "Require OMEMO 2": "Требовать OMEMO 2"
 }

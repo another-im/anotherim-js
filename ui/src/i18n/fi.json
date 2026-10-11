@@ -1409,5 +1409,11 @@
     "Auto-download from these servers": "Lataa automaattisesti näiltä palvelimilta",
     "Auto-download from {host}": "Lataa automaattisesti palvelimelta {host}",
     "Could not change the auto-download list: {reason}": "Automaattisen latauksen luetteloa ei voitu muuttaa: {reason}",
-    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Näillä palvelimilla olevat tiedostot haetaan kysymättä lähettäjästä riippumatta, yllä olevaan kokorajaan asti. Lisää palvelin tiedoston valikosta. Yhteinen kaikille laitteillesi."
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Näillä palvelimilla olevat tiedostot haetaan kysymättä lähettäjästä riippumatta, yllä olevaan kokorajaan asti. Lisää palvelin tiedoston valikosta. Yhteinen kaikille laitteillesi.",
+    "Could not change the encryption: {reason}": "Salausta ei voitu muuttaa: {reason}",
+    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Salattu OMEMOlla; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
+    "Not encrypted; tap to choose the encryption, hold for encryption information": "Ei salattu; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
+    "OMEMO 0.3 only (for debugging)": "Vain OMEMO 0.3 (vianetsintään)",
+    "Prefer OMEMO 2": "Suosi OMEMO 2:ta",
+    "Require OMEMO 2": "Vaadi OMEMO 2"
 }

@@ -1,3 +1,4 @@
+import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 
 /**
@@ -79,6 +80,13 @@ export class OmemoChats {
     #reading = new Map<string, number>();
     #gen = 0;
     #prepared = new Set<string>();
+    /**
+     * Each chat's OMEMO mode (`omemo mode`), the padlock menu's choice
+     * between the versions; a room's under its bare JID. No event carries
+     * it, so what was read or set here is what holds.
+     */
+    #modes = new Map<string, OmemoMode>();
+    #modeReading = new Set<string>();
     /** Chats read for a room, whose keys are the room module's to fetch. */
     #rooms = new Set<string>();
     #listeners = new Set<() => void>();
@@ -113,6 +121,8 @@ export class OmemoChats {
                 this.#state.delete(k);
                 this.#reading.delete(k);
                 this.#prepared.delete(k);
+                this.#modes.delete(k);
+                this.#modeReading.delete(k);
             }
             this.#changed();
         });
@@ -166,6 +176,46 @@ export class OmemoChats {
         this.#reading.delete(key(acc, jid));
         this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
         this.#store.api.omemoSetEnabled(acc, jid, on);
+    }
+
+    /** The chat's mode, asked for on first use; null until it is read. */
+    mode(acc: string, jid: string): OmemoMode | null {
+        if (!acc || !jid) return null;
+        const k = key(acc, jid);
+        const m = this.#modes.get(k);
+        if (m) return m;
+        if (!this.#modeReading.has(k)) {
+            this.#modeReading.add(k);
+            this.#store.api.omemoMode(acc, jid).then(
+                (mode) => {
+                    if (!this.#modeReading.delete(k)) return;
+                    this.#modes.set(k, mode === 'legacy' || mode === 'modern' ? mode : 'auto');
+                    this.#changed();
+                },
+                () => void this.#modeReading.delete(k),
+            );
+        }
+        return null;
+    }
+
+    /**
+     * Choose the chat's mode (`omemo set_mode`), shown at once; a refusal
+     * puts back what was there and is the caller's to say.
+     */
+    async setMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+        const k = key(acc, jid);
+        const was = this.#modes.get(k);
+        this.#modeReading.delete(k);
+        this.#modes.set(k, mode);
+        this.#changed();
+        try {
+            await this.#store.api.omemoSetMode(acc, jid, mode);
+        } catch (err) {
+            if (was) this.#modes.set(k, was);
+            else this.#modes.delete(k);
+            this.#changed();
+            throw err;
+        }
     }
 
     #set(acc: string, jid: string, s: OmemoChatState): void {

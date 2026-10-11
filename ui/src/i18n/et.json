@@ -1409,5 +1409,11 @@
     "Auto-download from these servers": "Laadi automaatselt alla nendest serveritest",
     "Auto-download from {host}": "Laadi automaatselt alla serverist {host}",
     "Could not change the auto-download list: {reason}": "Automaatse allalaadimise loendit ei õnnestunud muuta: {reason}",
-    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Nendes serverites olevad failid laaditakse küsimata, olenemata saatjast, kuni ülaltoodud suurusepiiranguni. Serveri saad lisada faili menüüst. Jagatud sinu seadmete vahel."
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Nendes serverites olevad failid laaditakse küsimata, olenemata saatjast, kuni ülaltoodud suurusepiiranguni. Serveri saad lisada faili menüüst. Jagatud sinu seadmete vahel.",
+    "Could not change the encryption: {reason}": "Krüpteerimist ei õnnestunud muuta: {reason}",
+    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Krüpteeritud OMEMO-ga; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks",
+    "Not encrypted; tap to choose the encryption, hold for encryption information": "Krüpteerimata; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks",
+    "OMEMO 0.3 only (for debugging)": "Ainult OMEMO 0.3 (silumiseks)",
+    "Prefer OMEMO 2": "Eelista OMEMO 2",
+    "Require OMEMO 2": "Nõua OMEMO 2"
 }

@@ -112,8 +112,9 @@ export function canEnable(s: OmemoChatState): boolean {
  * the devices no list names any more behind "Show inactive devices".
  * Neither our own devices nor the switch are here any more (the user,
  * 2026-10-05): ours are "My OMEMO keys" in the account menu
- * (my-omemo-keys.ts), and the mode is the padlock's menu, a right-click or
- * a long press (chat-view.ts, `#lockMenu`), where turning it off asks first.
+ * (my-omemo-keys.ts), and the mode is the padlock's menu, on a tap
+ * (chat-view.ts, `#lockMenu`), where turning it off asks first; a
+ * right-click or a long press on the padlock opens this window.
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
  * (`<aim-sheet>`'s `close`, which the sheet stack takes).

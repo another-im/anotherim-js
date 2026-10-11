@@ -12,6 +12,7 @@ import type {
     HttpUploadReply,
     LogTail,
     OmemoChatState,
+    OmemoMode,
     OmemoOwnDevice,
     OmemoRoomStatus,
     OmemoWipe,
@@ -1001,6 +1002,16 @@ export class TackyApi {
 
     omemoIsEnabled(acc: string, jid: string): Promise<boolean> {
         return this.wire.omemo.is_enabled<boolean>({ acc, jid });
+    }
+
+    /** Which OMEMO versions a chat (or a room, by its bare JID) is written in: `auto` until `set_mode` chose another. */
+    omemoMode(acc: string, jid: string): Promise<OmemoMode> {
+        return this.wire.omemo.mode<OmemoMode>({ acc, jid });
+    }
+
+    /** Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with the versions a send now uses. */
+    async omemoSetMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+        await this.wire.omemo.set_mode({ acc, jid, mode });
     }
 
     /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */
