@@ -10,13 +10,24 @@
  * key went nowhere. A press there now has its `mousedown` cancelled, which
  * leaves the focus where it is and the click comes all the same, as the
  * composer's own buttons already do (`#keepCaret`). Only while the caret is
- * in a text field, only for a mouse or pen (a finger tapping away from the
- * field is how a phone's keyboard is put down), and never on something
- * that does a thing of its own when pressed -- a control, a link, a field,
- * anything focusable, a picture or a player -- nor on text, whose press is
+ * in a text field, for a mouse, a pen and a finger alike, and never on
+ * something that does a thing of its own when pressed -- a control, a
+ * link, a field, anything focusable, a picture or a player -- nor on text, whose press is
  * the start of a selection: words of the element under the pointer, or a
  * message's bubble, padding included. A sweep over rows is pointer events
  * (drag-select.ts) and is not touched.
+ *
+ * A finger was once left out, on the thought that tapping away from the
+ * field is how a phone's keyboard is put down; but a phone with a keyboard
+ * of its own (Bluetooth, a case's) has nothing to put down, and the tap
+ * that took the focus away left the keys typing into nothing (the user:
+ * "Touching empty space with a finger is enough for the focus to drop").
+ * A tap's compatibility `mousedown` (the one a WebView sends after the
+ * finger lifts, when it did not move) is cancelled like a mouse's; a finger
+ * that scrolls sends none. The on-screen keyboard goes down by its own key
+ * or Back, as in any field. Nothing here moves the focus into a field: a
+ * tap with the focus elsewhere is the engine's own, so a phone's keyboard
+ * is never brought up by it.
  *
  * The native menu. In the Tauri shells a right-click nothing claims opened
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
@@ -141,15 +152,8 @@ export interface EmptySpaceOptions {
 export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () => void {
     const win = doc.defaultView;
     if (!win) return () => undefined;
-    // The pointer behind the next mousedown: a finger's compatibility mousedown is left alone.
-    let finger = false;
-    const pointerdown = (e: PointerEvent) => {
-        finger = e.pointerType === 'touch';
-    };
     const mousedown = (e: MouseEvent) => {
-        const touch = finger;
-        finger = false;
-        if (touch || e.defaultPrevented || (e.button !== 0 && e.button !== 2)) return;
+        if (e.defaultPrevented || (e.button !== 0 && e.button !== 2)) return;
         if (!isTextField(deepFocus(doc))) return;
         const path = e.composedPath();
         if (!pressIsEmpty(path)) return;
@@ -164,12 +168,10 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (hasTextSelection(doc)) return;
         e.preventDefault();
     };
-    win.addEventListener('pointerdown', pointerdown, true);
     win.addEventListener('mousedown', mousedown, true);
     // Bubbling, so a menu of the app's has cancelled it by the time it gets here.
     if (opts.shell) win.addEventListener('contextmenu', contextmenu);
     return () => {
-        win.removeEventListener('pointerdown', pointerdown, true);
         win.removeEventListener('mousedown', mousedown, true);
         win.removeEventListener('contextmenu', contextmenu);
     };
