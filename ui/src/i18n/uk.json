@@ -1452,5 +1452,11 @@
     "{s} s": "{s} с",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
-    "{who}: {text}": "{who}: {text}"
+    "{who}: {text}": "{who}: {text}",
+    "This device now uses a new key. Check it with the contact before you accept it.": "Цей пристрій тепер використовує новий ключ. Звірте його зі співрозмовником, перш ніж прийняти.",
+    "Accept new key": "Прийняти новий ключ",
+    "Accept the new key?": "Прийняти новий ключ?",
+    "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Приймайте, лише якщо ви звірили цей відбиток зі співрозмовником. Повідомлення для {device} шифруватимуться новим ключем.",
+    "The device changed its key again. Check the new one.": "Пристрій знову змінив ключ. Перевірте новий.",
+    "The new key could not be accepted.": "Не вдалося прийняти новий ключ."
 }

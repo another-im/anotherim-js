@@ -34,7 +34,7 @@ function state(over: Record<string, JsonValue>): JsonValue {
 }
 
 /** The window open on Reed, with every read answered; the overlays draw its confirms. */
-async function opened(chatState: JsonValue = state({})) {
+async function opened(chatState: JsonValue = state({}), theirs: unknown[] = THEIRS) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     void store.begin();
@@ -49,7 +49,7 @@ async function opened(chatState: JsonValue = state({})) {
     await el.updateComplete;
     transport.answer('omemo', 'chat_state', chatState);
     for (const [args, token] of transport.calls('omemo', 'trust_list')) {
-        transport.deliver(['result', token!, (args.jid === ACC ? OURS : THEIRS) as unknown as JsonValue]);
+        transport.deliver(['result', token!, (args.jid === ACC ? OURS : theirs) as unknown as JsonValue]);
     }
     for (const [, token] of transport.calls('omemo', 'blind_trust')) transport.deliver(['result', token!, true]);
     await flush();
@@ -173,6 +173,58 @@ describe('<aim-encryption-info>', () => {
         expect(q('.title')!.textContent).toBe('Not encrypted');
         expect(q('.why')!.textContent).toBe("reed doesn't support OMEMO, so messages are sent without end-to-end encryption.");
         expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
+        done();
+    });
+});
+
+describe('a device with a new key', () => {
+    const NEW = 'ff'.repeat(32);
+    const CHANGED = [
+        { device: 11, active: true, trust: 'compromised', fingerprint: FP, new_fingerprint: NEW, label: 'Phone', last_active: NOW },
+        { device: 12, active: true, trust: 'trusted', fingerprint: FP, label: '', last_active: 0 },
+    ];
+
+    it('shows the new fingerprint and accepts exactly that key after a confirm', async () => {
+        const { transport, overlays, lists, done } = await opened(state({}), CHANGED);
+        const { theirs } = await lists();
+        const row = theirs.querySelector<HTMLElement>('.device[data-device="11"]')!;
+        expect(row.querySelector('aim-trust-picker')).toBeNull();
+        const shown = row.querySelector<Shadowed & { value: string }>('.new-key aim-fingerprint')!;
+        expect(shown.value).toBe(NEW);
+        expect(theirs.querySelector('.device[data-device="12"] .accept-key')).toBeNull();
+        row.querySelector<HTMLButtonElement>('.accept-key')!.click();
+        const dlg = (await dialog(overlays))!;
+        expect(dlg.textContent).toContain('Accept the new key?');
+        expect(transport.calls('omemo', 'accept_identity')).toEqual([]);
+        dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+        await flush();
+        expect(transport.calls('omemo', 'accept_identity').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, device: 11, fingerprint: NEW });
+        done();
+    });
+
+    it('sends nothing when the confirm is cancelled', async () => {
+        const { transport, overlays, lists, done } = await opened(state({}), CHANGED);
+        const { theirs } = await lists();
+        theirs.querySelector<HTMLButtonElement>('.device[data-device="11"] .accept-key')!.click();
+        const dlg = (await dialog(overlays))!;
+        const cancel = [...dlg.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.type !== 'submit')!;
+        cancel.click();
+        await flush();
+        expect(transport.calls('omemo', 'accept_identity')).toEqual([]);
+        done();
+    });
+
+    it('says so when the device has claimed yet another key since', async () => {
+        const { transport, store, overlays, lists, done } = await opened(state({}), CHANGED);
+        const toasts: string[] = [];
+        store.ui.toast = (text: string) => void toasts.push(text);
+        const { theirs } = await lists();
+        theirs.querySelector<HTMLButtonElement>('.device[data-device="11"] .accept-key')!.click();
+        (await dialog(overlays))!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+        await flush();
+        transport.fail('omemo', 'accept_identity', `${PEER}/11 now claims another key than the one shown`);
+        await flush();
+        expect(toasts).toEqual(['The device changed its key again. Check the new one.']);
         done();
     });
 });

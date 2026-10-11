@@ -1399,5 +1399,11 @@
     "{s} s": "{s} s",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
-    "{who}: {text}": "{who}: {text}"
+    "{who}: {text}": "{who}: {text}",
+    "This device now uses a new key. Check it with the contact before you accept it.": "Tämä laite käyttää nyt uutta avainta. Tarkista se keskustelukumppanin kanssa ennen kuin hyväksyt sen.",
+    "Accept new key": "Hyväksy uusi avain",
+    "Accept the new key?": "Hyväksytäänkö uusi avain?",
+    "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Hyväksy vain, jos olet tarkistanut tämän sormenjäljen keskustelukumppanin kanssa. Viestit laitteelle {device} salataan sen jälkeen uudella avaimella.",
+    "The device changed its key again. Check the new one.": "Laite vaihtoi avaimensa uudelleen. Tarkista uusi avain.",
+    "The new key could not be accepted.": "Uutta avainta ei voitu hyväksyä."
 }

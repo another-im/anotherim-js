@@ -242,6 +242,23 @@ export class AimTrustList extends LitElement {
             }
 
 
+            .new-key {
+                grid-column: 1 / -1;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+                margin-top: 6px;
+                padding: 8px 10px;
+                border-radius: var(--radius-small, 8px);
+                background: color-mix(in srgb, var(--warning) 18%, var(--surface));
+            }
+
+            .new-key-text {
+                font-size: var(--font-size-small);
+                color: var(--text-primary);
+            }
+
             .device aim-fingerprint {
                 grid-area: key;
                 --fingerprint-size: var(--font-size-tiny);
@@ -602,7 +619,49 @@ export class AimTrustList extends LitElement {
                     : nothing}
             </div>
             <aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>
+            ${row.newFingerprint ? this.#newKey(d, row) : nothing}
         </div>`;
+    }
+
+    /**
+     * A device that now claims another key than the one on record (libtacky
+     * keeps the old one pinned and the new one beside it, `new_fingerprint`):
+     * the new fingerprint under the old, and the one way out, Accept new key,
+     * behind a confirm. Without it a compromised device, or a trusted one
+     * with a change waiting, stayed so for good, and the chat's "Review
+     * encryption keys" bar with it. Under blind trust libtacky takes such a
+     * change by itself, so this is what is left once the user has verified a
+     * device of the contact, or had decided about this one.
+     */
+    #newKey(d: OmemoDevices, row: OmemoDevice) {
+        return html`<div class="new-key">
+            <span class="new-key-text">${t('This device now uses a new key. Check it with the contact before you accept it.')}</span>
+            <aim-fingerprint compact .value=${row.newFingerprint} .ui=${this.store.ui}></aim-fingerprint>
+            <button type="button" class="btn accept-key" @click=${() => void this.#acceptKey(d, row)}>${t('Accept new key')}</button>
+        </div>`;
+    }
+
+    async #acceptKey(d: OmemoDevices, row: OmemoDevice) {
+        const ok = await this.store.ui.confirm({
+            title: t('Accept the new key?'),
+            text: t('Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.', {
+                device: row.label || `#${row.device}`,
+            }),
+            confirm: t('Accept new key'),
+            safeFocus: true,
+        });
+        if (!ok) return;
+        try {
+            await d.acceptKey(row.device, row.newFingerprint);
+        } catch (err) {
+            // An error frame carries its message alone: libtacky's for
+            // OMEMO FINGERPRINT_MISMATCH says the device "now claims another
+            // key than the one shown".
+            const mismatch = String((err as Error | undefined)?.message ?? err).includes('claims another key');
+            this.store.ui.toast(
+                mismatch ? t('The device changed its key again. Check the new one.') : t('The new key could not be accepted.'),
+            );
+        }
     }
 
     /** Remove one of our other devices, once the user has said so. */

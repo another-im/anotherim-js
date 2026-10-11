@@ -229,6 +229,18 @@ export class OmemoDevices extends Observable {
         this.#store.api.omemoTrust(this.acc, this.jid, device, state);
     }
 
+    /**
+     * Take the new key a device claims (`newFingerprint`) once the user has
+     * checked it: `omemo accept_identity` with that very fingerprint, so a
+     * device that has claimed yet another key since is refused rather than
+     * pinned to a key nobody saw. The device starts over undecided (untrusted
+     * if it was refused), and the new list arrives as `<TrustList>`.
+     */
+    async acceptKey(device: number, fingerprint: string): Promise<void> {
+        if (!this.acc || !this.jid || !device || !fingerprint) return;
+        await this.#store.api.omemoAcceptIdentity(this.acc, this.jid, device, fingerprint);
+    }
+
     /** One `trust` per changeable row not already there, as `setAllTrust` does. */
     setAllTrust(state: TrustChoice): void {
         for (const d of this.#rows) {

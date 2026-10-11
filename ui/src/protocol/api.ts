@@ -1056,6 +1056,15 @@ export class TackyApi {
         this.wire.tell.omemo.trust(blind ? { acc, jid, device, state: trust, blind: 1 } : { acc, jid, device, state: trust });
     }
 
+    /**
+     * Accept a device's new identity key (`omemo accept_identity`) with the
+     * fingerprint the user was shown: refused with OMEMO FINGERPRINT_MISMATCH
+     * when the device has claimed another key since. `<TrustList>` follows.
+     */
+    async omemoAcceptIdentity(acc: string, jid: string, device: number, fingerprint: string): Promise<void> {
+        await this.wire.omemo.accept_identity({ acc, jid, device, fingerprint });
+    }
+
     omemoPrepareChat(acc: string, jid: string): void {
         this.wire.tell.omemo.prepare_chat({ acc, jid });
     }
