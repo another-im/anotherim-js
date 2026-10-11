@@ -1468,5 +1468,6 @@
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Не зашифровано; торкніться, щоб вибрати шифрування, утримуйте, щоб відкрити відомості про шифрування",
     "OMEMO 0.3 only (for debugging)": "Лише OMEMO 0.3 (для налагодження)",
     "Prefer OMEMO 2": "Надавати перевагу OMEMO 2",
-    "Require OMEMO 2": "Вимагати OMEMO 2"
+    "Require OMEMO 2": "Вимагати OMEMO 2",
+    "Sent from a device you don't trust": "Надіслано з пристрою, якому ви не довіряєте"
 }

@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Message, Transfer } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
+import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
@@ -246,6 +247,11 @@ export class AimThreadPane extends LitElement {
                 }}
                 @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
+                @open-encryption=${() =>
+                    store.ui.open(
+                        'encryption-info',
+                        pane.groupchat ? { acc: pane.acc, jid: roomOf(pane.jid), room: true } : { acc: pane.acc, jid: pane.jid },
+                    )}
                 @scroll=${this.#onScroll}
             >
                 ${this.#rows(pane, names)}

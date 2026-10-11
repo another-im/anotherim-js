@@ -25,11 +25,11 @@ import { t } from '../i18n/index.js';
  * first for its bottom-to-top list; the order is the only difference).
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'goto';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'goto' | 'trust';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'trust'];
 
 /** A row tinted after a jump lands on it, for as long as `ChatPage.qml`'s fade. */
 export const HIGHLIGHT_MS = 1600;
@@ -118,6 +118,8 @@ export class ChatHistory {
      * server's word on our own send is shown at once.
      */
     #heldTicks = new Map<number, string>();
+    /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
+    #trustSoon: ReturnType<typeof setTimeout> | undefined;
     #fade: ReturnType<typeof setTimeout> | undefined;
 
     constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
@@ -126,6 +128,9 @@ export class ChatHistory {
         backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
         backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
         backend.on('omemo', 'MembersUnreachable', (args) => this.#onUnreachable(args));
+        backend.on('omemo', 'TrustList', (args) => this.#onTrust(args, true));
+        backend.on('omemo', 'TrustChanged', (args) => this.#onTrust(args, true));
+        backend.on('omemo', 'BlindTrust', (args) => this.#onTrust(args, false));
     }
 
     get state(): HistoryState {
@@ -153,6 +158,8 @@ export class ChatHistory {
     open(acc: string, chat: string, groupchat: boolean, online = false, thread = ''): Promise<void> {
         this.#cancelAll();
         clearTimeout(this.#fade);
+        clearTimeout(this.#trustSoon);
+        this.#trustSoon = undefined;
         this.#failed.clear();
         this.#tailTs = 0;
         this.#synced = 0;
@@ -534,6 +541,68 @@ export class ChatHistory {
         this.#unreachable = jids.length ? jids : null;
     }
 
+    /**
+     * A trust decision moves `untrusted_sender`, which libtacky reads when
+     * it serves a row (`omemo <TrustList>` and `<TrustChanged>` for this
+     * chat -- a room's list holds its members' devices and comes again on
+     * any member's change -- or for our own account, whose other devices
+     * write rows here too; `<BlindTrust>`, account-wide, decides for the
+     * undecided). The rows on screen are read again rather than worked out
+     * here: which device a send would reach is libtacky's rule (blind
+     * trust, a verified device ending it for that JID, a room's rows
+     * naming an occupant), and a copy of it would drift. One decision
+     * brings a <TrustChanged> and one or more <TrustList>s, so they are
+     * gathered into one read.
+     */
+    #onTrust(args: Record<string, JsonValue>, named: boolean): void {
+        const { acc, chat } = this.#state;
+        if (!acc || str(args.acc) !== acc) return;
+        if (named && str(args.jid) !== chat && str(args.jid) !== acc) return;
+        if (this.#trustSoon !== undefined) return;
+        this.#trustSoon = setTimeout(() => {
+            this.#trustSoon = undefined;
+            void this.#rereadTrust();
+        }, 0);
+    }
+
+    /**
+     * Read the window again from its oldest OMEMO row that names a sending
+     * key, and take each row's `untrusted_sender` as it now is -- that flag
+     * alone: the rest of a row has its own events. Nothing is asked for a
+     * window with no such row; a read still out is cancelled for the newer
+     * one, and a failed one leaves the marks as they were.
+     */
+    async #rereadTrust(): Promise<void> {
+        const { acc, chat, messages, thread } = this.#state;
+        const first = messages.findIndex((m) => m.encryption === 'omemo' && !!m.sender_fp);
+        if (!acc || !chat || first < 0) return;
+        this.#cancel('trust');
+        const gen = this.#start('trust');
+        let page: Message[];
+        try {
+            page = await this.#api.messageHistory(acc, chat, {
+                after: messages[first]!.timestamp - 1,
+                limit: messages.length - first,
+                tag: this.#tag('trust'),
+                thread,
+            });
+        } catch {
+            if (this.#inflight.get('trust') === gen) this.#inflight.delete('trust');
+            return;
+        }
+        if (this.#inflight.get('trust') !== gen) return;
+        this.#inflight.delete('trust');
+        const now = new Map((Array.isArray(page) ? page : []).map((m) => [m.timestamp, m.untrusted_sender === true]));
+        let changed = false;
+        const rows = this.#state.messages.map((m) => {
+            const flag = now.get(m.timestamp);
+            if (flag === undefined || flag === (m.untrusted_sender === true)) return m;
+            changed = true;
+            return withSenderFlag(m, flag);
+        });
+        if (changed) this.#patch({ messages: rows }, true);
+    }
+
     /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */
     #mine(jid: string): boolean {
         return jid === this.#state.chat || (jid === '' && !this.#state.groupchat);
@@ -599,7 +668,8 @@ export class ChatHistory {
             if (!m || !m.timestamp) continue;
             const at = messages.findIndex((x) => x.timestamp === m.timestamp);
             if (at >= 0) {
-                messages = messages.with(at, { ...messages[at]!, ...m });
+                // A whole row: one served without `untrusted_sender` no longer has it.
+                messages = messages.with(at, withSenderFlag({ ...messages[at]!, ...m }, m.untrusted_sender === true));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -655,6 +725,14 @@ export function insert(messages: Message[], m: Message): Message[] {
     let i = messages.length;
     while (i > 0 && (messages[i - 1] as Message).timestamp > m.timestamp) i--;
     return [...messages.slice(0, i), m, ...messages.slice(i)];
+}
+
+/** A row with `untrusted_sender` set, or without the key at all, as libtacky serves it. */
+function withSenderFlag(m: Message, flag: boolean): Message {
+    if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
+    if (!('untrusted_sender' in m)) return m;
+    const { untrusted_sender: _gone, ...rest } = m;
+    return rest;
 }
 
 function str(v: JsonValue | undefined): string {

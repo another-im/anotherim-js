@@ -304,6 +304,19 @@ export class AimMessageRow extends LitElement {
                 color: var(--positive);
             }
 
+            /* A message from a device the user does not trust now
+               (libtacky's untrusted_sender): the same padlock in the
+               palette's --warning, a button that opens the chat's
+               Encryption information. */
+            .meta .omemo.untrusted-sender {
+                color: var(--warning);
+                background: none;
+                border: 0;
+                padding: 0;
+                font: inherit;
+                cursor: pointer;
+            }
+
             /* The ticks, three states (the user, 2026-10-05: "one neutral
                mark, two neutral marks and two colored marks"): sent and
                delivered in the meta line's own dim colour, as Saved
@@ -1229,6 +1242,12 @@ export class AimMessageRow extends LitElement {
         this.#fire('goto-forwarded', { chat: m.forward_chat, ts: m.forward_timestamp });
     }
 
+    #openEncryption = (e: Event) => {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('open-encryption', { ts: this.message.timestamp });
+    };
+
     #openThread(e: Event) {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
@@ -1742,10 +1761,29 @@ export class AimMessageRow extends LitElement {
      * not trusted, our own rows, keys not looked up. The title says which,
      * with the exact OMEMO version; keys that want a decision are the
      * chat's "Review encryption keys" bar's to say (key-review-bar.ts).
+     *
+     * The one exception to monochrome besides the verified tint: a row
+     * libtacky marks `untrusted_sender`, sent from a device a send of ours
+     * would not be encrypted to now, has its padlock in the palette's
+     * warning colour, and a tap on it opens the chat's Encryption
+     * information, where that device can be decided about. The flag is
+     * libtacky's (it knows blind trust and a room's members' devices,
+     * which senderTrust does not), and the history reads it again after a
+     * trust change.
      */
     #omemoMark(m: Message) {
         const version = omemoVersionLabel(m.omemo_profiles ?? []);
         const said = (what: string) => (version ? t('{what} ({version})', { what, version }) : what);
+        if (m.untrusted_sender === true) {
+            return html`<button
+                type="button"
+                class="omemo untrusted-sender"
+                title=${said(t("Sent from a device you don't trust"))}
+                @click=${this.#openEncryption}
+            >
+                ${icon('lock', 12)}
+            </button>`;
+        }
         let cls = '';
         let what = t('Encrypted with OMEMO');
         switch (this.senderTrust) {

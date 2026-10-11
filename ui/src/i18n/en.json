@@ -907,6 +907,7 @@
   "Sent directly to another device": "",
   "Sent directly to {device}": "",
   "Sent files": "",
+  "Sent from a device you don't trust": "",
   "Server": "",
   "Server certificates you chose to accept although they could not be verified.": "",
   "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.": "",

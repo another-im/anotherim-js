@@ -136,6 +136,30 @@ describe('<aim-message-row> for the chat page', () => {
         expect(css).not.toContain('omemo-v2');
     });
 
+    it("marks a message from a device the user does not trust with a warning padlock that asks for Encryption information", async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', untrusted_sender: true, omemo_profiles: ['v2'] });
+        await el.updateComplete;
+        const m = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo.untrusted-sender')!;
+        expect(m).not.toBeNull();
+        expect([...m.querySelectorAll('svg')].map((g) => g.getAttribute('data-icon'))).toEqual(['lock']);
+        expect(m.title).toBe("Sent from a device you don't trust (OMEMO 2)");
+        const asked: number[] = [];
+        el.addEventListener('open-encryption', (e) => asked.push((e as CustomEvent<{ ts: number }>).detail.ts));
+        m.click();
+        expect(asked).toEqual([5]);
+        const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
+            .map((x) => x.cssText)
+            .join('\n');
+        expect(css).toMatch(/\.meta \.omemo\.untrusted-sender\s*\{\s*color:\s*var\(--warning\)/);
+        // No mark without the flag, whatever the key looked up says.
+        el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab' });
+        el.senderTrust = 'untrusted';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.untrusted-sender')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.meta span.omemo')).not.toBeNull();
+    });
+
     it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
         expect(failReasonText('encrypt')).toBe('Could not encrypt');
         expect(failReasonText('policy-violation')).toBe('The server refused it');
@@ -505,6 +529,16 @@ describe('<aim-chat-view> with the store', () => {
         expect(frames('omemo', 'set_mode')).toEqual([]);
         expect(frames('omemo', 'set_enabled')).toEqual([]);
         menu.items[4]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it("opens the chat's Encryption information from an untrusted sender's padlock", async () => {
+        const { store, view, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const row = view.shadowRoot!.querySelector('aim-message-row')!;
+        row.dispatchEvent(new CustomEvent('open-encryption', { detail: { ts: 1 }, bubbles: true, composed: true }));
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         await done();
     });

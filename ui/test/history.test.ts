@@ -363,3 +363,59 @@ describe('ChatHistory jumps', () => {
         expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ tag: `${CHAT}/init` });
     });
 });
+
+/*
+ * Message.untrusted_sender is read by libtacky when it serves a row, so a
+ * trust decision changes it: the window reads its rows again after
+ * `omemo <TrustList>` / `<TrustChanged>` for the chat and takes the flag.
+ */
+describe('ChatHistory and untrusted_sender', () => {
+    const sealed = (ts: number, over: Partial<Message> = {}) => row(ts, { encryption: 'omemo', sender_fp: 'aa', ...over });
+
+    it('reads the window again from its oldest sealed row after <TrustChanged>, and takes the flag both ways', async () => {
+        const { transport, history } = await opened(false, [row(100), sealed(200, { untrusted_sender: true }), sealed(300)]);
+        transport.event('omemo', 'TrustChanged', { acc: ACC, jid: CHAT, device: 7, state: 'trusted' });
+        // The <TrustList> that follows the same decision is gathered into one read.
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: CHAT, trustList: [] });
+        await flush();
+        const reads = transport.calls('message', 'history');
+        expect(reads).toHaveLength(2);
+        expect(reads[1]![0]).toEqual({ acc: ACC, chat: CHAT, after: 199, limit: 2, tag: `${CHAT}/trust`, thread: '' });
+        transport.answer('message', 'history', json([sealed(200), sealed(300, { untrusted_sender: true })]));
+        await flush();
+        expect(history.state.messages.map((m) => m.untrusted_sender === true)).toEqual([false, false, true]);
+        expect('untrusted_sender' in history.state.messages[1]!).toBe(false);
+    });
+
+    it("follows a room's list, our own account's and blind trust, and nobody else's", async () => {
+        const { transport } = await opened(true, [sealed(100)]);
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: 'mira@example.org', trustList: [] });
+        transport.event('omemo', 'TrustList', { acc: 'other@example.org', jid: CHAT, trustList: [] });
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(1);
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: CHAT, trustList: [] });
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+        transport.answer('message', 'history', json([sealed(100)]));
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: ACC, trustList: [] });
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(3);
+        transport.answer('message', 'history', json([sealed(100)]));
+        transport.event('omemo', 'BlindTrust', { acc: ACC, value: 0 });
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(4);
+    });
+
+    it('asks nothing for a window without a sealed row', async () => {
+        const { transport } = await opened();
+        transport.event('omemo', 'TrustChanged', { acc: ACC, jid: CHAT, device: 7, state: 'untrusted' });
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(1);
+    });
+
+    it('drops the flag from a row re-sent without it', async () => {
+        const { transport, history } = await opened(false, [sealed(100, { untrusted_sender: true })]);
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: sealed(100) as unknown as JsonValue });
+        expect(history.state.messages[0]!.untrusted_sender).toBeUndefined();
+    });
+});

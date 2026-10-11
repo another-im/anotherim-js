@@ -63,6 +63,14 @@ export interface Message {
      */
     sender_fp?: string;
     /**
+     * True on an OMEMO row whose sending device (the one holding
+     * `sender_fp`) is one a send would not be encrypted to now: untrusted,
+     * compromised, or undecided while blind trust does not decide for its
+     * JID. libtacky reads it each time the row is served, so a trust
+     * decision changes it; absent otherwise.
+     */
+    untrusted_sender?: boolean;
+    /**
      * The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) and/or
      * `legacy` (OMEMO 0.3) -- the one that decrypted a message received, the
      * ones ours went out in (both for a chat whose devices are mixed). Absent

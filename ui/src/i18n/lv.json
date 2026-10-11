@@ -1438,5 +1438,6 @@
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Nav šifrēts; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu",
     "OMEMO 0.3 only (for debugging)": "Tikai OMEMO 0.3 (atkļūdošanai)",
     "Prefer OMEMO 2": "Dot priekšroku OMEMO 2",
-    "Require OMEMO 2": "Pieprasīt OMEMO 2"
+    "Require OMEMO 2": "Pieprasīt OMEMO 2",
+    "Sent from a device you don't trust": "Nosūtīts no ierīces, kurai jūs neuzticaties"
 }

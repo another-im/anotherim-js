@@ -1468,5 +1468,6 @@
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Nešifruota; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
     "OMEMO 0.3 only (for debugging)": "Tik OMEMO 0.3 (derinimui)",
     "Prefer OMEMO 2": "Teikti pirmenybę OMEMO 2",
-    "Require OMEMO 2": "Reikalauti OMEMO 2"
+    "Require OMEMO 2": "Reikalauti OMEMO 2",
+    "Sent from a device you don't trust": "Išsiųsta iš įrenginio, kuriuo nepasitikite"
 }

@@ -1415,5 +1415,6 @@
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Ei salattu; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
     "OMEMO 0.3 only (for debugging)": "Vain OMEMO 0.3 (vianetsintään)",
     "Prefer OMEMO 2": "Suosi OMEMO 2:ta",
-    "Require OMEMO 2": "Vaadi OMEMO 2"
+    "Require OMEMO 2": "Vaadi OMEMO 2",
+    "Sent from a device you don't trust": "Lähetetty laitteelta, johon et luota"
 }

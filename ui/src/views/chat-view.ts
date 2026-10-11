@@ -1330,6 +1330,7 @@ export class AimChatView extends LitElement {
                         if (this.store && m) void threads(this.store).open(m);
                     }}
                     @open-occupant=${this.#onOpenOccupant}
+                    @open-encryption=${() => this.#openEncryption()}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}

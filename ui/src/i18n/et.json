@@ -1415,5 +1415,6 @@
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Krüpteerimata; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks",
     "OMEMO 0.3 only (for debugging)": "Ainult OMEMO 0.3 (silumiseks)",
     "Prefer OMEMO 2": "Eelista OMEMO 2",
-    "Require OMEMO 2": "Nõua OMEMO 2"
+    "Require OMEMO 2": "Nõua OMEMO 2",
+    "Sent from a device you don't trust": "Saadetud seadmest, mida te ei usalda"
 }
