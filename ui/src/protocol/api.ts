@@ -11,6 +11,7 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    MessageOwnReadReply,
     OmemoChatState,
     OmemoMode,
     OmemoOwnDevice,
@@ -19,10 +20,10 @@ import type {
     PendingUpload,
     PinnedMessage,
     ServerInfo,
+    StorageExportArgs,
     Tag,
     TagFilter,
     TagMatch,
-    StorageExportArgs,
     VcardCard,
     XmlConsoleState,
 } from './generated/api.js';
@@ -757,6 +758,11 @@ export class TackyApi {
 
     messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
         this.wire.tell.message.mark_own_read({ acc, chat: jid, timestamp });
+    }
+
+    /** Where this chat is read up to here (`message own_read`): the watermark's timestamp (0 for none) and what is unread past it. */
+    messageOwnRead(acc: string, chat: string): Promise<MessageOwnReadReply> {
+        return this.wire.message.own_read<MessageOwnReadReply>({ acc, chat });
     }
 
     // -- direct file transfers (JINGLE-FT.md §3.9) ---------------------

@@ -807,6 +807,12 @@ export class MockTransport implements Transport {
                     peer: '',
                 });
                 return null;
+            case 'message.own_read': {
+                // The mock keeps no read point: 0 says none, and the page
+                // places its "New messages" divider by the unread count.
+                const chat = this.#chats.find((c) => c.jid === jid);
+                return { timestamp: 0, unread: chat?.unread ?? 0 };
+            }
             case 'message.mark_own_read': {
                 const chat = this.#chats.find((c) => c.jid === jid);
                 if (chat) {

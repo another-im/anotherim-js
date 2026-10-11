@@ -36,6 +36,8 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 class Tapped implements Transport {
     #inner: MockTransport;
     #onFrame: ((f: InboundFrame) => void) | null = null;
+    /** Answers `message own_read` with this read point instead of the mock's none. */
+    readPoint = 0;
     constructor(inner: MockTransport) {
         this.#inner = inner;
     }
@@ -44,6 +46,12 @@ class Tapped implements Transport {
         return this.#inner.start(onFrame);
     }
     send(frame: OutboundFrame) {
+        const [module, method, , token] = frame as unknown as [string, string, unknown, number | undefined];
+        if (this.readPoint && module === 'message' && method === 'own_read' && token !== undefined) {
+            const answer = { timestamp: this.readPoint, unread: 0 } as unknown as JsonValue;
+            queueMicrotask(() => this.#onFrame?.(['result', token, answer]));
+            return;
+        }
         this.#inner.send(frame);
     }
     stop() {
@@ -161,7 +169,7 @@ async function page() {
         await backend.stop();
         view.remove();
     };
-    return { store, view, scroller, open, divider, under, unreadIs, arrive, atBottom, done };
+    return { store, view, transport, scroller, open, divider, under, unreadIs, arrive, atBottom, done };
 }
 
 /** A chat's rows the divider counts back over, newest last. */
@@ -183,6 +191,21 @@ describe('the "New messages" divider', () => {
             // Three rows under it are taller than the viewport: the divider near the top.
             expect(p.scroller().scrollTop).toBe(p.divider()!.offsetTop - 8);
             expect(p.atBottom()).toBe(false);
+        } finally {
+            await p.done();
+        }
+    });
+
+    it("stands by libtacky's read point, not the count, when unread thread replies swell the count", async () => {
+        const p = await page();
+        try {
+            // Five unread, three of them replies inside threads the window
+            // does not hold: two main-window messages past the read point.
+            p.transport.readPoint = newest(ROOM, 3);
+            await p.unreadIs(ROOM, 5);
+            await p.open(ROOM);
+            await settle();
+            expect(p.under()).toBe(newest(ROOM, 2));
         } finally {
             await p.done();
         }

@@ -839,9 +839,13 @@ export class AimChatView extends LitElement {
      * above (0 until then). Fixed for the visit -- reading moves the count,
      * not the divider -- and gone when the chat is left or a message is
      * sent in it. Null for a chat opened with nothing unread, so what
-     * arrives while it is open never makes one.
+     * arrives while it is open never makes one. `readTs` is libtacky's own
+     * read point for the chat (`message own_read`): the divider stands above
+     * the first counted message past it, so unread replies inside threads,
+     * which the count holds and the window does not, cannot lift it; 0 while
+     * it is being asked, -1 when it could not be had (the count alone then).
      */
-    #newMark: { unread: number; ts: number; pages: number } | null = null;
+    #newMark: { unread: number; ts: number; pages: number; readTs: number } | null = null;
 
     /** The divider is still to be put near the top of the viewport, once drawn. */
     #toNewMark = false;
@@ -1030,6 +1034,9 @@ export class AimChatView extends LitElement {
             store.history.onAnchored((ts) => {
                 if (!ts) return;
                 this.#jumpTo = ts;
+                // The reader's own jump wins over this visit's scroll to the
+                // divider, which may be placed only once the read point is in.
+                this.#toNewMark = false;
                 this.requestUpdate();
             }),
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
@@ -1125,8 +1132,10 @@ export class AimChatView extends LitElement {
             this.unseen = 0;
             this.#sweep.cancel();
             const unread = this.chat?.unread ?? 0;
-            this.#newMark = unread > 0 ? { unread, ts: 0, pages: 0 } : null;
+            // No backend to ask (a view on its own): the count alone.
+            this.#newMark = unread > 0 ? { unread, ts: 0, pages: 0, readTs: this.store ? 0 : -1 } : null;
             this.#toNewMark = this.#newMark !== null;
+            if (this.#newMark && this.chat && this.store) this.#askReadPoint(this.#newMark, this.acc, this.chat.jid);
         }
         if (this.#newMark && !this.#newMark.ts && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
@@ -1159,9 +1168,28 @@ export class AimChatView extends LitElement {
         const mark = this.#newMark;
         const h = this.hist;
         const chat = this.chat;
-        if (!mark || !chat || !this.messages.length) return;
+        if (!mark || !chat || !this.messages.length || mark.readTs === 0) return;
         // The open chat's own rows, its first page landed.
         if (h && (h.chat !== chat.jid || h.loadingOlder)) return;
+        if (mark.readTs > 0) {
+            // The first counted message past the read point; the window
+            // reaches back to it once its oldest row is no newer than it.
+            const first = this.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs);
+            const reached = this.messages[0]!.timestamp <= mark.readTs;
+            if (first && (reached || !h || h.olderExhausted || h.loadError || mark.pages >= 20)) {
+                mark.ts = first.timestamp;
+                return;
+            }
+            if (!reached && h && this.store && !h.olderExhausted && !h.loadError && mark.pages < 20) {
+                mark.pages++;
+                const history = this.store.history;
+                queueMicrotask(() => history.loadOlder());
+                return;
+            }
+            // Nothing counted past the read point in the window.
+            this.#newMark = null;
+            return;
+        }
         let seen = 0;
         let oldest = 0;
         for (let i = this.messages.length - 1; i >= 0; i--) {
@@ -1181,6 +1209,32 @@ export class AimChatView extends LitElement {
         }
         mark.ts = oldest;
         if (!oldest) this.#newMark = null;
+    }
+
+    /**
+     * Ask libtacky where this chat was read up to (`message own_read`), for
+     * the divider of this visit; a failure, or a backend without the method,
+     * leaves the divider to the unread count. The answer counts only while
+     * the same visit's mark is still the one in force.
+     */
+    #askReadPoint(mark: { readTs: number }, acc: string, chat: string) {
+        this.store!.api
+            .messageOwnRead(acc, chat)
+            .then(
+                (r) => {
+                    const ts = Number(r?.timestamp ?? 0);
+                    mark.readTs = Number.isFinite(ts) && ts > 0 ? ts : -1;
+                },
+                () => {
+                    mark.readTs = -1;
+                },
+            )
+            .then(() => {
+                if (this.#newMark === mark) {
+                    this.#findNewMark();
+                    this.requestUpdate();
+                }
+            });
     }
 
     /**
