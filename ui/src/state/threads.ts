@@ -205,11 +205,14 @@ export class Threads {
         const pane = this.#pane;
         const body = this.#text.trim();
         if (!pane || !body) return;
-        this.#store.api.messageSend(pane.acc, pane.jid, body, {
-            thread: pane.thread,
-            thread_parent: pane.parent,
-            ...(this.#reply ? { reply_to_ts: this.#reply.ts } : {}),
-        });
+        this.#store.api
+            .messageSend(pane.acc, pane.jid, body, {
+                thread: pane.thread,
+                thread_parent: pane.parent,
+                ...(this.#reply ? { reply_to_ts: this.#reply.ts } : {}),
+            })
+            // The row arrives as `message <New>`; a refusal is only logged.
+            .catch((err: unknown) => console.warn('anotherim: message.send did not finish:', err instanceof Error ? err.message : String(err)));
         this.#text = '';
         this.#reply = null;
         this.#notify();

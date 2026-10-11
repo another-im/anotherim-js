@@ -72,7 +72,7 @@ describe('MessageSearch', () => {
         expect(transport.calls('message', 'search')).toHaveLength(2);
     });
 
-    it('counts a zero cursor as the end, and "1" in error as a failure', async () => {
+    it('counts a zero cursor as the end, and a rejected search as a failure that clears the hits', async () => {
         const { transport, backend } = await fakeBackend();
         const s = new MessageSearch(backend);
         s.search(ACC, 'x');
@@ -80,7 +80,8 @@ describe('MessageSearch', () => {
         await flush();
         expect(s.state.complete).toBe(true);
         s.search(ACC, 'y');
-        transport.answer('message', 'search', { messages: [], error: '1' });
+        // libtacky rejects a search the archive refuses; an error-shaped page is gone.
+        transport.fail('message', 'search', 'This server keeps no message archive');
         await flush();
         expect(s.state).toMatchObject({ failed: true, hits: [], searching: false });
     });

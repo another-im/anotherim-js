@@ -260,6 +260,29 @@ describe('ChatSearch', () => {
         }
     });
 
+    it('takes a refused archive as no Server leg, and a rejected search as failed', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        // libtacky rejects both now; neither answers an error-shaped value.
+        const request = backend.request.bind(backend);
+        vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: Args) =>
+            (m === 'mam' && n === 'fulltext_supported') || (m === 'message' && n === 'search')
+                ? Promise.reject(new Error('This server keeps no message archive'))
+                : request(m, n, a)) as typeof backend.request);
+        const search = new ChatSearch(store);
+        search.open();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(search.state.remoteAvailable).toBe(false);
+        search.setQuery('pond');
+        search.step(false);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(search.state).toMatchObject({ searching: false, failed: true, hits: [] });
+        await backend.stop();
+    });
+
     it('searches at once on Enter before the pause is over', async () => {
         const { backend, store, frames } = await onMock();
         const search = new ChatSearch(store);

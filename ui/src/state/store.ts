@@ -415,7 +415,9 @@ export class Store {
     send(body: string, replyTo = 0): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
-        this.api.messageSend(activeAccount, openChat, body, replyTo ? { reply_to_ts: replyTo } : {});
+        // The row arrives as `message <New>` before the reply; a refusal is
+        // only logged, as a `<MethodError>` was while this was a notify.
+        detach(this.api.messageSend(activeAccount, openChat, body, replyTo ? { reply_to_ts: replyTo } : {}), 'message.send');
         this.#sentHere(activeAccount, openChat);
     }
 
