@@ -1469,5 +1469,7 @@
     "OMEMO 0.3 only (for debugging)": "Tik OMEMO 0.3 (derinimui)",
     "Prefer OMEMO 2": "Teikti pirmenybę OMEMO 2",
     "Require OMEMO 2": "Reikalauti OMEMO 2",
-    "Sent from a device you don't trust": "Išsiųsta iš įrenginio, kuriuo nepasitikite"
+    "Sent from a device you don't trust": "Išsiųsta iš įrenginio, kuriuo nepasitikite",
+    "Your device {device} uses the older OMEMO 0.3": "Jūsų įrenginys {device} naudoja senesnį OMEMO 0.3",
+    "{name}'s device {device} uses the older OMEMO 0.3": "Naudotojo {name} įrenginys {device} naudoja senesnį OMEMO 0.3"
 }

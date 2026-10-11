@@ -219,10 +219,12 @@ export interface SearchPage {
 export interface MessageContent {
     /**
      * `text`, `media`, `call` for a call that ended (see {@link messageCall}),
-     * or `unreadable` for a day's run of OMEMO messages this device could
-     * not read (see {@link unreadableRun}).
+     * `unreadable` for a day's run of OMEMO messages this device could
+     * not read (see {@link unreadableRun}), or `omemo_session` for libtacky's
+     * notice that an OMEMO 0.3 session began with a device (see
+     * {@link omemoSession}).
      */
-    type: 'text' | 'media' | 'call' | 'unreadable';
+    type: 'text' | 'media' | 'call' | 'unreadable' | 'omemo_session';
     /** `text` only. */
     body?: string;
     /** `media` only. */
@@ -233,8 +235,18 @@ export interface MessageContent {
     attachments?: Attachment[];
     /** `call` only: how it ended. */
     state?: CallLogState;
-    /** `call` only. The row's `is_outgoing` is false either way; this is the truth. */
+    /**
+     * `call` only. The row's `is_outgoing` is false either way; this is the
+     * truth. On `omemo_session`, `out` (we started the session from the
+     * device's 0.3 bundle) or `in` (its 0.3 key exchange did).
+     */
     direction?: CallLogDirection;
+    /** `omemo_session` only: the bare JID the device belongs to. */
+    jid?: string;
+    /** `omemo_session` only: the device id. */
+    device?: number;
+    /** `omemo_session` only: the session's OMEMO version, `legacy` (0.3). */
+    profile?: string;
     /** `call` only: **milliseconds** connected, 0 unless `state` is `ended`. */
     duration_ms?: number;
     /** `call` only. */
@@ -274,6 +286,33 @@ export function unreadableRun(m: Message): UnreadableRun | null {
     const unknownSender = Number(c?.unknown_sender ?? 0) || 0;
     const count = Number(c?.count ?? notForUs + crypto + unknownSender) || 0;
     return { count, notForUs, crypto, unknownSender };
+}
+
+/** An OMEMO 0.3 session that began with a device, as libtacky's notice row records it. */
+export interface OmemoSession {
+    /** The bare JID the device belongs to: the peer, or in a room the member. */
+    jid: string;
+    device: number;
+    /** `out`: we started it from the device's 0.3 bundle; `in`: its key exchange did. */
+    direction: 'in' | 'out';
+}
+
+/**
+ * Whether a row is a notice libtacky wrote about the chat rather than a
+ * message anyone sent (from_jid "", never unread, notified or the chat's
+ * preview): today the one kind, `omemo_session`. Drawn as a centred line
+ * of its own, and nowhere a message is -- no bubble run, no selection, no
+ * menu, no arrival count, no typing ended.
+ */
+export function isNotice(m: Message): boolean {
+    return m.content?.type === 'omemo_session';
+}
+
+/** The session an `omemo_session` notice tells of, or null for every other row. */
+export function omemoSession(m: Message): OmemoSession | null {
+    const c = m.content;
+    if (!c || c.type !== 'omemo_session') return null;
+    return { jid: c.jid ?? '', device: Number(c.device ?? 0) || 0, direction: c.direction === 'in' ? 'in' : 'out' };
 }
 
 /**
@@ -332,7 +371,7 @@ export function messageCall(m: Message): CallLog | null {
 export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
-    if (!c || c.type === 'call' || c.type === 'unreadable') return '';
+    if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session') return '';
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     return isReply(m) ? withoutQuote(text) : text;
 }

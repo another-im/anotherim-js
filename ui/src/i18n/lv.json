@@ -1439,5 +1439,7 @@
     "OMEMO 0.3 only (for debugging)": "Tikai OMEMO 0.3 (atkļūdošanai)",
     "Prefer OMEMO 2": "Dot priekšroku OMEMO 2",
     "Require OMEMO 2": "Pieprasīt OMEMO 2",
-    "Sent from a device you don't trust": "Nosūtīts no ierīces, kurai jūs neuzticaties"
+    "Sent from a device you don't trust": "Nosūtīts no ierīces, kurai jūs neuzticaties",
+    "Your device {device} uses the older OMEMO 0.3": "Jūsu ierīce {device} izmanto vecāko OMEMO 0.3",
+    "{name}'s device {device} uses the older OMEMO 0.3": "Lietotāja {name} ierīce {device} izmanto vecāko OMEMO 0.3"
 }

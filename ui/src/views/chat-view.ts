@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
-import { messageAttachments } from '../protocol/model.js';
+import { isNotice, messageAttachments, omemoSession } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -56,6 +56,7 @@ import './avatar.js';
 import './window-controls.js';
 import './call-log-row.js';
 import './unreadable-row.js';
+import './omemo-session-row.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -1136,7 +1137,7 @@ export class AimChatView extends LitElement {
         for (let i = this.messages.length - 1; i >= 0; i--) {
             const m = this.messages[i]!;
             if (m.timestamp <= last) break;
-            if (!m.is_outgoing) arrived++;
+            if (!m.is_outgoing && !isNotice(m)) arrived++;
         }
         if (arrived) this.unseen += arrived;
     }
@@ -1223,7 +1224,9 @@ export class AimChatView extends LitElement {
         do {
             if (this.isUpdatePending) await this.updateComplete;
             seen = this.#updates;
-            const rows = [...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row')];
+            const rows = [
+                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row'),
+            ];
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
         this.#place = null;
@@ -1625,12 +1628,32 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // libtacky's notice that an OMEMO 0.3 session began with a
+            // device: a line about the chat, drawn as the unreadable pill is.
+            if (isNotice(m)) {
+                const who = omemoSession(m)?.jid ?? '';
+                out.push(
+                    html`<aim-omemo-session-row
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .store=${store ?? null}
+                        .acc=${this.acc}
+                        .chat=${chat.jid}
+                        ?room=${chat.groupchat}
+                        .name=${who === chat.jid && chat.name ? chat.name : this.#memberName(who)}
+                    ></aim-omemo-session-row>`,
+                );
+                continue;
+            }
             const from = m.from_jid ?? '';
             const next = list[i + 1];
             // The foot of a run of one sender's messages carries the picture.
             // A pending upload of ours comes after the last row and continues its run.
             const runEnd = next
-                ? next.content?.type === 'call' || next.content?.type === 'unreadable' || (next.from_jid ?? '') !== from
+                ? next.content?.type === 'call' ||
+                  next.content?.type === 'unreadable' ||
+                  isNotice(next) ||
+                  (next.from_jid ?? '') !== from
                 : !(uploading.length && m.is_outgoing && from === ownFrom);
             out.push(
                 html`<aim-message-row

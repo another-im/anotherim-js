@@ -1,6 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { ThreadRow } from '../protocol/model.js';
+import { isNotice, type ThreadRow } from '../protocol/model.js';
 import { label } from '../state/drafts.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
@@ -22,7 +22,7 @@ import './thread-pane.js';
  */
 
 contribute('message', 150, ({ message: m }, store) => {
-    if (m.retracted || m.content?.type === 'call') return [];
+    if (m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });

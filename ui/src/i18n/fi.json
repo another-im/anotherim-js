@@ -1416,5 +1416,7 @@
     "OMEMO 0.3 only (for debugging)": "Vain OMEMO 0.3 (vianetsintään)",
     "Prefer OMEMO 2": "Suosi OMEMO 2:ta",
     "Require OMEMO 2": "Vaadi OMEMO 2",
-    "Sent from a device you don't trust": "Lähetetty laitteelta, johon et luota"
+    "Sent from a device you don't trust": "Lähetetty laitteelta, johon et luota",
+    "Your device {device} uses the older OMEMO 0.3": "Laitteesi {device} käyttää vanhempaa OMEMO 0.3:a",
+    "{name}'s device {device} uses the older OMEMO 0.3": "Käyttäjän {name} laite {device} käyttää vanhempaa OMEMO 0.3:a"
 }
