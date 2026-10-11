@@ -857,13 +857,13 @@ export class Attachments {
             // redirect too, where the backend makes the request.
             acc: this.#account() || undefined,
             /*
-             * A listed host goes to the backend as a fetch the reader
-             * asked for: its own gate (http.tcl's AutofetchRefusal) knows
-             * the policy and not the list, and would refuse what the page
-             * allowed. The cap below is the page's and is sent all the
-             * same; a redirect from a listed host is followed as a tap's.
+             * A listed host's file goes as the automatic fetch it is:
+             * the backend's own gate (file.tcl's and http.tcl's
+             * AutofetchRefusal) knows the list too, and its redirect
+             * rule follows a listed host but refuses a redirect from one
+             * to an unlisted foreign host.
              */
-            auto: auto && !this.#listed(url),
+            auto,
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
             ...(auto && from ? { from } : {}),

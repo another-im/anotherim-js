@@ -233,14 +233,32 @@ describe('http through the backend (the Tauri shell)', () => {
         });
 
         /*
-         * The backend's gate knows the policy and not the auto-download
-         * hosts, so a listed host's file goes as a fetch the reader asked
-         * for -- with the page's size cap all the same.
+         * The backend's gate (file.tcl's and http.tcl's AutofetchRefusal,
+         * libtacky beta4) knows the auto-download hosts, so a listed host's
+         * file goes as the automatic fetch it is: with auto, its sender and
+         * the page's size cap, and a redirect from it to an unlisted
+         * foreign host is the backend's to refuse.
          */
-        it('passes no auto for a listed host, and still the cap', async () => {
+        it('passes auto, from and the cap for a listed host', async () => {
             const args = await downloadFor({ auto: true, from: 'stranger@other.example' }, ['files.other.example']);
-            expect(args).not.toHaveProperty('auto');
-            expect(args).toMatchObject({ max_bytes: 5_242_880 });
+            expect(args).toMatchObject({ auto: true, from: 'stranger@other.example', max_bytes: 5_242_880 });
+        });
+
+        it("ends a listed host's file the backend refuses to follow elsewhere as an untouched one, a tap away", async () => {
+            download = async () => {
+                throw new BackendError('http', 'download', 'redirect refused: https://elsewhere.example/a.png');
+            };
+            const states: string[] = [];
+            const attachments = new Attachments({} as TackyApi, (_url, t) => states.push(t.state));
+            attachments.applyHosts(['files.other.example']);
+            attachments.useOwnDomain(() => 'example.com');
+            attachments.useAccount(() => 'me@example.com');
+            attachments.want('https://files.other.example/a.png', { auto: true, from: 'stranger@other.example', mime: 'image/png' });
+            for (let i = 0; i < 200 && states.at(-1) !== 'idle' && states.at(-1) !== 'failed'; i++) {
+                await new Promise((r) => setTimeout(r, 1));
+            }
+            expect(calls.find((c) => c.verb === 'download')?.args).toMatchObject({ auto: true });
+            expect(states.at(-1)).toBe('idle');
         });
     });
 
