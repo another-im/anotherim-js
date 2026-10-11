@@ -60,6 +60,33 @@ function press(target: Element, init: { pointerType?: string; button?: number } 
     return md;
 }
 
+/**
+ * A finger's tap as Chromium (the Android WebView) delivers it: the pointer
+ * and touch events while the finger is down, then, once it lifts without
+ * having moved, the compatibility `mousedown`, whose default moves the
+ * focus as a mouse's does, and the click.
+ */
+function tap(target: Element) {
+    const pointer = { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 7, button: 0, isPrimary: true };
+    target.dispatchEvent(new PointerEvent('pointerdown', pointer));
+    target.dispatchEvent(new PointerEvent('pointerup', pointer));
+    const md = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0 });
+    target.dispatchEvent(md);
+    if (!md.defaultPrevented) {
+        const focusable = md
+            .composedPath()
+            .find(
+                (n): n is HTMLElement =>
+                    n instanceof HTMLElement && (n.matches('a[href], button, input, textarea, select') || n.hasAttribute('tabindex')),
+            );
+        if (focusable) focusable.focus();
+        else (deepActiveElement() as HTMLElement | null)?.blur();
+    }
+    target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, composed: true, cancelable: true, button: 0 }));
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, button: 0 }));
+    return md;
+}
+
 function rightClick(target: Element, init: { shiftKey?: boolean } = {}) {
     const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, button: 2, ...init });
     target.dispatchEvent(e);
@@ -114,14 +141,41 @@ describe('a press on empty space', () => {
         expect(press(q('.check')).defaultPrevented).toBe(false);
     });
 
-    it('is the engine’s own for a finger, the middle button, and with no field focused', () => {
+    it('is the engine’s own for the middle button and with no field focused', () => {
         off = installEmptySpace(document, { shell: false });
         const { q, field } = scene();
-        expect(press(q('.pane'), { pointerType: 'touch' }).defaultPrevented).toBe(false);
-        field.focus();
         expect(press(q('.pane'), { button: 1 }).defaultPrevented).toBe(false);
         field.blur();
         expect(press(q('.pane')).defaultPrevented).toBe(false);
+    });
+
+    // The user, on a phone with a keyboard of its own: "Touching empty
+    // space with a finger is enough for the focus to drop".
+    it('keeps the caret in the field for a finger’s tap, which leaves a button, a link and text their own', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q, field } = scene();
+        let clicks = 0;
+        q('.pane').addEventListener('click', () => clicks++);
+        expect(tap(q('.pane')).defaultPrevented).toBe(true);
+        expect(tap(q('.gap')).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field);
+        // The click comes all the same.
+        expect(clicks).toBe(2);
+        expect(tap(q('.btn')).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(q('.btn'));
+        field.focus();
+        expect(tap(q('.link')).defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(q('.link'));
+        field.focus();
+        expect(tap(q('.words')).defaultPrevented).toBe(false);
+    });
+
+    it('does not bring the focus into the field for a finger’s tap when it was elsewhere', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q, field } = scene();
+        field.blur();
+        expect(tap(q('.pane')).defaultPrevented).toBe(false);
+        expect(document.activeElement).not.toBe(field);
     });
 
     it('counts a message bubble as text, padding included, and the gap beside it as empty', () => {
@@ -239,5 +293,56 @@ describe('on the chat page', () => {
         expect(rightClick(bubble).defaultPrevented).toBe(true);
         await backend.stop();
         view.remove();
+    });
+
+    it('on a phone, a tap on the feed’s background keeps the composer’s caret, and puts none there when it was not', async () => {
+        off = installEmptySpace(document, { shell: true });
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 400;
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        try {
+            await backend.start();
+            const store = new Store(backend);
+            await store.begin();
+            await store.openChat('pavel@another.im');
+            const view = document.createElement('aim-chat-view') as AimChatView;
+            const draw = () => {
+                const s = store.state;
+                view.acc = s.activeAccount;
+                view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+                view.messages = s.messages;
+                view.transfers = s.transfers;
+                view.uploads = s.uploads;
+            };
+            view.store = store;
+            draw();
+            store.subscribe(draw);
+            document.body.appendChild(view);
+            await view.updateComplete;
+            await new Promise((r) => setTimeout(r, 20));
+            const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+            await c.updateComplete;
+            const area = c.shadowRoot!.querySelector('textarea')!;
+            const scroll = view.shadowRoot!.querySelector('.scroll')!;
+
+            // Nobody asked for the keyboard: a tap on the feed brings none up.
+            expect(deepActiveElement()).not.toBe(area);
+            tap(scroll);
+            expect(deepActiveElement()).not.toBe(area);
+
+            area.focus();
+            expect(tap(scroll).defaultPrevented).toBe(true);
+            expect(tap(view.shadowRoot!.querySelector('header')!).defaultPrevented).toBe(true);
+            expect(deepActiveElement()).toBe(area);
+
+            // A bubble's tap is its own, as before.
+            const row = view.shadowRoot!.querySelector('aim-message-row')!;
+            await (row as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+            expect(tap(row.shadowRoot!.querySelector('.bubble')!).defaultPrevented).toBe(false);
+            view.remove();
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+            await backend.stop();
+        }
     });
 });
