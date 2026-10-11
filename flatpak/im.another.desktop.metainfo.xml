@@ -37,6 +37,16 @@
   </developer>
 
   <releases>
+    <release version="0.4.2" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta2. Contacts whose clients sign their
+          OMEMO 2 keys the older libsignal way are reached with OMEMO 2
+          again, and a device whose keys are refused is named in the log
+          once instead of at every fetch.
+        </p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-10-11">
       <description>
         <p>

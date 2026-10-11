@@ -4,6 +4,16 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.2 — 2026-10-12
+
+Built on libtacky 1.0.0-beta2, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+- OMEMO 2: contacts whose clients sign their keys the older libsignal way
+  are reached with OMEMO 2 again. Their keys were refused before, the log
+  said so at every fetch, and those devices only ever got the older OMEMO
+  0.3. A device whose keys are refused is now named in the log once.
+
 ## 0.4.1 — 2026-10-11
 
 Built on libtacky 1.0.0-beta1 with one fix on top, for Linux, Android and
