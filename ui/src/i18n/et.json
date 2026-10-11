@@ -1418,5 +1418,6 @@
     "Require OMEMO 2": "Nõua OMEMO 2",
     "Sent from a device you don't trust": "Saadetud seadmest, mida te ei usalda",
     "Your device {device} uses the older OMEMO 0.3": "Teie seade {device} kasutab vanemat OMEMO 0.3",
-    "{name}'s device {device} uses the older OMEMO 0.3": "Kasutaja {name} seade {device} kasutab vanemat OMEMO 0.3"
+    "{name}'s device {device} uses the older OMEMO 0.3": "Kasutaja {name} seade {device} kasutab vanemat OMEMO 0.3",
+    "New messages": "Uued sõnumid"
 }

@@ -85,6 +85,22 @@ class FakeResizeObserver {
 }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeResizeObserver;
 
+/*
+ * The same geometry for a row's place: a row, or the "New messages"
+ * divider, sits ROW pixels below each row drawn before it (the divider
+ * itself takes no height), so a placement that reads offsetTop -- the
+ * divider's, the anchor's -- reads what a browser would.
+ */
+Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+        if (!this.matches('[data-ts], .newmark') || !this.parentElement) return 0;
+        let n = 0;
+        for (let e = this.previousElementSibling; e; e = e.previousElementSibling) if (e.matches('[data-ts]')) n++;
+        return n * ROW;
+    },
+});
+
 function incoming(over: Partial<Message> = {}): Message {
     return {
         timestamp: (stamp += 1_000_000),
@@ -458,6 +474,18 @@ describe('the chat feed follows, holds and counts', () => {
  * a chat: it lands on its message.
  */
 describe('opening a chat', () => {
+    /*
+     * The room is opened read: a chat with more unread than the viewport
+     * holds opens at its "New messages" divider (unread-divider.test.ts),
+     * and these are about the newest row.
+     */
+    async function read(p: Awaited<ReturnType<typeof page>>, jid: string) {
+        const chat = p.store.state.chats.find((c) => c.jid === jid)!;
+        p.transport.event('chatlist', 'Item', { acc: ACC, item: { ...chat, unread: 0, unread_mentions: 0 } as unknown as JsonValue });
+        await settle();
+        expect(p.store.state.chats.find((c) => c.jid === jid)?.unread).toBe(0);
+    }
+
     /** The scroller's content made taller by `by`, as a row growing after its first draw makes it. */
     function grow(el: HTMLElement) {
         const base = Object.getOwnPropertyDescriptor(el, 'scrollHeight')!.get as () => number;
@@ -499,6 +527,7 @@ describe('opening a chat', () => {
     it('ends at the newest row, even when a row grew before the scroll handler ran', async () => {
         const p = await page();
         try {
+            await read(p, ROOM);
             // Up in the chat being left.
             p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
             await p.up();
@@ -532,6 +561,7 @@ describe('opening a chat', () => {
     it('stays at the bottom while the content grows after the chat opened', async () => {
         const p = await page();
         try {
+            await read(p, ROOM);
             await p.store.openChat(ROOM);
             await settle();
             expect(p.atBottom()).toBe(true);
@@ -561,6 +591,7 @@ describe('opening a chat', () => {
     it('lets go when the reader scrolls up themselves, not on a click or a copy', async () => {
         const p = await page();
         try {
+            await read(p, ROOM);
             await p.store.openChat(ROOM);
             await settle();
             const ro = FakeResizeObserver.last!;

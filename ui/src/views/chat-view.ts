@@ -480,13 +480,30 @@ export class AimChatView extends LitElement {
                 -webkit-overflow-scrolling: touch;
             }
 
-            .daybreak {
+            .daybreak,
+            .newmark {
                 display: flex;
                 justify-content: center;
                 margin: 10px 0 6px;
             }
 
-            .daybreak span {
+            /* The "New messages" divider: the day heading's pill on a
+               hairline across the feed, its words in the accent. */
+            .newmark {
+                align-items: center;
+                gap: 8px;
+                padding: 0 var(--gutter);
+            }
+
+            .newmark::before,
+            .newmark::after {
+                content: '';
+                flex: 1;
+                border-top: var(--hairline-width, 1px) solid var(--hairline);
+            }
+
+            .daybreak span,
+            .newmark span {
                 padding: 2px 10px;
                 border-radius: var(--radius-control);
                 background: var(--surface);
@@ -494,6 +511,10 @@ export class AimChatView extends LitElement {
                 font-size: var(--font-size-tiny);
                 /* No blur: see the paint note above the styles. */
                 box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
+            .newmark span {
+                color: var(--accent-deep);
             }
 
             .blank {
@@ -812,6 +833,20 @@ export class AimChatView extends LitElement {
     #toBottom = false;
 
     /**
+     * The "New messages" divider of this visit (as Telegram and Signal draw
+     * one): the chat's unread count when it was opened, and once the rows
+     * have shown where, the stamp of the first unread message it stands
+     * above (0 until then). Fixed for the visit -- reading moves the count,
+     * not the divider -- and gone when the chat is left or a message is
+     * sent in it. Null for a chat opened with nothing unread, so what
+     * arrives while it is open never makes one.
+     */
+    #newMark: { unread: number; ts: number; pages: number } | null = null;
+
+    /** The divider is still to be put near the top of the viewport, once drawn. */
+    #toNewMark = false;
+
+    /**
      * The newest row drawn when our own message went out (`#sentFromHere`):
      * `#toBottom` then holds until a newer one is drawn, the round trip
      * later, or the reader scrolls away by hand. 0 when nothing is held.
@@ -1089,6 +1124,12 @@ export class AimChatView extends LitElement {
         if (switched) {
             this.unseen = 0;
             this.#sweep.cancel();
+            const unread = this.chat?.unread ?? 0;
+            this.#newMark = unread > 0 ? { unread, ts: 0, pages: 0 } : null;
+            this.#toNewMark = this.#newMark !== null;
+        }
+        if (this.#newMark && !this.#newMark.ts && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
+            this.#findNewMark();
         }
         this.#phantom = this.#wantsPhantom(el, switched);
         // The header follows the open contact's presence; a room and the
@@ -1103,6 +1144,43 @@ export class AimChatView extends LitElement {
         // update, and still counts. A switch is not an arrival.
         if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
         this.#wasAtTail = this.hist?.atTail ?? true;
+    }
+
+    /**
+     * Where the "New messages" divider goes: above the unread-th newest
+     * message that libtacky counts as unread (someone else's, not a call's
+     * line, an unreadable placeholder or run, a notice or a tombstone),
+     * counted back from the newest once the chat's first page is in. A
+     * window holding fewer such rows than were unread pages back for more,
+     * up to 20 pages; past that, or once the archive runs dry, the oldest
+     * such row in the window is the first unread.
+     */
+    #findNewMark() {
+        const mark = this.#newMark;
+        const h = this.hist;
+        const chat = this.chat;
+        if (!mark || !chat || !this.messages.length) return;
+        // The open chat's own rows, its first page landed.
+        if (h && (h.chat !== chat.jid || h.loadingOlder)) return;
+        let seen = 0;
+        let oldest = 0;
+        for (let i = this.messages.length - 1; i >= 0; i--) {
+            const m = this.messages[i]!;
+            if (!countsUnread(m)) continue;
+            oldest = m.timestamp;
+            if (++seen === mark.unread) {
+                mark.ts = m.timestamp;
+                return;
+            }
+        }
+        if (h && this.store && !h.olderExhausted && !h.loadError && mark.pages < 20) {
+            mark.pages++;
+            const history = this.store.history;
+            queueMicrotask(() => history.loadOlder());
+            return;
+        }
+        mark.ts = oldest;
+        if (!oldest) this.#newMark = null;
     }
 
     /**
@@ -1236,10 +1314,19 @@ export class AimChatView extends LitElement {
         // the first rows, and is not taken to the bottom on the way.
         const target = this.#jumpTo ? el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`) : null;
         this.#jumpTo = 0;
+        const mark = this.#toNewMark && this.#newMark?.ts ? el.querySelector<HTMLElement>('.newmark') : null;
+        if (mark) this.#toNewMark = false;
         if (target) {
             this.#pinned = false;
             this.#glideUntil = 0;
             target.scrollIntoView({ block: 'center' });
+        } else if (mark && el.scrollHeight - mark.offsetTop > el.clientHeight) {
+            // More unread than the viewport holds: the divider near the
+            // top, the first unread under it, rather than the newest row.
+            // With all of them in view the chat opens at the bottom as ever.
+            this.#pinned = false;
+            this.#glideUntil = 0;
+            el.scrollTop = Math.max(0, mark.offsetTop - 8);
         } else if (p.jump) {
             // Opening a chat: the newest row, always, and held there while
             // the rows settle.
@@ -1581,6 +1668,7 @@ export class AimChatView extends LitElement {
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
+        const newMark = this.#newMark?.ts ?? 0;
         const out = [];
         let lastDay = '';
         // The backend's row for a file the page uploaded, while the page's
@@ -1597,6 +1685,9 @@ export class AimChatView extends LitElement {
             if (day !== lastDay) {
                 lastDay = day;
                 out.push(html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
+            }
+            if (newMark && m.timestamp === newMark) {
+                out.push(html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
             // A call that ended is an event in the conversation, not a thing
             // one side said: it gets a centred line like the day heading
@@ -1884,6 +1975,12 @@ export class AimChatView extends LitElement {
         if (!store || acc !== this.acc || jid !== this.chat?.jid) return;
         this.unseen = 0;
         this.#toBottom = true;
+        // Answered: what was new is read, and the divider goes.
+        if (this.#newMark) {
+            this.#newMark = null;
+            this.#toNewMark = false;
+            this.requestUpdate();
+        }
         if (!this.hist?.atTail) {
             store.history.resetToBottom();
             return;
@@ -2575,4 +2672,14 @@ function standsFor(uploading: PendingUpload[], m: Message): boolean {
     const a = messageAttachments(m)[0];
     if (!a) return false;
     return uploading.some((u) => u.url && (a.url ? a.url === u.url : !a.path && a.name === u.name && Number(a.size) === u.size));
+}
+
+/**
+ * Whether libtacky counts a row in the chat's unread (messagestore's
+ * unreadTally): someone else's message, not a call's line, an unreadable
+ * placeholder or run, a notice or a tombstone. What the "New messages"
+ * divider counts back over.
+ */
+function countsUnread(m: Message): boolean {
+    return !m.is_outgoing && !m.retracted && !m.unreadable && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
 }
