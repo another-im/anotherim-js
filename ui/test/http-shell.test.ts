@@ -200,8 +200,9 @@ describe('http through the backend (the Tauri shell)', () => {
      * automatic fetch and names none.
      */
     describe('an attachment fetched through the backend', () => {
-        async function downloadFor(opts: { auto?: boolean; from?: string }): Promise<Record<string, unknown>> {
+        async function downloadFor(opts: { auto?: boolean; from?: string }, hosts: string[] = []): Promise<Record<string, unknown>> {
             const attachments = new Attachments({} as TackyApi, () => {});
+            attachments.applyHosts(hosts);
             attachments.useOwnDomain(() => 'example.com');
             attachments.useAccount(() => 'me@example.com');
             attachments.useContactTest((jid) => jid === 'friend@other.example' || jid === 'room@muc.other.example/friend');
@@ -229,6 +230,17 @@ describe('http through the backend (the Tauri shell)', () => {
             const args = await downloadFor({ from: 'stranger@other.example' });
             expect(args).not.toHaveProperty('auto');
             expect(args).not.toHaveProperty('from');
+        });
+
+        /*
+         * The backend's gate knows the policy and not the auto-download
+         * hosts, so a listed host's file goes as a fetch the reader asked
+         * for -- with the page's size cap all the same.
+         */
+        it('passes no auto for a listed host, and still the cap', async () => {
+            const args = await downloadFor({ auto: true, from: 'stranger@other.example' }, ['files.other.example']);
+            expect(args).not.toHaveProperty('auto');
+            expect(args).toMatchObject({ max_bytes: 5_242_880 });
         });
     });
 

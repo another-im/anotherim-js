@@ -1005,3 +1005,65 @@ describe('closing a chat', () => {
         expect(ctrlW()).toBe(false);
     });
 });
+
+/*
+ * The auto-download hosts from a file's menu (the user: "using right click
+ * -- we can check smth like 'auto download from server.name.tld'"): one
+ * checkable item per distinct foreign host, toggling `autofetch add` and
+ * `remove`.
+ */
+describe('Auto-download from a host', () => {
+    const PAVEL = 'pavel@another.im';
+
+    function withUrls(...urls: string[]): Message {
+        return {
+            ...HISTORY[PAVEL]![0]!,
+            content: {
+                type: 'media',
+                caption: '',
+                attachments: urls.map((url) => attachment({ type: 'image', name: 'a.png', mime: 'image/png', url })),
+            },
+        };
+    }
+
+    const autoItems = (store: Store, m: Message) =>
+        menuItems('message', { acc: ACC, chat: CHATS.find((c) => c.jid === PAVEL)!, message: m }, store).filter((i) =>
+            i.label.startsWith('Auto-download from'),
+        );
+
+    it('offers one item per foreign host, none for our own server or a direct file', async () => {
+        const { store } = await seeded();
+        const m = withUrls(
+            'https://files.example.org/a.png',
+            'aesgcm://files.example.org/b.png#ff00',
+            'https://cdn.example.net/c.png',
+            'https://upload.another.im/d.png',
+            'p2p:abc/e.png',
+        );
+        const items = autoItems(store, m);
+        expect(items.map((i) => i.label)).toEqual(['Auto-download from files.example.org', 'Auto-download from cdn.example.net']);
+        expect(items.map((i) => i.checked)).toEqual([false, false]);
+        expect(autoItems(store, withUrls('https://upload.another.im/d.png', 'p2p:abc/e.png'))).toEqual([]);
+    });
+
+    it('is checked while the host is listed, and toggles add and remove', async () => {
+        const { transport, store } = await seeded();
+        const m = withUrls('https://files.example.org/a.png');
+        autoItems(store, m)[0]!.run();
+        expect(transport.calls('autofetch', 'add').map(([a]) => a)).toEqual([{ host: 'files.example.org' }]);
+        transport.answer('autofetch', 'add', ['files.example.org']);
+        await flush();
+        expect(store.state.autofetchHosts).toEqual(['files.example.org']);
+        const [on] = autoItems(store, m);
+        expect(on!.checked).toBe(true);
+        on!.run();
+        expect(transport.calls('autofetch', 'remove').map(([a]) => a)).toEqual([{ host: 'files.example.org' }]);
+        transport.answer('autofetch', 'remove', []);
+        await flush();
+        expect(autoItems(store, m)[0]!.checked).toBe(false);
+        // Another device's change arrives as the event, the whole list.
+        transport.event('autofetch', 'Changed', { hosts: ['files.example.org', 'cdn.example.net'] });
+        expect(store.state.autofetchHosts).toEqual(['files.example.org', 'cdn.example.net']);
+        expect(autoItems(store, m)[0]!.checked).toBe(true);
+    });
+});

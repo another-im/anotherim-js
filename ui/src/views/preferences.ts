@@ -334,7 +334,7 @@ export class AimPreferences extends LitElement {
     /** The two store fields the page reads (About's media engine, `#encryptionRows`), as one key. */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.autofetchHosts.join(' ')}`;
     }
 
     override disconnectedCallback() {
@@ -398,7 +398,7 @@ export class AimPreferences extends LitElement {
                             ? t('Auto-download, media on disk, backup')
                             : t('Auto-download, media on disk'),
                 icon: 'hardDrive',
-                cards: () => [this.#media(p), this.#sentFiles(), this.#backup()],
+                cards: () => [this.#media(p), this.#autofetchHosts(), this.#sentFiles(), this.#backup()],
             },
             {
                 id: 'advanced',
@@ -695,6 +695,39 @@ export class AimPreferences extends LitElement {
             }),
             this.#keepDecrypted(p),
         ]);
+    }
+
+    /**
+     * The auto-download hosts (`autofetch`), listed from a file's menu
+     * ("Auto-download from {host}") and taken off here; one list for every
+     * account and every device, where the size limit above is this
+     * device's alone.
+     */
+    #autofetchHosts() {
+        const hosts = this.store.state.autofetchHosts;
+        return card(
+            {
+                title: t('Auto-download from these servers'),
+                cls: 'autofetch-hosts',
+                desc: t(
+                    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.",
+                ),
+            },
+            hosts.length
+                ? hosts.map((host) =>
+                      actionRow({
+                          title: host,
+                          cls: 'autofetch-host',
+                          trailing: { button: t('Remove') },
+                          onClick: () => {
+                              this.store.setAutofetchHost(host, false).catch((err: unknown) => {
+                                  this.store.ui.toast(err instanceof Error ? err.message : String(err));
+                              });
+                          },
+                      }),
+                  )
+                : [noteRow(t('None.'), { cls: 'autofetch-hosts-none' })],
+        );
     }
 
     /*

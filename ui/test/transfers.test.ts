@@ -115,6 +115,8 @@ class StubTransport implements Transport {
     sent: OutboundFrame[] = [];
     slot: UploadSlot = SLOT;
     settings: Record<string, string> = {};
+    /** What `autofetch hosts` answers. */
+    hosts: string[] = [];
     /** `module.method` -> the error it answers with instead of a result. */
     errors: Record<string, string> = {};
     #onFrame: ((f: InboundFrame) => void) | null = null;
@@ -142,7 +144,9 @@ class StubTransport implements Transport {
                 ? this.slot
                 : key === 'setting.get'
                   ? (this.settings[String((frame[2] as Record<string, unknown>).key)] ?? '')
-                  : null;
+                  : key === 'autofetch.hosts'
+                    ? this.hosts
+                    : null;
         queueMicrotask(() => this.#onFrame?.(['result', token, result as never]));
     }
 
@@ -543,6 +547,82 @@ describe('fetching an attachment', () => {
             a.applySetting('attachment_autofetch_foreign', '1');
         };
         expect((await fetched(allowed, 'https://other.example/x.png', { auto: true, from: 'friend@h' })).state).toBe('done');
+    });
+
+    /*
+     * The auto-download hosts (the user: "all inbound pictures from this
+     * server will be auto downloaded"): a host listed by name is fetched
+     * from whoever sent the file and whatever the policy says, exactly that
+     * host and no subdomain of it.
+     */
+    it('fetches automatically from a listed host whatever the policy and the sender', async () => {
+        answer = (x) => x.finish(200, body('a picture'));
+        const listed = (a: Attachments) => {
+            a.useContactTest(() => false);
+            a.applyHosts(['files.example.org']);
+        };
+        // Foreign hosts off (the default), a stranger under `contacts`.
+        expect((await fetched(listed, 'https://files.example.org/a.png', { auto: true, from: 'stranger@x' })).state).toBe('done');
+        // Foreign hosts on, a stranger under `contacts`.
+        const foreign = (a: Attachments) => {
+            listed(a);
+            a.applySetting('attachment_autofetch_foreign', '1');
+        };
+        expect((await fetched(foreign, 'https://files.example.org/b.png', { auto: true, from: 'stranger@x' })).state).toBe('done');
+        // `never`.
+        const never = (a: Attachments) => {
+            listed(a);
+            a.applySetting('attachment_autofetch', 'never');
+        };
+        expect((await fetched(never, 'https://files.example.org/c.png', { auto: true, from: '' })).state).toBe('done');
+        // An encrypted share by where its bytes are.
+        const enc = await encryptMedia(new TextEncoder().encode('x'));
+        answer = (x) => x.finish(200, enc.bytes);
+        expect((await fetched(listed, aesgcmUrl('https://FILES.example.org/d.png', enc), { auto: true, from: 'stranger@x' })).state).toBe(
+            'done',
+        );
+        expect(calls.map((c) => c.url)).toEqual([
+            'https://files.example.org/a.png',
+            'https://files.example.org/b.png',
+            'https://files.example.org/c.png',
+            'https://FILES.example.org/d.png',
+        ]);
+        // A subdomain, or another host, is not the listed one.
+        answer = (x) => x.finish(200, body('a picture'));
+        expect((await fetched(listed, 'https://cdn.files.example.org/e.png', { auto: true, from: 'stranger@x' })).state).toBe('idle');
+        expect((await fetched(listed, 'https://example.org/f.png', { auto: true, from: 'stranger@x' })).state).toBe('idle');
+        expect(calls).toHaveLength(4);
+    });
+
+    it('still caps an automatic fetch from a listed host', async () => {
+        const transport = new StubTransport();
+        transport.settings['attachment_autofetch_max'] = '10';
+        transport.hosts = ['files.example.org'];
+        answer = (x) => {
+            x.progress(64, 0);
+            x.finish(200, body('much too long to be allowed through'));
+        };
+        let last: Transfer | undefined;
+        const attachments = new Attachments(await apiOn(transport), (_u, t) => {
+            last = t;
+        });
+        await attachments.loadPolicy();
+        await new Promise((r) => setTimeout(r, 1));
+        attachments.want('https://files.example.org/big.png', { auto: true, from: 'stranger@x' });
+        for (let i = 0; i < 200 && last?.state !== 'idle' && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
+        // Asked for, as the list allows, and abandoned at the cap.
+        expect(calls.map((c) => c.url)).toEqual(['https://files.example.org/big.png']);
+        expect(last?.state).toBe('idle');
+    });
+
+    it('offers to list a foreign host, and nothing for our own server or a direct file', async () => {
+        const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
+        attachments.useOwnDomain(() => 'h');
+        expect(attachments.listableHost('https://Files.Example.org./a.png')).toBe('files.example.org');
+        expect(attachments.listableHost('https://files.example.org:8443/a.png')).toBe('files.example.org');
+        expect(attachments.listableHost('https://upload.h/a.png')).toBe('');
+        expect(attachments.listableHost('p2p:abc/a.png')).toBe('');
+        expect(attachments.listableHost('https://[::1]/a.png')).toBe('');
     });
 
     it('judges a host against the domain on a label boundary', () => {

@@ -1200,6 +1200,23 @@ export class TackyApi {
         this.wire.setting.set({ key, value });
     }
 
+    // -- autofetch: the auto-download hosts (autofetch.tcl) -------------
+
+    /** The hosts whose files are fetched without asking, lowercase, in the order added; one list for every account, synced to the user's other devices. */
+    autofetchHosts(): Promise<string[]> {
+        return this.wire.autofetch.hosts<string[]>();
+    }
+
+    /** List a host (a URL's host name, exactly: a subdomain is a host of its own); answers the list, and `autofetch <Changed>` follows when it was not listed. */
+    autofetchAdd(host: string): Promise<string[]> {
+        return this.wire.autofetch.add<string[]>({ host });
+    }
+
+    /** Take a host off the list; answers the list, and `autofetch <Changed>` follows when it was listed. */
+    autofetchRemove(host: string): Promise<string[]> {
+        return this.wire.autofetch.remove<string[]>({ host });
+    }
+
     // -- audio (calls) -------------------------------------------------
 
     audioEnumerateDevices(): Promise<{ capture: AudioDevice[]; playback: AudioDevice[] }> {

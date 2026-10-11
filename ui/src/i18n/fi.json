@@ -1405,5 +1405,9 @@
     "Accept the new key?": "Hyväksytäänkö uusi avain?",
     "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Hyväksy vain, jos olet tarkistanut tämän sormenjäljen keskustelukumppanin kanssa. Viestit laitteelle {device} salataan sen jälkeen uudella avaimella.",
     "The device changed its key again. Check the new one.": "Laite vaihtoi avaimensa uudelleen. Tarkista uusi avain.",
-    "The new key could not be accepted.": "Uutta avainta ei voitu hyväksyä."
+    "The new key could not be accepted.": "Uutta avainta ei voitu hyväksyä.",
+    "Auto-download from these servers": "Lataa automaattisesti näiltä palvelimilta",
+    "Auto-download from {host}": "Lataa automaattisesti palvelimelta {host}",
+    "Could not change the auto-download list: {reason}": "Automaattisen latauksen luetteloa ei voitu muuttaa: {reason}",
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Näillä palvelimilla olevat tiedostot haetaan kysymättä lähettäjästä riippumatta, yllä olevaan kokorajaan asti. Lisää palvelin tiedoston valikosta. Yhteinen kaikille laitteillesi."
 }

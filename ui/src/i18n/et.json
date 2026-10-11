@@ -1405,5 +1405,9 @@
     "Accept the new key?": "Kas nõustuda uue võtmega?",
     "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Nõustu ainult siis, kui oled selle sõrmejälje vestluspartneriga üle kontrollinud. Sõnumid seadmele {device} krüpteeritakse siis uue võtmega.",
     "The device changed its key again. Check the new one.": "Seade vahetas võtit uuesti. Kontrolli uut võtit.",
-    "The new key could not be accepted.": "Uue võtmega ei õnnestunud nõustuda."
+    "The new key could not be accepted.": "Uue võtmega ei õnnestunud nõustuda.",
+    "Auto-download from these servers": "Laadi automaatselt alla nendest serveritest",
+    "Auto-download from {host}": "Laadi automaatselt alla serverist {host}",
+    "Could not change the auto-download list: {reason}": "Automaatse allalaadimise loendit ei õnnestunud muuta: {reason}",
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Nendes serverites olevad failid laaditakse küsimata, olenemata saatjast, kuni ülaltoodud suurusepiiranguni. Serveri saad lisada faili menüüst. Jagatud sinu seadmete vahel."
 }

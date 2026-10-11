@@ -1458,5 +1458,9 @@
     "Accept the new key?": "Принять новый ключ?",
     "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Принимайте, только если вы сверили этот отпечаток с собеседником. Сообщения для {device} будут шифроваться новым ключом.",
     "The device changed its key again. Check the new one.": "Устройство снова сменило ключ. Проверьте новый.",
-    "The new key could not be accepted.": "Не удалось принять новый ключ."
+    "The new key could not be accepted.": "Не удалось принять новый ключ.",
+    "Auto-download from these servers": "Автозагрузка с этих серверов",
+    "Auto-download from {host}": "Автозагрузка с {host}",
+    "Could not change the auto-download list: {reason}": "Не удалось изменить список автозагрузки: {reason}",
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Файлы с этих серверов загружаются без спроса, кто бы их ни прислал, в пределах размера, указанного выше. Сервер добавляется из меню файла. Список общий для всех ваших устройств."
 }
