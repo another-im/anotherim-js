@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.4.4" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta4. The padlock offers the encryption
+          modes (Prefer OMEMO 2, Require OMEMO 2, OMEMO 0.3 only, No
+          encryption) and warns in the chat when a device is reached with
+          the older OMEMO 0.3. Encryption choices and trusted keys follow
+          you to your other devices, messages from untrusted devices are
+          shown with a warning, files from chosen servers download by
+          themselves, and a "New messages" line marks the unread.
+        </p>
+      </description>
+    </release>
     <release version="0.4.3" date="2026-10-12">
       <description>
         <p>

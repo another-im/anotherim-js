@@ -4,6 +4,29 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.4 — 2026-10-12
+
+Built on libtacky 1.0.0-beta4, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+- Encryption, chosen from the padlock: a tap opens Prefer OMEMO 2 (the
+  default), Require OMEMO 2, OMEMO 0.3 only (for debugging) and No
+  encryption, plus Encryption information; a long press or right click
+  opens Encryption information directly. With Prefer OMEMO 2, a line in the
+  chat says when a device is reached with the older OMEMO 0.3, so a
+  downgrade does not go unnoticed.
+- Your choice of encryption for each chat, and the keys you trust, refuse
+  or accept, follow you to your other devices.
+- Messages from a device you don't trust are now shown, with a warning
+  colour on their padlock, instead of being dropped.
+- Auto-download from chosen servers: right-click (or long-press) a file
+  and pick "Auto-download from <server>"; every file from that server up
+  to your size limit then downloads by itself. The list follows you to
+  your other devices and can be edited in Preferences.
+- A "New messages" line marks where the unread messages begin when you open
+  a chat.
+- The XML console can send stanzas again.
+
 ## 0.4.3 — 2026-10-12
 
 Built on libtacky 1.0.0-beta3, for Linux, Android and Windows (macOS stays
