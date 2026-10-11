@@ -147,11 +147,11 @@ export SOURCE_DATE_EPOCH
 # this checkout's commit and the libtacky the container builds -- the nested
 # one, or ANOTHER_IM_TACKY's -- worked out here for the same reason. A value
 # already in the environment wins.
-: "${ANOTHER_IM_COMMIT:=$(git -C "$checkout" describe --always --dirty 2>/dev/null || echo unknown)}"
+: "${ANOTHER_IM_COMMIT:=$(git -C "$checkout" describe --long --always --dirty 2>/dev/null || echo unknown)}"
 # (Its own .git or none: git -C in a tree not checked out would describe
 # the superproject instead.)
 if [ -e "$tacky/.git" ]; then
-    : "${ANOTHER_IM_TACKY_VERSION:=$(git -C "$tacky" describe --tags --always --dirty 2>/dev/null || echo unknown)}"
+    : "${ANOTHER_IM_TACKY_VERSION:=$(git -C "$tacky" describe --tags --long --always --dirty 2>/dev/null || echo unknown)}"
 fi
 : "${ANOTHER_IM_TACKY_VERSION:=unknown}"
 export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION

@@ -179,10 +179,10 @@ endif
 # is not mounted there); only a build on the host itself (HOST=1) works
 # them out here.
 ifneq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
-ANOTHER_IM_COMMIT ?= $(shell git describe --always --dirty 2>/dev/null || echo unknown)
+ANOTHER_IM_COMMIT ?= $(shell git describe --long --always --dirty 2>/dev/null || echo unknown)
 # (Only a tree with its own .git: git -C in one not checked out would
 # describe the superproject.)
-ANOTHER_IM_TACKY_VERSION ?= $(if $(wildcard $(TACKY)/.git),$(shell git -C $(TACKY) describe --tags --always --dirty 2>/dev/null || echo unknown),unknown)
+ANOTHER_IM_TACKY_VERSION ?= $(if $(wildcard $(TACKY)/.git),$(shell git -C $(TACKY) describe --tags --long --always --dirty 2>/dev/null || echo unknown),unknown)
 export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION
 endif
 

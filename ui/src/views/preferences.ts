@@ -1191,8 +1191,8 @@ export class AimPreferences extends LitElement {
     #aboutLines(): AboutLine[] {
         return [
             { key: 'version', label: t('Version'), value: __APP_VERSION__ },
-            { key: 'commit', label: t('Commit'), value: __APP_COMMIT__ },
-            { key: 'tacky', label: 'libtacky', value: __TACKY_VERSION__ },
+            { key: 'commit', label: t('Commit'), value: describeLabel(__APP_COMMIT__) },
+            { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
             { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
             ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
             { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
@@ -1244,6 +1244,21 @@ export class AimPreferences extends LitElement {
                 : nothing,
         ]);
     }
+}
+
+/**
+ * A build's `git describe --long --always --dirty` as About shows it: the
+ * tag, the commits since it when there are any, and the commit itself --
+ * `v1.0.0-beta4 · 7cf64163`, `v0.4.4 +3 · 1a2b3c4-dirty` -- so a build on a
+ * tag still names its commit (the user, 2026-10-12: "about-page should
+ * include libtacky version and commit hash"). A bare hash (no tag to
+ * describe by), "unknown" and anything else are shown as they came.
+ */
+export function describeLabel(describe: string): string {
+    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
+    if (!m) return describe;
+    const [, tag, since, hash, dirty] = m;
+    return `${tag}${since === '0' ? '' : ` +${since}`} · ${hash}${dirty ?? ''}`;
 }
 
 /** One line of About: which, its label as drawn, its value. */

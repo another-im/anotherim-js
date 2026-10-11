@@ -12,7 +12,7 @@ import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, aboutText, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimPalettePicker } from '../src/views/palette-picker.js';
@@ -570,6 +570,14 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
+    it('words a long git describe as tag, commits since and hash, so a tagged build names its commit', () => {
+        expect(describeLabel('v1.0.0-beta4-0-g7cf64163')).toBe('v1.0.0-beta4 · 7cf64163');
+        expect(describeLabel('v0.4.4-3-g1a2b3c4-dirty')).toBe('v0.4.4 +3 · 1a2b3c4-dirty');
+        expect(describeLabel('v1.0.0-beta4-0-g7cf64163-dirty')).toBe('v1.0.0-beta4 · 7cf64163-dirty');
+        expect(describeLabel('1a2b3c4d')).toBe('1a2b3c4d');
+        expect(describeLabel('unknown')).toBe('unknown');
+    });
+
     it("shows what this build is on About, each line copied with a tap, and all of them as one text", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'about' });
@@ -582,9 +590,11 @@ describe('the settings categories', () => {
         expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
         expect(rows.every((r) => r.querySelector('.value.mono'))).toBe(true);
         expect(value('version')).toMatch(/^\d+\.\d+/);
-        // A git describe, or "unknown" where the build could not say.
-        expect(value('commit')).toMatch(/^([0-9a-f]{7,}(-dirty)?|.+-g[0-9a-f]+(-dirty)?|unknown)$/);
-        expect(value('tacky-version')).toBeTruthy();
+        // A long git describe as describeLabel shows it -- the tag, the
+        // commits since and the hash, or a bare hash -- or "unknown" where the
+        // build could not say. Every form names the commit, a build on a tag too.
+        expect(value('commit')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
+        expect(value('tacky-version')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
         expect(value('build-date')).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\dZ$/);
         // The mock answers `media status` as the desktop shell does.
         expect(value('media-fixed')).toBe('webrtc (libwebrtc)');

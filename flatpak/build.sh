@@ -78,10 +78,10 @@ printf '==> SOURCE_DATE_EPOCH=%s (%s)\n' \
 # version and the date go in as ui/build-info.json, removed again on exit.
 # docker/run.sh's values when it started this (git in the container cannot
 # always see the git directories), else git here.
-commit=${ANOTHER_IM_COMMIT:-$(git -C "$project" describe --always --dirty 2>/dev/null || echo unknown)}
+commit=${ANOTHER_IM_COMMIT:-$(git -C "$project" describe --long --always --dirty 2>/dev/null || echo unknown)}
 tacky=${ANOTHER_IM_TACKY_VERSION:-unknown}
 if [ -z "${ANOTHER_IM_TACKY_VERSION-}" ] && [ -e "$project/libtacky/.git" ]; then
-    tacky=$(git -C "$project/libtacky" describe --tags --always --dirty 2>/dev/null || echo unknown)
+    tacky=$(git -C "$project/libtacky" describe --tags --long --always --dirty 2>/dev/null || echo unknown)
 fi
 built=$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%MZ')
 printf '{"commit": "%s", "tacky": "%s", "date": "%s"}\n' "$commit" "$tacky" "$built" > ui/build-info.json

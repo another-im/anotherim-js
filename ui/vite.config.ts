@@ -328,7 +328,7 @@ function buildInfo(): { commit: string; tacky: string; date: string } {
     const git = (dir: string, ...args: string[]) => {
         if (!existsSync(join(dir, '.git'))) return '';
         try {
-            return execFileSync('git', ['-C', dir, 'describe', ...args, '--always', '--dirty'], {
+            return execFileSync('git', ['-C', dir, 'describe', ...args, '--long', '--always', '--dirty'], {
                 encoding: 'utf8',
                 stdio: ['ignore', 'pipe', 'ignore'],
             }).trim();
