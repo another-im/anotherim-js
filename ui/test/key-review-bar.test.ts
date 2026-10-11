@@ -7,8 +7,11 @@ import { Store } from '../src/state/store.js';
 import { wantsReview, type OmemoDevice } from '../src/state/omemo.js';
 import type { AimKeyReviewBar } from '../src/views/key-review-bar.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
+import type { AimTrustList, AimTrustPicker } from '../src/views/trust-list.js';
 import '../src/views/key-review-bar.js';
 import '../src/views/chat-view.js';
+import '../src/views/encryption-info.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -114,9 +117,35 @@ describe('<aim-key-review-bar>', () => {
         b.done();
     });
 
-    it('shows for an undecided device of our own account', async () => {
-        const { bar, done } = await mounted({ lists: { [PEER]: DECIDED, [ACC]: [dev(4242, 'trusted'), dev(77, 'undecided')] } });
+    it('asks nothing for our own devices: the window it opens does not show them', async () => {
+        const ours = [dev(4242, 'trusted'), dev(77, 'undecided'), dev(78, 'compromised'), dev(79, 'trusted', { new_fingerprint: FP2 })];
+        const { bar, done } = await mounted({ lists: { [PEER]: DECIDED, [ACC]: ours } });
+        expect(bar()).toBeNull();
+        done();
+        const room = await mounted({ room: true, lists: { [ROOM]: [dev(21, 'trusted')], [ACC]: ours } });
+        expect(room.bar()).toBeNull();
+        room.done();
+    });
+
+    it('goes once every device the window shows is decided there, whatever our own devices wait for', async () => {
+        const { transport, store, el, bar, done } = await mounted({ lists: { [PEER]: [dev(11, 'undecided')], [ACC]: [dev(4242, 'trusted'), dev(77, 'undecided')] } });
         expect(bar()).not.toBeNull();
+        const win = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        win.store = store;
+        win.acc = ACC;
+        win.jid = PEER;
+        document.body.appendChild(win);
+        await win.updateComplete;
+        const list = win.shadowRoot!.querySelector<AimTrustList>('aim-trust-list')!;
+        await list.updateComplete;
+        const picker = list.shadowRoot!.querySelector<AimTrustPicker>('.device[data-device="11"] aim-trust-picker')!;
+        await picker.updateComplete;
+        picker.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="trusted"]')!.click();
+        expect(transport.calls('omemo', 'trust').at(-1)![0]).toMatchObject({ acc: ACC, jid: PEER, device: 11, state: 'trusted' });
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: PEER, trustList: [dev(11, 'trusted', { verified: true })] as unknown as JsonValue });
+        await el.updateComplete;
+        expect(bar()).toBeNull();
+        win.remove();
         done();
     });
 
@@ -164,7 +193,7 @@ describe('<aim-key-review-bar>', () => {
         done();
     });
 
-    it('in a room: the members\' devices (the room\'s trust list) and ours, and opens the room\'s window', async () => {
+    it('in a room: the members\' devices (the room\'s trust list), and opens the room\'s window', async () => {
         const undecided = await mounted({ room: true, lists: { [ROOM]: [dev(21, 'trusted'), dev(22, 'undecided')], [ACC]: OURS } });
         expect(undecided.bar()).not.toBeNull();
         undecided.bar()!.click();

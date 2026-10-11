@@ -14,14 +14,23 @@ import { sharedStyles } from './shared-styles.js';
  * anotherim-swift has it (ChatScreenSecurityStatusView, the `.review`
  * state; the user, 2026-10-10: "we should have the yellow warning bar like
  * in the Swift version -- 'you should review the keys'"). Shown while the
- * chat is encrypted and an active device -- theirs or one of our own --
- * waits for a decision, is compromised, or claims a new key
- * (`wantsReview`): for a 1:1 the contact's trust list, for a room the
- * room's (`trust_list` with the room's JID: every member's devices), and
- * the account's own either way. The whole bar opens the chat's Encryption
+ * chat is encrypted and an active device of theirs waits for a decision,
+ * is compromised, or claims a new key (`wantsReview`): for a 1:1 the
+ * contact's trust list, for a room the room's (`trust_list` with the room's
+ * JID: every member's devices). The whole bar opens the chat's Encryption
  * information window, where the keys are decided; it goes as soon as the
- * lists say nothing is left (`<TrustList>`, read again on `<NewDevice>`
+ * list says nothing is left (`<TrustList>`, read again on `<NewDevice>`
  * and `<TrustChanged>`).
+ *
+ * Our own devices are not counted, as Swift's ChatSecurityState does not
+ * count them (it reads the chat's trust list alone): the window shows only
+ * the chat's devices -- ours are "My OMEMO keys" in the account menu since
+ * the user's 2026-10-05 ruling -- so a device of ours left undecided, which
+ * with blind trust on is every other device of ours nobody has looked at
+ * (the desktop seen from the phone, the phone from the desktop), kept the
+ * bar up after every key the window offers had been decided (a user's report,
+ * 2026-10-12: "the notice stays even after you complete the review fully
+ * -- on both desktop and phone").
  *
  * Draws nothing otherwise.
  */
@@ -126,7 +135,6 @@ export class AimKeyReviewBar extends LitElement {
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             omemoDevices(this.store, this.acc, subject).subscribe(bump),
-            omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
         ];
     }
 
@@ -140,14 +148,14 @@ export class AimKeyReviewBar extends LitElement {
         return this.room ? roomOf(this.jid) : this.jid;
     }
 
-    /** Whether the bar is due: the chat encrypted and a key of theirs or ours to look at. */
+    /** Whether the bar is due: the chat encrypted and a key of theirs to look at. */
     get due(): boolean {
         const store = this.store;
         const subject = this.#subject();
         if (!store || !this.acc || !subject) return false;
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
-        return wantsReview(omemoDevices(store, this.acc, subject).rows) || wantsReview(omemoDevices(store, this.acc, this.acc).rows);
+        return wantsReview(omemoDevices(store, this.acc, subject).rows);
     }
 
     #open() {
