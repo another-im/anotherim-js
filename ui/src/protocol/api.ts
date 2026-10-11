@@ -554,7 +554,9 @@ export class TackyApi {
     }
 
     /**
-     * A notify: delivery is reported later as `message <Status>`.
+     * Answers the stored row's timestamp (the key its `message <New>`, which
+     * comes first, carries); delivery is reported later as `message <Status>`.
+     * A send tacky refuses before storing anything rejects.
      * `reply_to_ts` makes it a XEP-0461 reply to that row; the body stays
      * unquoted, since tacky builds the reference and the fallback itself.
      * `thread` puts it in a XEP-0201 thread (with `thread_parent` when that
@@ -566,8 +568,8 @@ export class TackyApi {
         jid: string,
         body: string,
         opts: { reply_to_ts?: number; thread?: string; thread_parent?: string } = {},
-    ): void {
-        this.wire.message.send({
+    ): Promise<number> {
+        return this.wire.message.send<number>({
             acc,
             chat: jid,
             body,

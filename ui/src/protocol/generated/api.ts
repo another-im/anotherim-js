@@ -693,7 +693,6 @@ export type LogTail = {
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type MamMetadataReply = {
     end_timestamp?: number;
-    error?: boolean;
     start_timestamp?: number;
 };
 
@@ -1462,13 +1461,11 @@ export type RosterItem = {
 /** One page of `message search`. Other fields may arrive, as strings. */
 export type SearchPage = {
     complete: boolean;
-    error?: boolean;
     /** The store's cursor for the next page, 0 when there is none. */
     last: TimestampUs;
     last_chat_jid?: string;
     last_id?: string;
     messages: Message[];
-    unsupported?: boolean;
 };
 
 /** One directory search result. Other fields may arrive, as strings. */
@@ -7839,7 +7836,7 @@ export class DebugtapWire {
         return this.#backend.request<T>('debugtap', 'on', args);
     }
 
-    /** Send a raw stanza through a tap, for the XML console. */
+    /** Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused). */
     write(args: DebugtapWriteArgs): void {
         this.#backend.notify('debugtap', 'write', args);
     }
@@ -7925,7 +7922,7 @@ export class FileWire {
         return this.#backend.request<T>('file', 'describe', args);
     }
 
-    /** Fetch a source to disk and answer the local path; empty on failure. */
+    /** Fetch a source to disk and answer the local path: "" for a file kept encrypted at rest (read it with `read`) and for an automatic download the policy held back. A failed download is an error reply with the reason, a cancelled one the error `cancelled` (both used to answer ""). */
     download<T = string>(args: FileDownloadArgs): Promise<T> {
         return this.#backend.request<T>('file', 'download', args);
     }
@@ -8204,17 +8201,17 @@ export class MamWire {
         return this.#backend.request<T>('mam', 'discover_fields', args);
     }
 
-    /** The archive's search form fields. */
+    /** The archive's search form fields. A refusal is an error reply with the server's text, or else its condition (it used to answer an empty list). */
     form_fields<T = string[]>(args: MamFormFieldsArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'form_fields', args);
     }
 
-    /** Whether a chat's archive offers full-text search. */
+    /** Whether a chat's archive offers full-text search. A refused form request is an error reply with the server's text, or else its condition, and is not remembered (it used to answer false). */
     fulltext_supported<T = boolean>(args: MamFulltextSupportedArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'fulltext_supported', args);
     }
 
-    /** The archive's first and last stamps (XEP-0313 metadata). */
+    /** The archive's first and last stamps (XEP-0313 metadata); an empty archive answers every field empty. A refusal is an error reply with the server's text, or else its condition (it used to be a reply with error set). */
     metadata<T = MamMetadataReply>(args: MamMetadataArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'metadata', args);
     }
@@ -8392,14 +8389,14 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
 
-    /** Search messages, locally or in the archive, a page at a time. */
+    /** Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead. */
     search<T = SearchPage>(args: MessageSearchArgs): Promise<T> {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Send a message: stored first, then sent, confirmed on the echo or ack. */
-    send(args: MessageSendArgs): void {
-        this.#backend.notify('message', 'send', args);
+    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). */
+    send<T = TimestampUs>(args: MessageSendArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send', args);
     }
 
     /** Send several files as one message (an album, as anotherim-desktop sends them): one row holding every attachment and one stanza with a XEP-0447 file-sharing per file, the caption as its body. Files with a path are uploaded here one after another under the row's id; files with a url are already up. Into an encrypted chat each file goes as a send_file of its own and the caption as a message after them. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. */
@@ -8412,8 +8409,8 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send_contact', args);
     }
 
-    /** Send a file: upload it, then send the message that carries it. */
-    send_file<T = string>(args: MessageSendFileArgs): Promise<T> {
+    /** Send a file: upload it, then send the message that carries it. Answers the stored row's timestamp, the key its <New> carries (it used to answer ""). */
+    send_file<T = TimestampUs>(args: MessageSendFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_file', args);
     }
 
@@ -8500,7 +8497,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'accept_invite', args);
     }
 
-    /** Set an occupant's affiliation in a room. */
+    /** Set an occupant's affiliation in a room. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     affiliation<T = string>(args: MucAffiliationArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'affiliation', args);
     }
@@ -8510,12 +8507,12 @@ export class MucWire {
         this.#backend.notify('muc', 'answer_voice_request', args);
     }
 
-    /** Cancel a room configuration in progress. */
+    /** Cancel a room configuration in progress. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     cancel_config<T = string>(args: MucCancelConfigArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'cancel_config', args);
     }
 
-    /** Create an instant room with the default configuration. */
+    /** Create an instant room with the default configuration. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     create_instant<T = string>(args: MucCreateInstantArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'create_instant', args);
     }
@@ -8535,7 +8532,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'decline_invite', args);
     }
 
-    /** Destroy a room we own. */
+    /** Destroy a room we own. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     destroy_room<T = string>(args: MucDestroyRoomArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'destroy_room', args);
     }
@@ -8595,7 +8592,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'join_by_link', args);
     }
 
-    /** Kick an occupant (role none). */
+    /** Kick an occupant (role none). Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     kick<T = string>(args: MucKickArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'kick', args);
     }
@@ -8670,7 +8667,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'revoke_invite_link', args);
     }
 
-    /** Set an occupant's role in a room. */
+    /** Set an occupant's role in a room. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     role<T = string>(args: MucRoleArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'role', args);
     }
@@ -8695,12 +8692,12 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'set_avatar', args);
     }
 
-    /** Submit the room's configuration form. */
+    /** Submit the room's configuration form. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     set_config<T = string>(args: MucSetConfigArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'set_config', args);
     }
 
-    /** Submit the room's registration form. */
+    /** Submit the room's registration form. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     set_registration<T = string>(args: MucSetRegistrationArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'set_registration', args);
     }
@@ -8783,12 +8780,12 @@ export class NickWire {
         return this.#backend.request<T>('nick', 'get', args);
     }
 
-    /** Publish our nick over PEP. */
+    /** Publish our nick over PEP. Answers "" once the server has stored the PEP nick (it used to answer the server's result stanza); a refusal is an error reply with the server's text. */
     publish<T = string>(args: NickPublishArgs): Promise<T> {
         return this.#backend.request<T>('nick', 'publish', args);
     }
 
-    /** Set our nick in PEP, vcard-temp and the bookmarks. */
+    /** Set our nick in PEP, vcard-temp and the bookmarks. Answers "" once the server has stored the PEP nick (it used to answer the server's result stanza); a refusal is an error reply with the server's text. */
     set<T = string>(args: NickSetArgs): Promise<T> {
         return this.#backend.request<T>('nick', 'set', args);
     }
@@ -12280,7 +12277,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.retry': 'notify',
     'message.retry_upload': 'request',
     'message.search': 'request',
-    'message.send': 'notify',
+    'message.send': 'request',
     'message.send_album': 'request',
     'message.send_contact': 'request',
     'message.send_file': 'request',

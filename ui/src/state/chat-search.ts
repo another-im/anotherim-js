@@ -215,11 +215,8 @@ export class ChatSearch {
             );
     }
 
+    /** A page that came back; a search that failed rejects instead (`#failed`). */
     #landed(page: SearchPage, append: boolean): void {
-        if (truthy(page?.error)) {
-            this.#failed(append);
-            return;
-        }
         const rows = page?.messages ?? [];
         const hits = append ? [...this.#state.hits, ...rows] : rows;
         this.#cursor = Number(page?.last) || 0;

@@ -100,9 +100,11 @@ describe('MockTransport', () => {
         const steps: string[] = [];
         backend.on('message', 'Confirmed', (a) => steps.push(`confirmed:${String(a.server_status)}`));
         backend.on('message', 'Status', (a) => steps.push(`status:${String(a.remote_status)}`));
-        const seen: unknown[] = [];
-        backend.on('message', 'New', (a) => seen.push(a.message));
-        new TackyApi(backend).messageSend(ACCOUNT, 'pavel@another.im', 'hello');
+        const seen: Array<{ timestamp: number }> = [];
+        backend.on('message', 'New', (a) => seen.push(a.message as unknown as { timestamp: number }));
+        const ts = await new TackyApi(backend).messageSend(ACCOUNT, 'pavel@another.im', 'hello');
+        // The reply is the row's key, and its <New> came first.
+        expect(seen.map((m) => m.timestamp)).toEqual([ts]);
         await new Promise((r) => setTimeout(r, 1500));
         expect(seen).toHaveLength(1);
         expect(steps).toEqual(['confirmed:', 'status:delivered']);

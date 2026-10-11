@@ -122,13 +122,8 @@ export class MessageSearch {
             });
     }
 
+    /** A page that came back; a search that failed rejects instead (`#fail`). */
     #apply(r: Record<string, JsonValue>, append: boolean): void {
-        // `error` sits outside the declared schema and arrives as the string
-        // "1" as often as a bool.
-        if (r.error === true || r.error === '1' || r.error === 1) {
-            this.#fail(append);
-            return;
-        }
         const page = (Array.isArray(r.messages) ? r.messages : []) as unknown as SearchHit[];
         this.#cursor = Number(r.last ?? 0) || 0;
         this.#cursorChat = typeof r.last_chat_jid === 'string' ? r.last_chat_jid : '';

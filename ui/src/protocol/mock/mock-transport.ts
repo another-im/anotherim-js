@@ -597,7 +597,8 @@ export class MockTransport implements Transport {
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
                 });
-                return null;
+                // The stored row's timestamp, as libtacky answers a send.
+                return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
 
             /*
              * A slot, and whether to encrypt into it -- the browser's own
@@ -649,7 +650,8 @@ export class MockTransport implements Transport {
                     // (`StartUpload`); the browser's asks the page to.
                     if (this.hostUploads) this.#hostUpload(jid, row);
                     else this.#emit('message', 'UploadNeeded', { acc, chat: jid, timestamp: row.timestamp, path });
-                    return null;
+                    // The stored row's timestamp, as libtacky answers it.
+                    return row.timestamp;
                 }
                 // The thumbnail comes back on the row exactly as the backend
                 // returns it: `attachment_dict` builds a `data:` URI and a
@@ -683,8 +685,8 @@ export class MockTransport implements Transport {
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                     this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'pending' });
                     this.#confirmLater(jid, row);
+                    return row.timestamp;
                 }
-                return null;
             case 'message.send_album': {
                 // One row with every file, the caption as its words, as
                 // taco's send_album stores an album once its files are up

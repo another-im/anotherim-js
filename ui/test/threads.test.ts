@@ -94,7 +94,7 @@ describe('threads on the timeline', () => {
     });
 
     it('opens the thread a message roots, scoped, and sends into it', async () => {
-        const { backend, store, frames, requests } = await onMock();
+        const { backend, store, requests } = await onMock();
         const th = threads(store);
         await th.open(ROOT);
         expect(requests('message', 'thread_id')).toEqual([{ acc: ACC, chat: MIRA, timestamp: ROOT.timestamp }]);
@@ -108,7 +108,7 @@ describe('threads on the timeline', () => {
 
         th.setText('  see you there  ');
         th.send();
-        expect(frames('message', 'send')).toEqual([{ acc: ACC, chat: MIRA, body: 'see you there', thread: 'oid-mallard' }]);
+        expect(requests('message', 'send')).toEqual([{ acc: ACC, chat: MIRA, body: 'see you there', thread: 'oid-mallard' }]);
         expect(th.text).toBe('');
         // The mock stamps a send with the clock: two in one millisecond
         // would be one row.
@@ -117,7 +117,7 @@ describe('threads on the timeline', () => {
         th.replyTo(IN_THREAD[0]!);
         th.setText('every morning?');
         th.send();
-        expect(frames('message', 'send').at(-1)).toEqual({
+        expect(requests('message', 'send').at(-1)).toEqual({
             acc: ACC,
             chat: MIRA,
             body: 'every morning?',
