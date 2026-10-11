@@ -4,6 +4,17 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.1 — 2026-10-11
+
+Built on libtacky 1.0.0-beta1 with one fix on top, for Linux, Android and
+Windows (macOS stays on 0.4.0).
+
+- Clicking the chat that is already open in the list no longer takes the
+  cursor out of the message field.
+- Windows: the app starts again. The 0.4.0 installer first published
+  stopped at "storage.status did not answer"; the installer on the 0.4.0
+  release was replaced the next day with this fix.
+
 ## 0.4.0 — 2026-10-10
 
 Built on libtacky 1.0.0-beta1, for Linux, Android, Windows and macOS.
