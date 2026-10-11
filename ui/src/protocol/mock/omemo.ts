@@ -235,3 +235,22 @@ mockHandler('omemo.pull', (args, ctx) => {
     }
     return '';
 });
+
+/*
+ * The chat's OMEMO mode (`omemo mode` / `set_mode`), kept per chat as
+ * tacky keeps it, a room under its bare JID; `auto` until chosen.
+ */
+function modes(ctx: MockContext): Map<string, string> {
+    let m = ctx.state.get('omemo-modes') as Map<string, string> | undefined;
+    if (!m) ctx.state.set('omemo-modes', (m = new Map()));
+    return m;
+}
+
+mockHandler('omemo.mode', (_args, ctx) => modes(ctx).get(ctx.jid.replace(/\?join$/, '')) ?? 'auto');
+
+mockHandler('omemo.set_mode', (args, ctx) => {
+    const mode = String(args.mode ?? '');
+    if (mode !== 'auto' && mode !== 'legacy' && mode !== 'modern') throw new Error(`-mode must be legacy, modern or auto, not "${mode}"`);
+    modes(ctx).set(ctx.jid.replace(/\?join$/, ''), mode);
+    return '';
+});

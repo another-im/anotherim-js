@@ -14,7 +14,7 @@ import { omemoDevices } from '../state/omemo.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
-import { canEnable } from './encryption-info.js';
+import { canEnable, encryptionReason, encryptionTitle, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
@@ -47,6 +47,9 @@ import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import type { MenuItem } from '../state/ui.js';
+import type { OmemoMode } from '../protocol/generated/api.js';
+import { reason } from '../state/reason.js';
 import { canRecord, canRecordVideo } from '../state/voice-recorder.js';
 import { callDevices } from '../state/call-devices.js';
 import './avatar.js';
@@ -2224,37 +2227,68 @@ export class AimChatView extends LitElement {
      * cannot use OMEMO. In the header before the call button (the user,
      * 2026-10-10: "Move the encryption lock icon to the top, before the
      * call button"), with no version beside it: which OMEMO a send uses is
-     * the Encryption information window's to say. A tap opens that window,
-     * which says why and holds the switch; right-click or a long press asks
-     * for its menu.
+     * the Encryption information window's to say. A tap (a left click)
+     * opens its menu of encryption modes; right-click or a long press
+     * opens the Encryption information window directly (the user,
+     * 2026-10-12: "These switches should be for lock icon and available for
+     * left button ... Long tap (or right button) opens encryption
+     * information directly").
      */
     #lockButton() {
         const on = this.#lockOn();
         if (on === null) return nothing;
-        const title = on ? t('Encrypted with OMEMO; tap for encryption information') : t('Not encrypted; tap for encryption information');
+        const title = on
+            ? t('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information')
+            : t('Not encrypted; tap to choose the encryption, hold for encryption information');
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
             title=${title}
             aria-pressed=${on ? 'true' : 'false'}
-            @click=${() => this.#openEncryption()}
+            aria-haspopup="menu"
+            @click=${(e: MouseEvent) => {
+                // The click that ends a long press opens nothing more.
+                if (this.#lockSwallow) {
+                    this.#lockSwallow = false;
+                    return;
+                }
+                const r = (e.currentTarget as Element).getBoundingClientRect();
+                this.#lockMenu({ x: r.left, y: r.bottom + 4 });
+            }}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();
-                this.#lockMenu({ x: e.clientX, y: e.clientY });
+                // A finger's long press may bring this too: the window is
+                // opened once, by whichever comes first.
+                const pressing = this.#lockPress !== undefined;
+                this.#cancelLockPress();
+                if (this.#lockSwallow && !pressing) return;
+                if (pressing) this.#lockSwallow = true;
+                this.#openEncryption();
             }}
             @pointerdown=${(e: PointerEvent) => {
+                this.#cancelLockPress();
+                this.#lockSwallow = false;
                 if (e.pointerType !== 'touch') return;
-                const { clientX: x, clientY: y } = e;
-                clearTimeout(this.#lockPress);
-                this.#lockPress = setTimeout(() => this.#lockMenu({ x, y }), 500);
+                this.#lockPress = setTimeout(() => {
+                    this.#lockPress = undefined;
+                    this.#lockSwallow = true;
+                    this.#openEncryption();
+                }, 500);
             }}
-            @pointerup=${() => clearTimeout(this.#lockPress)}
-            @pointercancel=${() => clearTimeout(this.#lockPress)}
+            @pointerup=${() => this.#cancelLockPress()}
+            @pointercancel=${() => this.#cancelLockPress()}
         >
             ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;
+    /** Set when a long press opened the window, so the click (or context menu) that ends it opens nothing more. */
+    #lockSwallow = false;
+
+    #cancelLockPress() {
+        clearTimeout(this.#lockPress);
+        this.#lockPress = undefined;
+    }
 
     /** Whether the chat is encrypted, or null while that is not known (and for a private message, which has no padlock). */
     #lockOn(): boolean | null {
@@ -2263,21 +2297,27 @@ export class AimChatView extends LitElement {
         if (!store || !chat || isPm(chat)) return null;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
+            // Asked ahead, so the menu opens on the mode in force.
+            omemoChats(store).mode(this.acc, roomOf(chat.jid));
             return r.known ? r.enabled : null;
         }
         const s = omemoChats(store).get(this.acc, chat.jid);
+        omemoChats(store).mode(this.acc, chat.jid);
         return s.known ? s.enabled : null;
     }
 
     /**
-     * The padlock's menu, on a right-click or a long press (the user,
-     * 2026-10-05: "right click/longtap gives popup menu - where we can choose
-     * between OMEMO and Disable encryption modes. Disable encryption with
-     * confirmation dialog"): the two modes, the one in force checked, OMEMO
-     * greyed where it cannot be had (a contact with no OMEMO device, a room
-     * that is not members-only and non-anonymous), and the Encryption
-     * information window under them. Turning encryption off asks first;
-     * turning it on does not.
+     * The padlock's menu, on a tap (the user, 2026-10-12: "let it be not
+     * the switch on/off -- let it be 'Prefer OMEMO2', that will be default,
+     * 'OMEMO2 required', 'Legacy OMEMO only' (for debug purposes), 'Disable
+     * encryption'"): the four modes, the one in force checked, and the
+     * Encryption information window under them. Each encrypted one is
+     * `omemo set_mode` (auto, modern, legacy) with encryption switched on
+     * when it was off; they are greyed where encryption cannot be had (a
+     * contact with no OMEMO device, a room that is not members-only and
+     * non-anonymous), the menu's title saying why. Turning encryption off
+     * asks first; turning it on does not. The mode is kept while
+     * encryption is off, so it shows again when it is back on.
      */
     #lockMenu(at: { x: number; y: number }) {
         const store = this.store;
@@ -2285,33 +2325,54 @@ export class AimChatView extends LitElement {
         if (!store || !chat || isPm(chat)) return;
         let on = false;
         let canOn = false;
+        let title = '';
+        let why = '';
+        let jid = chat.jid;
         let set: (on: boolean) => void;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             if (!r.known) return;
             on = r.enabled;
             canOn = r.eligible;
-            set = (v) => omemoRooms(store).setEnabled(this.acc, roomOf(chat.jid), v);
+            jid = roomOf(chat.jid);
+            title = roomEncryptionTitle(r);
+            why = canOn ? '' : roomEncryptionReason(r);
+            set = (v) => omemoRooms(store).setEnabled(this.acc, jid, v);
         } else {
             const s = omemoChats(store).get(this.acc, chat.jid);
             if (!s.known) return;
             on = s.enabled;
             canOn = on || canEnable(s);
+            title = encryptionTitle(s);
+            why = canOn ? '' : encryptionReason(s, chat.name || shortJid(chat.jid));
             set = (v) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
         }
+        const mode = omemoChats(store).mode(this.acc, jid) ?? 'auto';
+        const choose = (want: OmemoMode) => () => {
+            if (on && mode === want) return;
+            if (mode !== want) {
+                omemoChats(store)
+                    .setMode(this.acc, jid, want)
+                    .catch((err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
+            }
+            if (!on) set(true);
+        };
+        const modeItem = (label: string, want: OmemoMode): MenuItem => ({
+            label,
+            icon: 'lock',
+            checked: on && mode === want,
+            disabled: !canOn,
+            run: choose(want),
+        });
         store.ui.menu({
             x: at.x,
             y: at.y,
+            title,
+            subtitle: why || undefined,
             items: [
-                {
-                    label: t('OMEMO'),
-                    icon: 'lock',
-                    checked: on,
-                    disabled: !canOn,
-                    run: () => {
-                        if (!on) set(true);
-                    },
-                },
+                modeItem(t('Prefer OMEMO 2'), 'auto'),
+                modeItem(t('Require OMEMO 2'), 'modern'),
+                modeItem(t('OMEMO 0.3 only (for debugging)'), 'legacy'),
                 {
                     label: t('No encryption'),
                     icon: 'lockOpen',

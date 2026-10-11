@@ -76,6 +76,12 @@ async function page(stub?: OmemoRoomStatus) {
         sent.push([m, n, a ?? {}]);
         notify(m, n, a);
     });
+    // Requests too (`omemo set_mode` is one).
+    const request = backend.request.bind(backend);
+    vi.spyOn(backend, 'request').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        return request(m, n, a);
+    });
     const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
     const view = document.createElement('aim-chat-view') as AimChatView;
     const draw = () => {
@@ -146,13 +152,16 @@ describe('the room state line', () => {
 });
 
 describe('the padlock in a room', () => {
-    it('is closed in an eligible room, opens the room\'s Encryption information on a tap, and switches nothing', async () => {
+    it('is closed in an eligible room, opens its menu on a tap, and switches nothing', async () => {
         const { store, frames, lock, notice, done } = await page();
         expect(lock()).not.toBeNull();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
         expect(notice()).toBeNull();
         lock()!.click();
         expect(frames('omemo', 'set_enabled')).toEqual([]);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        expect(store.ui.state.menu!.title).toBe('Encrypted with OMEMO');
+        store.ui.state.menu!.items.at(-1)!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
         await done();
     });
@@ -177,19 +186,27 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('switches modes from its menu (right-click or long press): OMEMO and No encryption, off only after a confirm', async () => {
+    it('switches modes from its menu on a tap: the three OMEMO modes and No encryption, off only after a confirm', async () => {
         const { store, overlays, frames, lock, redraw, done } = await page();
         const menu = () => {
-            lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+            lock()!.click();
             return store.ui.state.menu!.items;
         };
         let items = menu();
         expect(items.map((i) => [i.label, i.checked])).toEqual([
-            ['OMEMO', true],
+            ['Prefer OMEMO 2', true],
+            ['Require OMEMO 2', false],
+            ['OMEMO 0.3 only (for debugging)', false],
             ['No encryption', false],
             ['Encryption information…', undefined],
         ]);
+        // The room's mode is kept under its bare JID.
         items[1]!.run();
+        await settle();
+        expect(frames('omemo', 'set_mode')).toEqual([{ acc: ACC, jid: ROOM, mode: 'modern' }]);
+        expect(menu().map((i) => i.checked)).toEqual([false, true, false, false, undefined]);
+        items = menu();
+        items[3]!.run();
         await settle();
         await overlays.updateComplete;
         const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
@@ -199,19 +216,33 @@ describe('the padlock in a room', () => {
         expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: ROOM, value: 0 }]);
         await redraw();
         items = menu();
-        expect(items.map((i) => i.checked)).toEqual([false, true, undefined]);
-        // On again at once, with no confirm.
-        items[0]!.run();
+        expect(items.map((i) => i.checked)).toEqual([false, false, false, true, undefined]);
+        // On again at once, with no confirm, in the mode kept.
+        items[1]!.run();
         expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: ROOM, value: 1 });
+        expect(frames('omemo', 'set_mode')).toHaveLength(1);
         await done();
     });
 
-    it('greys OMEMO in its menu in a room that cannot use it', async () => {
+    it('opens the room\'s Encryption information on a right-click of the padlock', async () => {
+        const { store, lock, done } = await page();
+        lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu).toBeNull();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
+        await done();
+    });
+
+    it('greys the OMEMO modes in its menu in a room that cannot use it, saying why', async () => {
         const { store, lock, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
-        lock()!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
-        const items = store.ui.state.menu!.items;
-        expect(items[0]).toMatchObject({ label: 'OMEMO', disabled: true, checked: false });
-        expect(items[1]).toMatchObject({ label: 'No encryption', checked: true });
+        lock()!.click();
+        const { items, subtitle } = store.ui.state.menu!;
+        expect(items.slice(0, 3).map((i) => [i.disabled, i.checked])).toEqual([
+            [true, false],
+            [true, false],
+            [true, false],
+        ]);
+        expect(items[3]).toMatchObject({ label: 'No encryption', checked: true });
+        expect(subtitle).toContain('Anyone may join this room');
         await done();
     });
 

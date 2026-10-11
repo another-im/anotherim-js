@@ -194,7 +194,7 @@ describe('the preferences sheet', () => {
         await go(el, 'privacy');
         expect(labels()).toEqual(['Privacy', 'Lock and encryption']);
         await go(el, 'storage');
-        expect(labels()).toEqual(['Media', 'Backup']);
+        expect(labels()).toEqual(['Media', 'Auto-download from these servers', 'Backup']);
         await go(el, 'advanced');
         expect(labels()).toEqual(['Diagnostics', 'Certificates']);
         await go(el, 'about');
@@ -724,5 +724,38 @@ describe('the list divider', () => {
         expect(clampListWidth(100, 1200)).toBe(220);
         expect(clampListWidth(400, 1200)).toBe(400);
         expect(clampListWidth(900, 1200)).toBe(600);
+    });
+});
+
+/*
+ * The auto-download hosts, listed from a file's menu: Data and storage
+ * shows them, each with Remove, and says None. without one.
+ */
+describe('the auto-download hosts', () => {
+    it('lists the hosts with Remove each, and an empty state', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'storage' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const card = () => root.querySelector('.card.autofetch-hosts')!;
+        const rows = () => [...card().querySelectorAll<HTMLButtonElement>('.autofetch-host')];
+        expect(card().textContent).toContain('Auto-download from these servers');
+        expect(rows()).toEqual([]);
+        expect(card().querySelector('.autofetch-hosts-none')!.textContent).toBe('None.');
+
+        await store.setAutofetchHost('files.example.org', true);
+        await store.setAutofetchHost('cdn.example.net', true);
+        await el.updateComplete;
+        expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['files.example.org', 'cdn.example.net']);
+        expect(card().querySelector('.autofetch-hosts-none')).toBeNull();
+
+        rows()[0]!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.autofetchHosts()).toEqual(['cdn.example.net']);
+        expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['cdn.example.net']);
+        await backend.stop();
     });
 });

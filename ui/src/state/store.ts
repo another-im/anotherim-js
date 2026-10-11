@@ -68,6 +68,12 @@ export interface AppState {
      */
     transfers: Record<string, Transfer>;
     /**
+     * The hosts whose files are fetched without asking (`autofetch`), as
+     * the reader listed them from a file's menu: one list for every
+     * account, synced across the user's devices.
+     */
+    autofetchHosts: string[];
+    /**
      * Files going up right now, which have no message row yet: the page does
      * the upload, so there is nothing for the backend to have told us about
      * until it finishes. Drawn under the history, in the open chat only.
@@ -217,6 +223,7 @@ export class Store {
         openChat: '',
         messages: [],
         transfers: {},
+        autofetchHosts: [],
         uploads: [],
         direct: {},
         goneFiles: {},
@@ -247,6 +254,16 @@ export class Store {
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
+        this.#attachments.useHostsListener((autofetchHosts) => {
+            const was = this.#state.autofetchHosts;
+            this.#patch({ autofetchHosts });
+            // A host just listed, here or on another device: the open
+            // chat's files there that were waiting for a tap come now.
+            if (autofetchHosts.some((h) => !was.includes(h))) {
+                for (const m of this.#state.messages) this.#fetchInline(m);
+            }
+        });
+        backend.on('autofetch', 'Changed', (a) => this.#attachments.applyHosts(a.hosts));
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
         // The autofetch policy follows Preferences as it is changed.
@@ -871,6 +888,24 @@ export class Store {
         this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
     }
 
+    /**
+     * The host a file's menu may offer to list ("Auto-download from
+     * {host}"), or "" for none: our own server's files, a direct transfer's
+     * and a URL that is not fetched have nothing to offer.
+     */
+    autofetchHostOf(url: string): string {
+        return this.#attachments.listableHost(url);
+    }
+
+    /**
+     * List a host or take it off (`autofetch add` / `remove`). The answer is
+     * the whole list, taken at once; `autofetch <Changed>` says the same.
+     */
+    async setAutofetchHost(host: string, on: boolean): Promise<void> {
+        const hosts = on ? await this.api.autofetchAdd(host) : await this.api.autofetchRemove(host);
+        this.#attachments.applyHosts(hosts);
+    }
+
     /** The full-size image behind an attachment, for opening or saving. */
     openAttachment(url: string, mime = ''): Promise<string> {
         return this.#attachments.full(url, mime);
@@ -1267,8 +1302,11 @@ export class Store {
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
-            // Pictures and video notes, under the policy.
-            if ((a.type !== 'image' && a.kind !== 'video_note') || !a.url) continue;
+            // Pictures and video notes, under the policy; any file of
+            // someone else's on a host the reader listed (the user: "For
+            // all files which size do not exceed the client's limit").
+            if (!a.url) continue;
+            if (a.type !== 'image' && a.kind !== 'video_note' && (m.is_outgoing || !this.#attachments.listed(a.url))) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 from: m.from_jid || m.jid || '',

@@ -479,7 +479,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws the padlock once the chat\'s state is known; a tap opens Encryption information, and its menu has the modes and the window', async () => {
+    it('draws the padlock once the chat\'s state is known; a tap opens the menu of the four modes and the window', async () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
@@ -490,22 +490,115 @@ describe('<aim-chat-view> with the store', () => {
         // Pavel announces OMEMO devices in the mock: encrypted by default.
         expect(lock.classList.contains('lock--off')).toBe(false);
         lock.click();
+        expect(store.ui.state.sheets).toHaveLength(0);
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('Encrypted with OMEMO');
+        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
+            ['Prefer OMEMO 2', true, false],
+            ['Require OMEMO 2', false, false],
+            ['OMEMO 0.3 only (for debugging)', false, false],
+            ['No encryption', false, false],
+            ['Encryption information…', undefined, false],
+        ]);
+        // The mode in force, already on: nothing is sent.
+        menu.items[0]!.run();
+        expect(frames('omemo', 'set_mode')).toEqual([]);
         expect(frames('omemo', 'set_enabled')).toEqual([]);
+        menu.items[4]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it('sends the mode chosen from the padlock, switching encryption on only when it was off, and off after the confirm', async () => {
+        const { store, view, overlays, frames, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const lock = () => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+        const items = () => {
+            lock().click();
+            return store.ui.state.menu!.items;
+        };
+        items()[1]!.run();
+        await settle();
+        expect(frames('omemo', 'set_mode')).toEqual([{ acc: ACC, jid: PAVEL, mode: 'modern' }]);
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        expect(items().map((i) => i.checked)).toEqual([false, true, false, false, undefined]);
+        items()[2]!.run();
+        await settle();
+        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: PAVEL, mode: 'legacy' });
+
+        // No encryption asks first.
+        items()[3]!.run();
+        await settle();
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
+        expect(dlg.querySelector('h2')!.textContent).toBe('Disable encryption?');
+        dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+        await settle();
+        await view.updateComplete;
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
+        expect(lock().classList.contains('lock--off')).toBe(true);
+        // Off, nothing encrypted is checked; the mode kept comes back with encryption.
+        expect(items().map((i) => i.checked)).toEqual([false, false, false, true, undefined]);
+        items()[0]!.run();
+        await settle();
+        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: PAVEL, mode: 'auto' });
+        expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: PAVEL, value: 1 });
+        expect(frames('omemo', 'set_mode')).toHaveLength(3);
+        await done();
+    });
+
+    it('greys the encrypted modes for a contact without OMEMO, saying why', async () => {
+        const { store, view, event, done } = await page();
+        await settle();
+        // What tacky says of a peer that announces no OMEMO device.
+        event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' } });
+        await view.updateComplete;
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('Not encrypted');
+        expect(menu.subtitle).toContain("doesn't support OMEMO");
+        expect(menu.items.map((i) => [i.checked, !!i.disabled])).toEqual([
+            [false, true],
+            [false, true],
+            [false, true],
+            [true, false],
+            [undefined, false],
+        ]);
+        await done();
+    });
+
+    it('opens Encryption information directly on a right-click or a long press of the padlock', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        expect(store.ui.state.menu).toBeNull();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         store.ui.closeAll();
-        lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
-        const items = store.ui.state.menu!.items;
-        expect(items.map((i) => [i.label, i.checked])).toEqual([
-            ['OMEMO', true],
-            ['No encryption', false],
-            ['Encryption information…', undefined],
-        ]);
-        // OMEMO, already on: nothing is sent.
-        items[0]!.run();
-        expect(frames('omemo', 'set_enabled')).toEqual([]);
-        const item = items[2]!;
-        item.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+
+        vi.useFakeTimers();
+        try {
+            lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 3, clientY: 4 }));
+            vi.advanceTimersByTime(600);
+            expect(store.ui.state.sheets).toHaveLength(1);
+            expect(store.ui.state.sheets[0]).toMatchObject({ kind: 'encryption-info' });
+            // The engine's own context menu and the click that end the press open nothing more.
+            lock.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
+            lock.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
+            lock.click();
+            expect(store.ui.state.sheets).toHaveLength(1);
+            expect(store.ui.state.menu).toBeNull();
+            // A short tap is the menu.
+            lock.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
+            vi.advanceTimersByTime(100);
+            lock.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
+            lock.click();
+            expect(store.ui.state.menu!.items[0]!.label).toBe('Prefer OMEMO 2');
+        } finally {
+            vi.useRealTimers();
+        }
         await done();
     });
 
@@ -728,16 +821,16 @@ describe('the padlock carries no OMEMO version', () => {
         let lock = await lockOf(view);
         // Pavel's devices speak OMEMO 2 in the mock.
         expect(lock.textContent).not.toContain('OMEMO 2');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
+        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
         const emit = (state: Record<string, JsonValue>) => event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state });
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
         expect(lock.textContent).not.toContain('0.3');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
+        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
-        expect(lock.title).toBe('Not encrypted; tap for encryption information');
+        expect(lock.title).toBe('Not encrypted; tap to choose the encryption, hold for encryption information');
         await done();
     });
 
@@ -745,7 +838,7 @@ describe('the padlock carries no OMEMO version', () => {
         const { view, done } = await page(ROOM);
         const lock = await lockOf(view);
         expect(lock.textContent).not.toContain('OMEMO 2');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap for encryption information');
+        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
         await done();
     });
 

@@ -184,6 +184,15 @@ export class Attachments {
     #autofetch = AUTOFETCH_DEFAULT;
     #maxBytes = AUTOFETCH_MAX_DEFAULT;
     #foreign = false;
+    /**
+     * The hosts the reader listed from a file's menu ("Auto-download from
+     * {host}", the `autofetch` module): a file there is fetched without
+     * asking whoever sent it and whatever the policy above says, still
+     * under the size cap. One list for the installation, which libtacky
+     * syncs to the user's other devices; the cap stays this device's.
+     */
+    #hosts = new Set<string>();
+    #onHosts: (hosts: string[]) => void = () => undefined;
     #keepDecrypted = false;
     #ownDomain: () => string = () => '';
     #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
@@ -244,6 +253,17 @@ export class Attachments {
         this.applySetting(AUTOFETCH_MAX, max);
         this.applySetting(AUTOFETCH_FOREIGN, foreign);
         this.applySetting(KEEP_DECRYPTED, keep);
+        /*
+         * The listed hosts are asked for and not waited on: the backend
+         * answers in order, so the list lands before the account list the
+         * store asks for next and so before any row is drawn, and a backend
+         * without the module (or a slow one) only leaves the list empty,
+         * which is the stricter policy.
+         */
+        void this.#api.autofetchHosts().then(
+            (hosts) => this.applyHosts(hosts),
+            () => undefined,
+        );
         // Off: a plaintext cache left by an earlier spell (or version) goes.
         if (!this.#keepDecrypted) await this.#dropPlain();
     }
@@ -268,6 +288,33 @@ export class Attachments {
             if (!on && this.#keepDecrypted) void this.#dropPlain();
             this.#keepDecrypted = on;
         }
+    }
+
+    /**
+     * Take the listed hosts whole: `autofetch hosts`, the answer to an add
+     * or a remove, or `autofetch <Changed>` from here or another device.
+     */
+    applyHosts(hosts: unknown): void {
+        const now = (Array.isArray(hosts) ? hosts : []).filter((h): h is string => typeof h === 'string').map((h) => h.toLowerCase());
+        this.#hosts = new Set(now);
+        this.#onHosts([...this.#hosts]);
+    }
+
+    /** Told the listed hosts each time they change; the store draws them. */
+    useHostsListener(fn: (hosts: string[]) => void): void {
+        this.#onHosts = fn;
+    }
+
+    /**
+     * The host a reader may list for `url` ("Auto-download from {host}"),
+     * or "" when there is none to offer: a URL that is not fetched, a direct
+     * file (it has no host), a host on our own server (fetched anyway) or
+     * one libtacky would refuse as a name (an IPv6 literal).
+     */
+    listableHost(url: string): string {
+        if (!fetchable(url) || this.#ownHost(url)) return '';
+        const host = urlHost(url);
+        return HOST_NAME.test(host) && host.length <= 253 ? host : '';
     }
 
     /** Whether the plaintext of an encrypted share is kept too (`keep_attachments_decrypted`). */
@@ -809,7 +856,14 @@ export class Attachments {
             // and for an automatic one its domain rule on every
             // redirect too, where the backend makes the request.
             acc: this.#account() || undefined,
-            auto,
+            /*
+             * A listed host goes to the backend as a fetch the reader
+             * asked for: its own gate (http.tcl's AutofetchRefusal) knows
+             * the policy and not the list, and would refuse what the page
+             * allowed. The cap below is the page's and is sent all the
+             * same; a redirect from a listed host is followed as a tap's.
+             */
+            auto: auto && !this.#listed(url),
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
             ...(auto && from ? { from } : {}),
@@ -899,8 +953,14 @@ export class Attachments {
      * `contacts`, a sender on the roster -- in a room, the occupant's real
      * JID when the room gives it, which the contact test may have to ask
      * for; an anonymous room's occupant is a stranger.
+     *
+     * A host the reader listed comes before all of it: the choice was made
+     * for that host by name, so it holds under `never`, without the
+     * foreign-host setting and for a stranger. The size cap still applies,
+     * as to every automatic fetch.
      */
     #autofetchAllowed(url: string, from: string): boolean | Promise<boolean> {
+        if (this.#listed(url)) return true;
         if (this.#autofetch === 'never') return false;
         if (this.#ownHost(url)) return true;
         if (!this.#foreign) return false;
@@ -916,6 +976,15 @@ export class Attachments {
      */
     #ownHost(url: string): boolean {
         return isOwnHost(parseAesgcmUrl(url)?.url ?? url, this.#ownDomain());
+    }
+
+    /** Whether a URL's host is listed, exactly (`autofetch`); an encrypted share by its `https://` form. */
+    listed(url: string): boolean {
+        return this.#listed(url);
+    }
+
+    #listed(url: string): boolean {
+        return this.#hosts.size > 0 && this.#hosts.has(urlHost(url));
     }
 
     // -- the browser's cache, when it has one ---------------------------
@@ -1037,6 +1106,21 @@ export class Attachments {
         if (old?.src && old.src !== t.src) URL.revokeObjectURL(old.src);
         this.#state.set(url, t);
         this.#onChange(url, t);
+    }
+}
+
+/** What libtacky takes as a listed host: letters, digits, hyphens and dots, no empty label. */
+const HOST_NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/;
+
+/**
+ * A URL's host as the list keeps it -- lowercase, no trailing dot, no port
+ * -- or "": an `aesgcm://` share by its `https://` form.
+ */
+function urlHost(url: string): string {
+    try {
+        return new URL(parseAesgcmUrl(url)?.url ?? url).hostname.toLowerCase().replace(/\.$/, '');
+    } catch {
+        return '';
     }
 }
 

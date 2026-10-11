@@ -12,6 +12,7 @@ import type {
     HttpUploadReply,
     LogTail,
     OmemoChatState,
+    OmemoMode,
     OmemoOwnDevice,
     OmemoRoomStatus,
     OmemoWipe,
@@ -1003,6 +1004,16 @@ export class TackyApi {
         return this.wire.omemo.is_enabled<boolean>({ acc, jid });
     }
 
+    /** Which OMEMO versions a chat (or a room, by its bare JID) is written in: `auto` until `set_mode` chose another. */
+    omemoMode(acc: string, jid: string): Promise<OmemoMode> {
+        return this.wire.omemo.mode<OmemoMode>({ acc, jid });
+    }
+
+    /** Choose a chat's OMEMO mode, kept per chat; `<ChatState>` follows with the versions a send now uses. */
+    async omemoSetMode(acc: string, jid: string, mode: OmemoMode): Promise<void> {
+        await this.wire.omemo.set_mode({ acc, jid, mode });
+    }
+
     /** Whether a chat is encrypted, whether that is the user's choice, and why (`omemo chat_state`). */
     omemoChatState(acc: string, jid: string): Promise<OmemoChatState> {
         return this.wire.omemo.chat_state<OmemoChatState>({ acc, jid });
@@ -1198,6 +1209,23 @@ export class TackyApi {
 
     settingSet(key: string, value: string): void {
         this.wire.setting.set({ key, value });
+    }
+
+    // -- autofetch: the auto-download hosts (autofetch.tcl) -------------
+
+    /** The hosts whose files are fetched without asking, lowercase, in the order added; one list for every account, synced to the user's other devices. */
+    autofetchHosts(): Promise<string[]> {
+        return this.wire.autofetch.hosts<string[]>();
+    }
+
+    /** List a host (a URL's host name, exactly: a subdomain is a host of its own); answers the list, and `autofetch <Changed>` follows when it was not listed. */
+    autofetchAdd(host: string): Promise<string[]> {
+        return this.wire.autofetch.add<string[]>({ host });
+    }
+
+    /** Take a host off the list; answers the list, and `autofetch <Changed>` follows when it was listed. */
+    autofetchRemove(host: string): Promise<string[]> {
+        return this.wire.autofetch.remove<string[]>({ host });
     }
 
     // -- audio (calls) -------------------------------------------------

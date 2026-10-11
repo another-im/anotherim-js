@@ -1428,5 +1428,15 @@
     "Accept the new key?": "Pieņemt jauno atslēgu?",
     "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Pieņemiet to tikai tad, ja esat pārbaudījis šo pirkstu nospiedumu kopā ar sarunu biedru. Ziņas ierīcei {device} pēc tam tiks šifrētas ar jauno atslēgu.",
     "The device changed its key again. Check the new one.": "Ierīce atkal nomainīja atslēgu. Pārbaudiet jauno.",
-    "The new key could not be accepted.": "Jauno atslēgu neizdevās pieņemt."
+    "The new key could not be accepted.": "Jauno atslēgu neizdevās pieņemt.",
+    "Auto-download from these servers": "Automātiski lejupielādēt no šiem serveriem",
+    "Auto-download from {host}": "Automātiski lejupielādēt no {host}",
+    "Could not change the auto-download list: {reason}": "Neizdevās mainīt automātiskās lejupielādes sarakstu: {reason}",
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Faili šajos serveros tiek lejupielādēti bez jautāšanas neatkarīgi no sūtītāja, līdz augstāk norādītajam izmēra ierobežojumam. Serveri var pievienot no faila izvēlnes. Kopīgs visās jūsu ierīcēs.",
+    "Could not change the encryption: {reason}": "Neizdevās mainīt šifrēšanu: {reason}",
+    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Šifrēts ar OMEMO; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu",
+    "Not encrypted; tap to choose the encryption, hold for encryption information": "Nav šifrēts; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu",
+    "OMEMO 0.3 only (for debugging)": "Tikai OMEMO 0.3 (atkļūdošanai)",
+    "Prefer OMEMO 2": "Dot priekšroku OMEMO 2",
+    "Require OMEMO 2": "Pieprasīt OMEMO 2"
 }

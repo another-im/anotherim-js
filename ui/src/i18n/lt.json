@@ -1458,5 +1458,15 @@
     "Accept the new key?": "Priimti naują raktą?",
     "Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.": "Priimkite tik tada, jei šį piršto atspaudą patikrinote su pašnekovu. Žinutės įrenginiui {device} tada bus šifruojamos nauju raktu.",
     "The device changed its key again. Check the new one.": "Įrenginys vėl pakeitė raktą. Patikrinkite naująjį.",
-    "The new key could not be accepted.": "Naujo rakto priimti nepavyko."
+    "The new key could not be accepted.": "Naujo rakto priimti nepavyko.",
+    "Auto-download from these servers": "Automatiškai atsisiųsti iš šių serverių",
+    "Auto-download from {host}": "Automatiškai atsisiųsti iš {host}",
+    "Could not change the auto-download list: {reason}": "Nepavyko pakeisti automatinio atsisiuntimo sąrašo: {reason}",
+    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Šiuose serveriuose esantys failai atsisiunčiami neklausiant, nesvarbu, kas juos atsiuntė, iki aukščiau nurodyto dydžio ribos. Serverį pridėkite iš failo meniu. Bendras visiems jūsų įrenginiams.",
+    "Could not change the encryption: {reason}": "Nepavyko pakeisti šifravimo: {reason}",
+    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Šifruota OMEMO; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
+    "Not encrypted; tap to choose the encryption, hold for encryption information": "Nešifruota; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
+    "OMEMO 0.3 only (for debugging)": "Tik OMEMO 0.3 (derinimui)",
+    "Prefer OMEMO 2": "Teikti pirmenybę OMEMO 2",
+    "Require OMEMO 2": "Reikalauti OMEMO 2"
 }
