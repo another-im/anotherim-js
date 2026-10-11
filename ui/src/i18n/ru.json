@@ -1471,6 +1471,6 @@
     "Require OMEMO 2": "Требовать OMEMO 2",
     "Sent from a device you don't trust": "Отправлено с устройства, которому вы не доверяете",
     "Your device {device} uses the older OMEMO 0.3": "Ваше устройство {device} использует устаревший OMEMO 0.3",
-    "{name}'s device {device} uses the older OMEMO 0.3": "Устройство {device} контакта {name} использует устаревший OMEMO 0.3",
+    "{name}'s device {device} uses the older OMEMO 0.3": "{name}: устройство {device} использует устаревший OMEMO 0.3",
     "New messages": "Новые сообщения"
 }
