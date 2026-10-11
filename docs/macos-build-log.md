@@ -715,3 +715,17 @@ The user: "please rebuild the 0.4.0 and re-publish 0.4.0 with changes like no -^
 - Release 35 (v0.4.0): old assets 70 (dmg 866e7dc5…) and 71 deleted; new `another-im-tauri-0.4.0-aarch64.dmg` (sha256 b7971b0d…b6ef)
   and `SHA256SUMS` uploaded; notes replaced with the v0.4.0 tag message (= CHANGELOG 0.4.0) plus the downloads line; still a prerelease.
 - Downloaded again from the public links: checksum OK, quarantined dmg accepted by Gatekeeper.
+
+## 29. 0.4.0 rebuilt again for the moved tag (2026-10-11)
+
+The user: "we need to fetch with --tags --force and rebuild 0.4.0 with some fixes (but they are related to different platforms so we just catch up)".
+- `git fetch --tags --force` in both: `v0.4.0` now → anotherim-js `fb5b337` (libtacky pin `92c8d7c4`, v1.0.0-beta1 plus the
+  Windows boot fix in jlog.tcl / client.tcl); both develop branches fast-forwarded.
+- `make -C libtacky dist`, `make -C anotherim-js bundle-macos`: About reads v0.4.0 / v1.0.0-beta1-1-g92c8d7c4; 12 s launch test OK.
+- Staging: the previous signed build moved to `/Users/Shared/another-im-sign/0.4.0/second-build/`, new app staged, empty `signed/`.
+- ann signed it; checked: dmg + app stapled, `spctl` accepted (K78H7BT98L), `codesign --verify --deep --strict` OK. The dmg's binary
+  equals the signed app's; against the unsigned build, after `codesign --remove-signature` on both copies, only 2 bytes differ: the
+  `__LINKEDIT` vmsize left by the signatures' different sizes (same file size, same text and data).
+- Release 35 by then also held the other machine's AppImage, Flatpak, exe, apk + idsig and a 6-line SHA256SUMS. Replaced only the dmg
+  (asset 72 → 82, sha256 5e1591a0…ebd6a) and SHA256SUMS (81 → 83), changing just the dmg line in the downloaded file. Notes untouched
+  (already list all platforms). Re-downloaded: checksum OK, quarantined dmg accepted.
