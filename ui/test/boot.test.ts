@@ -104,6 +104,31 @@ describe('boot', () => {
         await backend.stop();
     });
 
+    it("gives the caret back to the composer when the open chat's row is picked again", async () => {
+        const { shell, backend } = await boot();
+        const list = await child(shell, 'aim-chat-list');
+        const view = shell.shadowRoot!.querySelector('aim-chat-view')!;
+        // Down from the document: happy-dom's ShadowRoot.activeElement throws
+        // when the focus sits outside that root.
+        const caret = () => {
+            let a = document.activeElement;
+            while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+            return !!a && a === view.shadowRoot!.querySelector('aim-composer')?.shadowRoot?.querySelector('textarea');
+        };
+        const row = () => list.querySelector<HTMLButtonElement>('li button')!;
+        row().click();
+        await new Promise((r) => setTimeout(r, 20));
+        await shell.updateComplete;
+        expect(caret()).toBe(true);
+        // A click moves the focus to the button it lands on.
+        row().focus();
+        expect(caret()).toBe(false);
+        row().click();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(caret()).toBe(true);
+        await backend.stop();
+    });
+
     it("turns the header's dot green when the session connects", async () => {
         const { shell, backend } = await boot();
         await new Promise((r) => setTimeout(r, 600));

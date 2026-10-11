@@ -300,7 +300,7 @@ export class AimAppShell extends LitElement {
                         .selected=${s.openChat}
                         .selectedAcc=${s.activeAccount}
                         @add-account=${() => this.#openSheet()}
-                        @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => void this.store.openChat(e.detail.jid, e.detail.acc)}
+                        @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => this.#openFromList(e.detail)}
                         @row-menu=${(e: CustomEvent<{ acc: string; jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                     ></aim-chat-list>
                 </div>
@@ -379,6 +379,15 @@ export class AimAppShell extends LitElement {
     /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
     #layers(s: AppState) {
         return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
+    }
+
+    /** A row picked; the open chat's own row gives the caret back to its field. */
+    #openFromList({ acc, jid }: { acc: string; jid: string }) {
+        const s = this.snapshot;
+        if (jid === s.openChat && acc === s.activeAccount) {
+            this.renderRoot.querySelector('aim-chat-view')?.focusComposer();
+        }
+        void this.store.openChat(jid, acc);
     }
 
     #rowMenu({ acc, jid, x, y }: { acc: string; jid: string; x: number; y: number }) {

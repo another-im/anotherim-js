@@ -1186,6 +1186,15 @@ export class AimChatView extends LitElement {
      */
     #focusOnOpen() {
         this.#focusForDraft();
+        this.focusComposer();
+    }
+
+    /**
+     * The caret back in the field, by the phone-width rule above: for the
+     * open chat's row picked again, which took the focus and switched
+     * nothing, so `#focusOnOpen` never ran.
+     */
+    focusComposer() {
         if (phoneLayout()) return;
         const composer = this.composer;
         if (!composer) return;
