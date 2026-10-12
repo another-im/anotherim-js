@@ -161,24 +161,23 @@ function mockSsoBroker(): Plugin {
 // decorators straight from tsconfig.
 /*
  * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
- * comma list out of ALL_MODULES (src/edition.ts keeps the same list). Unset,
+ * comma list out of ALL_MODULES, the one list of them (src/edition.ts's
+ * `modules` mirrors the defines for the views). Unset,
  * empty or `all` is every module. Each becomes a literal `__MODULE_<NAME>__`
  * boolean, so `if (__MODULE_LOCK__) await import('./app-lock.js')` is either
  * the import or nothing, and the bundle has no app lock in it when it is off.
  * The tests run with every module unless VITE_MODULES says otherwise.
  */
-const ALL_MODULES = ['calls', 'transports', 'threads', 'stickers', 'backup', 'lock'];
-const DEFAULT_MODULES = ALL_MODULES;
+const ALL_MODULES = ['calls', 'transports', 'threads', 'backup', 'lock'];
 function moduleDefines(value: string | undefined): Record<string, string> {
     const text = (value ?? (process.env.VITEST ? 'all' : '')).trim();
-    const wanted = !text
-        ? DEFAULT_MODULES
-        : text.toLowerCase() === 'all'
-          ? ALL_MODULES
-          : text
-                .split(',')
-                .map((s) => s.trim().toLowerCase())
-                .filter(Boolean);
+    const wanted =
+        !text || text.toLowerCase() === 'all'
+            ? ALL_MODULES
+            : text
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean);
     const out: Record<string, string> = {};
     for (const name of ALL_MODULES) out[`__MODULE_${name.toUpperCase()}__`] = wanted.includes(name) ? 'true' : 'false';
     return out;

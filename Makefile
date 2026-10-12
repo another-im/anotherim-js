@@ -129,7 +129,7 @@ endif
 # `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
 # your organisation: the build's SSO_BROKER_URL by default and changeable on
 # the screen); both when unset. MODULES: the optional feature areas, a comma
-# list out of calls, transports, threads, stickers, backup, lock.
+# list out of calls, transports, threads, backup, lock.
 # Unset, or `all`, it is every module. A module that is off is not in the
 # bundle (ui/src/views/features.ts). Both reach vite as VITE_*
 # (ui/src/edition.ts, ui/vite.config.ts), the same knobs

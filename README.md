@@ -229,7 +229,7 @@ as it is:
 Two build knobs shape the client: `AUTH_SOURCES` (the welcome screen's ways
 in, `xmpp` and `sso`, both by default; `SSO_BROKER_URL` names the broker)
 and `MODULES` (the optional areas `calls`, `transports`, `threads`,
-`stickers`, `backup` and `lock`, all by default). A module left
+`backup` and `lock`, all by default). A module left
 out is neither registered nor bundled.
 
 On the wire the client is `another.im (Js)`, its XEP-0030 identity `web`,
