@@ -612,23 +612,6 @@ function trimLink(hit: string): string {
     }
 }
 
-/** The media kinds one message carries, as its `media` column would list them. */
-export function messageMediaKinds(m: Message): Set<MediaKind> {
-    const kinds = new Set<MediaKind>();
-    if (m.retracted) return kinds;
-    const attachments = messageAttachments(m);
-    for (const a of attachments) kinds.add(attachmentMediaKind(a));
-    if (extractLinks(messageBody(m), attachments).length) kinds.add('link');
-    return kinds;
-}
-
-/** Whether a message's kinds answer one `message media -kind`. */
-export function matchesMediaKind(kinds: ReadonlySet<MediaKind>, kind: MediaQueryKind | ''): boolean {
-    if (!kind) return kinds.size > 0;
-    if (kind === 'media') return kinds.has('image') || kinds.has('video');
-    return kinds.has(kind);
-}
-
 /**
  * A voice note: marked as one, or -- from a client that does not mark them --
  * audio that knows its length. `MessageAttachment.qml`'s test, so both
@@ -1080,9 +1063,6 @@ export interface DiscoItem {
     name: string;
     node: string;
 }
-
-/** The networks a gateway can stand for that the clients know by name. */
-export type GatewayKind = 'telegram' | 'matrix' | 'sip';
 
 /**
  * `gateway resolve {acc address}` -- what a typed address is and where it

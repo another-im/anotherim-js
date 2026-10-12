@@ -138,10 +138,6 @@ export function isAllowedBroker(url: string): boolean {
     return host === '[::1]';
 }
 
-/** The message a refused broker address gets, `SsoLogin::setBrokerUrl`'s. */
-export const BROKER_NOT_ALLOWED =
-    'The SSO broker address must start with https:// - the sign-in would otherwise send your new account’s password in clear.';
-
 /** A broker address as the setting holds it: trimmed, without its trailing slashes. */
 export function normaliseBroker(url: string): string {
     return url.trim().replace(/\/+$/, '');

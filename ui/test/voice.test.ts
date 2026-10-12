@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isVoiceNote } from '../src/protocol/model.js';
-import { canRecord, offeredTypes, pickType, VoiceRecorder } from '../src/state/voice-recorder.js';
+import { canRecord, offeredTypes, VoiceRecorder } from '../src/state/voice-recorder.js';
 import { AimVoiceNote, clock } from '../src/views/voice-note.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -18,13 +18,13 @@ describe('voice notes: what counts as one', () => {
 
     it('records in the first container the engine supports, MP4 AAC first, then Ogg Opus', () => {
         // What Conversations, Dino and Monal all play.
-        expect(pickType(() => true)).toBe('audio/mp4;codecs=mp4a.40.2');
+        expect(offeredTypes(() => true)[0] ?? '').toBe('audio/mp4;codecs=mp4a.40.2');
         // Firefox.
-        expect(pickType((t) => !t.startsWith('audio/mp4'))).toBe('audio/ogg;codecs=opus');
+        expect(offeredTypes((t) => !t.startsWith('audio/mp4'))[0] ?? '').toBe('audio/ogg;codecs=opus');
         // Chromium without an AAC encoder: Opus in MP4 before WebM.
-        expect(pickType((t) => t === 'audio/mp4;codecs=opus' || t.startsWith('audio/webm'))).toBe('audio/mp4;codecs=opus');
-        expect(pickType((t) => t.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
-        expect(pickType(() => false)).toBe('');
+        expect(offeredTypes((t) => t === 'audio/mp4;codecs=opus' || t.startsWith('audio/webm'))[0] ?? '').toBe('audio/mp4;codecs=opus');
+        expect(offeredTypes((t) => t.startsWith('audio/webm'))[0] ?? '').toBe('audio/webm;codecs=opus');
+        expect(offeredTypes(() => false)[0] ?? '').toBe('');
     });
 
     it('writes a length as m:ss', () => {

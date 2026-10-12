@@ -108,11 +108,6 @@ function supported(t: string): boolean {
     );
 }
 
-/** The voice note's container: the first of `AUDIO_TYPES` this engine records. */
-export function pickType(isSupported: (t: string) => boolean = supported): string {
-    return AUDIO_TYPES.find((t) => isSupported(t)) ?? '';
-}
-
 /** The video note's container: the first of `VIDEO_TYPES` this engine records. */
 export function pickVideoType(isSupported: (t: string) => boolean = supported): string {
     return VIDEO_TYPES.find((t) => isSupported(t)) ?? '';

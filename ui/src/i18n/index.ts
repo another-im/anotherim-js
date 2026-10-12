@@ -73,7 +73,6 @@ async function load(lang: Language): Promise<Catalogue> {
 let active: Language = 'en';
 let catalogue: Catalogue = {};
 let rules: Intl.PluralRules | null = null;
-const listeners = new Set<(lang: Language) => void>();
 
 function isSupported(tag: string): tag is Language {
     return (SUPPORTED as readonly string[]).includes(tag);
@@ -132,11 +131,6 @@ export function preferredLanguage(): Language {
     return storedLanguage() ?? systemLanguage();
 }
 
-/** The language in force. */
-export function currentLanguage(): Language {
-    return active;
-}
-
 /**
  * The locale the formatters use: the browser's own tag when it speaks the
  * active language (so `en-GB` keeps its 24-hour clock and `et-EE` its
@@ -150,8 +144,8 @@ export function formatLocale(): string {
 }
 
 /**
- * Put a language in force: load its catalogue, mark the document, tell the
- * listeners. Never throws -- a pack that fails to load (offline, a stale
+ * Put a language in force: load its catalogue, mark the document. Never
+ * throws -- a pack that fails to load (offline, a stale
  * cache without the chunk) leaves the page in English rather than blank.
  * `main.ts` awaits this before it imports a single view.
  */
@@ -169,14 +163,7 @@ export async function setLanguage(lang: Language = preferredLanguage()): Promise
     catalogue = loaded;
     rules = null;
     if (typeof document !== 'undefined') document.documentElement.lang = lang;
-    for (const fn of [...listeners]) fn(lang);
     return lang;
-}
-
-/** Hear a `setLanguage`; rarely needed, since the page reloads for a new pick. */
-export function onLanguageChange(fn: (lang: Language) => void): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
 }
 
 /** `{name}` placeholders, filled after the lookup; one with no value is left as written. */

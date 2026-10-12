@@ -9,10 +9,8 @@ import {
     LANGUAGE_NAMES,
     SUPPORTED,
     chooseLanguage,
-    currentLanguage,
     detectLanguage,
     formatLocale,
-    onLanguageChange,
     preferredLanguage,
     setLanguage,
     storedLanguage,
@@ -128,7 +126,7 @@ describe('i18n: t() and the catalogue', () => {
 
     it('is the identity in English, placeholders filled', async () => {
         await setLanguage('en');
-        expect(currentLanguage()).toBe('en');
+        expect(document.documentElement.lang).toBe('en');
         expect(t('Chats')).toBe('Chats');
         expect(t('Hello, {name}', { name: 'Ann' })).toBe('Hello, Ann');
         expect(t('{n} of {total}', { n: 3, total: 12 })).toBe('3 of 12');
@@ -146,25 +144,19 @@ describe('i18n: t() and the catalogue', () => {
         expect(t('Hello, {name}', { name: 'Аня' })).toBe('Аня, привет');
     });
 
-    it('marks the document and tells the listeners; English is the default', async () => {
-        const heard: string[] = [];
-        const off = onLanguageChange((l) => heard.push(l));
+    it('marks the document; English is the default', async () => {
         await setLanguage('et');
         expect(document.documentElement.lang).toBe('et');
         expect(t('Chats')).toBe('Vestlused');
         await setLanguage('en');
         expect(document.documentElement.lang).toBe('en');
         expect(t('Chats')).toBe('Chats');
-        off();
-        await setLanguage('et');
-        expect(heard).toEqual(['et', 'en']);
     });
 
     it('stays English when a pack fails to load, rather than failing to start', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
             expect(await setLanguage('fi')).toBe('en');
-            expect(currentLanguage()).toBe('en');
             expect(document.documentElement.lang).toBe('en');
             expect(warn).toHaveBeenCalled();
         } finally {

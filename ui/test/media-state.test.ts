@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Attachment, Message } from '../src/protocol/model.js';
-import { attachmentMediaKind, extractLinks, matchesMediaKind, messageMediaKinds } from '../src/protocol/model.js';
+import { attachmentMediaKind, extractLinks } from '../src/protocol/model.js';
+import { matchesMediaKind, messageMediaKinds } from '../src/protocol/mock/media.js';
 import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { findMockHandler, type MockContext } from '../src/protocol/mock/handlers.js';
 import '../src/protocol/mock/features.js';
