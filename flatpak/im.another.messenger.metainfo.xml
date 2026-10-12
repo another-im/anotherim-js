@@ -42,10 +42,14 @@
   </developer>
 
   <releases>
-    <release version="0.4.8" date="2026-10-12">
+    <release version="0.5.0" date="2026-10-13">
       <description>
         <p>
-          Built on libtacky 1.0.0-beta8. A new account menu and contact
+          Built on libtacky 1.0.0-rc1. A new welcome that offers to encrypt
+          your data with a recovery key; the app lock is the device's own
+          lock instead of an app PIN; a room's people open beside the chat
+          from their own button; threads beside the chat; a lighter typing
+          line. And from the unreleased 0.4.8: a new account menu and contact
           info, Accounts in Settings, more than one window, video calls and
           a new call screen and calls as bubbles in the chat, encryption
           shields that show trust and OMEMO version, red bubbles for refused

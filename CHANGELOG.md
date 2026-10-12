@@ -4,10 +4,36 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## 0.4.8 — 2026-10-12
+## 0.5.0 — 2026-10-13
 
-Built on libtacky 1.0.0-beta8, for Linux, Android and Windows (macOS stays
-on 0.4.0).
+Built on libtacky 1.0.0-rc1, for Linux, Android, Windows and macOS. 0.4.8
+was never released; everything it would have brought is here.
+
+**First start**
+- A new welcome: "Encrypt your data?" first, then I have an account,
+  Create an account or Restore a backup. Encrypting keeps the key in the
+  phone's or the computer's own key store and shows a recovery key once,
+  to copy or save as a file.
+- Sign in names your provider and continues on its own sign-in page, or
+  asks for a password where it has none; the provider screen takes
+  another.im or any server, with the connection by hand if needed.
+  Creating an account asks the provider at once.
+
+**App lock**
+- The app lock is your device's own lock: the phone's fingerprint, face
+  or screen lock on Android, Windows Hello on Windows, Touch ID or your
+  password on a Mac. The app keeps no PIN of its own any more, so there
+  is nothing in its data to guess. Turn it on in Settings, Privacy; it
+  asks at start and after time away. An app PIN set before is removed,
+  and the device's lock takes its place where there is one. Linux has no
+  app lock: lock your session's screen instead.
+
+**Rooms**
+- A room's people have their own button in the chat header, next to the
+  padlock, and open beside the chat. Room details keep the room, you in
+  it and its encryption.
+- An open thread sits beside the chat on a wide screen instead of over
+  it.
 
 **Accounts and menus**
 - The account row at the top of the chat list is one wide button. It opens
@@ -64,10 +90,22 @@ on 0.4.0).
 
 **Also**
 - Who is typing reads "··· typing", with small dots, in the chat header
-  and the chat list.
+  and the chat list, in a lighter tint of the accent.
+- Contact info shows each label above its value, and Block no longer
+  comes apart.
+- A shield for a key trusted without checking is plain rather than
+  amber. Auto is the first accent and red is gone; the accents fit one
+  row on a phone. Night mode is in the account menu's More.
+- Links in messages are the same size as the words around them.
+- On a desktop, Backspace, Space or Enter in an empty chat puts the
+  cursor back in the message field.
 - "New messages" in a chat looks like the other system lines. In Night,
   incoming bubbles and the message field are a little darker.
 - Every select is readable in Night.
+- libtacky 1.0.0-rc1 keeps your pinned chats, tags, auto-download list
+  and encryption choices in step across your devices through one
+  mechanism instead of five; nothing changes on the server, and older
+  devices keep syncing with it.
 - libtacky 1.0.0-beta8 brings user mood and location (the app's screens
   for them come next), names OMEMO 2 keys published in an old format by
   pre-October builds instead of calling their signature bad, and records
