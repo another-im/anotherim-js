@@ -18,6 +18,7 @@ import {
 } from '../state/media.js';
 import { duration, longDate, shortJid } from './format.js';
 import { icon } from './icon.js';
+import { link, linkRanges } from './linkify.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
@@ -418,6 +419,12 @@ export class AimMediaBrowser extends LitElement {
 
     // -- the lists -------------------------------------------------------
 
+    /** A message's address as the message draws it: the link guard asks before it leaves the app. */
+    #link(text: string) {
+        const r = linkRanges(text)[0];
+        return r ? link(text, r) : text;
+    }
+
     #row(item: MediaItem, tab: MediaTab) {
         const m = item.message;
         const when = `${itemAuthor(m, item.chat)} · ${longDate(item.ts)}`;
@@ -425,7 +432,7 @@ export class AimMediaBrowser extends LitElement {
             return html`<div class="row link" data-key=${item.key}>
                 <span class="kind">${icon('link', 20)}</span>
                 <div class="two">
-                    <span class="l1"><a href=${item.link} target="_blank" rel="noopener noreferrer">${item.link}</a></span>
+                    <span class="l1">${this.#link(item.link)}</span>
                     <span class="l2">${when}</span>
                 </div>
                 <div class="acts">${this.#showButton(item)}</div>
@@ -592,7 +599,7 @@ export class AimMediaEntry extends LitElement {
             ${icon('image', 20)}
             <span class="grow">${t('Media, files and links')}</span>
             ${n ? html`<span class="dim count">${tn('{n} item', '{n} items', n)}</span>` : nothing}
-            ${icon('chevronLeft', 18)}
+            ${icon('chevronRight', 18)}
         </button>`;
     }
 

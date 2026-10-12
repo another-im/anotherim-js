@@ -119,6 +119,23 @@ describe('<aim-media-browser>', () => {
         await backend.stop();
     });
 
+    it('draws a link as a message draws it, one the link guard asks about', async () => {
+        const { backend, store, overlays } = await opened();
+        await store.openChat('mira@example.org');
+        store.send('see https://example.com/a.');
+        await wait(60);
+        store.ui.open('media-browser', { acc: ACC, jid: 'mira@example.org', name: 'Mira' });
+        const el = await browser(overlays);
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.tab[data-tab="link"]')!.click();
+        await wait(30);
+        await el.updateComplete;
+        const a = root.querySelector<HTMLAnchorElement>('.row.link .l1 a')!;
+        expect(a.getAttribute('href')).toBe('https://example.com/a');
+        expect(a.hasAttribute('data-ask')).toBe(true);
+        await backend.stop();
+    });
+
     it('lists voice notes as players and shows one in its chat', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('media-browser', { acc: ACC, jid: 'pavel@another.im', name: 'Pavel' });
