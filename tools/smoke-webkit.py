@@ -650,13 +650,14 @@ SCREENS = [
         "anotherim.store.ui.open('my-omemo-keys', { acc: 'ann@another.im' })",
         ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-my-omemo-keys')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    # The padlock's menu, a right-click: the two modes, the one in force
-    # checked, and the window under them.
+    # The padlock's menu, a left click since 0.4.4 (a right click or a long
+    # press opens Encryption information itself): the four modes, the one in
+    # force checked -- Prefer OMEMO 2 by default -- then Encryption information.
     ('padlock menu', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
-        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
-        ('OMEMO checked, No encryption not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 3 && items[0].getAttribute('aria-checked') === 'true' && items[1].getAttribute('aria-checked') === 'false' && !!items[0].querySelector('.checked') && items[2].textContent.includes('Encryption information'); }})()"),
+        f"{LOCK}.click()",
+        ('Prefer OMEMO 2 checked, the other modes not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 5 && items[0].getAttribute('aria-checked') === 'true' && items.slice(1, 4).every((i) => i.getAttribute('aria-checked') === 'false') && !!items[0].querySelector('.checked') && items[4].textContent.includes('Encryption information'); }})()"),
     ]),
     ('contact encryption row', 1100, 720, [
         "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
@@ -672,7 +673,8 @@ SCREENS = [
     ]),
     ('room encryption info', 1100, 720, [
         OPEN_ROOM,
-        f"{LOCK}.click()",
+        # A right click opens the window itself (a left click is the menu).
+        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
         ('the room window lists the members', f"{sheet('aim-encryption-info')}.querySelectorAll('.members .member').length === 2"),
         ('each member has a key list', f"[...{sheet('aim-encryption-info')}.querySelectorAll('.members aim-trust-list')].every((l) => l.shadowRoot.querySelectorAll('.device').length > 0)"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
@@ -695,7 +697,8 @@ SCREENS = [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
-        f"{LOCK}.click()",
+        # A right click opens the window itself (a left click is the menu).
+        f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
         ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
     ]),
