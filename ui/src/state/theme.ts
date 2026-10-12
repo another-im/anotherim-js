@@ -1,49 +1,62 @@
 /**
- * The palette. Twilight (Signal Desktop's dark, `twilight`, the palette that
- * was `night`) until one is picked by hand in the Appearance card (the user,
- * 2026-09-28 evening: "default theme for all editions should be 'Night'
- * which should be renamed to 'Twilight'", which undid the morning's pick of
- * midnight); following the system's light or dark choice (`day` /
- * `twilight`) is a switch there, off by default. The ten are the five light ones and then the
- * five dark ones (`styles/theme.css`). No key cycles them any more
- * (2026-09-28).
+ * The theme: Night or Day (the user, 2026-10-12: "Let's keep two themes:
+ * day and night ... Night theme is good as default one"), or following the
+ * system's light or dark choice (Day by day, Night by night), a switch in
+ * the Appearance card, off by default. Night until one is picked by hand.
+ * They replace the ten palettes of 2026-09-28 (five light, five dark): Night
+ * is the one that was `twilight`, Day the old `day` for the window and
+ * `ocean` for the chat side (`styles/theme.css`). The accent colour drawn
+ * over either is `state/accent.ts`'s.
  *
  * One difference from the Qt client, on purpose: it stores no pick and
  * starts on its default each time; a page keeps the pick in this browser's
- * localStorage, since a reload is not a restart and should not undo a
- * choice. It stays per browser rather than in tacky's `setting` table,
- * because two browsers on one profile are two screens.
+ * localStorage -- the desktop and Android apps' webview has its own -- since
+ * a reload is not a restart and should not undo a choice. It stays per
+ * browser rather than in tacky's `setting` table, because two browsers on
+ * one profile are two screens.
  */
 
-/** The five light palettes and then the five dark, which is the cycle order. */
-export const PALETTES = ['day', 'duck', 'ocean', 'sage', 'wechat', 'twilight', 'midnight', 'slate', 'forest', 'plum'] as const;
+/** The two themes, the default first. */
+export const THEMES = ['night', 'day'] as const;
 
-export type Palette = (typeof PALETTES)[number];
+export type Theme = (typeof THEMES)[number];
 
-/** The dark five, for anything that draws light and dark apart. */
-export const DARK_PALETTES: readonly Palette[] = ['twilight', 'midnight', 'slate', 'forest', 'plum'];
+/** The theme in force until one is picked or the system is followed. */
+export const DEFAULT_THEME: Theme = 'night';
 
-/** The palette in force until one is picked or the system is followed. */
-export const DEFAULT_PALETTE: Palette = 'twilight';
+/** What following the system means. */
+export const SYSTEM_LIGHT: Theme = 'day';
+export const SYSTEM_DARK: Theme = 'night';
 
-/** What following the system means: Signal's day, and the default dark. */
-export const SYSTEM_LIGHT: Palette = 'day';
-export const SYSTEM_DARK: Palette = 'twilight';
-
-/** The stored value that means "follow the system" rather than a palette. */
+/** The stored value that means "follow the system" rather than a theme. */
 const SYSTEM = 'system';
 
 /**
- * The palettes that were, mapped to their nearest: a pick stored before
- * the list was cut to ten still lands somewhere like it, and `night` is
- * twilight under its old name.
+ * The palettes that were, each to the theme of its kind: a light one to
+ * Day, a dark one to Night, so a pick stored before 2026-10-12 lands on
+ * the nearer of the two rather than on nothing. `night` is a theme again,
+ * as it was before it became `twilight`; the three cut on 2026-09-28
+ * (mallard, rose, conversations) were light.
  */
-const GONE: Record<string, Palette> = { mallard: 'sage', rose: 'duck', conversations: 'day', night: 'twilight' };
+const GONE: Record<string, Theme> = {
+    duck: 'day',
+    ocean: 'day',
+    sage: 'day',
+    wechat: 'day',
+    mallard: 'day',
+    rose: 'day',
+    conversations: 'day',
+    twilight: 'night',
+    midnight: 'night',
+    slate: 'night',
+    forest: 'night',
+    plum: 'night',
+};
 
-/** The palette a stored name means: itself, the nearest to one that is gone, or nothing. */
-export function paletteNamed(v: string | null): Palette | null {
+/** The theme a stored name means: itself, the one an old palette became, or nothing. */
+export function themeNamed(v: string | null): Theme | null {
     if (!v) return null;
-    if ((PALETTES as readonly string[]).includes(v)) return v as Palette;
+    if ((THEMES as readonly string[]).includes(v)) return v as Theme;
     return GONE[v] ?? null;
 }
 
@@ -51,13 +64,13 @@ const KEY = 'anotherim.theme';
 
 const listeners = new Set<() => void>();
 
-type Pick = Palette | typeof SYSTEM;
+type Pick = Theme | typeof SYSTEM;
 
 function stored(): Pick | null {
     try {
         const v = localStorage.getItem(KEY);
         if (v === SYSTEM) return SYSTEM;
-        return paletteNamed(v);
+        return themeNamed(v);
     } catch {
         // Storage blocked (a private window, a sandboxed frame): the default.
         return null;
@@ -88,8 +101,8 @@ function systemDark(): boolean {
     return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-/** The palette the system's preference asks for. */
-export function systemPalette(): Palette {
+/** The theme the system's preference asks for. */
+export function systemTheme(): Theme {
     return systemDark() ? SYSTEM_DARK : SYSTEM_LIGHT;
 }
 
@@ -98,16 +111,16 @@ export function followsSystem(): boolean {
     return pick() === SYSTEM;
 }
 
-/** The palette in force. */
-export function currentPalette(): Palette {
+/** The theme in force. */
+export function currentTheme(): Theme {
     const p = pick();
-    if (p === SYSTEM) return systemPalette();
-    return p ?? DEFAULT_PALETTE;
+    if (p === SYSTEM) return systemTheme();
+    return p ?? DEFAULT_THEME;
 }
 
-/** Put the palette in force on <html>. */
+/** Put the theme in force on <html>; the accent follows (`state/accent.ts` listens). */
 export function applyTheme(): void {
-    document.documentElement.dataset.theme = currentPalette();
+    document.documentElement.dataset.theme = currentTheme();
     syncShellBars();
     for (const fn of [...listeners]) fn();
 }
@@ -124,7 +137,7 @@ export function reloadTheme(): void {
 }
 
 /** Picking one by hand is what turns following the system off. */
-export function choosePalette(p: Palette): void {
+export function chooseTheme(p: Theme): void {
     chosen = p;
     loaded = true;
     store(p);
@@ -139,18 +152,12 @@ export function followSystem(): void {
     applyTheme();
 }
 
-/** Forget any pick: the default palette, the switch off. */
-export function forgetPalette(): void {
+/** Forget any pick: the default theme, the switch off. */
+export function forgetTheme(): void {
     chosen = null;
     loaded = true;
     store(null);
     applyTheme();
-}
-
-/** The next palette after the one in force; kept for the tests, bound to no key. */
-export function cyclePalette(): void {
-    const at = PALETTES.indexOf(currentPalette());
-    choosePalette(PALETTES[(at + 1) % PALETTES.length] as Palette);
 }
 
 export function onThemeChange(fn: () => void): () => void {
@@ -175,7 +182,7 @@ export function watchSystemTheme(): void {
  * here: the header's surface at the top, and at the bottom what the pane
  * ends in -- the composer's surface in a chat, the list's background
  * otherwise (`app-shell.ts` says which). Read from the computed style so a
- * palette change and a pane change both land; nothing but the Android
+ * theme change and a pane change both land; nothing but the Android
  * shell has `AndroidShell`, so everywhere else this is a no-op.
  */
 type BarToken = '--surface' | '--background';
@@ -192,6 +199,8 @@ export function syncShellBars(): void {
     if (typeof shell?.setSystemBars !== 'function' || typeof getComputedStyle !== 'function') return;
     const cs = getComputedStyle(document.documentElement);
     const top = cs.getPropertyValue('--surface').trim();
-    const bottom = cs.getPropertyValue(bottomToken).trim();
+    // The composer is on the chat side, which has colours of its own in Day
+    // (`styles/theme.css`'s `--chat-*` twins).
+    const bottom = cs.getPropertyValue(bottomToken === '--surface' ? '--chat-surface' : bottomToken).trim();
     if (top && bottom) shell.setSystemBars(top, bottom);
 }

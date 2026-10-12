@@ -8,24 +8,36 @@ import { describe, expect, it } from 'vitest';
  * black on black, and no test that reads the DOM notices. So the tokens are
  * checked as text.
  *
- * Five light and five dark palettes (six of them from `Theme.qml`, the
- * defaults Signal Desktop's) have to agree on all twenty-six tokens,
- * because every view reads all twenty-six.
+ * Two themes (the user, 2026-10-12): Night, which was `twilight`, and Day,
+ * which is the old `day` on the window's side and `ocean` on the chat
+ * side. Each has to declare all twenty-six tokens, because every view
+ * reads all twenty-six; Day declares a chat-side twin of each as well.
  */
 
 const root = join(import.meta.dirname, '..', 'src');
 const themeCss = readFileSync(join(root, 'styles', 'theme.css'), 'utf8');
 
-/** Every `--token:` declared inside a `[data-theme=...]` block. */
-function palettes(): Map<string, Set<string>> {
-    const out = new Map<string, Set<string>>();
+/** Every `--token: value` declared inside the `[data-theme=...]` blocks, a theme's blocks together. */
+function themeValues(): Map<string, Map<string, string>> {
+    const out = new Map<string, Map<string, string>>();
     const re = /\[data-theme='([^']+)'\]\s*\{([^}]*)\}/g;
     for (const [, name, block] of themeCss.matchAll(re)) {
-        const tokens = new Set([...(block ?? '').matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1] as string));
-        out.set(name as string, tokens);
+        const values = out.get(name as string) ?? new Map<string, string>();
+        for (const m of (block ?? '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) values.set(m[1] as string, (m[2] as string).trim());
+        out.set(name as string, values);
     }
     return out;
 }
+
+/** The token names each theme declares, its chat-side twins apart. */
+function palettes(): Map<string, Set<string>> {
+    return new Map([...themeValues()].map(([name, v]) => [name, new Set([...v.keys()].filter((k) => !k.startsWith('--chat-')))]));
+}
+
+/** The values of the ten palettes before 2026-10-12, which Day is made of. */
+const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--rail': '#f6f6f6', '--hairline': '#e2e2e2', '--bubble-in': '#e9e9e9', '--bubble-out': '#2c6bed', '--accent': '#2c6bed' };
+const OLD_OCEAN = { '--background': '#eef2f7', '--background2': '#e2e9f2', '--bubble-in': '#ffffff', '--bubble-out': '#d7e6fb', '--bubble-out-text': '#29323d', '--accent': '#3b82c4', '--wallpaper-fill': '#3b82c4' };
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
@@ -70,23 +82,56 @@ function used(): Map<string, string[]> {
 }
 
 describe('theme', () => {
-    it('carries five light and five dark palettes', () => {
-        expect([...palettes().keys()]).toEqual(['day', 'duck', 'ocean', 'sage', 'wechat', 'twilight', 'midnight', 'slate', 'forest', 'plum']);
+    it('carries two themes, Night and Day', () => {
+        expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives every palette the same twenty-six tokens', () => {
+    it('gives both themes the same twenty-six tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
-        const reference = [...(all.get('duck') as Set<string>)].sort();
+        const reference = [...(all.get('night') as Set<string>)].sort();
         expect(reference).toHaveLength(26);
         expect(reference).toContain('--bubble-out-text');
-        expect(reference).toContain('--bubble-out-dim');
-        expect(reference).toContain('--receipt');
         expect(reference).toContain('--receipt-edge');
         expect(reference).toContain('--wallpaper-fill');
         expect(reference).toContain('--wallpaper-ink');
         for (const [name, tokens] of all) {
-            expect([...tokens].sort(), `palette ${name}`).toEqual(reference);
+            expect([...tokens].sort(), `theme ${name}`).toEqual(reference);
         }
+        const day = themeValues().get('day') as Map<string, string>;
+        const twins = [...day.keys()].filter((k) => k.startsWith('--chat-')).map((k) => k.replace('--chat-', '--')).sort();
+        expect(twins).toEqual(reference);
+    });
+
+    it('defaults every chat-side twin to its own token, so Night is one palette on both sides', () => {
+        const at = themeCss.indexOf(':where(:root),');
+        expect(at).toBeGreaterThanOrEqual(0);
+        const block = themeCss.slice(at, themeCss.indexOf('}', at));
+        const names = [...(palettes().get('night') as Set<string>)];
+        for (const n of names) expect(block, n).toContain(`--chat-${n.slice(2)}: var(${n});`);
+        // Before the themes, so a theme's own declaration wins (and :where weighs nothing).
+        expect(at).toBeLessThan(themeCss.indexOf("[data-theme='night']"));
+    });
+
+    it('keeps Night as the twilight palette was, the window and the chat alike', () => {
+        const night = themeValues().get('night') as Map<string, string>;
+        for (const [k, v] of Object.entries(OLD_TWILIGHT)) expect(night.get(k), k).toBe(v);
+        expect([...night.keys()].some((k) => k.startsWith('--chat-'))).toBe(false);
+    });
+
+    it("draws Day's window from the old day palette and its chat side from ocean", () => {
+        const day = themeValues().get('day') as Map<string, string>;
+        // The list side: day's values on the tokens themselves.
+        for (const [k, v] of Object.entries(OLD_DAY)) expect(day.get(k), k).toBe(v);
+        // The chat side: ocean's on the twins.
+        for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
+    });
+
+    it('reads every token back from its twin on the chat side (chat view, details panel)', () => {
+        const views = join(root, 'views');
+        const side = readFileSync(join(views, 'chat-side.ts'), 'utf8');
+        for (const n of palettes().get('night') as Set<string>) expect(side, n).toContain(`'${n.slice(2)}'`);
+        expect(readFileSync(join(views, 'chat-view.ts'), 'utf8')).toMatch(/chatSide\(\)/);
+        expect(readFileSync(join(views, 'app-shell.ts'), 'utf8')).toMatch(/chatSide\('\.details'\)/);
     });
 
     it('declares every token a component reads', () => {
@@ -95,35 +140,26 @@ describe('theme', () => {
         expect(missing.map(([t, files]) => `${t} (used in ${files.join(', ')})`)).toEqual([]);
     });
 
-    it('starts on twilight, and following the system means day or twilight', async () => {
-        // The user (2026-09-28 evening): the default is Night, renamed Twilight,
-        // in every edition -- the morning's pick of midnight undone.
-        expect(palettes().has('twilight')).toBe(true);
-        expect(palettes().has('day')).toBe(true);
-        const { DEFAULT_PALETTE, SYSTEM_DARK, SYSTEM_LIGHT, currentPalette, followsSystem } = await import('../src/state/theme.js');
-        expect(DEFAULT_PALETTE).toBe('twilight');
-        expect(SYSTEM_DARK).toBe('twilight');
+    it('starts on Night, and following the system means Day or Night', async () => {
+        const { DEFAULT_THEME, SYSTEM_DARK, SYSTEM_LIGHT, THEMES, currentTheme, followsSystem } = await import('../src/state/theme.js');
+        expect([...THEMES]).toEqual([...palettes().keys()]);
+        expect(DEFAULT_THEME).toBe('night');
+        expect(SYSTEM_DARK).toBe('night');
         expect(SYSTEM_LIGHT).toBe('day');
         // No storage and no pick here (a node environment): the default.
         expect(followsSystem()).toBe(false);
-        expect(currentPalette()).toBe('twilight');
+        expect(currentTheme()).toBe('night');
     });
 
-    it('cycles through exactly the palettes the stylesheet has, light first', async () => {
-        const { PALETTES, DARK_PALETTES } = await import('../src/state/theme.js');
-        expect([...PALETTES]).toEqual([...palettes().keys()]);
-        expect(PALETTES.slice(5)).toEqual(DARK_PALETTES);
-    });
-
-    it('reads a stored pick of a palette that is gone as its nearest', async () => {
-        const { paletteNamed } = await import('../src/state/theme.js');
-        expect(paletteNamed('conversations')).toBe('day');
-        expect(paletteNamed('mallard')).toBe('sage');
-        expect(paletteNamed('rose')).toBe('duck');
-        // Twilight under its old name.
-        expect(paletteNamed('night')).toBe('twilight');
-        expect(paletteNamed('plum')).toBe('plum');
-        expect(paletteNamed('nope')).toBeNull();
-        expect(paletteNamed(null)).toBeNull();
+    it('reads a stored pick of one of the old palettes as the theme of its kind', async () => {
+        const { themeNamed } = await import('../src/state/theme.js');
+        for (const light of ['day', 'duck', 'ocean', 'sage', 'wechat', 'mallard', 'rose', 'conversations']) {
+            expect(themeNamed(light), light).toBe('day');
+        }
+        for (const dark of ['twilight', 'midnight', 'slate', 'forest', 'plum', 'night']) {
+            expect(themeNamed(dark), dark).toBe('night');
+        }
+        expect(themeNamed('nope')).toBeNull();
+        expect(themeNamed(null)).toBeNull();
     });
 });

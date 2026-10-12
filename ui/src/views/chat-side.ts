@@ -1,0 +1,50 @@
+import { unsafeCSS, type CSSResult } from 'lit';
+
+/**
+ * The twenty-six palette tokens, in `styles/theme.css`'s order. Each has a
+ * chat-side twin `--chat-<name>`, which is the token itself unless the
+ * theme says otherwise (Day: ocean's colours on the chat side, day's on the
+ * window's).
+ */
+export const PALETTE_TOKENS = [
+    'background',
+    'background2',
+    'surface',
+    'rail',
+    'field',
+    'hairline',
+    'bubble-in',
+    'bubble-out',
+    'bubble-out-text',
+    'bubble-out-dim',
+    'receipt',
+    'receipt-edge',
+    'text-primary',
+    'text-dim',
+    'accent',
+    'accent2',
+    'accent-deep',
+    'positive',
+    'quote',
+    'negative',
+    'warning',
+    'text-on-accent',
+    'selection',
+    'menu-hover',
+    'wallpaper-fill',
+    'wallpaper-ink',
+] as const;
+
+export type PaletteToken = (typeof PALETTE_TOKENS)[number];
+
+/**
+ * The rule that makes `selector` the chat side: every token read back from
+ * its twin, so what is drawn inside (the conversation, its bubbles, header
+ * and composer; the details panel) takes the theme's chat colours. Custom
+ * properties inherit through shadow roots, so one rule on a host reaches
+ * everything it draws.
+ */
+export function chatSide(selector = ':host'): CSSResult {
+    const body = PALETTE_TOKENS.map((t) => `--${t}: var(--chat-${t});`).join('\n    ');
+    return unsafeCSS(`${selector} {\n    ${body}\n}`);
+}

@@ -4,7 +4,8 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
-import { currentPalette, followsSystem, followSystem, forgetPalette, systemPalette } from '../src/state/theme.js';
+import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
+import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { chooseScale, currentScale } from '../src/state/scale.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
@@ -15,7 +16,7 @@ import { fakeBackend } from './fake-transport.js';
 import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import type { AimPalettePicker } from '../src/views/palette-picker.js';
+import type { AimThemePicker } from '../src/views/theme-picker.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened() {
@@ -52,7 +53,7 @@ async function go(el: Prefs, id: string) {
 }
 
 describe('the preferences sheet', () => {
-    afterEach(() => forgetPalette());
+    afterEach(() => forgetTheme());
 
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
@@ -235,61 +236,156 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('picks a palette by hand: the pressed swatch, the name and the preview move; the switch goes back to the system', async () => {
+    it('picks a theme by hand: Night by default, Day pressed and in force; the switch goes back to the system', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'appearance');
-        const picker = root.querySelector<AimPalettePicker>('aim-palette-picker')!;
+        const picker = root.querySelector<AimThemePicker>('aim-theme-picker')!;
         await picker.updateComplete;
         const pr = picker.shadowRoot!;
-        const pressed = () => [...pr.querySelectorAll('.swatch[aria-pressed="true"]')].map((b) => b.getAttribute('data-palette'));
+        const pressed = () => [...pr.querySelectorAll('.theme[aria-pressed="true"]')].map((b) => b.getAttribute('data-pick'));
         const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
 
-        // Ten swatches, one per palette, five light and five dark, each a button drawn in its own colours and named.
-        const swatches = pr.querySelectorAll<HTMLButtonElement>('.swatch');
-        expect(swatches).toHaveLength(10);
-        expect(pr.querySelectorAll('.set.light .swatch')).toHaveLength(5);
-        expect(pr.querySelectorAll('.set.dark .swatch')).toHaveLength(5);
-        for (const b of swatches) {
+        // Two cards, Night first, each a named button whose miniature is drawn in its own theme.
+        const cards = pr.querySelectorAll<HTMLButtonElement>('.theme');
+        expect([...cards].map((b) => b.getAttribute('data-pick'))).toEqual(['night', 'day']);
+        for (const b of cards) {
             expect(b.tagName).toBe('BUTTON');
-            expect(b.getAttribute('data-theme')).toBe(b.getAttribute('data-palette'));
+            expect(b.querySelector('.mini')?.getAttribute('data-theme')).toBe(b.getAttribute('data-pick'));
+            // The miniature has the list and the chat side by side.
+            expect(b.querySelector('.mini .list')).toBeTruthy();
+            expect(b.querySelector('.mini .chat')).toBeTruthy();
         }
-        expect(pr.querySelector('.swatch[data-palette="wechat"]')?.getAttribute('aria-label')).toBe('WeChat');
-        expect(pr.querySelector('.swatch[data-palette="duck"]')?.getAttribute('aria-label')).toBe('Duck');
-        // Nothing picked: twilight is the pressed one, and the switch is off.
+        expect(pr.querySelector('.theme[data-pick="night"]')?.getAttribute('aria-label')).toBe('Night');
+        expect(pr.querySelector('.theme[data-pick="day"]')?.getAttribute('aria-label')).toBe('Day');
+        // Nothing picked: Night is the pressed one, and the switch is off.
         expect(followsSystem()).toBe(false);
-        expect(pressed()).toEqual(['twilight']);
+        expect(pressed()).toEqual(['night']);
         expect(follow().getAttribute('aria-checked')).toBe('false');
+        expect(follow().closest('.row')?.textContent).toContain('Night until Day is picked below');
 
-        pr.querySelector<HTMLButtonElement>('.swatch[data-palette="plum"]')!.click();
+        pr.querySelector<HTMLButtonElement>('.theme[data-pick="day"]')!.click();
         await el.updateComplete;
         await picker.updateComplete;
-        expect(document.documentElement.dataset.theme).toBe('plum');
-        expect(followsSystem()).toBe(false);
-        expect(pressed()).toEqual(['plum']);
-        expect(pr.querySelector('.name')?.textContent).toContain('Plum');
-        expect(pr.querySelector('.preview')?.getAttribute('data-theme')).toBe('plum');
+        expect(document.documentElement.dataset.theme).toBe('day');
+        expect(currentTheme()).toBe('day');
+        expect(localStorage.getItem('anotherim.theme')).toBe('day');
+        expect(pressed()).toEqual(['day']);
+        // The card's own label names it; the line under the cards is for following the system.
+        expect(pr.querySelector('.name')).toBeNull();
+        expect(pr.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('day');
         expect(follow().getAttribute('aria-checked')).toBe('false');
 
-        pr.querySelector<HTMLButtonElement>('.swatch[data-palette="duck"]')!.click();
-        await picker.updateComplete;
-        expect(pressed()).toEqual(['duck']);
-        expect(currentPalette()).toBe('duck');
-
-        // The switch turns following the system on, and the pressed swatch is the system's.
+        // The switch turns following the system on, and the pressed card is the system's.
         follow().click();
         await el.updateComplete;
         await picker.updateComplete;
         expect(followsSystem()).toBe(true);
-        expect(pressed()).toEqual([systemPalette()]);
+        expect(pressed()).toEqual([systemTheme()]);
         expect(follow().getAttribute('aria-checked')).toBe('true');
-        // And off again keeps the palette in force, by hand.
+        expect(pr.querySelector('.name')?.textContent).toContain('the theme the system asks for');
+        // And off again keeps the theme in force, by hand.
         follow().click();
         await el.updateComplete;
         expect(followsSystem()).toBe(false);
-        expect(currentPalette()).toBe(systemPalette());
+        expect(currentTheme()).toBe(systemTheme());
+        await backend.stop();
+    });
+
+    it('picks an accent: the theme default pressed at first, a preset written on <html> and kept, Auto explained', async () => {
+        localStorage.removeItem(ACCENT_KEY);
+        localStorage.removeItem(ACCENT_AUTO_KEY);
+        clearWallpaperImage();
+        startAccent();
+        chooseAccent('theme');
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await go(el, 'appearance');
+        const picker = el.shadowRoot!.querySelector<AimThemePicker>('aim-theme-picker')!;
+        await picker.updateComplete;
+        const pr = picker.shadowRoot!;
+        const pressed = () => [...pr.querySelectorAll('.accent[aria-pressed="true"]')].map((b) => b.getAttribute('data-accent'));
+        const html = document.documentElement;
+        try {
+            // The theme's own, eight presets, Auto; a labelled group of buttons.
+            const swatches = [...pr.querySelectorAll<HTMLButtonElement>('.accent')];
+            expect(swatches.map((b) => b.getAttribute('data-accent'))).toEqual([
+                'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'purple', 'auto',
+            ]);
+            expect(pr.querySelector('.accents')?.getAttribute('role')).toBe('group');
+            expect(pr.querySelector('.accent[data-accent="red"]')?.getAttribute('aria-label')).toBe('Red');
+            expect(pressed()).toEqual(['theme']);
+            expect(html.style.getPropertyValue('--accent')).toBe('');
+
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="purple"]')!.click();
+            await picker.updateComplete;
+            expect(accentPick()).toBe('purple');
+            expect(localStorage.getItem(ACCENT_KEY)).toBe('purple');
+            expect(pressed()).toEqual(['purple']);
+            // Night is in force: the accent and its chat-side twin, the same.
+            const accent = html.style.getPropertyValue('--accent');
+            expect(accent).toMatch(/^#[0-9a-f]{6}$/);
+            expect(html.style.getPropertyValue('--chat-accent')).toBe(accent);
+            // The miniatures are drawn in it too.
+            expect((pr.querySelector('.theme[data-pick="day"] .mini') as HTMLElement).style.getPropertyValue('--accent')).toMatch(/^#/);
+            expect(pr.querySelector('.note')?.textContent).toContain('Purple');
+
+            // Auto with no picture: the theme's own colour, and words saying so.
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
+            await picker.updateComplete;
+            expect(pressed()).toEqual(['auto']);
+            expect(html.style.getPropertyValue('--accent')).toBe('');
+            expect(pr.querySelector('.note')?.textContent).toContain('Auto takes its colour from a picture');
+            expect(pr.querySelector('.accent[data-accent="auto"]')?.classList.contains('has-colour')).toBe(false);
+
+            // Back to the theme's own: nothing written, the pick forgotten.
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="theme"]')!.click();
+            await picker.updateComplete;
+            expect(pressed()).toEqual(['theme']);
+            expect(localStorage.getItem(ACCENT_KEY)).toBeNull();
+            expect(html.style.getPropertyValue('--accent')).toBe('');
+        } finally {
+            chooseAccent('theme');
+            setPixelSampler(null);
+        }
+        await backend.stop();
+    });
+
+    it('takes an Auto accent from the wallpaper picture once it is read, and shows it on the swatch', async () => {
+        localStorage.removeItem(ACCENT_KEY);
+        localStorage.removeItem(ACCENT_AUTO_KEY);
+        startAccent();
+        // A picture whose pixels are all one teal-green: the library's dominant colour is it.
+        const px = new Uint8ClampedArray(16 * 4);
+        for (let i = 0; i < px.length; i += 4) px.set([20, 160, 120, 255], i);
+        setPixelSampler(async () => px);
+        const { chooseWallpaperImage } = await import('../src/state/wallpaper.js');
+        await chooseWallpaperImage(new Blob(['x']), async () => 'data:image/jpeg;base64,AUTOTEST');
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await go(el, 'appearance');
+        const picker = el.shadowRoot!.querySelector<AimThemePicker>('aim-theme-picker')!;
+        await picker.updateComplete;
+        const pr = picker.shadowRoot!;
+        try {
+            pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
+            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''));
+            await picker.updateComplete;
+            const auto = pr.querySelector<HTMLElement>('.accent[data-accent="auto"]')!;
+            expect(auto.classList.contains('has-colour')).toBe(true);
+            expect(auto.style.getPropertyValue('--swatch')).toMatch(/^#/);
+            expect(pr.querySelector('.note')?.textContent).toContain("Taken from the chat wallpaper's picture.");
+            // Kept beside the picture's fingerprint, for the next start.
+            expect(localStorage.getItem(ACCENT_AUTO_KEY)).toMatch(/^\S+ #[0-9a-f]{6}$/);
+        } finally {
+            chooseAccent('theme');
+            clearWallpaperImage();
+            setPixelSampler(null);
+        }
         await backend.stop();
     });
 
@@ -443,7 +539,7 @@ describe('the preferences sheet', () => {
  * the page that holds their rows.
  */
 describe('the settings categories', () => {
-    afterEach(() => forgetPalette());
+    afterEach(() => forgetTheme());
 
     /** Every page in turn: its id, its heading and the rows on it. */
     async function pages(el: Prefs) {
@@ -475,7 +571,7 @@ describe('the settings categories', () => {
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             'follow-system': 'appearance',
-            palette: 'appearance',
+            theme: 'appearance',
             '[data-group="scale"]': 'appearance',
             '[data-group="wallpaper"]': 'appearance',
             'wallpaper-picture': 'appearance',
@@ -715,16 +811,16 @@ describe('the language row', () => {
 });
 
 describe('Ctrl+T', () => {
-    afterEach(() => forgetPalette());
+    afterEach(() => forgetTheme());
 
     it('is not a shortcut of the app any more: the palette stays, the browser keeps its key', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         followSystem();
-        const from = currentPalette();
+        const from = currentTheme();
         const taken = dispatchShortcut(new KeyboardEvent('keydown', { key: 't', ctrlKey: true }), store);
         expect(taken).toBe(false);
-        expect(currentPalette()).toBe(from);
+        expect(currentTheme()).toBe(from);
         expect(followsSystem()).toBe(true);
     });
 });
