@@ -324,6 +324,7 @@ describe('Push', () => {
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: 'fcm-token-1',
+            muteLists: false,
             options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
         });
         transport.answer('push', 'set_target', '');
