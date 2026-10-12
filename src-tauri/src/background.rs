@@ -42,21 +42,19 @@ pub struct Settings {
 
 pub struct Background {
     path: PathBuf,
+    /// The app's identifier, which names the autostart entry.
+    id: String,
     settings: Mutex<Settings>,
 }
 
 impl Background {
     pub fn load(app: &AppHandle) -> Self {
-        let path = app
-            .path()
-            .app_config_dir()
-            .unwrap_or_else(|_| std::env::temp_dir())
-            .join("background.json");
+        let path = crate::config_file::path(app, "background.json");
         let settings = std::fs::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
             .unwrap_or_default();
-        Self { path, settings: Mutex::new(settings) }
+        Self { path, id: app.config().identifier.clone(), settings: Mutex::new(settings) }
     }
 
     pub fn hide_on_close(&self) -> bool {
@@ -65,11 +63,8 @@ impl Background {
 
     fn save(&self) {
         let Ok(settings) = self.settings.lock() else { return };
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         if let Ok(text) = serde_json::to_vec_pretty(&*settings) {
-            let _ = std::fs::write(&self.path, text);
+            let _ = crate::config_file::save(&self.path, &text, false);
         }
     }
 }
@@ -84,7 +79,7 @@ pub struct Status {
 
 fn status(bg: &Background) -> Result<Status, String> {
     let s = bg.settings.lock().map_err(|_| "lock")?;
-    Ok(Status { hide_on_close: s.hide_on_close, autostart: s.autostart && autostart::enabled(), autostart_available: autostart::available() })
+    Ok(Status { hide_on_close: s.hide_on_close, autostart: s.autostart && autostart::enabled(&bg.id), autostart_available: autostart::available() })
 }
 
 #[tauri::command]
@@ -94,7 +89,7 @@ pub fn background_status(bg: State<'_, Background>) -> Result<Status, String> {
 
 /// Set either setting; `null` leaves one as it is. Autostart writes or removes the entry.
 #[tauri::command]
-pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
+pub fn background_set(hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
     {
         let mut s = bg.settings.lock().map_err(|_| "lock")?;
         if let Some(on) = hide_on_close {
@@ -105,7 +100,7 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
                 return Err("autostart is not available on this platform".into());
             }
             let exec = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
-            autostart::set(&app.config().identifier, &exec, on)?;
+            autostart::set(&bg.id, &exec, on)?;
             s.autostart = on;
         }
     }
@@ -168,8 +163,8 @@ mod autostart {
     }
 
     /// Whether the entry is there: the setting read back from the file system, not from memory.
-    pub fn enabled() -> bool {
-        file("im.another.messenger").map(|f| f.exists()).unwrap_or(false)
+    pub fn enabled(id: &str) -> bool {
+        file(id).map(|f| f.exists()).unwrap_or(false)
     }
 
     pub fn set(id: &str, exec: &Path, on: bool) -> Result<(), String> {
@@ -196,7 +191,7 @@ mod autostart {
     pub fn available() -> bool {
         false
     }
-    pub fn enabled() -> bool {
+    pub fn enabled(_: &str) -> bool {
         false
     }
     pub fn set(_: &str, _: &Path, _: bool) -> Result<(), String> {
