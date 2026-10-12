@@ -74,6 +74,9 @@ export type PushStatus =
  */
 export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
 
+/** How long after a failed refresh of a standing registration it is tried again. */
+const RETRY_MS = 60_000;
+
 /** Whether the registrations carry the mute lists. */
 export function serverMuteLists(store: Store): boolean {
     return store.settings.get(SERVER_MUTE_LISTS, '0') === '1';
@@ -279,6 +282,9 @@ export class Push {
             if (!forgotten()) this.#account(acc, status, detail, service);
         };
         say('working', t('Looking for a push service…'));
+        // The registration this device made before, if it stands: the
+        // server still pushes to it while a fresh one is being made.
+        let prior: { service: string } | null = null;
         try {
             // Over FCM the token is the node and needs no VAPID key, only
             // apushd's FCM module, which its disco names.
@@ -296,6 +302,7 @@ export class Push {
             say('working', t('Registering with {service}…', { service }), service);
             const { key, module } = fcm ? { key: '', module: fcmModule } : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
+            if (rec.node && rec.service && !rec.stale) prior = { service: rec.service };
             let endpoint: string;
             let p256dh: string;
             let auth: string;
@@ -346,9 +353,36 @@ export class Push {
             say('on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
-            if (forgotten()) await this.forget(acc);
-            else this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
+            if (forgotten()) {
+                await this.forget(acc);
+                return;
+            }
+            const why = err instanceof Error ? err.message : String(err);
+            if (prior) {
+                // A refresh that failed while the registration made before
+                // still stands -- typically the distributor or the network
+                // not awake yet as the phone wakes, its endpoint not back
+                // within 30 s (the user, 2026-10-13: "when Android app wakes
+                // from sleep it says that push is not enabled ... failed to
+                // connect - timeout 30s"): pushes still arrive through the
+                // old one, so it is on, and the refresh is tried again once,
+                // a minute on.
+                console.warn(`anotherim: push refresh for ${acc} failed, the earlier registration stands`, why);
+                this.#account(acc, 'on', '', prior.service);
+                this.#retryLater(acc, epoch);
+                return;
+            }
+            this.#account(acc, 'error', why);
         }
+    }
+
+    /** One more try at a refresh that failed, a minute on, unless the account went or one is running. */
+    #retryLater(acc: string, epoch: number): void {
+        setTimeout(() => {
+            if ((this.#epoch.get(acc) ?? 0) !== epoch || this.#inflight.has(acc)) return;
+            if (!this.#state.enabled) return;
+            void this.register(acc).catch(() => undefined);
+        }, RETRY_MS);
     }
 
     /** The account's push service with `feature` (Web Push's or FCM's), from tacky's disco sweep of its server. */

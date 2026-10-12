@@ -125,7 +125,14 @@ export function assess(input: DeliveryInput): Assessment {
     } else if (!accounts.length) {
         pending = true;
     } else {
-        const states = accounts.map((acc) => push.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' });
+        // An account whose push has not answered yet in this page is being
+        // found out, not off: on Android the page often starts afresh as
+        // the phone wakes, and every account registers again only once it
+        // has connected, so "off" here was the warning on every wake (the
+        // user, 2026-10-13: "when Android app wakes from sleep it says that
+        // push is not enabled but they are"). A registration that fails
+        // still says so when it answers.
+        const states = accounts.map((acc) => push.accounts[acc] ?? { status: 'working' as const, detail: '', service: '' });
         if (states.some((s) => s.status === 'working')) {
             pending = true;
         } else {

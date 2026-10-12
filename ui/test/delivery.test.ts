@@ -86,6 +86,11 @@ describe('assess: Android', () => {
         expect(brief(android({ accounts: [] }))).toEqual(['pending', '', false]);
     });
 
+    // The user, 2026-10-13: "when Android app wakes from sleep it says that push is not enabled but they are".
+    it('is pending, not off, for an account whose push has not answered yet in this page (the phone woke, the page started afresh)', () => {
+        expect(brief(android({ push: pushState({}, {}) }))).toEqual(['pending', '', false]);
+    });
+
     it('warns when push is on but notices may not be shown, and takes the permission from the bridge, not the push state', () => {
         // No distributor: the push permission reads `unsupported` whatever POST_NOTIFICATIONS says.
         const granted = android({ pushSupported: false, push: pushState({ permission: 'unsupported', enabled: false }, {}), android: { exempt: true, service: true }, notifications: true });

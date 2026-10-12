@@ -297,6 +297,72 @@ describe('Push', () => {
         expect(shell.unsubscribe).toHaveBeenCalled();
     });
 
+    // The user, 2026-10-13: "when Android app wakes from sleep it says that push is not enabled but
+    // they are ... failed to connect - timeout 30s".
+    it('keeps a standing registration on when its refresh fails, and tries once more a minute on', async () => {
+        // The minute's retry, caught rather than waited for; every other timer runs as it would.
+        const later: Array<() => void> = [];
+        const real = globalThis.setTimeout;
+        const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+            if (ms === 60_000) {
+                later.push(fn);
+                return 0 as unknown as ReturnType<typeof setTimeout>;
+            }
+            return real(fn, ms);
+        }) as typeof setTimeout);
+        try {
+            let fail = true;
+            const shell = {
+                subscribe: vi.fn(async () => {
+                    if (fail) throw new Error('the UnifiedPush distributor gave no endpoint');
+                    return { endpoint: 'https://up.example.org/UP?token=abc', p256dh: 'BSHELL', auth: 'SAUTH', envelope_key: 'X25519PUB=' };
+                }),
+                map: vi.fn(async () => {}),
+                unsubscribe: vi.fn(async () => {}),
+            };
+            const { transport, push, records } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+            // What this device registered before the phone slept.
+            records.set('ann@another.im', { acc: 'ann@another.im', tag: 't1', node: 'old-node', service: 'push.another.im', publicKey: 'X25519PUB=' } as PushRecord);
+            const answer = async () => {
+                await settle();
+                answerDiscovery(transport);
+                await settle();
+                transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+                await settle();
+            };
+            const done = push.register('ann@another.im');
+            await answer();
+            await done;
+            expect(push.state.accounts['ann@another.im']).toMatchObject({ status: 'on', service: 'push.another.im' });
+            expect(transport.calls('push', 'set_target')).toEqual([]);
+            expect(later).toHaveLength(1);
+            // The minute on: the distributor is awake now.
+            fail = false;
+            later[0]!();
+            await answer();
+            expect(shell.subscribe).toHaveBeenCalledTimes(2);
+            expect(transport.calls('push', 'set_target')).toHaveLength(1);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    it('says the error when a registration fails with none made before', async () => {
+        const shell = {
+            subscribe: vi.fn(async () => Promise.reject(new Error('the UnifiedPush distributor gave no endpoint'))),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+        };
+        const { transport, push } = await setup({ shell, x25519: async () => false });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await done;
+        expect(push.state.accounts['ann@another.im']).toMatchObject({ status: 'error', detail: 'the UnifiedPush distributor gave no endpoint' });
+    });
+
     /** apushd's disco#info with its FCM form naming `module`. */
     const fcmInfo = (module: string): JsonValue => ({
         identities: [{ category: 'pubsub', type: 'push', name: 'apushd', lang: '' }],
