@@ -49,6 +49,7 @@ use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
 use crate::call_events::wanted_call_event;
+use crate::jni_util::{ret, string};
 
 /// The Kotlin side's static method and its JNI descriptor: `fun onCallEvent(name: String, json: String)`.
 pub const ON_CALL_EVENT: &str = "onCallEvent";
@@ -63,14 +64,6 @@ struct Bridge {
 }
 
 static BRIDGE: OnceLock<Bridge> = OnceLock::new();
-
-fn string(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
-}
-
-fn ret(env: &JNIEnv, s: String) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
-}
 
 /// Resolve the VM, the class and `onCallEvent` once, from the object's own
 /// thread. `this` is the Kotlin singleton; its class is what is kept.

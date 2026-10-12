@@ -70,6 +70,9 @@ mod launcher;
 mod id_migrate;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
+// The JNI string conversions the Android entries share.
+#[cfg(all(feature = "desktop", target_os = "android"))]
+mod jni_util;
 // The backend a push starts while no activity is up, driven from Kotlin
 // (PushConnectWorker.kt) and adopted by the app if the activity starts.
 #[cfg(all(feature = "desktop", target_os = "android"))]
