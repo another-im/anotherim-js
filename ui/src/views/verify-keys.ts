@@ -29,13 +29,24 @@ export function omemoQrUri(jid: string, device: number, fingerprint: string): st
 export function parseOmemoQr(text: string): { jid: string; keys: Map<number, string> } | null {
     const m = /^xmpp:([^?]+)\?(.*)$/i.exec(text.trim());
     if (!m) return null;
-    const jid = decodeURIComponent(m[1]!).split('/')[0]!.toLowerCase();
+    const address = decoded(m[1]!);
+    if (address === null) return null;
+    const jid = address.split('/')[0]!.toLowerCase();
     const keys = new Map<number, string>();
     for (const part of m[2]!.split(';')) {
-        const kv = /^omemo-sid-(\d+)=([0-9a-f\s]+)$/i.exec(decodeURIComponent(part));
+        const kv = /^omemo-sid-(\d+)=([0-9a-f\s]+)$/i.exec(decoded(part) ?? '');
         if (kv) keys.set(Number(kv[1]), cleanHex(kv[2]!));
     }
     return keys.size ? { jid, keys } : null;
+}
+
+/** A percent-encoded piece of a code, or null where its escapes are broken (`%zz`, a lone `%`). */
+function decoded(s: string): string | null {
+    try {
+        return decodeURIComponent(s);
+    } catch {
+        return null;
+    }
 }
 
 function cleanHex(hex: string): string {
@@ -147,6 +158,8 @@ export class AimVerifyKeys extends LitElement {
     #stream: MediaStream | null = null;
     #detector: BarcodeDetectorLike | null = null;
     #ticker: ReturnType<typeof setInterval> | undefined;
+    /** Bumped by every start and stop of the camera, so an open that lost the race drops its stream. */
+    #cameraGen = 0;
 
     get canScan(): boolean {
         return 'BarcodeDetector' in globalThis && !!navigator.mediaDevices?.getUserMedia;
@@ -242,11 +255,14 @@ export class AimVerifyKeys extends LitElement {
     }
 
     async #startCamera() {
+        const gen = ++this.#cameraGen;
         try {
             const Detector = (globalThis as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
             this.#detector = new Detector({ formats: ['qr_code'] });
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-            if (!this.isConnected) {
+            // Stopped, or started again, while the camera was being opened:
+            // this stream is nobody's.
+            if (!this.isConnected || gen !== this.#cameraGen) {
                 for (const track of stream.getTracks()) track.stop();
                 return;
             }
@@ -254,6 +270,7 @@ export class AimVerifyKeys extends LitElement {
             this.camera = 'on';
             this.#ticker = setInterval(() => void this.#tick(), 300);
         } catch {
+            if (gen !== this.#cameraGen) return;
             this.#detector = null;
             this.camera = 'failed';
         }
@@ -273,6 +290,7 @@ export class AimVerifyKeys extends LitElement {
     }
 
     #stopCamera() {
+        this.#cameraGen++;
         if (this.#ticker !== undefined) clearInterval(this.#ticker);
         this.#ticker = undefined;
         if (this.#stream) for (const track of this.#stream.getTracks()) track.stop();

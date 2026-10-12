@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import type { AimVerifyKeys } from '../src/views/verify-keys.js';
 import type { OmemoDevices, TrustChoice } from '../src/state/omemo.js';
 import { omemoQrUri, parseOmemoQr, verifyScanned } from '../src/views/verify-keys.js';
 import { shieldFor, trustWord } from '../src/views/trust-list.js';
@@ -37,6 +41,12 @@ describe('the OMEMO code', () => {
         expect(parseOmemoQr('https://example.com')).toBeNull();
     });
 
+    it('is nothing, not an exception, for a code with a broken escape', () => {
+        expect(parseOmemoQr('xmpp:romeo%zz@montague.lit?omemo-sid-1=aabb')).toBeNull();
+        // A broken part is skipped; the good one still counts.
+        expect([...parseOmemoQr('xmpp:romeo@montague.lit?omemo-sid-1=aa%;omemo-sid-2=ccdd')!.keys]).toEqual([[2, 'ccdd']]);
+    });
+
     it('trusts the devices whose keys the code names, and only those', () => {
         const { d, set } = devices([
             { device: 1, trust: 'undecided', fingerprint: 'aa bb' },
@@ -71,5 +81,47 @@ describe('the trust shields', () => {
         expect(shieldFor('trusted', false)).toBe('shield');
         expect(trustWord('trusted', false)).toBe('Trusted, not verified');
         expect(trustWord('compromised')).toContain('Compromised');
+    });
+});
+
+describe('the camera', () => {
+    afterEach(() => {
+        delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
+        document.body.replaceChildren();
+    });
+
+    it('drops a stream that opened after the sheet stopped and started again, and keeps the newer one', async () => {
+        (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
+            detect = async () => [];
+        };
+        const opens: Array<{ resolve: (s: MediaStream) => void; stop: ReturnType<typeof vi.fn> }> = [];
+        const getUserMedia = vi.fn(
+            () =>
+                new Promise<MediaStream>((resolve) => {
+                    opens.push({ resolve, stop: vi.fn() });
+                }),
+        );
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+        const stream = (stop: () => void) => Object.assign(new MediaStream(), { getTracks: () => [{ stop }] }) as unknown as MediaStream;
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const el = document.createElement('aim-verify-keys') as AimVerifyKeys;
+        el.store = store;
+        el.acc = 'ann@another.im';
+        el.jid = 'pavel@another.im';
+        document.body.appendChild(el);
+        el.remove();
+        document.body.appendChild(el);
+        expect(opens).toHaveLength(2);
+        opens[0]!.resolve(stream(opens[0]!.stop));
+        opens[1]!.resolve(stream(opens[1]!.stop));
+        await new Promise((r) => setTimeout(r, 10));
+        expect(opens[0]!.stop).toHaveBeenCalled();
+        expect(opens[1]!.stop).not.toHaveBeenCalled();
+        el.remove();
+        expect(opens[1]!.stop).toHaveBeenCalled();
+        await backend.stop();
     });
 });
