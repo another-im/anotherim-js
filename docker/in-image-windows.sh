@@ -15,16 +15,7 @@
 #
 # Every step is the Makefile's own target, so a run is incremental.
 set -euo pipefail
-cd /src
-
-export TZ=UTC LC_ALL=C.UTF-8
-: "${SOURCE_DATE_EPOCH:=0}"
-export SOURCE_DATE_EPOCH
-: "${JOBS:=$(nproc)}"
-export JOBS
-echo "==> SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH JOBS=$JOBS"
-
-step() { echo; echo "==> $*"; }
+. "$(dirname "$0")/in-image-common.sh"
 
 # Not -j at this level, for the reason docker/in-image.sh gives; JOBS
 # reaches every cmake, ninja and cargo run inside.

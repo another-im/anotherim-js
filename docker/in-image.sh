@@ -15,20 +15,11 @@
 # to the backend's make and to the webrtc wrapper's; make runs -j where the
 # Makefiles allow it.
 set -euo pipefail
-cd /src
-
-export TZ=UTC LC_ALL=C.UTF-8
-: "${SOURCE_DATE_EPOCH:=0}"
-export SOURCE_DATE_EPOCH
-: "${JOBS:=$(nproc)}"
-export JOBS
-echo "==> SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH JOBS=$JOBS"
+. "$(dirname "$0")/in-image-common.sh"
 
 # A tree left by an earlier dist/web is rebuilt, not trusted: web-tar packs
 # what is there.
 rm -rf dist/web
-
-step() { echo; echo "==> $*"; }
 
 step "the backend: libtacky.a and libtackymedia_webrtc.so"
 # Not -j: the backend's Makefile names librtcma.a, librtcmv.a and the vendored

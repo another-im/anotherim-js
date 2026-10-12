@@ -17,17 +17,8 @@
 # failed one resumes where it stopped; every build tree is under build/.
 # JOBS (every core by default) reaches every cmake, ninja and cargo run.
 set -euo pipefail
-cd /src
-
-export TZ=UTC LC_ALL=C.UTF-8
-: "${SOURCE_DATE_EPOCH:=0}"
-export SOURCE_DATE_EPOCH
-: "${JOBS:=$(nproc)}"
-export JOBS
+. "$(dirname "$0")/in-image-common.sh"
 : "${ANDROID_NDK:?the android image sets this}" "${ANDROID_HOME:?the android image sets this}"
-echo "==> SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH JOBS=$JOBS"
-
-step() { echo; echo "==> $*"; }
 
 # Not -j, for the reason docker/in-image.sh gives for `make libtacky`: the
 # backend's merge names archives that come out of other rules' ninja runs.
