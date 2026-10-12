@@ -944,7 +944,7 @@ SCREENS += [
 # leave few pixels for movement of window"), and a strip above and below it
 # is still the bar's, to drag the window by.
 CSD_BAR = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); "
-           "r.style.setProperty('--csd-flex', '0 1 auto'); r.style.setProperty('--csd-bar', 'flex'); })()")
+           "r.style.setProperty('--csd-bar', 'flex'); })()")
 WHO = f"{CHAT}.querySelector('header .who-button')"
 HEADER = f"{CHAT}.querySelector('header')"
 SCREENS += [
@@ -958,6 +958,13 @@ SCREENS += [
          f"const top = {CHAT}.elementFromPoint(x, h.top + 1), bottom = {CHAT}.elementFromPoint(x, h.bottom - 2); "
          f"return w.top - h.top >= 3 && h.bottom - w.bottom >= 3 && top === {HEADER} && bottom === {HEADER} && top.hasAttribute('data-window-drag'); }})()"),
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
+        # The list's account button likewise (the user, 2026-10-12: "it
+        # should be clickable along full width. now clickable only in
+        # nickname"): from the window buttons to the search glass.
+        ('the account button reaches the search glass',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
+        ('and leaves a strip above and below it to drag by',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
     ]),
 ]
 

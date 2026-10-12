@@ -164,7 +164,8 @@ describe('the window frame', () => {
         expect(frame.maximized).toBe(true);
         const root = document.documentElement;
         expect(root.hasAttribute('data-csd')).toBe(true);
-        expect(root.style.getPropertyValue('--csd-flex')).toBe('0 1 auto');
+        // No shrinking of the header buttons any more: each takes its bar (chat-list.ts, chat-view.ts).
+        expect(root.style.getPropertyValue('--csd-flex')).toBe('');
         expect(root.style.getPropertyValue('--csd-bar')).toBe('flex');
     });
 
@@ -476,8 +477,8 @@ describe('macOS: the overlay title bar', () => {
         expect(end.hidden).toBe(true);
         expect(root().hasAttribute('data-overlay')).toBe(true);
         expect(root().hasAttribute('data-csd')).toBe(false);
-        // The header buttons keep to their content, leaving the bar to drag by; no bar over an empty chat pane.
-        expect(root().style.getPropertyValue('--csd-flex')).toBe('0 1 auto');
+        // The header buttons take their bars, a strip left to drag by; no bar over an empty chat pane.
+        expect(root().style.getPropertyValue('--csd-flex')).toBe('');
         expect(root().style.getPropertyValue('--csd-bar')).toBe('');
     });
 

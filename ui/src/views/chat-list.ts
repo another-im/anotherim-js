@@ -208,10 +208,13 @@ export class AimChatList extends LitElement {
                 padding-left: max(0px, calc(var(--traffic-lights, 0px) - var(--list-gutter)));
             }
 
-            /* With the app's own title bar the button keeps to its content
-               and the rest of the row drags the window (window-frame.ts). */
+            /* The whole row up to the tools is the button, with the app's
+               own title bar too (the user, 2026-10-12: "it should be
+               clickable along full width. now clickable only in nickname");
+               the header's padding around it is the strip the window is
+               dragged by, as the chat header leaves one (chat-view.ts). */
             .me {
-                flex: var(--csd-flex, 1);
+                flex: 1;
                 min-width: 0;
                 display: flex;
                 align-items: center;
@@ -229,6 +232,11 @@ export class AimChatList extends LitElement {
             .me:hover,
             .me:focus-visible {
                 background: var(--menu-hover);
+            }
+
+            .me:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
             }
 
             .me .face {

@@ -66,6 +66,27 @@ describe('the chat list header', () => {
         el.remove();
     });
 
+    it('makes the whole row the account button, with the app’s own title bar too, and opens the menu from the keyboard', async () => {
+        // The user, 2026-10-12: "it should be clickable along full width.
+        // now clickable only in nickname window". The layout is the WebKit
+        // smoke's (header csd); here, the rule that makes it, and the button.
+        const { AimChatList: List } = await import('../src/views/chat-list.js');
+        const text = [List.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+        const rule = /\n\s*\.me \{([^}]*)\}/.exec(text)![1]!;
+        expect(rule).toMatch(/flex: 1;/);
+        expect(rule).not.toMatch(/--csd-flex/);
+        const { store, el } = await mounted();
+        const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
+        expect(me.tagName).toBe('BUTTON');
+        // Avatar, name and presence are all inside it: a press on any of them is the button's.
+        for (const sel of ['.face', '.heading strong', '.heading .presence']) expect(me.querySelector(sel)).not.toBeNull();
+        // A button is Enter and Space for the keyboard; its click opens the menu.
+        me.focus();
+        me.click();
+        expect(store.ui.state.menu?.title).toBe('ann@another.im');
+        el.remove();
+    });
+
     it("opens the account's menu from the name: the account's own items, add an account, then the app's settings", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
