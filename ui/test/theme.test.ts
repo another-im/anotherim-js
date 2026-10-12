@@ -36,10 +36,8 @@ function palettes(): Map<string, Set<string>> {
 
 /** The values of the ten palettes before 2026-10-12, which Day is made of. */
 const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--hairline': '#e2e2e2', '--bubble-in': '#e9e9e9', '--bubble-out': '#2c6bed', '--accent': '#2c6bed' };
-/** Ocean whole, as styles/theme.css had it at 133080f^: Day's chat side is it token for token (the user, 2026-10-12). */
+/** Ocean, as styles/theme.css had it at 133080f^: Day's chat side is it token for token (the user, 2026-10-12), but for the ground and the wallpaper, Day's very light ones (DAY_GROUND). */
 const OLD_OCEAN = {
-    '--background': '#eef2f7',
-    '--background2': '#e2e9f2',
     '--surface': '#ffffff',
     '--field': '#e9eef5',
     '--hairline': '#d7e0ec',
@@ -61,9 +59,9 @@ const OLD_OCEAN = {
     '--text-on-accent': '#ffffff',
     '--selection': '#a9cdf2',
     '--menu-hover': '#e8f0f9',
-    '--wallpaper-fill': '#3b82c4',
-    '--wallpaper-ink': '#000000',
 };
+/** Day's own ground and wallpaper, under the chat side's ocean bubbles. */
+const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
 const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
 /**
@@ -153,10 +151,11 @@ describe('theme', () => {
         for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
     });
 
-    it("makes Day's chat side Ocean whole, all twenty-five twins", () => {
+    it("makes Day's chat side Ocean on Day's ground, all twenty-five twins", () => {
         const day = themeValues().get('day') as Map<string, string>;
-        expect(Object.keys(OLD_OCEAN)).toHaveLength(25);
-        for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
+        const want = { ...OLD_OCEAN, ...DAY_GROUND };
+        expect(Object.keys(want)).toHaveLength(25);
+        for (const [k, v] of Object.entries(want)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
     });
 
     it("changes only the accent's own places on Day's chat side when another accent is picked", async () => {

@@ -22,7 +22,7 @@ import { THEMES, type Theme } from '../src/state/theme.js';
  * Auto from the wallpaper's picture through fast-average-color.
  */
 
-const GROUNDS: Record<Theme, string[]> = { night: ['#121212', '#1b1b1b'], day: ['#ffffff', '#eef2f7'] };
+const GROUNDS: Record<Theme, string[]> = { night: ['#121212', '#1b1b1b'], day: ['#ffffff', '#f6f6f6'] };
 
 /** A fresh copy of the state modules, over whatever localStorage holds now. */
 async function fresh() {
@@ -198,7 +198,8 @@ describe('the tokens an accent writes', () => {
         // The read ticks stand 3:1 off the tint, with no edge.
         expect(contrast(t['--chat-receipt'] as string, t['--chat-bubble-out'] as string)).toBeGreaterThanOrEqual(UI_CONTRAST);
         expect(t['--chat-receipt-edge']).toBe('transparent');
-        expect(t['--chat-wallpaper-fill']).toBe(accent);
+        expect(t['--chat-wallpaper-fill']).toBe(t['--wallpaper-fill']);
+        expect(t['--chat-wallpaper-ink']).toBe(accent);
     });
 });
 

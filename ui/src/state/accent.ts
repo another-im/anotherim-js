@@ -130,7 +130,7 @@ export const UI_CONTRAST = 3;
 /** What each theme puts an accent on: both of Day's sides, and Night's two greys. */
 export const GROUNDS: Record<Theme, string[]> = {
     night: ['#121212', '#1b1b1b'],
-    day: ['#ffffff', '#eef2f7'],
+    day: ['#ffffff', '#f6f6f6'],
 };
 
 /**
@@ -226,8 +226,9 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
         return { ...side, ...twins(side) };
     }
     // Day's window: day's way, the words on the filled bubble the accent's.
-    const window = { ...family, ...filled, '--quote': deep, '--wallpaper-fill': mix(accent, '#ffffff', 0.12), '--wallpaper-ink': accent };
-    // Day's chat side: ocean's way, a tint with dark words and the ticks in the accent.
+    const wallpaper = { '--wallpaper-fill': mix(accent, '#ffffff', 0.12), '--wallpaper-ink': accent };
+    const window = { ...family, ...filled, '--quote': deep, ...wallpaper };
+    // Day's chat side: ocean's way, a tint with dark words and the ticks in the accent, on Day's wallpaper.
     const tint = mix(accent, '#ffffff', 0.2);
     const chat = {
         ...family,
@@ -236,8 +237,7 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
         '--receipt-edge': 'transparent',
         '--selection': mix(accent, '#ffffff', 0.4),
         '--menu-hover': mix(accent, '#ffffff', 0.1),
-        '--wallpaper-fill': accent,
-        '--wallpaper-ink': '#000000',
+        ...wallpaper,
     };
     return { ...window, ...twins(chat) };
 }
