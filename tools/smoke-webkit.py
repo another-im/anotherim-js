@@ -175,7 +175,7 @@ OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 ACCOUNT_SHEET = f"{OVERLAYS}.querySelector('aim-account-settings').shadowRoot"
 TRUST = f"{ACCOUNT_SHEET}.querySelector('aim-trust-list').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
-PICKER = f"{PREFS}.querySelector('aim-palette-picker').shadowRoot"
+PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
@@ -389,19 +389,28 @@ SCREENS = [
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
-    # The dark default (theme.css `twilight`), put in force the way state/theme.ts
-    # does it, so the shot shows the palette and the check reads that every
+    # The default theme (theme.css `night`), put in force the way state/theme.ts
+    # does it, so the shot shows the theme and the check reads that every
     # bubble's words are drawn in a colour, not left transparent.
     ('chat night', 1100, 720, [
         OPEN_PAVEL,
-        "document.documentElement.dataset.theme = 'twilight'",
-        ('the dark default is in force', "document.documentElement.dataset.theme === 'twilight'"),
+        "document.documentElement.dataset.theme = 'night'",
+        ('the dark default is in force', "document.documentElement.dataset.theme === 'night'"),
         ('our own bubble writes in its own colour', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()"),
+    ]),
+    # Day (the user, 2026-10-12): the list in the old day palette, the chat
+    # side -- the conversation, its bubbles and composer -- in ocean's.
+    ('chat day', 1100, 720, [
+        OPEN_PAVEL,
+        "document.documentElement.dataset.theme = 'day'",
+        ("the list is day's white", f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).getPropertyValue('--background').trim() === '#ffffff'"),
+        ("the chat side is ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); return cs.getPropertyValue('--background').trim() === '#eef2f7' && cs.getPropertyValue('--bubble-out').trim() === '#d7e6fb'; }})()"),
+        ('our own bubble writes in ocean\'s dark words', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(41, 50, 61)'; }})()"),
     ]),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
         ('the pattern is behind the conversation by default', f"{CHAT}.querySelector('.wallpaper').dataset.kind === 'pattern'"),
-        ('drawn in the palette\'s fill, under the rows', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const cs = getComputedStyle(p); return cs.backgroundColor === getComputedStyle(document.documentElement).getPropertyValue('--wallpaper-fill').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${{parseInt(r, 16)}}, ${{parseInt(g, 16)}}, ${{parseInt(b, 16)}})`) && cs.zIndex === '-1'; }})()"),
+        ('drawn in the chat side\'s fill, under the rows', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const cs = getComputedStyle(p); return cs.backgroundColor === getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--wallpaper-fill').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${{parseInt(r, 16)}}, ${{parseInt(g, 16)}}, ${{parseInt(b, 16)}})`) && cs.zIndex === '-1'; }})()"),
         ('and its drawing is a mask, tiled', f"(() => {{ const cs = getComputedStyle({CHAT}.querySelector('.wallpaper'), '::after'); const mask = cs.webkitMaskImage || cs.maskImage; return /url\\(/.test(mask) && (cs.webkitMaskSize || cs.maskSize) === '600px 600px'; }})()"),
         "localStorage.setItem('anotherim.wallpaper', 'plain')",
     ]),
@@ -751,10 +760,11 @@ SCREENS = [
     # screen opens the page it looks at, and closes it before the next.
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('ten palette swatches, five light and five dark, one pressed', f"{PICKER}.querySelectorAll('.swatch').length === 10 && {PICKER}.querySelectorAll('.set.light .swatch').length === 5 && {PICKER}.querySelectorAll('.set.dark .swatch').length === 5 && {PICKER}.querySelectorAll('.swatch[aria-pressed=\"true\"]').length === 1"),
-        ('each swatch in its own colours', f"getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"twilight\"]')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.swatch[data-palette=\"day\"]')).backgroundColor"),
-        ('the swatches are 36px squares', f"(() => {{ const r = {PICKER}.querySelector('.swatch').getBoundingClientRect(); return Math.round(r.width) === 36 && Math.round(r.height) === 36; }})()"),
-        ('the preview is drawn in the palette in force', f"{PICKER}.querySelector('.preview').dataset.theme === document.documentElement.dataset.theme"),
+        ('two theme cards, Night and Day, one pressed', f"[...{PICKER}.querySelectorAll('.theme')].map((b) => b.dataset.pick).join() === 'night,day' && {PICKER}.querySelectorAll('.theme[aria-pressed=\"true\"]').length === 1"),
+        ('each card in its own colours', f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"night\"] .mini .list')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor"),
+        ("Day's card splits: day's white list, ocean's blue-grey chat", f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.in')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.out')).backgroundColor === 'rgb(215, 230, 251)'"),
+        ('ten accent swatches, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
+        ('the preview is drawn in the theme in force', f"{PICKER}.querySelector('.preview-frame').dataset.theme === document.documentElement.dataset.theme"),
         ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
@@ -773,7 +783,7 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
-        ('the swatches wrap without overflowing', f"(() => {{ const p = {PICKER}.querySelector('.swatches'); return p.scrollWidth <= p.clientWidth + 1; }})()"),
+        ('the theme cards and the accents wrap without overflowing', f"(() => {{ return ['.themes', '.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
     ('pin setup', 1100, 720, [
         "anotherim.store.ui.open('pin-setup', { mode: 'create' })",
@@ -797,7 +807,7 @@ SCREENS = [
 # The settings for a picture of them (SHOTS=...): the list and two of its
 # pages, in the light default and in the dark one. Each ends on what it
 # shows, so the snapshot taken after the probe is that page.
-NIGHT = "document.documentElement.dataset.theme = 'twilight'"
+NIGHT = "document.documentElement.dataset.theme = 'night'"
 DAY = "document.documentElement.dataset.theme = 'day'"
 
 
@@ -820,7 +830,7 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['chats', 'privacy', 'about'])
+SCREENS += settings_shots(['chats', 'appearance', 'privacy', 'about'])
 
 # The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame;
 # the user, 2026-10-10: "compare with nautilus -- nautilus has shadows and

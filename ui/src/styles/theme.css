@@ -1,46 +1,118 @@
 /*
- * The palettes: five light and five dark (the user's ask, 2026-09-28). Six
- * came from `anotherim-desktop/Theme.qml` and keep its hex values; `day` and
- * `twilight` (it was `night`) are Signal Desktop's light and dark, the
- * defaults the system's preference picks between, and twilight is the
- * default, and `slate` and `forest` are this client's own.
- * The Qt client still carries its nine; a palette is a name in one place
- * and a block here, so the two lists can be brought together later.
+ * The two themes, Night and Day (the user, 2026-10-12: "Let's keep two
+ * themes: day and night, and allow to select accent color with option of
+ * auto accent from background ... Night theme is good as default one. Day
+ * theme should be - roster part - from current day theme; chat colors
+ * (incl. bubbles etc) - from ocean theme"). They replace the ten palettes
+ * of 2026-09-28; `state/theme.ts` maps a stored pick of any of those to
+ * the nearer of the two.
  *
- * `data-theme` on <html> selects; `state/theme.ts` sets it from
- * `prefers-color-scheme` until the user picks one by hand. A palette that
- * is gone (mallard, rose, conversations) maps to its nearest in theme.ts,
- * so a stored pick still lands somewhere.
+ * Night is Signal Desktop's dark palette, the one that was `twilight` (and
+ * before that `night`), unchanged: the default, and the system's dark.
+ * Day is two palettes at once: Signal Desktop's light (`day`) for the
+ * window -- the chat list, its header, the sheets and menus -- and
+ * `Theme.qml`'s light blue `ocean` for the chat side: the conversation's
+ * background and wallpaper, its header bar, the bubbles, the composer and
+ * the details panel beside it.
  *
- * Do not add a token to one palette only: every view reads all twenty-six.
+ * How the split is drawn: every token has a chat-side twin, `--chat-*`.
+ * By default a twin is its token (the `:where` block, so any theme's own
+ * declaration wins over it); Day sets its twins to ocean's values. The
+ * chat side (`views/chat-side.ts`, on `aim-chat-view` and the details
+ * panel) reads each token back from its twin, so inside it `--background`
+ * is ocean's and outside it day's. Night has no twins of its own and looks
+ * the same on both sides.
+ *
+ * `data-theme` on <html> selects; `state/theme.ts` sets it. A chosen accent
+ * colour (`state/accent.ts`) is written over these as inline custom
+ * properties on <html>, the accent family and the tokens drawn from it on
+ * both sides; with the theme's own accent nothing is written.
+ *
+ * Do not add a token to one theme only: every view reads all twenty-six.
  *
  * `--bubble-out-text` and `--bubble-out-dim` are the words and the meta line
- * (the time, the ticks) on our own bubble: the palettes from Theme.qml tint
- * that bubble lightly and keep the text colours, Signal's fill it with the
- * accent and write in white. `views/message-row.ts` scopes the text tokens
- * to them inside the bubble.
+ * (the time, the ticks) on our own bubble: ocean tints that bubble lightly
+ * and keeps the text colours, Signal's palettes fill it with the accent and
+ * write in white. `views/message-row.ts` scopes the text tokens to them
+ * inside the bubble.
  *
  * `--receipt` and `--receipt-edge` are the read ticks on our own bubble
  * (sent and delivered stay in the meta line's dim colour, 2026-10-05),
  * accent-ish (the user, 2026-10-04: "should be accent-ish color
  * (but should be displayable in outgoing message - maybe white+outline")
- * -- replacing 2026-09-28's "contrast, not the accent". The accent or its
- * deep shade, whichever stands 3:1 off `--bubble-out`, with no edge; where
- * neither does (an accent-filled bubble, a pale yellow or green one), white
- * drawn round in a deep shade of the accent the bubble does not hide.
+ * -- the accent or its deep shade, whichever stands 3:1 off `--bubble-out`,
+ * with no edge; where neither does (an accent-filled bubble), white drawn
+ * round in a deep shade of the accent.
  *
  * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
  * is one drawing tiled in `--wallpaper-ink` at a low opacity over
- * `--wallpaper-fill`. On a light palette the fill is the accent (or a wash
- * of it) and the ink black or the accent, which is how one drawing is every
- * palette's own wallpaper. On a dark palette the fill is a deep shade of
- * the palette's hue with white ink; the twilight palette's is the user's own
- * #242424 (2026-09-28: a ground "a bit" darker than the navy so the
- * pattern carries -- "a bit! not black" -- then "please use 242424").
- * `Theme.qml` carries the same two keys.
+ * `--wallpaper-fill`. On Day's chat side the fill is the accent and the
+ * ink black; on Night the fill is the user's own #242424 (2026-09-28: a
+ * ground "a bit" darker than the navy so the pattern carries) with white
+ * ink.
  */
 
-/* Signal Desktop's light palette (the user's ask, 2026-09-28): white, a grey incoming bubble, ultramarine for our own with white words on it. The light default. */
+:where(:root),
+:where([data-theme]) {
+    --chat-background: var(--background);
+    --chat-background2: var(--background2);
+    --chat-surface: var(--surface);
+    --chat-rail: var(--rail);
+    --chat-field: var(--field);
+    --chat-hairline: var(--hairline);
+    --chat-bubble-in: var(--bubble-in);
+    --chat-bubble-out: var(--bubble-out);
+    --chat-bubble-out-text: var(--bubble-out-text);
+    --chat-bubble-out-dim: var(--bubble-out-dim);
+    --chat-receipt: var(--receipt);
+    --chat-receipt-edge: var(--receipt-edge);
+    --chat-text-primary: var(--text-primary);
+    --chat-text-dim: var(--text-dim);
+    --chat-accent: var(--accent);
+    --chat-accent2: var(--accent2);
+    --chat-accent-deep: var(--accent-deep);
+    --chat-positive: var(--positive);
+    --chat-quote: var(--quote);
+    --chat-negative: var(--negative);
+    --chat-warning: var(--warning);
+    --chat-text-on-accent: var(--text-on-accent);
+    --chat-selection: var(--selection);
+    --chat-menu-hover: var(--menu-hover);
+    --chat-wallpaper-fill: var(--wallpaper-fill);
+    --chat-wallpaper-ink: var(--wallpaper-ink);
+}
+
+/* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
+[data-theme='night'] {
+    --background: #121212;
+    --background2: #1b1b1b;
+    --surface: #1b1b1b;
+    --rail: #171717;
+    --field: #2e2e2e;
+    --hairline: #2a2a2a;
+    --bubble-in: #343434;
+    --bubble-out: #2c6bed;
+    --bubble-out-text: #ffffff;
+    --bubble-out-dim: #c9d8f8;
+    --receipt: #ffffff;
+    --receipt-edge: #1d4fc4;
+    --text-primary: #e9e9e9;
+    --text-dim: #a3a3a3;
+    --accent: #5b8def;
+    --accent2: #7fa6f5;
+    --accent-deep: #3a76f0;
+    --positive: #4ec27b;
+    --quote: #7fa6f5;
+    --negative: #f26d6d;
+    --warning: #f0b04b;
+    --text-on-accent: #ffffff;
+    --selection: #2e2e2e;
+    --menu-hover: #2a2a2a;
+    --wallpaper-fill: #242424;
+    --wallpaper-ink: #ffffff;
+}
+
+/* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
 [data-theme='day'] {
     --background: #ffffff;
     --background2: #f6f6f6;
@@ -70,274 +142,34 @@
     --wallpaper-ink: #2c6bed;
 }
 
-/* Light, warm "mallard duck", from Theme.qml. */
-[data-theme='duck'] {
-    --background: #f7f1e6;
-    --background2: #efe6d2;
-    --surface: #ffffff;
-    --rail: #ebe0c8;
-    --field: #f2ead9;
-    --hairline: #e7ddc8;
-    --bubble-in: #ffffff;
-    --bubble-out: #ffe6b0;
-    --bubble-out-text: #33302a;
-    --bubble-out-dim: #a89a80;
-    --receipt: #ffffff;
-    --receipt-edge: #e07b00;
-    --text-primary: #33302a;
-    --text-dim: #a89a80;
-    --accent: #f5a623;
-    --accent2: #ffca66;
-    --accent-deep: #e07b00;
-    --positive: #0f9d76;
-    --quote: #2f8f68;
-    --negative: #d9534f;
-    --warning: #e0a325;
-    --text-on-accent: #5a3a00;
-    --selection: #f5c14e;
-    --menu-hover: #f7edd6;
-    --wallpaper-fill: #f5a623;
-    --wallpaper-ink: #000000;
-}
-
-/* Light, cool blue, from Theme.qml. */
-[data-theme='ocean'] {
-    --background: #eef2f7;
-    --background2: #e2e9f2;
-    --surface: #ffffff;
-    --rail: #dde6f0;
-    --field: #e9eef5;
-    --hairline: #d7e0ec;
-    --bubble-in: #ffffff;
-    --bubble-out: #d7e6fb;
-    --bubble-out-text: #29323d;
-    --bubble-out-dim: #93a1b3;
-    --receipt: #2c6aa6;
-    --receipt-edge: transparent;
-    --text-primary: #29323d;
-    --text-dim: #93a1b3;
-    --accent: #3b82c4;
-    --accent2: #6aa6dd;
-    --accent-deep: #2c6aa6;
-    --positive: #2fae8f;
-    --quote: #2c8a66;
-    --negative: #d9534f;
-    --warning: #dda01f;
-    --text-on-accent: #ffffff;
-    --selection: #a9cdf2;
-    --menu-hover: #e8f0f9;
-    --wallpaper-fill: #3b82c4;
-    --wallpaper-ink: #000000;
-}
-
-/* Light, muted green, from Theme.qml. */
-[data-theme='sage'] {
-    --background: #f1f3ee;
-    --background2: #e6ebe0;
-    --surface: #ffffff;
-    --rail: #e2e8da;
-    --field: #edf0e8;
-    --hairline: #dde3d5;
-    --bubble-in: #ffffff;
-    --bubble-out: #e2ecd6;
-    --bubble-out-text: #333630;
-    --bubble-out-dim: #9aa392;
-    --receipt: #5f7d47;
-    --receipt-edge: transparent;
-    --text-primary: #333630;
-    --text-dim: #9aa392;
-    --accent: #7a9a5f;
-    --accent2: #9cb884;
-    --accent-deep: #5f7d47;
-    --positive: #4f9e7a;
-    --quote: #3d8759;
-    --negative: #c25450;
-    --warning: #d3a02c;
-    --text-on-accent: #ffffff;
-    --selection: #c3d6ac;
-    --menu-hover: #eaefe2;
-    --wallpaper-fill: #7a9a5f;
-    --wallpaper-ink: #000000;
-}
-
-/* Light, WeChat's greys and green, from Theme.qml. */
-[data-theme='wechat'] {
-    --background: #ededed;
-    --background2: #e6e6e6;
-    --surface: #f7f7f7;
-    --rail: #e0e0e0;
-    --field: #ffffff;
-    --hairline: #d9d9d9;
-    --bubble-in: #ffffff;
-    --bubble-out: #95ec69;
-    --bubble-out-text: #191919;
-    --bubble-out-dim: #8f8f8f;
-    --receipt: #ffffff;
-    --receipt-edge: #06a850;
-    --text-primary: #191919;
-    --text-dim: #8f8f8f;
-    --accent: #07c160;
-    --accent2: #33d17a;
-    --accent-deep: #06a850;
-    --positive: #06a850;
-    --quote: #1e8a4c;
-    --negative: #fa5151;
-    --warning: #fa9d3b;
-    --text-on-accent: #ffffff;
-    --selection: #bdefa2;
-    --menu-hover: #e6e6e6;
-    --wallpaper-fill: #07c160;
-    --wallpaper-ink: #000000;
-}
-
-/* Twilight: Signal Desktop's dark palette (it was `night`): near-black, a grey incoming bubble, ultramarine for our own. The default, and the dark default. */
-[data-theme='twilight'] {
-    --background: #121212;
-    --background2: #1b1b1b;
-    --surface: #1b1b1b;
-    --rail: #171717;
-    --field: #2e2e2e;
-    --hairline: #2a2a2a;
-    --bubble-in: #343434;
-    --bubble-out: #2c6bed;
-    --bubble-out-text: #ffffff;
-    --bubble-out-dim: #c9d8f8;
-    --receipt: #ffffff;
-    --receipt-edge: #1d4fc4;
-    --text-primary: #e9e9e9;
-    --text-dim: #a3a3a3;
-    --accent: #5b8def;
-    --accent2: #7fa6f5;
-    --accent-deep: #3a76f0;
-    --positive: #4ec27b;
-    --quote: #7fa6f5;
-    --negative: #f26d6d;
-    --warning: #f0b04b;
-    --text-on-accent: #ffffff;
-    --selection: #2e2e2e;
-    --menu-hover: #2a2a2a;
-    --wallpaper-fill: #242424;
-    --wallpaper-ink: #ffffff;
-}
-
-/* Dark, deep blue, from Theme.qml. */
-[data-theme='midnight'] {
-    --background: #0e1621;
-    --background2: #0b111a;
-    --surface: #17212b;
-    --rail: #0a121b;
-    --field: #242f3d;
-    --hairline: #0a0f16;
-    --bubble-in: #1a2530;
-    --bubble-out: #2b5278;
-    --bubble-out-text: #e9eef2;
-    --bubble-out-dim: #8fa5b0;
-    --receipt: #5eb5f7;
-    --receipt-edge: transparent;
-    --text-primary: #e9eef2;
-    --text-dim: #8fa5b0;
-    --accent: #5eb5f7;
-    --accent2: #7cc4fb;
-    --accent-deep: #2b7de9;
-    --positive: #4fc3f7;
-    --quote: #6fcf97;
-    --negative: #e5533d;
-    --warning: #e0a325;
-    --text-on-accent: #ffffff;
-    --selection: #3d6a99;
-    --menu-hover: #22303c;
-    --wallpaper-fill: #192e3f;
-    --wallpaper-ink: #ffffff;
-}
-
-/* Dark, cool grey-blue with a periwinkle accent. */
-[data-theme='slate'] {
-    --background: #1a1d24;
-    --background2: #1f232b;
-    --surface: #21252e;
-    --rail: #1c2027;
-    --field: #2a2f3a;
-    --hairline: #2b303b;
-    --bubble-in: #252a34;
-    --bubble-out: #34508a;
-    --bubble-out-text: #eef2ff;
-    --bubble-out-dim: #b7c4e6;
-    --receipt: #7aa2f7;
-    --receipt-edge: transparent;
-    --text-primary: #e6e9ef;
-    --text-dim: #98a2b3;
-    --accent: #7aa2f7;
-    --accent2: #a4c1ff;
-    --accent-deep: #5b83d6;
-    --positive: #9ece6a;
-    --quote: #7dcfff;
-    --negative: #f7768e;
-    --warning: #e0af68;
-    --text-on-accent: #0f1420;
-    --selection: #2d3a55;
-    --menu-hover: #2a2f3a;
-    --wallpaper-fill: #182133;
-    --wallpaper-ink: #ffffff;
-}
-
-/* Dark, deep green with a mint accent. */
-[data-theme='forest'] {
-    --background: #0f1a14;
-    --background2: #132119;
-    --surface: #15241c;
-    --rail: #12201a;
-    --field: #1d3027;
-    --hairline: #1b2a22;
-    --bubble-in: #1a2b23;
-    --bubble-out: #245a42;
-    --bubble-out-text: #eaf6ef;
-    --bubble-out-dim: #a9cbb9;
-    --receipt: #3ecf8e;
-    --receipt-edge: transparent;
-    --text-primary: #e4efe8;
-    --text-dim: #8fa79b;
-    --accent: #3ecf8e;
-    --accent2: #7fe3b5;
-    --accent-deep: #23a06b;
-    --positive: #3ecf8e;
-    --quote: #7fe3b5;
-    --negative: #f26d6d;
-    --warning: #e8c15a;
-    --text-on-accent: #052b1c;
-    --selection: #1f4a37;
-    --menu-hover: #1d3027;
-    --wallpaper-fill: #12281e;
-    --wallpaper-ink: #ffffff;
-}
-
-/* Dark, aubergine with a coral accent, from Theme.qml. */
-[data-theme='plum'] {
-    --background: #1c1322;
-    --background2: #150e1a;
-    --surface: #271a30;
-    --rail: #150e1a;
-    --field: #33243d;
-    --hairline: #100a15;
-    --bubble-in: #2e2037;
-    --bubble-out: #6c3f7a;
-    --bubble-out-text: #f0e9f4;
-    --bubble-out-dim: #b39ec4;
-    --receipt: #ff7a59;
-    --receipt-edge: transparent;
-    --text-primary: #f0e9f4;
-    --text-dim: #b39ec4;
-    --accent: #ff7a59;
-    --accent2: #ff9e86;
-    --accent-deep: #e85c3a;
-    --positive: #ff9e86;
-    --quote: #86d6a4;
-    --negative: #ff6b6b;
-    --warning: #ffb454;
-    --text-on-accent: #2a0f04;
-    --selection: #7a4d8f;
-    --menu-hover: #33243d;
-    --wallpaper-fill: #3e2121;
-    --wallpaper-ink: #ffffff;
+/* Day, the chat side: Theme.qml's ocean -- a cool blue-grey ground, white incoming bubbles, a pale blue tint for our own with dark words. */
+[data-theme='day'] {
+    --chat-background: #eef2f7;
+    --chat-background2: #e2e9f2;
+    --chat-surface: #ffffff;
+    --chat-rail: #dde6f0;
+    --chat-field: #e9eef5;
+    --chat-hairline: #d7e0ec;
+    --chat-bubble-in: #ffffff;
+    --chat-bubble-out: #d7e6fb;
+    --chat-bubble-out-text: #29323d;
+    --chat-bubble-out-dim: #93a1b3;
+    --chat-receipt: #2c6aa6;
+    --chat-receipt-edge: transparent;
+    --chat-text-primary: #29323d;
+    --chat-text-dim: #93a1b3;
+    --chat-accent: #3b82c4;
+    --chat-accent2: #6aa6dd;
+    --chat-accent-deep: #2c6aa6;
+    --chat-positive: #2fae8f;
+    --chat-quote: #2c8a66;
+    --chat-negative: #d9534f;
+    --chat-warning: #dda01f;
+    --chat-text-on-accent: #ffffff;
+    --chat-selection: #a9cdf2;
+    --chat-menu-hover: #e8f0f9;
+    --chat-wallpaper-fill: #3b82c4;
+    --chat-wallpaper-ink: #000000;
 }
 
 /* Sizes and shapes, which no palette changes. */

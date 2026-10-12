@@ -3,12 +3,13 @@ import type { AimXmlConsole } from './views/sheets/xml-console.js';
 import type { ConsoleSource } from './state/xml-console.js';
 import { BridgeSource, TauriConsoleSource, channelName, consoleTitle, keepSize } from './state/xml-console-window.js';
 import { THEME_KEY, reloadTheme } from './state/theme.js';
+import { ACCENT_AUTO_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
 
 /**
  * The XML console's own window (`?view=xml-console&acc=...`, opened by
  * `state/xml-console-window.ts`): this page draws the console and nothing
  * else -- no backend, no store, no service worker. `main.ts` has put the
- * palette, the scale and the language in force, as for the whole app, and
+ * theme and accent, the scale and the language in force, as for the whole app, and
  * hands over to this module instead of `boot.ts`.
  *
  * Its traffic comes from the shell in the desktop app (a channel the shell
@@ -33,7 +34,7 @@ export function consoleSource(params: { ch: string }, tauri: boolean): ConsoleSo
 /**
  * Put the console up as the page: titled, its console on, and off again
  * when the page goes (the element taken down turns it off). Its size is
- * kept for the next window. The palette follows a change in the main
+ * kept for the next window. The theme and the accent follow a change in the main
  * window, which shares this storage.
  */
 export function mountConsoleWindow(acc: string, source: ConsoleSource, win: Window = window): AimXmlConsole {
@@ -52,6 +53,7 @@ export function mountConsoleWindow(acc: string, source: ConsoleSource, win: Wind
     });
     win.addEventListener('storage', (e: StorageEvent) => {
         if (e.key === THEME_KEY) reloadTheme();
+        if (e.key === ACCENT_KEY || e.key === ACCENT_AUTO_KEY) reloadAccent();
     });
     return el;
 }

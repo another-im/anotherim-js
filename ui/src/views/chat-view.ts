@@ -46,6 +46,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
 import type { MenuItem } from '../state/ui.js';
 import type { OmemoMode } from '../protocol/generated/api.js';
@@ -125,6 +126,8 @@ export class AimChatView extends LitElement {
      */
     static override styles = [
         sharedStyles,
+        // The chat side's colours (Day: ocean's; views/chat-side.ts).
+        chatSide(),
         css`
             :host {
                 position: relative;

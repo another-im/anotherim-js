@@ -21,7 +21,7 @@ import { storageControl, type StorageControl } from '../state/storage.js';
 import { sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
-import { choosePalette, currentPalette, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
     WallpaperError,
@@ -54,7 +54,7 @@ import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon, type IconName } from './icon.js';
-import './palette-picker.js';
+import './theme-picker.js';
 import './sheet.js';
 import './sheets/log-view.js';
 
@@ -98,7 +98,7 @@ contribute('settings', 900, () => {
 // No Ctrl+T here any more (the user, 2026-09-28: the palette "changes by its
 // own, randomly"): in a browser tab that key is the new-tab shortcut, and in
 // the desktop shell a stray press walked the palette one step along with
-// nothing to say why. A palette is picked in the Appearance card only.
+// nothing to say why. A theme is picked in the Appearance card only.
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
@@ -457,10 +457,11 @@ export class AimPreferences extends LitElement {
 
     /*
      * The switch and the picker share one state: following the system is
-     * the stored pick `system` in `state/theme.ts`, and picking a swatch is
-     * what ends it; with nothing picked the palette is twilight (the user,
-     * 2026-09-28 evening). Turning the switch off keeps the palette in force by
-     * hand, so the pick that follows is the reader's, not the clock's.
+     * the stored pick `system` in `state/theme.ts`, and picking a theme is
+     * what ends it; with nothing picked the theme is Night (the user,
+     * 2026-10-12: "Night theme is good as default one"). Turning the switch
+     * off keeps the theme in force by hand, so the pick that follows is the
+     * reader's, not the clock's. The accent is the picker's own row.
      */
     #appearance() {
         const follow = followsSystem();
@@ -474,13 +475,13 @@ export class AimPreferences extends LitElement {
                 toggleRow({
                     title: t('Follow the system'),
                     subtitle: follow
-                        ? t('A light palette by day and a dark one by night, as the system asks.')
-                        : t('Twilight until a swatch below is picked; turn this on for a light palette by day and a dark one by night.'),
+                        ? t('Day or Night, as the system asks for light or dark.')
+                        : t('Night until Day is picked below; turn this on for Day or Night as the system asks for light or dark.'),
                     checked: follow,
                     cls: 'follow-system',
-                    onChange: (on) => (on ? followSystem() : choosePalette(currentPalette())),
+                    onChange: (on) => (on ? followSystem() : chooseTheme(currentTheme())),
                 }),
-                blockRow(html`<aim-palette-picker></aim-palette-picker>`, 'palette'),
+                blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
                     title: t('Interface scale'),
                     subtitle: t('Everything drawn larger or smaller; 100% is the size the page was made at.'),
@@ -508,7 +509,8 @@ export class AimPreferences extends LitElement {
 
     /*
      * Behind every conversation (`views/chat-view.ts`, `state/wallpaper.ts`):
-     * the pattern in the palette's accent, the palette plain, or a picture.
+     * the pattern in the accent, the theme plain, or a picture (whose colour
+     * an Auto accent takes, `state/accent.ts`).
      * "Picture" with none chosen yet opens the file input instead; the
      * input itself is in the card, hidden, since the browser's own chooser
      * is the only way to a file in either edition.
@@ -519,7 +521,7 @@ export class AimPreferences extends LitElement {
             choiceRow({
                 title: t('Chat wallpaper'),
                 subtitle: t(
-                    "Behind every conversation in this browser: a pattern in the palette's accent, the palette on its own, or a picture of yours.",
+                    "Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.",
                 ),
                 name: 'wallpaper',
                 options: WALLPAPER_OPTIONS,

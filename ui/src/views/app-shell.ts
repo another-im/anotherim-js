@@ -4,6 +4,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
 import { sharedStyles } from './shared-styles.js';
+import { chatSide } from './chat-side.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
@@ -64,6 +65,9 @@ import { windowFrame } from '../state/window-frame.js';
 export class AimAppShell extends LitElement {
     static override styles = [
         sharedStyles,
+        // The details panel belongs to the open chat: drawn in the chat
+        // side's colours, as the conversation is (views/chat-side.ts).
+        chatSide('.details'),
         css`
             /*
              * The window, as a fixed box with no inset: 100dvh was a quarter

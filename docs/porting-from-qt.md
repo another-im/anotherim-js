@@ -807,7 +807,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 - **Qt behaviour:** nine palettes (duck, mallard, ocean, rose, sage, wechat, conversations, midnight, plum) plus "system" (light → conversations, dark → midnight). Picking one by hand stops following the system. Ctrl+T cycles palettes in every window. The pick is not saved: "starts on the system setting each time".
 - **Qt files:** `Theme.qml`, `AppSettingsPage.qml` (`ThemeChip`), `AppWindow.qml`, `CallWindow.qml`.
 - **JS:** partial. The palettes are in `styles/theme.css` and `main.ts` follows the system or `localStorage['anotherim.theme']`, but there is no picker and no Ctrl+T.
-- **Status:** done. `state/theme.ts` (palettes in `Theme.qml` order, system follow, `cyclePalette`); chips in Preferences, drawn in their own palettes; Ctrl+T in `views/preferences.ts`. Deviates on purpose: the pick is kept in localStorage, since a reload is not a restart.
+- **Status:** done. `state/theme.ts` (palettes in `Theme.qml` order, system follow, `cyclePalette`); chips in Preferences, drawn in their own palettes; Ctrl+T in `views/preferences.ts`. Deviates on purpose: the pick is kept in localStorage, since a reload is not a restart. Since 2026-10-12 the palettes are two themes, Night (the default) and Day (the old `day` for the window, `ocean` for the chat side), with an accent colour over them -- a preset or Auto from the wallpaper's picture (`state/accent.ts`); the chooser is `<aim-theme-picker>`; a stored old palette maps to the theme of its kind.
 
 ### K2. Resizable list/chat divider — size S
 - **Qt behaviour:** a draggable divider; list width limited to 220 px–50% of the window; single-pane stacked navigation below 720 px.

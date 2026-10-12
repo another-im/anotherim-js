@@ -169,9 +169,9 @@ describe('the console-only page', () => {
             vi.useRealTimers();
         }
         expect(storedSize()).toEqual({ width: 1111, height: 777 });
-        localStorage.setItem(THEME_KEY, 'plum');
+        localStorage.setItem(THEME_KEY, 'day');
         window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY }));
-        expect(document.documentElement.dataset.theme).toBe('plum');
+        expect(document.documentElement.dataset.theme).toBe('day');
     });
 });
 
