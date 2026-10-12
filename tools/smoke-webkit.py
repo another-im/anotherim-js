@@ -1370,10 +1370,15 @@ SCREENS += [
 # Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
 # typing notification to header bar and in chat list just same as
 # Telegram"): the dots and the words in place of the header's presence line
-# and of the rows' previews, in the accent colour; no phantom row in the feed.
+# and of the rows' previews, in a light tint of the accent; no phantom row in the feed.
 CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
 ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
+# The typing line's own colour: a light tint of the accent, as Telegram's
+# sky blue (the user, 2026-10-13: "typing notification should be way too
+# lighter") -- the same mix the page asks for, worked out by the engine.
+TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
+           "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
 # Telegram's "··· typing" (the user, 2026-10-12: "now the first (...) is
@@ -1401,11 +1406,11 @@ def typing_screens(theme):
             pavel, mira, reed,
             ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing'"),
             *small_dots(TYPING_LINE),
-            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+            ('in a light tint of the accent', TINT_OF.format(el=TYPING_LINE)),
             ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
             ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
             *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
-            ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('in the same tint', TINT_OF.format(el=f"{ROW_TYPING}[0]")),
             ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
             # The user, 2026-10-12: "the 'new messages' should be as other system messages".
             ('"New messages" is a system pill, as the day heading', f"(() => {{ const n = {CHAT}.querySelector('.newmark span'), d = {CHAT}.querySelector('.daybreak span'); if (!n || !d) return false; const a = getComputedStyle(n), b = getComputedStyle(d); return a.color === b.color && a.backgroundColor === b.backgroundColor && a.fontSize === b.fontSize; }})()"),
@@ -1417,14 +1422,14 @@ def typing_screens(theme):
             pavel,
             ('the header says it', f"!!{TYPING_LINE} && {TYPING_LINE}.textContent.trim() === 'typing'"),
             *small_dots(TYPING_LINE),
-            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+            ('in a light tint of the accent', TINT_OF.format(el=TYPING_LINE)),
         ], '', None, theme),
         (f'typing list phone{sfx}', 380, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             pavel, mira, reed,
             ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
             *small_dots(f"{ROW_TYPING}[1]"),
-            ('in the accent colour', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('in a light tint of the accent', TINT_OF.format(el=f"{ROW_TYPING}[0]")),
         ], '', None, theme),
     ]
 

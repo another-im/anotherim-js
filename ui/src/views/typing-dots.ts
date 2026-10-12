@@ -6,7 +6,7 @@ import { css, html } from 'lit';
  * Telegram"): three small dots rising in turn ahead of the words
  * (`state/typing.ts` typingText) and nothing after them -- "··· typing",
  * not "··· typing…" (the user, 2026-10-12) -- the whole line in the
- * accent colour. The
+ * accent's light tint. The
  * chat header puts it in place of the line under the name and the chat
  * list in place of a row's preview, so both draw it from here.
  *
@@ -15,11 +15,15 @@ import { css, html } from 'lit';
  */
 export const typingStyles = css`
     /* Over the dim colour of the line it stands in for (the header's
-       .subject, the row's .preview), whichever order the sheets come in. */
+       .subject, the row's .preview), whichever order the sheets come in.
+       A light tint of the accent rather than the accent itself, as
+       Telegram's sky blue (the user, 2026-10-13: "typing notification
+       should be way too lighter"): a passing state, not a link. */
     .typing-line,
     .subject.typing-line,
     .preview .typing-line {
-        color: var(--accent);
+        color: color-mix(in oklab, var(--accent) 72%, white);
+        font-weight: 400;
     }
 
     /* Telegram's: three small dots about the height of the lowercase
@@ -58,7 +62,7 @@ export const typingStyles = css`
         0%,
         60%,
         100% {
-            opacity: 0.35;
+            opacity: 0.55;
             transform: translateY(0);
         }
         30% {

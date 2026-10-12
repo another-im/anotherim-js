@@ -18,7 +18,7 @@ import type { AimChatView } from '../src/views/chat-view.js';
  * typing notification to header bar and in chat list just same as
  * Telegram"): the open chat's header says it in place of the line under
  * the name, and the chat's row in the list in place of its preview, both
- * after three small dots in the accent colour; the timeline itself no
+ * after three small dots in a light tint of the accent; the timeline itself no
  * longer grows a phantom row for it, nor floats a pill.
  *
  * The scroller gets a geometry of its own, as in chat-follow.test.ts: every
