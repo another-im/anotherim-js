@@ -37,6 +37,19 @@
   </developer>
 
   <releases>
+    <release version="0.4.6" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta6. Two themes, Night and Day, with an
+          accent colour of your choice or from your wallpaper; who is typing
+          shows in the chat header and the chat list; files dropped on the
+          window reach the chat again; encrypted pictures keep their file
+          type so other clients show them inline; the pickers show presence
+          as the chat list does; and the media viewer says why a file cannot
+          be shown.
+        </p>
+      </description>
+    </release>
     <release version="0.4.5" date="2026-10-12">
       <description>
         <p>

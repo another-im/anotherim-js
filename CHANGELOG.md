@@ -4,6 +4,28 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.6 — 2026-10-12
+
+Built on libtacky 1.0.0-beta6, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+- Two themes, Night (the default) and Day, and an accent colour of your
+  choice, or one taken from your chat wallpaper.
+- Who is typing now shows in the chat's header and in the chat list, as
+  three small dots, instead of a row inside the chat. The whole header bar
+  opens the contact.
+- Files dropped on the desktop app's window reach the chat again.
+- Encrypted pictures are uploaded under their real file type, so clients
+  such as Gajim show them inline.
+- The new-chat and forward pickers show the same presence dots as the chat
+  list.
+- A person's chat-list row is named by their roster name, else by the
+  nickname they publish, as their messages are.
+- When a video or picture cannot be shown, the viewer says why and the log
+  records it.
+- libtacky 1.0.0-beta6 also heals broken OMEMO sessions without losing them,
+  paces sending against the connection, and fixes a crash found by fuzzing.
+
 ## 0.4.5 — 2026-10-12
 
 Built on libtacky 1.0.0-beta5, for Linux, Android and Windows (macOS stays
