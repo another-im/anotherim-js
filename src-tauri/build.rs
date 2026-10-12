@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "xml_console_window",
     "xml_console_attach",
     "xml_console_detach",
+    "xml_console_close_all",
     "tray_status",
     "tray_set",
     "tray_unread",

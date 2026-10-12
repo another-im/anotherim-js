@@ -1700,5 +1700,6 @@
     "Set a password for your Mac account first: the app lock is the system's own.": "Sea esmalt oma Maci kontole parool: rakenduse lukk on süsteemi enda oma.",
     "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Siin pole rakenduse lukku: süsteemil pole lukku, mida another.im saaks küsida. Lukusta selle asemel oma seansi ekraan.",
     "Your PIN is gone": "Sinu PIN on eemaldatud",
-    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im ei hoia enam oma PIN-i: rakenduse lukk on seadme lukk ja sellel seadmel pole lukku, mida another.im saaks küsida. Lukusta selle asemel seadme ekraan."
+    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im ei hoia enam oma PIN-i: rakenduse lukk on seadme lukk ja sellel seadmel pole lukku, mida another.im saaks küsida. Lukusta selle asemel seadme ekraan.",
+    "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im saab sinu andmed krüpteerida võtmega, mida hoiab see seade; taastevõti avab need kõikjal mujal. Hoia taastevõtit kindlas kohas: ilma selle ja selle seadmeta ei saa andmeid taastada."
 }

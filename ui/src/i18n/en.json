@@ -1405,7 +1405,7 @@
   "a key you refused": "",
   "a required field": "",
   "access to it was refused": "",
-  "another.im can encrypt your data using hardware encryption and protect it with a PIN code or biometrics. It greatly improves security, but if you forget your PIN and your recovery key, all your data may be lost.": "",
+  "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "",
   "another.im could not verify the certificate of {host}.": "",
   "another.im failed to start: {error}": "",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "",

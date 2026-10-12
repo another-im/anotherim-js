@@ -7,6 +7,8 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { windowFrame } from '../state/window-frame.js';
+import { androidCallbacks, androidShell } from '../state/android-shell.js';
+import { inDesktopApp } from '../state/desktop-key.js';
 
 // The lock's settings are stored rather than announced, so they are
 // read each time the store opens -- after the storage gate, since `setting`
@@ -24,6 +26,9 @@ onStoreOpen((store) => void appLock(store).refresh());
  * and stops the relock clock: a hidden tab or a minimised window is this
  * page's nearest thing to the app going to the background.
  */
+/** What counts as someone at the window, for the idle relock. */
+const ACTIVITY = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'] as const;
+
 @customElement('aim-app-lock')
 export class AimAppLock extends LitElement {
     static override styles = [
@@ -98,13 +103,59 @@ export class AimAppLock extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#lock = appLock(this.store);
-        this.#off = this.#lock.subscribe(() => this.rev++);
+        const lock = appLock(this.store);
+        this.#lock = lock;
+        this.#off = lock.subscribe(() => {
+            this.rev++;
+            this.#android();
+        });
         document.addEventListener('visibilitychange', this.#onVisibility);
+        for (const ev of ACTIVITY) document.addEventListener(ev, this.#onActivity, { capture: true, passive: true });
+        this.#tick = setInterval(() => lock.idle(), 15_000);
+        // A call answered over the phone's lock screen (MainActivity.kt):
+        // the gate at once, now or once the lock is read.
+        androidCallbacks().__anotherOverLockScreen = () => {
+            if (lock.known) lock.lockOverLockScreen();
+            else this.#overLockScreen = true;
+        };
+        this.#android();
+    }
+
+    #tick: ReturnType<typeof setInterval> | undefined;
+
+    #onActivity = () => this.#lock?.activity();
+
+    /** A call answered over the lock screen before the lock was read. */
+    #overLockScreen = false;
+
+    /** The last FLAG_SECURE the shell was told, so it is told only on a change. */
+    #secure: boolean | null = null;
+
+    /**
+     * The Android shell's side of the lock: FLAG_SECURE while the lock is on
+     * (no recents card of the chats, no screenshots), and the gate for a call
+     * answered over the lock screen, asked for once the lock is read.
+     */
+    #android() {
+        const shell = androidShell();
+        const lock = this.#lock;
+        if (!shell || !lock?.known) return;
+        if (this.#overLockScreen || shell.takeOverLockScreen?.()) {
+            this.#overLockScreen = false;
+            lock.lockOverLockScreen();
+        }
+        const secure = lock.on && lock.available !== false;
+        if (secure !== this.#secure) {
+            this.#secure = secure;
+            shell.setSecure?.(secure);
+        }
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        delete androidCallbacks().__anotherOverLockScreen;
+        for (const ev of ACTIVITY) document.removeEventListener(ev, this.#onActivity, { capture: true });
+        clearInterval(this.#tick);
         this.#off?.();
         document.removeEventListener('visibilitychange', this.#onVisibility);
     }
@@ -114,8 +165,17 @@ export class AimAppLock extends LitElement {
         this.hidden = !!lock && lock.known && !lock.locked;
     }
 
+    /** Whether the gate was down at the last update, to close the console windows once as it goes down. */
+    #wasLocked = false;
+
     override updated() {
         const locked = !!this.#lock?.locked;
+        // The desktop's XML console windows are windows of their own, not
+        // under the cover: they close as the app locks.
+        if (locked && !this.#wasLocked && inDesktopApp()) {
+            void import('@tauri-apps/api/core').then((m) => m.invoke('xml_console_close_all')).catch(() => undefined);
+        }
+        this.#wasLocked = locked;
         // Over the header bars: the window buttons float over its corner (window-controls.ts).
         windowFrame()?.setBare('lock', locked);
         this.#prompt();

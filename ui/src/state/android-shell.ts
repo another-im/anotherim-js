@@ -105,6 +105,10 @@ export interface AndroidShell {
     screenLockAvailable?(): boolean;
     /** The system prompt; answered through `__anotherScreenLock(answer)`. */
     screenLockAsk?(title: string, subtitle: string): void;
+    /** Whether a call was answered over the phone's lock screen since last asked; the shell forgets it. */
+    takeOverLockScreen?(): boolean;
+    /** FLAG_SECURE on the window: no recents card of the chats, no screenshots. */
+    setSecure?(on: boolean): void;
 }
 
 /** The call half of the shell (state/native-calls.ts). */
@@ -133,6 +137,8 @@ export interface AndroidCallbacks {
     __anotherDeviceUnlock?: (error: string) => void;
     /** The screen lock's prompt answered: "" when it was the owner, `cancelled`, `busy`, or `error:<why>`. */
     __anotherScreenLock?: (answer: string) => void;
+    /** A call was just answered over the phone's lock screen: the app lock goes up. */
+    __anotherOverLockScreen?: () => void;
 }
 
 /**

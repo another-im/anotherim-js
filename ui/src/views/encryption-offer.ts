@@ -14,12 +14,13 @@ import logo from './anotherim-logo.svg';
 import './sheet.js';
 
 /**
- * The question's words, the first start's and Preferences' alike (the user,
- * 2026-10-12, verbatim but for the grammar).
+ * The question's words, the first start's and Preferences' alike (the user
+ * chose them on 2026-10-13, once the app lock became the device's own and the
+ * PIN the earlier words named was gone).
  */
 export function encryptionPitch(): string {
     return t(
-        'another.im can encrypt your data using hardware encryption and protect it with a PIN code or biometrics. It greatly improves security, but if you forget your PIN and your recovery key, all your data may be lost.',
+        'another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.',
     );
 }
 

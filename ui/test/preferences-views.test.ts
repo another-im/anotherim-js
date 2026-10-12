@@ -702,7 +702,7 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.storage-action')!.click();
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.title).toBe('Encrypt your data?');
-        expect(d.type === 'confirm' && d.text).toContain('PIN code or biometrics');
+        expect(d.type === 'confirm' && d.text).toContain('a key kept by this device');
         if (d.type === 'confirm') d.resolve(true);
         await wait(80);
         const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');

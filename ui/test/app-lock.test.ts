@@ -223,6 +223,48 @@ describe('AppLock', () => {
         expect(lock.locked).toBe(true);
     });
 
+    it('goes down for a call answered over the lock screen, with the switch off too, until the owner unlocks', async () => {
+        const system = fakeSystem(true, ['cancelled']);
+        const { lock } = await lockWith({}, system);
+        expect(lock.on).toBe(false);
+        lock.lockOverLockScreen();
+        expect(lock.locked).toBe(true);
+        await expect(lock.unlock()).resolves.toBe(false);
+        expect(lock.locked).toBe(true);
+        await expect(lock.unlock()).resolves.toBe(true);
+        expect(lock.locked).toBe(false);
+        // Lifted, the switch still off: no gate again until asked.
+        lock.lock();
+        expect(lock.locked).toBe(false);
+    });
+
+    it('cannot be forced down on a device with no lock to lift it', async () => {
+        const { lock } = await lockWith({}, fakeSystem(false));
+        lock.lockOverLockScreen();
+        expect(lock.locked).toBe(false);
+    });
+
+    it('relocks a window left in sight with nobody at it, after the timeout since the last activity', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-23T12:00:00Z'));
+        const { lock } = await lockWith({ app_lock_system: '1', app_lock_timeout: '60' });
+        await lock.unlock();
+        vi.advanceTimersByTime(50_000);
+        lock.activity();
+        vi.advanceTimersByTime(50_000);
+        lock.idle();
+        expect(lock.locked).toBe(false);
+        vi.advanceTimersByTime(11_000);
+        lock.idle();
+        expect(lock.locked).toBe(true);
+        // "Lock on leaving" has no idle relock: only leaving counts.
+        await lock.unlock();
+        lock.setTimeoutSeconds(0);
+        vi.advanceTimersByTime(3_600_000);
+        lock.idle();
+        expect(lock.locked).toBe(false);
+    });
+
     it('does not count the prompt hiding the page as time away', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-23T12:00:00Z'));

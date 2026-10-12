@@ -46,6 +46,7 @@
         "allow-system-lock-available",
         "allow-system-lock-ask",
         "allow-xml-console-window",
+        "allow-xml-console-close-all",
         "allow-tray-status",
         "allow-tray-set",
         "allow-tray-unread",

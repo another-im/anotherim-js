@@ -9,6 +9,7 @@ import '../src/views/app-lock.js';
 import '../src/views/app-shell.js';
 import type { AimAppLock } from '../src/views/app-lock.js';
 import { fakeSystem } from './fake-system-lock.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 import { flush } from './fake-transport.js';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -50,6 +51,71 @@ describe('the lock screen', () => {
         expect(lock.locked).toBe(false);
         expect(gate.hidden).toBe(true);
         gate.remove();
+        await flush();
+        await backend.stop();
+    });
+});
+
+describe('the lock on Android', () => {
+    it('makes the window FLAG_SECURE while the lock is on, and goes down for a call answered over the lock screen', async () => {
+        const secure: boolean[] = [];
+        let over = true;
+        const g = globalThis as { AndroidShell?: unknown };
+        g.AndroidShell = fakeAndroidShell({ setSecure: (on: boolean) => secure.push(on), takeOverLockScreen: () => { const v = over; over = false; return v; } });
+        try {
+            const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            const system = fakeSystem(true, ['cancelled', 'cancelled']);
+            const lock = appLock(store, system);
+            await store.begin();
+            await wait(30);
+            const gate = document.createElement('aim-app-lock') as AimAppLock;
+            gate.store = store;
+            document.body.replaceChildren(gate);
+            await gate.updateComplete;
+            await wait(10);
+            // The call answered before the page was up: down at once, the switch off.
+            expect(lock.on).toBe(false);
+            expect(lock.locked).toBe(true);
+            expect(secure).toEqual([false]);
+            // Told while the page is up.
+            system.asked.length = 0;
+            (globalThis as { __anotherOverLockScreen?: () => void }).__anotherOverLockScreen!();
+            expect(lock.locked).toBe(true);
+            await lock.unlock();
+            await lock.setOn(true);
+            await wait(10);
+            expect(secure).toEqual([false, true]);
+            gate.remove();
+            expect((globalThis as { __anotherOverLockScreen?: unknown }).__anotherOverLockScreen).toBeUndefined();
+            await flush();
+            await backend.stop();
+        } finally {
+            delete g.AndroidShell;
+        }
+    });
+});
+
+describe('Esc and Back behind the lock', () => {
+    it('close nothing under it: Back sends the app away instead', async () => {
+        const { dismissTopLayer, installShellBack } = await import('../src/state/shell.js');
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        const lock = appLock(store, fakeSystem());
+        await store.begin();
+        await wait(30);
+        await lock.setOn(true);
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
+        installShellBack(store);
+        lock.lock();
+        expect(dismissTopLayer(store)).toBe(false);
+        expect((globalThis as { __anotherBack?: () => boolean }).__anotherBack!()).toBe(false);
+        expect(store.ui.state.menu).not.toBeNull();
+        await lock.unlock();
+        expect(dismissTopLayer(store)).toBe(true);
+        expect(store.ui.state.menu).toBeNull();
         await flush();
         await backend.stop();
     });

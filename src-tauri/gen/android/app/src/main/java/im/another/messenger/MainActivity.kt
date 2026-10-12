@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
@@ -17,6 +18,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -52,6 +54,13 @@ class MainActivity : TauriActivity() {
   private val calls by lazy { CallsShell.get(this) }
   /** The files Save and Share are handing out (FileHandout), staged under the cache. */
   private val handout by lazy { FileHandout(cacheDir) }
+  /**
+   * A call was answered while the phone was locked, so the window shows over
+   * the lock screen: the page puts the app lock up at once (the 2026-10-13
+   * review), told now or, when it is not up yet, when it asks
+   * (takeOverLockScreen).
+   */
+  @Volatile private var overLockScreen = false
   /** A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen). */
   private var pendingCallOpen: String = ""
   /** What to do once the microphone (and camera) permission dialog has been answered. */
@@ -241,6 +250,10 @@ class MainActivity : TauriActivity() {
     val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return
     val video = intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false)
     if (calls.coordinator.ringing(key) == null) return
+    if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
+      overLockScreen = true
+      page("window.__anotherOverLockScreen && window.__anotherOverLockScreen()")
+    }
     setShowWhenLocked(true)
     setTurnScreenOn(true)
     ensureCallPermissions(video) { calls.coordinator.answer(key) }
@@ -457,6 +470,31 @@ class MainActivity : TauriActivity() {
     /** The system prompt; answered as `__anotherScreenLock(result)`, "" when it was the owner. */
     @JavascriptInterface
     fun screenLockAsk(title: String, subtitle: String) {
+      screenLockAskOnUi(title, subtitle)
+    }
+
+    /** Whether a call was answered over the lock screen since the page last asked (`overLockScreen`). */
+    @JavascriptInterface
+    fun takeOverLockScreen(): Boolean {
+      val was = overLockScreen
+      overLockScreen = false
+      return was
+    }
+
+    /**
+     * While the app lock is on, the window is FLAG_SECURE: the recent-apps
+     * card shows nothing of the chats, and screenshots are refused (the user
+     * accepted both, 2026-10-13).
+     */
+    @JavascriptInterface
+    fun setSecure(on: Boolean) {
+      runOnUiThread {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      }
+    }
+
+    private fun screenLockAskOnUi(title: String, subtitle: String) {
       runOnUiThread {
         ScreenLock.ask(this@MainActivity, title, subtitle) { result ->
           page("window.__anotherScreenLock && window.__anotherScreenLock(" + JSONObject.quote(result) + ")")

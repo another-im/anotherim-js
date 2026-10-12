@@ -55,6 +55,10 @@ export class AppLock extends Observable {
     #askedAt = 0;
     /** The gate went down since the prompt was last put up by itself. */
     #promptDue = false;
+    /** Down for a call answered over the phone's lock screen, whatever the switch says. */
+    #forced = false;
+    /** The person's last key, tap or pointer move on the page (s). */
+    #activeAt = now();
 
     /** A test's system lock; else this device's is looked up at each `refresh`. */
     #given: boolean;
@@ -102,9 +106,9 @@ export class AppLock extends Observable {
         return this.#on && this.#available !== false;
     }
 
-    /** The gate is down. Only ever true while the lock is active. */
+    /** The gate is down: only while the lock is active, or forced on a device with a lock to lift it. */
     get locked(): boolean {
-        return this.#locked && this.active;
+        return this.#locked && (this.active || (this.#forced && this.#available !== false));
     }
 
     /** Seconds away before the gate comes back: 0 at once, -1 only at start. */
@@ -174,7 +178,10 @@ export class AppLock extends Observable {
     async unlock(): Promise<boolean> {
         if (!this.locked) return true;
         const ok = await this.#ask(t('Unlock another.im'));
-        if (ok) this.#setLocked(false);
+        if (ok) {
+            this.#forced = false;
+            this.#setLocked(false);
+        }
         return ok;
     }
 
@@ -215,6 +222,19 @@ export class AppLock extends Observable {
     }
 
     /**
+     * A call was answered while the phone was locked, so the app shows over
+     * the lock screen (the 2026-10-13 review): the gate goes down at once,
+     * whatever the timeout and even with the switch off, as long as the
+     * device has a lock to lift it with. The call itself stays in reach from
+     * its notification.
+     */
+    lockOverLockScreen(): void {
+        if (this.#available === false) return;
+        this.#forced = true;
+        this.lock();
+    }
+
+    /**
      * The page went out of sight. Counted even while a prompt is up (it may
      * be the person leaving with it up), but no lock then: the prompt may be
      * what hid the page, and its answer settles it (`#ask`).
@@ -233,6 +253,23 @@ export class AppLock extends Observable {
             else return;
         }
         this.#away();
+    }
+
+    /** The person touched the page: a key, a tap, the pointer. */
+    activity(): void {
+        this.#activeAt = now();
+    }
+
+    /**
+     * A window left in sight with nobody at it relocks as one put away does
+     * (the 2026-10-13 review: "time away" was only the page being hidden):
+     * the shell's tick asks, and the timeout counts from the last activity.
+     * Not for "lock on leaving" (0) or "only at start" (-1), nor while a
+     * prompt is up.
+     */
+    idle(): void {
+        if (this.#asking || !this.active || this.locked || this.#timeout <= 0) return;
+        if (now() - this.#activeAt >= this.#timeout) this.lock();
     }
 
     /** Lock if the page was out of sight for the timeout, and start counting afresh. */
@@ -273,6 +310,7 @@ export class AppLock extends Observable {
         if (answer === '') {
             // Whatever hid the page while the prompt was up was the prompt.
             this.#hiddenAt = 0;
+            this.#activeAt = now();
             this.changed();
             return true;
         }
@@ -304,7 +342,7 @@ export class AppLock extends Observable {
                     this.#startupDone = true;
                     this.#setLocked(true);
                 }
-                if (!on) this.#locked = false;
+                if (!on && !this.#forced) this.#locked = false;
                 if (on !== was) this.changed();
                 return;
             }

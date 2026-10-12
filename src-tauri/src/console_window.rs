@@ -124,6 +124,14 @@ pub(crate) fn gone(label: &str) {
     }
 }
 
+/// Every console window closed as the app locks: a window of its own, the
+/// lock screen does not cover it, and it would go on showing the traffic
+/// (the 2026-10-13 review).
+#[tauri::command]
+pub async fn xml_console_close_all(app: AppHandle) {
+    close_all(&app);
+}
+
 /// Every console window closed (the main window is going).
 pub(crate) fn close_all(app: &AppHandle) {
     for label in CONSOLES.labels() {
