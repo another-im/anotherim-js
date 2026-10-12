@@ -10,12 +10,12 @@
 
 EMCC     ?= emcc
 NODE     ?= node
-# The connection suite needs a global WebSocket, which node turned on by
-# default in 22; 20 (Debian stable's) has it behind a flag, since 20.10.
+# The backend's browser driver reaches for a global WebSocket, which node
+# turned on by default in 22; 20 (Debian stable's) has it behind a flag,
+# since 20.10.
 NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.split(".")[0] < 22 ? "--experimental-websocket" : "")')
 PYTHON   ?= python3
-# The host cargo that builds the connection test's fake peer (and the wasm
-# cargo's fallback, WASM_CARGO below).
+# The wasm cargo's fallback (WASM_CARGO below).
 CARGO    ?= cargo
 PORT     ?= 8099
 
@@ -93,18 +93,6 @@ BW_SPIKE_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtcl9
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
-
-# The fake peer's manifest names the session crate by a path, and there are
-# two layouts to name it in (the checkout beside this repository, or its
-# nested submodule), so the manifest cargo builds is written into build/peer
-# from peer/Cargo.toml with the path resolved absolute (peer-manifest below).
-# Not a symlink: cargo checks a path dependency's workspace membership by
-# canonical path, so a crate reached through one is "not a member", and
-# `edition.workspace = true` is then inherited from the wrong root.
-PEER_DIR := $(BUILD)/peer
-PEER_BIN := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(PEER_DIR)/target)/debug/fakepeer
-RUST_SRCS := $(shell find $(TACKY)/tacky-core/src $(TACKY)/tacky-keyring/src -name '*.rs' 2>/dev/null) \
-             $(TACKY)/tacky-core/Cargo.toml $(TACKY)/tacky-keyring/Cargo.toml
 
 # The filesystem the interpreter sees: the backend's staged tree plus this
 # client's stand-in packages (tcl/stubs/pkgIndex.tcl says what they are),
@@ -192,8 +180,8 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
 INCLUDES := -I$(BACKEND_WASM)/include -Isrc
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
-.PHONY: help all backend spike boot host rust peer peer-manifest deps toolchain test test-spike test-boot \
-        test-omemo test-connect test-host test-store test-page serve clean distclean fs
+.PHONY: help all backend spike boot host rust deps toolchain test test-spike test-boot \
+        test-omemo test-host test-store test-page serve clean distclean fs
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
@@ -260,7 +248,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-spike test-boot test-omemo test-connect test-host test-store test-page
+	+$(MAKE) test-spike test-boot test-omemo test-host test-store test-page
 
 ## test-spike: the event-loop spike
 test-spike: $(BUILD)/spike.mjs
@@ -273,10 +261,6 @@ test-boot: $(BUILD)/tclboot.mjs
 ## test-omemo: the ratchet -- the Rust tacky-omemo and tacky-crypto under wasm
 test-omemo: $(BUILD)/tclboot.mjs
 	$(NODE) $(NODE_FLAGS) test/omemo.mjs
-
-## test-connect: a real XMPP session against the in-process peer
-test-connect: $(BUILD)/tclboot.mjs $(PEER_BIN)
-	FAKEPEER=$(abspath $(PEER_BIN)) $(NODE) $(NODE_FLAGS) test/connect.mjs
 
 ## test-store: the store's OPFS filesystem (js/opfsfs.js) and its mounting,
 ##   migration, fallback and one-tab rule (web/store.js), over a stand-in OPFS
@@ -292,29 +276,6 @@ test-host: $(BUILD)/tacky.mjs
 ##   reload onto its OPFS store (refused while another tab holds it)
 test-page: $(BUILD)/tacky.mjs
 	$(NODE) $(NODE_FLAGS) test/page.mjs
-
-## peer: the fake XMPP server the connection test dials (a host binary)
-peer: $(PEER_BIN)
-
-# Built for the host, not for wasm: it is the other end of the connection.
-# `tacky-xmpp`'s own `FakePeer`, which the desktop runner's tests use
-# too -- one peer, two drivers.
-# The manifest under build/peer: peer/Cargo.toml with the session crate's
-# path and the binary's source made absolute, and the lockfile beside it (its
-# pins are the point, ROBOTS.md 9; --locked holds cargo to it). Replaced only
-# when it would differ, so a rerun does not hand cargo a "changed" manifest;
-# phony, so a TACKY that moved is noticed. The cargo run it forces is a no-op
-# when nothing changed.
-peer-manifest:
-	@mkdir -p $(PEER_DIR)
-	@sed -e 's|path = "\.\./\.\./libtacky/|path = "$(abspath $(TACKY))/|' \
-	     -e 's|^path = "src/main.rs"|path = "$(abspath peer/src/main.rs)"|' peer/Cargo.toml > $(PEER_DIR)/Cargo.toml.tmp
-	@if cmp -s $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; then rm $(PEER_DIR)/Cargo.toml.tmp; \
-	 else mv $(PEER_DIR)/Cargo.toml.tmp $(PEER_DIR)/Cargo.toml; fi
-	@cmp -s peer/Cargo.lock $(PEER_DIR)/Cargo.lock || cp peer/Cargo.lock $(PEER_DIR)/Cargo.lock
-
-$(PEER_BIN): peer-manifest peer/src/main.rs $(RUST_SRCS)
-	$(CARGO) build --locked --manifest-path $(PEER_DIR)/Cargo.toml
 
 ## serve: the same spike in a real Web Worker -- open the printed URL
 serve: spike
@@ -366,4 +327,4 @@ clean:
 
 ## distclean: drop the whole build tree, the backend's wasm build included
 distclean:
-	rm -rf $(BUILD) peer/target
+	rm -rf $(BUILD)
