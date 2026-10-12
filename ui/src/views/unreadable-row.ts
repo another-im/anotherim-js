@@ -7,6 +7,7 @@ import { t, tn } from '../i18n/index.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { openEncryptionInfo } from './encryption-info.js';
 import './sheet.js';
 
 /**
@@ -212,8 +213,8 @@ export class AimUnreadableInfo extends LitElement {
     }
 
     #openChat() {
-        if (this.room) this.#open('encryption-info', { acc: this.acc, jid: this.chat.replace(/\?join$/, ''), room: true });
-        else this.#open('encryption-info', { acc: this.acc, jid: this.chat });
+        this.store.ui.closeKind('unreadable-info');
+        openEncryptionInfo(this.store, this.acc, this.chat, this.room);
     }
 }
 

@@ -241,8 +241,6 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
         });
 }
 
-export { saveAttachment, shareAttachment };
-
 /** Only a plain web address is worth putting on the clipboard (`ChatBubble.qml`'s Copy URL rule). */
 export function copyableUrl(url: string): boolean {
     return /^https?:\/\//i.test(url);

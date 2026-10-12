@@ -438,7 +438,7 @@ describe('<aim-chat-view> with the store', () => {
         const m = HISTORY[ROOM]!.find((x) => !x.is_outgoing && x.from_jid)!;
         authors(store).names(ACC, ROOM);
         await settle();
-        event('author', 'Changed', { acc: ACC, chat: ROOM, from: m.from_jid, name: 'AC/DC' });
+        event('author', 'Changed', { acc: ACC, chat: ROOM, from: m.from_jid!, name: 'AC/DC' });
         rightClick(rowOf(m.timestamp));
         store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
         await view.updateComplete;

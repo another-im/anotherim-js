@@ -43,7 +43,6 @@ import { viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
-import { shellLayers } from './shell-layers.js';
 import { windowFrame } from '../state/window-frame.js';
 import { appLock } from '../state/app-lock.js';
 
@@ -284,8 +283,7 @@ export class AimAppShell extends LitElement {
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
         if (s.storageBlocked) {
-            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
-                ${this.#layers(s)}`;
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
         }
 
         // A refused sign-in, across the top: the one connection trouble the
@@ -343,8 +341,6 @@ export class AimAppShell extends LitElement {
                         chat && openMenu(this.store, 'chat-header', { acc: s.activeAccount, chat }, e.detail)}
                     @start-call=${(e: CustomEvent<{ jid: string; video: boolean }>) =>
                         this.store.startCall(e.detail.jid, e.detail.video)}
-                    @send-message=${(e: CustomEvent<{ body: string }>) => this.store.send(e.detail.body)}
-                    @send-file=${(e: CustomEvent<{ files: File[] }>) => this.store.sendFile(e.detail.files)}
                     @load-attachment=${(e: CustomEvent<{ url: string; mime: string; size?: number }>) =>
                         this.store.loadAttachment(e.detail.url, e.detail.mime, e.detail.size)}
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
@@ -362,7 +358,6 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
-            ${this.#layers(s)}
             <aim-overlays .store=${this.store}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
@@ -393,11 +388,6 @@ export class AimAppShell extends LitElement {
                     : html`<aim-contact-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-details>`,
             )}
         </aside>`;
-    }
-
-    /** What features lay over the window (`shell-layers.ts`); nothing in the plain edition. */
-    #layers(s: AppState) {
-        return shellLayers({ store: this.store, state: s, openAddAccount: () => this.#openSheet() });
     }
 
     /** A row picked; the open chat's own row gives the caret back to its field. */
@@ -703,21 +693,6 @@ export class AimAppShell extends LitElement {
         this.sheet = 'none';
     }
 
-    /**
-     * Show an attachment at full size.
-     *
-     * The tab is opened *now*, empty, and navigated once the image is ready.
-     * That order is not a style choice: a `window.open` made after an `await`
-     * is no longer inside the click that caused it, and every browser blocks
-     * it as a popup. The image is usually a decode away -- its bytes are
-     * already cached -- but "usually" is not "synchronously".
-     *
-     * What the tab is navigated to is a blob of this page's origin, so its
-     * type is never the sender's word: `safeBlobType` in state/attachments.ts
-     * keeps raster images and plain media and turns the rest -- an SVG, an
-     * HTML file called a picture -- into a download rather than a document
-     * that could run script as this origin.
-     */
     /**
      * A tap on a picture, or a video's or a sound's viewer button: the media
      * viewer, among the chat's media (`media-viewer.ts`). Anything it does

@@ -14,7 +14,7 @@ import { omemoDevices } from '../state/omemo.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
-import { canEnable, encryptionReason, encryptionTitle, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
+import { canEnable, encryptionReason, encryptionTitle, openEncryptionInfo, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
@@ -38,9 +38,9 @@ import {
     newestOwnEditable,
     react,
     retry,
-    saveAttachment,
     viewXml,
 } from './chat-actions.js';
+import { saveAttachment } from './file-actions.js';
 import type { AimComposer, ComposerBanner } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
@@ -2068,15 +2068,9 @@ export class AimChatView extends LitElement {
     #composer(name: string) {
         const store = this.store;
         const chat = this.chat!;
-        if (!store) {
-            return html`<aim-composer
-                .placeholder=${t('Message {name}', { name })}
-                @compose=${(e: CustomEvent<{ body: string }>) => this.#send(e.detail.body)}
-                @attach=${(e: CustomEvent<{ files: File[] }>) => this.#attach(e.detail.files)}
-            ></aim-composer>`;
-        }
-        // Something may stand in its place: the contacts-first gate of the
-        // Estonian edition (`composer-gates.ts`); none in the plain one.
+        if (!store) return nothing;
+        // Something may stand in its place (`composer-gates.ts`): the
+        // blocked contact's Unblock bar.
         const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
@@ -2155,8 +2149,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        if (chat.groupchat) store.ui.open('encryption-info', { acc: this.acc, jid: roomOf(chat.jid), room: true });
-        else store.ui.open('encryption-info', { acc: this.acc, jid: chat.jid });
+        openEncryptionInfo(store, this.acc, chat.jid, chat.groupchat);
     }
 
     /**
@@ -2462,14 +2455,6 @@ export class AimChatView extends LitElement {
         e.preventDefault();
         drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
     };
-
-    #send(body: string) {
-        this.dispatchEvent(new CustomEvent('send-message', { detail: { body }, bubbles: true, composed: true }));
-    }
-
-    #attach(files: File[]) {
-        this.dispatchEvent(new CustomEvent('send-file', { detail: { files }, bubbles: true, composed: true }));
-    }
 
     #details(e: Event) {
         const r = (e.currentTarget as Element).getBoundingClientRect();

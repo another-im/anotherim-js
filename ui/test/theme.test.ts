@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest';
  *
  * Two themes (the user, 2026-10-12): Night, which was `twilight`, and Day,
  * which is the old `day` on the window's side and `ocean` on the chat
- * side. Each has to declare all twenty-six tokens, because every view
- * reads all twenty-six; Day declares a chat-side twin of each as well.
+ * side. Each has to declare all twenty-five tokens, because every view
+ * reads all twenty-five; Day declares a chat-side twin of each as well.
  */
 
 const root = join(import.meta.dirname, '..', 'src');
@@ -35,7 +35,7 @@ function palettes(): Map<string, Set<string>> {
 }
 
 /** The values of the ten palettes before 2026-10-12, which Day is made of. */
-const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--rail': '#f6f6f6', '--hairline': '#e2e2e2', '--bubble-in': '#e9e9e9', '--bubble-out': '#2c6bed', '--accent': '#2c6bed' };
+const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--hairline': '#e2e2e2', '--bubble-in': '#e9e9e9', '--bubble-out': '#2c6bed', '--accent': '#2c6bed' };
 const OLD_OCEAN = { '--background': '#eef2f7', '--background2': '#e2e9f2', '--bubble-in': '#ffffff', '--bubble-out': '#d7e6fb', '--bubble-out-text': '#29323d', '--accent': '#3b82c4', '--wallpaper-fill': '#3b82c4' };
 const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
@@ -86,10 +86,10 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same twenty-six tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same twenty-five tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(26);
+        expect(reference).toHaveLength(25);
         expect(reference).toContain('--bubble-out-text');
         expect(reference).toContain('--receipt-edge');
         expect(reference).toContain('--wallpaper-fill');

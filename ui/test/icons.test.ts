@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { render } from 'lit';
-import { icon, iconNames, strokeFor, type IconName } from '../src/views/icon.js';
+import { icon, strokeFor, type IconName } from '../src/views/icon.js';
 import { icons } from '../src/views/icons.js';
+import { extraIcons } from '../src/views/icons-extra.js';
 import { chevron } from '../src/views/settings-rows.js';
+
+/** Every icon name the app can draw. */
+const iconNames = Object.keys({ ...icons, ...extraIcons }) as IconName[];
 
 /** The `<svg>` one call draws, in a detached box. */
 function drawn(name: IconName, size?: number): SVGSVGElement {
@@ -61,7 +65,7 @@ describe('icon()', () => {
     });
 
     it('carries every name the code called the old set by, the gateways and the settings categories', () => {
-        for (const n of ['send', 'doneAll', 'moreHoriz', 'arrowBack', 'trash', 'qrScan', 'questionMark', 'burger', 'compose', 'sortLines', 'find',
+        for (const n of ['send', 'doneAll', 'moreHoriz', 'arrowBack', 'trash', 'qrScan', 'questionMark', 'compose', 'sortLines', 'find',
             'star', 'notifications', 'insertDriveFile', 'telegram', 'matrix', 'sip', 'chatBubble', 'palette', 'shield', 'hardDrive', 'wrench', 'info'])
             expect(iconNames).toContain(n);
         // Generated, not hand-written: the set says where it came from.

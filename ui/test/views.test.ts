@@ -388,9 +388,9 @@ describe('<aim-message-row>', () => {
 
     it('marks a failed send', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = { ...base, is_outgoing: true, server_status: 'failed', fail_reason: 'no route' };
+        el.message = { ...base, is_outgoing: true, server_status: 'failed', fail_reason: 'delivery' };
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.failed')?.getAttribute('title')).toBe('no route');
+        expect(el.shadowRoot!.querySelector('.failed')?.getAttribute('title')).toBe('Could not deliver');
     });
 
     const withImage = (url = 'https://x/y.jpg', over: Partial<Attachment> = {}): Message => ({
@@ -601,23 +601,6 @@ describe('<aim-chat-view>', () => {
         el.chat = { ...chat, callable: true };
         await el.updateComplete;
         expect(row.jid).toBe(chat.jid);
-    });
-
-    it('reports what was typed into the composer', async () => {
-        const el = await mount(document.createElement('aim-chat-view'));
-        el.chat = chat;
-        el.messages = [];
-        await el.updateComplete;
-        let body = '';
-        el.addEventListener('send-message', (e) => (body = (e as CustomEvent<{ body: string }>).detail.body));
-        const composer = el.shadowRoot!.querySelector('aim-composer')!;
-        await composer.updateComplete;
-        const area = composer.shadowRoot!.querySelector('textarea')!;
-        area.value = 'hello there';
-        area.dispatchEvent(new Event('input'));
-        await composer.updateComplete;
-        composer.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        expect(body).toBe('hello there');
     });
 });
 

@@ -6,6 +6,7 @@ import { omemoSession } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
+import { openEncryptionInfo } from './encryption-info.js';
 
 /**
  * libtacky's notice that an OMEMO 0.3 session began with a device (content
@@ -80,8 +81,7 @@ export class AimOmemoSessionRow extends LitElement {
     }
 
     #explain = () => {
-        if (this.room) this.store?.ui.open('encryption-info', { acc: this.acc, jid: this.chat.replace(/\?join$/, ''), room: true });
-        else this.store?.ui.open('encryption-info', { acc: this.acc, jid: this.chat });
+        if (this.store) openEncryptionInfo(this.store, this.acc, this.chat, this.room);
     };
 }
 

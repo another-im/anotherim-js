@@ -10,7 +10,6 @@ export const PALETTE_TOKENS = [
     'background',
     'background2',
     'surface',
-    'rail',
     'field',
     'hairline',
     'bubble-in',

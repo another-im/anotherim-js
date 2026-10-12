@@ -6,8 +6,7 @@ import type { Store } from '../state/store.js';
  * What may stand in place of a chat's composer, `ChatPage.qml`'s
  * `presenceGate`: a feature registers a gate, and the first one that
  * answers with a template is drawn instead of `<aim-composer>`. The
- * Estonian edition's contacts-first gate is one (`eesti/presence-gate.ts`);
- * the plain edition registers none, so its composer is always there.
+ * blocked contact's Unblock bar is one (`quiet-actions.ts`).
  */
 export interface ComposerGateContext {
     store: Store;

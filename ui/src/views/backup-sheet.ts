@@ -211,10 +211,6 @@ export class AimBackupSheet extends LitElement {
     };
 }
 
-// `sizeText` moved to format.ts (Preferences' sent-files card shows a size
-// too, and must not pull this sheet into a build without the backup module).
-export { sizeText };
-
 registerSheet('backup', (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);
 
 declare global {

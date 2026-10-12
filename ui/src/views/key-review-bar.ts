@@ -7,6 +7,7 @@ import { omemoRooms } from '../state/omemo-room.js';
 import { omemoDevices, wantsReview } from '../state/omemo.js';
 import { roomOf } from '../state/chat-actions.js';
 import { icon } from './icon.js';
+import { openEncryptionInfo } from './encryption-info.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -159,9 +160,7 @@ export class AimKeyReviewBar extends LitElement {
     }
 
     #open() {
-        const subject = this.#subject();
-        if (this.room) this.store.ui.open('encryption-info', { acc: this.acc, jid: subject, room: true });
-        else this.store.ui.open('encryption-info', { acc: this.acc, jid: subject });
+        openEncryptionInfo(this.store, this.acc, this.#subject(), this.room);
     }
 
     override render() {

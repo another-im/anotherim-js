@@ -6,9 +6,6 @@ import type { IconElement, IconNode } from './icon-node.js';
 const all: Record<IconName, IconNode> = { ...icons, ...extraIcons };
 export type IconName = keyof typeof icons | keyof typeof extraIcons;
 
-/** Every icon name the app can draw, for the tests and the smoke harness. */
-export const iconNames = Object.keys(all) as IconName[];
-
 /*
  * The stroke, in units of the 24px grid. Lucide draws at 2, which at 24px
  * and over is a 2px line, heavier than the app's type; from 18px up the

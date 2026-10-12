@@ -6,7 +6,8 @@ import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { omemoRooms, roomStateFrom } from '../src/state/omemo-room.js';
 import { Store } from '../src/state/store.js';
-import { roomEncryptionReason, roomEncryptionTitle, unreachableReason } from '../src/views/encryption-info.js';
+import { roomEncryptionReason, roomEncryptionTitle } from '../src/views/encryption-info.js';
+import { unreachableReason } from '../src/state/omemo-room.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/features.js';

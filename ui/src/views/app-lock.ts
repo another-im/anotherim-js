@@ -168,8 +168,8 @@ export class AimAppLock extends LitElement {
 export type PinSetupMode = 'create' | 'change' | 'remove';
 
 /**
- * Setting, changing and removing the PIN, as the Eesti app does it: the
- * current code first where there is one, then the new one twice. Each step is
+ * Setting, changing and removing the PIN: the current code first where
+ * there is one, then the new one twice. Each step is
  * the same pad; only the caption over it changes. The sheet kind is
  * `pin-setup`, props `{mode}`.
  */

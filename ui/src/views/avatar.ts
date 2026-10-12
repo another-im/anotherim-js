@@ -37,8 +37,7 @@ const live = new Set<AimAvatar>();
  * image arrives later as a data URL from `avatar.data`, so the fallback is
  * what is drawn first and the swap must not move anything.
  *
- * With `acc` set it finds its own picture through `useAvatars`; `src` wins
- * when given, for a picture that is not a contact's (a sheet's preview).
+ * With `acc` set it finds its own picture through `useAvatars`.
  *
  * The initial sits on an opaque disc in the XEP-0392 colour of the JID (or
  * of the nick, in a room), the colour tacky computed (`state/colors.ts`), so
@@ -120,9 +119,6 @@ export class AimAvatar extends LitElement {
     /** The account the JID is a contact of; enables the lookup. */
     @property({ type: String }) acc = '';
 
-    /** A URL to draw instead of looking one up. */
-    @property({ type: String }) src = '';
-
     @property({ type: Boolean }) room = false;
 
     /** An icon drawn instead of a picture or an initial (`views/icons.ts`). */
@@ -151,7 +147,7 @@ export class AimAvatar extends LitElement {
         if (this.mark) {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
         }
-        const src = this.src || (this.acc && source ? source.src(this.acc, this.jid) : '');
+        const src = this.acc && source ? source.src(this.acc, this.jid) : '';
         const tint = src ? '' : this.tint();
         return html`<div
             class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"

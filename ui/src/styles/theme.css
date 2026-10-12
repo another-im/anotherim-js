@@ -57,7 +57,6 @@
     --chat-background: var(--background);
     --chat-background2: var(--background2);
     --chat-surface: var(--surface);
-    --chat-rail: var(--rail);
     --chat-field: var(--field);
     --chat-hairline: var(--hairline);
     --chat-bubble-in: var(--bubble-in);
@@ -87,7 +86,6 @@
     --background: #121212;
     --background2: #1b1b1b;
     --surface: #1b1b1b;
-    --rail: #171717;
     --field: #2e2e2e;
     --hairline: #2a2a2a;
     --bubble-in: #343434;
@@ -117,7 +115,6 @@
     --background: #ffffff;
     --background2: #f6f6f6;
     --surface: #ffffff;
-    --rail: #f6f6f6;
     --field: #f0f0f0;
     --hairline: #e2e2e2;
     --bubble-in: #e9e9e9;
@@ -147,7 +144,6 @@
     --chat-background: #eef2f7;
     --chat-background2: #e2e9f2;
     --chat-surface: #ffffff;
-    --chat-rail: #dde6f0;
     --chat-field: #e9eef5;
     --chat-hairline: #d7e0ec;
     --chat-bubble-in: #ffffff;
@@ -179,7 +175,7 @@
        "Last seen recently" (state/idle.ts). Each palette's own two. */
     --presence-recent: color-mix(in srgb, var(--positive) 50%, var(--warning));
     --gutter: 16px;
-    /* The conversation pane's own gutter: the rail, the list and the picker
+    /* The conversation pane's own gutter: the list and the picker
        sit on a 12px grid, tighter than a page's 16. */
     --list-gutter: 12px;
     /* Squarer than a messenger's usual pill (the user's ask, 2026-09-28:
@@ -187,13 +183,12 @@
        bubble reads one of these; only pictures and avatars stay round. */
     --radius-bubble: 5px;
     --radius-control: 4px;
-    --rail-width: 64px;
     --list-width: 320px;
     --avatar: 40px;
     --hairline-width: 1px;
     /* One glyph size and one round button for every icon button in the
-       window: a header's call and search, the composer's clip, the rail's
-       plus. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)
+       window: a header's call and search, the composer's clip, the list
+       header's pencil. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)
        is the --icon-button box around it. */
     --icon-size: 20px;
     --icon-button: 32px;
@@ -205,9 +200,9 @@
     --tool-icon: 18px;
     --header-height: 52px;
 
-    /* One frame for everything that floats: the sheet (the call's too, so
-       --z-call is spare), the confirm dialog and the sign-in card share the
-       radius, the scrim and the card's own radius, and stack in this order. */
+    /* One frame for everything that floats: the sheet (the call's too),
+       the confirm dialog and the sign-in card share the radius, the scrim
+       and the card's own radius, and stack in this order. */
     --radius-sheet: 6px;
     --radius-card: 6px;
     /* The Linux window's own frame while it floats (styles/app.css,
@@ -220,12 +215,10 @@
     --window-radius: 12px;
     --window-outline: color-mix(in srgb, var(--text-primary) 7%, transparent);
     --scrim: rgb(0 0 0 / 36%);
-    --z-welcome: 5;
     --z-account: 10;
     --z-sheet: 20;
     --z-menu: 30;
     --z-dialog: 40;
-    --z-call: 60;
     --z-lock: 70;
 
     /* The system's own face on every platform (the user, 2026-10-02: "in

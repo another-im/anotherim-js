@@ -45,8 +45,6 @@ export function encryptionReason(s: OmemoChatState, name: string): string {
     }
 }
 
-export { unreachableReason };
-
 /**
  * Why a member needs attention (`OmemoMemberKeys.attention`), in words: who
  * stopped the last send says why, else a compromised key, else no key a
@@ -419,9 +417,10 @@ registerSheet('encryption-info', (props, { store }) => {
     ></aim-encryption-info>`;
 });
 
-/** Open the window on a 1:1 chat. */
-export function openEncryptionInfo(store: Store, acc: string, jid: string): void {
-    store.ui.open('encryption-info', { acc, jid });
+/** Open the window on a 1:1 chat, or on a room when `room` says so. */
+export function openEncryptionInfo(store: Store, acc: string, jid: string, room = false): void {
+    if (room) openRoomEncryptionInfo(store, acc, jid);
+    else store.ui.open('encryption-info', { acc, jid });
 }
 
 /** Open the window on a room; `jid` may carry the chat list's `?join`. */

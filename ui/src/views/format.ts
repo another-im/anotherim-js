@@ -110,17 +110,6 @@ export function shortJid(jid: string): string {
     return node || bare;
 }
 
-/**
- * A stable colour per JID, for the avatar fallback and MUC nicknames.
- * Hue only -- saturation and lightness come from the palette so the colours
- * stay in family with whichever theme is on.
- */
-export function hueOf(key: string): number {
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 360;
-    return h;
-}
-
 /** The first letter an avatar falls back to. */
 export function initial(name: string): string {
     return [...(name || '?')][0]?.toUpperCase() ?? '?';
