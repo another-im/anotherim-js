@@ -4,7 +4,9 @@ import { css, html } from 'lit';
  * Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
  * typing notification to header bar and in chat list just same as
  * Telegram"): three small dots rising in turn ahead of the words
- * (`state/typing.ts` typingText), the whole line in the accent colour. The
+ * (`state/typing.ts` typingText) and nothing after them -- "··· typing",
+ * not "··· typing…" (the user, 2026-10-12) -- the whole line in the
+ * accent colour. The
  * chat header puts it in place of the line under the name and the chat
  * list in place of a row's preview, so both draw it from here.
  *
@@ -20,18 +22,25 @@ export const typingStyles = css`
         color: var(--accent);
     }
 
+    /* Telegram's: three small dots about the height of the lowercase
+       letters, sized in em so they follow the line's text and never
+       outgrow it (the user, 2026-10-12: "now the first (...) is VERY
+       big"), sitting on the x-height's middle. */
     .typing-dots {
         display: inline-flex;
         align-items: center;
-        gap: 2px;
-        height: 1em;
-        margin-right: 5px;
-        vertical-align: -0.1em;
+        gap: 0.16em;
+        height: 1ex;
+        margin-right: 0.3em;
+        /* An empty inline-flex box sits on the baseline by its foot; lifted
+           a little so the dots' middle meets the lowercase letters'. */
+        vertical-align: 0.1em;
     }
 
     .typing-dots i {
-        width: 4px;
-        height: 4px;
+        flex: 0 0 auto;
+        width: 0.26em;
+        height: 0.26em;
         border-radius: 50%;
         background: currentColor;
         animation: typing-dot 1.2s ease-in-out infinite;
@@ -54,7 +63,7 @@ export const typingStyles = css`
         }
         30% {
             opacity: 1;
-            transform: translateY(-2px);
+            transform: translateY(-0.12em);
         }
     }
 

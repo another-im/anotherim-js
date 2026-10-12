@@ -14,9 +14,11 @@ import type {
 import type { Call } from '../src/state/calls.js';
 import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
-import { callLength, duration, shortJid, stamp } from '../src/views/format.js';
+import { callSpan, clock, duration, shortJid, stamp } from '../src/views/format.js';
 import { rowStamp } from '../src/views/chat-list.js';
-import { callLogText } from '../src/views/call-log-row.js';
+import { callDetail, callTitle, callTone } from '../src/views/call-log-row.js';
+import { menuItems } from '../src/views/menus.js';
+import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import { callMenu } from '../src/views/chat-view.js';
 import type { MenuSpec } from '../src/state/ui.js';
@@ -624,12 +626,15 @@ describe('formatting', () => {
         expect(duration(3_725_000)).toBe('1:02:05');
     });
 
-    it('says in words how long a finished call lasted', () => {
-        expect(callLength(0)).toBe('0 s');
-        expect(callLength(12_000)).toBe('12 s');
-        expect(callLength(125_000)).toBe('2 min 05 s');
-        expect(callLength(192_000)).toBe('3 min 12 s');
-        expect(callLength(3_900_000)).toBe('1 h 05 min');
+    it('says in words how long a finished call lasted: seconds under a minute, minutes after', () => {
+        expect(callSpan(0)).toBe('');
+        expect(callSpan(400)).toBe('');
+        expect(callSpan(1_000)).toBe('1 second');
+        expect(callSpan(12_000)).toBe('12 seconds');
+        expect(callSpan(60_000)).toBe('1 minute');
+        expect(callSpan(125_000)).toBe('2 minutes');
+        expect(callSpan(17 * 60_000 + 12_000)).toBe('17 minutes');
+        expect(callSpan(3_900_000)).toBe('65 minutes');
     });
 });
 
@@ -653,54 +658,103 @@ describe('<aim-call-log-row>', () => {
             ...over,
         },
     });
+    const log = (state: CallLogState, direction: CallLogDirection, video = false, duration_ms = 0) => ({
+        state,
+        direction,
+        duration_ms,
+        video,
+        sid: '',
+        reason: '',
+    });
 
-    it('names an outgoing call that connected, with how long it lasted', async () => {
+    it('titles every outcome the way Telegram does, video ones as video calls', () => {
+        expect(callTitle(log('ended', 'out'))).toBe('Outgoing call');
+        expect(callTitle(log('ended', 'in'))).toBe('Incoming call');
+        expect(callTitle(log('ended', 'out', true))).toBe('Outgoing video call');
+        expect(callTitle(log('ended', 'in', true))).toBe('Incoming video call');
+        expect(callTitle(log('missed', 'in'))).toBe('Missed call');
+        expect(callTitle(log('missed', 'in', true))).toBe('Missed video call');
+        expect(callTitle(log('declined', 'in'))).toBe('Declined call');
+        expect(callTitle(log('declined', 'out', true))).toBe('Declined video call');
+        expect(callTitle(log('unanswered', 'out'))).toBe('Cancelled call');
+        expect(callTitle(log('unanswered', 'out', true))).toBe('Cancelled video call');
+        expect(callTitle(log('failed', 'out'))).toBe('Failed call');
+        expect(callTitle(log('failed', 'in', true))).toBe('Failed video call');
+        expect(callTitle(log('other_device', 'in'))).toBe('Answered on another device');
+        expect(callTitle({ ...log('ended', 'in'), state: 'later' as CallLogState, reason: 'busy' })).toBe('busy');
+    });
+
+    it('colours the arrow green when the call happened and red when it did not', () => {
+        expect(callTone(log('ended', 'out'))).toBe('ok');
+        expect(callTone(log('ended', 'in'))).toBe('ok');
+        expect(callTone(log('other_device', 'in'))).toBe('ok');
+        for (const s of ['missed', 'declined', 'unanswered', 'failed'] as const) expect(callTone(log(s, 'in'))).toBe('bad');
+        expect(callTone({ ...log('ended', 'in'), state: 'later' as CallLogState })).toBe('dim');
+    });
+
+    it('follows the time with the length only for a call that connected', () => {
+        const ts = Date.UTC(2026, 8, 18, 9, 0, 0) * 1000;
+        const time = clock(ts);
+        expect(callDetail(log('ended', 'out', false, 17 * 60_000 + 5_000), ts)).toBe(`${time}, 17 minutes`);
+        expect(callDetail(log('ended', 'in', false, 42_000), ts)).toBe(`${time}, 42 seconds`);
+        expect(callDetail(log('ended', 'in', false, 0), ts)).toBe(time);
+        expect(callDetail(log('missed', 'in', false, 0), ts)).toBe(time);
+        expect(callDetail(log('declined', 'out', false, 5_000), ts)).toBe(time);
+    });
+
+    it('draws our call as our own bubble on the right, with an arrow going out', async () => {
         const el = await mount(document.createElement('aim-call-log-row'));
         el.message = logged({ state: 'ended', direction: 'out', duration_ms: 125_000 });
         await el.updateComplete;
-        expect(text(el)).toContain('Outgoing call · 2 min 05 s');
-        expect(el.shadowRoot!.querySelector('.row--missed')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.glyph svg')?.getAttribute('data-icon')).toBe('call');
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.row--own .bubble')).not.toBeNull();
+        expect(root.querySelector('.title')?.textContent).toBe('Outgoing call');
+        expect(root.querySelector('.when')?.textContent).toContain('2 minutes');
+        expect(root.querySelector('.arrow svg')?.getAttribute('data-icon')).toBe('callMade');
+        expect(root.querySelector('.arrow')?.classList.contains('arrow--ok')).toBe(true);
     });
 
-    it('names a missed call, and marks it as the one worth noticing', async () => {
+    it('draws their missed call on the left, with a red arrow coming in, after the pictures gutter', async () => {
         const el = await mount(document.createElement('aim-call-log-row'));
         el.message = logged({ state: 'missed', direction: 'in' });
+        el.gutter = true;
         await el.updateComplete;
-        expect(text(el)).toContain('Missed call');
-        expect(el.shadowRoot!.querySelector('.row--missed')).not.toBeNull();
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.row--own')).toBeNull();
+        expect(root.querySelector('.row > .gutter')).not.toBeNull();
+        expect(root.querySelector('.title')?.textContent).toBe('Missed call');
+        expect(root.querySelector('.arrow svg')?.getAttribute('data-icon')).toBe('callReceived');
+        expect(root.querySelector('.arrow')?.classList.contains('arrow--bad')).toBe(true);
+        expect(root.querySelector('.when')?.textContent).toBe(clock(el.message.timestamp));
     });
 
-    it('has a line for every way a call can end', () => {
-        const line = (state: CallLogState, direction: CallLogDirection) =>
-            callLogText({ state, direction, duration_ms: 65_000, video: false, sid: '', reason: '' });
-        expect(line('ended', 'in')).toBe('Incoming call · 1 min 05 s');
-        expect(line('unanswered', 'out')).toBe('No answer');
-        expect(line('declined', 'in')).toBe('Call declined');
-        expect(line('declined', 'out')).toBe('Call declined by contact');
-        expect(line('failed', 'out')).toBe('Call failed');
-        expect(line('other_device', 'in')).toBe('Answered on another device');
-    });
-
-    it('stamps the row with the time the call ended, and builds no bubble', async () => {
+    it('rings back from the glyph: a phone for an audio call, the same start-call audio', async () => {
         const el = await mount(document.createElement('aim-call-log-row'));
-        el.message = logged({ state: 'ended', direction: 'in', duration_ms: 1000 });
+        el.message = logged({ state: 'declined', direction: 'in', video: false });
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.when')?.textContent).toMatch(/\d/);
-        expect(el.shadowRoot!.querySelector('.bubble')).toBeNull();
-    });
-
-    it('rings back with the header buttons own start-call, video if the call was', async () => {
-        const el = await mount(document.createElement('aim-call-log-row'));
-        el.message = logged({ state: 'missed', direction: 'in', video: true });
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.again')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.back')).toBeNull();
         el.jid = 'pavel@another.im';
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.glyph svg')?.getAttribute('data-icon')).toBe('videoCam');
+        const back = el.shadowRoot!.querySelector<HTMLButtonElement>('.back')!;
+        expect(back.querySelector('svg')?.getAttribute('data-icon')).toBe('call');
+        expect(back.getAttribute('aria-label')).toBe('Audio call');
         const asked: Array<{ jid: string; video: boolean }> = [];
         el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.again')!.click();
+        back.click();
+        expect(asked).toEqual([{ jid: 'pavel@another.im', video: false }]);
+    });
+
+    it('rings back from the glyph: a camera for a video call, and asks for video', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'missed', direction: 'in', video: true });
+        el.jid = 'pavel@another.im';
+        await el.updateComplete;
+        const back = el.shadowRoot!.querySelector<HTMLButtonElement>('.back')!;
+        expect(back.querySelector('svg')?.getAttribute('data-icon')).toBe('videoCam');
+        expect(back.getAttribute('aria-label')).toBe('Video call');
+        const asked: Array<{ jid: string; video: boolean }> = [];
+        el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
+        back.click();
         expect(asked).toEqual([{ jid: 'pavel@another.im', video: true }]);
     });
 
@@ -710,7 +764,28 @@ describe('<aim-call-log-row>', () => {
         el.jid = 'pavel@another.im';
         el.busy = true;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.again')!.disabled).toBe(true);
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.disabled).toBe(true);
+    });
+
+    it('asks for the message menu on a right-click, as a bubble does', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'ended', direction: 'in', duration_ms: 5000 });
+        await el.updateComplete;
+        const asked: Array<{ ts: number; long: boolean }> = [];
+        el.addEventListener('message-menu', (e) => asked.push((e as CustomEvent<{ ts: number; long: boolean }>).detail));
+        el.shadowRoot!.querySelector('.bubble')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 6 }));
+        expect(asked).toEqual([{ ts: el.message.timestamp, x: 5, y: 6, long: false }]);
+    });
+
+    it('keeps the centred line, with nobody to ring back, in a room', async () => {
+        const el = await mount(document.createElement('aim-call-log-row'));
+        el.message = logged({ state: 'missed', direction: 'in' });
+        el.room = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bubble')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.line.line--bad')).not.toBeNull();
+        expect(text(el)).toContain('Missed call');
+        expect(el.shadowRoot!.querySelector('.back')).toBeNull();
     });
 
     it('draws nothing at all for a message that is not a call', async () => {
@@ -718,6 +793,21 @@ describe('<aim-call-log-row>', () => {
         el.message = HISTORY['pavel@another.im']![0]!;
         await el.updateComplete;
         expect(text(el)).toBe('');
+    });
+
+    it('offers only Copy on its menu: the entry is no stanza to answer, forward, pin or show', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const chat = CHATS.find((c) => !c.groupchat)!;
+        const m = logged({ state: 'ended', direction: 'out', duration_ms: 125_000 });
+        const items = menuItems('message', { acc: 'ann@another.im', chat, message: m }, store);
+        expect(items.map((i) => i.label)).toEqual(['Copy']);
+        const copied: string[] = [];
+        store.ui.copy = async (s: string) => {
+            copied.push(s);
+        };
+        items[0]!.run();
+        expect(copied).toEqual([`Outgoing call\n${clock(m.timestamp)}, 2 minutes`]);
     });
 });
 

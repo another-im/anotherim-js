@@ -186,6 +186,8 @@
   "Cancel pending removal": "",
   "Cancel reply": "",
   "Cancelled": "",
+  "Cancelled call": "",
+  "Cancelled video call": "",
   "Cancelled.": "",
   "Carbons": "",
   "Catching up on the archive": "",
@@ -300,6 +302,8 @@
   "Decline the invitation to {room}?": "",
   "Declined": "",
   "Declined by the contact": "",
+  "Declined call": "",
+  "Declined video call": "",
   "Delete": "",
   "Delete from cache": "",
   "Delete from cache ({what})": "",
@@ -354,11 +358,6 @@
   "Encrypted": "",
   "Encrypted backup (.aimbak)": "",
   "Encrypted with OMEMO": "",
-  "Encrypted with OMEMO, with a key trusted without verification": "",
-  "Encrypted with OMEMO, with a key you do not trust": "",
-  "Encrypted with OMEMO, with a key you have not decided about": "",
-  "Encrypted with OMEMO, with a key you verified": "",
-  "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "",
   "Encrypted with {version}": "",
   "Encrypted; the OMEMO key is not verified yet": "",
   "Encrypted; the OMEMO key is {trust}": "",
@@ -388,6 +387,8 @@
   "Exit full screen": "",
   "Extended away": "",
   "Failed": "",
+  "Failed call": "",
+  "Failed video call": "",
   "Family name": "",
   "Features": "",
   "Features ({n})": "",
@@ -472,6 +473,7 @@
   "Include account passwords": "",
   "Incoming call": "",
   "Incoming call from": "",
+  "Incoming video call": "",
   "Incoming video call from": "",
   "Info": "",
   "Install": "",
@@ -622,6 +624,7 @@
   "Microphone, speaker, camera, test": "",
   "Minimize": "",
   "Missed call": "",
+  "Missed video call": "",
   "Moderator": "",
   "Moderators": "",
   "More": "",
@@ -738,6 +741,7 @@
   "OMEMO 0.3 only (for debugging)": "",
   "OMEMO 2": "",
   "OMEMO 2 + 0.3": "",
+  "OMEMO 2 and 0.3": "",
   "OMEMO fingerprint": "",
   "Occupant id": "",
   "Off": "",
@@ -784,6 +788,7 @@
   "Our capabilities": "",
   "Out": "",
   "Outgoing call": "",
+  "Outgoing video call": "",
   "Over the chat, or beside it. A narrow window always shows it over the chat.": "",
   "Owner": "",
   "Packet loss": "",
@@ -928,6 +933,7 @@
   "Resumed": "",
   "Retry": "",
   "Retry now": "",
+  "Review": "",
   "Review encryption keys": "",
   "Revoke membership": "",
   "Revoke voice": "",
@@ -996,7 +1002,7 @@
   "Sent directly to another device": "",
   "Sent directly to {device}": "",
   "Sent files": "",
-  "Sent from a device you don't trust": "",
+  "Sent from a key you refused": "",
   "Server": "",
   "Server certificates you chose to accept although they could not be verified.": "",
   "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.": "",
@@ -1424,6 +1430,7 @@
   "Your provider is the server your account lives on. Signing in and new accounts go to it.": "",
   "Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.": "",
   "Your status": "",
+  "a key you refused": "",
   "a required field": "",
   "access to it was refused": "",
   "another.im could not verify the certificate of {host}.": "",
@@ -1455,6 +1462,8 @@
   "inactive": "",
   "incoming": "",
   "just now": "",
+  "keys trusted without checking": "",
+  "keys verified": "",
   "microphone unavailable: {why}": "",
   "name@{server}": "",
   "native": "",
@@ -1486,7 +1495,7 @@
   "this browser offers no camera or microphone here": "",
   "this device": "",
   "to {account}": "",
-  "typing…": "",
+  "typing": "",
   "unavailable: {reason}": "",
   "via server": "",
   "video": "",
@@ -1501,20 +1510,18 @@
   },
   "{acc} could not connect securely to {host}.": "",
   "{action} failed: {message}": "",
-  "{a} and {b} are typing…": "",
+  "{a} and {b} are typing": "",
   "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "",
   "{from} to {until}": "",
-  "{h} h {m} min": "",
   "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "",
   "{label} via {gateway}": "",
   "{label} volume": "",
-  "{m} min {s} s": "",
   "{name} ({network})": "",
   "{name} ({network})…": "",
   "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "",
   "{name} invites you": "",
   "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "",
-  "{name} is typing…": "",
+  "{name} is typing": "",
   "{name} wants to be your contact": "",
   "{name} will no longer see when you are online or your status message. They can ask again later.": "",
   "{name}'s device {device} uses the older OMEMO 0.3": "",
@@ -1527,6 +1534,10 @@
   "{n} attachment": {
     "one": "{n} attachment",
     "other": "{n} attachments"
+  },
+  "{n} device of yours to review": {
+    "one": "{n} device of yours to review",
+    "other": "{n} devices of yours to review"
   },
   "{n} encrypted message can't be read on this device": {
     "one": "{n} encrypted message can't be read on this device",
@@ -1543,6 +1554,14 @@
   "{n} file": {
     "one": "{n} file",
     "other": "{n} files"
+  },
+  "{n} key in {name} to review": {
+    "one": "{n} key in {name} to review",
+    "other": "{n} keys in {name} to review"
+  },
+  "{n} key of {name} to review": {
+    "one": "{n} key of {name} to review",
+    "other": "{n} keys of {name} to review"
   },
   "{n} key verified": {
     "one": "{n} key verified",
@@ -1572,6 +1591,14 @@
     "one": "{n} more device waiting",
     "other": "{n} more devices waiting"
   },
+  "{n} new device in {name} to review": {
+    "one": "{n} new device in {name} to review",
+    "other": "{n} new devices in {name} to review"
+  },
+  "{n} new device of {name} to review": {
+    "one": "{n} new device of {name} to review",
+    "other": "{n} new devices of {name} to review"
+  },
   "{n} new message": {
     "one": "{n} new message",
     "other": "{n} new messages"
@@ -1582,9 +1609,9 @@
     "one": "{n} person",
     "other": "{n} people"
   },
-  "{n} person is typing…": {
-    "one": "{n} person is typing…",
-    "other": "{n} people are typing…"
+  "{n} person is typing": {
+    "one": "{n} person is typing",
+    "other": "{n} people are typing"
   },
   "{n} photo": {
     "one": "{n} photo",
@@ -1623,8 +1650,9 @@
     "other": "{n} voice messages and audio"
   },
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "",
-  "{s} s": "",
-  "{what} ({version})": "",
+  "{time}, {length}": "",
+  "{version} · {trust}": "",
+  "{what}; tap to choose the encryption, hold for encryption information": "",
   "{who}:": "",
   "{who}: {text}": ""
 }

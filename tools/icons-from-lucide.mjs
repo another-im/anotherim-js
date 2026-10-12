@@ -92,6 +92,8 @@ const NAMES = {
     // Calls and media.
     call: 'phone',
     callEnd: 'phone-off',
+    callMade: 'arrow-up-right',
+    callReceived: 'arrow-down-left',
     mic: 'mic',
     micOff: 'mic-off',
     volumeUp: 'volume-2',

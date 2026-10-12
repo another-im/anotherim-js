@@ -318,10 +318,6 @@
     "Encrypted": "Šifruota",
     "Encrypted backup (.aimbak)": "Šifruota atsarginė kopija (.aimbak)",
     "Encrypted with OMEMO": "Šifruota OMEMO",
-    "Encrypted with OMEMO, with a key trusted without verification": "Užšifruota OMEMO raktu, kuriuo pasitikima be patikrinimo",
-    "Encrypted with OMEMO, with a key you do not trust": "Užšifruota OMEMO raktu, kuriuo nepasitikite",
-    "Encrypted with OMEMO, with a key you have not decided about": "Užšifruota OMEMO raktu, dėl kurio dar neapsisprendėte",
-    "Encrypted with OMEMO, with a key you verified": "Užšifruota OMEMO raktu, kurį patikrinote",
     "Encrypted with {version}": "Šifruota: {version}",
     "Encrypted; the OMEMO key is not verified yet": "Šifruota; OMEMO raktas dar nepatvirtintas",
     "Encrypted; the OMEMO key is {trust}": "Šifruota; OMEMO raktas {trust}",
@@ -1341,7 +1337,7 @@
     "their OMEMO 2 keys are missing": "trūksta jų OMEMO 2 raktų",
     "this device": "šis įrenginys",
     "to {account}": "į {account}",
-    "typing…": "rašo…",
+    "typing": "rašo",
     "unavailable: {reason}": "nepasiekiama: {reason}",
     "via server": "per serverį",
     "wants to be a contact": "nori tapti kontaktu",
@@ -1354,20 +1350,18 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} nepavyko saugiai prisijungti prie {host}.",
     "{action} failed: {message}": "{action} nepavyko: {message}",
-    "{a} and {b} are typing…": "{a} ir {b} rašo…",
+    "{a} and {b} are typing": "{a} ir {b} rašo",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} bus pašalintas iš jūsų įrenginių sąrašų, o jo raktai ištrinti: jis nebegalės skaityti naujų šifruotų žinučių. Jei jis dar naudojamas, kitą kartą prisijungęs jis vėl save pridės.",
     "{from} to {until}": "{from} – {until}",
-    "{h} h {m} min": "{h} val. {m} min.",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "{jid} turi įrenginį, dėl kurio dar nenusprendėte. Prieš pasitikėdami palyginkite jo raktą su tuo, kurį rodo pats įrenginys.",
     "{label} via {gateway}": "{label} per {gateway}",
     "{label} volume": "Garsumas: {label}",
-    "{m} min {s} s": "{m} min. {s} s",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} nepalaiko OMEMO, todėl žinutės siunčiamos be ištisinio šifravimo.",
     "{name} invites you": "{name} kviečia jus",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} dar nėra kontaktas. Pirma paprašykite; nepažįstamųjų žinutės čia nepristatomos.",
-    "{name} is typing…": "{name} rašo…",
+    "{name} is typing": "{name} rašo",
     "{name} wants to be your contact": "{name} nori tapti jūsų kontaktu",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} nebematys, kada esate prisijungę, nei jūsų būsenos žinutės. Vėliau jie galės paprašyti dar kartą.",
     "{network} via {gateway}": "{network} per {gateway}",
@@ -1438,11 +1432,11 @@
         "many": "{n} žmogaus",
         "other": "{n} žmonių"
     },
-    "{n} person is typing…": {
-        "one": "{n} žmogus rašo…",
-        "few": "{n} žmonės rašo…",
-        "many": "{n} žmogaus rašo…",
-        "other": "{n} žmonių rašo…"
+    "{n} person is typing": {
+        "one": "{n} žmogus rašo",
+        "few": "{n} žmonės rašo",
+        "many": "{n} žmogaus rašo",
+        "other": "{n} žmonių rašo"
     },
     "{n} reply": {
         "one": "{n} atsakymas",
@@ -1475,8 +1469,6 @@
         "other": "{n} stanzų"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} nesiūlo prisijungti savo puslapyje. Prisijunkite slaptažodžiu.",
-    "{s} s": "{s} s",
-    "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
     "This device now uses a new key. Check it with the contact before you accept it.": "Šis įrenginys dabar naudoja naują raktą. Prieš jį priimdami, patikrinkite jį su pašnekovu.",
@@ -1490,12 +1482,10 @@
     "Could not change the auto-download list: {reason}": "Nepavyko pakeisti automatinio atsisiuntimo sąrašo: {reason}",
     "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Šiuose serveriuose esantys failai atsisiunčiami neklausiant, nesvarbu, kas juos atsiuntė, iki aukščiau nurodyto dydžio ribos. Serverį pridėkite iš failo meniu. Bendras visiems jūsų įrenginiams.",
     "Could not change the encryption: {reason}": "Nepavyko pakeisti šifravimo: {reason}",
-    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Šifruota OMEMO; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Nešifruota; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
     "OMEMO 0.3 only (for debugging)": "Tik OMEMO 0.3 (derinimui)",
     "Prefer OMEMO 2": "Teikti pirmenybę OMEMO 2",
     "Require OMEMO 2": "Reikalauti OMEMO 2",
-    "Sent from a device you don't trust": "Išsiųsta iš įrenginio, kuriuo nepasitikite",
     "Your device {device} uses the older OMEMO 0.3": "Jūsų įrenginys {device} naudoja senesnį OMEMO 0.3",
     "{name}'s device {device} uses the older OMEMO 0.3": "Naudotojo {name} įrenginys {device} naudoja senesnį OMEMO 0.3",
     "New messages": "Naujos žinutės",
@@ -1708,5 +1698,53 @@
     "video": "vaizdas",
     "with OMEMO ({trust})": "su OMEMO ({trust})",
     "yes": "taip",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jei abu matote tuos pačius septynis jaustukus, šis skambutis yra visapusiškai šifruojamas tarp jūsų dviejų įrenginių."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jei abu matote tuos pačius septynis jaustukus, šis skambutis yra visapusiškai šifruojamas tarp jūsų dviejų įrenginių.",
+    "Outgoing video call": "Išeinantis vaizdo skambutis",
+    "Incoming video call": "Įeinantis vaizdo skambutis",
+    "Missed video call": "Praleistas vaizdo skambutis",
+    "Declined call": "Atmestas skambutis",
+    "Declined video call": "Atmestas vaizdo skambutis",
+    "Cancelled call": "Atšauktas skambutis",
+    "Cancelled video call": "Atšauktas vaizdo skambutis",
+    "Failed call": "Nepavykęs skambutis",
+    "Failed video call": "Nepavykęs vaizdo skambutis",
+    "{time}, {length}": "{time}, {length}",
+    "OMEMO 2 and 0.3": "OMEMO 2 ir 0.3",
+    "keys verified": "raktai patvirtinti",
+    "keys trusted without checking": "raktais pasitikima be patikrinimo",
+    "a key you refused": "raktas, kurį atmetėte",
+    "{version} · {trust}": "{version} · {trust}",
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
+    "Sent from a key you refused": "Išsiųsta raktu, kurį atmetėte",
+    "Review": "Peržiūrėti",
+    "{n} new device of {name} to review": {
+        "one": "{n} naujas {name} įrenginys peržiūrai",
+        "few": "{n} nauji {name} įrenginiai peržiūrai",
+        "many": "{n} naujo {name} įrenginio peržiūrai",
+        "other": "{n} naujų {name} įrenginių peržiūrai"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} {name} raktas peržiūrai",
+        "few": "{n} {name} raktai peržiūrai",
+        "many": "{n} {name} rakto peržiūrai",
+        "other": "{n} {name} raktų peržiūrai"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} naujas įrenginys pokalbyje {name} peržiūrai",
+        "few": "{n} nauji įrenginiai pokalbyje {name} peržiūrai",
+        "many": "{n} naujo įrenginio pokalbyje {name} peržiūrai",
+        "other": "{n} naujų įrenginių pokalbyje {name} peržiūrai"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} raktas pokalbyje {name} peržiūrai",
+        "few": "{n} raktai pokalbyje {name} peržiūrai",
+        "many": "{n} rakto pokalbyje {name} peržiūrai",
+        "other": "{n} raktų pokalbyje {name} peržiūrai"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} jūsų įrenginys peržiūrai",
+        "few": "{n} jūsų įrenginiai peržiūrai",
+        "many": "{n} jūsų įrenginio peržiūrai",
+        "other": "{n} jūsų įrenginių peržiūrai"
+    }
 }

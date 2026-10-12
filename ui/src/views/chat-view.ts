@@ -10,7 +10,8 @@ import { chatScreen } from '../state/chat-screen.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { omemoDevices } from '../state/omemo.js';
+import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
+import { chatTrust, outgoingTrust, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -134,6 +135,7 @@ export class AimChatView extends LitElement {
         chatSide(),
         typingStyles,
         presenceTones,
+        shieldStyles,
         css`
             :host {
                 position: relative;
@@ -288,6 +290,11 @@ export class AimChatView extends LitElement {
             .tool.lock--off,
             .tool.lock--off:hover {
                 color: var(--warning);
+            }
+
+            /* The shield's marks are cut out of it in the bar's colour. */
+            header {
+                --shield-cut: var(--surface);
             }
 
             /* The name and the picture are one button: the contact's, or the
@@ -479,26 +486,13 @@ export class AimChatView extends LitElement {
                 -webkit-overflow-scrolling: touch;
             }
 
+            /* The "New messages" divider is drawn as the other system lines
+               are: the day heading's pill, dim words, no rule or accent. */
             .daybreak,
             .newmark {
                 display: flex;
                 justify-content: center;
                 margin: 10px 0 6px;
-            }
-
-            /* The "New messages" divider: the day heading's pill on a
-               hairline across the feed, its words in the accent. */
-            .newmark {
-                align-items: center;
-                gap: 8px;
-                padding: 0 var(--gutter);
-            }
-
-            .newmark::before,
-            .newmark::after {
-                content: '';
-                flex: 1;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
             }
 
             .daybreak span,
@@ -510,10 +504,6 @@ export class AimChatView extends LitElement {
                 font-size: var(--font-size-tiny);
                 /* No blur: see the paint note above the styles. */
                 box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
-            }
-
-            .newmark span {
-                color: var(--accent-deep);
             }
 
             .blank {
@@ -1307,9 +1297,6 @@ export class AimChatView extends LitElement {
             ${this.store && !self && !this.chat.groupchat
                 ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
                 : nothing}
-            ${this.store && !self && !isPm(this.chat)
-                ? html`<aim-key-review-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} ?room=${!!this.chat.groupchat}></aim-key-review-bar>`
-                : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
@@ -1324,6 +1311,15 @@ export class AimChatView extends LitElement {
                 @click=${this.#sweep.click}
                 @selectstart=${this.#sweep.selectstart}
             >
+                ${this.store && !self && !isPm(this.chat)
+                    ? html`<aim-key-review-bar
+                          .store=${this.store}
+                          .acc=${this.acc}
+                          .jid=${this.chat.jid}
+                          .name=${name}
+                          ?room=${!!this.chat.groupchat}
+                      ></aim-key-review-bar>`
+                    : nothing}
                 <div
                     class="scroll"
                     @scroll=${this.#scrollListener}
@@ -1337,6 +1333,7 @@ export class AimChatView extends LitElement {
                     }}
                     @open-occupant=${this.#onOpenOccupant}
                     @open-encryption=${() => this.#openEncryption()}
+                    @explain=${(e: CustomEvent<{ text: string }>) => this.store?.ui.toast(e.detail.text, 4000)}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
@@ -1603,6 +1600,10 @@ export class AimChatView extends LitElement {
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
         const newMark = this.#newMark?.ts ?? 0;
+        // The chat's encryption is on: a row in the clear in it is drawn red
+        // (message-row.ts `exposed`; the user, 2026-10-12: "unencrypted
+        // message in encrypted conversation should be red").
+        const secret = this.#lockOn() === true;
         const out = [];
         let lastDay = '';
         // The backend's row for a file the page uploaded, while the page's
@@ -1623,10 +1624,11 @@ export class AimChatView extends LitElement {
             if (newMark && m.timestamp === newMark) {
                 out.push(html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
-            // A call that ended is an event in the conversation, not a thing
-            // one side said: it gets a centred line like the day heading
-            // above, not a bubble, and none of a bubble's trimmings. No jid
-            // in a room, where there is nobody to ring back.
+            // A call that ended is a bubble on the side of whoever placed it,
+            // Telegram's (the user, 2026-10-12: "Calls should be displayed
+            // like this"), with its own glyph to ring back; none of a
+            // message's trimmings. A room keeps the centred line, with no
+            // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
                 out.push(
                     html`<aim-call-log-row
@@ -1634,6 +1636,8 @@ export class AimChatView extends LitElement {
                         .message=${m}
                         .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
+                        ?gutter=${avatars}
+                        ?room=${chat.groupchat}
                     ></aim-call-log-row>`,
                 );
                 continue;
@@ -1701,6 +1705,7 @@ export class AimChatView extends LitElement {
                     ?selecting=${selecting}
                     ?plain=${plain}
                     .senderTrust=${this.#senderTrust(chat, m)}
+                    ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : []}
                 ></aim-message-row>`,
@@ -2022,7 +2027,9 @@ export class AimChatView extends LitElement {
         const m = this.#find(ts);
         if (!store || !chat || !m) return;
         const sel = selection(store);
-        if (long) sel.arm(m);
+        // A call's bubble is never selected, and takes no reaction.
+        const call = m.content?.type === 'call';
+        if (long && !call) sel.arm(m);
         const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
             ...i,
             run: () => {
@@ -2034,7 +2041,7 @@ export class AimChatView extends LitElement {
             x,
             y,
             items,
-            quick: m.retracted
+            quick: m.retracted || call
                 ? undefined
                 : {
                       emoji: QUICK_REACTIONS,
@@ -2200,24 +2207,39 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * What we make of the key an incoming OMEMO message was sealed with: its
-     * row in the contact's trust list, found by `sender_fp`. A 1:1 only (a
-     * room's rows name an occupant, not the member's JID); "" where it is
-     * not known. The chat's list is followed, so a trust change redraws.
+     * What we make of the key an OMEMO message was sealed with, for its
+     * shield (shield.ts): an incoming row's key found in the chat's trust
+     * list by `sender_fp` (fingerprints are the key's own, so a room's list
+     * of every member's devices serves as a contact's does); our own row
+     * `verified` when every device of theirs it went to is, else `trusted`.
+     * "" where it is not known. The chat's list is followed, so a trust
+     * change redraws.
      */
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
-        if (!store || chat.groupchat || m.is_outgoing || m.encryption !== 'omemo' || !m.sender_fp) return '';
-        const keys = omemoDevices(store, this.acc, chat.jid);
-        const watch = `${this.acc}\n${chat.jid}`;
+        if (!store || m.encryption !== 'omemo') return '';
+        const keys = this.#keys(chat);
+        if (!keys) return '';
+        if (m.is_outgoing) return outgoingTrust(keys.rows, keys.blindTrust) === 'verified' ? 'verified' : 'trusted';
+        if (!m.sender_fp) return '';
+        const row = keys.byFingerprint(m.sender_fp);
+        if (!row) return '';
+        return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+    }
+
+    /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
+    #keys(chat: ChatEntry): OmemoDevices | null {
+        const store = this.store;
+        if (!store || isPm(chat)) return null;
+        const subject = chat.groupchat ? roomOf(chat.jid) : chat.jid;
+        const keys = omemoDevices(store, this.acc, subject);
+        const watch = `${this.acc}\n${subject}`;
         if (this.#keysWatched !== watch) {
             this.#keysOff?.();
             this.#keysWatched = watch;
             this.#keysOff = keys.subscribe(() => this.rev++);
         }
-        const row = keys.byFingerprint(m.sender_fp);
-        if (!row) return '';
-        return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+        return keys;
     }
 
     #keysWatched = '';
@@ -2246,8 +2268,9 @@ export class AimChatView extends LitElement {
     #lockButton() {
         const on = this.#lockOn();
         if (on === null) return nothing;
-        const title = on
-            ? t('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information')
+        const mark = on ? this.#chatShield() : null;
+        const title = mark
+            ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
             : t('Not encrypted; tap to choose the encryption, hold for encryption information');
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
@@ -2286,8 +2309,26 @@ export class AimChatView extends LitElement {
             @pointerup=${() => this.#cancelLockPress()}
             @pointercancel=${() => this.#cancelLockPress()}
         >
-            ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+            ${mark ? shield(mark.trust, mark.fill, 18) : icon('lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
+    }
+
+    /**
+     * The header's shield (shield.ts), for an encrypted chat: the weakest
+     * trust among its active devices (a room's: every member's) and the
+     * OMEMO version it sends with now -- a 1:1's `chat_state` profiles, a
+     * room's last send.
+     */
+    #chatShield() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return null;
+        const keys = this.#keys(chat);
+        const trust = chatTrust(keys?.rows ?? []);
+        const profiles = chat.groupchat
+            ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
+            : omemoChats(store).get(this.acc, chat.jid).profiles;
+        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;

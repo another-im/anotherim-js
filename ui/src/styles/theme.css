@@ -28,7 +28,13 @@
  * properties on <html>, the accent family and the tokens drawn from it on
  * both sides; with the theme's own accent nothing is written.
  *
- * Do not add a token to one theme only: every view reads all twenty-six.
+ * Do not add a token to one theme only: every view reads all twenty-seven.
+ *
+ * `--bubble-danger` and `--bubble-danger-text` are a bubble that must not
+ * be trusted at a glance (the user, 2026-10-12: "if refused key - the
+ * *incoming message* bubble background should be red. as well as
+ * unencrypted message in encrypted conversation should be red"): a red
+ * tint, and words on it that stand at least 4.5:1 off it.
  *
  * `--bubble-out-text` and `--bubble-out-dim` are the words and the meta line
  * (the time, the ticks) on our own bubble: ocean tints that bubble lightly
@@ -79,6 +85,8 @@
     --chat-menu-hover: var(--menu-hover);
     --chat-wallpaper-fill: var(--wallpaper-fill);
     --chat-wallpaper-ink: var(--wallpaper-ink);
+    --chat-bubble-danger: var(--bubble-danger);
+    --chat-bubble-danger-text: var(--bubble-danger-text);
 }
 
 /* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
@@ -88,9 +96,9 @@
     --background: #121212;
     --background2: #1b1b1b;
     --surface: #1b1b1b;
-    --field: #2e2e2e;
+    --field: #272727;
     --hairline: #2a2a2a;
-    --bubble-in: #343434;
+    --bubble-in: #2c2c2c;
     --bubble-out: #2c6bed;
     --bubble-out-text: #ffffff;
     --bubble-out-dim: #c9d8f8;
@@ -110,6 +118,8 @@
     --menu-hover: #2a2a2a;
     --wallpaper-fill: #242424;
     --wallpaper-ink: #ffffff;
+    --bubble-danger: #5a1f22;
+    --bubble-danger-text: #ffe1e1;
 }
 
 /* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
@@ -141,6 +151,8 @@
     --menu-hover: #f0f0f0;
     --wallpaper-fill: #e8eefb;
     --wallpaper-ink: #2c6bed;
+    --bubble-danger: #fbe0de;
+    --bubble-danger-text: #6e1410;
 }
 
 /* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue, and a lighter message field (the user, 2026-10-12). */
@@ -170,6 +182,8 @@
     --chat-menu-hover: #e8f0f9;
     --chat-wallpaper-fill: #e8eefb;
     --chat-wallpaper-ink: #2c6bed;
+    --chat-bubble-danger: #fde2e0;
+    --chat-bubble-danger-text: #6b1813;
 }
 
 /* Sizes and shapes, which no palette changes. */

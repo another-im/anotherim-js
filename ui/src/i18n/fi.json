@@ -314,10 +314,6 @@
     "Encrypted": "Salattu",
     "Encrypted backup (.aimbak)": "Salattu varmuuskopio (.aimbak)",
     "Encrypted with OMEMO": "Salattu OMEMOlla",
-    "Encrypted with OMEMO, with a key trusted without verification": "Salattu OMEMOlla avaimella, johon luotetaan tarkistamatta",
-    "Encrypted with OMEMO, with a key you do not trust": "Salattu OMEMOlla avaimella, johon et luota",
-    "Encrypted with OMEMO, with a key you have not decided about": "Salattu OMEMOlla avaimella, josta et ole vielä päättänyt",
-    "Encrypted with OMEMO, with a key you verified": "Salattu OMEMOlla avaimella, jonka tarkistit",
     "Encrypted with {version}": "Salattu: {version}",
     "Encrypted; the OMEMO key is not verified yet": "Salattu; OMEMO-avainta ei ole vielä vahvistettu",
     "Encrypted; the OMEMO key is {trust}": "Salattu; OMEMO-avain on {trust}",
@@ -1316,7 +1312,7 @@
     "their OMEMO 2 keys are missing": "hänen OMEMO 2 -avaimensa puuttuvat",
     "this device": "tämä laite",
     "to {account}": "tilille {account}",
-    "typing…": "kirjoittaa…",
+    "typing": "kirjoittaa",
     "unavailable: {reason}": "ei käytettävissä: {reason}",
     "via server": "palvelimen kautta",
     "wants to be a contact": "haluaa olla yhteystieto",
@@ -1327,20 +1323,18 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} ei voinut muodostaa suojattua yhteyttä palvelimeen {host}.",
     "{action} failed: {message}": "{action} epäonnistui: {message}",
-    "{a} and {b} are typing…": "{a} ja {b} kirjoittavat…",
+    "{a} and {b} are typing": "{a} ja {b} kirjoittavat",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} poistetaan laiteluetteloistasi ja sen avaimet poistetaan: se ei voi enää lukea uusia salattuja viestejä. Jos se on vielä käytössä, se lisää itsensä takaisin seuraavalla yhdistämiskerralla.",
     "{from} to {until}": "{from} – {until}",
-    "{h} h {m} min": "{h} h {m} min",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Yhteystiedolla {jid} on laite, josta et ole vielä päättänyt. Vertaa sen avainta laitteen itse näyttämään ennen kuin luotat siihen.",
     "{label} via {gateway}": "{label} yhdyskäytävän {gateway} kautta",
     "{label} volume": "Äänenvoimakkuus: {label}",
-    "{m} min {s} s": "{m} min {s} s",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei tue OMEMOa, joten viestit lähetetään ilman päästä päähän -salausta.",
     "{name} invites you": "{name} kutsuu sinut",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ei ole vielä yhteystieto. Pyydä ensin; tuntemattomien viestejä ei toimiteta tässä.",
-    "{name} is typing…": "{name} kirjoittaa…",
+    "{name} is typing": "{name} kirjoittaa",
     "{name} wants to be your contact": "{name} haluaa yhteystiedoksesi",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} ei enää näe, milloin olet paikalla, eikä tilaviestiäsi. Hän voi pyytää uudelleen myöhemmin.",
     "{network} via {gateway}": "{network} yhdyskäytävän {gateway} kautta",
@@ -1391,9 +1385,9 @@
         "one": "{n} henkilö",
         "other": "{n} henkilöä"
     },
-    "{n} person is typing…": {
-        "one": "{n} henkilö kirjoittaa…",
-        "other": "{n} henkilöä kirjoittaa…"
+    "{n} person is typing": {
+        "one": "{n} henkilö kirjoittaa",
+        "other": "{n} henkilöä kirjoittaa"
     },
     "{n} reply": {
         "one": "{n} vastaus",
@@ -1416,8 +1410,6 @@
         "other": "{n} stanzaa"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} ei tarjoa kirjautumista omalla sivullaan. Kirjaudu sen sijaan salasanalla.",
-    "{s} s": "{s} s",
-    "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
     "This device now uses a new key. Check it with the contact before you accept it.": "Tämä laite käyttää nyt uutta avainta. Tarkista se keskustelukumppanin kanssa ennen kuin hyväksyt sen.",
@@ -1431,12 +1423,10 @@
     "Could not change the auto-download list: {reason}": "Automaattisen latauksen luetteloa ei voitu muuttaa: {reason}",
     "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.": "Näillä palvelimilla olevat tiedostot haetaan kysymättä lähettäjästä riippumatta, yllä olevaan kokorajaan asti. Lisää palvelin tiedoston valikosta. Yhteinen kaikille laitteillesi.",
     "Could not change the encryption: {reason}": "Salausta ei voitu muuttaa: {reason}",
-    "Encrypted with OMEMO; tap to choose the encryption, hold for encryption information": "Salattu OMEMOlla; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
     "Not encrypted; tap to choose the encryption, hold for encryption information": "Ei salattu; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
     "OMEMO 0.3 only (for debugging)": "Vain OMEMO 0.3 (vianetsintään)",
     "Prefer OMEMO 2": "Suosi OMEMO 2:ta",
     "Require OMEMO 2": "Vaadi OMEMO 2",
-    "Sent from a device you don't trust": "Lähetetty laitteelta, johon et luota",
     "Your device {device} uses the older OMEMO 0.3": "Laitteesi {device} käyttää vanhempaa OMEMO 0.3:a",
     "{name}'s device {device} uses the older OMEMO 0.3": "Käyttäjän {name} laite {device} käyttää vanhempaa OMEMO 0.3:a",
     "New messages": "Uudet viestit",
@@ -1626,5 +1616,43 @@
     "video": "video",
     "with OMEMO ({trust})": "OMEMOlla ({trust})",
     "yes": "kyllä",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat seitsemän emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat seitsemän emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä.",
+    "Outgoing video call": "Lähtevä videopuhelu",
+    "Incoming video call": "Saapuva videopuhelu",
+    "Missed video call": "Vastaamaton videopuhelu",
+    "Declined call": "Hylätty puhelu",
+    "Declined video call": "Hylätty videopuhelu",
+    "Cancelled call": "Peruttu puhelu",
+    "Cancelled video call": "Peruttu videopuhelu",
+    "Failed call": "Epäonnistunut puhelu",
+    "Failed video call": "Epäonnistunut videopuhelu",
+    "{time}, {length}": "{time}, {length}",
+    "OMEMO 2 and 0.3": "OMEMO 2 ja 0.3",
+    "keys verified": "avaimet vahvistettu",
+    "keys trusted without checking": "avaimiin luotetaan tarkistamatta",
+    "a key you refused": "avain, jonka hylkäsit",
+    "{version} · {trust}": "{version} · {trust}",
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
+    "Sent from a key you refused": "Lähetetty avaimella, jonka hylkäsit",
+    "Review": "Tarkista",
+    "{n} new device of {name} to review": {
+        "one": "{n} uusi laite ({name}) tarkistettavana",
+        "other": "{n} uutta laitetta ({name}) tarkistettavana"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} avain ({name}) tarkistettavana",
+        "other": "{n} avainta ({name}) tarkistettavana"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} uusi laite huoneessa {name} tarkistettavana",
+        "other": "{n} uutta laitetta huoneessa {name} tarkistettavana"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} avain huoneessa {name} tarkistettavana",
+        "other": "{n} avainta huoneessa {name} tarkistettavana"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} oma laitteesi tarkistettavana",
+        "other": "{n} omaa laitettasi tarkistettavana"
+    }
 }

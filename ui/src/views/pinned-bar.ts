@@ -140,9 +140,9 @@ export class AimPinnedBar extends LitElement {
     }
 }
 
-/* Pin and Unpin in a message's menu; a retracted message has nothing to pin. */
+/* Pin and Unpin in a message's menu; a retracted message has nothing to pin, nor a logged call. */
 contribute('message', 160, ({ acc, chat, message: m }, store) => {
-    if (m.retracted || !m.timestamp) return [];
+    if (m.retracted || !m.timestamp || m.content?.type === 'call') return [];
     const p = pins(store);
     const on = p.isPinned(acc, chat.jid, m.timestamp);
     return [

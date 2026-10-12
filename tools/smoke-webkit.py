@@ -1083,6 +1083,164 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+# The calls in a chat as Telegram draws them (call-log-row.ts; the user,
+# 2026-10-12: "Calls should be displayed like this"): the mock's five logged
+# calls with Pavel, each a bubble on the side of whoever placed it -- ours
+# right in our own bubble, his left in his -- a bold title, an arrow (out
+# for ours, in for his; green when the call happened, red when it did not)
+# with the time and the length, and the glyph at the right that rings back
+# the same way. The glyph's start-call is caught before the shell takes it,
+# so no call starts and the shot shows the chat.
+CALLROWS = f"[...{CHAT}.querySelectorAll('aim-call-log-row')]"
+CALL_ROOT = f"{CALLROWS}.map((r) => r.shadowRoot)"
+
+
+def call_bubble_screens(theme):
+    return [(f'call bubbles {theme}', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{CALLROWS}[2].scrollIntoView({{ block: 'center' }})",
+        ('five calls, each a bubble with a title over an arrow and the time', f"{CALL_ROOT}.length === 5 && {CALL_ROOT}.every((r) => r.querySelector('.bubble .title') && r.querySelector('.bubble .meta .arrow svg') && /\\d/.test(r.querySelector('.meta .when').textContent))"),
+        ('titled as Telegram titles them', f"{CALL_ROOT}.map((r) => r.querySelector('.title').textContent).join() === 'Declined call,Incoming call,Outgoing video call,Outgoing call,Missed video call'"),
+        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); return r.querySelector('.row--own') ? b.left > mid && f.right - b.right < 40 : b.right < mid && b.left - f.left < 70; }}); }})()"),
+        ('an arrow out on ours and in on his', f"{CALL_ROOT}.every((r) => r.querySelector('.arrow svg').dataset.icon === (r.querySelector('.row--own') ? 'callMade' : 'callReceived'))"),
+        ('the length after the time on a call that connected, the time alone otherwise', f"(() => {{ const w = {CALL_ROOT}.map((r) => r.querySelector('.when').textContent); return !w[0].includes(',') && w[1].endsWith(', 17 minutes') && w[2].endsWith(', 4 minutes') && w[3].endsWith(', 2 minutes') && !w[4].includes(','); }})()"),
+        ('green where the call happened and red where it did not, on each side', f"(() => {{ const c = {CALL_ROOT}.map((r) => getComputedStyle(r.querySelector('.arrow')).color); const g = {CALL_ROOT}.map((r) => r.querySelector('.arrow').classList.contains('arrow--ok')); return g.join() === 'false,true,true,true,false' && c[0] === c[4] && c[1] !== c[0] && c[2] === c[3] && c[1] !== getComputedStyle({CALL_ROOT}[1].querySelector('.meta')).color; }})()"),
+        ("his call is his bubble and ours our own, in the message bubbles' colours", f"(() => {{ const bg = (e) => getComputedStyle(e).backgroundColor; const own = {ROWS}.find((r) => r.shadowRoot.querySelector('.row--own .bubble')); const his = {ROWS}.find((r) => r.shadowRoot.querySelector('.row:not(.row--own) .bubble')); const rs = {CALL_ROOT}; return bg(rs[3].querySelector('.bubble')) === bg(own.shadowRoot.querySelector('.bubble')) && bg(rs[1].querySelector('.bubble')) === bg(his.shadowRoot.querySelector('.bubble')) && getComputedStyle(rs[1].querySelector('.bubble')).borderRadius === getComputedStyle(his.shadowRoot.querySelector('.bubble')).borderRadius; }})()"),
+        ('the glyph sits at the right of the words, a phone or a camera as the call was', f"{CALL_ROOT}.every((r, i) => {{ const b = r.querySelector('.back'); const t = r.querySelector('.text').getBoundingClientRect(); const g = b.getBoundingClientRect(); const box = r.querySelector('.bubble').getBoundingClientRect(); return g.left >= t.right && g.right <= box.right && b.querySelector('svg').dataset.icon === ([2, 4].includes(i) ? 'videoCam' : 'call'); }})"),
+        "window.__rang = []; window.__ring = (e) => { window.__rang.push(e.detail); e.stopImmediatePropagation(); }; window.addEventListener('start-call', window.__ring, true)",
+        f"{CALL_ROOT}[2].querySelector('.back').click(); {CALL_ROOT}[3].querySelector('.back').click(); window.removeEventListener('start-call', window.__ring, true)",
+        ('the camera rings Pavel back on video, the phone with audio', "JSON.stringify(window.__rang) === JSON.stringify([{ jid: 'pavel@another.im', video: true }, { jid: 'pavel@another.im', video: false }]) && Object.keys(anotherim.store.state.calls).length === 0"),
+        f"(() => {{ const b = {CALL_ROOT}[1].querySelector('.bubble').getBoundingClientRect(); {CALL_ROOT}[1].querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 20, clientY: b.top + 10 }})); }})()",
+        ('a right-click opens its menu: Copy, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
+        "anotherim.store.ui.closeMenu()",
+        ('the menu closed', f"!{OVERLAYS}.querySelector('.menu')"),
+    ], '', None, theme)]
+
+
+SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
+
+# The encryption marks as shields (shield.ts; the design agreed with the
+# user, 2026-10-12, "16px will be better"): a few OMEMO rows put into
+# Pavel's feed by hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3
+# trusted without checking, ours in the double envelope to verified keys,
+# and his from a key the user refused -- each with its 16px shield, the mark
+# the trust and the fill the version; and the header's shield for the chat.
+# In Night and Day, at a desktop's width and a phone's.
+SHIELD_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
+    "const add = (n, over, trust) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9000 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', content: { type: 'text', body: 'See you at eight' }, ...over }; "
+    "r.senderTrust = trust; box.append(r); }; "
+    "add(1, { omemo_profiles: ['v2'], sender_fp: '05a1' }, 'verified'); "
+    "add(2, { omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted'); "
+    "add(3, { omemo_profiles: ['legacy'], sender_fp: '05ff' }, 'trusted'); "
+    "add(4, { is_outgoing: true, from_jid: '', remote_status: 'read', omemo_profiles: ['v2', 'legacy'] }, 'verified'); "
+    "add(5, { omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true }, 'compromised'); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
+TINT_OF = ("((el, v) => { const d = document.createElement('span'); d.style.color = `var(${v})`; el.parentElement.append(d); "
+           "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; })")
+
+
+def shield_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'encryption shields{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            SHIELD_ROWS,
+            ('five shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 5 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/half,refused/solid'"),
+            # A refused key's row is red (red bubbles below): its shield is
+            # drawn in the red bubble's words, the negative being its ground.
+            ('verified in the accent, unchecked in the warning, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; return {TINT_OF}(s[0], '--accent') && {TINT_OF}(s[1], '--warning') && {TINT_OF}(s[2], '--warning') && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
+            ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
+            ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
+            ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'OMEMO 0.3 · keys trusted without checking' && {SHIELDS}[3].closest('button').title === 'OMEMO 2 and 0.3 · keys verified'"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += shield_screens('night') + shield_screens('day')
+
+# Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
+# key - the *incoming message* bubble background should be red. as well as
+# unencrypted message in encrypted conversation should be red"): in Pavel's
+# encrypted chat, his forward that came in the clear (the mock leaves it
+# plain), one of ours put in the clear by hand, and his from a key the user
+# refused, each red with the line that says why; his OMEMO rows stay his
+# colour. In Night and Day, at a desktop's width and a phone's.
+RED_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-red'; "
+    "const add = (n, over, trust, exposed) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9100 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, content: { type: 'text', body: 'See you at eight' }, ...over }; "
+    "r.senderTrust = trust; r.exposed = exposed; box.append(r); }; "
+    "add(1, { is_outgoing: true, from_jid: '', remote_status: 'read', content: { type: 'text', body: 'Sent before the switch flipped' } }, '', true); "
+    "add(2, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true, content: { type: 'text', body: 'Open the door, it is me' } }, 'compromised', false); "
+    "add(3, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted', false); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+RED_OF = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const d = document.createElement('span'); d.style.color = 'var(--bubble-danger)'; b.append(d); "
+          "const c = getComputedStyle(d).color; d.remove(); return b.classList.contains('bubble--danger') && getComputedStyle(b).backgroundColor === c; })")
+CONTRAST = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const rgb = (s) => s.match(/[\\d.]+/g).slice(0, 3).map(Number); "
+            "const L = (c) => { const [x, y, z] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; }; "
+            "const a = L(rgb(getComputedStyle(b).color)), c = L(rgb(getComputedStyle(b).backgroundColor)); return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) >= 4.5; })")
+POND = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message && r.message.encryption === '' && !r.message.is_outgoing)"
+RED = f"[...{CHAT}.querySelectorAll('#smoke-red aim-message-row')]"
+
+
+def red_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'red bubbles{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            RED_ROWS,
+            ("his forward in the clear is red in the encrypted chat, and says it is not encrypted", f"{RED_OF}({POND}) && {POND}.shadowRoot.querySelector('.danger-line').textContent.trim() === 'Not encrypted'"),
+            ('ours in the clear is red too, with the same line', f"{RED_OF}({RED}[0]) && {RED}[0].shadowRoot.querySelector('.row--own .danger-line').textContent.trim() === 'Not encrypted'"),
+            ("his from a refused key is red, and says so", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
+            ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1])"),
+            ('an OMEMO row trusted without checking keeps its colour', f"!{RED}[2].shadowRoot.querySelector('.bubble--danger')"),
+            ('and none of the encrypted rows of the chat is red', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && r.message.encryption === 'omemo' && !r.message.untrusted_sender).every((r) => !r.shadowRoot.querySelector('.bubble--danger'))"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += red_screens('night') + red_screens('day')
+
+# The keys-to-review card (key-review-bar.ts; the user, 2026-10-12: "look
+# at /tmp/review.png - you can do better"): over the top of Pavel's feed --
+# the mock gives him an undecided device and a compromised one -- a light
+# card with the amber "!" shield, what waits in words, and Review; it takes
+# no height, so the feed under it starts right under the header. In Night
+# and Day, at a desktop's width and a phone's.
+REVIEW = f"{CHAT}.querySelector('aim-key-review-bar')"
+REVIEW_BAR = f"{REVIEW}.shadowRoot.querySelector('.bar')"
+
+
+def review_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'review card{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the card is up, saying what waits in words', f"!!{REVIEW_BAR} && {REVIEW_BAR}.querySelector('.text').textContent.trim() === '2 keys of Pavel to review'"),
+            ('with the amber "!" shield and one action, Review', f"(() => {{ const s = {REVIEW_BAR}.querySelector('.glyph svg.shield'); return s.dataset.trust === 'unchecked' && {TINT_OF}(s, '--warning') && {REVIEW_BAR}.querySelectorAll('button, .go').length === 1 && {REVIEW_BAR}.querySelector('.go').textContent.trim() === 'Review'; }})()"),
+            ("light: the surface's colour, not a brown strip, and not the window's width", f"(() => {{ const b = {REVIEW_BAR}; const d = document.createElement('span'); d.style.color = 'var(--surface)'; b.append(d); const c = getComputedStyle(d).color; d.remove(); return getComputedStyle(b).backgroundColor === c && b.getBoundingClientRect().width < {CHAT}.querySelector('.feed').getBoundingClientRect().width - 20; }})()"),
+            ('it takes no room: laid over the feed, which starts right under the header', f"(() => {{ const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const above = {CHAT}.querySelector('header').getBoundingClientRect(); return getComputedStyle({REVIEW}).position === 'absolute' && {REVIEW}.parentElement === {CHAT}.querySelector('.feed') && Math.abs(f.top - above.bottom) < 1; }})()"),
+            ('it floats over the top of the feed, inside the window', f"(() => {{ const b = {REVIEW_BAR}.getBoundingClientRect(); const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return b.top >= f.top && b.top - f.top < 16 && b.left >= f.left && b.right <= f.right; }})()"),
+            f"window.__top = {CHAT}.querySelector('.scroll').scrollTop; {REVIEW}.style.display = 'none'",
+            ('and the feed does not move when it goes', f"{CHAT}.querySelector('.scroll').scrollTop === window.__top"),
+            f"{REVIEW}.style.display = ''",
+        ], '', None, theme))
+    return out
+
+
+SCREENS += review_screens('night') + review_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
@@ -1201,23 +1359,67 @@ ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
-SCREENS += [
-    ('typing', 1100, 720, [
-        OPEN_PAVEL,
-        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
-        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'mira', state: 'composing' }"),
-        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'reed', state: 'composing' }"),
-        ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing…'"),
-        ('after three drawn dots', f"[...{TYPING_LINE}.querySelectorAll('.typing-dots i')].filter((i) => i.getBoundingClientRect().width >= 3).length === 3"),
-        ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
-        ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
-        ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing…|typing…'"),
-        ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
-        ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
-        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
-        ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
-    ]),
-]
+# Telegram's "··· typing" (the user, 2026-10-12: "now the first (...) is
+# VERY big and in telegram its '··· typing' but not the '··· typing -··'"):
+# three small dots no taller than the lowercase letters, level with their
+# middle, and nothing after the word; in Night and Day, at a desktop's width
+# and a phone's (where the list and the chat are separate pages).
+def small_dots(line):
+    return [
+        ('three small dots, sized to the text', f"(() => {{ const fs = parseFloat(getComputedStyle({line}).fontSize); const d = [...{line}.querySelectorAll('.typing-dots i')].map((i) => i.getBoundingClientRect()); return d.length === 3 && d.every((r) => r.width >= 2 && r.width <= fs * 0.3 && r.height <= fs * 0.3); }})()"),
+        ('nothing follows the word', f"!/[.…·-]\\s*$/.test({line}.textContent.trim()) && {line}.lastChild.nodeType === 3"),
+        ('the dots sit level with the middle of the lowercase letters', f"(() => {{ const l = {line}; const r = document.createRange(); const t = [...l.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); r.setStart(t, 0); r.setEnd(t, 1); const x = r.getBoundingClientRect(); const d = l.querySelector('.typing-dots i').getBoundingClientRect(); const mid = (d.top + d.bottom) / 2; return mid > x.top + x.height * 0.4 && mid < x.bottom - x.height * 0.1; }})()"),
+    ]
+
+
+def typing_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    pavel = CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }")
+    mira = CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'mira', state: 'composing' }")
+    reed = CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'reed', state: 'composing' }")
+    return [
+        (f'typing{sfx}', 1100, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel, mira, reed,
+            ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing'"),
+            *small_dots(TYPING_LINE),
+            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+            ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
+            ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
+            *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
+            ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
+            # The user, 2026-10-12: "the 'new messages' should be as other system messages".
+            ('"New messages" is a system pill, as the day heading', f"(() => {{ const n = {CHAT}.querySelector('.newmark span'), d = {CHAT}.querySelector('.daybreak span'); if (!n || !d) return false; const a = getComputedStyle(n), b = getComputedStyle(d); return a.color === b.color && a.backgroundColor === b.backgroundColor && a.fontSize === b.fontSize; }})()"),
+            ('with no rule across the feed', f"getComputedStyle({CHAT}.querySelector('.newmark'), '::before').content === 'none'"),
+        ], '', None, theme),
+        (f'typing phone{sfx}', 380, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel,
+            ('the header says it', f"!!{TYPING_LINE} && {TYPING_LINE}.textContent.trim() === 'typing'"),
+            *small_dots(TYPING_LINE),
+            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+        ], '', None, theme),
+        (f'typing list phone{sfx}', 380, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel, mira, reed,
+            ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
+            *small_dots(f"{ROW_TYPING}[1]"),
+            ('in the accent colour', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += typing_screens('night') + typing_screens('day')
+SCREENS.append(('typing ends', 1100, 720, [
+    OPEN_PAVEL,
+    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
+    ('the header says it', f"!!{TYPING_LINE}"),
+    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
+    ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
+]))
 
 # A thread's root with "Use threads" on (the user, 2026-10-12: "the threads
 # should be displayed like /tmp/mm.png (but to match our style)"): under

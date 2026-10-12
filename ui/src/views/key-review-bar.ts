@@ -1,21 +1,26 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { omemoDevices, wantsReview } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
-import { icon } from './icon.js';
+import { shield, shieldStyles } from './shield.js';
 import { openEncryptionInfo } from './encryption-info.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
- * "Review encryption keys": a slim warning bar under the chat's header, as
+ * Keys to review: a card floating over the top of the feed, under the
+ * chat's header, with the amber "!" shield of a key trusted without
+ * checking (shield.ts), what waits in words ("2 new devices of hx26 to
+ * review") and one action, Review. It was a full-width warning strip, as
  * anotherim-swift has it (ChatScreenSecurityStatusView, the `.review`
  * state; the user, 2026-10-10: "we should have the yellow warning bar like
- * in the Swift version -- 'you should review the keys'"). Shown while the
+ * in the Swift version"), until the user, 2026-10-12: "look at
+ * /tmp/review.png - you can do better"; the strip pushed the feed down as
+ * it came and went, the card takes no room. Shown while the
  * chat is encrypted and an active device of theirs waits for a decision,
  * is compromised, or claims a new key (`wantsReview`): for a 1:1 the
  * contact's trust list, for a room the room's (`trust_list` with the room's
@@ -46,64 +51,81 @@ import { sharedStyles } from './shared-styles.js';
 export class AimKeyReviewBar extends LitElement {
     static override styles = [
         sharedStyles,
+        shieldStyles,
         css`
+            /*
+             * A card that floats over the top of the feed rather than a strip
+             * that pushes it down (the user, 2026-10-12: "look at
+             * /tmp/review.png - you can do better"): the host is the feed's
+             * first child, laid over it, so the card coming or going never
+             * moves the messages under it or the chat's scroll. Only the
+             * card itself takes a pointer.
+             */
             :host {
-                display: contents;
+                position: absolute;
+                top: 8px;
+                left: var(--gutter);
+                right: var(--gutter);
+                z-index: 4;
+                display: flex;
+                justify-content: center;
+                pointer-events: none;
+            }
+
+            :host([hidden]) {
+                display: none;
             }
 
             .bar {
+                pointer-events: auto;
                 display: flex;
                 align-items: center;
-                justify-content: center;
                 gap: 8px;
-                width: 100%;
-                padding: 5px var(--gutter);
-                border: 0;
-                border-bottom: var(--hairline-width) solid color-mix(in srgb, var(--warning) 45%, var(--hairline));
-                border-radius: 0;
+                min-width: 0;
+                max-width: 100%;
+                padding: 5px 6px 5px 10px;
+                border: var(--hairline-width) solid color-mix(in srgb, var(--warning) 40%, var(--hairline));
+                border-radius: 999px;
                 font: inherit;
                 font-size: var(--font-size-small);
                 color: var(--text-primary);
-                background: color-mix(in srgb, var(--warning) 24%, var(--surface));
+                background: var(--surface);
+                box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
                 cursor: pointer;
                 text-align: start;
+                --shield-cut: var(--surface);
             }
 
             .bar:hover {
-                background: color-mix(in srgb, var(--warning) 32%, var(--surface));
+                background: var(--menu-hover);
+                --shield-cut: var(--menu-hover);
             }
 
             .bar:focus-visible {
                 outline: 2px solid var(--accent);
-                outline-offset: -2px;
+                outline-offset: 2px;
             }
 
-            /* The padlock with a warning triangle at its foot, Swift's
-               lock.trianglebadge.exclamationmark. The triangle is the
-               warning colour pulled toward the text, so it keeps its
-               contrast on the tinted bar in either theme. */
             .glyph {
-                position: relative;
                 display: inline-flex;
                 flex: none;
-                padding-right: 5px;
             }
 
-            .glyph .badge {
-                position: absolute;
-                right: -1px;
-                bottom: -3px;
-                display: inline-flex;
-                color: color-mix(in srgb, var(--warning) 55%, var(--text-primary));
+            .text {
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
-            .glyph svg {
+            /* The one action, in words. */
+            .go {
                 flex: none;
-            }
-
-            .chevron {
-                display: inline-flex;
-                color: var(--text-dim);
+                padding: 2px 8px;
+                border-radius: 999px;
+                font-weight: 600;
+                color: var(--accent-deep);
+                background: color-mix(in srgb, var(--accent) 12%, transparent);
             }
         `,
     ];
@@ -116,6 +138,9 @@ export class AimKeyReviewBar extends LitElement {
     @property({ type: String }) jid = '';
 
     @property({ type: Boolean }) room = false;
+
+    /** The chat's name as the header has it, for the words. */
+    @property({ type: String }) name = '';
 
     #watched = '';
     #off: Array<() => void> = [];
@@ -171,12 +196,50 @@ export class AimKeyReviewBar extends LitElement {
         openEncryptionInfo(this.store, this.acc, this.#subject(), this.room);
     }
 
+    /**
+     * What waits, in words (the coordinator's example: "2 new devices of
+     * hx26 to review"): the chat's devices -- "new" while every one is
+     * merely undecided, "keys" once one is compromised or claims a new key
+     * -- and our own devices a QR link left undecided, each counted.
+     */
+    get words(): string {
+        const store = this.store;
+        const subject = this.#subject();
+        if (!store || !subject) return '';
+        const theirs = omemoDevices(store, this.acc, subject).rows.filter((d) => wantsReview([d]));
+        const ours = ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
+        const name = this.name || subject;
+        const parts: string[] = [];
+        if (theirs.length) {
+            const fresh = theirs.every((d) => d.trust === 'undecided' && !d.newFingerprint);
+            const n = theirs.length;
+            if (this.room) {
+                parts.push(
+                    fresh
+                        ? tn('{n} new device in {name} to review', '{n} new devices in {name} to review', n, { name })
+                        : tn('{n} key in {name} to review', '{n} keys in {name} to review', n, { name }),
+                );
+            } else {
+                parts.push(
+                    fresh
+                        ? tn('{n} new device of {name} to review', '{n} new devices of {name} to review', n, { name })
+                        : tn('{n} key of {name} to review', '{n} keys of {name} to review', n, { name }),
+                );
+            }
+        }
+        if (ours) parts.push(tn('{n} device of yours to review', '{n} devices of yours to review', ours));
+        return parts.join(' · ') || t('Review encryption keys');
+    }
+
     override render() {
-        if (!this.due) return nothing;
-        return html`<button type="button" class="bar" @click=${() => this.#open()}>
-            <span class="glyph" aria-hidden="true">${icon('lock', 16)}<span class="badge">${icon('triangleAlert', 11)}</span></span>
-            <span class="text">${t('Review encryption keys')}</span>
-            <span class="chevron" aria-hidden="true">${icon('chevronRight', 14)}</span>
+        // Out of the layout altogether while there is nothing to show.
+        this.hidden = !this.due;
+        if (this.hidden) return nothing;
+        const words = this.words;
+        return html`<button type="button" class="bar" title=${words} @click=${() => this.#open()}>
+            <span class="glyph" aria-hidden="true">${shield('unchecked', 'solid', 16)}</span>
+            <span class="text">${words}</span>
+            <span class="go">${t('Review')}</span>
         </button>`;
     }
 }
