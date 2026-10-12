@@ -285,6 +285,28 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
+    it("draws a person's dot as the chat list does: the presence read through the idle time, not the bare show", async () => {
+        const { store, chatList, el, row } = await mounted('new-chat');
+        const now = Date.now();
+        const idleFor = (ms: number) => (now - ms) * 1000; // idle_since is microseconds
+        const idle: Record<string, number | undefined> = {
+            [PAVEL]: idleFor(60_000), // a minute: online, green
+            [MIRA]: idleFor(3 * 3600_000), // three hours: away, yellow
+            [NADIA]: idleFor(2 * 86_400_000), // two days: red
+        };
+        chatList.mockResolvedValue(
+            annChats(store).map((c) =>
+                c.jid in idle ? { ...c, last_activity: 1, presence: 'available', idle_since: idle[c.jid] } : c,
+            ) as ChatEntry[],
+        );
+        await store.refreshChats();
+        await el.updateComplete;
+        const tone = (jid: string) => [...(row(jid)?.querySelector('.dot')?.classList ?? [])].find((k) => k.startsWith('dot--'));
+        expect(tone(PAVEL)).toBe('dot--good');
+        expect(tone(MIRA)).toBe('dot--busy');
+        expect(tone(NADIA)).toBe('dot--bad');
+    });
+
     it('puts the roster rows without a conversation under Contacts, with their presence dot (CHATLIST.md §6)', async () => {
         const { store, chatList, el, root, jids, row } = await mounted('new-chat');
         // Against tacky every contact has a chat-list row: Nadia's has no

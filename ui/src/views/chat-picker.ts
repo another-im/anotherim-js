@@ -5,6 +5,8 @@ import { chatAcc, type ChatEntry, type GatewayResolution, type RosterItem } from
 import type { Store } from '../state/store.js';
 import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
+import { seenShow } from '../state/idle.js';
+import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -491,7 +493,7 @@ export class AimChatPicker extends LitElement {
                 self: false,
                 section: 'chats',
                 disabled: foreign,
-                presence: c.groupchat ? '' : c.presence ?? '',
+                presence: c.groupchat ? '' : this.#seen(acc, c),
             });
         }
         // The address book, by name: the chat list's own roster rows with no
@@ -500,7 +502,7 @@ export class AimChatPicker extends LitElement {
         // row for. A forward to one starts the chat as a new chat would.
         const listed = chats
             .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isActive(c) && c.jid !== acc)
-            .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: c.presence ?? '' }));
+            .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(acc, c) }));
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
             .map((r) => ({ jid: r.jid, name: r.name ?? '', presence: '' }));
@@ -519,6 +521,20 @@ export class AimChatPicker extends LitElement {
             });
         }
         return out;
+    }
+
+    /**
+     * A person's dot as the chat list draws it: the presence read through
+     * the idle time and what they are doing in the chat (state/idle.ts
+     * seenShow), so "online" is green only while it is confirmed and a
+     * contact idle for hours is not drawn as present. The picker took the
+     * bare <show> and so disagreed with the list for the same contact (the
+     * user: "in open chat dialog (and also forward) the statuses are
+     * totally incorrect").
+     */
+    #seen(acc: string, c: ChatEntry): string {
+        const engaged = !!this.store && typing(this.store).engaged(acc, c.jid);
+        return seenShow(c.presence, c.idle_since, Date.now(), engaged);
     }
 
     /** Under the name: the kind for a room, the address for a person. */
