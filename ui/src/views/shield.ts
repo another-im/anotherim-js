@@ -11,7 +11,9 @@ import { strokeFor } from './icon.js';
  * will be better") and at the tools' size as the chat header's button.
  *
  * The mark is the trust: a check for a key the user verified (the accent),
- * "!" for one trusted without checking (the palette's --warning), "x" for a
+ * "!" for one trusted without checking (uncoloured, the colour of what it
+ * sits in: the meta line's dim, the header's tools; the user, 2026-10-12:
+ * "plain, uncolored" in place of the warning's amber), "x" for a
  * key the user refused (--negative). The fill is the OMEMO version: solid
  * for OMEMO 2, an outline for OMEMO 0.3 alone, and for both -- our own
  * message in its double envelope -- filled to a level line across the
@@ -143,14 +145,10 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     >${body}</svg>`;
 }
 
-/** The three trust colours, for any view that draws a shield. */
+/** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
     .shield--verified {
         color: var(--accent);
-    }
-
-    .shield--unchecked {
-        color: var(--warning);
     }
 
     .shield--refused {

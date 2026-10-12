@@ -126,10 +126,6 @@
 [data-theme='day'] {
     /* The engine's own controls (a select's list, scrollbars) in the theme's light or dark. */
     color-scheme: light;
-    /* The shields' outline (views/shield.ts): a darker shade of each one's
-       own colour, resolved where the shield is drawn, so it shows on a light
-       bubble or header. */
-    --shield-edge: color-mix(in srgb, currentColor 58%, #000);
     --background: #ffffff;
     --background2: #f6f6f6;
     --surface: #ffffff;
@@ -188,6 +184,14 @@
     --chat-wallpaper-ink: #2c6bed;
     --chat-bubble-danger: #fde2e0;
     --chat-bubble-danger-text: #6b1813;
+}
+
+/* Day's shields (views/shield.ts) outlined in a darker shade of each one's
+   own colour, resolved where the shield is drawn, so it shows on a light
+   bubble or header (the user, 2026-10-12); Night draws the colour itself.
+   A rule drawn from the palette, not a colour of it, so it stands apart. */
+html[data-theme="day"] {
+    --shield-edge: color-mix(in srgb, currentColor 58%, #000);
 }
 
 /* Sizes and shapes, which no palette changes. */

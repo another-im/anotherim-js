@@ -133,12 +133,12 @@ describe('<aim-message-row> for the chat page', () => {
         expect(await mark('untrusted')).toEqual(['refused', 'OMEMO 2 · a key you refused']);
         expect(await mark('compromised')).toEqual(['refused', 'OMEMO 2 · a key you refused']);
         expect(await mark('')).toEqual(['unchecked', 'OMEMO 2 · keys trusted without checking']);
-        // Each trust in its colour: the accent, the warning, the negative.
+        // Verified in the accent, refused in the negative; unchecked plain, in the colour it sits in.
         const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
             .map((x) => x.cssText)
             .join('\n');
         expect(css).toMatch(/\.shield--verified\s*\{\s*color:\s*var\(--accent\)/);
-        expect(css).toMatch(/\.shield--unchecked\s*\{\s*color:\s*var\(--warning\)/);
+        expect(css).not.toMatch(/\.shield--unchecked\s*\{/);
         expect(css).toMatch(/\.shield--refused\s*\{\s*color:\s*var\(--negative\)/);
     });
 

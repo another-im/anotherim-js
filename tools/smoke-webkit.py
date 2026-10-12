@@ -1163,7 +1163,7 @@ def shield_screens(theme):
             ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/half,refused/solid'"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
-            ('verified in the accent, unchecked in the warning, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; return {TINT_OF}(s[0], '--accent') && {TINT_OF}(s[1], '--warning') && {TINT_OF}(s[2], '--warning') && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ('verified in the accent, unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
