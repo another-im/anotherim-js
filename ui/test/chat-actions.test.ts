@@ -498,6 +498,20 @@ describe('the row indicators', () => {
         expect(rowStamp(0, NOW)).toBe('');
     });
 
+    it('stamps an older row from a kept formatter, not a new one each time', () => {
+        // Warm: the kept formatters are made on first use.
+        rowStamp(us(Date.UTC(2026, 5, 3, 12)), NOW);
+        rowStamp(us(Date.UTC(2025, 5, 3, 12)), NOW);
+        const made = vi.spyOn(Intl, 'DateTimeFormat');
+        try {
+            // A list of older chats, redrawn: every row's corner again.
+            for (let i = 0; i < 200; i++) rowStamp(us(Date.UTC(2025 + (i % 2), 2, 1 + (i % 28), 12)), NOW);
+            expect(made).not.toHaveBeenCalled();
+        } finally {
+            made.mockRestore();
+        }
+    });
+
     it('splits the newest message into who, the media glyph and the words', () => {
         const base = CHATS[0]!.last_message!;
         const plain = { ...base, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };

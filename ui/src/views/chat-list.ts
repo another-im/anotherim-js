@@ -6,8 +6,8 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
-import { asDate, clock, shortJid } from './format.js';
-import { formatLocale, t, tn } from '../i18n/index.js';
+import { asDate, clock, dayMonth, shortJid } from './format.js';
+import { t, tn } from '../i18n/index.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
@@ -55,9 +55,7 @@ export function rowStamp(ts: number, now = Date.now()): string {
     }
     const ref = new Date(now);
     if (then.toDateString() === ref.toDateString()) return clock(ts);
-    const shape: Intl.DateTimeFormatOptions =
-        then.getFullYear() === ref.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' };
-    return new Intl.DateTimeFormat(formatLocale(), shape).format(then);
+    return dayMonth(then, then.getFullYear() !== ref.getFullYear());
 }
 
 /** The media kind a glyph stands for in the preview, `''` for words alone (`ChatListModel::previewKindOf`). */
