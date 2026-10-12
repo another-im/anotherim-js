@@ -148,6 +148,8 @@ export class AimStorageGate extends LitElement {
     @property({ type: String }) status = '';
 
     @state() private entry = '';
+    /** Encrypting: the passphrase typed a second time, since no copy of it is kept anywhere. */
+    @state() private again = '';
     @state() private reveal = false;
     @state() private rev = 0;
 
@@ -167,7 +169,10 @@ export class AimStorageGate extends LitElement {
 
     override willUpdate(changed: Map<string, unknown>) {
         // A new question starts on an empty field.
-        if (changed.has('status')) this.entry = '';
+        if (changed.has('status')) {
+            this.entry = '';
+            this.again = '';
+        }
         // Before the first draw of a locked store, so the passphrase field
         // never flashes up for one this device opens.
         if (changed.has('status') && this.status === 'locked') void this.#control?.unlockWithDevice();
@@ -187,6 +192,8 @@ export class AimStorageGate extends LitElement {
             return html`<p class="plain">${t('Opening your message store…')}</p>`;
         }
         const wantsPassphrase = unlocking || encrypting;
+        // Said once the second entry is as long as the first, not at every key.
+        const mismatch = encrypting && this.again.length >= this.entry.length && this.again !== this.entry && this.again !== '';
         const title = unlocking ? t('Unlock local storage') : encrypting ? t('Enable encryption') : t('Remove encryption');
         const blurb = unlocking
             ? t('Your message store is locked. Enter your passphrase to unlock local storage.')
@@ -215,6 +222,19 @@ export class AimStorageGate extends LitElement {
                           .value=${this.entry}
                           @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
                       />
+                      ${encrypting
+                          ? html`<label class="sr-only" for="again">${t('Repeat passphrase')}</label>
+                                <input
+                                    id="again"
+                                    type=${this.reveal ? 'text' : 'password'}
+                                    autocomplete="new-password"
+                                    placeholder=${t('Repeat passphrase')}
+                                    ?disabled=${c.busy}
+                                    .value=${this.again}
+                                    @input=${(e: Event) => (this.again = (e.target as HTMLInputElement).value)}
+                                />
+                                ${mismatch ? html`<p class="why" role="alert">${t('The two passphrases differ.')}</p>` : nothing}`
+                          : nothing}
                       <label class="check">
                           <input
                               type="checkbox"
@@ -238,7 +258,7 @@ export class AimStorageGate extends LitElement {
                       >
                           ${t('Cancel')}
                       </button>`}
-                <button type="submit" class="btn go ${unlocking || encrypting ? '' : 'btn--danger'}" ?disabled=${c.busy || (wantsPassphrase && !this.entry)}>
+                <button type="submit" class="btn go ${unlocking || encrypting ? '' : 'btn--danger'}" ?disabled=${c.busy || (wantsPassphrase && !this.entry) || (encrypting && this.again !== this.entry)}>
                     ${go}
                 </button>
             </div>
@@ -261,6 +281,7 @@ export class AimStorageGate extends LitElement {
         if (!c || c.busy) return;
         const s = this.status;
         if ((s === 'locked' || s === 'pending-encrypt') && !this.entry) return;
+        if (s === 'pending-encrypt' && this.again !== this.entry) return;
         if (s === 'locked') void c.unlock(this.entry);
         else if (s === 'pending-encrypt') void c.encrypt(this.entry);
         else if (s === 'pending-decrypt') void c.decrypt();

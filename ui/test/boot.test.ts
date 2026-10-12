@@ -456,6 +456,20 @@ describe('the storage gate', () => {
         input.value = 'long enough';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
+        // Typed once is not enough: no copy of it is kept, so a typo would lock the store for good.
+        expect(go.disabled).toBe(true);
+        const again = el.shadowRoot!.querySelector<HTMLInputElement>('#again')!;
+        again.value = 'long enougj';
+        again.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.why')!.textContent).toBe('The two passphrases differ.');
+        el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(store.state.storageStatus).toBe('pending-encrypt');
+        again.value = 'long enough';
+        again.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(go.disabled).toBe(false);
         el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await new Promise((r) => setTimeout(r, 50));
         await shell.updateComplete;
