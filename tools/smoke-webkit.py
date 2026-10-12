@@ -1475,6 +1475,13 @@ FAKE_KEYSTORE = ("localStorage.removeItem('anotherim.encryption-offer'); window.
 REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
 
 
+OFFER = f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot"
+
+
+def type_pin():
+    return f"(() => {{ const p = {OFFER}.querySelector('aim-pin-pad'); for (const d of '274915') p.push(d); }})()"
+
+
 def welcome_shots(name, width, height, theme):
     return (name, width, height, [
         FORGET_ACCOUNT,
@@ -1483,15 +1490,23 @@ def welcome_shots(name, width, height, theme):
         "anotherim.store.ui.closeAll()",
         ('the welcome screen covers the window', f"(() => {{ const w = {SHELL}.querySelector('aim-welcome'); const r = w.getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight; }})()"),
         ('the logo is drawn, on its accent tile', f"{WELCOME}.querySelector('.tile img').naturalWidth > 0"),
-        ('in the theme: the card is the theme\'s surface', CARD_SURFACE),
-        ('the words are the theme\'s ink', f"getComputedStyle({WELCOME}.querySelector('.wordmark')).color === getComputedStyle({CARD}.querySelector('h2')).color"),
-        ('headed Sign in, the address first', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in' && !!{CARD}.querySelector('#address')"),
-        ('Continue is the filled button', f"{CARD}.querySelector('.oauth-go').textContent.trim() === 'Continue'"),
+        ('the slogan', f"{WELCOME}.querySelector('.slogan').textContent.includes('Nobody runs this network.')"),
+        ('I have an account, Create an account, Restore a backup', f"!!{WELCOME}.querySelector('.have') && !!{WELCOME}.querySelector('.create') && !!{WELCOME}.querySelector('.restore')"),
+        ('the footer reads the code', f"{WELCOME}.querySelector('.source').textContent.includes('read the code')"),
+        ('the buttons fit the width', f"(() => {{ const r = {WELCOME}.querySelector('.have').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
+    ], '', None, theme)
+
+
+def signin_shots(name, width, height, theme):
+    return (name, width, height, [
+        FORGET_ACCOUNT,
+        "anotherim.store.ui.closeAll()",
+        f"{WELCOME}.querySelector('.have').click()",
+        ('headed Sign in, with Back', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in' && !!{CARD}.querySelector('.back')"),
         ('the provider is another.im, with Change', f"{CARD}.querySelector('.provider-name').textContent === 'another.im' && !!{CARD}.querySelector('.change-provider')"),
-        ('the other ways in, no organisation without a broker', f"{WAYS} === 'qr,restore,jabber'"),
-        ('and the sign-up', f"!!{CARD}.querySelector('.register')"),
-        ('the card fits the width', f"(() => {{ const r = {WELCOME}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
-        ('the buttons fit the card', f"[...{CARD}.querySelectorAll('button.way')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
+        ('the address with the provider as its suffix', f"!!{CARD}.querySelector('#address') && {CARD}.querySelector('.suffix').textContent === '@another.im'"),
+        ('the QR code is the other way in', f"{WAYS} === 'qr'"),
+        ('no sign-up link: the welcome has its button', f"!{CARD}.querySelector('.register')"),
     ], '', None, theme)
 
 
@@ -1500,97 +1515,118 @@ SCREENS += [
     welcome_shots('welcome day', 1100, 720, 'day'),
     welcome_shots('welcome phone night', 380, 760, 'night'),
     welcome_shots('welcome phone day', 380, 760, 'day'),
-    ('welcome wide layout', 1100, 720, [
+    signin_shots('signin phone night', 380, 760, 'night'),
+    signin_shots('signin phone day', 380, 760, 'day'),
+    signin_shots('signin night', 1100, 720, 'night'),
+    ('signin password', 380, 760, [
         FORGET_ACCOUNT,
-        ('the brand on the left, the card on the right', f"(() => {{ const b = {WELCOME}.querySelector('.brand').getBoundingClientRect(), c = {WELCOME}.querySelector('.card').getBoundingClientRect(); return b.right <= c.left && Math.abs((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) < 200; }})()"),
-    ]),
-    ('welcome phone layout', 380, 760, [
-        FORGET_ACCOUNT,
-        ('one column: the card under the brand', f"(() => {{ const b = {WELCOME}.querySelector('.brand').getBoundingClientRect(), c = {WELCOME}.querySelector('.card').getBoundingClientRect(); return c.top >= b.bottom - 1; }})()"),
-    ]),
-    ('welcome oauth', 1100, 720, [
-        FORGET_ACCOUNT,
+        "anotherim.store.ui.closeAll()",
+        f"{WELCOME}.querySelector('.have').click()",
         f"(() => {{ const i = {CARD}.querySelector('#address'); i.value = 'ann'; i.dispatchEvent(new Event('input')); }})()",
+        # A page has no way back from the server's page: the password field, in place.
         f"{CARD}.querySelector('form.oauth-form').requestSubmit()",
-        "",
-        # A page has no way back from the server's page: the password, the name carried over.
-        ('a browser tab signs in with the password', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in with options' && {CARD}.querySelector('#username').value === 'ann'"),
-    ]),
-    ('welcome provider', 1100, 720, [
+        ('the password field in place of Continue', f"!!{CARD}.querySelector('#pw') && !!{CARD}.querySelector('.login') && {CARD}.querySelector('#address').value === 'ann'"),
+    ], '', None, 'night'),
+    ('signin provider', 380, 760, [
         FORGET_ACCOUNT,
+        "anotherim.store.ui.closeAll()",
+        f"{WELCOME}.querySelector('.have').click()",
         f"{CARD}.querySelector('.change-provider').click()",
-        ('Change provider: another.im chosen', f"{CARD}.querySelector('h2').textContent.trim() === 'Change provider' && {CARD}.querySelector('#server').value === 'another.im'"),
-        f"(() => {{ const c = {CARD}.querySelector('#server'); c.value = '*'; c.dispatchEvent(new Event('change')); }})()",
-        ('another server reveals the field', f"!!{CARD}.querySelector('#server-name')"),
-    ]),
-    ('welcome qr', 1100, 720, [
+        ('Provider: another.im chosen', f"{CARD}.querySelector('h2').textContent.trim() === 'Provider' && {CARD}.querySelector('.pick-default').checked"),
+        ('the connection by hand', f"!!{CARD}.querySelector('#server-host') && !!{CARD}.querySelector('#server-port') && !!{CARD}.querySelector('.segmented')"),
+        f"(() => {{ const i = {CARD}.querySelector('#server-name'); i.value = 'jabber.example'; i.dispatchEvent(new Event('input')); }})()",
+        f"{CARD}.querySelector('.tls-direct').click()",
+        ('typing a server picks it', f"{CARD}.querySelector('.pick-other').checked && {CARD}.querySelector('.provider-go').textContent.trim() === 'Use jabber.example'"),
+    ], '', None, 'night'),
+    ('signin provider day', 380, 760, [
         FORGET_ACCOUNT,
+        "anotherim.store.ui.closeAll()",
+        f"{WELCOME}.querySelector('.have').click()",
+        f"{CARD}.querySelector('.change-provider').click()",
+        ('Provider', f"{CARD}.querySelector('h2').textContent.trim() === 'Provider'"),
+    ], '', None, 'day'),
+    ('welcome qr', 380, 760, [
+        FORGET_ACCOUNT,
+        f"{WELCOME}.querySelector('.have').click()",
         f"{CARD}.querySelector('button.qr').click()",
         ('the QR screen says where the code comes from', f"{CARD}.querySelector('aim-signin-qr').shadowRoot.querySelector('.how').textContent.includes('Link a device')"),
-        ('and takes the link pasted', f"!!{CARD}.querySelector('aim-signin-qr').shadowRoot.querySelector('#scan-paste')"),
     ]),
     ('welcome restore', 380, 760, [
         FORGET_ACCOUNT,
-        f"{CARD}.querySelector('button.restore').click()",
+        f"{WELCOME}.querySelector('.restore').click()",
         ('the restore screen: a file and a passphrase', f"(() => {{ const r = {CARD}.querySelector('aim-signin-restore').shadowRoot; return !!r.querySelector('#backup-file') && !!r.querySelector('#backup-passphrase'); }})()"),
+        f"{CARD}.querySelector('.back').click()",
+        ('Back is the welcome again', f"!!{WELCOME}.querySelector('.have')"),
     ]),
-    ('welcome options', 380, 760, [
-        FORGET_ACCOUNT,
-        f"{CARD}.querySelector('button.jabber').click()",
-        ('Sign in with options: the server, the password, the connection fold', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in with options' && !!{CARD}.querySelector('#server') && !!{CARD}.querySelector('#pw') && !!{CARD}.querySelector('.custom-server')"),
-    ]),
-    ('welcome organisation', 1100, 720, [
+    ('welcome organisation', 380, 760, [
         BROKER,
         FORGET_ACCOUNT,
-        ('a broker configured: the organisation button', f"{WAYS} === 'qr,restore,sso,jabber'"),
-        f"{CARD}.querySelector('.sso').click()",
-        ('the broker screen opens on the configured broker', f"(() => {{ const c = {CARD}.querySelector('#broker-choice'); return c !== null; }})()"),
-        ('headed as the button was', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in through your organisation'"),
+        f"{WELCOME}.querySelector('.have').click()",
+        ('a broker configured: the organisation button', f"{WAYS} === 'qr,sso'"),
     ]),
     ('welcome encryption offer', 380, 760, [
         FAKE_KEYSTORE,
         FORGET_ACCOUNT,
         "",
         ('a phone with a Keystore is asked first', f"!!{WELCOME}.querySelector('aim-encryption-offer') && !{WELCOME}.querySelector('aim-signin-card')"),
-        ('Enable, recommended, and Not now', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return o.querySelector('.tag').textContent.trim() === 'Recommended' && !!o.querySelector('.enable') && !!o.querySelector('.later'); }})()"),
+        ('Encrypt your data: Set a PIN, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data' && !!{OFFER}.querySelector('.enable') && !!{OFFER}.querySelector('.later')"),
     ]),
-    ('welcome recovery phrase', 380, 760, [
+    ('welcome encryption offer day', 380, 760, [
         FAKE_KEYSTORE,
         FORGET_ACCOUNT,
         "",
-        f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.enable').click()",
-        "",
-        ('the phrase is shown once, six groups', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return o.querySelector('h2').textContent.trim() === 'Write down your recovery phrase' && o.querySelectorAll('.phrase span').length === 6; }})()"),
-        ('Copy, and Continue waits for the checkbox', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return !!o.querySelector('.copy') && o.querySelector('.phrase-done').disabled; }})()"),
-        ('the phrase fits the width', f"(() => {{ const r = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.phrase').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
-    ]),
-    ('welcome recovery phrase desktop', 1100, 720, [
-        FAKE_KEYSTORE,
-        FORGET_ACCOUNT,
-        "",
-        f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.enable').click()",
-        "",
-        ('the phrase screen in Day', f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelectorAll('.phrase span').length === 6"),
+        ('Encrypt your data', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data'"),
     ], '', None, 'day'),
-    ('registration', 1100, 720, [
+    ('welcome choose pin', 380, 760, [
+        FAKE_KEYSTORE,
         FORGET_ACCOUNT,
-        f"{CARD}.querySelector('.register').click()",
-        f"{CARD}.querySelector('form.register-server').requestSubmit()",
         "",
+        f"{OFFER}.querySelector('.enable').click()",
+        ('Choose a PIN, on our keypad', f"{OFFER}.querySelector('h1').textContent.trim() === 'Choose a PIN' && !!{OFFER}.querySelector('aim-pin-pad')"),
+        f"(() => {{ const p = {OFFER}.querySelector('aim-pin-pad'); for (const d of '274') p.push(d); }})()",
+    ]),
+    ('welcome recovery key', 380, 760, [
+        FAKE_KEYSTORE,
+        FORGET_ACCOUNT,
+        "",
+        f"{OFFER}.querySelector('.enable').click()",
+        type_pin(),
+        "",
+        ('the PIN once more', f"{OFFER}.querySelector('h1').textContent.trim() === 'Enter the PIN again'"),
+        type_pin(),
+        "",
+        "",
+        ('the key is shown once, six groups', f"{OFFER}.querySelector('h1').textContent.trim() === 'Save your recovery key' && {OFFER}.querySelectorAll('.phrase span').length === 6"),
+        ('Copy, Save as file, and Continue waits for the tick', f"!!{OFFER}.querySelector('.copy') && !!{OFFER}.querySelector('.save-file') && {OFFER}.querySelector('.phrase-done').disabled"),
+        ('the PIN is set', "anotherim.store.feature('app-lock').pinSet === true"),
+    ]),
+    ('welcome recovery key day', 380, 760, [
+        FAKE_KEYSTORE,
+        FORGET_ACCOUNT,
+        "",
+        f"{OFFER}.querySelector('.enable').click()",
+        type_pin(),
+        "",
+        type_pin(),
+        "",
+        "",
+        ('the key screen in Day', f"{OFFER}.querySelectorAll('.phrase span').length === 6"),
+    ], '', None, 'day'),
+    ('registration', 380, 760, [
+        FORGET_ACCOUNT,
+        f"{WELCOME}.querySelector('.create').click()",
+        "",
+        ('Create an account asks the provider at once', f"{CARD}.querySelector('h2').textContent.trim() === 'Create an account' && !!{CARD}.querySelector('.provider-row')"),
         ('the server\'s form, no hidden field drawn', f"{REG_FORM}.querySelector('#f-FORM_TYPE') === null && !!{REG_FORM}.querySelector('#f-username')"),
         ('the proof of work answers: no picture, the note says so', f"{REG_FORM}.querySelector('img.media') === null && !!{CARD}.querySelector('.pow-note')"),
-        ('a visible Create account button, waiting for the answers', f"(() => {{ const b = {CARD}.querySelector('.register-go'); const r = b.getBoundingClientRect(); return b.textContent.trim() === 'Create account' && b.disabled && r.height > 30 && r.width > 100; }})()"),
-        f"{CARD}.querySelector('.use-picture').click()",
-        ('Read a picture instead brings the CAPTCHA', f"{REG_FORM}.querySelector('img.media') !== null"),
+        ('a visible Create account button, waiting for the answers', f"(() => {{ const b = {CARD}.querySelector('.register-go'); return b.textContent.trim() === 'Create account' && b.disabled; }})()"),
     ]),
-    ('registration phone', 380, 760, [
+    ('registration day', 380, 760, [
         FORGET_ACCOUNT,
-        f"{CARD}.querySelector('.register').click()",
-        f"{CARD}.querySelector('form.register-server').requestSubmit()",
+        f"{WELCOME}.querySelector('.create').click()",
         "",
-        f"{CARD}.querySelector('.register-go').scrollIntoView()",
-        ('the Create account button is on screen and fits', f"(() => {{ const r = {CARD}.querySelector('.register-go').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
-    ]),
+        ('the form', f"!!{REG_FORM}.querySelector('#f-username')"),
+    ], '', None, 'day'),
     ('stranger', 1100, 720, [
         MEET_STRANGER,
         "",

@@ -1,10 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { encryptionOffer, type EncryptionOffer } from '../state/encryption-offer.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
+import { modules } from '../edition.js';
 import logo from './anotherim-logo.svg';
+import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
 import './encryption-offer.js';
 
@@ -29,26 +31,25 @@ export function welcomePhase(s: AppState): WelcomePhase {
 export const SITE = 'https://another.im';
 
 /**
- * The first thing on screen: the brand while the backend boots, then the
- * sign-in card (`<aim-signin-card>`: the address and OAuth first, the QR
- * code, the restore of a backup, the options, the provider and the sign-up,
- * each a screen of the card) for a store that lists no account, and gone the
- * moment one connects. The host keeps it up while a sign-in it started is
- * being watched (`sign-in-pending`), so the card can show the outcome.
+ * The first thing on screen (the user, 2026-10-12: "Try to draw these
+ * screens using Unstoppable pattern, our logo and design and colors, and no
+ * neuroslop"), one column in the theme in force on a phone and a desktop
+ * alike:
  *
- * In the theme in force (2026-10-12: the welcome screen kept
- * WelcomeScreen.qml's blue gradient whatever the palette): the theme's
- * background with a soft light of the accent, the logo on an accent tile,
- * the words in the theme's ink, the card a surface. Narrow, one column; wide
- * (a desktop window), the brand on the left and the card on the right.
+ * - the brand alone while the backend boots;
+ * - on a first start where the device can hold the store's key, "Encrypt
+ *   your data" (`<aim-encryption-offer>`: the PIN, the recovery key);
+ * - the welcome: the logo, "another.im", the slogan, *I have an account*,
+ *   *Create an account*, a quiet *Restore a backup*, and "Don't trust the
+ *   words, read the code" under them;
+ * - then the card (`<aim-signin-card intro>`) opened on Sign in, Create an
+ *   account or the restore, whose Back comes here again.
  *
- * On a first start where the device can hold the store's key in hardware,
- * the card is preceded by the offer to encrypt the store
- * (`<aim-encryption-offer>`, `state/encryption-offer.ts`).
- *
- * The card's screens end in events the shell handles, bubbling and composed
- * through this element: `qr-login`, `invite`, `restore-backup` (with `busy`
- * and `restoreError` reporting back), and the sign-in's own.
+ * Gone the moment an account connects. The host keeps it up while a sign-in
+ * it started is being watched (`sign-in-pending`), so the card can show the
+ * outcome. The card's screens end in events the shell handles, bubbling and
+ * composed through this element: `qr-login`, `invite`, `restore-backup`
+ * (with `busy` and `restoreError` reporting back), and the sign-in's own.
  */
 @customElement('aim-welcome')
 export class AimWelcome extends LitElement {
@@ -63,52 +64,46 @@ export class AimWelcome extends LitElement {
                 display: block;
                 overflow-y: auto;
                 background:
-                    radial-gradient(ellipse 110% 60% at 50% -12%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
-                    radial-gradient(ellipse 70% 50% at 100% 110%, color-mix(in srgb, var(--accent2) 12%, transparent), transparent 70%),
+                    radial-gradient(ellipse 90% 55% at 50% 22%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+                    radial-gradient(ellipse 70% 45% at 100% 105%, color-mix(in srgb, var(--accent2) 12%, transparent), transparent 70%),
                     var(--background);
                 color: var(--text-primary);
             }
 
             .safe {
-                position: relative;
-                display: grid;
-                grid-template-columns: minmax(0, 1fr);
-                grid-template-rows: auto auto 1fr auto;
-                justify-items: center;
+                display: flex;
+                flex-direction: column;
+                width: min(420px, 100%);
                 min-height: 100%;
+                margin: 0 auto;
                 padding: max(16px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom));
                 box-sizing: border-box;
             }
 
-            .brand {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 10px;
-                margin-top: 6vh;
-                transition: margin-top 420ms ease-in-out;
+            /* A desktop window: the column a phone's height, centred. */
+            @media (min-height: 760px) and (min-width: 600px) {
+                .safe {
+                    min-height: 0;
+                    height: min(800px, 100%);
+                    margin-top: max(0px, calc((100vh - 800px) / 2));
+                }
             }
 
-            :host([phase='boot']) .brand {
-                margin-top: calc(50vh - 150px);
+            .grow {
+                flex: 1;
+                min-height: 16px;
             }
 
-            /* The silver logo on a tile of the accent, so it stands on Day's
-               white as on Night's black. */
             .tile {
+                align-self: center;
                 display: grid;
                 place-items: center;
-                width: min(28vw, 96px);
+                width: min(34vw, 128px);
                 aspect-ratio: 1;
                 border-radius: 26%;
                 background: linear-gradient(160deg, var(--accent2), var(--accent-deep));
-                box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 35%, transparent);
-                transition: width 420ms ease-in-out;
+                box-shadow: 0 12px 48px color-mix(in srgb, var(--accent) 40%, transparent);
                 animation: breathe 700ms ease-out both;
-            }
-
-            :host([phase='boot']) .tile {
-                width: min(42vw, 160px);
             }
 
             .tile img {
@@ -137,139 +132,93 @@ export class AimWelcome extends LitElement {
 
             .wordmark {
                 margin: 0;
-                font-family:
-                    'PT Sans Narrow', 'Roboto Condensed', 'Noto Sans Display Condensed', 'DejaVu Sans Condensed', 'Liberation Sans Narrow',
-                    sans-serif;
-                font-stretch: condensed;
-                font-weight: 700;
-                font-size: 20px;
-                letter-spacing: 0.5px;
-            }
-
-            :host([phase='boot']) .wordmark {
-                font-size: 26px;
-            }
-
-            .tagline {
-                margin: 4px 0 0;
-                max-width: 340px;
                 text-align: center;
-                font-size: 15px;
-                line-height: 1.4;
+                font-size: 26px;
+                font-weight: 700;
+                letter-spacing: 0.2px;
+            }
+
+            .boot .wordmark {
+                margin-top: 18px;
+            }
+
+            .slogan {
+                margin: 8px 0 22px;
+                text-align: center;
+                font-size: 16px;
+                line-height: 1.45;
                 color: var(--text-dim);
             }
 
-            .card {
-                width: min(420px, 100%);
-                margin-top: 20px;
-                padding: 20px;
-                box-sizing: border-box;
-                border-radius: var(--radius-card);
-                border: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-                color: var(--text-primary);
-                box-shadow: var(--shadow-raised);
+            .ways {
+                display: grid;
+                gap: 10px;
+            }
+
+            .ways .btn {
+                width: 100%;
+                min-height: 50px;
+                border-radius: 999px;
+                font-size: 16px;
+                font-weight: 700;
+            }
+
+            .ways .create {
+                border: 0;
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent);
+            }
+
+            .ways .create:hover {
+                background: color-mix(in srgb, var(--accent) 22%, transparent);
+            }
+
+            .link {
+                justify-self: center;
+                margin: 4px 0 0;
+                padding: 8px 12px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: var(--accent);
+                font: inherit;
+                font-weight: 700;
+                cursor: pointer;
             }
 
             footer {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 6px;
-                margin-top: 24px;
+                display: grid;
+                justify-items: center;
+                gap: 4px;
+                margin-top: 18px;
                 font-size: 12px;
                 color: var(--text-dim);
             }
 
-            footer nav {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 6px 18px;
-            }
-
             footer a {
                 color: inherit;
-                text-decoration: none;
             }
 
-            footer a:hover {
-                text-decoration: underline;
-            }
-
-            footer .version b {
-                font-weight: 700;
-            }
-
-            /* A phone: the card is the screen's, edge to edge inside the gutter. */
-            @media (max-width: 480px) {
-                .brand {
-                    margin-top: 3vh;
-                }
-
-                .card {
-                    padding: 16px;
-                    box-shadow: none;
-                }
-            }
-
-            /* A desktop window: the brand on the left, the card on the right. */
-            @media (min-width: 860px) and (min-height: 520px) {
-                :host(:not([phase='boot'])) .safe {
-                    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-                    grid-template-rows: 1fr auto;
-                    column-gap: 48px;
-                    align-items: center;
-                }
-
-                /* Level with a short card, and kept in view beside a long one
-                   (a server's registration form) as it scrolls. */
-                :host(:not([phase='boot'])) .brand {
-                    grid-column: 1;
-                    grid-row: 1;
-                    justify-self: end;
-                    align-self: start;
-                    position: sticky;
-                    top: max(24px, calc(50vh - 170px));
-                    margin-top: 0;
-                    max-width: 360px;
-                }
-
-                :host(:not([phase='boot'])) .tile {
-                    width: 120px;
-                }
-
-                :host(:not([phase='boot'])) .wordmark {
-                    font-size: 28px;
-                }
-
-                :host(:not([phase='boot'])) .card {
-                    grid-column: 2;
-                    grid-row: 1;
-                    justify-self: start;
-                    margin: 24px 0;
-                }
-
-                :host(:not([phase='boot'])) footer {
-                    grid-column: 1 / -1;
-                    grid-row: 2;
-                }
-
-                .grow {
-                    display: none;
-                }
+            aim-encryption-offer,
+            aim-signin-card {
+                flex: 1;
             }
         `,
     ];
 
     /** The store, handed to the card; without one the card only draws. */
     @property({ attribute: false }) store: Store | null = null;
-    /** boot: the brand alone; signin: the card; the host takes the element down for `done`. */
+    /** boot: the brand alone; signin: the welcome and its card; the host takes the element down for `done`. */
     @property({ type: String, reflect: true }) phase: WelcomePhase = 'signin';
     /** What the last restore was refused for, in the backend's words; set by the owner. */
     @property({ type: String }) restoreError = '';
     /** True while a restore is running. */
     @property({ type: Boolean }) busy = false;
+
+    /** The card's screen when it is up, or null for the welcome itself. */
+    @state() private way: SignInStage | null = null;
+
+    @query('aim-signin-card') private card!: AimSignInCard | null;
 
     #offer: EncryptionOffer | null = null;
     #offOffer: (() => void) | undefined;
@@ -291,35 +240,59 @@ export class AimWelcome extends LitElement {
         this.#offer = null;
     }
 
+    /** A step back (Esc, the Android back gesture): the card's screen first, then the welcome. False on the welcome. */
+    back(): boolean {
+        if (this.way === null) return false;
+        if (this.card?.back()) return true;
+        if (this.card?.pendingAccount) return false;
+        this.way = null;
+        return true;
+    }
+
     override render() {
-        const boot = this.phase === 'boot';
-        const offer = this.#offer?.visible ? this.#offer : null;
-        return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
-            <div class="brand">
+        if (this.phase === 'boot') {
+            return html`<div class="safe boot" role="region" aria-label=${t('Welcome')}>
+                <div class="grow"></div>
                 <div class="tile"><img src=${logo} alt="" /></div>
                 <p class="wordmark">another.im</p>
-                ${boot ? nothing : html`<p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>`}
+                <div class="grow"></div>
+            </div>`;
+        }
+        const offer = this.#offer?.visible ? this.#offer : null;
+        if (offer) {
+            return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
+                <aim-encryption-offer .offer=${offer} .store=${this.store}></aim-encryption-offer>
+            </div>`;
+        }
+        if (this.way) {
+            return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
+                <aim-signin-card
+                    intro
+                    .store=${this.store}
+                    .stage=${this.way}
+                    .restoreError=${this.restoreError}
+                    ?restoreBusy=${this.busy}
+                    @back=${() => (this.way = null)}
+                ></aim-signin-card>
+            </div>`;
+        }
+        return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
+            <div class="grow"></div>
+            <div class="tile"><img src=${logo} alt="" /></div>
+            <div class="grow"></div>
+            <h1 class="wordmark">another.im</h1>
+            <p class="slogan">${t('Nobody runs this network.')}<br />${t('Everybody does.')}</p>
+            <div class="ways">
+                <button type="button" class="btn have" @click=${() => (this.way = 'menu')}>${t('I have an account')}</button>
+                <button type="button" class="btn create" @click=${() => (this.way = 'register')}>${t('Create an account')}</button>
+                ${modules.backup
+                    ? html`<button type="button" class="link restore" @click=${() => (this.way = 'restore')}>${t('Restore a backup')}</button>`
+                    : nothing}
             </div>
-            ${boot
-                ? nothing
-                : html`<div class="card">
-                          ${offer
-                              ? html`<aim-encryption-offer .offer=${offer}></aim-encryption-offer>`
-                              : html`<aim-signin-card
-                                    .store=${this.store}
-                                    .restoreError=${this.restoreError}
-                                    ?restoreBusy=${this.busy}
-                                ></aim-signin-card>`}
-                      </div>
-                      <div class="grow"></div>
-                      <footer>
-                          <nav>
-                              <a href="${SITE}/#about" target="_blank" rel="noopener noreferrer">${t('About')}</a>
-                              <a href="${SITE}/#source" target="_blank" rel="noopener noreferrer">${t('Source code')}</a>
-                              <a href="${SITE}/#privacy" target="_blank" rel="noopener noreferrer">${t('Privacy policy')}</a>
-                          </nav>
-                          <span class="version"><b>another.im</b> ${__APP_VERSION__} · <a href=${SITE} target="_blank" rel="noopener noreferrer">another.im</a></span>
-                      </footer>`}
+            <footer>
+                <a class="source" href="${SITE}/#source" target="_blank" rel="noopener noreferrer">${t('Don’t trust the words, read the code')}</a>
+                <span class="version">another.im ${__APP_VERSION__}</span>
+            </footer>
         </div>`;
     }
 }

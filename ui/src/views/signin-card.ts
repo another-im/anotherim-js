@@ -8,22 +8,23 @@ import { Registration } from '../state/registration.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
 import { addressTarget, signInMethods, type SignInMethod } from '../state/signin-methods.js';
 import type { AimDataForm } from './data-form.js';
-import { validJid, validServer } from '../state/signin-methods.js';
+import { validServer } from '../state/signin-methods.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { DEFAULT_SERVER, edition, modules, type AuthSource } from '../edition.js';
+import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
 import './signin-restore.js';
 
 /**
- * The card's screens: the menu (the address and the ways in), and one
- * process screen per way in. `jabber` is "Sign in with options", the
- * password sign-in with the server by hand.
+ * The card's screens: the menu (the provider, the address and the ways in),
+ * and one process screen per way in. `provider` is the provider and the
+ * connection set by hand.
  */
-export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'provider' | 'jabber' | 'sso' | 'register';
+export type SignInStage = 'menu' | 'oauth' | 'qr' | 'restore' | 'provider' | 'sso' | 'register';
 
 /** The `signed-in` event's detail: the account that connected. */
 export interface SignedInDetail {
@@ -49,15 +50,22 @@ export function jidOf(username: string, server: string): string {
 export { validJid, validServer } from '../state/signin-methods.js';
 
 /**
- * The one sign-in flow (README.md "Build-time knobs", reworked 2026-10-12):
- * the menu leads with the address and *Continue* (OAuth, `state/oauth-signin.ts`,
- * the default), the provider with *Change*, then the other ways in
- * (`state/signin-methods.ts`), each a screen of the card with a Back arrow:
- * the QR code and the restore (a fresh install's), the organisation's broker
- * (`state/sso.ts`), *Sign in with options* (`jabber`: the password with the
- * server by hand, `Store.signIn`, watched here until `connected`, or undone on
- * `auth-error`/`conn-error` so the same form corrects it), the provider, and
- * *Create an account* (XEP-0077, `state/registration.ts`).
+ * The one sign-in flow (README.md "Build-time knobs", reworked 2026-10-12,
+ * and again the same day: "Login screen -- login by qr code or by sso or by
+ * login/pass. depends on server"): the menu leads with the provider and
+ * *Change*, then the address and *Continue on <provider>* (OAuth,
+ * `state/oauth-signin.ts`). A provider that has no sign-in page of its own,
+ * or a page with no way back from one, gets the password field in its place
+ * (`Store.signIn`, watched here until `connected`, or undone on
+ * `auth-error`/`conn-error` so the same form corrects it). Then the other
+ * ways in (`state/signin-methods.ts`), each a screen of the card with a Back
+ * arrow: the QR code and the restore (a fresh install's), the organisation's
+ * broker (`state/sso.ts`), the provider with the connection by hand, and
+ * *Create an account* (XEP-0077, `state/registration.ts`), which asks the
+ * provider at once.
+ *
+ * `intro`: the welcome screen's card, opened on Sign in, Create an account
+ * or the restore; Back on the screen it was opened on is the welcome's.
  *
  * Events, bubbling and composed: `stage-change {stage}`, `sign-in-pending
  * {acc}`, `signed-in {acc, signedUp?}`, `sign-in-failed {acc, error}`, `back`
@@ -87,30 +95,35 @@ export class AimSignInCard extends LitElement {
                 background: none;
             }
 
+            :host {
+                --pill: 999px;
+            }
+
+            /* Back over a large title, left: a phone's screen head. */
             .head {
                 display: grid;
-                grid-template-columns: 36px 1fr 36px;
-                align-items: center;
-                min-height: 36px;
+                justify-items: start;
+                gap: 6px;
+                margin-bottom: 6px;
             }
 
             .head h2 {
-                grid-column: 2;
                 margin: 0;
-                text-align: center;
-                font-size: var(--font-size-large);
+                font-size: 26px;
+                font-weight: 700;
+                line-height: 1.2;
             }
 
             .back {
-                grid-column: 1;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 36px;
-                height: 36px;
+                width: 40px;
+                height: 40px;
+                margin-left: -8px;
                 padding: 0;
                 border: 0;
-                border-radius: var(--radius-card);
+                border-radius: 50%;
                 background: transparent;
                 color: var(--text-primary);
                 cursor: pointer;
@@ -133,21 +146,21 @@ export class AimSignInCard extends LitElement {
                 justify-content: center;
                 gap: 8px;
                 width: 100%;
-                min-height: 44px;
+                min-height: 50px;
                 padding: 10px 14px;
-                border-radius: var(--radius-card);
+                border-radius: var(--pill);
                 font-size: 15px;
                 font-weight: 700;
             }
 
             .way.secondary {
-                background: transparent;
-                border: var(--hairline-width) solid var(--accent);
-                color: var(--text-primary);
+                border: 0;
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                color: var(--accent);
             }
 
             .way.secondary:hover {
-                background: var(--menu-hover);
+                background: color-mix(in srgb, var(--accent) 22%, transparent);
             }
 
             .or {
@@ -189,7 +202,8 @@ export class AimSignInCard extends LitElement {
             input,
             select {
                 width: 100%;
-                padding: 10px 12px;
+                min-height: 48px;
+                padding: 10px 14px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-control);
                 background-color: var(--field);
@@ -247,10 +261,14 @@ export class AimSignInCard extends LitElement {
             }
 
             .go {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
                 width: 100%;
-                min-height: 44px;
-                border-radius: var(--radius-card);
-                font-size: 15px;
+                min-height: 50px;
+                border-radius: var(--pill);
+                font-size: 16px;
                 font-weight: 700;
             }
 
@@ -273,39 +291,152 @@ export class AimSignInCard extends LitElement {
                 cursor: pointer;
             }
 
-            /* The menu without a Back: the title alone, centred. */
-            .menu .head h2 {
-                grid-column: 1 / -1;
-            }
-
-            .menu .head:has(.back) h2 {
-                grid-column: 2;
-            }
-
-            .oauth-form,
-            .provider {
+            .oauth-form {
                 display: grid;
                 gap: 10px;
+            }
+
+            .provider {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                min-height: 100%;
+            }
+
+            .provider .grow {
+                flex: 1;
+                min-height: 8px;
             }
 
             .oauth-hint {
                 margin: 0;
             }
 
-            .provider-line {
+            /* The provider: its mark, its name over "Provider", and Change. */
+            .provider-row,
+            .choice {
                 display: flex;
-                flex-wrap: wrap;
-                align-items: baseline;
-                justify-content: center;
-                gap: 4px 8px;
-                margin: 0;
+                align-items: center;
+                gap: 12px;
+                padding: 10px 14px;
+                border-radius: var(--radius-card);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+            }
+
+            .mark {
+                flex: none;
+                display: grid;
+                place-items: center;
+                width: 34px;
+                height: 34px;
+                border-radius: 26%;
+                background: var(--field);
+                color: var(--text-dim);
+                font-weight: 700;
+            }
+
+            .mark.ours {
+                background: linear-gradient(160deg, var(--accent2), var(--accent-deep));
+            }
+
+            .mark img {
+                width: 74%;
+            }
+
+            .pname {
+                flex: 1;
+                min-width: 0;
+                display: grid;
+            }
+
+            .pname b {
+                overflow-wrap: anywhere;
+            }
+
+            .pname small {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
 
-            .provider-line b {
+            .change-provider {
+                font-weight: 700;
+            }
+
+            .choices {
+                display: grid;
+                gap: 8px;
+            }
+
+            .choice {
+                cursor: pointer;
+            }
+
+            .choice input[type='text'] {
+                flex: 1;
+                min-height: 34px;
+                padding: 4px 0;
+                border: 0;
+                background: transparent;
+            }
+
+            .choice input[type='radio'] {
+                flex: none;
+                width: 22px;
+                height: 22px;
+                min-height: 0;
+                margin: 0;
+                padding: 0;
+                accent-color: var(--accent);
+            }
+
+            .section {
+                margin: 8px 0 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                text-transform: uppercase;
+            }
+
+            .host-port {
+                grid-template-columns: 2fr 1fr;
+            }
+
+            .segmented {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 4px;
+                padding: 4px;
+                border-radius: var(--radius-card);
+                background: var(--field);
+            }
+
+            .segmented button {
+                min-height: 38px;
+                border: 0;
+                border-radius: calc(var(--radius-card) - 3px);
+                background: transparent;
+                color: var(--text-dim);
+                font: inherit;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            .segmented button.on {
+                background: var(--surface);
                 color: var(--text-primary);
-                overflow-wrap: anywhere;
+                box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+            }
+
+            .use-password {
+                justify-self: center;
+                padding: 6px 10px;
+                font-weight: 700;
+            }
+
+            .notice-line {
+                margin: 0;
             }
 
             .or {
@@ -358,6 +489,8 @@ export class AimSignInCard extends LitElement {
     @property({ type: String }) stage: SignInStage = 'menu';
     /** In a sheet: the menu gets a Back arrow of its own that fires `back`, and the title says "Add an account". */
     @property({ type: Boolean }) closable = false;
+    /** The welcome screen's: Back on the screen it opened with says `back`, and the restore and the sign-up are the welcome's buttons. */
+    @property({ type: Boolean }) intro = false;
     /**
      * A server to start on, from a link (`xmpp:host?register`): chosen in
      * the server chooser when it arrives, which the user may still change.
@@ -374,10 +507,8 @@ export class AimSignInCard extends LitElement {
     @state() private server = DEFAULT_SERVER;
     @state() private otherServer = false;
     @state() private serverText = '';
-    @state() private username = '';
     @state() private password = '';
     @state() private repeat = '';
-    @state() private customServer = false;
     @state() private serverHost = '';
     @state() private serverPort = '';
     @state() private directTls = false;
@@ -387,6 +518,10 @@ export class AimSignInCard extends LitElement {
     @state() private brokerText: string | null = null;
     /** The account whose sign-in is being watched, '' when none. */
     @state() private pending = '';
+    /** The password field instead of Continue: asked for, or the provider has no sign-in page. */
+    @state() private passwordMode = false;
+    /** Why the password field came up in place of Continue. */
+    @state() private notice = '';
     @state() private error = '';
     @state() private formProblem = '';
     /** The server's form has every required field answered (`<aim-data-form>.complete`). */
@@ -400,6 +535,14 @@ export class AimSignInCard extends LitElement {
     #reg: Registration | null = null;
     #offReg: (() => void) | undefined;
     #signedUp = false;
+    /** Providers that answered that they have no sign-in page of their own. */
+    #noPage = new Set<string>();
+    /** The screen the provider's goes back to. */
+    #returnTo: SignInStage = 'menu';
+    /** The screen the host opened the card on. */
+    #entry: SignInStage | null = null;
+    /** The provider the sign-up last asked by itself. */
+    #asked = '';
     /** The account being watched is one this card's sign-up just made. */
     #watchingSignUp = false;
 
@@ -414,6 +557,16 @@ export class AimSignInCard extends LitElement {
     }
 
     override willUpdate(changed: Map<PropertyKey, unknown>) {
+        this.#entry ??= this.stage;
+        // A provider with no sign-in page of its own: back to the menu, with the password field.
+        const o = this.#oauth;
+        if (this.stage === 'oauth' && o?.stage === 'unsupported' && !this.pending) {
+            const domain = o.account.slice(o.account.indexOf('@') + 1);
+            this.#noPage.add(domain);
+            o.cancel();
+            this.open('menu');
+            this.notice = t('{server} has no sign-in page of its own. Sign in with your password.', { server: domain });
+        }
         if (changed.has('presetServer') && this.presetServer) {
             const host = this.presetServer.trim().toLowerCase();
             this.otherServer = host !== DEFAULT_SERVER;
@@ -455,9 +608,14 @@ export class AimSignInCard extends LitElement {
      * menu, or while a sign-in is under way -- the host closes then.
      */
     back(): boolean {
-        if (this.stage === 'menu' || this.pending) return false;
+        if (this.stage === 'menu' || this.pending || this.#atEntry) return false;
         this.#back();
         return true;
+    }
+
+    /** On the welcome's card, the screen it was opened on: its Back is the welcome's. */
+    get #atEntry(): boolean {
+        return this.intro && this.stage === this.#entry;
     }
 
     /** Open a screen; the host hears of it. */
@@ -467,6 +625,7 @@ export class AimSignInCard extends LitElement {
         this.stage = stage;
         this.error = '';
         this.formProblem = '';
+        this.notice = '';
         this.dispatchEvent(new CustomEvent('stage-change', { detail: { stage }, bubbles: true, composed: true }));
     }
 
@@ -485,9 +644,7 @@ export class AimSignInCard extends LitElement {
                     html`<aim-signin-restore .error=${this.restoreError} ?busy=${this.restoreBusy}></aim-signin-restore>`,
                 );
             case 'provider':
-                return this.#screen(t('Change provider'), this.#providerScreen());
-            case 'jabber':
-                return this.#screen(t('Sign in with options'), this.#jabber());
+                return this.#screen(t('Provider'), this.#providerScreen());
             case 'sso':
                 return this.#screen(t('Sign in through your organisation'), this.#ssoScreen());
             case 'register':
@@ -516,21 +673,20 @@ export class AimSignInCard extends LitElement {
     #menu() {
         const ways = this.methods;
         const has = (m: SignInMethod) => ways.includes(m);
-        const others = ways.filter((m) => m !== 'oauth' && m !== 'register');
+        // The restore and the sign-up are the welcome's own buttons; the password is the form's.
+        const others = ways.filter((m) => m === 'qr' || m === 'sso' || (m === 'restore' && !this.intro));
         const provider = this.chosenServer || DEFAULT_SERVER;
+        const withPassword = this.#withPassword(provider);
+        const busy = !!this.pending;
+        const target = addressTarget(this.address, provider);
         return html`<div class="card menu" role="group" aria-label=${t('Ways in')}>
-            <div class="head">
-                ${this.closable
-                    ? html`<button type="button" class="back" aria-label=${t('Back')} @click=${() => this.#emit('back', {})}>
-                          ${icon('arrowBack', 20)}
-                      </button>`
-                    : nothing}
-                <h2>${this.closable ? t('Add an account') : t('Sign in')}</h2>
-            </div>
+            ${this.#head(this.closable ? t('Add an account') : t('Sign in'), this.closable || this.intro)}
+            ${this.error ? html`<p class="banner" role="alert">${this.error}</p>` : nothing}
             ${has('oauth')
-                ? html`<form class="oauth-form" @submit=${this.#onOAuth}>
-                          <div class="field">
-                              <label class="top" for="address">${t('Your address')}</label>
+                ? html`${this.#providerRow()}
+                      <form class="oauth-form" @submit=${withPassword ? this.#onPassword : this.#onOAuth}>
+                          <label class="sr-only" for="address">${t('Your address')}</label>
+                          <span class="with-suffix">
                               <input
                                   id="address"
                                   type="text"
@@ -538,30 +694,51 @@ export class AimSignInCard extends LitElement {
                                   autocomplete="username"
                                   autocapitalize="off"
                                   spellcheck="false"
-                                  placeholder=${t('name@{server}', { server: provider })}
+                                  placeholder=${t('Username')}
+                                  ?disabled=${busy}
                                   aria-invalid=${this.addressProblem ? 'true' : 'false'}
                                   .value=${this.address}
                                   @input=${(e: Event) => {
                                       this.address = (e.target as HTMLInputElement).value;
                                       this.addressProblem = '';
+                                      this.error = '';
                                   }}
                               />
-                          </div>
+                              ${this.address.includes('@') ? nothing : html`<span class="suffix">@${provider}</span>`}
+                          </span>
+                          ${withPassword
+                              ? html`<label class="sr-only" for="pw">${t('Password')}</label>
+                                    <input
+                                        id="pw"
+                                        type="password"
+                                        autocomplete="current-password"
+                                        placeholder=${t('Password')}
+                                        ?disabled=${busy}
+                                        .value=${this.password}
+                                        @input=${(e: Event) => {
+                                            this.password = (e.target as HTMLInputElement).value;
+                                            this.error = '';
+                                        }}
+                                    />`
+                              : nothing}
                           ${this.addressProblem ? html`<p class="banner" role="alert">${this.addressProblem}</p>` : nothing}
-                          <button type="submit" class="btn go oauth-go" ?disabled=${!this.address.trim()}>${t('Continue')}</button>
-                          <p class="hint oauth-hint">${t('You type your password on your provider’s own page, not here.')}</p>
-                      </form>
-                      <p class="provider-line">
-                          <span>${t('Provider')}</span>
-                          <b class="provider-name">${provider}</b>
-                          <button type="button" class="disclosure change-provider" @click=${() => this.open('provider')}>
-                              ${t('Change')}
-                          </button>
-                      </p>`
+                          ${this.notice ? html`<p class="hint notice-line">${this.notice}</p>` : nothing}
+                          ${withPassword
+                              ? html`<button type="submit" class="btn go login" ?disabled=${busy || target.kind !== 'account' || !this.password}>
+                                        ${busy ? this.#connecting() : t('Sign in')}
+                                    </button>`
+                              : html`<button type="submit" class="btn go oauth-go" ?disabled=${!this.address.trim()}>
+                                        ${t('Continue on {server}', { server: provider })} ${icon('openInNew', 16)}
+                                    </button>
+                                    <p class="hint oauth-hint">${t('You type your password on your provider’s own page, not here.')}</p>
+                                    <button type="button" class="disclosure use-password" @click=${() => (this.passwordMode = true)}>
+                                        ${t('Use address and password')}
+                                    </button>`}
+                      </form>`
                 : nothing}
             ${has('oauth') && others.length ? html`<p class="or"><span>${t('or')}</span></p>` : nothing}
             ${others.map((m) => this.#wayButton(m, !has('oauth')))}
-            ${has('register')
+            ${has('register') && !this.intro
                 ? html`<p class="quiet">
                       ${t("Don't have a chat account?")}
                       <b class="register" role="button" tabindex="0" @click=${() => this.open('register')}
@@ -572,6 +749,11 @@ export class AimSignInCard extends LitElement {
                 : nothing}
             ${ways.every((m) => m === 'restore') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
         </div>`;
+    }
+
+    /** The password instead of Continue: asked for, a provider with no page of its own, or no way back from one here. */
+    #withPassword(provider: string): boolean {
+        return this.passwordMode || this.#noPage.has(provider) || !this.#oauth?.available;
     }
 
     /** One of the ways in beside the address, as a button; the first is filled when there is no address field. */
@@ -590,33 +772,33 @@ export class AimSignInCard extends LitElement {
                 return html`<button type="button" class="${cls} sso" @click=${() => this.open('sso')}>
                     ${icon('group', 18)} ${t('Sign in through your organisation')}
                 </button>`;
-            case 'options':
-                return html`<button type="button" class="${cls} jabber" @click=${() => this.#openOptions()}>
-                    ${icon('tune', 18)} ${t('Sign in with options')}
-                </button>`;
             default:
                 return nothing;
         }
     }
 
-    /** "Sign in with options", with the name from the address field carried over. */
-    #openOptions() {
-        const target = addressTarget(this.address, this.chosenServer || DEFAULT_SERVER);
-        if (target.kind === 'account' && !this.username) {
-            this.username = target.jid.slice(0, target.jid.indexOf('@'));
-            this.#useServer(target.domain);
-        } else if (target.kind === 'server') {
-            this.#useServer(target.domain);
-        }
-        this.open('jabber');
+    /** The provider, its mark and Change: the menu's and the sign-up's first row. */
+    #providerRow() {
+        const p = this.chosenServer || DEFAULT_SERVER;
+        return html`<div class="provider-row">
+            ${this.#mark(p)}
+            <span class="pname"><b class="provider-name">${p}</b><small>${t('Provider')}</small></span>
+            <button type="button" class="disclosure change-provider" ?disabled=${!!this.pending} @click=${() => this.#openProvider()}>
+                ${t('Change')}
+            </button>
+        </div>`;
     }
 
-    /** Make `domain` the provider: the default, or "Another server…" with it typed. */
-    #useServer(domain: string) {
-        const host = domain.trim().toLowerCase();
-        this.otherServer = host !== DEFAULT_SERVER;
-        if (this.otherServer) this.serverText = host;
-        else this.server = host;
+    /** Our logo for another.im, the first letter for any other. */
+    #mark(server: string) {
+        return server === 'another.im'
+            ? html`<span class="mark ours" aria-hidden="true"><img src=${logo} alt="" /></span>`
+            : html`<span class="mark" aria-hidden="true">${(server[0] ?? '?').toUpperCase()}</span>`;
+    }
+
+    #openProvider() {
+        this.#returnTo = this.stage;
+        this.open('provider');
     }
 
     // ---- Sign in (OAuth) ----------------------------------------------------
@@ -642,7 +824,7 @@ export class AimSignInCard extends LitElement {
         this.addressProblem = '';
         // A browser tab has no way back from the server's page: the password.
         if (!o.available) {
-            this.#openOptions();
+            this.passwordMode = true;
             return;
         }
         this.open('oauth');
@@ -663,7 +845,14 @@ export class AimSignInCard extends LitElement {
         const again = html`<button type="button" class="disclosure again" @click=${() => o.reopen()}>
             ${t('Open the sign-in page again')}
         </button>`;
-        const toPassword = html`<button type="button" class="btn way secondary to-password" @click=${() => this.#openOptions()}>
+        const toPassword = html`<button
+            type="button"
+            class="btn way secondary to-password"
+            @click=${() => {
+                this.passwordMode = true;
+                this.#back();
+            }}
+        >
             ${t('Sign in with a password')}
         </button>`;
         let body: TemplateResult;
@@ -706,140 +895,136 @@ export class AimSignInCard extends LitElement {
         </div>`;
     }
 
-    // ---- Change provider ----------------------------------------------------
+    // ---- Provider ------------------------------------------------------------
 
-    /** The provider for sign-in and sign-up: the Jabber screen's server chooser, on its own. */
+    /**
+     * The provider for sign-in and sign-up: another.im or any server typed,
+     * and the connection by hand (host, port, STARTTLS or direct TLS, a
+     * WebSocket URL for a browser), all optional.
+     */
     #providerScreen() {
         const ok = !this.otherServer || validServer(this.serverText);
+        const chosen = this.chosenServer || DEFAULT_SERVER;
         return html`<form
             class="card provider"
             @submit=${(e: Event) => {
                 e.preventDefault();
-                if (ok) this.open('menu');
+                if (!ok) return;
+                this.open(this.#returnTo === 'provider' ? 'menu' : this.#returnTo);
             }}
         >
-            <p class="hint">${t('Your provider is the server your account lives on. Signing in and new accounts go to it.')}</p>
-            ${this.#serverChooser()}
-            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use this provider')}</button>
+            <div class="choices" role="radiogroup" aria-label=${t('Provider')}>
+                <label class="choice">
+                    ${this.#mark(DEFAULT_SERVER)}
+                    <span class="pname"><b>${DEFAULT_SERVER}</b></span>
+                    <input
+                        type="radio"
+                        name="provider"
+                        class="pick-default"
+                        .checked=${!this.otherServer}
+                        @change=${() => {
+                            this.otherServer = false;
+                            this.server = DEFAULT_SERVER;
+                        }}
+                    />
+                </label>
+                <label class="choice">
+                    <input
+                        id="server-name"
+                        type="text"
+                        inputmode="url"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        placeholder=${t('Another server')}
+                        aria-invalid=${this.serverText.trim() && !validServer(this.serverText) ? 'true' : 'false'}
+                        .value=${this.serverText}
+                        @focus=${() => (this.otherServer = true)}
+                        @input=${(e: Event) => {
+                            this.serverText = (e.target as HTMLInputElement).value;
+                            this.otherServer = true;
+                        }}
+                    />
+                    <input type="radio" name="provider" class="pick-other" aria-label=${t('Another server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
+                </label>
+            </div>
+            <p class="section">${t('Connection')}</p>
+            <div class="row host-port">
+                <label class="sr-only" for="server-host">${t('Host')}</label>
+                <input
+                    id="server-host"
+                    type="text"
+                    inputmode="url"
+                    autocomplete="off"
+                    placeholder=${t('Host')}
+                    .value=${this.serverHost}
+                    @input=${(e: Event) => (this.serverHost = (e.target as HTMLInputElement).value)}
+                />
+                <label class="sr-only" for="server-port">${t('Port')}</label>
+                <input
+                    id="server-port"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="65535"
+                    placeholder=${this.directTls ? '5223' : '5222'}
+                    .value=${this.serverPort}
+                    @input=${(e: Event) => (this.serverPort = (e.target as HTMLInputElement).value)}
+                />
+            </div>
+            <div class="segmented" role="radiogroup" aria-label=${t('Encryption')}>
+                <button type="button" role="radio" class="tls-start ${this.directTls ? '' : 'on'}" aria-checked=${this.directTls ? 'false' : 'true'} @click=${() => (this.directTls = false)}>
+                    STARTTLS
+                </button>
+                <button type="button" role="radio" class="tls-direct ${this.directTls ? 'on' : ''}" aria-checked=${this.directTls ? 'true' : 'false'} @click=${() => (this.directTls = true)}>
+                    ${t('Direct TLS')}
+                </button>
+            </div>
+            <label class="sr-only" for="ws">${t('WebSocket URL')}</label>
+            <input
+                id="ws"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                placeholder=${t('WebSocket URL')}
+                .value=${this.websocketUrl}
+                @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
+            />
+            <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
+            <div class="grow"></div>
+            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use {server}', { server: chosen })}</button>
         </form>`;
     }
 
     #screen(title: string, body: TemplateResult) {
         return html`<div class="card screen">
-            <div class="head">
-                <button type="button" class="back" aria-label=${t('Back')} @click=${this.#back}>${icon('arrowBack', 20)}</button>
-                <h2>${title}</h2>
-            </div>
+            ${this.#head(title, true)}
             ${this.error ? html`<p class="banner" role="alert">${this.error}</p>` : nothing}
             ${body}
         </div>`;
     }
 
+    /** Back over a large title, as on a phone. */
+    #head(title: string, back: boolean) {
+        return html`<div class="head">
+            ${back ? html`<button type="button" class="back" aria-label=${t('Back')} @click=${this.#back}>${icon('arrowBack', 22)}</button>` : nothing}
+            <h2>${title}</h2>
+        </div>`;
+    }
+
     #back = () => {
         if (this.pending) return;
+        // The menu's Back, and the welcome's card's on the screen it opened with, are the host's.
+        if (this.stage === 'menu' || this.#atEntry) {
+            this.#emit('back', {});
+            return;
+        }
         const sso = this.#sso;
         if (sso?.busy) sso.cancel();
         const o = this.#oauth;
         if (this.stage === 'oauth' && o && o.stage !== 'idle') o.cancel();
         this.open('menu');
     };
-
-    // ---- the server chooser -----------------------------------------------
-
-    #serverChooser(disabled = false) {
-        return html`<div class="field">
-            <label class="top" for="server">${t('Server')}</label>
-            <select
-                id="server"
-                ?disabled=${disabled}
-                @change=${(e: Event) => {
-                    const v = (e.target as HTMLSelectElement).value;
-                    this.otherServer = v === '*';
-                    if (!this.otherServer) this.server = v;
-                    this.error = '';
-                }}
-            >
-                <option value=${DEFAULT_SERVER} ?selected=${!this.otherServer}>${DEFAULT_SERVER}</option>
-                <option value="*" ?selected=${this.otherServer}>${t('Another server…')}</option>
-            </select>
-        </div>
-        ${this.otherServer
-            ? html`<div class="field">
-                  <label class="top" for="server-name">${t('Server name')}</label>
-                  <input
-                      id="server-name"
-                      type="text"
-                      inputmode="url"
-                      autocomplete="off"
-                      autocapitalize="off"
-                      spellcheck="false"
-                      placeholder="example.org"
-                      ?disabled=${disabled}
-                      aria-invalid=${this.serverText.trim() && !validServer(this.serverText) ? 'true' : 'false'}
-                      .value=${this.serverText}
-                      @input=${(e: Event) => (this.serverText = (e.target as HTMLInputElement).value)}
-                  />
-              </div>`
-            : nothing}`;
-    }
-
-    // ---- Log in with Jabber -------------------------------------------------
-
-    #jabber() {
-        const busy = !!this.pending;
-        const server = this.chosenServer;
-        const jid = jidOf(this.username, server);
-        const ready = !busy && validServer(server) && this.username.trim() !== '' && validJid(jid) && this.password !== '';
-        return html`<form class="jabber" @submit=${this.#onJabber}>
-            <div class="card">
-                <p class="hint">${t('The password sign-in, with the server named by hand: for servers that do not offer signing in on their own page.')}</p>
-                ${this.#serverChooser(busy)}
-                <div class="field">
-                    <label class="top" for="username">${t('Username')}</label>
-                    <span class="with-suffix">
-                        <input
-                            id="username"
-                            type="text"
-                            inputmode="email"
-                            autocomplete="username"
-                            autocapitalize="off"
-                            spellcheck="false"
-                            placeholder=${t('Username')}
-                            required
-                            ?disabled=${busy}
-                            .value=${this.username}
-                            @input=${(e: Event) => {
-                                this.username = (e.target as HTMLInputElement).value;
-                                this.error = '';
-                            }}
-                        />
-                        ${this.username.includes('@') ? nothing : html`<span class="suffix">@${server || DEFAULT_SERVER}</span>`}
-                    </span>
-                </div>
-                <div class="field">
-                    <label class="top" for="pw">${t('Password')}</label>
-                    <input
-                        id="pw"
-                        type="password"
-                        autocomplete="current-password"
-                        placeholder=${t('Password')}
-                        required
-                        ?disabled=${busy}
-                        .value=${this.password}
-                        @input=${(e: Event) => {
-                            this.password = (e.target as HTMLInputElement).value;
-                            this.error = '';
-                        }}
-                    />
-                </div>
-                ${this.#customServerFold(busy)}
-                <button type="submit" class="btn go login" ?disabled=${!ready}>
-                    ${busy ? this.#connecting() : t('Log in')}
-                </button>
-                ${busy ? html`<p class="status" role="status">${this.#connecting()}</p>` : nothing}
-            </div>
-        </form>`;
-    }
 
     #connecting(): string {
         const acc = this.pending;
@@ -849,90 +1034,26 @@ export class AimSignInCard extends LitElement {
         return state ? stateText(state, true, true) : t('Connecting…');
     }
 
-    #customServerFold(busy: boolean) {
-        return html`<button
-                type="button"
-                class="disclosure custom-server"
-                aria-expanded=${this.customServer ? 'true' : 'false'}
-                ?disabled=${busy}
-                @click=${() => (this.customServer = !this.customServer)}
-            >
-                ${this.customServer ? t('Hide connection settings') : t('Connection settings')}
-            </button>
-            ${this.customServer
-                ? html`<div class="field">
-                          <label class="top" for="server-host">${t('Host')}</label>
-                          <input
-                              id="server-host"
-                              type="text"
-                              inputmode="url"
-                              autocomplete="off"
-                              placeholder="xmpp.example.org"
-                              ?disabled=${busy}
-                              .value=${this.serverHost}
-                              @input=${(e: Event) => (this.serverHost = (e.target as HTMLInputElement).value)}
-                          />
-                      </div>
-                      <div class="row">
-                          <div class="field">
-                              <label class="top" for="server-port">${t('Port')}</label>
-                              <input
-                                  id="server-port"
-                                  type="number"
-                                  inputmode="numeric"
-                                  min="1"
-                                  max="65535"
-                                  placeholder=${this.directTls ? '5223' : '5222'}
-                                  ?disabled=${busy}
-                                  .value=${this.serverPort}
-                                  @input=${(e: Event) => (this.serverPort = (e.target as HTMLInputElement).value)}
-                              />
-                          </div>
-                          <div class="field">
-                              <label class="top" for="server-tls">${t('Encryption')}</label>
-                              <select
-                                  id="server-tls"
-                                  ?disabled=${busy}
-                                  @change=${(e: Event) => (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
-                              >
-                                  <option value="starttls" ?selected=${!this.directTls}>STARTTLS</option>
-                                  <option value="direct" ?selected=${this.directTls}>${t('Direct TLS')}</option>
-                              </select>
-                          </div>
-                      </div>
-                      <div class="field">
-                          <label class="top" for="ws">${t('WebSocket URL')}</label>
-                          <input
-                              id="ws"
-                              type="url"
-                              inputmode="url"
-                              autocomplete="off"
-                              placeholder="wss://example.org/xmpp-websocket"
-                              ?disabled=${busy}
-                              .value=${this.websocketUrl}
-                              @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
-                          />
-                      </div>
-                      <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>`
-                : nothing}`;
-    }
-
-    #onJabber = (e: Event) => {
+    /** The password sign-in from the menu, with the connection the provider screen set. */
+    #onPassword = (e: Event) => {
         e.preventDefault();
         if (this.pending || !this.store) return;
-        const server = this.chosenServer;
-        if (!validServer(server)) {
-            this.error = t('That is not a server name.');
+        const provider = this.chosenServer || DEFAULT_SERVER;
+        const target = addressTarget(this.address, provider);
+        if (target.kind !== 'account') {
+            this.addressProblem =
+                target.kind === 'server'
+                    ? t('Add your name to the address: name@{server}.', { server: target.domain })
+                    : t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
-        const acc = jidOf(this.username, server);
-        if (!validJid(acc) || !this.password) return;
+        if (!this.password) return;
         const detail: SignInServer = {
             host: this.serverHost.trim(),
             port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
             directTls: this.directTls,
         };
-        this.#signIn(acc, this.password, this.websocketUrl.trim(), detail);
+        this.#signIn(target.jid, this.password, this.websocketUrl.trim(), detail);
     };
 
     /** Send the sign-in and watch what becomes of it. */
@@ -1118,6 +1239,7 @@ export class AimSignInCard extends LitElement {
         }
         this.#reg = null;
         this.#signedUp = false;
+        this.#asked = '';
     }
 
     #registered(reg: Registration) {
@@ -1138,33 +1260,15 @@ export class AimSignInCard extends LitElement {
         const busy = reg.busy || !!this.pending;
         const server = this.chosenServer;
         return html`<div class="card register">
+            ${this.#providerRow()}
             ${reg.form
-                ? html`<p class="status">${t('An account on {server}', { server: reg.host })}</p>`
-                : html`<form class="register-server" @submit=${this.#onAskServer}>
-                      <div class="card">
-                          ${this.#serverChooser(busy)}
-                          ${this.otherServer
-                              ? html`<div class="field">
-                                    <label class="top" for="register-ws">${t('WebSocket URL')}</label>
-                                    <input
-                                        id="register-ws"
-                                        type="url"
-                                        inputmode="url"
-                                        autocomplete="off"
-                                        placeholder="wss://example.org/xmpp-websocket"
-                                        ?disabled=${busy}
-                                        .value=${this.websocketUrl}
-                                        @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
-                                    />
-                                    <p class="hint">${t('Optional, for a browser: the account keeps it.')}</p>
-                                </div>`
-                              : nothing}
-                          <p class="status">${this.#blurb(reg)}</p>
-                          <button type="submit" class="btn go continue" ?disabled=${busy || !validServer(server)}>
-                              ${reg.state === 'connecting' ? t('Asking the server…') : t('Continue')}
-                          </button>
-                      </div>
-                  </form>`}
+                ? nothing
+                : html`<p class="status">${this.#blurb(reg)}</p>
+                      ${reg.state === 'failed' || (reg.state === 'idle' && this.#asked === server)
+                          ? html`<button type="button" class="btn go continue" ?disabled=${busy || !validServer(server)} @click=${() => this.#ask()}>
+                                ${t('Try again')}
+                            </button>`
+                          : nothing}`}
             ${reg.error ? html`<p class="banner register-error" role="alert">${reg.error}</p>` : nothing}
             ${reg.form
                 ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
@@ -1258,16 +1362,22 @@ export class AimSignInCard extends LitElement {
         return t('Not every server hands out accounts; the default one does.');
     }
 
-    #onAskServer = (e: Event) => {
-        e.preventDefault();
+    /** Ask the provider what it needs: by itself on opening Create an account, and on Try again. */
+    #ask() {
         const server = this.chosenServer;
         if (!validServer(server)) {
             this.error = t('That is not a server name.');
             return;
         }
         this.error = '';
-        this.#registration?.start(server, this.otherServer ? this.websocketUrl.trim() : '');
-    };
+        this.#asked = server;
+        this.#registration?.start(server, this.websocketUrl.trim());
+    }
+
+    override updated() {
+        const reg = this.stage === 'register' ? this.#registration : null;
+        if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.chosenServer) this.#ask();
+    }
 
     #emit(name: string, detail: unknown) {
         this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));

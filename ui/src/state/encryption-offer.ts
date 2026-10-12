@@ -3,17 +3,19 @@ import { Observable, errorText } from './observable.js';
 import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
 import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { generatePhrase } from './recovery-phrase.js';
+import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
 /**
  * Encrypting the message store with a key this device holds in hardware (the
- * user, 2026-10-12): offered once at first start (Enable, recommended, or Not
- * now), after a sign-up that never met the question, and behind Preferences'
- * "Encrypt local storage…". Enable draws a recovery phrase
+ * user, 2026-10-12): offered once at first start ("Encrypt your data": a PIN
+ * chosen first, or Not now), after a sign-up that never met the question, and
+ * behind Preferences' "Encrypt local storage…". Enable draws a recovery phrase
  * (`state/recovery-phrase.ts`), encrypts with it as the passphrase slot, adds
  * this device's key as the device slot -- Android's Keystore through
  * feat/device-unlock's `deviceUnlock('on')`, the desktop's credential store
- * (`state/desktop-key.ts`) -- and shows the phrase once. Never in a browser.
+ * (`state/desktop-key.ts`) -- sets the PIN it was given as the app lock's,
+ * and shows the phrase once. Never in a browser.
  */
 
 /** Where this device would keep the store's key. */
@@ -150,12 +152,13 @@ export class EncryptionOffer extends Observable {
 
     /**
      * "Enable": draw the recovery phrase, encrypt the store with it, add
-     * this device's key, then show the phrase. A store that would not
-     * encrypt goes back to the question with the reason; once it is
-     * encrypted the phrase is shown whatever the device key did, since it
-     * may be the only way in.
+     * this device's key, set `pin` (the first start's, already checked and
+     * typed twice) as the app lock's, then show the phrase. A store that
+     * would not encrypt goes back to the question with the reason; once it
+     * is encrypted the phrase is shown whatever the device key or the PIN
+     * did, since it may be the only way in.
      */
-    async enable(): Promise<void> {
+    async enable(pin = ''): Promise<void> {
         if (this.#stage === 'enabling' || this.#stage === 'phrase') return;
         const key = this.key;
         this.#stage = 'enabling';
@@ -178,7 +181,15 @@ export class EncryptionOffer extends Observable {
             else if (key === 'os-keyring') await this.#store.api.storageSetDeviceKey(await desktopKey(this.#store).create());
         } catch (err) {
             console.warn('anotherim: the store is encrypted but the device key was not kept', errorText(err));
-            this.#error = t('The store is encrypted, but this device could not keep its key: it will ask for the recovery phrase when it starts.');
+            this.#error = t('The store is encrypted, but this device could not keep its key: it will ask for the recovery key when it starts.');
+        }
+        if (pin) {
+            try {
+                await appLock(this.#store).setPin(pin);
+            } catch (err) {
+                console.warn('anotherim: the store is encrypted but the PIN was not set', errorText(err));
+                this.#error ||= t('The store is encrypted, but the PIN could not be set. Set it in Preferences.');
+            }
         }
         this.#phrase = phrase;
         this.#stage = 'phrase';

@@ -976,11 +976,15 @@ export class Store {
      * `SAVE_CANCELLED` when the reader closed the dialog.
      */
     async saveAttachment(url: string, name: string, mime = '', options?: { quiet?: boolean }): Promise<string> {
+        return this.saveBytes(name, await this.#attachments.bytes(url), mime, options);
+    }
+
+    /** Bytes the page made (the recovery key), saved the way an attachment is. */
+    saveBytes(name: string, bytes: Uint8Array, mime = '', options?: { quiet?: boolean }): Promise<string> {
         const android = androidFiles();
-        const bytes = await this.#attachments.bytes(url);
         if (android) return saveToDownloads(android, name, mime, bytes, t('Saved to Downloads'));
         const files = this.backend.files;
-        return files?.save ? files.save(name, bytes, options) : saveToDevice(name, bytes);
+        return files?.save ? files.save(name, bytes, options) : Promise.resolve(saveToDevice(name, bytes));
     }
 
     /** Whether the host can hand a file to another app (Share): the Android app. */

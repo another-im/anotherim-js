@@ -950,7 +950,7 @@ describe('<aim-add-account>', () => {
         vi.spyOn(store, 'signIn').mockImplementation(() => undefined);
         const el = await mount(document.createElement('aim-add-account'));
         el.store = store;
-        el.stage = 'jabber';
+        el.stage = 'menu';
         await el.updateComplete;
         const card = el.shadowRoot!.querySelector('aim-signin-card')!;
         await card.updateComplete;

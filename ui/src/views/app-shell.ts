@@ -241,6 +241,8 @@ export class AimAppShell extends LitElement {
                 if (!this.renderRoot.querySelector('aim-add-account')?.back()) this.#closeSheet();
                 return true;
             }
+            // The welcome screen's way in goes back to its first screen.
+            if (this.renderRoot.querySelector('aim-welcome')?.back()) return true;
             const d = details(this.store);
             if (!d.shown) return false;
             d.close();
