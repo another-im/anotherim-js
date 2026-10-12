@@ -491,6 +491,14 @@ export async function shellEnv(): Promise<PushEnv> {
             map: (tag, acc) => invoke('unifiedpush_map', { tag, acc }),
             unsubscribe: () => invoke('unifiedpush_unregister'),
         },
+        // The distributor dropped our registration (the shell's
+        // on_unregistered, an endpoint event with none): every account
+        // registers again, as after a rotated browser subscription.
+        onSubscriptionChange: (cb) => {
+            void listen<Partial<Public>>('unifiedpush://endpoint', (e) => {
+                if (!e.payload.endpoint) cb();
+            }).catch(() => undefined);
+        },
     };
 }
 

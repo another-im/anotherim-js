@@ -405,6 +405,38 @@ describe("the desktop shell's environment (UnifiedPush)", () => {
         await failed;
     });
 
+    it('hears the distributor drop the registration at any time, and says the subscription changed', async () => {
+        const tauri = fakeTauri({ unifiedpush_status: () => ({ available: true }) });
+        const shell = await shellEnv();
+        const changed = vi.fn();
+        shell.onSubscriptionChange!(changed);
+        await settle(5);
+        expect(tauri.listening('unifiedpush://endpoint')).toBe(1);
+        tauri.emit('unifiedpush://endpoint', ENDPOINT);
+        expect(changed).not.toHaveBeenCalled();
+        tauri.emit('unifiedpush://endpoint', { endpoint: '' });
+        expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('registers every account again once the distributor dropped the registration', async () => {
+        const tauri = fakeTauri({ unifiedpush_status: () => ({ available: true }) });
+        const env = await shellEnv();
+        const records = new Map<string, PushRecord>([[ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: 'K', node: 'NODE', service: 'push.another.im' }]]);
+        env.keystore = {
+            get: async (acc) => records.get(acc),
+            put: async (r) => (records.set(r.acc, r), r.acc),
+            remove: async (acc) => void records.delete(acc),
+            all: async () => [...records.values()],
+        };
+        const { transport, backend } = await fakeBackend();
+        const push = new Push(new Store(backend), env);
+        await settle(5);
+        tauri.emit('unifiedpush://endpoint', { endpoint: '' });
+        await settle(10);
+        expect(transport.calls('search', 'services').map(([a]) => a.acc)).toEqual([ACC]);
+        expect(push.state.accounts[ACC]?.status).toBe('working');
+    });
+
     it('maps a tag to its account and unregisters through the shell', async () => {
         const tauri = fakeTauri({ unifiedpush_status: () => ({ available: true }), unifiedpush_map: () => undefined, unifiedpush_unregister: () => undefined });
         const shell = await shellEnv();
