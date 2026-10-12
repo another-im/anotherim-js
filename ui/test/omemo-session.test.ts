@@ -148,6 +148,7 @@ describe('the omemo_session notice', () => {
     it('offers no thread to reply in', async () => {
         const { backend } = await fakeBackend();
         const store = new RealStore(backend);
+        store.settings.set('use_threads', '1');
         const labels = menuItems('message', { message: notice(10, PAVEL, 31), acc: ACC, chat: CHATS[0]! } as never, store).map((i) => i.label);
         expect(labels).not.toContain('Reply in thread');
         const plain = menuItems('message', { message: row(10, { from_jid: PAVEL }), acc: ACC, chat: CHATS[0]! } as never, store);

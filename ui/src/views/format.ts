@@ -182,3 +182,21 @@ export function seenAgo(ms: number): string {
 export function sinceDate(ms: number): string {
     return dayTime().format(new Date(ms));
 }
+
+/**
+ * When a thread's newest reply came, said relatively as `lastSeen` says a
+ * device's: "Last reply 5 minutes ago", "Last reply 3 days ago", a date
+ * past a month. `ts` is tacky's microseconds; `now` (milliseconds) is for
+ * the tests.
+ */
+export function lastReply(ts: number, now = Date.now()): string {
+    const age = Math.max(0, now - ts / 1000) / 1000;
+    if (age < 60) return t('Last reply just now');
+    const minutes = Math.floor(age / 60);
+    if (minutes < 60) return tn('Last reply {n} minute ago', 'Last reply {n} minutes ago', minutes);
+    const hours = Math.floor(age / 3600);
+    if (hours < 24) return tn('Last reply {n} hour ago', 'Last reply {n} hours ago', hours);
+    const days = Math.floor(age / 86_400);
+    if (days < 31) return tn('Last reply {n} day ago', 'Last reply {n} days ago', days);
+    return t('Last reply on {date}', { date: fullDate().format(asDate(ts)) });
+}

@@ -6,7 +6,10 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { Store } from '../src/state/store.js';
-import { threads } from '../src/state/threads.js';
+import { REPLIERS_PAGE, threads } from '../src/state/threads.js';
+import { USE_THREADS, preferences } from '../src/state/preferences.js';
+import { lastReply } from '../src/views/format.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
 import { menuItems } from '../src/views/menus.js';
 import { replies } from '../src/views/threads.js';
 import '../src/views/features.js';
@@ -17,14 +20,18 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
 
 /*
- * XEP-0201 threads (THREADS.md §4), on the mock: the timeline without the
- * threads' rows, the counts on their roots, the pane a thread opens in and
- * what its composer sends.
+ * XEP-0201 threads (THREADS.md §4), on the mock: with "Use threads" on, the
+ * timeline without the threads' rows, the footers on their roots, the pane a
+ * thread opens in and what its composer sends; off (the default), every row
+ * on the timeline and none of the rest.
  */
 
 const ACC = 'ann@another.im';
 const MIRA = 'mira@example.org';
 const PAVEL = 'pavel@another.im';
+const ROOM = 'tacky@conference.another.im';
+const TCL9 = HISTORY[ROOM]!.find((m) => m.server_id === 'sid-tcl9')!;
+const IN_TCL9 = HISTORY[ROOM]!.filter((m) => m.thread === 'sid-tcl9');
 const ROOT = HISTORY[MIRA]!.find((m) => m.own_id === 'oid-mallard')!;
 const IN_THREAD = HISTORY[MIRA]!.filter((m) => m.thread === 'oid-mallard');
 
@@ -36,7 +43,7 @@ async function mount<T extends HTMLElement>(el: T): Promise<T> {
     return el;
 }
 
-async function onMock(jid = MIRA) {
+async function onMock(jid = MIRA, useThreads = true) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
@@ -53,6 +60,7 @@ async function onMock(jid = MIRA) {
         asked.push([m, n, a ?? {}]);
         return request(m, n, a);
     });
+    if (useThreads) store.settings.set(USE_THREADS, '1');
     await store.openChat(jid);
     const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
     const requests = (m: string, n: string) => asked.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
@@ -154,8 +162,8 @@ describe('threads on the timeline', () => {
 });
 
 describe('<aim-chat-view> with threads', () => {
-    async function page() {
-        const { backend, store, frames } = await onMock();
+    async function page(jid = MIRA, useThreads = true) {
+        const { backend, store, frames, requests } = await onMock(jid, useThreads);
         const view = document.createElement('aim-chat-view') as AimChatView;
         const draw = () => {
             const s = store.state;
@@ -182,16 +190,20 @@ describe('<aim-chat-view> with threads', () => {
             view.remove();
             overlays.remove();
         };
-        return { store, view, frames, rows, rowOf, done };
+        const footerOf = async (ts: number) => {
+            await view.updateComplete;
+            const r = rowOf(ts) as AimMessageRow;
+            await r.updateComplete;
+            return r.shadowRoot!.querySelector<HTMLButtonElement>('button.thread');
+        };
+        return { backend, store, view, frames, requests, rows, rowOf, footerOf, done };
     }
 
-    it('draws the count on the root and opens the pane from it', async () => {
-        const { store, view, rowOf, done } = await page();
-        const root = rowOf(ROOT.timestamp);
-        expect(root).toBeTruthy();
-        await root.updateComplete;
-        const chip = root.shadowRoot!.querySelector('button.thread')!;
-        expect(chip.textContent?.trim()).toBe('2 replies in thread');
+    it('draws the footer on the root and opens the pane from it', async () => {
+        const { store, view, footerOf, done } = await page();
+        const chip = (await footerOf(ROOT.timestamp))!;
+        expect(chip).toBeTruthy();
+        expect(chip.querySelector('.replies')?.textContent?.trim()).toBe('2 replies');
         expect(view.shadowRoot!.querySelector('aim-thread-pane')).toBeNull();
         chip.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
         await settle();
@@ -233,5 +245,203 @@ describe('<aim-chat-view> with threads', () => {
         expect(threads(store).pane?.thread).toBe('oid-mallard');
         expect(view.shadowRoot!.querySelector('aim-thread-pane')).toBeTruthy();
         await done();
+    });
+});
+
+describe('"Use threads", off by default', () => {
+    it('is off unless turned on, and the timeline then pages every row', async () => {
+        const { backend, store } = await onMock(MIRA, false);
+        expect(preferences(store).get(USE_THREADS)).toBe('0');
+        expect(store.timelineScope()).toBeNull();
+        store.settings.set(USE_THREADS, '1');
+        expect(store.timelineScope()).toBe('');
+        await backend.stop();
+    });
+
+    it('off: shows the replies made in a thread on the timeline in time order, with no list, menu or footer', async () => {
+        const { backend, store, requests } = await onMock(MIRA, false);
+        // No thread argument: every row of the chat.
+        const asked = requests('message', 'history')[0]!;
+        expect(asked).toMatchObject({ acc: ACC, chat: MIRA, tag: `${MIRA}/init` });
+        expect('thread' in asked).toBe(false);
+        const shown = store.state.messages.map((m) => m.timestamp);
+        expect(shown).toEqual(HISTORY[MIRA]!.map((m) => m.timestamp).sort((a, b) => a - b));
+        for (const m of IN_THREAD) expect(shown).toContain(m.timestamp);
+        const th = threads(store);
+        await settle();
+        expect(requests('message', 'threads')).toEqual([]);
+        expect(th.list).toEqual([]);
+        expect(th.summaryFor(ROOT)).toBeNull();
+        const chat = store.state.chats.find((c) => c.jid === MIRA)!;
+        const labels = menuItems('message', { acc: ACC, chat, message: ROOT }, store).map((i) => i.label);
+        expect(labels).not.toContain('Reply in thread');
+        expect(labels).not.toContain('Open thread');
+        expect(menuItems('chat-header', { acc: ACC, chat }, store).map((i) => i.label)).not.toContain('Threads…');
+        await backend.stop();
+    });
+
+    it('off: a live reply in a thread lands on the timeline', async () => {
+        const { backend, store } = await onMock(ROOM, false);
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-tcl9', nick: 'reed', body: 'Trying it now.' });
+        await settle();
+        const last = store.state.messages.at(-1)!;
+        expect(last.thread).toBe('sid-tcl9');
+        expect(last.content?.type === 'text' && last.content.body).toBe('Trying it now.');
+        await backend.stop();
+    });
+
+    it('turned on with the chat open, pages the timeline again without the threads’ rows; off again, closes the pane', async () => {
+        const { backend, store, requests } = await onMock(MIRA, false);
+        expect(store.state.messages.map((m) => m.timestamp)).toContain(IN_THREAD[0]!.timestamp);
+        store.settings.set(USE_THREADS, '1');
+        await settle();
+        expect(requests('message', 'history').filter((r) => r.tag === `${MIRA}/init`).at(-1)).toMatchObject({ thread: '' });
+        for (const m of IN_THREAD) expect(store.state.messages.map((x) => x.timestamp)).not.toContain(m.timestamp);
+        const th = threads(store);
+        await settle();
+        expect(th.countFor(ROOT)).toBe(2);
+        await th.open(ROOT);
+        expect(th.pane).not.toBeNull();
+        store.settings.set(USE_THREADS, '0');
+        await settle();
+        expect(th.pane).toBeNull();
+        expect(th.list).toEqual([]);
+        expect(store.state.messages.map((m) => m.timestamp)).toContain(IN_THREAD[0]!.timestamp);
+        await backend.stop();
+    });
+});
+
+describe('a root’s thread footer', () => {
+    async function view(jid: string, useThreads = true) {
+        const { backend, store, requests } = await onMock(jid, useThreads);
+        const v = document.createElement('aim-chat-view') as AimChatView;
+        const draw = () => {
+            const s = store.state;
+            v.acc = s.activeAccount;
+            v.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+            v.messages = s.messages;
+            v.transfers = s.transfers;
+            v.uploads = s.uploads;
+        };
+        v.store = store;
+        draw();
+        store.subscribe(draw);
+        await mount(v);
+        await settle(40);
+        const rowOf = async (ts: number) => {
+            await v.updateComplete;
+            const r = [...v.shadowRoot!.querySelectorAll('aim-message-row')].find((x) => x.message?.timestamp === ts) as AimMessageRow;
+            await r.updateComplete;
+            return r;
+        };
+        const footerOf = async (ts: number) => (await rowOf(ts)).shadowRoot!.querySelector<HTMLButtonElement>('button.thread');
+        const done = async () => {
+            await backend.stop();
+            v.remove();
+        };
+        return { backend, store, requests, rowOf, footerOf, done };
+    }
+
+    it('says how many replied, who (newest first, up to three) and when the last reply came, from the list and one page per root', async () => {
+        const { store, requests, footerOf, done } = await view(ROOM);
+        // The count and the last stamp are `message threads`'; who replied is one page of the thread.
+        const th = threads(store);
+        expect(th.list.find((r) => r.thread === 'sid-tcl9')).toMatchObject({ count: 3, root_ts: TCL9.timestamp });
+        expect(requests('message', 'history').filter((r) => r.thread === 'sid-tcl9')).toEqual([
+            { acc: ACC, chat: ROOM, thread: 'sid-tcl9', limit: REPLIERS_PAGE },
+        ]);
+        expect(th.summaryFor(TCL9)).toEqual({
+            thread: 'sid-tcl9',
+            count: 3,
+            lastTs: IN_TCL9.at(-1)!.timestamp,
+            repliers: [`${ROOM}/mira`, `${ROOM}/ann`, `${ROOM}/pavel`],
+        });
+        const f = (await footerOf(TCL9.timestamp))!;
+        expect(f.querySelectorAll('.faces aim-avatar')).toHaveLength(3);
+        expect([...f.querySelectorAll('aim-avatar')].map((a) => a.nick)).toEqual(['mira', 'ann', 'pavel']);
+        expect(f.querySelector('.replies')?.textContent?.trim()).toBe('3 replies');
+        expect(f.querySelector('.replies svg')).toBeTruthy();
+        expect(f.querySelector('.last')?.textContent).toBe(lastReply(IN_TCL9.at(-1)!.timestamp));
+        // A row with no thread under it has no footer.
+        expect(await footerOf(HISTORY[ROOM]!.find((m) => m.content?.type === 'text' && (m.content.body ?? '').startsWith('The notifier'))!.timestamp)).toBeNull();
+        await done();
+    });
+
+    it('moves with a live reply: the count, the newest replier in front, the last reply', async () => {
+        const { backend, store, requests, footerOf, done } = await view(ROOM);
+        const reads = () => requests('message', 'history').filter((r) => r.thread === 'sid-tcl9').length;
+        const before = reads();
+        backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-tcl9', nick: 'reed', body: 'Trying it now.' });
+        await settle(40);
+        const s = threads(store).summaryFor(TCL9)!;
+        expect(s.count).toBe(4);
+        expect(s.repliers).toEqual([`${ROOM}/reed`, `${ROOM}/mira`, `${ROOM}/ann`]);
+        // Neither the timeline nor a second read of the thread: the event said it all.
+        expect(store.state.messages.some((m) => m.thread === 'sid-tcl9')).toBe(false);
+        expect(reads()).toBe(before);
+        const f = (await footerOf(TCL9.timestamp))!;
+        expect(f.querySelector('.replies')?.textContent?.trim()).toBe('4 replies');
+        expect(f.querySelector('.last')?.textContent).toBe('Last reply just now');
+        expect([...f.querySelectorAll('aim-avatar')].map((a) => a.nick)).toEqual(['reed', 'mira', 'ann']);
+        await done();
+    });
+
+    it('is not drawn with "Use threads" off', async () => {
+        const { rowOf, footerOf, done } = await view(ROOM, false);
+        expect(await footerOf(TCL9.timestamp)).toBeNull();
+        // The replies are rows of the timeline, each quoting the root.
+        expect(await footerOf(IN_TCL9[0]!.timestamp)).toBeNull();
+        const reply = await rowOf(IN_TCL9[0]!.timestamp);
+        expect(reply.shadowRoot!.querySelector('.quote .what')?.textContent).toBe('Anyone got Tcl 9 running under Emscripten yet?');
+        await done();
+    });
+
+    it('says one reply in the singular, and the last reply relatively', async () => {
+        const row = document.createElement('aim-message-row') as AimMessageRow;
+        row.message = ROOT;
+        row.threadFooter = { count: 1, lastTs: (Date.now() - 3 * 3600_000) * 1000, repliers: [{ jid: MIRA, name: 'Mira' }] };
+        await mount(row);
+        const f = row.shadowRoot!.querySelector('button.thread')!;
+        expect(f.querySelector('.replies')?.textContent?.trim()).toBe('1 reply');
+        expect(f.querySelector('.last')?.textContent).toBe('Last reply 3 hours ago');
+        expect(f.querySelectorAll('aim-avatar')).toHaveLength(1);
+        row.remove();
+        const now = Date.UTC(2026, 9, 12, 12);
+        expect(lastReply((now - 30_000) * 1000, now)).toBe('Last reply just now');
+        expect(lastReply((now - 60_000) * 1000, now)).toBe('Last reply 1 minute ago');
+        expect(lastReply((now - 5 * 60_000) * 1000, now)).toBe('Last reply 5 minutes ago');
+        expect(lastReply((now - 86_400_000) * 1000, now)).toBe('Last reply 1 day ago');
+        expect(lastReply((now - 14 * 86_400_000) * 1000, now)).toBe('Last reply 14 days ago');
+        expect(lastReply((now - 40 * 86_400_000) * 1000, now)).toMatch(/^Last reply on /);
+    });
+});
+
+describe('the "Use threads" preference', () => {
+    it('sits in the Chats card, is off by default, and writes use_threads when flipped', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        await mount(overlays);
+        await settle(30);
+        store.ui.open('preferences', { section: 'chats' });
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await el.updateComplete;
+        await settle(30);
+        await el.updateComplete;
+        const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.chats .use-threads')!;
+        expect(toggle().getAttribute('role')).toBe('switch');
+        expect(toggle().getAttribute('aria-checked')).toBe('false');
+        toggle().click();
+        await settle();
+        await el.updateComplete;
+        expect(await store.api.settingGet('use_threads')).toBe('1');
+        expect(toggle().getAttribute('aria-checked')).toBe('true');
+        expect(threads(store).enabled).toBe(true);
+        await backend.stop();
+        overlays.remove();
     });
 });

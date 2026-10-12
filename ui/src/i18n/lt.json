@@ -476,6 +476,26 @@
     "Kick…": "Išmesti…",
     "Language": "Kalba",
     "Largest image fetched": "Didžiausias atsiunčiamas paveikslėlis",
+    "Last reply just now": "Paskutinis atsakymas ką tik",
+    "Last reply on {date}": "Paskutinis atsakymas {date}",
+    "Last reply {n} day ago": {
+        "one": "Paskutinis atsakymas prieš {n} dieną",
+        "few": "Paskutinis atsakymas prieš {n} dienas",
+        "many": "Paskutinis atsakymas prieš {n} dienos",
+        "other": "Paskutinis atsakymas prieš {n} dienų"
+    },
+    "Last reply {n} hour ago": {
+        "one": "Paskutinis atsakymas prieš {n} valandą",
+        "few": "Paskutinis atsakymas prieš {n} valandas",
+        "many": "Paskutinis atsakymas prieš {n} valandos",
+        "other": "Paskutinis atsakymas prieš {n} valandų"
+    },
+    "Last reply {n} minute ago": {
+        "one": "Paskutinis atsakymas prieš {n} minutę",
+        "few": "Paskutinis atsakymas prieš {n} minutes",
+        "many": "Paskutinis atsakymas prieš {n} minutės",
+        "other": "Paskutinis atsakymas prieš {n} minučių"
+    },
     "Last seen on {date}": "Paskutinį kartą matytas {date}",
     "Last seen within the hour": "Paskutinį kartą matytas per pastarąją valandą",
     "Last seen {n} day ago": {
@@ -823,6 +843,7 @@
     "Render message styling": "Rodyti žinučių formatavimą",
     "Repeat password": "Pakartokite slaptažodį",
     "Repeat the passphrase": "Pakartokite slaptafrazę",
+    "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "Po žinute atidarytos gijos atsakymai lieka gijoje, už eilutės po žinute. Išjungus rodomos visos pokalbio žinutės.",
     "Reply": "Atsakyti",
     "Reply in thread": "Atsakyti gijoje",
     "Reply to {who}": "Atsakymas {who}",
@@ -1197,6 +1218,7 @@
     "Use": "Naudoti",
     "Use the system title bar": "Naudoti sistemos pavadinimo juostą",
     "Use this provider": "Naudoti šį paslaugų teikėją",
+    "Use threads": "Naudoti gijas",
     "Username": "Naudotojo vardas",
     "Valid": "Galioja",
     "Verbose": "Išsamus",
@@ -1445,6 +1467,12 @@
         "few": "{n} žmonės rašo…",
         "many": "{n} žmogaus rašo…",
         "other": "{n} žmonių rašo…"
+    },
+    "{n} reply": {
+        "one": "{n} atsakymas",
+        "few": "{n} atsakymai",
+        "many": "{n} atsakymo",
+        "other": "{n} atsakymų"
     },
     "{n} reply in thread": {
         "one": "{n} atsakymas gijoje",

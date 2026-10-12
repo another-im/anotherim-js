@@ -17,7 +17,7 @@ import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { canEnable, encryptionReason, encryptionTitle, openEncryptionInfo, roomEncryptionReason, roomEncryptionTitle } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
-import { threads } from '../state/threads.js';
+import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
@@ -44,6 +44,7 @@ import { saveAttachment } from './file-actions.js';
 import { presenceTones } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
+import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
@@ -66,6 +67,7 @@ import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './message-row.js';
+import type { ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
@@ -1693,7 +1695,7 @@ export class AimChatView extends LitElement {
                     .avatarAcc=${this.acc}
                     .avatarJid=${avatars ? from : ''}
                     ?showAvatar=${runEnd}
-                    .threadReplies=${th ? th.countFor(m) : 0}
+                    .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
                     ?highlighted=${highlight === m.timestamp}
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}
@@ -1731,6 +1733,20 @@ export class AimChatView extends LitElement {
     }
 
     /** "You" for our own words, else the name tacky resolved, else the JID. */
+    /**
+     * A root's thread footer (`threads(store).summaryFor`), its repliers
+     * named for their faces' initials: a contact's or an occupant's name as
+     * `author get` has it, else the nick or the JID's node.
+     */
+    #threadFooter(f: ThreadSummary | null, names: Record<string, string>): ThreadFooter | null {
+        if (!f) return null;
+        return {
+            count: f.count,
+            lastTs: f.lastTs,
+            repliers: f.repliers.map((jid) => ({ jid, name: names[jid] || nickOf(jid) || shortJid(jid) })),
+        };
+    }
+
     #replyAuthor(m: Message, names: Record<string, string>): string {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';

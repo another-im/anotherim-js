@@ -355,3 +355,34 @@ mockHandler('mock.chatState', (args, ctx) => {
     });
     return null;
 });
+
+/*
+ * Not a tacky call: a reply arriving in a thread of a chat, as tacky's
+ * `message <New>` carries one -- the thread, the stamp of its root here,
+ * the quote of the root -- for the tests of a root's thread footer and the
+ * console. In a room `nick` names the occupant.
+ *
+ *     anotherim.backend.notify('mock', 'threadReply', { jid: 'tacky@conference.another.im', thread: 'sid-tcl9', nick: 'reed', body: 'Trying it now.' })
+ */
+mockHandler('mock.threadReply', (args, ctx) => {
+    const thread = String(args.thread ?? '');
+    const nick = String(args.nick ?? '');
+    const root = rows(ctx).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread);
+    const message: Message = {
+        timestamp: nowUs(),
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: root?.timestamp ?? 0,
+        reactions: {},
+        from_jid: nick ? `${ctx.jid}/${nick}` : ctx.jid,
+        ...(nick ? { nick } : {}),
+        thread,
+        ...(root ? { thread_root_ts: root.timestamp, reply_body: messageBody(root), reply_id: thread } : {}),
+        content: { type: 'text', body: String(args.body ?? '') },
+    };
+    (ctx.history[ctx.jid] ??= []).push(message);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
+    return null;
+});

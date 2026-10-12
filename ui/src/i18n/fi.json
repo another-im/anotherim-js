@@ -470,6 +470,20 @@
     "Kick…": "Poista huoneesta…",
     "Language": "Kieli",
     "Largest image fetched": "Suurin ladattava kuva",
+    "Last reply just now": "Viimeisin vastaus juuri nyt",
+    "Last reply on {date}": "Viimeisin vastaus {date}",
+    "Last reply {n} day ago": {
+        "one": "Viimeisin vastaus {n} päivä sitten",
+        "other": "Viimeisin vastaus {n} päivää sitten"
+    },
+    "Last reply {n} hour ago": {
+        "one": "Viimeisin vastaus {n} tunti sitten",
+        "other": "Viimeisin vastaus {n} tuntia sitten"
+    },
+    "Last reply {n} minute ago": {
+        "one": "Viimeisin vastaus {n} minuutti sitten",
+        "other": "Viimeisin vastaus {n} minuuttia sitten"
+    },
     "Last seen on {date}": "Nähty viimeksi {date}",
     "Last seen within the hour": "Nähty viimeksi tunnin sisällä",
     "Last seen {n} day ago": {
@@ -811,6 +825,7 @@
     "Render message styling": "Näytä viestien muotoilu",
     "Repeat password": "Toista salasana",
     "Repeat the passphrase": "Toista salalause",
+    "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "Viestin alle avatun ketjun vastaukset pysyvät ketjussa, viestin alla olevan rivin takana. Pois päältä näyttää keskustelun kaikki viestit.",
     "Reply": "Vastaa",
     "Reply in thread": "Vastaa ketjussa",
     "Reply to {who}": "Vastaus käyttäjälle {who}",
@@ -1178,6 +1193,7 @@
     "Use": "Käytä",
     "Use the system title bar": "Käytä järjestelmän otsikkopalkkia",
     "Use this provider": "Käytä tätä palveluntarjoajaa",
+    "Use threads": "Käytä ketjuja",
     "Username": "Käyttäjänimi",
     "Valid": "Voimassa",
     "Verbose": "Yksityiskohtainen",
@@ -1400,6 +1416,10 @@
     "{n} person is typing…": {
         "one": "{n} henkilö kirjoittaa…",
         "other": "{n} henkilöä kirjoittaa…"
+    },
+    "{n} reply": {
+        "one": "{n} vastaus",
+        "other": "{n} vastausta"
     },
     "{n} reply in thread": {
         "one": "{n} vastaus ketjussa",

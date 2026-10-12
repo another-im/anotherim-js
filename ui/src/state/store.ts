@@ -19,6 +19,8 @@ import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
+import { USE_THREADS } from './preferences.js';
+import { modules } from '../edition.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
 import { Calls, type Call } from './calls.js';
@@ -271,7 +273,10 @@ export class Store {
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
         // The autofetch policy follows Preferences as it is changed.
-        this.settings.subscribe((key, value) => this.#attachments.applySetting(key, value));
+        this.settings.subscribe((key, value) => {
+            this.#attachments.applySetting(key, value);
+            if (key === USE_THREADS) this.#rescope();
+        });
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
         this.history = new ChatHistory(backend, this.api, {
             onMessages: (messages) => {
@@ -413,9 +418,30 @@ export class Store {
         // link -- a closed chat is a conversation again.
         if (acc && entry?.closed) this.#backend.notify('chatlist', 'reopen', { acc, jid });
         const groupchat = entry?.groupchat ?? false;
-        // The chat's timeline, without its threads' rows: those have a pane
-        // of their own (`state/threads.ts`).
-        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', '');
+        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', this.timelineScope());
+    }
+
+    /**
+     * The XEP-0201 scope the chat's timeline pages: with "Use threads" on,
+     * the timeline without its threads' rows (`""`), those having a pane of
+     * their own (`state/threads.ts`); off -- the default, and always in an
+     * edition without the threads module -- every row (null), a reply made in
+     * a thread among the rest in time order. The user, 2026-10-12: "there
+     * should be a setting in the Appearance - Use threads yes/no, by default
+     * its no".
+     */
+    timelineScope(): string | null {
+        return modules.threads && this.settings.get(USE_THREADS, '0') === '1' ? '' : null;
+    }
+
+    /** "Use threads" turned (here, or read in late): the open chat's timeline again, in the scope it now has. */
+    #rescope(): void {
+        const { activeAccount: acc, openChat: jid } = this.#state;
+        const h = this.history.state;
+        if (!acc || !jid || h.chat !== jid || h.acc !== acc) return;
+        const scope = this.timelineScope();
+        if (h.thread === scope) return;
+        void this.history.open(acc, jid, h.groupchat, this.#state.connState[acc] === 'connected', scope);
     }
 
     /** The account `openChat` opens `jid` on when not told: see there. */

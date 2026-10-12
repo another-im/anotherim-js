@@ -40,11 +40,12 @@ export interface HistoryState {
     groupchat: boolean;
     /**
      * The XEP-0201 scope this window pages (THREADS.md §3): `""` the chat's
-     * timeline without its threads' rows, an id one thread. Every page is
-     * asked for in it, a live row from another scope is not this window's,
-     * and a tail in another scope leaves this window's own where it was.
+     * timeline without its threads' rows, an id one thread, null every row
+     * of the chat, threads and all ("Use threads" off). Every page is asked
+     * for in it, a live row from another scope is not this window's, and a
+     * tail in another scope leaves this window's own where it was.
      */
-    thread: string;
+    thread: string | null;
     messages: Message[];
     atTail: boolean;
     /** A catch-up bracket for this chat is open. */
@@ -155,7 +156,7 @@ export class ChatHistory {
      *
      * Resolves when the first page has landed (or failed).
      */
-    open(acc: string, chat: string, groupchat: boolean, online = false, thread = ''): Promise<void> {
+    open(acc: string, chat: string, groupchat: boolean, online = false, thread: string | null = ''): Promise<void> {
         this.#cancelAll();
         clearTimeout(this.#fade);
         clearTimeout(this.#trustSoon);
@@ -208,9 +209,9 @@ export class ChatHistory {
 
     /** Land on a message by its stamp -- a search hit, which the store has. */
     gotoTimestamp(ts: number, source: 'local' | 'remote' = 'local'): void {
-        const thread = this.#state.thread;
+        const scope = this.#scope();
         this.#goto((tag) =>
-            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source, thread }),
+            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source, ...scope }),
         );
     }
 
@@ -223,14 +224,14 @@ export class ChatHistory {
             return;
         }
         const replyId = m.reply_id;
-        const thread = this.#state.thread;
+        const scope = this.#scope();
         this.#goto((tag) =>
             this.#api.messageGotoReply(this.#state.acc, this.#state.chat, {
                 reply_id: replyId,
                 reply_to: m.reply_to ?? '',
                 limit: PAGE,
                 tag,
-                thread,
+                ...scope,
             }),
         );
     }
@@ -252,15 +253,15 @@ export class ChatHistory {
     }
 
     async #issue(dir: Exclude<HistoryDir, 'goto'>): Promise<void> {
-        const { acc, chat, messages, thread } = this.#state;
+        const { acc, chat, messages } = this.#state;
         if (!acc || !chat || this.#inflight.has(dir)) return;
         this.#clearFailure(dir);
-        // Always named: this client draws a thread apart from the timeline,
-        // so a page is one or the other (THREADS.md §3).
-        const opts: { limit: number; tag: string; thread: string; before?: number; after?: number } = {
+        // Named whenever threads are drawn apart from the timeline, so a page
+        // is one or the other (THREADS.md §3); left out, every row.
+        const opts: { limit: number; tag: string; thread?: string; before?: number; after?: number } = {
             limit: PAGE,
             tag: this.#tag(dir),
-            thread,
+            ...this.#scope(),
         };
         if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
         if (dir === 'new') opts.after = messages.at(-1)?.timestamp ?? 0;
@@ -496,7 +497,7 @@ export class ChatHistory {
                 // tail in another scope leaves this window's own newest where
                 // it was, so the last in-scope tail stands. An older backend
                 // sends no scope, and every tail counts, as before.
-                if (args.thread !== undefined && str(args.thread) !== this.#state.thread) return;
+                if (args.thread !== undefined && this.#state.thread !== null && str(args.thread) !== this.#state.thread) return;
                 this.#tailTs = ts;
                 if (!this.#state.atTail && this.#state.messages.length && this.#newest() === ts) {
                     this.#patch({ atTail: true });
@@ -534,9 +535,15 @@ export class ChatHistory {
      * chat list and nowhere in the chat.
      */
     #inScope(m: Message): boolean {
+        if (this.#state.thread === null) return true;
         const thread = m.thread ?? '';
         if (thread === this.#state.thread) return true;
         return this.#state.thread === '' && !m.thread_root_ts;
+    }
+
+    /** The `thread` argument a request of this window carries: none for every row. */
+    #scope(): { thread?: string } {
+        return this.#state.thread === null ? {} : { thread: this.#state.thread };
     }
 
     /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send could reach. */
@@ -582,7 +589,7 @@ export class ChatHistory {
      * one, and a failed one leaves the marks as they were.
      */
     async #rereadTrust(): Promise<void> {
-        const { acc, chat, messages, thread } = this.#state;
+        const { acc, chat, messages } = this.#state;
         const first = messages.findIndex((m) => m.encryption === 'omemo' && !!m.sender_fp);
         if (!acc || !chat || first < 0) return;
         this.#cancel('trust');
@@ -593,7 +600,7 @@ export class ChatHistory {
                 after: messages[first]!.timestamp - 1,
                 limit: messages.length - first,
                 tag: this.#tag('trust'),
-                thread,
+                ...this.#scope(),
             });
         } catch {
             if (this.#inflight.get('trust') === gen) this.#inflight.delete('trust');

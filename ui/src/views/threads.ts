@@ -17,19 +17,20 @@ import './thread-pane.js';
  * "Reply in thread" / "Open thread", the chat header's "Threads…" and the
  * sheet it opens, listing every thread of the chat, roots known or not.
  * The pane itself is `<aim-thread-pane>`, drawn by the chat view while
- * `threads(store).pane` is set; the counts on root rows come from the same
- * controller.
+ * `threads(store).pane` is set; the footers on root rows come from the same
+ * controller. None of it is offered while "Use threads" is off: every
+ * message is on the timeline then.
  */
 
 contribute('message', 150, ({ message: m }, store) => {
-    if (m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
+    if (!threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });
 
-contribute('chat-header', 60, ({ acc, chat }, store) => [
-    { label: t('Threads…'), icon: 'forum', run: () => store.ui.open('threads', { acc, chat: chat.jid }) },
-]);
+contribute('chat-header', 60, ({ acc, chat }, store) =>
+    threads(store).enabled ? [{ label: t('Threads…'), icon: 'forum', run: () => store.ui.open('threads', { acc, chat: chat.jid }) }] : [],
+);
 
 /** "Threads": the chat's threads, newest activity first -- `ThreadsSheet.qml`. */
 @customElement('aim-threads-sheet')
