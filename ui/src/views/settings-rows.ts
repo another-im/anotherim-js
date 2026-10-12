@@ -363,6 +363,26 @@ export const settingsStyles = css`
         padding-right: 30px;
     }
 
+    /*
+     * Every select at the end of a row is one width, so in a card of them
+     * (the call devices, the log level beside the lock timeout) their left
+     * edges line up whatever they hold; a longer name is cut with an
+     * ellipsis, whole in the select's tooltip.
+     */
+    .row.choice .trail {
+        flex: 0 0 auto;
+        width: min(240px, 50%);
+        max-width: none;
+        justify-content: flex-end;
+    }
+
+    .row.choice .trail select {
+        width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
     .row.field {
         display: grid;
         gap: 6px;
@@ -489,6 +509,7 @@ export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateR
             <span class="trail">
                 <select
                     data-group=${o.name}
+                    title=${o.options.find((x) => x.value === o.value)?.label ?? ''}
                     .value=${String(o.value)}
                     @change=${(e: Event) => {
                         const raw = (e.target as HTMLSelectElement).value;
