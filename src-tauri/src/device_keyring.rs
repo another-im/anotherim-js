@@ -43,8 +43,25 @@ impl Vault for Keyring {
     }
 }
 
+/// Android keeps the device key on its own side (DeviceUnlock.kt); here there is none.
 #[cfg(target_os = "android")]
-fn keyring() -> Result<Box<dyn Vault + Send>, VaultError> {
+enum NoVault {}
+
+#[cfg(target_os = "android")]
+impl Vault for NoVault {
+    fn get(&self) -> Result<Option<Vec<u8>>, VaultError> {
+        match *self {}
+    }
+    fn set(&self, _: &[u8]) -> Result<(), VaultError> {
+        match *self {}
+    }
+    fn delete(&self) -> Result<(), VaultError> {
+        match *self {}
+    }
+}
+
+#[cfg(target_os = "android")]
+fn keyring() -> Result<NoVault, VaultError> {
     Err(VaultError::Unavailable("none on Android".into()))
 }
 
