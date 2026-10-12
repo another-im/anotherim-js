@@ -407,6 +407,15 @@ SCREENS = [
         ("the chat side is ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); return cs.getPropertyValue('--background').trim() === '#eef2f7' && cs.getPropertyValue('--bubble-out').trim() === '#d7e6fb'; }})()"),
         ('our own bubble writes in ocean\'s dark words', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(41, 50, 61)'; }})()"),
     ]),
+    # Day's chat side is Ocean's, token for token (the user, 2026-10-12):
+    # every colour the chat view resolves, as the Ocean palette of
+    # 133080f^ resolved it, "Last seen recently" mixed from the chat side's
+    # own green and amber included.
+    ('chat day ocean', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#eef2f7 --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#3b82c4 --text-primary=#29323d --text-dim=#93a1b3 --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#3b82c4 --wallpaper-ink=#000000 --receipt=#2c6aa6 --surface=#ffffff --field=#e9eef5 --hairline=#d7e0ec --positive=#2fae8f --negative=#d9534f --warning=#dda01f --presence-recent=color-mix(in srgb, #2fae8f 50%, #dda01f) --menu-hover=#e8f0f9 --rail=#dde6f0 --background2=#e2e9f2 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#93a1b3'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
+    ], '', None, 'day'),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
         ('the pattern is behind the conversation by default', f"{CHAT}.querySelector('.wallpaper').dataset.kind === 'pattern'"),

@@ -36,7 +36,35 @@ function palettes(): Map<string, Set<string>> {
 
 /** The values of the ten palettes before 2026-10-12, which Day is made of. */
 const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--rail': '#f6f6f6', '--hairline': '#e2e2e2', '--bubble-in': '#e9e9e9', '--bubble-out': '#2c6bed', '--accent': '#2c6bed' };
-const OLD_OCEAN = { '--background': '#eef2f7', '--background2': '#e2e9f2', '--bubble-in': '#ffffff', '--bubble-out': '#d7e6fb', '--bubble-out-text': '#29323d', '--accent': '#3b82c4', '--wallpaper-fill': '#3b82c4' };
+/** Ocean whole, as styles/theme.css had it at 133080f^: Day's chat side is it token for token (the user, 2026-10-12). */
+const OLD_OCEAN = {
+    '--background': '#eef2f7',
+    '--background2': '#e2e9f2',
+    '--surface': '#ffffff',
+    '--rail': '#dde6f0',
+    '--field': '#e9eef5',
+    '--hairline': '#d7e0ec',
+    '--bubble-in': '#ffffff',
+    '--bubble-out': '#d7e6fb',
+    '--bubble-out-text': '#29323d',
+    '--bubble-out-dim': '#93a1b3',
+    '--receipt': '#2c6aa6',
+    '--receipt-edge': 'transparent',
+    '--text-primary': '#29323d',
+    '--text-dim': '#93a1b3',
+    '--accent': '#3b82c4',
+    '--accent2': '#6aa6dd',
+    '--accent-deep': '#2c6aa6',
+    '--positive': '#2fae8f',
+    '--quote': '#2c8a66',
+    '--negative': '#d9534f',
+    '--warning': '#dda01f',
+    '--text-on-accent': '#ffffff',
+    '--selection': '#a9cdf2',
+    '--menu-hover': '#e8f0f9',
+    '--wallpaper-fill': '#3b82c4',
+    '--wallpaper-ink': '#000000',
+};
 const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
 /**
@@ -126,12 +154,35 @@ describe('theme', () => {
         for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
     });
 
+    it("makes Day's chat side Ocean whole, all twenty-six twins", () => {
+        const day = themeValues().get('day') as Map<string, string>;
+        expect(Object.keys(OLD_OCEAN)).toHaveLength(26);
+        for (const [k, v] of Object.entries(OLD_OCEAN)) expect(day.get(k.replace('--', '--chat-')), k).toBe(v);
+    });
+
+    it("changes only the accent's own places on Day's chat side when another accent is picked", async () => {
+        const { ACCENT_PRESETS, accentTokens } = await import('../src/state/accent.js');
+        // What follows the accent on Ocean's side: the accent family, our
+        // bubble's tint and its read ticks, the selection, a menu's hover
+        // and the pattern wallpaper. Everything else stays Ocean's.
+        const follows = ['--accent', '--accent2', '--accent-deep', '--text-on-accent', '--bubble-out', '--receipt', '--receipt-edge', '--selection', '--menu-hover', '--wallpaper-fill', '--wallpaper-ink'];
+        for (const hex of Object.values(ACCENT_PRESETS)) {
+            const chat = Object.keys(accentTokens('day', hex)).filter((k) => k.startsWith('--chat-')).map((k) => k.replace('--chat-', '--'));
+            expect(chat.sort(), hex).toEqual([...follows].sort());
+        }
+    });
+
     it('reads every token back from its twin on the chat side (chat view, details panel)', () => {
         const views = join(root, 'views');
         const side = readFileSync(join(views, 'chat-side.ts'), 'utf8');
         for (const n of palettes().get('night') as Set<string>) expect(side, n).toContain(`'${n.slice(2)}'`);
         expect(readFileSync(join(views, 'chat-view.ts'), 'utf8')).toMatch(/chatSide\(\)/);
         expect(readFileSync(join(views, 'app-shell.ts'), 'utf8')).toMatch(/chatSide\('\.details'\)/);
+    });
+
+    it('mixes "Last seen recently" from the chat side\'s own green and amber, as Ocean did', async () => {
+        const { chatSide } = await import('../src/views/chat-side.js');
+        expect(String(chatSide())).toContain('--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));');
     });
 
     it('declares every token a component reads', () => {
