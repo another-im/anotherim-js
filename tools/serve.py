@@ -48,7 +48,8 @@ CSP = (
     "worker-src 'self'; "
     "object-src 'none'; "
     "base-uri 'none'; "
-    "form-action 'self'"
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
 )
 
 
