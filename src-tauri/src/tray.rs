@@ -76,7 +76,7 @@ struct Built {
 
 impl Tray {
     fn load(app: &AppHandle) -> Self {
-        let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("tray.json");
+        let path = crate::config_file::path(app, "tray.json");
         let settings: Settings = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Self {
             path,
@@ -88,12 +88,9 @@ impl Tray {
     }
 
     fn save(&self) {
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         let s = Settings { close_to_tray: self.close_to_tray.load(Ordering::SeqCst) };
         if let Ok(text) = serde_json::to_vec_pretty(&s) {
-            let _ = std::fs::write(&self.path, text);
+            let _ = crate::config_file::save(&self.path, &text, false);
         }
     }
 

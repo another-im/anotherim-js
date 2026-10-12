@@ -110,6 +110,9 @@ pub mod links;
 // An `xmpp:` URI the system opened the app with, kept for the page: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod deep_link;
+// The shell's settings files, each written whole or not at all: plain
+// `std` but for finding the directory (`make test-shell`).
+pub mod config_file;
 #[cfg(feature = "desktop")]
 mod sso;
 // The system tray (desktop only), over `tray_logic` below.
