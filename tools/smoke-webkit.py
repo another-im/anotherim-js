@@ -1072,6 +1072,17 @@ SCREENS += [
     ]),
 ]
 
+# Show status dots, off (the user, 2026-10-12: "status circles in roster
+# should be optional and can be disabled in Appearance").
+SCREENS += [
+    ('status dots off', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ("the room's members wear their dots by default", f"{sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length > 0"),
+        "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('none once turned off, our own connection dot kept', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0 && !!{LIST}.querySelector('.me .state')"),
+    ]),
+]
+
 # Contact info in both themes, as a dialog and beside the chat (the user,
 # 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
 # tg2.png as a modal) ... But please use our style"): Pavel, then ourselves;

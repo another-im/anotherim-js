@@ -1627,5 +1627,7 @@
     "Settings": "Настройки",
     "This account's XML stream as it goes. Once started it goes on recording with this window closed, until stopped.": "XML-поток этого аккаунта по мере прохождения. Запущенный, он продолжает запись и при закрытом окне, пока его не остановят.",
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Включите уведомления в разделе Настройки, Уведомления, чтобы узнавать о сообщениях и при закрытом приложении.",
-    "While the window is closed": "Когда окно закрыто"
+    "While the window is closed": "Когда окно закрыто",
+    "Show status dots": "Показывать точки статуса",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и среди участников комнаты показывает, в сети ли он."
 }

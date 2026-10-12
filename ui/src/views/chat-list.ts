@@ -19,7 +19,7 @@ import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { preferences } from '../state/preferences.js';
+import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -604,7 +604,12 @@ export class AimChatList extends LitElement {
             this.#offMe?.();
             this.#offMe = this.store ? ownPresence(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offPrefs?.();
-            this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            if (this.store) {
+                const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
+                // The dots follow their switch at once, before Preferences has loaded too.
+                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
+                this.#offPrefs = () => (offPrefs(), offDots());
+            } else this.#offPrefs = undefined;
             this.#offUnread?.();
             this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
             // Who is typing takes the preview, and a contact typing or in
@@ -847,7 +852,7 @@ export class AimChatList extends LitElement {
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self || pm ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
         const media =
             parts.kind === 'image'
                 ? icon('image', 14)

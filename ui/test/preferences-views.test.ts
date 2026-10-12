@@ -736,6 +736,7 @@ describe('the settings categories', () => {
             '[data-group="language"]': 'chats',
             'message-styling': 'chats',
             'chat-avatars': 'chats',
+            'status-dots': 'chats',
             'use-threads': 'chats',
             '[data-group="details-pane"]': 'chats',
             'contacts-first': 'privacy',

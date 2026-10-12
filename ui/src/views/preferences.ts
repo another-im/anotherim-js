@@ -15,6 +15,7 @@ import {
     LOG_TO_FILE,
     MESSAGE_STYLING,
     USE_THREADS,
+    STATUS_DOTS,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -883,6 +884,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Show status dots'),
+                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online."),
+                checked: p.get(STATUS_DOTS) !== '0',
+                cls: 'status-dots',
+                onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Render message styling'),

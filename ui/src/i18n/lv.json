@@ -1588,5 +1588,7 @@
     "Settings": "Iestatījumi",
     "This account's XML stream as it goes. Once started it goes on recording with this window closed, until stopped.": "Šī konta XML plūsma reāllaikā. Reiz palaista, tā turpina ierakstīt arī ar aizvērtu logu, līdz tiek apturēta.",
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Ieslēdziet paziņojumus sadaļā Iestatījumi, Paziņojumi, lai uzzinātu arī tad, kad tā ir aizvērta.",
-    "While the window is closed": "Kamēr logs ir aizvērts"
+    "While the window is closed": "Kamēr logs ir aizvērts",
+    "Show status dots": "Rādīt statusa punktus",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Punkts uz kontakta attēla tērzēšanu sarakstā, izvēlnēs un istabas dalībnieku vidū rāda, vai viņš ir tiešsaistē."
 }

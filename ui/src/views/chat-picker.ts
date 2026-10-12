@@ -9,6 +9,7 @@ import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
+import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
@@ -699,7 +700,9 @@ export class AimChatPicker extends LitElement {
                         ?room=${r.groupchat}
                         .mark=${r.self ? 'bookmark' : ''}
                     ></aim-avatar>
-                    ${presenceTone(r.presence) ? html`<span class="dot dot--${presenceTone(r.presence)}" data-presence=${r.presence}></span>` : nothing}
+                    ${presenceTone(r.presence) && showStatusDots(this.store)
+                        ? html`<span class="dot dot--${presenceTone(r.presence)}" data-presence=${r.presence}></span>`
+                        : nothing}
                 </span>
                 <span class="who">
                     <span class="name">${r.name}</span>

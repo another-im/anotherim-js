@@ -15,6 +15,7 @@ import {
     type RoomState,
 } from '../state/muc-room.js';
 import { registerSheet } from './sheets/registry.js';
+import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -639,13 +640,15 @@ export class AimMucDetails extends LitElement {
         >
             <span class="pic">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                <span
-                    class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
-                    style="--tone:${tone}"
-                    role="img"
-                    aria-label=${showLabel(o.show)}
-                    title=${showLabel(o.show)}
-                ></span>
+                ${showStatusDots(this.store)
+                    ? html`<span
+                          class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
+                          style="--tone:${tone}"
+                          role="img"
+                          aria-label=${showLabel(o.show)}
+                          title=${showLabel(o.show)}
+                      ></span>`
+                    : nothing}
             </span>
             <span class="two">
                 <span class="nickline">

@@ -1549,5 +1549,7 @@
     "Settings": "Asetukset",
     "This account's XML stream as it goes. Once started it goes on recording with this window closed, until stopped.": "Tämän tilin XML-virta sitä mukaa kuin se kulkee. Käynnistettynä se jatkaa tallentamista myös ikkunan ollessa suljettuna, kunnes se pysäytetään.",
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Ota ilmoitukset käyttöön kohdassa Asetukset, Ilmoitukset, niin saat tiedon myös sen ollessa suljettuna.",
-    "While the window is closed": "Kun ikkuna on suljettu"
+    "While the window is closed": "Kun ikkuna on suljettu",
+    "Show status dots": "Näytä tilapisteet",
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Piste yhteystiedon kuvassa keskusteluluettelossa, valitsimissa ja huoneen jäsenissä kertoo, onko hän paikalla."
 }

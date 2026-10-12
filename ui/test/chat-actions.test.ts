@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
@@ -1107,5 +1108,38 @@ describe('Auto-download from a host', () => {
         transport.event('autofetch', 'Changed', { hosts: ['files.example.org', 'cdn.example.net'] });
         expect(store.state.autofetchHosts).toEqual(['files.example.org', 'cdn.example.net']);
         expect(autoItems(store, m)[0]!.checked).toBe(true);
+    });
+});
+
+// -- the status dots, optional (the user, 2026-10-12) ----------------------------
+
+describe('Show status dots', () => {
+    it('draws a contact\'s presence dot by default, and none once Appearance turns the dots off, at once', async () => {
+        const { el, store } = await list([chat({ jid: 'on@x', name: 'On', presence: 'available', last_activity: 10 })]);
+        expect(showStatusDots(store)).toBe(true);
+        expect(el.shadowRoot!.querySelector('.face .dot')).not.toBeNull();
+        store.settings.set(STATUS_DOTS, '0');
+        await el.updateComplete;
+        expect(showStatusDots(store)).toBe(false);
+        expect(el.shadowRoot!.querySelector('.face .dot')).toBeNull();
+        store.settings.set(STATUS_DOTS, '1');
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.face .dot')).not.toBeNull();
+        el.remove();
+    });
+
+    it('is a switch on the Appearance page, on by default', async () => {
+        const { store } = await seeded([]);
+        await import('../src/views/preferences.js');
+        const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
+        el.store = store;
+        el.section = 'chats';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        sw.click();
+        expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        el.remove();
     });
 });

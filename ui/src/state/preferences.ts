@@ -53,6 +53,14 @@ export const DETAILS_PANE = 'details_pane';
  * pages the timeline in the scope this picks, and by `state/threads.ts`.
  */
 export const USE_THREADS = 'use_threads';
+/**
+ * The dot on a contact's picture that says whether they are online -- in
+ * the chat list, the pickers and a room's member list: `1` (the default)
+ * draws it, `0` leaves the pictures bare (the user, 2026-10-12: "status
+ * circles in roster should be optional and can be disabled in Appearance").
+ * Our own account's dot is the connection's, and stays.
+ */
+export const STATUS_DOTS = 'status_dots';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -69,6 +77,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DETAILS_PANE]: 'modal',
     [USE_THREADS]: '0',
+    [STATUS_DOTS]: '1',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -171,6 +180,11 @@ export class Preferences extends Observable {
     #applyLogNative(): void {
         this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
     }
+}
+
+/** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
+export function showStatusDots(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
 }
 
 export function preferences(store: Store): Preferences {
