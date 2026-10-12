@@ -8,6 +8,7 @@ import { showText, type Show } from '../state/peer-presence.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { presenceTones } from './chat-row-styles.js';
 import './sheet.js';
 
 /** The five a person can choose, in PresencePopover.qml's order. */
@@ -24,6 +25,7 @@ export class AimPresenceSheet extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        presenceTones,
         css`
             :host {
                 display: contents;
@@ -65,18 +67,6 @@ export class AimPresenceSheet extends LitElement {
                 border-radius: 50%;
                 background: var(--text-dim);
                 flex: none;
-            }
-
-            .dot--good {
-                background: var(--positive);
-            }
-
-            .dot--busy {
-                background: var(--warning);
-            }
-
-            .dot--bad {
-                background: var(--negative);
             }
 
             .show .check {

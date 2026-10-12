@@ -10,6 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { adoptVideo, parkVideo } from './call-media.js';
+import { stripStatus } from './call-dock.js';
 import './audio-level-row.js';
 import './avatar.js';
 
@@ -508,20 +509,9 @@ function selfView(c: Call): boolean {
  * direction tells them apart here. A connected call also shows its clock.
  */
 export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'>, now = Date.now()): string {
-    switch (c.state) {
-        case 'calling':
-            return t('Calling…');
-        case 'ringing':
-            return c.direction === 'incoming' ? t('Incoming call') : t('Ringing…');
-        case 'connecting':
-            return t('Connecting…');
-        case 'active':
-            return c.startedAt ? t('Connected · {time}', { time: duration(now - c.startedAt) }) : t('Connected');
-        case 'ended':
-            return t('Call ended');
-        case 'failed':
-            return t('Call failed');
-    }
+    if (c.state === 'active' && c.startedAt) return t('Connected · {time}', { time: duration(now - c.startedAt) });
+    // The strip's words otherwise; a failure's reason is the window's red line, not this one.
+    return stripStatus({ ...c, endedReason: '' });
 }
 
 declare global {

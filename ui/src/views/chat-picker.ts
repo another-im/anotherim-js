@@ -258,44 +258,14 @@ export class AimChatPicker extends LitElement {
                 display: block;
             }
 
-            .face .dot {
-                position: absolute;
-                right: -1px;
-                bottom: -1px;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                border: 2px solid var(--surface);
-                background: var(--text-dim);
-            }
-
-            .dot--good {
-                background: var(--positive);
-            }
-
-            .dot--recent {
-                background: var(--presence-recent);
-            }
-
-            .dot--busy {
-                background: var(--warning);
-            }
-
-            .dot--bad {
-                background: var(--negative);
-            }
 
             /* .who and .name are chat-row-styles.ts'; the line under the name is the picker's own. */
             .sub {
-                display: block;
+                display: flex;
                 min-width: 0;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-
-            .sub {
-                display: flex;
                 align-items: center;
                 gap: 4px;
                 color: var(--text-dim);

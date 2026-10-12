@@ -18,7 +18,44 @@ import { css } from 'lit';
  * Spans throughout, so the row sits inside a <button>; a block of their own
  * is what lets the ellipsis apply at all.
  */
+/**
+ * A presence dot's colour, by the tone `presenceTone` gives it. Over any
+ * rule that draws the dot itself (its size, the dim colour of no tone), so
+ * a chat list's corner dot and a sheet's row dot take the same colours.
+ */
+export const presenceTones = css`
+    .dot--good {
+        background: var(--positive) !important;
+    }
+
+    .dot--recent {
+        background: var(--presence-recent) !important;
+    }
+
+    .dot--busy {
+        background: var(--warning) !important;
+    }
+
+    .dot--bad {
+        background: var(--negative) !important;
+    }
+`;
+
 export const chatRowStyles = css`
+    /* A contact's presence, on the corner of their avatar. */
+    .face .dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 2px solid var(--surface);
+        background: var(--text-dim);
+    }
+
+    ${presenceTones}
+
     /* The strip that names a run of rows in a list holding more than one
        kind: "Chats" over what a search matched by name, "Messages" over what
        it matched inside them, "Contacts" under the chats in the picker. */

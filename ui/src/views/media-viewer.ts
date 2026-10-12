@@ -58,13 +58,13 @@ export function viewerKind(a: Pick<Attachment, 'type' | 'mime' | 'kind'>): Viewe
     return k === 'file' ? null : k;
 }
 
-/** Who a message is from, as a bubble says it. */
-function author(m: Message, chat: string): string {
+/** Who a message is from, as a bubble says it (the media browser's rows too). */
+export function itemAuthor(m: Message, chat: string): string {
     if (m.is_outgoing) return t('You');
     return m.nick || (m.from_jid ?? '').split('/')[1] || shortJid(m.from_jid || chat);
 }
 
-export function viewerItem(m: Message, a: Attachment, chat: string, key: string, who = author(m, chat)): ViewerItem | null {
+export function viewerItem(m: Message, a: Attachment, chat: string, key: string, who = itemAuthor(m, chat)): ViewerItem | null {
     const kind = viewerKind(a);
     if (!kind || !a.url) return null;
     return {

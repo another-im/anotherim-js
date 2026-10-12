@@ -686,44 +686,35 @@ export class AimTrustList extends LitElement {
     }
 
     #own(d: OmemoDevices) {
-        if (!this.ownControls) {
-            return html`<div class="own">
-                ${d.ownFingerprint
-                    ? html`<div class="this-device-name">
-                              <span class="label">${d.ownLabel}</span>
-                              <span class="id">#${d.ownDevice}</span>
-                              <span class="mark">${t('This device')}</span>
-                          </div>
-                          <aim-fingerprint
-                              class="this-device"
-                              .value=${d.ownFingerprint}
-                              note=${t('this device')}
-                              .ui=${this.store.ui}
-                          ></aim-fingerprint>`
-                    : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
-                <h3>${t('Other devices')}</h3>
-            </div>`;
-        }
+        // The name row: plain, or a field to rename this device in where the
+        // list holds the account's own controls.
+        const name = this.ownControls
+            ? html`<form
+                  class="own-name"
+                  @submit=${(e: Event) => {
+                      e.preventDefault();
+                      const input = (e.currentTarget as HTMLFormElement).querySelector('input');
+                      if (input && input.value.trim()) d.setOwnLabel(input.value);
+                  }}
+              >
+                  <input
+                      class="own-label"
+                      type="text"
+                      aria-label=${t('Device name')}
+                      placeholder=${t('Device name')}
+                      .value=${d.ownLabel}
+                  />
+                  <span class="id">#${d.ownDevice}</span>
+                  <button type="submit" class="btn btn--quiet rename">${t('Rename')}</button>
+              </form>`
+            : html`<div class="this-device-name">
+                  <span class="label">${d.ownLabel}</span>
+                  <span class="id">#${d.ownDevice}</span>
+                  <span class="mark">${t('This device')}</span>
+              </div>`;
         return html`<div class="own">
             ${d.ownFingerprint
-                ? html`<form
-                          class="own-name"
-                          @submit=${(e: Event) => {
-                              e.preventDefault();
-                              const input = (e.currentTarget as HTMLFormElement).querySelector('input');
-                              if (input && input.value.trim()) d.setOwnLabel(input.value);
-                          }}
-                      >
-                          <input
-                              class="own-label"
-                              type="text"
-                              aria-label=${t('Device name')}
-                              placeholder=${t('Device name')}
-                              .value=${d.ownLabel}
-                          />
-                          <span class="id">#${d.ownDevice}</span>
-                          <button type="submit" class="btn btn--quiet rename">${t('Rename')}</button>
-                      </form>
+                ? html`${name}
                       <aim-fingerprint
                           class="this-device"
                           .value=${d.ownFingerprint}
@@ -732,16 +723,18 @@ export class AimTrustList extends LitElement {
                       ></aim-fingerprint>`
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
             <h3>${t('Other devices')}</h3>
-            <label class="check">
-                <input
-                    type="checkbox"
-                    class="blind-trust"
-                    .checked=${d.blindTrust}
-                    @change=${(e: Event) => d.setBlindTrust((e.target as HTMLInputElement).checked)}
-                />
-                <span>${t('Trust new devices automatically')}</span>
-            </label>
-            <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>
+            ${this.ownControls
+                ? html`<label class="check">
+                          <input
+                              type="checkbox"
+                              class="blind-trust"
+                              .checked=${d.blindTrust}
+                              @change=${(e: Event) => d.setBlindTrust((e.target as HTMLInputElement).checked)}
+                          />
+                          <span>${t('Trust new devices automatically')}</span>
+                      </label>
+                      <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>`
+                : nothing}
         </div>`;
     }
 }

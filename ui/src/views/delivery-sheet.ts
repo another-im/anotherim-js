@@ -150,6 +150,15 @@ export class AimDeliverySheet extends LitElement {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     }
 
+    /** The push card's rows with a distributor there and push on: what is wrong with the server, else that it works. */
+    #pushRows(a: Assessment): unknown[] {
+        const rows: unknown[] = [];
+        const note = this.#pushNote(a);
+        if (note !== nothing) rows.push(note, this.#retryRow(a));
+        if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
+        return rows;
+    }
+
     /** The push card's note for a problem the distributor or the browser is not: the server, the registration, the switch. */
     #pushNote(a: Assessment): TemplateResult | typeof nothing {
         switch (a.pushProblem) {
@@ -216,9 +225,7 @@ export class AimDeliverySheet extends LitElement {
                 }),
             );
         } else {
-            const note = this.#pushNote(a);
-            if (note !== nothing) rows.push(note, this.#retryRow(a));
-            if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
+            rows.push(...this.#pushRows(a));
         }
         const push = card({ title: t('Push'), cls: 'push' }, rows);
 
@@ -313,9 +320,7 @@ export class AimDeliverySheet extends LitElement {
                 }),
             );
         } else {
-            const note = this.#pushNote(a);
-            if (note !== nothing) rows.push(note, this.#retryRow(a));
-            if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
+            rows.push(...this.#pushRows(a));
         }
         const push = card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;

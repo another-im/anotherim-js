@@ -1,8 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
-import type { MediaCounts, Message } from '../protocol/model.js';
-import { isVoiceNote, sameChat } from '../protocol/model.js';
+import type { MediaCounts } from '../protocol/model.js';
+import { isVoiceNote } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import type { AppState, Store } from '../state/store.js';
 import {
@@ -16,7 +16,7 @@ import {
     type MediaSection,
     type MediaTab,
 } from '../state/media.js';
-import { duration, longDate, shortJid } from './format.js';
+import { duration, longDate } from './format.js';
 import { icon } from './icon.js';
 import { link, linkRanges } from './linkify.js';
 import { registerSheet } from './sheets/registry.js';
@@ -25,7 +25,8 @@ import { sizeText } from './format.js';
 import { saveAttachment } from './file-actions.js';
 import './sheet.js';
 import './voice-note.js';
-import { openMediaViewer, viewerItem } from './media-viewer.js';
+import { itemAuthor, openMediaViewer, viewerItem } from './media-viewer.js';
+import { listRow } from './jid.js';
 
 /*
  * The media browser (MEDIA.md §5.1): a chat's pictures and videos, files,
@@ -52,12 +53,6 @@ const TAB_LABEL: Readonly<Record<MediaTab, () => string>> = {
 function tabCount(counts: MediaCounts | undefined, tab: MediaTab): number | undefined {
     if (!counts) return undefined;
     return counts[tab];
-}
-
-/** Who a row is from, in the words a bubble uses. */
-export function itemAuthor(m: Message, chat: string): string {
-    if (m.is_outgoing) return t('You');
-    return m.nick || (m.from_jid ?? '').split('/')[1] || shortJid(m.from_jid || chat);
 }
 
 @customElement('aim-media-browser')
@@ -508,17 +503,10 @@ export class AimMediaBrowser extends LitElement {
 
     /** Close the browser, open the chat and land on the message, as a search hit does. */
     async #showInChat(item: MediaItem) {
-        const listJid = this.jid || this.#chatOf(item.chat);
+        const listJid = this.jid || (listRow(this.snapshot.chats, this.acc, item.chat)?.jid ?? item.chat);
         this.store.ui.closeKind('media-browser');
         await this.store.openChat(listJid, this.acc || undefined);
         this.store.history.gotoTimestamp(item.ts, 'local');
-    }
-
-    /** The list row a history chat is on this account: the same JID, or the room's `?join` form of it. */
-    #chatOf(chat: string): string {
-        const chats = this.snapshot.chats;
-        const acc = this.acc;
-        return (chats.find((c) => sameChat(c, acc, chat)) ?? chats.find((c) => sameChat(c, acc, `${chat}?join`)))?.jid ?? chat;
     }
 
     // -- the viewer ------------------------------------------------------
@@ -531,7 +519,7 @@ export class AimMediaBrowser extends LitElement {
     #view(item: MediaItem) {
         const all = this.list.items.filter((i) => i.kind === 'image' || i.kind === 'video').reverse();
         const items = all.flatMap((i) => {
-            const v = viewerItem(i.message, i.attachment!, i.chat, i.key, itemAuthor(i.message, i.chat));
+            const v = viewerItem(i.message, i.attachment!, i.chat, i.key);
             return v ? [v] : [];
         });
         const at = items.findIndex((v) => v.key === item.key);

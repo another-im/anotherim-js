@@ -468,32 +468,6 @@ export class AimChatList extends LitElement {
                 line-height: 0;
             }
 
-            .face .dot {
-                position: absolute;
-                right: -1px;
-                bottom: -1px;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                border: 2px solid var(--surface);
-                background: var(--text-dim);
-            }
-
-            .dot--good {
-                background: var(--positive) !important;
-            }
-
-            .dot--recent {
-                background: var(--presence-recent) !important;
-            }
-
-            .dot--busy {
-                background: var(--warning) !important;
-            }
-
-            .dot--bad {
-                background: var(--negative) !important;
-            }
 
             /* After the name: the room's people or the channel's tag. */
             .room-glyph {

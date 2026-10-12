@@ -217,7 +217,7 @@ export class AimVideoNote extends LitElement {
                 : this.poster
                   ? html`<img class="under" src=${this.poster} alt="" decoding="async" />`
                   : nothing}
-            ${!this.src || failed || (this.sound && !this.playing) || (!this.playing && !this.sound)
+            ${!this.src || failed || !this.playing
                 ? html`<span class="glyph ${failed ? 'failed' : ''}"
                       >${icon(failed ? 'refresh' : 'playArrow', 28)}</span
                   >`

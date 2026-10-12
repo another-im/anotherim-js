@@ -41,6 +41,7 @@ import {
     viewXml,
 } from './chat-actions.js';
 import { saveAttachment } from './file-actions.js';
+import { presenceTones } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { t, tn } from '../i18n/index.js';
@@ -130,6 +131,7 @@ export class AimChatView extends LitElement {
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
         typingStyles,
+        presenceTones,
         css`
             :host {
                 position: relative;
@@ -440,22 +442,6 @@ export class AimChatView extends LitElement {
                 height: 10px;
                 border-radius: 50%;
                 background: var(--text-dim);
-            }
-
-            .res .dot--good {
-                background: var(--positive);
-            }
-
-            .res .dot--recent {
-                background: var(--presence-recent);
-            }
-
-            .res .dot--busy {
-                background: var(--warning);
-            }
-
-            .res .dot--bad {
-                background: var(--negative);
             }
 
             .count {
