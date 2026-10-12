@@ -1448,5 +1448,9 @@
     "{theme}, the theme the system asks for": "{theme}, järjestelmän pyytämä teema",
     "Unlock with this device": "Avaa tällä laitteella",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Salalausetta ei kysytä, kun another.im käynnistyy, ja uudet viestit voidaan hakea, kun push-ilmoitus saapuu. Kuka tahansa, joka voi avata tämän puhelimen lukituksen, voi lukea keskustelusi. Salalause avaa ne edelleen.",
-    "This device could not open the store. Enter your passphrase.": "Tämä laite ei voinut avata varastoa. Anna salalause."
+    "This device could not open the store. Enter your passphrase.": "Tämä laite ei voinut avata varastoa. Anna salalause.",
+    "The Android app ({build})": "Android-sovellus ({build})",
+    "The desktop app ({build})": "Työpöytäsovellus ({build})",
+    "free build": "vapaa versio",
+    "with Google Play services": "Google Play -palveluilla"
 }

@@ -13,7 +13,7 @@ import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
@@ -710,6 +710,34 @@ describe('the settings categories', () => {
             'Runs in: browser',
         ]);
         await backend.stop();
+    });
+
+    it("names the Android app's build on About, free or with Google Play services", async () => {
+        const g = globalThis as { AndroidShell?: unknown };
+        await expect(buildKindOf()).resolves.toBe('');
+        try {
+            for (const [kind, shown, plain] of [
+                ['gms', 'The Android app (with Google Play services)', 'Android app (gms)'],
+                ['free', 'The Android app (free build)', 'Android app (free)'],
+                ['', 'The Android app', 'Android app'],
+            ]) {
+                const { backend, store, overlays } = await opened();
+                g.AndroidShell = { pushStatus: () => '', buildKind: () => kind };
+                await expect(buildKindOf()).resolves.toBe(kind);
+                store.ui.open('preferences', { section: 'about' });
+                const el = await sheet<Prefs>(overlays, 'aim-preferences');
+                await wait(30);
+                await el.updateComplete;
+                expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
+                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+                el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
+                expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
+                delete g.AndroidShell;
+                await backend.stop();
+            }
+        } finally {
+            delete g.AndroidShell;
+        }
     });
 
     it("names the reason on About when the build's media backend would not open", async () => {

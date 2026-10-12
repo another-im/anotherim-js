@@ -349,6 +349,10 @@ class MainActivity : TauriActivity() {
       return what.toString()
     }
 
+    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for About's "Runs in". */
+    @JavascriptInterface
+    fun buildKind(): String = BuildConfig.FLAVOR_push
+
     // -- push (state/push.ts, the Android environment) -------------------------
 
     @JavascriptInterface

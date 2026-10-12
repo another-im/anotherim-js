@@ -1448,5 +1448,9 @@
     "{theme}, the theme the system asks for": "{theme}, süsteemi soovitud teema",
     "Unlock with this device": "Ava selle seadmega",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paroolifraasi ei küsita, kui another.im käivitub, ja uued sõnumid saab tõmmata, kui saabub tõuketeade. Igaüks, kes saab selle telefoni lukust avada, saab lugeda teie vestlusi. Paroolifraas avab need endiselt.",
-    "This device could not open the store. Enter your passphrase.": "See seade ei suutnud hoidlat avada. Sisestage paroolifraas."
+    "This device could not open the store. Enter your passphrase.": "See seade ei suutnud hoidlat avada. Sisestage paroolifraas.",
+    "The Android app ({build})": "Androidi rakendus ({build})",
+    "The desktop app ({build})": "Töölauarakendus ({build})",
+    "free build": "vaba versioon",
+    "with Google Play services": "Google Play teenustega"
 }

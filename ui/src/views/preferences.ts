@@ -254,6 +254,8 @@ export class AimPreferences extends LitElement {
     @state() private appCerts: CertificateTrust[] | null = null;
     /** `media status`, for About's media engine row; null until read, 'error' when it could not be. */
     @state() private mediaStatus: MediaStatus | 'error' | null = null;
+    /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
+    @state() private buildKind = '';
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -309,6 +311,7 @@ export class AimPreferences extends LitElement {
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
         if (modules.calls) void this.#loadMediaStatus();
+        void this.#loadBuildKind();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
@@ -322,6 +325,10 @@ export class AimPreferences extends LitElement {
         } catch {
             this.mediaStatus = 'error';
         }
+    }
+
+    async #loadBuildKind() {
+        this.buildKind = await buildKindOf();
     }
 
     async #loadCerts() {
@@ -1198,10 +1205,22 @@ export class AimPreferences extends LitElement {
         );
     }
 
-    /** Where the page runs, in words. */
+    /**
+     * Where the page runs, in words, with the build where the app says it:
+     * the Android app's free or gms build, the desktop's package.
+     */
     #runsIn(): { value: string; plain: string } {
-        if (androidShell()) return { value: t('The Android app'), plain: 'Android app' };
-        if (TauriTransport.available()) return { value: t('The desktop app'), plain: 'desktop app' };
+        const kind = this.buildKind;
+        if (androidShell()) {
+            if (kind === 'free') return { value: t('The Android app ({build})', { build: t('free build') }), plain: 'Android app (free)' };
+            if (kind === 'gms') return { value: t('The Android app ({build})', { build: t('with Google Play services') }), plain: 'Android app (gms)' };
+            return { value: t('The Android app'), plain: 'Android app' };
+        }
+        if (TauriTransport.available()) {
+            const build = DESKTOP_BUILDS[kind];
+            if (build) return { value: t('The desktop app ({build})', { build }), plain: `desktop app (${build})` };
+            return { value: t('The desktop app'), plain: 'desktop app' };
+        }
         return { value: t('This browser'), plain: 'browser' };
     }
 
@@ -1261,6 +1280,27 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
         ]);
+    }
+}
+
+/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs): names, not translated. */
+const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/**
+ * Which build of the app runs this page: the Android shell's `buildKind`
+ * (`free` or `gms`), the desktop shell's `build_kind` (`appimage`,
+ * `flatpak`, `linux`, `windows`, `macos`), or '' in a browser and from a
+ * shell too old to say.
+ */
+export async function buildKindOf(): Promise<string> {
+    const android = androidShell();
+    if (android) return android.buildKind?.() ?? '';
+    if (!TauriTransport.available()) return '';
+    try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return await invoke<string>('build_kind');
+    } catch {
+        return '';
     }
 }
 

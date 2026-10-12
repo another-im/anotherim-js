@@ -45,6 +45,7 @@
         "allow-unread-badge",
         "allow-link-open",
         "allow-deep-link-take",
+        "allow-build-kind",
         "allow-window-frame",
         "allow-window-frame-set",
         "allow-window-frame-desktop",

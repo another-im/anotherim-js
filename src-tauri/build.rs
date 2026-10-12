@@ -48,6 +48,7 @@ const COMMANDS: &[&str] = &[
     "unread_badge",
     "link_open",
     "deep_link_take",
+    "build_kind",
     "window_frame",
     "window_frame_set",
     "window_frame_desktop",

@@ -1020,6 +1020,7 @@
   "That service lists no rooms.": "",
   "That sign-in could not be finished here. Start it again.": "",
   "The Android app": "",
+  "The Android app ({build})": "",
   "The PIN may contain digits only.": "",
   "The PIN must be {n} digits long.": "",
   "The PIN protects this screen and nothing else can stand in for it. To start over, clear this site's data in the browser (or remove the app's data on this device) and sign in again.": "",
@@ -1046,6 +1047,7 @@
   "The chosen microphone is not available.": "",
   "The code as text": "",
   "The desktop app": "",
+  "The desktop app ({build})": "",
   "The device changed its key again. Check the new one.": "",
   "The device could not be removed.": "",
   "The dot on a picture": "",
@@ -1309,6 +1311,7 @@
   "edited": "",
   "file": "",
   "file {n}": "",
+  "free build": "",
   "how the room sees you": "",
   "inactive": "",
   "just now": "",
@@ -1336,6 +1339,7 @@
   "via server": "",
   "wants to be a contact": "",
   "wants to send you a file": "",
+  "with Google Play services": "",
   "{account} and {n} more": {
     "one": "{account} and {n} more",
     "other": "{account} and {n} more"

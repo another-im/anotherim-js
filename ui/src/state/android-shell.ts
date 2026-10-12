@@ -20,6 +20,8 @@ export interface AndroidShell {
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */
     takeDeepLink?(): string;
+    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for About. Older shells have none. */
+    buildKind?(): string;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**
      * JSON: `available` (a distributor is installed, or FCM can be used),
