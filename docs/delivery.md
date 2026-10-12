@@ -38,7 +38,8 @@ Per platform:
   assessment warns whatever the path.
 - **Desktop** (`desktopDeliveryEnv`): `push` when a distributor is on the
   session bus (`unifiedpush_status().available`) and every account is on;
-  else `background` when the shell's `hide_on_close` is set; else `none`.
+  else `background` when the shell's `hide_on_close` is set and acts
+  (`hide_on_close_available`: the tray icon is shown); else `none`.
   The shell shows its own notices, so no permission enters.
 - **Browser** (`browserDeliveryEnv`): `push` when the page has a
   PushManager in a secure context, the Notification permission is granted,
@@ -69,7 +70,7 @@ the verdict in one line, then this platform's cards.
 | Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
 | Android, push on, notifications refused | the permission card alone |
 | Android, shell older than the page | "update it, or install a UnifiedPush app" |
-| Desktop, no distributor | the explanation and the link; **Keep running in the background** (close hides the window) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
+| Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
 | Desktop, distributor with a problem | as Android's second row, with the two switches |
 | Browser, no PushManager / not https | messages arrive only while the tab is open; the desktop or Android app can do better |
 | Browser, blocked | allow them in the site settings |
@@ -122,11 +123,11 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   needs it; a messenger without push is the textbook case.
 - **Starting.** Only from the activity -- the user's tap, and each
   `onResume` while the choice is on and the service is not up
-  (`Background.startOnResume`) -- which is where Android allows a
+  (`ConnectedService.onResume`) -- which is where Android allows a
   foreground service to start. `START_STICKY`, but a restart with no intent
   after the process was killed finds no activity and no backend, so the
   service stops rather than announce a connection that is not there
-  (`Background.keepAfterRestart`); the next opening of the app starts it
+  (`ConnectedService.onStartCommand`); the next opening of the app starts it
   again. Nothing starts at boot for the same reason: without the activity
   there is no backend to keep alive. After a reboot, messages wait until
   the app is opened once.
@@ -135,16 +136,20 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
 
 ## The desktop background path
 
-`src-tauri/src/background.rs`: `background.json` beside `unifiedpush.json`
-in the app's config directory, two settings behind `background_status` and
-`background_set`.
+`src-tauri/src/background.rs`, behind `background_status` and
+`background_set`, two settings:
 
-- `hide_on_close`: `WindowEvent::CloseRequested` is taken over and the
-  window hidden; the app goes on connected and announcing through
-  `notify.rs`. The window comes back from a notice's click (`notify::listen`
-  shows it) or from launching the app again, which the single-instance
-  plugin turns into a show of the one window. No tray icon: none was in the
-  shell, and the two ways back cover what a tray's "show" would.
+- `hide_on_close`: the tray's "Stay connected when closed" (`tray.rs`,
+  `tray.json`) under its old name. Closing the main window hides it, and the
+  app goes on connected and announcing through `notify.rs`, only while the
+  tray icon is shown ("Show icon in the tray", on by default where the
+  system has a tray; `hide_on_close_available` says so); otherwise the close
+  quits the app, backend and all (`tray_logic::TrayState::close_action`), so
+  it is never left running unseen with no icon to bring it back. The window
+  comes back from the tray, a notice's click (`notify::listen` shows it) or
+  launching the app again, which the single-instance plugin turns into a
+  show of the one window. An old `background.json` `hide_on_close` or
+  `tray.json` `close_to_tray` that was on carries over once.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
   im.another.messenger.desktop`, `Exec=<this executable> --background`; read
   back from the file system, so an entry removed by hand reads as off.
@@ -153,8 +158,12 @@ in the app's config directory, two settings behind `background_status` and
   the sandbox's (the portal's background permission is the way there, not
   done). An AppImage moved after the entry was written leaves a dead
   entry; turning the switch off and on rewrites it.
-- `--background`: the window hidden at start, nothing else; unlike
-  `--unifiedpush`, which also leaves after 90 s when no notice is clicked.
+- `autostart` is kept in `background.json` beside `unifiedpush.json` in
+  the app's config directory.
+- `--background`: the window hidden at start, and shown again once the
+  tray's state is known unless closing would hide it too (the icon shown,
+  "Stay connected when closed" on); unlike `--unifiedpush`, which keeps its
+  window hidden and leaves after 90 s when no notice is clicked.
 
 ## What is tested, and what is not
 

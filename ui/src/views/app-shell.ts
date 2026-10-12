@@ -8,6 +8,12 @@ import { chatSide } from './chat-side.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
+import { watchLinkVerified } from '../state/device-link.js';
+import { encryptionOffer } from '../state/encryption-offer.js';
+import { omemoDevices } from '../state/omemo.js';
+import { ownDevicesToReview } from '../state/own-review.js';
+import './own-review.js';
+import './encryption-offer.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
@@ -211,6 +217,7 @@ export class AimAppShell extends LitElement {
     #offLayer: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
+    #offLinkVerified: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -248,6 +255,19 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
+        // A new account made by a sign-up that never met the question about
+        // encrypting the store (a registration link's sheet): asked now.
+        this.addEventListener('signed-in', this.#onSignedIn);
+        // Both sides of a QR link: the showing device and the scanning one.
+        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified, args) => {
+            this.store.ui.toast(
+                verified
+                    ? t('Your devices verified each other through the QR code.')
+                    : t('Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.'),
+                5000,
+            );
+            if (verified) void this.#reviewOwnDevices(String(args.acc ?? '') || this.store.state.activeAccount);
+        });
     }
 
     override disconnectedCallback() {
@@ -259,7 +279,39 @@ export class AimAppShell extends LitElement {
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
+        this.#offLinkVerified?.();
+        this.removeEventListener('signed-in', this.#onSignedIn);
     }
+
+    /**
+     * Right after a QR link verified this device: blind trust no longer
+     * covers the account's other devices, so any left undecided stops
+     * receiving encrypted messages. Said once, with Trust and Verify
+     * (`own-review`), when the account's list, read again, names one.
+     */
+    async #reviewOwnDevices(acc: string) {
+        if (!acc) return;
+        const own = omemoDevices(this.store, acc, acc);
+        await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+                off();
+                resolve();
+            }, 4000);
+            const off = own.subscribe(() => {
+                if (!own.rows.length) return;
+                clearTimeout(timer);
+                off();
+                resolve();
+            });
+            own.refresh();
+        });
+        if (ownDevicesToReview(own).length) this.store.ui.open('own-review', { acc });
+    }
+
+    #onSignedIn = (e: Event) => {
+        const detail = (e as CustomEvent<{ acc: string; signedUp?: boolean }>).detail;
+        if (detail?.signedUp && encryptionOffer(this.store).dueAfterSignUp) this.store.ui.open('encrypt-storage', {});
+    };
 
     override render() {
         const s = this.snapshot;
@@ -461,7 +513,7 @@ export class AimAppShell extends LitElement {
     #keepInvite(uri: string) {
         this.#pendingInvite = uri;
         // The account it will be accepted with does not exist yet.
-        this.#openSheet('jabber');
+        this.#openSheet('menu');
         this.store.ui.toast(t('Sign in first; the invitation is accepted once you are connected.'), 4000);
     }
 

@@ -89,10 +89,16 @@ describe('the mute list for the shell', () => {
             chat({ jid: TEAM, groupchat: true, muted: 1, muted_until: '', notify: 'mentions' }),
             chat({ jid: 'old@example.net', muted: 1, muted_until: '2000-01-01T00:00:00Z', notify: 'none' }),
             chat({ jid: 'later@example.net', muted: 1, muted_until: '2999-01-01T00:00:00Z', notify: 'none' }),
+            // A room left on its default of mentions only, never muted: held
+            // back on the device too, since the server may hold no list.
+            chat({ jid: 'quiet@conf.example.net', groupchat: true, muted: 0, notify: 'mentions' }),
+            // A mute whose end passed, its row not sent again yet: alerts.
+            chat({ jid: 'gone@conf.example.net', groupchat: true, muted: 1, muted_until: '2000-01-01T00:00:00Z', notify: 'mentions' }),
         ]);
         expect(rows).toEqual([
             { jid: 'later@example.net', until: '2999-01-01T00:00:00Z', mentions: false },
             { jid: ROOM, until: 'never', mentions: false },
+            { jid: 'quiet@conf.example.net', until: 'never', mentions: true },
             { jid: TEAM, until: 'never', mentions: true },
         ]);
     });

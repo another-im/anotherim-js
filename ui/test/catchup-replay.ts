@@ -176,7 +176,6 @@ export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
         ready: () => true,
         show: () => void notices++,
         withdraw: () => {},
-        withdrawAll: () => {},
     };
     store.feature('notifications', (s) => new Notifications(s, notifier, () => false));
     const shell = new AimAppShell();

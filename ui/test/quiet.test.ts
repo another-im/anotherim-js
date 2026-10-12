@@ -81,7 +81,6 @@ class FakeNotifier implements Notifier {
     withdraw(key: string) {
         this.withdrawn.push(key);
     }
-    withdrawAll() {}
 }
 
 afterEach(() => {

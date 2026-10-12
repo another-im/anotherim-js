@@ -36,7 +36,7 @@ async function fresh() {
 /** `matchMedia` saying the system is dark or light. */
 function systemDark(dark: boolean) {
     vi.stubGlobal('matchMedia', (q: string) => ({
-        matches: dark && q.includes('dark'),
+        matches: q.includes(dark ? 'dark' : 'light'),
         media: q,
         addEventListener: () => {},
         addListener: () => {},
@@ -61,11 +61,17 @@ afterEach(() => {
 });
 
 describe('the theme', () => {
-    it('is Night on a fresh install', async () => {
-        const { theme } = await fresh();
+    it('follows the system on a fresh install', async () => {
+        systemDark(true);
+        let { theme } = await fresh();
         theme.applyTheme();
+        expect(theme.followsSystem()).toBe(true);
         expect(theme.currentTheme()).toBe('night');
         expect(document.documentElement.dataset.theme).toBe('night');
+        systemDark(false);
+        ({ theme } = await fresh());
+        expect(theme.followsSystem()).toBe(true);
+        expect(theme.currentTheme()).toBe('day');
     });
 
     it('follows the system: Day when it is light, Night when it is dark', async () => {
@@ -91,13 +97,17 @@ describe('the theme', () => {
             localStorage.setItem('anotherim.theme', old);
             const { theme } = await fresh();
             theme.applyTheme();
+            // A theme stored by hand is following off with that theme: Night mode on or off.
+            expect(theme.followsSystem(), old).toBe(false);
             expect(theme.currentTheme(), old).toBe(now);
             expect(document.documentElement.dataset.theme, old).toBe(now);
         }
-        // Something unknown is no pick at all: the default.
+        // Something unknown is no pick at all: the system followed.
         localStorage.setItem('anotherim.theme', 'sepia');
+        systemDark(false);
         const { theme } = await fresh();
-        expect(theme.currentTheme()).toBe('night');
+        expect(theme.followsSystem()).toBe(true);
+        expect(theme.currentTheme()).toBe('day');
     });
 
     it('keeps a pick by hand, which ends following the system', async () => {
@@ -108,7 +118,7 @@ describe('the theme', () => {
         expect(localStorage.getItem('anotherim.theme')).toBe('day');
         theme.forgetTheme();
         expect(localStorage.getItem('anotherim.theme')).toBeNull();
-        expect(theme.currentTheme()).toBe('night');
+        expect(theme.followsSystem()).toBe(true);
     });
 });
 
@@ -195,7 +205,7 @@ describe('the tokens an accent writes', () => {
 describe('the accent in force', () => {
     it('writes a preset on <html> and removes it again for the theme default', async () => {
         const { theme, accent } = await fresh();
-        theme.applyTheme();
+        theme.chooseTheme('night');
         accent.startAccent();
         const html = document.documentElement;
         expect(html.style.getPropertyValue('--accent')).toBe('');

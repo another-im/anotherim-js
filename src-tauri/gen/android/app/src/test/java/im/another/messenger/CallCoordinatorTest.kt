@@ -15,6 +15,8 @@ import org.junit.Test
 class CallCoordinatorTest {
   private class Ui : CallUi {
     val log = ArrayList<String>()
+    /** The ongoing call the notification shows, null once it is down. */
+    var ongoing: CallCoordinator.Ongoing? = null
     override fun showIncoming(call: CallCoordinator.Ringing) {
       log.add("incoming ${call.key} sid=${call.sid} video=${call.video}")
     }
@@ -23,9 +25,11 @@ class CallCoordinatorTest {
     }
     override fun showOngoing(call: CallCoordinator.Ongoing) {
       log.add("ongoing ${call.sid} connected=${call.connected} started=${call.startedAt}")
+      ongoing = call
     }
     override fun hideOngoing() {
       log.add("hide-ongoing")
+      ongoing = null
     }
     override fun showMissed(acc: String, peer: String) {
       log.add("missed $peer")
@@ -93,7 +97,7 @@ class CallCoordinatorTest {
 
     c.backendEvent("Active", ACC, "s1", "", video = false)
     assertEquals(listOf("hide-incoming $KEY", "ongoing s1 connected=true started=${clock.now}"), ui.take())
-    assertEquals(true, c.ongoing()?.connected)
+    assertEquals(true, ui.ongoing?.connected)
 
     c.backendEvent("Ended", ACC, "s1", "", video = false, outcome = "ended")
     assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
@@ -168,6 +172,36 @@ class CallCoordinatorTest {
     )
   }
 
+  @Test fun whenTheBackendGoesItsCallsEndARingingOneAsMissed() {
+    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
+    // a push's call still waiting for its propose stays: the app's backend may bring it
+    val other = CallCoordinator.ringKey(ACC, "olga@example.org")
+    c.pushRinging(ACC, "olga@example.org")
+    ui.take()
+    backend.take()
+    var heard = 0
+    c.addListener { heard++ }
+    c.backendGone()
+    assertEquals(listOf("hide-incoming $KEY", "missed $PAVEL", "hide-ongoing"), ui.take())
+    assertNull(c.ringing(KEY))
+    assertNotNull(c.ringing(other))
+    assertEquals(1, heard)
+    assertTrue(backend.take().isEmpty())
+    // nothing left of the backend's: nothing more to do
+    c.backendGone()
+    assertTrue(ui.take().isEmpty())
+    assertEquals(1, heard)
+  }
+
+  @Test fun whenTheBackendGoesAnAnsweredCallEndsQuietly() {
+    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
+    c.answer(KEY)
+    ui.take()
+    c.backendGone()
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
+    assertFalse(c.hasCalls())
+  }
+
   @Test fun eventsWithoutASidOrOfUnknownCallsChangeNothing() {
     c.backendEvent("Incoming", ACC, "", PAVEL, video = false)
     c.backendEvent("Active", ACC, "nope", "", video = false)
@@ -209,7 +243,7 @@ class CallCoordinatorTest {
     c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
     assertEquals(listOf("accept $ACC s1"), backend.take())
     assertEquals(listOf("hide-incoming $KEY", "ongoing s1 connected=false started=0", "open s1"), ui.take())
-    assertEquals("s1", c.ongoing()?.sid)
+    assertEquals("s1", ui.ongoing?.sid)
   }
 
   @Test fun declinePressedBeforeTheProposeRejectsItWhenItArrives() {

@@ -99,6 +99,8 @@ describe('Push', () => {
             serviceJid: 'push.another.im',
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
             options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: rec.publicKey },
+            // "Filter muted chats on the server" is off by default: no mute lists.
+            muteLists: false,
         });
         // The key tacky is given is the raw 32-byte X25519 public key.
         expect(fromBase64(rec.publicKey)).toHaveLength(32);
@@ -161,6 +163,31 @@ describe('Push', () => {
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         expect(vi.getTimerCount()).toBe(0);
         vi.useRealTimers();
+    });
+
+    it('puts the mute lists on the registrations only once the server filter is on, and registers every account again when it is flipped', async () => {
+        const { transport, store, push, records } = await setup({ enabled: { get: () => true, set: () => undefined } });
+        records.set('ann@another.im', { acc: 'ann@another.im', tag: 'T', privateKey: null, publicKey: '', node: 'OLD', service: 'push.another.im', stale: false });
+        void push.setServerMuteLists(true);
+        expect(transport.calls('setting', 'set').at(-1)?.[0]).toMatchObject({ key: 'push_server_mute_lists', value: '1' });
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
+        transport.answer('push', 'set_target', '');
+        await settle();
+        expect(store.settings.get('push_server_mute_lists')).toBe('1');
+        // And off again: the next registration declines them.
+        void push.setServerMuteLists(false);
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(false);
+        expect(transport.calls('push', 'set_target')).toHaveLength(2);
     });
 
     it('says so when the server offers no web push service', async () => {
@@ -261,6 +288,7 @@ describe('Push', () => {
             serviceJid: 'push.another.im',
             node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag),
             options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+            muteLists: false,
         });
         transport.answer('push', 'set_target', '');
         await done;
@@ -351,6 +379,7 @@ describe('Push', () => {
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: 'fcm-token-1',
+            muteLists: false,
             options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
         });
         transport.answer('push', 'set_target', '');
@@ -435,9 +464,6 @@ class RecordingNotifier implements Notifier {
     }
     withdraw(key: string) {
         this.withdrawn.push(key);
-    }
-    withdrawAll() {
-        this.withdrawn.push('*');
     }
 }
 

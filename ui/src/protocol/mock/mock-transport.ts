@@ -213,8 +213,11 @@ export class MockTransport implements Transport {
             accounts?: string[];
             fastTokens?: boolean;
             hostUploads?: boolean;
+            /** A locked store's device slot (base64), for the desktop keyring's unlock. */
+            deviceKey?: string;
         } = {},
     ) {
+        this.#deviceKey = options.deviceKey ?? '';
         this.hostUploads = options.hostUploads ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
@@ -370,6 +373,52 @@ export class MockTransport implements Transport {
         return acc;
     }
 
+    /*
+     * `account.oauth_begin` / `oauth_finish -url`, in account.tcl's words:
+     * `nooauth.example` offers no OAuth, `down.example` is not reached, a
+     * domain ending in `ejabberd.example` answers ejabberd's own page, and any
+     * other a XEP-0493 one. The finish checks the state in the URL, adds the
+     * account with no password and enables it, as OAuthGranted does.
+     */
+    #oauth = new Map<string, string>();
+    /** The store's device slot (base64) and the passphrase its encrypt was given, for unlock. */
+    #deviceKey = '';
+    #passphrase = '';
+
+    #oauthBegin(args: Args): JsonValue {
+        const acc = String(args.acc ?? '');
+        if (!/^[^@/\s]+@[^@/\s]+$/.test(acc)) throw new Error(`Invalid JID: ${acc}`);
+        const domain = acc.slice(acc.indexOf('@') + 1);
+        if (domain === 'nooauth.example') throw new Error('the server offers neither OAUTHBEARER nor X-OAUTH2');
+        if (domain === 'down.example') throw new Error('timed out waiting for the server');
+        const state = Math.random().toString(36).slice(2, 12);
+        this.#oauth.set(acc, state);
+        const redirect = String(args.redirect_uri ?? 'urn:ietf:wg:oauth:2.0:oob');
+        const ejabberd = domain.endsWith('ejabberd.example');
+        const q = new URLSearchParams({ client_id: String(args.client_id ?? 'libtacky'), redirect_uri: redirect, state });
+        if (ejabberd) q.set('jid', acc);
+        const page = ejabberd ? `https://${domain}:5443/oauth/authorization_token` : `https://${domain}/oauth/authorize`;
+        return { url: `${page}?${q.toString()}`, state, flow: ejabberd ? 'implicit' : 'code', redirect_uri: redirect };
+    }
+
+    #oauthFinish(args: Args): JsonValue {
+        const acc = String(args.acc ?? '');
+        const back = new URL(String(args.url ?? ''));
+        const state = this.#oauth.get(acc);
+        if (!state) throw new Error(`No OAuth sign-in is under way for ${acc}: oauth_begin first`);
+        if (back.searchParams.get('state') !== state) throw new Error('The state does not match the OAuth sign-in under way');
+        this.#oauth.delete(acc);
+        if (back.searchParams.get('error')) throw new Error(`the authorization server answered ${back.searchParams.get('error')}`);
+        this.#accounts.add(acc);
+        this.#passwords.delete(acc);
+        this.#emit('account', 'Added', { acc });
+        this.#enabled.add(acc);
+        this.#emit('account', 'Enabled', { acc });
+        this.#emit('conn', 'State', { acc, state: 'connecting' });
+        this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
+        return acc;
+    }
+
     /** The columns `account.add` and `account.set` write; "" clears, as tacky stores it NULL. */
     #storeAccountFields(acc: string, args: Args): void {
         if ('websocket_url' in args) {
@@ -455,6 +504,10 @@ export class MockTransport implements Transport {
                 return this.#linkDevice(acc) as unknown as JsonValue;
             case 'account.add_from_uri':
                 return this.#addFromUri(String(args.uri ?? ''));
+            case 'account.oauth_begin':
+                return this.#oauthBegin(args);
+            case 'account.oauth_finish':
+                return this.#oauthFinish(args);
             case 'account.enable':
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
@@ -482,7 +535,13 @@ export class MockTransport implements Transport {
                 };
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
-                if (String(args.passphrase ?? '') !== 'hunter2') throw new Error('incorrect passphrase');
+                if ('key' in args) {
+                    // The device slot, as storage.tcl's: 32 bytes, and only the one set.
+                    if (!this.#deviceKey) throw new Error('storage has no key slot');
+                    if (String(args.key) !== this.#deviceKey) throw new Error('incorrect key');
+                } else if (String(args.passphrase ?? '') !== 'hunter2' && String(args.passphrase ?? '') !== this.#passphrase) {
+                    throw new Error('incorrect passphrase');
+                }
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});
                 return null;
@@ -507,9 +566,20 @@ export class MockTransport implements Transport {
                 else if (this.#storageStatus === 'pending-decrypt') this.#storageStatus = 'unlocked';
                 else throw new Error('nothing is pending');
                 return null;
+            case 'storage.set_device_key':
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                if (atob(String(args.key ?? '')).length !== 32) throw new Error('key must be exactly 32 bytes');
+                this.#deviceKey = String(args.key);
+                return null;
+            case 'storage.clear_device_key':
+                this.#deviceKey = '';
+                return null;
             case 'storage.encrypt':
-                if (this.#storageStatus !== 'pending-encrypt') throw new Error('storage is not plaintext');
+                // As storage.tcl: from a plaintext store, marked for it or not
+                // (the marker is only what a restart would act on).
+                if (this.#storageStatus !== 'pending-encrypt' && this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
                 if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
+                this.#passphrase = String(args.passphrase);
                 for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});

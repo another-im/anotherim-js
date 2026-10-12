@@ -26,10 +26,14 @@ static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// any case, and no whitespace or control character, which a URI never
 /// carries raw.
 pub fn is_xmpp_uri(arg: &str) -> bool {
-    arg.len() > 5
-        && arg.len() <= MAX_URI
-        && arg.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))
-        && !arg.chars().any(|c| c.is_whitespace() || c.is_control())
+    arg.len() > 5 && arg.len() <= MAX_URI && has_xmpp_scheme(arg) && !arg.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// Whether `arg` starts with the `xmpp:` scheme, in any case: a link for the
+/// page or none at all, but never an argument for the backend, even one too
+/// long or too odd to hand the page.
+pub fn has_xmpp_scheme(arg: &str) -> bool {
+    arg.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))
 }
 
 /// The first `xmpp:` URI among `args`.
@@ -72,6 +76,16 @@ mod tests {
         assert!(!is_xmpp_uri("xmpp:a@b.org\n--evil"));
         assert!(!is_xmpp_uri(&format!("xmpp:{}", "a".repeat(MAX_URI))));
         assert!(is_xmpp_uri("xmpp:a@b.org?message;body=hi%20there"));
+    }
+
+    #[test]
+    fn a_link_too_long_for_the_page_is_still_no_backend_argument() {
+        let long = format!("xmpp:{}", "a".repeat(MAX_URI));
+        assert!(!is_xmpp_uri(&long));
+        assert!(has_xmpp_scheme(&long));
+        assert!(has_xmpp_scheme("XMPP:a@b.org?message;body=hi there"));
+        assert!(!has_xmpp_scheme("--debug-level"));
+        assert!(!has_xmpp_scheme("xmpp"));
     }
 
     #[test]

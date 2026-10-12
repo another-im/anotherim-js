@@ -65,3 +65,22 @@ export class DeviceLinkCode {
         for (const fn of [...this.#listeners]) fn(this.#state);
     }
 }
+
+/**
+ * A QR link verifying the two devices' OMEMO identities for each other (the
+ * link carries the showing device's identity and a one-time secret; the
+ * scanning side passes it to `account add_from_uri` as it came): libtacky's
+ * `omemo <LinkVerified>` or `<LinkVerifyFailed>`, said on either side.
+ */
+export function watchLinkVerified(
+    backend: Pick<Backend, 'on'>,
+    say: (verified: boolean, args: Record<string, unknown>) => void,
+): () => void {
+    const offs = [
+        backend.on('omemo', 'LinkVerified', (args) => say(true, args)),
+        backend.on('omemo', 'LinkVerifyFailed', (args) => say(false, args)),
+    ];
+    return () => {
+        for (const off of offs) off();
+    };
+}

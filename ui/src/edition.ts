@@ -56,6 +56,14 @@ export interface Edition {
      */
     brokerUrl: string;
     /**
+     * Whether a broker was named for this build (`SSO_BROKER_URL`), or the
+     * dev server's stand-in broker is there (`make dev`). Without one the
+     * organisation button is hidden unless the `sso_broker_url` setting
+     * names a broker (`SsoLogin.configured`): the example rig's address
+     * (`DEFAULT_BROKER`) answers nobody, and a button to it led nowhere.
+     */
+    brokerNamed: boolean;
+    /**
      * The `client_id` the broker knows this client by. The Qt client's own
      * by default, since today's broker registers one client (docs/one-client.md);
      * `VITE_SSO_CLIENT_ID` names another for a broker that registers the web
@@ -89,6 +97,10 @@ export const DEFAULT_SERVER = 'another.im';
  * which `make dev` signs in through unless a broker is named.
  */
 export const DEV_BROKER_PATH = '/mock-sso';
+
+function brokerNamed(): boolean {
+    return String(env.VITE_SSO_BROKER_URL ?? '').trim() !== '' || (!!env.DEV && typeof location !== 'undefined');
+}
 
 function defaultBroker(): string {
     const named = String(env.VITE_SSO_BROKER_URL ?? '').trim();
@@ -145,6 +157,7 @@ export const edition: Edition = {
     sources: SOURCES,
     auth: authFromEnv(SOURCES),
     brokerUrl: defaultBroker(),
+    brokerNamed: brokerNamed(),
     clientId: String(env.VITE_SSO_CLIENT_ID ?? '').trim() || 'another-im-qt',
     websocketUrl: String(env.VITE_SSO_WEBSOCKET_URL ?? '').trim(),
 };

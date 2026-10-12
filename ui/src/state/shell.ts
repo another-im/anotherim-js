@@ -90,28 +90,19 @@ export function dismissTopLayer(store: Store): boolean {
  * now tells the backend itself (NetworkWatch.kt), and these hooks run only
  * where its network callback could not be registered. Whether there is a
  * network the shell tells the backend itself too (NetworkWatch.kt, the
- * background included, where the page cannot be relied on to run); the
- * page's `__anotherNetwork(online)` and a resume's flag are kept for a shell
- * whose network callback could not be registered: a session told there is
- * none holds as `offline` instead of counting failures, and one told it is
- * back dials at once. The frames carry no account, so the backend fans them
+ * background included, where the page cannot be relied on to run); a
+ * resume's flag is kept for a shell whose network callback could not be
+ * registered: a session told there is none holds as `offline` instead of
+ * counting failures. The frames carry no account, so the backend fans them
  * out to every session and remembers the word for the ones built later.
  */
 export function installShellLiveness(store: Store): void {
     const g = globalThis as {
         __anotherResumed?: (online?: boolean) => void;
         __anotherPaused?: () => void;
-        __anotherNetworkChanged?: () => void;
-        __anotherNetwork?: (online: boolean) => void;
-    };
-    const online = (on: boolean) => store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
-    g.__anotherNetworkChanged = () => store.backend.notify('conn', 'network_changed', {});
-    g.__anotherNetwork = (on: boolean) => {
-        online(on);
-        if (on) store.backend.notify('conn', 'network_changed', {});
     };
     g.__anotherResumed = (on?: boolean) => {
-        if (typeof on === 'boolean') online(on);
+        if (typeof on === 'boolean') store.backend.notify('conn', 'set_online', { online: on ? 1 : 0 });
         store.backend.notify('conn', 'network_changed', {});
         store.backend.notify('conn', 'set_active', { active: 1 });
     };

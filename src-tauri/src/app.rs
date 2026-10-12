@@ -26,7 +26,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::Tacky;
 use crate::frame_batch::{self, FrameQueue};
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, badge, clipboard, console_window, console_windows, files, notify, sso, tray, unifiedpush, window_frame};
+use crate::{background, badge, clipboard, console_window, console_windows, device_keyring, files, notify, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event the backend's frames arrive on in the webview, a run of them
@@ -59,6 +59,15 @@ const MAIN_WINDOW: &str = "main";
 /// The webview's own console is inside the window and awkward to read while
 /// the backend is being brought up; this puts both halves of the conversation
 /// on the terminal, in order, which is how the protocol is actually debugged.
+/// Bring a window to the front: out of the dock or the taskbar, shown and
+/// focused. Android's activity has no minimised state, nor the method.
+pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
+    #[cfg(not(target_os = "android"))]
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
@@ -124,7 +133,7 @@ const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// page cannot have a reply to it taken for the shell's (or one of the
 /// shell's taken for its own).
 fn claims_a_shell_token(frame: &str) -> bool {
-    if !frame.contains(TOKEN_PREFIX) {
+    if !crate::shell_frames::may_name_a_shell_token(frame) {
         return false;
     }
     match serde_json::from_str::<serde_json::Value>(frame) {
@@ -395,7 +404,7 @@ fn backend_args() -> Vec<String> {
     // An `xmpp:` URI is the page's (`deep_link.rs`), never the backend's.
     let own: Vec<String> = std::env::args()
         .skip(1)
-        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::is_xmpp_uri(a))
+        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::has_xmpp_scheme(a))
         .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
@@ -516,7 +525,7 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
-fn started_for_a_push() -> bool {
+pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
 }
 
@@ -564,9 +573,7 @@ pub fn run() {
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+                bring_up(&window);
             }
         }))
         // The save dialog behind `file_save` (files.rs), used from Rust
@@ -578,7 +585,7 @@ pub fn run() {
         .manage(sso::Sso::default())
         // The files `file_save` wrote, for `file_open` (open.rs).
         .manage(crate::open::Saved::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_wait, sso::sso_cancel, sso::sso_open, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -605,10 +612,13 @@ pub fn run() {
             app.manage(unifiedpush::load_mutes(app.handle()));
             unifiedpush::serve(app.handle().clone());
             app.manage(background::Background::load(app.handle()));
-            if background::started_in_background() && !started_for_a_push() {
+            let hidden_start = background::started_in_background() && !started_for_a_push();
+            if hidden_start {
                 // Autostarted with the session (background.rs): connected,
                 // announcing, no window until a notice is clicked or the app
-                // is launched again.
+                // is launched again -- as long as the tray icon is shown and
+                // "Stay connected when closed" is on; tray.rs shows the
+                // window otherwise, once it knows.
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
@@ -631,7 +641,7 @@ pub fn run() {
             }
             // The tray icon and its host watch (tray.rs), after the hidden
             // starts above, so its Show / Hide item reads the window right.
-            tray::setup(app.handle());
+            tray::setup(app.handle(), hidden_start);
 
             // Before the backend, which may emit while it is made.
             let frames_app = app.handle().clone();
@@ -665,18 +675,17 @@ pub fn run() {
             *guard = Some(tacky);
             Ok(())
         })
-        // "Keep running in the background" (background.rs): the main
-        // window's close hides it instead, and the app goes on connected.
-        // Either way the XML console windows close with it; one of those
-        // closing turns its console off (console_window.rs).
+        // The main window's close (tray.rs): hidden to the tray with the
+        // icon shown and "Stay connected when closed" on, the app going on
+        // connected; else the app quits, whole. Either way the XML console
+        // windows close with it; one of those closing turns its console off
+        // (console_window.rs). Android's shell takes no part: its own
+        // background mode is the ConnectedService.
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
                 console_window::close_all(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(window.label()) {
-                    // To the tray when "Close to tray" is on and a tray shows
-                    // the icon (tray.rs), else as "Keep running in the
-                    // background" says.
-                    if tray::on_close_requested(window.app_handle(), &w) || background::on_close_requested(window.app_handle(), &w) {
+                    if tray::on_close_requested(window.app_handle(), &w) {
                         api.prevent_close();
                     }
                 }

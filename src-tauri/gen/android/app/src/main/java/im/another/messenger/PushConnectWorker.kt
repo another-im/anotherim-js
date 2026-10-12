@@ -1,8 +1,6 @@
 package im.another.messenger
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.ExistingWorkPolicy
@@ -47,6 +45,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       Log.w(PushConnect.TAG, "the run failed: $e")
       if (!HeadlessBackend.adopted()) {
         runCatching { HeadlessBackend.stop() }
+        CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
     }
@@ -75,7 +74,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       handOff(ctx)
       return
     }
-    if (!online(ctx)) {
+    // The job has network access while it runs.
+    if (!NetworkWatch.hasInternet(ctx)) {
       Log.i(PushConnect.TAG, "no network: the summaries")
       fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       return
@@ -148,6 +148,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // What waited for a chat list that never came goes out with the names known.
       for (acc in parked.keys.toList()) flush(acc)
       HeadlessBackend.stop()
+      // Its calls go with it: a ringing one would ring on with nothing to end it.
+      calls.onMain { calls.coordinator.backendGone() }
       fallback(ctx, run.fallback(PushConnect.take(ctx, decidedAt), decidedAt))
     }
 
@@ -293,14 +295,6 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
         ShellNotifications.show(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat)
       }
-    }
-
-    /** A default network that reaches the internet, as the job sees it (it has network access while it runs). */
-    private fun online(context: Context): Boolean {
-      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-      val active = cm.activeNetwork ?: return false
-      val caps = cm.getNetworkCapabilities(active) ?: return false
-      return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
   }
 }

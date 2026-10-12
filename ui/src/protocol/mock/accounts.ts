@@ -12,6 +12,8 @@ import { mockHandler, type MockContext } from './handlers.js';
 
 interface SignUp {
     host: string;
+    /** The challenge answered where both are offered: `pow` (tacky's default) or `captcha`. */
+    challenge: string;
 }
 
 function signUps(ctx: MockContext): Map<string, SignUp> {
@@ -28,30 +30,61 @@ function session(ctx: MockContext, token: string): SignUp {
 }
 
 /*
- * `connect` is a notify whose answer is an event: `<Form>` once the server
- * has sent its questions, then one `<MediaReady>` per CAPTCHA -- in that
- * order, so a client has the form before it is asked to fetch a picture for
- * it. A host named `closed.example` is one that hands out no accounts.
+ * `connect` is a notify whose answer is an event: `<Form>` (with the
+ * challenges offered and the one answered, as libtacky 1.0.0-beta7 says
+ * them) once the server has sent its questions, then a `<MediaReady>` for a
+ * CAPTCHA. Which challenges a host asks, by name: `closed.example` hands out
+ * no accounts, `legacy.example` the pre-XEP-0004 fields alone,
+ * `plain.example` no challenge, `captcha.example` a picture, `pow.example`
+ * a proof of work, every other both (ejabberd's captcha_pow with
+ * captcha_cmd, another.im's).
  */
+function offered(host: string): string[] {
+    if (host === 'legacy.example' || host === 'plain.example') return [];
+    if (host === 'captcha.example') return ['captcha'];
+    if (host === 'pow.example') return ['pow'];
+    return ['pow', 'captcha'];
+}
+
+function answered(s: SignUp): string {
+    const o = offered(s.host);
+    return o.length === 2 ? s.challenge : (o[0] ?? '');
+}
+
+function sendForm(ctx: MockContext, token: string, s: SignUp) {
+    ctx.emit('register', 'Form', { token, challenges: offered(s.host), challenge: answered(s) });
+    if (answered(s) === 'captcha') ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
+}
+
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
     // `domain` since libtacky 1.0.0-alpha9; `host` alone is its old spelling.
-    const host = String(args.domain ?? args.host ?? '');
-    signUps(ctx).set(token, { host });
+    const s = { host: String(args.domain ?? args.host ?? ''), challenge: String(args.challenge ?? 'pow') };
+    signUps(ctx).set(token, s);
     ctx.later(() => {
         if (!signUps(ctx).has(token)) return;
-        if (host === 'closed.example') {
+        if (s.host === 'closed.example') {
             ctx.emit('register', 'Error', { token, message: 'Server does not support in-band registration' });
             return;
         }
-        ctx.emit('register', 'Form', { token });
-        ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
+        sendForm(ctx, token, s);
     }, 250);
 });
 
+mockHandler('register.set_challenge', (args, ctx) => {
+    const token = String(args.token ?? '');
+    const s = session(ctx, token);
+    if (!offered(s.host).includes(String(args.challenge))) throw new Error(`the form offers no ${String(args.challenge)} challenge`);
+    s.challenge = String(args.challenge);
+    ctx.later(() => sendForm(ctx, token, s));
+});
+
+/** The form as tacky hands it out: the challenge not answered left out, a proof of work's field never shown. */
 mockHandler('register.form', (args, ctx) => {
-    session(ctx, String(args.token ?? ''));
-    return REGISTER_FORM as unknown as JsonValue;
+    const s = session(ctx, String(args.token ?? ''));
+    if (s.host === 'legacy.example') return LEGACY_FORM as unknown as JsonValue;
+    const picture = answered(s) === 'captcha';
+    return { ...REGISTER_FORM, fields: REGISTER_FORM.fields.filter((f) => picture || f.var !== 'ocr') } as unknown as JsonValue;
 });
 
 mockHandler('register.media', (args, ctx) => {
@@ -65,12 +98,13 @@ mockHandler('register.media', (args, ctx) => {
  */
 mockHandler('register.submit', (args, ctx) => {
     const token = String(args.token ?? '');
-    session(ctx, token);
+    const s = session(ctx, token);
     const values = (args.values ?? {}) as Record<string, JsonValue>;
+    if (answered(s) === 'pow') ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
     ctx.later(() => {
         if (values.username === 'taken') {
             ctx.emit('register', 'Error', { token, message: 'The requested username already exists' });
-        } else if (values.ocr !== undefined && values.ocr !== 'quack') {
+        } else if (answered(s) === 'captcha' && values.ocr !== 'quack') {
             ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
         } else {
             ctx.emit('register', 'Success', { token });
@@ -175,6 +209,17 @@ const REGISTER_FORM: DataForm = {
             media: { cid: 'sha1+mock@bob.xmpp.org', type: 'image/png' },
         },
         { var: 'tos', type: 'boolean', label: 'I accept the terms', required: true, value: ['0'], options: [] },
+    ],
+};
+
+/** What register.tcl makes of a server's pre-XEP-0004 fields: no FORM_TYPE, plain fields. */
+const LEGACY_FORM: DataForm = {
+    title: '',
+    instructions: 'Choose a username and password to register with this server.',
+    fields: [
+        { var: 'username', type: 'text-single', label: 'Username', required: true, value: [], options: [] },
+        { var: 'password', type: 'text-private', label: 'Password', required: true, value: [], options: [] },
+        { var: 'email', type: 'text-single', label: 'Email', required: false, value: [], options: [] },
     ],
 };
 

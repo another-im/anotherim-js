@@ -220,6 +220,11 @@ export const settingsStyles = css`
         transform: translateX(16px);
     }
 
+    /* A switch that cannot be flipped now greys its words too. */
+    .row.toggle.disabled .title {
+        color: var(--text-dim);
+    }
+
     .switch:disabled {
         opacity: 0.5;
         cursor: default;
@@ -258,6 +263,66 @@ export const settingsStyles = css`
         box-shadow: var(--shadow-raised);
     }
 
+    /*
+     * The desktop preferences dialog's pane (\`.settings.paned\`): a card is a
+     * section under a small upper-case heading, its rows in a box of the
+     * window's colour; the description is the help line under the heading,
+     * and a picked segment wears the accent.
+     */
+    .settings.paned {
+        gap: 28px;
+        max-width: 760px;
+        margin: 0;
+    }
+
+    .paned .card {
+        gap: 8px;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .paned .card > header {
+        padding: 0 4px;
+    }
+
+    .paned .card > header h3 {
+        font-size: var(--font-size-small);
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+    }
+
+    .paned .card.danger > header h3 {
+        color: var(--negative);
+    }
+
+    .paned .rows {
+        border-radius: var(--radius-card);
+        background: var(--background);
+        border: var(--hairline-width) solid var(--hairline);
+        overflow: hidden;
+    }
+
+    .paned .seg {
+        padding: 4px;
+        border-radius: var(--radius-card);
+        background: var(--surface);
+    }
+
+    .paned .seg button {
+        padding: 8px;
+        border-radius: var(--radius-control);
+    }
+
+    .paned .seg button[aria-checked='true'] {
+        background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+        color: var(--accent);
+        box-shadow: none;
+    }
+
     /* Inputs and selects, one look. */
     .row input:not([type='checkbox']):not([type='file']),
     .row select {
@@ -281,6 +346,46 @@ export const settingsStyles = css`
         width: auto;
         max-width: 100%;
         padding: 6px 10px;
+    }
+
+    /*
+     * A select in the page's colours, not the toolkit's: WebKitGTK draws a
+     * native one in the GTK theme's, which left light words on a white box
+     * in Night (or the reverse under a dark GTK theme). Its own chevron, in
+     * a grey both themes read.
+     */
+    .row select {
+        -webkit-appearance: none;
+        appearance: none;
+        padding-right: 30px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        background-size: 16px;
+    }
+
+    .row .trail select {
+        padding-right: 30px;
+    }
+
+    /*
+     * Every select at the end of a row is one width, so in a card of them
+     * (the call devices, the log level beside the lock timeout) their left
+     * edges line up whatever they hold; a longer name is cut with an
+     * ellipsis, whole in the select's tooltip.
+     */
+    .row.choice .trail {
+        flex: 0 0 auto;
+        width: min(240px, 50%);
+        max-width: none;
+        justify-content: flex-end;
+    }
+
+    .row.choice .trail select {
+        width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
 
     .row.field {
@@ -374,7 +479,7 @@ export interface ToggleRow {
 
 /** A switch on the right; the row's text is its label. */
 export function toggleRow(o: ToggleRow): TemplateResult {
-    return html`<div class="row toggle">
+    return html`<div class="row toggle ${o.disabled ? 'disabled' : ''}">
         ${text(o.title, o.subtitle)}
         <button
             type="button"
@@ -409,6 +514,7 @@ export function choiceRow<T extends string | number>(o: ChoiceRow<T>): TemplateR
             <span class="trail">
                 <select
                     data-group=${o.name}
+                    title=${o.options.find((x) => x.value === o.value)?.label ?? ''}
                     .value=${String(o.value)}
                     @change=${(e: Event) => {
                         const raw = (e.target as HTMLSelectElement).value;

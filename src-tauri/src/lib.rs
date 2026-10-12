@@ -70,6 +70,9 @@ mod launcher;
 mod id_migrate;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
+// The JNI string conversions the Android entries share.
+#[cfg(all(feature = "desktop", target_os = "android"))]
+mod jni_util;
 // The backend a push starts while no activity is up, driven from Kotlin
 // (PushConnectWorker.kt) and adopted by the app if the activity starts.
 #[cfg(all(feature = "desktop", target_os = "android"))]
@@ -110,12 +113,20 @@ pub mod links;
 // An `xmpp:` URI the system opened the app with, kept for the page: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod deep_link;
+// The shell's settings files, each written whole or not at all: plain
+// `std` but for finding the directory (`make test-shell`).
+pub mod config_file;
 #[cfg(feature = "desktop")]
 mod sso;
+// The message store's device key in the platform's credential store: its
+// rules plain `std` (`make test-shell`), its commands over `keyring`.
+pub mod device_key;
+#[cfg(feature = "desktop")]
+mod device_keyring;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
-// The tray's badge, its close-to-tray decision and its menu's words: plain
+// The tray's badge, what closing the window does (hide or quit) and its menu's words: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod tray_logic;
 // The main window's title bar: its own on Linux, macOS's overlay on macOS

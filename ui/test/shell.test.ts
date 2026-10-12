@@ -90,7 +90,7 @@ describe('the shell back gesture', () => {
 });
 
 describe('the shell liveness pokes', () => {
-    it('poke the session on resume, on a network change, and flip CSI', async () => {
+    it('poke the session on resume and flip CSI', async () => {
         const store = await onMock();
         const sent: Array<[string, string, unknown]> = [];
         vi.spyOn(store.backend, 'notify').mockImplementation((m, n, a) => void sent.push([m, n, a]));
@@ -98,37 +98,25 @@ describe('the shell liveness pokes', () => {
         const g = globalThis as {
             __anotherResumed?: (online?: boolean) => void;
             __anotherPaused?: () => void;
-            __anotherNetworkChanged?: () => void;
-            __anotherNetwork?: (online: boolean) => void;
         };
-        g.__anotherNetworkChanged!();
         g.__anotherResumed!();
         g.__anotherPaused!();
         expect(sent).toEqual([
             ['conn', 'network_changed', {}],
-            ['conn', 'network_changed', {}],
             ['conn', 'set_active', { active: 1 }],
             ['conn', 'set_active', { active: 0 }],
         ]);
-        // The shell that knows says so (LIVENESS §9): the network gone is
-        // the word alone, the network back is the word and a poke, and a
-        // resume that carries the flag says it before poking.
+        // A resume that carries the network flag (LIVENESS §9) says it
+        // before poking.
         sent.length = 0;
-        g.__anotherNetwork!(false);
-        g.__anotherNetwork!(true);
         g.__anotherResumed!(false);
         expect(sent).toEqual([
-            ['conn', 'set_online', { online: 0 }],
-            ['conn', 'set_online', { online: 1 }],
-            ['conn', 'network_changed', {}],
             ['conn', 'set_online', { online: 0 }],
             ['conn', 'network_changed', {}],
             ['conn', 'set_active', { active: 1 }],
         ]);
         delete g.__anotherResumed;
         delete g.__anotherPaused;
-        delete g.__anotherNetworkChanged;
-        delete g.__anotherNetwork;
     });
 
     it("report the page engine's own online and offline events, and an offline start", async () => {

@@ -171,6 +171,24 @@ describe('the mirror', () => {
         await flush();
         expect(writes).toEqual([`forget ${ACC}`]);
     });
+
+    it('mirrors a room on mentions only as muted, so the worker shows its push silent as the shells do', async () => {
+        const writes: string[] = [];
+        const into: MirrorStore = {
+            name: async () => undefined,
+            unname: async () => undefined,
+            mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
+            unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
+            forget: async () => undefined,
+        };
+        const room = { jid: 'quiet@conf.x?join', name: '', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], muted: 0, notify: 'mentions' };
+        const { transport, store: s } = await began([room as ChatEntry]);
+        new PushMirror(s, into);
+        expect(writes).toEqual([`mute ${ACC} quiet@conf.x never`]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...room, notify: 'all' } as never });
+        await flush();
+        expect(writes.at(-1)).toBe(`unmute ${ACC} quiet@conf.x`);
+    });
 });
 
 describe('the Notifications preference', () => {

@@ -230,6 +230,13 @@ describe('boot', () => {
         await new Promise((r) => setTimeout(r, 400));
         await card.updateComplete;
 
+        // The mock's server offers a proof of work beside the picture; the
+        // proof answers unless the picture is asked for, as it is here.
+        expect(card.shadowRoot!.querySelector('.pow-note')).toBeTruthy();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-picture')!.click();
+        // register set_challenge, then the new <Form> and its picture.
+        await new Promise((r) => setTimeout(r, 100));
+        await card.updateComplete;
         const form = card.shadowRoot!.querySelector('aim-data-form')!;
         await form.updateComplete;
         const root = form.shadowRoot!;
@@ -266,7 +273,7 @@ describe('boot', () => {
         await new Promise((r) => setTimeout(r, 450));
         await shell.updateComplete;
 
-        expect(frames).toEqual(['Form', 'MediaReady', 'Success']);
+        expect(frames).toEqual(['Form', 'Form', 'MediaReady', 'Success']);
         // Added and signed in with the form's own answers, and the sheet gone.
         expect(store.state.accounts).toContain('newduck@another.im');
         expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeFalsy();

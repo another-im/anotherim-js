@@ -35,6 +35,28 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
     return mutedNow(c.muted_until ?? '', now);
 }
 
+/**
+ * How a push for this chat is treated on the device, where it can only be
+ * told by its chat (`shell-mutes.ts`, `push-mirror.ts`): null when it
+ * alerts, else until when it is held back and whether a mention still gets
+ * through (shown silent rather than dropped). A chat muted here counts, and
+ * so does a room on mentions only that is not muted -- a room's default --
+ * which the server's apush lists held back too: with those lists declined (Preferences, "Filter muted chats on the
+ * server" off) the device is the only filter.
+ */
+export function pushMute(
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify'>,
+    now = Date.now(),
+): { until: string; mentions: boolean } | null {
+    if (isMuted(c, now)) return { until: c.muted_until || 'never', mentions: c.notify === 'mentions' };
+    // Not muted at all, yet on mentions: a room's default. A mute whose end
+    // passed keeps the word it had until tacky sends the row again, so a
+    // row still flagged muted is not read this way.
+    const flagged = c.muted === 1 || c.muted === true || (c.muted as unknown) === '1';
+    if (!flagged && c.notify === 'mentions') return { until: 'never', mentions: true };
+    return null;
+}
+
 export class Mutes {
     #store: Store;
     /** acc\u001fjid -> `muted_until` as the row carried it, and whether a mention still alerts. */

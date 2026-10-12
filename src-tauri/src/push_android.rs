@@ -12,53 +12,66 @@
 //! process a push wakes has no Tauri app to ask for a directory.
 //!
 //! Every entry takes that path and works on the file, so it is right whether
-//! the app is up or the distributor started the process for one push.
+//! the app is up or the distributor started the process for one push; one at
+//! a time (`KEYS`), and the file is written only when it changes, whole
+//! (config_file.rs). Keys are made only when there is no file: one that is
+//! there and does not read is left alone and no envelope key is given out
+//! (the page then registers nothing), since new keys would silently end
+//! every push registered with the old ones (unifiedpush.rs `load_keys`).
 //!
 //! The gms build's FCM pushes come here too, sealed to the same key: the
 //! data message carries the envelope as it is (no RFC 8291 layer), and
 //! Kotlin hands it over in the Web Push body's shape (PushRoute.fcmBody).
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use jni::objects::{JByteArray, JObject, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 
+use crate::jni_util::{ret, string};
 use crate::push_crypto::{notice, open_envelope, summary_of, Keys, PushBody};
 use crate::push_notice::account_for;
 
-fn load(path: &Path) -> Keys {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Keys>(&b).ok())
-        .filter(|k| !k.x25519_secret.is_empty())
-        .unwrap_or_else(Keys::fresh)
+/// Held across every read-change-write of the key file.
+static KEYS: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    KEYS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn save(path: &Path, keys: &Keys) {
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+/// The keys; `None` when there is no file, an error when it does not read.
+fn load(path: &Path) -> Result<Option<Keys>, String> {
+    crate::unifiedpush::load_keys(path, |k| !k.x25519_secret.is_empty())
+}
+
+fn save(path: &Path, keys: &Keys) -> Result<(), String> {
+    let text = serde_json::to_vec_pretty(keys).map_err(|e| e.to_string())?;
+    crate::config_file::save(path, &text, true).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The keys, made and saved when there is no file yet.
+fn load_or_make(path: &Path) -> Result<Keys, String> {
+    match load(path)? {
+        Some(keys) => Ok(keys),
+        None => {
+            let keys = Keys::fresh();
+            save(path, &keys)?;
+            Ok(keys)
+        }
     }
-    if let Ok(text) = serde_json::to_vec_pretty(keys) {
-        let _ = crate::unifiedpush::write_private(path, &text);
-    }
-}
-
-fn string(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
-}
-
-fn ret(env: &JNIEnv, s: String) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 /// `apushEncryptionPublicKey` for the registration: the X25519 public key,
-/// standard base64; made on first use and kept.
+/// standard base64; made on first use and kept. "" when the key file is
+/// there and does not read, or cannot be written.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_PushCrypto_envelopeKey(mut env: JNIEnv, _this: JObject, path: JString) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
-    let keys = load(&path);
-    save(&path, &keys);
-    let key = keys.public().map(|p| p.envelope_key).unwrap_or_default();
+    let key = {
+        let _held = lock();
+        load_or_make(&path).ok().and_then(|k| k.public().ok()).map(|p| p.envelope_key).unwrap_or_default()
+    };
     ret(&env, key)
 }
 
@@ -67,13 +80,16 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_envelopeKey(mut env:
 pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) {
     let path = PathBuf::from(string(&mut env, &path));
     let (tag, acc) = (string(&mut env, &tag), string(&mut env, &acc));
-    let mut keys = load(&path);
+    let _held = lock();
+    let Ok(mut keys) = load_or_make(&path) else { return };
     if acc.is_empty() {
-        keys.tags.remove(&tag);
-    } else {
+        if keys.tags.remove(&tag).is_some() {
+            let _ = save(&path, &keys);
+        }
+    } else if keys.tags.get(&tag) != Some(&acc) {
         keys.tags.insert(tag, acc);
+        let _ = save(&path, &keys);
     }
-    save(&path, &keys);
 }
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
@@ -87,7 +103,12 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
     let out = match serde_json::from_slice::<PushBody>(&bytes) {
         Err(e) => serde_json::json!({ "error": format!("not an apushd body: {e}") }),
         Ok(body) => {
-            let keys = load(&path);
+            // Without readable keys the push still says who it is for where
+            // it can, as one whose envelope does not open.
+            let keys = {
+                let _held = lock();
+                load(&path).ok().flatten().unwrap_or_default()
+            };
             let summary = body
                 .enc
                 .as_deref()

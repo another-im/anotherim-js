@@ -53,8 +53,10 @@ export interface AndroidBackground {
 
 /** The desktop shell's word on the background path (`background_status`). */
 export interface DesktopBackground {
-    /** Closing the window hides it; the app keeps running and announcing. */
+    /** Closing the window hides it; the app keeps running and announcing: the tray's "Stay connected when closed", as stored. */
     hideOnClose: boolean;
+    /** Whether it acts: only while the tray icon is shown (the user, 2026-10-12); otherwise closing quits. */
+    hideOnCloseAvailable: boolean;
     /** Started with the session, hidden. */
     autostart: boolean;
     /** Whether this platform's shell can set the autostart (XDG autostart on Linux). */
@@ -140,7 +142,7 @@ export function assess(input: DeliveryInput): Assessment {
     if (pending) path = 'pending';
     else if (!pushProblem) path = 'push';
     else if (android?.service) path = 'background';
-    else if (desktop?.hideOnClose) path = 'background';
+    else if (desktop?.hideOnClose && desktop.hideOnCloseAvailable) path = 'background';
     else path = 'none';
 
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
@@ -359,6 +361,7 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.android?.exempt === b.android?.exempt &&
         a.android?.service === b.android?.service &&
         a.desktop?.hideOnClose === b.desktop?.hideOnClose &&
+        a.desktop?.hideOnCloseAvailable === b.desktop?.hideOnCloseAvailable &&
         a.desktop?.autostart === b.desktop?.autostart &&
         a.desktop?.autostartAvailable === b.desktop?.autostartAvailable
     );
@@ -481,8 +484,13 @@ export function androidPushAvailable(shell: AndroidShell): boolean {
 /** The desktop shell: the UnifiedPush connector's word, and the background settings behind two commands. */
 export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()): Promise<DeliveryEnv> {
     const { invoke } = await import('@tauri-apps/api/core');
-    type Wire = { hide_on_close: boolean; autostart: boolean; autostart_available: boolean };
-    const read = (w: Wire): DesktopBackground => ({ hideOnClose: !!w.hide_on_close, autostart: !!w.autostart, autostartAvailable: !!w.autostart_available });
+    type Wire = { hide_on_close: boolean; hide_on_close_available: boolean; autostart: boolean; autostart_available: boolean };
+    const read = (w: Wire): DesktopBackground => ({
+        hideOnClose: !!w.hide_on_close,
+        hideOnCloseAvailable: !!w.hide_on_close_available,
+        autostart: !!w.autostart,
+        autostartAvailable: !!w.autostart_available,
+    });
     return {
         platform: 'desktop',
         pushSupported: () => push().state.permission !== 'unsupported',

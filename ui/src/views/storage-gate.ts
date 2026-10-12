@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
+import { desktopKey, type DesktopKey } from '../state/desktop-key.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
@@ -153,16 +154,22 @@ export class AimStorageGate extends LitElement {
 
     #control: StorageControl | null = null;
     #off: (() => void) | undefined;
+    /** The desktop app's kept device key, tried before the passphrase is asked for. */
+    #key: DesktopKey | null = null;
+    #offKey: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         this.#control = storageControl(this.store);
         this.#off = this.#control.subscribe(() => this.rev++);
+        this.#key = desktopKey(this.store);
+        this.#offKey = this.#key.subscribe(() => this.rev++);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#off?.();
+        this.#offKey?.();
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -171,6 +178,8 @@ export class AimStorageGate extends LitElement {
         // Before the first draw of a locked store, so the passphrase field
         // never flashes up for one this device opens.
         if (changed.has('status') && this.status === 'locked') void this.#control?.unlockWithDevice();
+        // A locked store in the desktop app: the kept key first, once.
+        if (this.status === 'locked') void this.#key?.unlockOnce();
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -183,9 +192,10 @@ export class AimStorageGate extends LitElement {
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
-        if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && c.deviceTrying)) {
+        if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && (c.deviceTrying || this.#key?.trying))) {
             return html`<p class="plain">${t('Opening your message store…')}</p>`;
         }
+        const why = c.error || (unlocking ? (this.#key?.error ?? '') : '');
         const wantsPassphrase = unlocking || encrypting;
         const title = unlocking ? t('Unlock local storage') : encrypting ? t('Enable encryption') : t('Remove encryption');
         const blurb = unlocking
@@ -225,7 +235,7 @@ export class AimStorageGate extends LitElement {
                           ${t('Show passphrase')}
                       </label>`
                 : nothing}
-            ${c.error ? html`<p class="why" role="alert">${c.error}</p>` : nothing}
+            ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
             ${c.busy && !unlocking ? this.#bar(c) : nothing}
             <div class="buttons">
                 ${unlocking
