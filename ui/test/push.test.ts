@@ -410,9 +410,6 @@ class RecordingNotifier implements Notifier {
     withdraw(key: string) {
         this.withdrawn.push(key);
     }
-    withdrawAll() {
-        this.withdrawn.push('*');
-    }
 }
 
 describe('Notifications', () => {

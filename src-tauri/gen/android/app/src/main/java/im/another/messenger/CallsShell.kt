@@ -43,11 +43,7 @@ class CallsShell private constructor(context: Context) {
    */
   private fun send(module: String, method: String, args: JSONObject) {
     requests.execute {
-      val reply = try {
-        NativeCalls.request(module, method, args.toString())
-      } catch (e: Throwable) {
-        "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
-      }
+      val reply = NativeCalls.requestOrError(module, method, args.toString())
       if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "$module $method: $reply")
     }
   }

@@ -2,6 +2,7 @@ package im.another.messenger
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
@@ -68,8 +69,10 @@ object SavedFiles {
 
   /**
    * "Saved to Downloads", the file's name under it, a tap opening it with
-   * whatever views its type. Only where notices are allowed; the page says
-   * the same in a toast either way.
+   * whatever views its type -- but a package a sender named opens the
+   * Downloads list instead, never the installer, as Open never hands one to
+   * it (MainActivity.startHandOver). Only where notices are allowed; the
+   * page says the same in a toast either way.
    */
   fun announce(context: Context, uri: Uri, name: String, mime: String, title: String) {
     if (!ShellNotifications.allowed(context)) return
@@ -81,9 +84,13 @@ object SavedFiles {
         },
       )
     }
-    val view = Intent(Intent.ACTION_VIEW)
-      .setDataAndType(uri, mime)
-      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    val view = if (FileHandout.isPackage(name, mime)) {
+      Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    } else {
+      Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
     val id = uri.toString().hashCode()
     val tap = PendingIntent.getActivity(
       context, id, view,

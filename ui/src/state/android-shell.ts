@@ -15,7 +15,6 @@ export interface AndroidShell {
     requestNotifications(): void;
     notify(key: string, title: string, body: string, acc: string, jid: string): void;
     withdraw(key: string): void;
-    withdrawAll(): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */

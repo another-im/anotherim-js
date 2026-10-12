@@ -18,7 +18,6 @@ function fakeShell(status: Record<string, unknown> = { available: true }) {
         requestNotifications: () => void calls.push(['requestNotifications']),
         notify: (...a) => void calls.push(['notify', ...a]),
         withdraw: (k) => void calls.push(['withdraw', k]),
-        withdrawAll: () => void calls.push(['withdrawAll']),
         takeActivation: () => '',
         pushStatus: () => JSON.stringify(status),
         pushRegister: (v) => void calls.push(['pushRegister', v]),
@@ -151,8 +150,7 @@ describe('the Android notifier', () => {
         expect(n.ready()).toBe(true);
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
         n.withdraw('a\u001fb');
-        n.withdrawAll();
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b'], ['withdraw', 'a\u001fb'], ['withdrawAll']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b'], ['withdraw', 'a\u001fb']]);
     });
 
     it('opens the chat a notice was tapped for: at start, and while running', () => {

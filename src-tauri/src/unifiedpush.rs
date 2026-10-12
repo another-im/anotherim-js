@@ -23,12 +23,16 @@
 //! Keys live in `unifiedpush.json` in the app's config directory, 0600: the
 //! P-256 secret and auth for RFC 8291, the X25519 secret for the envelope,
 //! the distributor's token and endpoint, and which tag is which account.
+//! Made when there is no such file, and never over one that is there and
+//! does not read (`load_keys`): new keys would silently end every push
+//! registered with the old ones, so pushes stay off and the file is left
+//! for the person to look at or move away.
 
 // Android has no D-Bus connector and shows no notices itself, so the code
 // behind them is unused there and says so once rather than per item.
 #![cfg_attr(target_os = "android", allow(dead_code))]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +52,9 @@ const ENDPOINT_EVENT: &str = "unifiedpush://endpoint";
 pub struct UnifiedPush {
     path: PathBuf,
     keys: Mutex<Keys>,
+    /// Why the key file could not be used: then nothing is saved over it and
+    /// no push is registered or opened.
+    broken: Option<String>,
 }
 
 impl UnifiedPush {
@@ -57,24 +64,35 @@ impl UnifiedPush {
             .app_config_dir()
             .unwrap_or_else(|_| std::env::temp_dir())
             .join("unifiedpush.json");
-        let keys = std::fs::read(&path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Keys>(&b).ok())
-            .filter(|k| !k.p256_secret.is_empty())
-            .unwrap_or_else(Keys::fresh);
-        let up = Self { path, keys: Mutex::new(keys) };
-        up.save();
+        let (keys, broken, new) = match load_keys(&path, |k| !k.p256_secret.is_empty()) {
+            Ok(Some(keys)) => (keys, None, false),
+            Ok(None) => (Keys::fresh(), None, true),
+            Err(err) => {
+                eprintln!("anotherim: unifiedpush: {err}");
+                (Keys::default(), Some(err), false)
+            }
+        };
+        let up = Self { path, keys: Mutex::new(keys), broken };
+        if new {
+            up.save();
+        }
         up
     }
 
     fn save(&self) {
+        if self.broken.is_some() {
+            return;
+        }
         let Ok(keys) = self.keys.lock() else { return };
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         if let Ok(text) = serde_json::to_vec_pretty(&*keys) {
-            let _ = write_private(&self.path, &text);
+            if let Err(e) = crate::config_file::save(&self.path, &text, true) {
+                eprintln!("anotherim: unifiedpush: {}: {e}", self.path.display());
+            }
         }
+    }
+
+    fn usable(&self) -> Result<(), String> {
+        self.broken.clone().map_or(Ok(()), Err)
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut Keys) -> R) -> R {
@@ -84,17 +102,22 @@ impl UnifiedPush {
     }
 }
 
-#[cfg(unix)]
-pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
-    f.write_all(bytes)
-}
-
-#[cfg(not(unix))]
-pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, bytes)
+/// The keys in `path`: `None` when there is no file, an error when there is
+/// one that does not read or that `valid` refuses -- which the caller must
+/// not answer with new keys (the module's comment says why). Shared with
+/// push_android.rs, whose file has the same shape.
+pub(crate) fn load_keys(path: &Path, valid: impl Fn(&Keys) -> bool) -> Result<Option<Keys>, String> {
+    let unusable = |why: String| format!("{} {why}; it is left as it is and pushes stay off until it is moved away", path.display());
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unusable(format!("cannot be read ({e})"))),
+    };
+    let keys = serde_json::from_slice::<Keys>(&bytes).map_err(|e| unusable(format!("does not read as push keys ({e})")))?;
+    if !valid(&keys) {
+        return Err(unusable("has no secret key".into()));
+    }
+    Ok(Some(keys))
 }
 
 
@@ -111,6 +134,7 @@ pub struct Status {
 
 #[tauri::command]
 pub fn unifiedpush_status(up: State<'_, UnifiedPush>) -> Result<Status, String> {
+    up.usable()?;
     let distributor = platform::distributor().unwrap_or_default();
     let public = up.keys.lock().map_err(|_| "lock")?.public().ok();
     Ok(Status { available: !distributor.is_empty(), distributor, public })
@@ -120,6 +144,7 @@ pub fn unifiedpush_status(up: State<'_, UnifiedPush>) -> Result<Status, String> 
 /// `unifiedpush://endpoint` event (and at once when one is already known).
 #[tauri::command]
 pub fn unifiedpush_register(app: AppHandle, vapid: String, up: State<'_, UnifiedPush>) -> Result<(), String> {
+    up.usable()?;
     let distributor = platform::distributor().ok_or("no UnifiedPush distributor is running")?;
     let token = up.with(|k| {
         k.distributor = distributor.clone();
@@ -198,6 +223,9 @@ pub fn serve(app: AppHandle) {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let up = app.state::<UnifiedPush>();
+    if up.broken.is_some() {
+        return;
+    }
     let keys = match up.keys.lock() {
         Ok(k) => k.clone(),
         Err(_) => return,
@@ -264,12 +292,18 @@ fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_unregistered(app: &AppHandle, token: &str) {
     let up = app.state::<UnifiedPush>();
-    up.with(|k| {
-        if k.token == token {
-            k.endpoint.clear();
+    // Another registration's word (a token not ours) changes nothing here and
+    // tells the page nothing.
+    let matched = up.with(|k| {
+        if k.token != token {
+            return false;
         }
+        k.endpoint.clear();
+        true
     });
-    let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
+    if matched {
+        let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
