@@ -137,7 +137,16 @@ export class AimChatView extends LitElement {
         presenceTones,
         shieldStyles,
         css`
+            @media (min-width: 960px) {
+                :host([threaded]) > :not(aim-thread-pane) {
+                    margin-right: var(--thread-width);
+                }
+            }
+
             :host {
+                /* An open thread's width on a wide screen (thread-pane.ts reads
+                   it too): a share of this view, so both resolve it alike. */
+                --thread-width: min(440px, 55%);
                 position: relative;
                 display: flex;
                 flex-direction: column;
@@ -859,6 +868,7 @@ export class AimChatView extends LitElement {
         document.addEventListener('visibilitychange', this.#resume);
         window.addEventListener('blur', this.#onWindowBlur);
         window.addEventListener('focus', this.#onWindowFocus);
+        window.addEventListener('keydown', this.#onStrayKey);
         this.addEventListener('pointerdown', this.#onPress, true);
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
@@ -881,6 +891,7 @@ export class AimChatView extends LitElement {
         document.removeEventListener('visibilitychange', this.#resume);
         window.removeEventListener('blur', this.#onWindowBlur);
         window.removeEventListener('focus', this.#onWindowFocus);
+        window.removeEventListener('keydown', this.#onStrayKey);
         this.removeEventListener('pointerdown', this.#onPress, true);
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
@@ -981,6 +992,9 @@ export class AimChatView extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
+        // A thread open beside the chat: on a wide screen the chat gives it
+        // its width rather than lying under it (the user, 2026-10-12).
+        this.toggleAttribute('threaded', !!(modules.threads && this.store && this.chat && threads(this.store).pane));
         if (changed.has('store')) this.#subscribe();
         // Measured once per placement: while one is waiting on its rows, the
         // viewport is not yet where it will be, so it is not measured again
@@ -1191,6 +1205,31 @@ export class AimChatView extends LitElement {
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (e.composedPath().some((n) => n instanceof Element && n.matches(takes))) return;
         this.focusComposer();
+    };
+
+    /**
+     * Backspace or Space -- or Enter while the field is empty -- pressed with
+     * the focus on nothing that takes keys puts the caret back in the field,
+     * at the end of what is there, and does nothing else (the user,
+     * 2026-10-12: "force-focus on inputbar by pressing backspace or space (or
+     * even enter if chatbar is empty)"). Not over a sheet, a menu or a
+     * dialog, not while messages are being selected, not on a phone.
+     */
+    #onStrayKey = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (e.key !== 'Backspace' && e.key !== ' ' && e.key !== 'Enter') return;
+        const store = this.store;
+        const composer = this.composer;
+        if (!store || !this.chat || !composer || phoneLayout()) return;
+        const ui = store.ui.state;
+        if (ui.sheets.length || ui.menu || ui.dialog || selection(store).count) return;
+        let active: Element | null = document.activeElement;
+        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+        const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
+        if (active && active !== document.body && active.matches(takes)) return;
+        if (e.key === 'Enter' && !composer.empty) return;
+        e.preventDefault();
+        composer.focusAtEnd();
     };
 
     /**

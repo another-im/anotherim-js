@@ -20,9 +20,9 @@ import './message-row.js';
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
  * above the replies it drew, the rows the thread holds, and a composer that
- * sends into it. Over the chat view -- the whole of it on a phone, the right
- * part on a wide screen -- the way `ChatWindow.qml` opens a window on a
- * thread beside the chat's.
+ * sends into it. Over the chat view on a phone; on a wide screen beside it,
+ * the chat narrowed by the pane's width (chat-view.ts `threaded`), the way
+ * `ChatWindow.qml` opens a window on a thread beside the chat's.
  *
  * Every row carries the quote of what it answers; inside a thread that is
  * the root unless the sender picked another target, so the quote of the root
@@ -45,7 +45,7 @@ export class AimThreadPane extends LitElement {
             @media (min-width: 960px) {
                 :host {
                     left: auto;
-                    width: min(440px, 55%);
+                    width: var(--thread-width, min(440px, 55%));
                     border-left: var(--hairline-width) solid var(--hairline);
                     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
                 }

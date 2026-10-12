@@ -495,6 +495,11 @@ export class AimComposer extends LitElement {
         this.area?.focus();
     }
 
+    /** Nothing typed in the box. */
+    get empty(): boolean {
+        return (this.area?.value ?? this.draft).trim() === '';
+    }
+
     /** The caret in the box after its last character (the chat view, back from the media viewer). */
     focusAtEnd(): void {
         const el = this.area;

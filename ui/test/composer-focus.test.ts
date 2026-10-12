@@ -339,3 +339,63 @@ describe('a composer that cannot send, or that goes away', () => {
         c.remove();
     });
 });
+
+describe('a stray key on a desktop chat', () => {
+    // Backspace and Space bring the caret back to the field, and Enter does
+    // while the field is empty (the user, 2026-10-12); the key does nothing
+    // else then.
+    const press = (key: string) => {
+        const e = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(e);
+        return e;
+    };
+
+    it('Backspace, Space and Enter on an empty field put the caret back, and Enter does not over typed words', async () => {
+        const { composer, store, done } = await page();
+        const c = await composer();
+        const a = area(c);
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 1100;
+        try {
+            for (const key of ['Backspace', ' ', 'Enter']) {
+                a.blur();
+                expect(deepActiveElement()).not.toBe(a);
+                const e = press(key);
+                expect(deepActiveElement(), key).toBe(a);
+                expect(e.defaultPrevented, key).toBe(true);
+            }
+            type(c, 'half a thought');
+            a.blur();
+            expect(press('Enter').defaultPrevented).toBe(false);
+            expect(deepActiveElement()).not.toBe(a);
+            expect(press(' ').defaultPrevented).toBe(true);
+            expect(deepActiveElement()).toBe(a);
+            expect(a.selectionStart).toBe(a.value.length);
+            // Another letter, a chord, or a menu over the chat: left alone.
+            a.blur();
+            expect(press('x').defaultPrevented).toBe(false);
+            expect(new KeyboardEvent('keydown', { key: ' ', ctrlKey: true }).defaultPrevented).toBe(false);
+            store.ui.menu({ x: 0, y: 0, items: [{ label: 'One', run: () => {} }] });
+            expect(press(' ').defaultPrevented).toBe(false);
+            expect(deepActiveElement()).not.toBe(a);
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+        await done();
+    });
+
+    it('leaves a phone alone: the keyboard stays down', async () => {
+        const { composer, done } = await page();
+        const a = area(await composer());
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 480;
+        try {
+            a.blur();
+            expect(press(' ').defaultPrevented).toBe(false);
+            expect(deepActiveElement()).not.toBe(a);
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+        }
+        await done();
+    });
+});
