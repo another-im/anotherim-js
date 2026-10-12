@@ -962,11 +962,6 @@ export class AimMessageRow extends LitElement {
         if (tr?.state !== 'active') this.#load(a);
     }
 
-    /**
-     * The sender's nick over a room message, in its XEP-0392 colour: the
-     * nick's (the resource of `room/nick`), so it matches the avatar beside
-     * it and the same nick in any other client. Absent, the accent.
-     */
     /** A room-mate's picture, tapped: `open-occupant` with whom, for the chat to open their card. */
     #openOccupant = (e: Event) => {
         e.stopPropagation();
@@ -976,6 +971,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-occupant', { nick, occupantId: m.occupant_id ?? '' });
     };
 
+    /**
+     * The sender's nick over a room message, in its XEP-0392 colour: the
+     * nick's (the resource of `room/nick`), so it matches the avatar beside
+     * it and the same nick in any other client. Absent, the accent.
+     */
     #nickLine(m: Message, author: string) {
         const tint = tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author);
         return html`<div class="nick" style=${tint ? `--tint:${tint}` : nothing}>${author}</div>`;
@@ -1853,7 +1853,7 @@ export class AimMessageRow extends LitElement {
  * sits four units right of the first and shares its stroke -- and both
  * states take the same room in the corner.
  */
-export function tick(count: 1 | 2) {
+function tick(count: 1 | 2) {
     const one = 'M1.5 6.5l3.2 3.2L11 3.4l-1.3-1.3-5 5-1.9-1.9z';
     const two = 'M5.5 6.5l3.2 3.2L15 3.4l-1.3-1.3-5 5-1.9-1.9z';
     const paths = svg`<path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
@@ -1862,6 +1862,15 @@ export function tick(count: 1 | 2) {
         <g class="edge">${paths}</g>
         ${paths}
     </svg>`;
+}
+
+/**
+ * Whether a row is an album: two attachments or more, every one a picture
+ * or a clip (not a note, not a sound, not a file), which a grid draws.
+ */
+export function isAlbum(m: Message): boolean {
+    const atts = messageAttachments(m);
+    return atts.length >= 2 && atts.every((a) => a.kind !== 'video_note' && (a.type === 'image' || isVideo(a)));
 }
 
 /**
@@ -1880,15 +1889,6 @@ export function tick(count: 1 | 2) {
  * still narrows it on a phone, the aspect-ratio keeping the shape. ''
  * when nothing is known.
  */
-/**
- * Whether a row is an album: two attachments or more, every one a picture
- * or a clip (not a note, not a sound, not a file), which a grid draws.
- */
-export function isAlbum(m: Message): boolean {
-    const atts = messageAttachments(m);
-    return atts.length >= 2 && atts.every((a) => a.kind !== 'video_note' && (a.type === 'image' || isVideo(a)));
-}
-
 export function shotBox(width: number, height: number): string {
     if (!width || !height) return '';
     const [w, h] = fitWithin(width, height, WIRE_MAX);

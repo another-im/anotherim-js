@@ -155,7 +155,7 @@ function checked(raw: string, kind: 'mailto' | 'xmpp'): Omit<LinkRange, 'start' 
 }
 
 /** Whether `href` is one this module would ever have built: what the click path checks again. */
-export function isSafeHref(href: string): boolean {
+function isSafeHref(href: string): boolean {
     try {
         return SAFE_PROTOCOLS.has(new URL(href).protocol);
     } catch {
@@ -211,7 +211,7 @@ export function linkify(text: string, ranges: LinkRange[] = bodyLinks(text)): Te
  * the plain body (no tree from tacky, or styling turned off); the styled
  * body knows its code from the tree.
  */
-export function withoutCode(text: string): string {
+function withoutCode(text: string): string {
     const blank = (s: string) => s.replace(/[^\n]/g, ' ');
     return text.replace(/^```[^\n]*\n[\s\S]*?(?:^```[^\n]*$|(?![\s\S]))/gmu, blank).replace(/`[^`\n]+`/gu, blank);
 }

@@ -23,7 +23,7 @@ import './sheet.js';
  */
 
 /** The label of a mute choice, in words the menu can show. */
-export function muteChoiceLabel(id: string): string {
+function muteChoiceLabel(id: string): string {
     switch (id) {
         case '1h':
             return t('For 1 hour');
@@ -65,7 +65,7 @@ function blockEntry(acc: string, jid: string, store: Store, name: string): MenuI
     };
 }
 
-export async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
+async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
     const ok = await store.ui.confirm({
         title: t('Block {name}?', { name }),
         text: t('They will not be able to message or call you, and will not be told. You can unblock them any time.'),

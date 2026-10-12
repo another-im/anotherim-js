@@ -255,7 +255,6 @@ describe('every sheet', () => {
         const field = deep<HTMLInputElement>(overlays.shadowRoot!, 'input[type=text], input:not([type])')!;
         field.value = 'pond@conference.another.im';
         field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-        expect(again.typed).toBe(true);
         again.click();
         await drawn(overlays);
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['join-room']);

@@ -42,24 +42,15 @@ fi
 # The frontend, into ui/dist, which tauri.conf.json names as frontendDist.
 # `npm ci` and not `install`: the lockfile is the input, and a bundle built
 # from a resolution nobody recorded is not one you can rebuild.
-# One product since 0.14 (ONE-CLIENT.md): no edition.
-uidist=dist; overlay=; suffix=; binary=anotherim
+binary=anotherim
 echo "==> the UI"
 cd "$app/ui"
 npm ci --no-audit --no-fund
-npm run build -- --outDir "$uidist"
+npm run build
 
 # The bundle. Only the AppImage: the .deb in tauri.conf.json is built against
 # this container's library versions and would claim dependencies that mean
 # something only here, whereas the AppImage carries what it needs.
-#
-# Its own target directory, and that is not tidiness. The checkout is bind
-# mounted, so `src-tauri/target` is the *host's* build tree, and this image's
-# Rust is not the host's -- it is pinned at a version Tauri's dependency tree
-# needs (docker/web.Dockerfile). Sharing the directory let cargo reuse a
-# host-built `libanotherim_tacky.rlib`, and the link failed on a duplicate
-# `rust_eh_personality`: two `std`s in one binary. The same rule as
-# docker/in-image-windows.sh's separate tree, for the same reason.
 # Only the binary. --no-bundle, and the AppImage is assembled below by hand.
 #
 # Tauri's own AppImage bundler is not used, and the reason is that it downloads
@@ -97,16 +88,14 @@ npm run build -- --outDir "$uidist"
 echo "==> the binary"
 export CARGO_TARGET_DIR=$app/src-tauri/target-container
 cd "$app/src-tauri"
-cargo tauri build --features desktop --no-bundle ${overlay:+--config "$overlay"}
+cargo tauri build --features desktop --no-bundle
 
 # The AppDir. Its identity comes out of tauri.conf.json rather than being
 # repeated here, because that file is what the app itself is built from; node is
 # already a dependency of this script (the UI, above) and parses JSON properly.
-# The Estonian overlay (a JSON merge patch) wins over the base for what it names.
 conf=$app/src-tauri/tauri.conf.json
-merged="const c = require('$conf'); ${overlay:+Object.assign(c, require('$app/src-tauri/$overlay'));}"
-name=$(node -p "$merged c.productName")
-ident=$(node -p "$merged c.identifier")
+name=$(node -p "require('$conf').productName")
+ident=$(node -p "require('$conf').identifier")
 version=$(node -p "require('$conf').version")
 
 # The webrtc media backend. The shell is built for it -- src-tauri/src/app.rs
@@ -341,7 +330,7 @@ echo "==> package"
     echo "    docker/web.Dockerfile stages it; the image predates that step." >&2
     exit 1
 }
-out=another-im-tauri$suffix-$version-x86_64.AppImage
+out=another-im-tauri-$version-x86_64.AppImage
 rm -f "$out"
 # zstd at its highest level: the forge takes release files up to 128 MiB, and
 # with WebKitGTK inside the default level left 0.10.0-alpha1 at 133.7 MiB.

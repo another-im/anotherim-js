@@ -11,7 +11,7 @@ import { formStyles } from './form-styles.js';
 import './sheet.js';
 
 /** The five a person can choose, in PresencePopover.qml's order. */
-export const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
+const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
 
 /**
  * Our own presence: `PresencePopover.qml`, what a tap on the Qt chat list

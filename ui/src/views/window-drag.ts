@@ -20,7 +20,7 @@ import type { WindowFrame } from '../state/window-frame.js';
  * second click of a double-click.
  */
 
-export const DRAG_ATTR = 'data-window-drag';
+const DRAG_ATTR = 'data-window-drag';
 
 /** How far the pointer goes, held, before the press is a move (CSS pixels). */
 const THRESHOLD = 4;

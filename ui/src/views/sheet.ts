@@ -297,11 +297,6 @@ export class AimSheet extends LitElement {
         }
     }
 
-    /** Whether the sheet holds typed text a tap on the scrim would lose. */
-    get typed(): boolean {
-        return this.#typed;
-    }
-
     /*
      * Words in a text field or a text area, not a search box's filter or a
      * switch, a slider or a choice: those apply as they change.

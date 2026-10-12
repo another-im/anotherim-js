@@ -40,7 +40,7 @@ export function styledRun(r: StyledRun): TemplateResult | string {
 }
 
 /** One block: a line of runs, a preformatted frame, or a quotation of blocks. */
-export function styledBlock(b: StyledBlock): TemplateResult {
+function styledBlock(b: StyledBlock): TemplateResult {
     switch (b.kind) {
         case 'pre':
             return html`<pre class="pre">${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${b.text}</code></pre>`;
@@ -59,7 +59,7 @@ export function styledBlock(b: StyledBlock): TemplateResult {
  * code or swallows the `*` that closes a span. A run an address crosses is
  * drawn in pieces, the link's inside the run's span.
  */
-export function styledLine(runs: StyledRun[]): Array<TemplateResult | string> {
+function styledLine(runs: StyledRun[]): Array<TemplateResult | string> {
     const plain = runs.map((r) => (r.marker || r.styles?.includes('mono') ? ' '.repeat(r.text.length) : r.text)).join('');
     const links = linkRanges(plain);
     if (!links.length) return runs.map(styledRun);

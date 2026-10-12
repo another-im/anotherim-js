@@ -56,8 +56,6 @@ flatpak/node-modules.tar.gz
 # flatpak-builder run from the repository root leaves its state here.
 /.flatpak-builder/
 
-# Review renders of tools/screenshots-webkit.py, never committed.
-/.shots/
 /build/
 # Python bytecode (tools/flatpak-sources.py).
 __pycache__/

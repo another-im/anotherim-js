@@ -17,7 +17,7 @@ import './sheet.js';
  * otherwise. Nothing is published before Save, and the sheet closes itself
  * once every write has answered (`state/profile-setup.ts`).
  *
- * Sheet kind `profile-setup` `{acc}`, opened by the edition's sign-in hook
+ * Sheet kind `profile-setup`, opened by the sign-in hook
  * when `ProfileSetup.begin` offers it.
  */
 @customElement('aim-profile-setup')
@@ -86,8 +86,6 @@ export class AimProfileSetup extends LitElement {
     ];
 
     @property({ attribute: false }) store!: Store;
-
-    @property({ type: String }) acc = '';
 
     /** Close this sheet: Later, the close button, and a finished Save. */
     @property({ attribute: false }) done: () => void = () => undefined;
@@ -190,8 +188,8 @@ export class AimProfileSetup extends LitElement {
     }
 }
 
-registerSheet('profile-setup', (props, { store, close }) => {
-    return html`<aim-profile-setup .store=${store} .acc=${String(props.acc ?? '')} .done=${close}></aim-profile-setup>`;
+registerSheet('profile-setup', (_props, { store, close }) => {
+    return html`<aim-profile-setup .store=${store} .done=${close}></aim-profile-setup>`;
 });
 
 declare global {
